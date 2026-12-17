@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
@@ -560,6 +561,33 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         assertOnlyTheFirstQuestionIsStored(requestId, first.turn().getId(), "What does this show?");
     }
 
+    /** A submit that reaches the lookup under the conversation's lock, as a concurrent request does, compares too. */
+    @Test
+    void shouldRefuseASubmitWhoseRequestIdTheLockedConversationAlreadyHoldsForOtherWordsOrAnchors() {
+        UUID team = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        ConversationTurnService.Submission first =
+                submitAnchored(requestId, "What does this show?", List.of(work(team, "101")));
+
+        assertThat(submitAnchored(requestId, "What does this show?", List.of(work(team, "101"))))
+                .satisfies(repeat -> {
+                    assertThat(repeat.created()).isFalse();
+                    assertThat(repeat.turn().getId()).isEqualTo(first.turn().getId());
+                });
+        assertThatThrownBy(() -> submitAnchored(requestId, "Another question", List.of(work(team, "101"))))
+                .isInstanceOfSatisfying(
+                        ConversationRejectedException.class,
+                        rejected -> assertThat(rejected.reason())
+                                .isEqualTo(ConversationRejectedException.Reason.REQUEST_ID_REUSED));
+        assertThatThrownBy(() -> submitAnchored(requestId, "What does this show?", List.of(work(team, "202"))))
+                .isInstanceOfSatisfying(
+                        ConversationRejectedException.class,
+                        rejected -> assertThat(rejected.reason())
+                                .isEqualTo(ConversationRejectedException.Reason.REQUEST_ID_REUSED));
+
+        assertOnlyTheFirstQuestionIsStored(requestId, first.turn().getId(), "What does this show?");
+    }
+
     @Test
     void shouldRefuseAReusedRequestIdOfAThreadReplyWhenTheTextDiffersAndStoreNothing() {
         ConversationEntry answer = entryService.append(
@@ -611,7 +639,9 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         expectRequestIdReused(ask(requestId, "Why did it hold up?", null));
 
         assertOnlyTheFirstQuestionIsStored(requestId, stored.getId(), "Why did it hold up?");
-        assertThat(stored.getConversationId()).isNotEqualTo(main().getId());
+        assertThat(turnRepository.findByWorkspaceIdAndConversationIdAndStatus(
+                        workspace.getId(), main().getId(), ConversationTurn.Status.QUEUED))
+                .isEmpty();
     }
 
     @Test
