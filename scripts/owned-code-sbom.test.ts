@@ -362,7 +362,7 @@ Files: ["@earendil-works__pi-ai@1.0.0.patch"]
 							[
 								"--input-type=module",
 								"-e",
-								`import {verifyReleaseEvidence} from ${JSON.stringify(verifier)}; verifyReleaseEvidence(${JSON.stringify(evidence)}, ${JSON.stringify(mode)});`,
+								`import {verifyReleaseEvidence} from ${JSON.stringify(verifier)}; await verifyReleaseEvidence(${JSON.stringify(evidence)}, ${JSON.stringify(mode)});`,
 							],
 							{ cwd: directory, env: childEnv, stdio: "pipe" },
 						),
