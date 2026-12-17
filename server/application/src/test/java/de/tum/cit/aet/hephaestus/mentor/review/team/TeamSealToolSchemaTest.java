@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -100,6 +101,11 @@ class TeamSealToolSchemaTest {
             var known = !SHAPE_REASONS.contains(reasonOf(entry));
             assertThat(known).as(reason.name()).isEqualTo(offered.contains(reason.name()));
         }
+        // A reason that only the schema offers would reach the check as an unknown value.
+        assertThat(offered)
+                .isSubsetOf(Arrays.stream(TeamGuidanceWrites.RetireReason.values())
+                        .map(Enum::name)
+                        .toList());
     }
 
     /**
