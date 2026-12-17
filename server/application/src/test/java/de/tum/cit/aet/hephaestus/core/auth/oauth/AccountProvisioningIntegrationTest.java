@@ -136,6 +136,35 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldLinkADisconnectedFigmaIdentityToAnotherAccountAfterFreshProof() {
+        String registration = "figma-relink-" + UUID.randomUUID();
+        seedProvider(registration, LoginProvider.ProviderType.FIGMA);
+        long first =
+                persistedId(accountRepository.saveAndFlush(new Account("First")).getId());
+        long second = persistedId(
+                accountRepository.saveAndFlush(new Account("Second")).getId());
+        var principal =
+                new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("ROLE_USER")), Map.of("id", "figma-42"), "id");
+        service.resolveOrProvision(
+                registration, principal.getName(), principal, AuthIntentCookie.Intent.link(first, null));
+        var original = identityRepository.findByAccount_Id(first).getFirst();
+        original.setDisabledAt(Instant.EPOCH);
+        identityRepository.saveAndFlush(original);
+
+        var result = service.resolveOrProvision(
+                registration, principal.getName(), principal, AuthIntentCookie.Intent.link(second, null));
+
+        assertThat(identityRepository.findByAccount_Id(first)).isEmpty();
+        assertThat(identityRepository.findActiveByAccountId(second))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.getId()).isEqualTo(result.linkedIdentityId()).isNotEqualTo(original.getId());
+                    assertThat(row.getProviderUserKey()).isEqualTo(principal.getName());
+                    assertThat(row.getTeamKey()).isEmpty();
+                });
+    }
+
+    @Test
     void shouldMoveASlackConversationWhenItsUnclaimedIdentityCompletesLinkSignIn() {
         String registration = "slack-claim-" + UUID.randomUUID();
         seedProvider(registration, LoginProvider.ProviderType.SLACK);
@@ -167,6 +196,45 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 .containsEntry("account_id", target)
                 .containsEntry("slack_channel_id", "D1");
         assertThat(accountRepository.findById(source)).isEmpty();
+    }
+
+    @Test
+    void shouldReleaseOnlyTheVerifiedSlackTeamAndKeepTheDisconnectIfLinkingFails() {
+        String registration = "slack-relink-" + UUID.randomUUID();
+        seedProvider(registration, LoginProvider.ProviderType.SLACK);
+        long provider = providers.resolveProviderId("SLACK", "https://" + registration + ".example");
+        long first =
+                persistedId(accountRepository.saveAndFlush(new Account("First")).getId());
+        var second = accountRepository.saveAndFlush(new Account("Second"));
+        long target = persistedId(second.getId());
+        String subject = "U" + UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO identity (account_id, provider_id, provider_user_key, team_key, linked_via, disabled_at)
+                VALUES (?, ?, ?, 'T1', 'MANUAL', now()), (?, ?, ?, 'T2', 'MANUAL', now())
+                """, first, provider, subject, first, provider, subject);
+        var principal = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")), Map.of("id", subject, "team_id", "T1"), "id");
+        var intent = AuthIntentCookie.Intent.link(target, null);
+
+        second.block();
+        var blocked = accountRepository.saveAndFlush(second);
+        assertThatThrownBy(() -> service.resolveOrProvision(registration, subject, principal, intent))
+                .isInstanceOf(OAuth2AuthenticationException.class);
+        assertThat(identityRepository.findByAccount_Id(first))
+                .extracting(Identity::getTeamKey)
+                .containsExactlyInAnyOrder("T1", "T2");
+
+        blocked.unblock();
+        accountRepository.saveAndFlush(blocked);
+        assertThat(service.resolveOrProvision(registration, subject, principal, intent)
+                        .identityLinked())
+                .isTrue();
+        assertThat(identityRepository.isActiveLink(target, provider, subject, "T1"))
+                .isTrue();
+        assertThat(identityRepository.findByAccount_Id(first)).singleElement().satisfies(row -> {
+            assertThat(row.getTeamKey()).isEqualTo("T2");
+            assertThat(row.getDisabledAt()).isNotNull();
+        });
     }
 
     @Test

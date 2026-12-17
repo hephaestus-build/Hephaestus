@@ -28,7 +28,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
  */
 @Tag("database")
 class SyncHonoursErasureMigrationTest {
-    private static final String CHANGELOG = "20261217092007-fix-sync-honours-erasure-restriction.xml";
+    private static final String CHANGELOG = "20261217104135-fix-sync-honours-erasure-restriction.xml";
     private static final long NAMED = 998_101;
     private static final long ALIAS = 998_102;
     private static final long OTHER_ORIGIN = 998_103;

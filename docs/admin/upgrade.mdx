@@ -972,7 +972,7 @@ Restore the old backup and release, and prove the readiness and data integrity o
 Liquibase commits a changeset before it records the changeset in `databasechangelog`.
 If the migration stops between the two, the next migration runs that changeset again.
 The changesets that add the erasure check and its triggers to a GitHub or GitLab sync stop the second time.
-These are changesets `-1` to `-3` of `20261217092007-fix-sync-honours-erasure-restriction.xml`.
+These are changesets `-1` to `-3` of `20261217104135-fix-sync-honours-erasure-restriction.xml`.
 Each of them starts with a function, so the Job log shows a PostgreSQL error that this function already exists.
 The function is `person_identity_erased`, `user_keeps_erasure_tombstone` or `roster_skips_erased_user`.
 

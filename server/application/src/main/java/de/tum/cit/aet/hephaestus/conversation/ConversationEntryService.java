@@ -164,7 +164,7 @@ public class ConversationEntryService {
         ConversationEntry entry = entries.findByWorkspaceIdAndConversationIdAndSlackTs(
                         workspaceId, conversationId, slackTs)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationEntry", slackTs));
-        if (entry.getKind() != ConversationEntry.Kind.USER || entry.getSurface() != ConversationEntry.Surface.SLACK) {
+        if (!isSlackQuestion(entry)) {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.NOT_EDITABLE);
         }
         if (!entry.isRedacted() && entry.getText().equals(text)) {
@@ -196,11 +196,15 @@ public class ConversationEntryService {
         return entries.findByWorkspaceIdAndConversationIdAndSlackTs(workspaceId, conversationId, slackTs);
     }
 
-    /** The Slack message's entry in a main conversation or one of its threads, if Hephaestus stored it. */
+    /** The original Slack question, including a thread reply, under its unique submission key. */
     @Transactional(readOnly = true)
-    public Optional<ConversationEntry> findSlackMessage(long workspaceId, UUID mainConversationId, String slackTs) {
-        return entries.findInTreeBySlackTs(workspaceId, mainConversationId, slackTs).stream()
-                .findFirst();
+    public Optional<ConversationEntry> findSlackMessage(long workspaceId, String requestId) {
+        return entries.findByWorkspaceIdAndRequestId(workspaceId, requestId)
+                .filter(ConversationEntryService::isSlackQuestion);
+    }
+
+    private static boolean isSlackQuestion(ConversationEntry entry) {
+        return entry.getKind() == ConversationEntry.Kind.USER && entry.getSurface() == ConversationEntry.Surface.SLACK;
     }
 
     /**

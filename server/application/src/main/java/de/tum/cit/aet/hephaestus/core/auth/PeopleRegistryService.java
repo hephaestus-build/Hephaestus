@@ -19,6 +19,7 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -32,6 +33,16 @@ public class PeopleRegistryService implements PeopleRegistry {
     private final List<AccountAbsorptionContributor> contributors;
     private final IdentityKeyLock identityKeys;
     private final RowSweepAdmission sweepAdmission;
+
+    /** A verified link can replace a disconnect. Roster imports and ordinary sign-ins cannot move ownership. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseDisconnectedLinks(PersonIdentity identity, long linkingAccountId) {
+        lockIdentity(identity);
+        // Erasure includes disabled keys. Keeping the old row would give that key two owners.
+        // Deleting it clears the audit foreign key without moving the old account's history.
+        identities.deleteDisconnectedLinksOfOtherAccounts(
+                identity.providerId(), identity.subject(), identity.teamKey(), linkingAccountId);
+    }
 
     @Override
     @Transactional

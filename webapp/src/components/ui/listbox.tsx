@@ -13,6 +13,14 @@ import { highlightedItem } from "@/components/ui/part-class";
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
 /**
+ * **Use it** to keep several choices visible and let people select more than one.
+ * **Not for** mutually exclusive choices. Use RadioGroup.
+ *
+ * **Do** name the list and show which options are selected.
+ * **Don't** put search fields or empty messages among the options.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/components/listbox) · [ARIA pattern](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/)
+ *
  * A checklist that stays on the page, such as the options under a search field. Arrow keys move
  * between the options, and Space or a press toggles one. Keep the search field and the empty message
  * outside the list: its contents are options only.
@@ -51,6 +59,7 @@ function Listbox<Value extends string>({
 	);
 }
 
+/** An option that Space selects or clears. */
 function ListboxItem<Value extends string>({
 	className,
 	...props
