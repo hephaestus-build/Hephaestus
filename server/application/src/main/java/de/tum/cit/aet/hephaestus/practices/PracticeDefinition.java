@@ -39,7 +39,11 @@ public record PracticeDefinition(
         @JsonProperty(value = "guidance", required = true) PracticeGuidance guidance,
 
         // Left out when absent: a definition without questions keeps the stored form it had before questions existed.
-        @JsonProperty("questions") @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+        // The response leaves it out too, so the schema must not call it required.
+        @JsonProperty("questions")
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
+        @Nullable
         List<PracticeQuestion> questions)
         implements ClosedPracticeInput {
     public static final int MAX_PRACTICE_SCRIPT_LENGTH = 100_000;
