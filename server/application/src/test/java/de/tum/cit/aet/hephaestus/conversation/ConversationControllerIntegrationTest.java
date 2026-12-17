@@ -321,6 +321,113 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(turn.getId().toString());
     }
 
+    /** An admin switches Hephaestus off for the workspace, so admission refuses every new question. */
+    private void switchHephaestusOff() {
+        binding.setEnabled(false);
+        bindings.save(binding);
+    }
+
+    private void expectRefusedAsUnavailable(WebTestClient.ResponseSpec response) {
+        response.expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.CONVERSATION_REFUSED.uri().toString())
+                .jsonPath("$.label.code")
+                .isEqualTo("conversation.refused.unavailable");
+    }
+
+    @Test
+    void shouldReturnTheStoredQuestionWhenARetryReusesItsRequestIdAndAdmissionRefusesNow() {
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Did the review hold up?", null).expectStatus().isOk().expectBody(Void.class);
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+        switchHephaestusOff();
+
+        ask(requestId, "Did the review hold up?", null)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.turn.id")
+                .isEqualTo(stored.getId().toString())
+                .jsonPath("$.question.requestId")
+                .isEqualTo(requestId.toString())
+                .jsonPath("$.question.text")
+                .isEqualTo("Did the review hold up?");
+
+        assertThat(turnRepository.findByWorkspaceIdAndConversationIdAndStatus(
+                        workspace.getId(), stored.getConversationId(), ConversationTurn.Status.QUEUED))
+                .extracting(ConversationTurn::getId)
+                .containsExactly(stored.getId());
+    }
+
+    @Test
+    void shouldReturnTheStoredReplyWhenARetryOfAThreadReplyReusesItsRequestIdAndAdmissionRefusesNow() {
+        ConversationEntry answer = entryService.append(
+                workspace.getId(), main().getId(), ConversationLedgerFixtures.hephaestus("Your review held up."));
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Why did it hold up?", answer.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+        switchHephaestusOff();
+
+        ask(requestId, "Why did it hold up?", answer.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.turn.id")
+                .isEqualTo(stored.getId().toString())
+                .jsonPath("$.turn.parentEntryId")
+                .isEqualTo(answer.getId().toString())
+                .jsonPath("$.question.text")
+                .isEqualTo("Why did it hold up?");
+
+        assertThat(turnRepository.findByWorkspaceIdAndConversationIdAndStatus(
+                        workspace.getId(), stored.getConversationId(), ConversationTurn.Status.QUEUED))
+                .extracting(ConversationTurn::getId)
+                .containsExactly(stored.getId());
+    }
+
+    @Test
+    void shouldRefuseAQuestionWithANewRequestIdWhenAdmissionRefusesAndStoreNothing() {
+        ConversationEntry answer = entryService.append(
+                workspace.getId(), main().getId(), ConversationLedgerFixtures.hephaestus("Your review held up."));
+        ask(UUID.randomUUID(), "The first question", null).expectStatus().isOk().expectBody(Void.class);
+        switchHephaestusOff();
+        UUID newInMain = UUID.randomUUID();
+        UUID newInThread = UUID.randomUUID();
+
+        expectRefusedAsUnavailable(ask(newInMain, "A new question", null));
+        expectRefusedAsUnavailable(ask(newInThread, "A new reply", answer.getId()));
+
+        assertThat(turnRepository.findByWorkspaceIdAndRequestId(workspace.getId(), newInMain.toString()))
+                .isEmpty();
+        assertThat(turnRepository.findByWorkspaceIdAndRequestId(workspace.getId(), newInThread.toString()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldReturnTheErasedQuestionWithoutItsWordsWhenARetryReusesItsRequestIdAndAdmissionRefusesNow() {
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Asked before the delete", null).expectStatus().isOk().expectBody(Void.class);
+        write("DELETE", "", null).expectStatus().isNoContent().expectBody(Void.class);
+        switchHephaestusOff();
+
+        ask(requestId, "Asked before the delete", null)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .value(body -> assertThat(body)
+                        .doesNotContain("Asked before the delete")
+                        .contains("\"deleted\":true"));
+    }
+
     /** A turn as the API sends it, so a test can tell an absent property from a null one. */
     private static final ParameterizedTypeReference<Map<String, Object>> TURN_JSON =
             new ParameterizedTypeReference<>() {};
