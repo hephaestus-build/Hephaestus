@@ -106,11 +106,10 @@ public class GitHubPullRequestReviewThreadMessageHandler
         // (#6188).
         Long providerId = context.providerId();
         var senderDto = event.sender();
-        User sender = senderDto == null
-                        || providerId == null
-                        || userProcessor.erased(providerId, senderDto.getDatabaseId())
-                ? null
-                : userProcessor.ensureExists(senderDto, providerId);
+        User sender =
+                senderDto == null || providerId == null || userProcessor.erased(providerId, senderDto.getDatabaseId())
+                        ? null
+                        : userProcessor.ensureExists(senderDto, providerId);
         context = context.withActorUserId(sender == null ? null : sender.getId());
 
         // Delegate thread state changes to processor

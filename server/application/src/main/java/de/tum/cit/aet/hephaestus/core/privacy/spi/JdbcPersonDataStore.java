@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Shared key-only mechanics; modules own explicit predicates, export allowlists and erasure policy. */
-public class JdbcPersonDataStore implements PersonDataContributor {
+public class JdbcPersonDataStore implements PersonDataContributor, StillMatchingErasure {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final String store;
@@ -152,6 +152,12 @@ public class JdbcPersonDataStore implements PersonDataContributor {
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         if (selection.rows().isEmpty()) return 0;
         return eraseWhere(selection, frozenScope, selected());
+    }
+
+    @Override
+    public long eraseStillMatching(PersonDataSelection selection, PersonScope scope) {
+        if (selection.rows().isEmpty()) return 0;
+        return eraseWhere(selection, scope, "(" + selected() + ") AND (" + predicate + ")");
     }
 
     protected long eraseIncludingCurrentMatches(PersonDataSelection selection, PersonScope frozenScope) {

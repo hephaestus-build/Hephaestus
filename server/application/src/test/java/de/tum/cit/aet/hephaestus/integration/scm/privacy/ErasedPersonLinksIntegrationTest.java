@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
@@ -261,6 +262,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 .as("no reviewer row")
                 .isZero();
         assertThat(count("issue", "merged_by_id", erased)).as("no merger").isZero();
+        assertThat(count("issue", "author_id", erased))
+                .as("clearing the merger leaves the author of the item")
+                .isEqualTo(1L);
         assertThat(count("pull_request_review_thread", "resolved_by_id", erased))
                 .as("no resolver")
                 .isZero();
@@ -316,6 +320,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                     .as("the other person's " + link.getKey())
                     .isEqualTo(1L);
         }
+        assertThat(count("issue", "author_id", erased))
+                .as("the sweep clears the merger only, not the author of the item (#6208)")
+                .isEqualTo(1L);
         assertThat(sweep.repairAll())
                 .as("a second pass finds nothing to repair")
                 .isZero();
@@ -505,6 +512,34 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         assertThat(count("item_event", "actor_user_id", erased)).isZero();
     }
 
+    /** The sweep selects by person and erases by row key: a row that moved to another person meanwhile stays. */
+    @Test
+    void shouldLeaveARowThatMovedToAnotherPersonBetweenSelectionAndErasure() {
+        long erased = user(ERASED_ID);
+        long other = user(OTHER_ID);
+        seedLinks(960_004L, List.of(erased));
+        restrict(ERASED_ID);
+        var identity = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(ERASED_ID), null);
+        var scope = new PersonScope(null, List.of(identity), List.of(erased));
+        PersonDataContributor merger = catalog.contributors().stream()
+                .filter(store -> store.store().equals("issue_merger"))
+                .findFirst()
+                .orElseThrow();
+        var selected = merger.select(scope);
+        assertThat(selected.rows())
+                .as("the erased person's merger row is selected")
+                .hasSize(1);
+        jdbc.update("UPDATE issue SET merged_by_id = ? WHERE merged_by_id = ?", other, erased);
+
+        long erasedRows = Objects.requireNonNull(
+                transactions.execute(status -> ((StillMatchingErasure) merger).eraseStillMatching(selected, scope)));
+
+        assertThat(erasedRows).isZero();
+        assertThat(count("issue", "merged_by_id", other))
+                .as("the other person stays the merger")
+                .isEqualTo(1L);
+    }
+
     /** One row per link table for each person, under the replica role so foreign keys are not checked. */
     private void seedLinks(long item, List<Long> people) {
         transactions.executeWithoutResult(status -> {
@@ -531,6 +566,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "repository_id",
                                 Objects.requireNonNull(repository.getId()),
                                 "merged_by_id",
+                                person,
+                                "author_id",
                                 person));
                 rows.insert(
                         "pull_request_review_thread",
