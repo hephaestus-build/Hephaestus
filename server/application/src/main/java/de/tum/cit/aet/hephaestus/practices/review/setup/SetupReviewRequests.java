@@ -123,7 +123,8 @@ public class SetupReviewRequests {
                                     + " review " + String.join(", ", stopped) + ". To start one again, a workspace"
                                     + " owner or admin opens it in Practice setup and sets Reviewed by to Hephaestus."
                                     + " For a practice edited in the practice repository, change or restore its folder"
-                                    + " there, or choose Edit in Hephaestus on the practice first.");
+                                    + " there and sync the repository, or choose Edit in Hephaestus on the practice"
+                                    + " first.");
         return switch (request.item()) {
             case ReviewedItem.RepositoryCommit item ->
                 reviews.request(repositoryCommit(request, read, item, budgetCapUsd));
