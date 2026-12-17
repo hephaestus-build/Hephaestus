@@ -32,6 +32,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
         String getKind();
 
+        String getSurface();
+
         @Nullable
         UUID getTurnId();
 
@@ -178,15 +180,26 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     List<ThreadSummary> findThreadSummaries(
             @Param("workspaceId") Long workspaceId, @Param("parentEntryIds") Collection<UUID> parentEntryIds);
 
-    /** The threads of a main conversation, latest activity first. */
+    /**
+     * The threads of a main conversation with their replies on these surfaces. With {@code everySurface}, every thread
+     * is listed, latest activity first. Without it, a thread with no such reply is left out and the order follows the
+     * newest such reply: activity on another surface leaves no trace (ADR 0123 decision 4).
+     */
     @Query(value = THREAD_SUMMARIES + """
+              AND e.surface IN (:surfaces)
             WHERE c.workspace_id = :workspaceId AND c.parent_conversation_id = :mainId
             GROUP BY c.id, c.parent_entry_id, c.last_activity_at
-            ORDER BY c.last_activity_at DESC, c.id
+            HAVING COUNT(e.id) > 0 OR CAST(:everySurface AS boolean)
+            ORDER BY CASE WHEN CAST(:everySurface AS boolean) THEN c.last_activity_at ELSE MAX(e.created_at) END DESC,
+                c.id
             LIMIT :limit
             """, nativeQuery = true)
     List<ThreadSummary> findThreadSummariesOfMain(
-            @Param("workspaceId") Long workspaceId, @Param("mainId") UUID mainId, @Param("limit") int limit);
+            @Param("workspaceId") Long workspaceId,
+            @Param("mainId") UUID mainId,
+            @Param("surfaces") Collection<String> surfaces,
+            @Param("everySurface") boolean everySurface,
+            @Param("limit") int limit);
 
     /**
      * The tool results, as a predicate on {@code r}, of the link tool calls that succeeded. The app shows a link call
@@ -313,10 +326,17 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                 .collect(Collectors.toSet());
     }
 
-    /** The newest message before a sequence number that is not redacted: the developer's, Hephaestus's or a weekly digest. */
+    /**
+     * The newest message on these surfaces before a sequence number that is not redacted: the developer's, Hephaestus's
+     * or a weekly digest.
+     */
     Optional<ConversationEntry>
-            findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndRedactedAtIsNullOrderBySeqDesc(
-                    Long workspaceId, UUID conversationId, long seq, Collection<ConversationEntry.Kind> kinds);
+            findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndSurfaceInAndRedactedAtIsNullOrderBySeqDesc(
+                    Long workspaceId,
+                    UUID conversationId,
+                    long seq,
+                    Collection<ConversationEntry.Kind> kinds,
+                    Collection<ConversationEntry.Surface> surfaces);
 
     @Query("""
             SELECT COUNT(e) AS count, MAX(e.createdAt) AS newest FROM ConversationEntry e
@@ -324,12 +344,13 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
               AND e.kind IN (de.tum.cit.aet.hephaestus.conversation.ConversationEntry.Kind.USER,
                              de.tum.cit.aet.hephaestus.conversation.ConversationEntry.Kind.ANSWER,
                              de.tum.cit.aet.hephaestus.conversation.ConversationEntry.Kind.DIGEST)
-              AND e.redactedAt IS NULL
+              AND e.surface IN :surfaces AND e.redactedAt IS NULL
             """)
     MessageSpan findMessageSpan(
             @Param("workspaceId") Long workspaceId,
             @Param("conversationId") UUID conversationId,
-            @Param("afterSeq") long afterSeq);
+            @Param("afterSeq") long afterSeq,
+            @Param("surfaces") Collection<ConversationEntry.Surface> surfaces);
 
     Optional<ConversationEntry> findByWorkspaceIdAndRequestId(Long workspaceId, String requestId);
 
@@ -464,7 +485,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     @Query(value = """
             SELECT e.id AS "id", e.conversation_id AS "conversationId", e.seq AS "seq", e.kind AS "kind",
-                   e.turn_id AS "turnId",
+                   e.surface AS "surface", e.turn_id AS "turnId",
                    CASE WHEN e.kind <> 'DIGEST' THEN e.payload ->> 'id' END AS "piId",
                    CASE WHEN e.kind = 'SUMMARY' THEN e.payload ->> 'firstKeptEntryId' END AS "firstKept",
                    ((e.redacted_at IS NOT NULL AND e.kind NOT IN ('ANSWER', 'TOOL_RESULT'))
@@ -522,7 +543,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     /**
      * Full-text search over the words the app shows ({@link ConversationEntry#getSearchText}), through the full-text index
-     * {@code ix_conversation_entry_text_search}, in the messages of some conversations: the
+     * {@code ix_conversation_entry_text_search}, in the messages on some surfaces of some conversations: the
      * developer's, Hephaestus's and weekly digests, never tool results, summaries, redacted entries or Hephaestus's
      * messages of unknown basis ({@link #UNPROVEN}). Without a query, the newest come first.
      */
@@ -537,7 +558,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             FROM conversation_entry e
             """ + MODEL_HISTORY_JOINS + """
             WHERE e.workspace_id = :workspaceId AND e.conversation_id IN (:conversationIds)
-              AND e.search_text <> ''
+              AND e.surface IN (:surfaces) AND e.search_text <> ''
               AND (
             """ + SHOWN + """
               ) AND e.redacted_at IS NULL AND NOT
@@ -552,16 +573,17 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                           ELSE ts_rank(to_tsvector('simple', e.search_text),
                                        websearch_to_tsquery('simple', CAST(:query AS text))) END DESC,
                      e.created_at DESC, e.id
-            LIMIT :limit
-            """,
+            LIMIT
+            """
+                    + ConversationEntryService.MAX_SEARCH_HITS,
             nativeQuery = true)
     List<SearchHit> searchByWorkspaceId(
             @Param("workspaceId") Long workspaceId,
             @Param("conversationIds") Collection<UUID> conversationIds,
+            @Param("surfaces") Collection<String> surfaces,
             @Param("query") @Nullable String query,
             @Param("before") @Nullable Instant before,
-            @Param("after") @Nullable Instant after,
-            @Param("limit") int limit);
+            @Param("after") @Nullable Instant after);
 
     /** Also the erased ones: what derives from an erased entry can still hold its words. */
     @Query("""
