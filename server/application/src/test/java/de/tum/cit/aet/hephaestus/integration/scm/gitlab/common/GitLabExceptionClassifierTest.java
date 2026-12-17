@@ -28,7 +28,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.ClientResponseField;
+import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.http.client.MockClientHttpRequest;
@@ -52,10 +55,7 @@ class GitLabExceptionClassifierTest {
                         Category.RETRYABLE,
                         "GitLab sync error: GitLabSyncException"),
                 Arguments.of(new IOException("read private-io-canary"), Category.RETRYABLE, "IO error: IOException"),
-                Arguments.of(
-                        new FieldAccessException("Could not resolve to a Project with the full path 'private-canary'."),
-                        Category.NOT_FOUND,
-                        "GraphQL resource not found"),
+                Arguments.of(missingField(), Category.NOT_FOUND, "GraphQL NOT_FOUND"),
                 Arguments.of(
                         new RuntimeException(new DataIntegrityViolationException(
                                 "Detail: Key (email)=(private-email-canary@example.test) already exists.")),
@@ -144,12 +144,14 @@ class GitLabExceptionClassifierTest {
                         HttpMethod.GET, URI.create("https://gitlab.example.test/api/v4/projects/private-repo-canary")));
     }
 
-    /** The classifier matches Spring GraphQL's exception by simple name. */
-    static class FieldAccessException extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-
-        FieldAccessException(String message) {
-            super(message);
-        }
+    private static FieldAccessException missingField() {
+        var response = mock(ClientGraphQlResponse.class);
+        var field = mock(ClientResponseField.class);
+        var error = mock(ResponseError.class);
+        when(error.getExtensions()).thenReturn(Map.of("code", "NOT_FOUND"));
+        when(error.getMessage()).thenReturn("Could not resolve 'private-resource-canary'");
+        when(response.getErrors()).thenReturn(List.of(error));
+        when(field.getErrors()).thenReturn(List.of(error));
+        return new FieldAccessException(mock(ClientGraphQlRequest.class), response, field);
     }
 }

@@ -91,10 +91,11 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
                                     "practices.review.ReviewRequestRefused"),
                             "#5196: kept on purpose. The listener settles the item's absence, an unavailable version,"
-                                    + " missing occasion evidence, evidence that is too large (SOURCE_TOO_LARGE) and each"
-                                    + " refusal that has a reason. The rest repeats only while its cause lasts, or it"
-                                    + " names no truthful reason. A capture fault (SOURCE_NOT_READY, CAPTURE_FAILED,"
-                                    + " CONSENT_WITHHELD, CHECKOUT_UNVERIFIED: a failed fetch can clear), a Git fetch"
+                                    + " missing occasion evidence, evidence that is too large (SOURCE_TOO_LARGE), work"
+                                    + " that may not be read yet (CONSENT_WITHHELD waits on the newest occasion) and"
+                                    + " each refusal that has a reason. The rest repeats only while its cause lasts,"
+                                    + " or it names no truthful reason. A capture fault (SOURCE_NOT_READY,"
+                                    + " CAPTURE_FAILED, CHECKOUT_UNVERIFIED: a failed fetch can clear), a Git fetch"
                                     + " failure, a busy mirror and a full disk retry while the occasion stays open"
                                     + " (#5190). A missing non-item dependency"
                                     + " and a broken invariant (no unambiguous source, an unsupported item kind) have"
@@ -171,6 +172,13 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.scm.domain.common.exception.InstallationSuspendedException",
                                     "integration.core.egress.OutboundEgressSuppressedException"),
                             "#5196: the reply cannot be sent")),
+            Map.entry(
+                    "integration.slack.events.SlackPersonErasureService.onOptOutResultErasure(integration.slack.events.SlackPersonErasureService$OptOutResultErasure)",
+                    new Escape(
+                            Set.of("core.privacy.spi.PersonDataCopyUnresolved"),
+                            "#5196: kept on purpose. A copy of feedback on the person's results has a provider"
+                                    + " write or an answer that nothing settled yet. The erasure must not delete the"
+                                    + " feedback past it, and a later attempt finds the copy settled")),
             Map.entry(
                     "integration.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(integration.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(

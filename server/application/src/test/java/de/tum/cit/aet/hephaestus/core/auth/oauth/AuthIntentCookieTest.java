@@ -41,6 +41,62 @@ class AuthIntentCookieTest extends BaseUnitTest {
         return new AuthIntentCookie.Intent("ws", "/x", AuthIntentCookie.Intent.Mode.LOGIN, null, issuedAtMillis, null);
     }
 
+    private static Cookie confirmation() {
+        var response = new MockHttpServletResponse();
+        at(T0).writeConfirmation(response, 42L, 17L, "Temporary handle");
+        Cookie cookie = response.getCookies()[0];
+        assertThat(cookie.getValue()).doesNotContain("Temporary handle");
+        assertThat(cookie.getPath()).isEqualTo("/api/user/identities");
+        assertThat(cookie.getMaxAge()).isEqualTo(300);
+        assertThat(cookie.isHttpOnly()).isTrue();
+        assertThat(cookie.getSecure()).isTrue();
+        assertThat(cookie.getAttribute("SameSite")).isEqualTo("Lax");
+        return cookie;
+    }
+
+    private static AuthIntentCookie.@Nullable Confirmation consume(Cookie cookie, long account, Instant time) {
+        var request = new MockHttpServletRequest();
+        request.setCookies(cookie);
+        var response = new MockHttpServletResponse();
+        var result = at(time).takeConfirmation(request, response, account);
+        var cleared = response.getCookie(cookie.getName());
+        assertNotNull(cleared);
+        assertThat(cleared.getPath()).isEqualTo(cookie.getPath());
+        assertThat(cleared.getMaxAge()).isZero();
+        assertThat(cleared.getValue()).isEmpty();
+        assertThat(request.getSession(false)).isNull();
+        return result;
+    }
+
+    @Test
+    void anotherReplicaCanReadTheConfirmationOnceForTheLinkedRow() {
+        var message = consume(confirmation(), 42L, T0.plusSeconds(299));
+        assertNotNull(message);
+        assertThat(message.forIdentity(17L)).isEqualTo("Temporary handle");
+        assertThat(message.forIdentity(18L)).isNull();
+        assertThat(message.toString()).doesNotContain("Temporary handle");
+        assertThat(at(T0.plusSeconds(299))
+                        .takeConfirmation(new MockHttpServletRequest(), new MockHttpServletResponse(), 42L))
+                .isNull();
+    }
+
+    @Test
+    void anotherAccountCannotReadTheConfirmationAndClearsIt() {
+        assertThat(consume(confirmation(), 43L, T0)).isNull();
+    }
+
+    @Test
+    void expiredConfirmationIsClearedWithoutReturningAHandle() {
+        assertThat(consume(confirmation(), 42L, T0.plusSeconds(300))).isNull();
+    }
+
+    @Test
+    void confirmationRejectsAnIntentSealedWithTheSameKey() {
+        Cookie cookie = confirmation();
+        cookie.setValue(seal(intentAt(T0.toEpochMilli())).getValue());
+        assertThat(consume(cookie, 42L, T0)).isNull();
+    }
+
     @Test
     void freshCookie_roundTrips() {
         Cookie cookie = seal(intentAt(T0.toEpochMilli()));

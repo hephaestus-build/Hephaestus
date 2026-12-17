@@ -59,8 +59,9 @@ class UpdatePracticeTool implements McpTool {
                 new McpTools.Text(
                         "update_practice",
                         "Change a practice",
-                        "Changes to criteria, evidence, applicability, attribution, scripts, scans or review limits save"
-                                + " the whole edit beside the current version. Pass proposedVersionId as practiceVersionId to try_practice."
+                        "Changes to the name, guidance.whyItMatters, criteria, evidence, applicability, attribution,"
+                                + " scripts, scans or review limits save the whole edit beside the current version."
+                                + " Pass proposedVersionId as practiceVersionId to try_practice."
                                 + " An admin approves it in Practice setup in the web app: this client cannot approve"
                                 + " it, and the current version stays in use until then. Other edits apply directly. Name"
                                 + " the expectedVersionId from get_practice; if the practice changed since, nothing is saved."

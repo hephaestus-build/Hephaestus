@@ -9,6 +9,7 @@ query GetRepositoryCollaborators($owner: String!, $name: String!, $first: Int!, 
         resetAt
     }
     repository(owner: $owner, name: $name) {
+        databaseId
         collaborators(first: $first, after: $after) {
             pageInfo {
                 hasNextPage

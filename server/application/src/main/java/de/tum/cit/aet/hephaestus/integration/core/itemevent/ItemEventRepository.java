@@ -363,7 +363,9 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             SELECT id FROM item_event WHERE state IN ('RECORDED', 'WAITING') AND occurred_at <= :before
             FOR UPDATE SKIP LOCKED
         )
-        UPDATE item_event SET state = 'EXPIRED', reason = :#{#reason.name()}, decided_at = :now, retry_at = NULL
+        UPDATE item_event SET state = 'EXPIRED',
+            reason = CASE WHEN item_event.reason = 'CONSENT_WITHHELD' THEN item_event.reason ELSE :#{#reason.name()} END,
+            decided_at = :now, retry_at = NULL
         FROM due WHERE item_event.id = due.id
         """, nativeQuery = true)
     @WorkspaceAgnostic("Background reaper expires pending events across workspaces at the configured deadline")

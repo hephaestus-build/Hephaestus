@@ -16,6 +16,9 @@ public interface FeedbackDecisionRepository extends JpaRepository<FeedbackDecisi
 
     List<FeedbackDecision> findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(long workspaceId, UUID feedbackId);
 
+    List<FeedbackDecision> findByWorkspaceIdAndFeedbackIdInOrderByDecidedAtDescIdDesc(
+            long workspaceId, Collection<UUID> feedbackIds);
+
     @Query(value = """
         SELECT * FROM feedback_decision WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId
           AND action IN ('APPROVE','REJECT') ORDER BY decided_at DESC, id::text DESC LIMIT 1

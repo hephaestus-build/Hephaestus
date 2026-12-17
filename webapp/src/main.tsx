@@ -16,6 +16,7 @@ import "./styles.css";
 
 import { applyStateChangingHeaders } from "@/runtime/auth/auth-client";
 import { AuthProvider, useAuth } from "@/runtime/auth/AuthContext";
+import { registerTabUnmount } from "@/runtime/auth/guard";
 import { installPasskeyChallenge } from "@/runtime/auth/passkey-challenge";
 import { handlePossibleSessionExpiry } from "@/runtime/auth/session-expiry";
 import { SessionKeepAlive } from "@/runtime/auth/use-session-keep-alive";
@@ -104,6 +105,7 @@ function Root() {
 const rootElement = document.querySelector("#app");
 if (rootElement && !rootElement.innerHTML) {
 	const root = ReactDOM.createRoot(rootElement, rootErrorHandlers(faults));
+	registerTabUnmount(TanstackQuery.getContext().queryClient, () => root.unmount());
 	root.render(
 		<StrictMode>
 			<Root />

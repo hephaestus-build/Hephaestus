@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
@@ -10,10 +12,13 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -50,6 +55,15 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ResultRepository results;
 
+    @Autowired
+    ConversationContextLocks context;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
     @Test
     void emptyThreadSelectionDeletesNothing() {
         var r = data.result(scenario, ResultOutcome.MET, Instant.now());
@@ -60,15 +74,47 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void conversationErasureDoesNotEraseScmResults() {
         var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        assertThat(erasure.eraseAllConversationForWorkspace(r.getWorkspaceId())).isZero();
+        long ws = r.getWorkspaceId();
+        assertThat(underTheFence(ws, () -> erasure.eraseAllConversationForWorkspace(ws)))
+                .isZero();
         assertThat(results.findById(r.getId())).isPresent();
     }
 
     @Test
     void developerSelectionRetainsOtherWorkKinds() {
         var r = data.result(scenario, ResultOutcome.MET, Instant.now());
-        assertThat(erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId))
+        assertThat(underTheFence(
+                        r.getWorkspaceId(),
+                        () -> erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId)))
                 .isZero();
         assertThat(results.findById(r.getId())).isPresent();
+    }
+
+    /** A caller that took no context fence is refused before it locks a practices row. */
+    @Test
+    void shouldRefuseAWithdrawalWhoseCallerHoldsNoContextFence() {
+        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+
+        assertThatThrownBy(() -> erasure.eraseAllConversationForWorkspace(r.getWorkspaceId()))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                    // A shared hold, as a turn's handoff takes it, is not enough.
+                    assertThat(jdbc.queryForObject(
+                                    "SELECT pg_try_advisory_xact_lock_shared(hashtextextended(?, 0))",
+                                    Boolean.class,
+                                    "conversation-context:" + r.getWorkspaceId()))
+                            .isTrue();
+                    erasure.eraseAllConversationForWorkspace(r.getWorkspaceId());
+                }))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(results.findById(r.getId())).isPresent();
+    }
+
+    /** Runs the erasure as its production callers do: in their transaction, after they take the context fence. */
+    private Integer underTheFence(long workspaceId, Supplier<Integer> erasure) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            context.exclude(List.of(workspaceId));
+            return erasure.get();
+        }));
     }
 }

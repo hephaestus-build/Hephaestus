@@ -215,8 +215,10 @@ client signs the reader out only when a fresh identity read (`GET /user`) is ref
 The tabs share the session cookie. Each tab keeps its own query and mutation caches.
 `useSessionKeepAlive` binds the tab to its first signed-in account and checks the identity after renewal.
 The shared identity query compares the returned account ID before it publishes a result.
-For the same account the tab keeps its data. For a different account it clears both caches and reloads the page.
-If the server refuses the identity after renewal, the tab clears both caches and opens sign-in.
+For the same account the tab keeps its data and unsaved edits.
+For a different account the tab unmounts the app, clears both caches and reloads the page.
+Unmounting discards local drafts and removes their navigation guards before the reload.
+If the server refuses the identity after renewal, the tab performs the same cleanup and opens sign-in.
 An outage alone does not end the session.
 
 ### Rotation contract

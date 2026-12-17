@@ -306,7 +306,7 @@ describe("practice review list routes", () => {
 		const { feedbackUrls } = recordRequests();
 
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback");
-		await screen.findByText("No feedback yet", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No feedback listed", undefined, ROUTE_RENDER_WAIT);
 
 		expect(feedbackUrls.at(-1)?.searchParams.get("sort")).toBeNull();
 	});

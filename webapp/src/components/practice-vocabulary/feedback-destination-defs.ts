@@ -29,6 +29,12 @@ export const FEEDBACK_DESTINATION_DEFS = {
 	},
 } satisfies StatusDefs<string>;
 
+/** The destinations that Practice reviews list. */
+export const REVIEW_FEEDBACK_DESTINATION_DEFS = {
+	ON_WORK: FEEDBACK_DESTINATION_DEFS.ON_WORK,
+	PRACTICE_PAGE: FEEDBACK_DESTINATION_DEFS.PRACTICE_PAGE,
+};
+
 // Private destination text is withheld; its absence must not be presented as missing evidence.
 export const ADMIN_WITHHELD_TEXT = {
 	CONVERSATION: {

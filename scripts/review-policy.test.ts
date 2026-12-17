@@ -510,6 +510,8 @@ void describe("review policy", () => {
 				files: [
 					{ filename: "evals/run.ts" },
 					{ filename: "evals/b.ts", previous_filename: "evals/a.ts" },
+					// The version catalog beside the wrapper stays the owner's.
+					{ filename: "evals/gradle/libs.versions.toml" },
 				],
 				commitPages: [["owner"], ["Maintainer"]],
 			});
@@ -540,6 +542,11 @@ void describe("review policy", () => {
 				"evals/.npmrc",
 				"evals/.pnpmfile.cjs",
 				"evals/pnpm-workspace.yaml",
+				"evals/gradlew",
+				"evals/gradlew.bat",
+				"evals/app/Gradlew",
+				"evals/gradle/wrapper/gradle-wrapper.properties",
+				"evals/Gradle/Wrapper/gradle-wrapper.jar",
 				"evals-other/a.ts",
 			]) {
 				const { submitted, log } = await run({
@@ -596,6 +603,9 @@ void describe("review policy", () => {
 		void it("takes the last matching CODEOWNERS line, and refuses a pattern it cannot read", () => {
 			assert.deepEqual(ownersOf(CODEOWNERS, "ios/App.swift"), ["other"]);
 			assert.deepEqual(ownersOf(CODEOWNERS, "ios/ci/plugins.json"), []);
+			// Taking ownership away ignores case, as macOS does. Giving it does not.
+			assert.deepEqual(ownersOf(CODEOWNERS, "ios/CI/plugins.json"), []);
+			assert.deepEqual(ownersOf(CODEOWNERS, "IOS/App.swift"), []);
 			for (const pattern of ["docs/", "*.md", "/evals/**"]) {
 				assert.throws(() => ownersOf(`${pattern} @Owner`, "evals/a.md"), /not one that/u, pattern);
 			}
@@ -608,6 +618,7 @@ void describe("review policy", () => {
 			assert.deepEqual(ownersOf(real, "evals/README.md"), ["troyriverabusiness"]);
 			assert.deepEqual(ownersOf(real, "ios/ci/plugins.json"), []);
 			assert.deepEqual(ownersOf(real, "ios/ci"), []);
+			assert.deepEqual(ownersOf(real, "ios/Ci/extra.json"), []);
 			assert.deepEqual(ownersOf(real, "server/application/A.java"), []);
 		});
 	});
