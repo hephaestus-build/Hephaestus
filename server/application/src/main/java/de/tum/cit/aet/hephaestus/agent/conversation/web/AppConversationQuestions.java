@@ -35,12 +35,19 @@ class AppConversationQuestions {
     private final ConversationAnchors attachments;
 
     ConversationTurnService.Submission ask(long workspaceId, long account, ConversationTurnRequestDTO request) {
-        // A request id is idempotent: a repeat gets its first submission, never a refusal that the first one caused.
+        var requested = request.anchors();
+        List<ConversationAnchors.Anchor> asked = requested == null
+                ? List.of()
+                : requested.stream().map(ConversationTurnAnchorDTO::anchor).toList();
+        // A request id is idempotent: a repeat of the same question gets its first submission, never a refusal that the
+        // first one caused. The same id for another question is refused before anything is stored.
         Optional<ConversationTurnService.Submission> repeat = timeline.repeat(
                 workspaceId,
                 account,
                 request.parentEntryId(),
-                request.requestId().toString());
+                request.requestId().toString(),
+                request.text(),
+                asked);
         if (repeat.isPresent()) {
             return repeat.get();
         }
@@ -52,15 +59,7 @@ class AppConversationQuestions {
             throw new ConversationRefusedException(refusal);
         });
         // Before any write, so a refused attachment stores nothing.
-        var requested = request.anchors();
-        List<ConversationAnchors.Anchor> anchors = attachments.admit(
-                workspaceId,
-                account,
-                requested == null
-                        ? List.of()
-                        : requested.stream()
-                                .map(ConversationTurnAnchorDTO::anchor)
-                                .toList());
+        List<ConversationAnchors.Anchor> anchors = attachments.admit(workspaceId, account, asked);
         Conversation main = conversations.findOrCreateMain(workspaceId, account);
         UUID conversationId = main.getId();
         UUID parentEntryId = request.parentEntryId();

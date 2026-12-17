@@ -13,7 +13,7 @@ import type {
 /**
  * Ask Hephaestus
  *
- * Stores the question before anything is shown and queues a turn. A question while Hephaestus answers waits as a follow-up. Repeating a requestId returns the first submission.
+ * Stores the question before anything is shown and queues a turn. A question while Hephaestus answers waits as a follow-up. Repeating a requestId with the same text and attachments returns the first submission. The same requestId with other text or attachments is refused.
  */
 export const submitConversationTurn = <ThrowOnError extends boolean = false>(
 	options: Options<SubmitConversationTurnData, ThrowOnError>,
