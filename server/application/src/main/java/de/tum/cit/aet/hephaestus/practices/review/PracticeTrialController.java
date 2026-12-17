@@ -45,6 +45,10 @@ public class PracticeTrialController {
             description = "Runs the practice on the item as a review does, but records no observation and sends no"
                     + " feedback. The trial counts against the workspace's AI budget.")
     @ApiResponse(
+            responseCode = "202",
+            description = "The trial, queued or running",
+            content = @Content(schema = @Schema(implementation = TrialDTO.class)))
+    @ApiResponse(
             responseCode = "422",
             description = "Hephaestus cannot try this version on this item (trial-refused). The label code names the"
                     + " cause: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus,"

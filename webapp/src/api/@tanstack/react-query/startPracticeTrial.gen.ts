@@ -4,7 +4,11 @@ import type { UseMutationOptions } from "@tanstack/react-query";
 
 import type { Options } from "../../sdk.gen.js";
 import { startPracticeTrial } from "../../sdk/startPracticeTrial.gen.js";
-import type { StartPracticeTrialData, StartPracticeTrialError } from "../../types.gen.js";
+import type {
+	StartPracticeTrialData,
+	StartPracticeTrialError,
+	StartPracticeTrialResponse,
+} from "../../types.gen.js";
 
 /**
  * Try a practice on one item
@@ -13,9 +17,13 @@ import type { StartPracticeTrialData, StartPracticeTrialError } from "../../type
  */
 export const startPracticeTrialMutation = (
 	options?: Partial<Options<StartPracticeTrialData>>,
-): UseMutationOptions<unknown, StartPracticeTrialError, Options<StartPracticeTrialData>> => {
+): UseMutationOptions<
+	StartPracticeTrialResponse,
+	StartPracticeTrialError,
+	Options<StartPracticeTrialData>
+> => {
 	const mutationOptions: UseMutationOptions<
-		unknown,
+		StartPracticeTrialResponse,
 		StartPracticeTrialError,
 		Options<StartPracticeTrialData>
 	> = {

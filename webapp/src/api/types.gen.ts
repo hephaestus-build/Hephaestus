@@ -23729,6 +23729,16 @@ export type StartPracticeTrialErrors = {
 
 export type StartPracticeTrialError = StartPracticeTrialErrors[keyof StartPracticeTrialErrors];
 
+export type StartPracticeTrialResponses = {
+	/**
+	 * The trial, queued or running
+	 */
+	202: Trial;
+};
+
+export type StartPracticeTrialResponse =
+	StartPracticeTrialResponses[keyof StartPracticeTrialResponses];
+
 export type GetPracticeTrialData = {
 	body?: never;
 	path: {

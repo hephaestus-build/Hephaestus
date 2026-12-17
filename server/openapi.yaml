@@ -14494,6 +14494,12 @@ paths:
               $ref: "#/components/schemas/StartTrialRequest"
         required: true
       responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trial"
+          description: "The trial, queued or running"
         "422":
           content:
             application/problem+json:

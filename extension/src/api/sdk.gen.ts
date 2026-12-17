@@ -1212,6 +1212,7 @@ import type {
 	SetTeamWorkRetentionResponses,
 	StartPracticeTrialData,
 	StartPracticeTrialErrors,
+	StartPracticeTrialResponses,
 	StartScanData,
 	StartScanErrors,
 	StartScanResponses,
@@ -9207,8 +9208,12 @@ export const syncPracticeRepository = <ThrowOnError extends boolean = false>(
  */
 export const startPracticeTrial = <ThrowOnError extends boolean = false>(
 	options: Options<StartPracticeTrialData, ThrowOnError>,
-): RequestResult<unknown, StartPracticeTrialErrors, ThrowOnError> =>
-	(options.client ?? client).post<unknown, StartPracticeTrialErrors, ThrowOnError>({
+): RequestResult<StartPracticeTrialResponses, StartPracticeTrialErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		StartPracticeTrialResponses,
+		StartPracticeTrialErrors,
+		ThrowOnError
+	>({
 		security: [
 			{
 				key: "bearerAuth",
