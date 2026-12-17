@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -87,7 +88,10 @@ class TeamReviewRequestService implements TeamReviewRequests {
                 .findFirst()
                 .filter(id -> expectedSetupId == null || id.equals(expectedSetupId))
                 .orElseThrow(TeamReviewRequestService::notFound);
-        String practiceVersions = String.join(",", setups.findPracticeVersions(workspaceId, setupId));
+        // The practices that the review runs, so that a failed review of them counts as a retry of this key.
+        String practiceVersions = requests.practicesOf(workspaceId, setupId).reviewed().stream()
+                .map(practice -> practice.id() + ":" + practice.versionId())
+                .collect(Collectors.joining(","));
         long retries = setups.countRetriable(workspaceId, setupId, versionId.toString(), practiceVersions);
         return new Checked(setupId, SetupReviewRequest.teamKey(setupId, versionId, practiceVersions, retries));
     }

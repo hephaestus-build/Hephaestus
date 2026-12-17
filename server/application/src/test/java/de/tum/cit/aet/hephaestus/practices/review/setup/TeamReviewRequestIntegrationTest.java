@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamReviewRequests;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
@@ -56,6 +57,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -212,6 +214,65 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         assertThat(reviewPractices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspace(), review))
                 .extracting(row -> row.getPracticeId())
                 .containsExactlyElementsOf(ids);
+    }
+
+    @Test
+    void shouldReviewOnlyTheLivePracticeAndKeepTheSetupWhenAnAdminStoppedTheOther() {
+        long stopped = practice();
+        setup = offered(team, List.of(practiceId, stopped));
+        setReviewer(stopped, ReviewedByKind.NOBODY);
+        var version = submit(alice);
+
+        UUID review = requested(alice, version);
+
+        assertThat(practicesOf(review)).containsExactly(practiceId);
+        assertThat(jdbc.queryForObject("SELECT setup_id FROM review WHERE id = ?", UUID.class, review))
+                .isEqualTo(setup);
+        assertThat(setupPractices(setup)).containsExactly(practiceId, stopped);
+        // The key counts the practices that ran, so a member can still ask again after a failed review.
+        end(review, "FAILED");
+        UUID retry = requested(bob, version);
+        assertThat(retry).isNotEqualTo(review);
+        assertThat(practicesOf(retry)).containsExactly(practiceId);
+    }
+
+    @Test
+    void shouldRefuseWithTheStoppedPracticesAndHowToStartOneWhenHephaestusReviewsNoneOfTheSetup() {
+        long other = practice();
+        setup = offered(team, List.of(practiceId, other));
+        setReviewer(practiceId, ReviewedByKind.NOBODY);
+        setReviewer(other, ReviewedByKind.NOBODY);
+        var version = submit(alice);
+
+        var problem = json(request(alice, version).expectStatus().isEqualTo(422));
+
+        var slugs = Stream.of(slug(practiceId), slug(other)).sorted().toList();
+        assertThat(problem)
+                .containsEntry(
+                        "detail",
+                        "Hephaestus reviews none of the practices in this review setup now. People or nobody review "
+                                + slugs.get(0) + ", " + slugs.get(1) + ". To start one again, a workspace owner or"
+                                + " admin opens it in Practice setup and sets Reviewed by to Hephaestus.");
+        assertThat(reviewsOf(version)).isEmpty();
+        assertThat(setupPractices(setup)).containsExactly(practiceId, other);
+    }
+
+    @Test
+    void shouldReviewAStoppedPracticeAgainOnceAnAdminStartsItWithNoChangeToTheSetup() {
+        long stopped = practice();
+        setup = offered(team, List.of(practiceId, stopped));
+        setReviewer(stopped, ReviewedByKind.NOBODY);
+        var version = submit(alice);
+        UUID withoutIt = requested(alice, version);
+
+        setReviewer(stopped, ReviewedByKind.HEPHAESTUS);
+        UUID withIt = requested(bob, version);
+
+        assertThat(withIt).isNotEqualTo(withoutIt);
+        assertThat(practicesOf(withoutIt)).containsExactly(practiceId);
+        assertThat(practicesOf(withIt)).containsExactly(practiceId, stopped);
+        assertThat(jdbc.queryForObject("SELECT setup_id FROM review WHERE id = ?", UUID.class, withIt))
+                .isEqualTo(setup);
     }
 
     @Test
@@ -590,6 +651,33 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                 practices.findById(practiceId).orElseThrow(),
                 DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.teamBoard(), "Return every cup"),
                 course.account().getId()));
+    }
+
+    /** What an admin does in Practice setup: {@code NOBODY} stops the practice, {@code HEPHAESTUS} starts it again. */
+    private void setReviewer(long practice, ReviewedByKind by) {
+        transactions.executeWithoutResult(status -> practiceVersions.append(
+                practices.findById(practice).orElseThrow(),
+                DefinitionTestFixtures.reviewedBy(DefinitionTestFixtures.teamBoard(), by),
+                course.account().getId()));
+    }
+
+    private String slug(long practice) {
+        return practices.findById(practice).orElseThrow().getSlug();
+    }
+
+    private List<Long> practicesOf(UUID review) {
+        return reviewPractices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspace(), review).stream()
+                .map(row -> row.getPracticeId())
+                .toList();
+    }
+
+    private List<@Nullable Long> setupPractices(UUID setupId) {
+        return jdbc.queryForList(
+                "SELECT practice_id FROM review_setup_practice WHERE workspace_id = ? AND setup_id = ?"
+                        + " ORDER BY practice_id",
+                Long.class,
+                workspace(),
+                setupId);
     }
 
     private long practice() {

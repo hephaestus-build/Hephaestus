@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.practices.spi.BoundModelSlot;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
@@ -235,6 +237,45 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                         ReviewRequestRejected.class,
                         refusal ->
                                 assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE));
+    }
+
+    @Test
+    void shouldRefuseAnExplicitSelectionOutsideASetupThatNamesAPracticeThatNobodyReviews() {
+        var review = itemReview();
+        recordFingerprintReads(review.ref());
+        long stopped = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> practiceVersions
+                        .create(new PracticeVersionService.NewPractice(
+                                review.workspace(),
+                                "stopped-" + UUID.randomUUID().toString().substring(0, 8),
+                                review.practice().getKind(),
+                                DefinitionTestFixtures.reviewedBy(review.definition(), ReviewedByKind.NOBODY),
+                                null,
+                                0,
+                                review.request().requestedById(),
+                                PracticeState.ACTIVE,
+                                null,
+                                null))
+                        .getId()));
+        var request = ReviewRequest.builder()
+                .workspaceId(review.workspace())
+                .itemId(review.ref().itemId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(review.request().requestedById())
+                .practiceIds(List.of(review.practice().getId(), stopped))
+                .build();
+
+        // Only a request through a review setup skips a stopped practice; a person who chose it chooses again.
+        assertThatThrownBy(() -> service.request(request))
+                .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
+                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
+                    assertThat(refusal.getBody().getDetail())
+                            .isEqualTo("Select eligible practices from this workspace.");
+                });
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+                        review.workspace(), review.ref().itemId()))
+                .isEmpty();
     }
 
     @Test
