@@ -131,7 +131,7 @@ public class ReviewMemberAiPolicy {
 
     public boolean isJobSuppressed(ReviewJob job) {
         // A job under erasure is suppressed before its assignments are read: erasure can remove its review first.
-        return suppression.isReviewJobSuppressed(job.getId());
+        return job.inputsErased() || suppression.isReviewJobSuppressed(job.getId());
     }
 
     /**

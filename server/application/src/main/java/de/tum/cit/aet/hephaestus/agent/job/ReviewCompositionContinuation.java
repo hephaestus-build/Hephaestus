@@ -38,7 +38,7 @@ public class ReviewCompositionContinuation {
     private final ReviewAssignmentStore membership;
     private final FeedbackRepair repairs;
     private final AgentCapacityProperties capacity;
-    private final ReviewRunKind reviewRuns;
+    private final ReviewCompositionResume resume;
 
     public ReviewCompositionContinuation(
             ReviewCompositionBasisRepository bases,
@@ -48,7 +48,7 @@ public class ReviewCompositionContinuation {
             ReviewAssignmentStore membership,
             FeedbackRepair repairs,
             AgentCapacityProperties capacity,
-            ReviewRunKind reviewRuns) {
+            ReviewCompositionResume resume) {
         this.bases = bases;
         this.files = files;
         this.receipts = receipts;
@@ -56,7 +56,7 @@ public class ReviewCompositionContinuation {
         this.membership = membership;
         this.repairs = repairs;
         this.capacity = capacity;
-        this.reviewRuns = reviewRuns;
+        this.resume = resume;
     }
 
     public boolean hasStaged(ReviewJob job) {
@@ -261,7 +261,7 @@ public class ReviewCompositionContinuation {
         if (job.spentAttempts() > capacity.reviewRetries())
             repairs.stop(job.getWorkspaceId(), job.getReviewId(), "RETRIES_EXHAUSTED");
         else if (repairs.pending(job.getWorkspaceId(), job.getReviewId())) {
-            reviewRuns.resumeComposition(job.getWorkspaceId(), job.getReviewId());
+            resume.resumeComposition(job.getWorkspaceId(), job.getReviewId());
             return;
         }
         if (bases.findTrace(job.getWorkspaceId(), job.getId())

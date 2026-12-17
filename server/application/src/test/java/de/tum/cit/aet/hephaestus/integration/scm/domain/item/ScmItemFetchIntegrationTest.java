@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
@@ -281,7 +282,13 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 admission,
                 pulls);
         var discussion = new GitLabDiscussionReader(clients, properties, admission, discussions, notes, issues);
-        var workLookup = new ScmWorkLookup(issues, pulls, reviews, List.of(discussion), discussionMeters);
+        var workLookup = new ScmWorkLookup(
+                issues,
+                pulls,
+                reviews,
+                context.getBean(ErasedGitLabReviews.class),
+                List.of(discussion),
+                discussionMeters);
         var capture = new ScmWorkCapture(
                 pullContent,
                 issueContent,

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
@@ -66,18 +67,21 @@ public class ReviewThreadContentSource {
     private final PullRequestRepository pullRequestRepository;
     private final PullRequestReviewThreadRepository threadRepository;
     private final PullRequestReviewRepository reviewRepository;
+    private final ErasedGitLabReviews erasedReviews;
 
     public ReviewThreadContentSource(
             ObjectMapper objectMapper,
             PullRequestRepository pullRequestRepository,
             PullRequestReviewThreadRepository threadRepository,
             PullRequestReviewRepository reviewRepository,
-            DeliveredPullRequestCommentLookup deliveredComments) {
+            DeliveredPullRequestCommentLookup deliveredComments,
+            ErasedGitLabReviews erasedReviews) {
         this.objectMapper = objectMapper;
         this.deliveredComments = deliveredComments;
         this.pullRequestRepository = pullRequestRepository;
         this.threadRepository = threadRepository;
         this.reviewRepository = reviewRepository;
+        this.erasedReviews = erasedReviews;
     }
 
     /**
@@ -92,10 +96,12 @@ public class ReviewThreadContentSource {
                     new ArrayList<>(threadRepository.findRecentIdsByPullRequestId(pullRequestId, Pageable.unpaged()));
             List<PullRequestReviewThread> threads =
                     threadIds.isEmpty() ? List.of() : threadRepository.findAllByIdWithResolvedBy(threadIds);
-            List<PullRequestReview> reviews = new ArrayList<>(reviewRepository.findRecentByPullRequestIdWithAuthor(
-                    pullRequestId,
-                    Set.of(PullRequestReview.State.PENDING, PullRequestReview.State.UNKNOWN),
-                    Pageable.unpaged()));
+            // An erased reviewer's GitLab review is no one's decision, so it is no decision here (#6209).
+            List<PullRequestReview> reviews =
+                    new ArrayList<>(erasedReviews.without(reviewRepository.findRecentByPullRequestIdWithAuthor(
+                            pullRequestId,
+                            Set.of(PullRequestReview.State.PENDING, PullRequestReview.State.UNKNOWN),
+                            Pageable.unpaged())));
             reviews.sort(Comparator.comparing(
                     PullRequestReview::getSubmittedAt, Comparator.nullsLast(Comparator.naturalOrder())));
 

@@ -300,6 +300,11 @@ public class ReviewJob {
         return new AgentRunRef(runId, workspaceId);
     }
 
+    /** The upgrade erased retained inputs from this job before it admitted any results. */
+    public boolean inputsErased() {
+        return capture != null && capture.path("inputsErased").asBoolean();
+    }
+
     /** A claim starts the attempt. */
     public void start(Instant at) {
         move(ReviewJobStatus.RUNNING);

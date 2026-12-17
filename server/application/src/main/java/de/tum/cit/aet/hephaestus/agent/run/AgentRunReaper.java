@@ -118,7 +118,9 @@ public class AgentRunReaper {
     private void takeBack(AgentRunHandler handler, AgentRunRepository.ExpiredRow row) {
         AgentRunKind kind = handler.kind();
         transactions.executeWithoutResult(status -> {
-            handler.lock(new AgentRunRef(row.getId(), row.getWorkspaceId()));
+            var run = new AgentRunRef(row.getId(), row.getWorkspaceId());
+            handler.lock(run);
+            if (handler.cancelInvalidatedRun(run)) return;
             AgentRunFence lost = new AgentRunFence(row.getId(), row.getWorkspaceId(), row.getLeaseEpoch());
             if (row.getPastDeadline()
                     && row.getAttempt() < handler.retries()
@@ -185,6 +187,7 @@ public class AgentRunReaper {
         transactions.executeWithoutResult(status -> {
             var run = new AgentRunRef(row.getId(), row.getWorkspaceId());
             handler.lock(run);
+            if (handler.cancelInvalidatedRun(run)) return;
             var reason = row.getPastDeadline() ? AgentRunStopReason.DEADLINE : AgentRunStopReason.NOT_STARTED;
             handler.ended(run, row.getLeaseEpoch(), reason);
             if (!taken(

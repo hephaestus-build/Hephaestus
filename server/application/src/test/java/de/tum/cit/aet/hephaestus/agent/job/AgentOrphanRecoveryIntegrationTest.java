@@ -427,6 +427,32 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(RuntimeJobTestData.runState(jdbc, failed)).isEqualTo("ENDED");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCancelAReviewWithErasedInputsWhenItsRunExpires(boolean beforeClaim) {
+        String worker = "erased-input-review";
+        UUID jobId = beforeClaim
+                ? jobWithRun(worker, null, 0, null, ReviewJobStatus.QUEUED)
+                : runningJobOwnedBy(worker, Instant.now(), 5);
+        UUID runId = runOf(jobId);
+        if (beforeClaim) {
+            jdbc.update("UPDATE agent_run SET deadline=now()-interval '1 second' WHERE id=?", runId);
+        } else {
+            expireLeasesOf(worker);
+        }
+        jdbc.update("UPDATE review_job SET capture=jsonb_build_object('inputsErased', true) WHERE id=?", jobId);
+
+        reaper.reap();
+
+        ReviewJob stopped = jobRepository.findById(jobId).orElseThrow();
+        assertThat(stopped.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(stopped.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
+        assertThat(stopped.getErrorMessage()).isNull();
+        assertThat(RuntimeJobTestData.runState(jdbc, stopped)).isEqualTo("ENDED");
+        assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_run WHERE id=?", String.class, runId))
+                .isEqualTo(AgentRunStopReason.CANCELLED.name());
+    }
+
     @Test
     @DisplayName("a requeue is fenced on the epoch — a stale caller cannot steal a job a later claim took")
     void requeueOrphanDoesNotStealAJobReclaimedBySomeoneElse() {
@@ -1716,10 +1742,19 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID runningJobOwnedBy(String workerId, Instant startedAt, int attempt, @Nullable ItemRef preparedWork) {
+        return jobWithRun(workerId, startedAt, attempt, preparedWork, ReviewJobStatus.RUNNING);
+    }
+
+    private UUID jobWithRun(
+            String workerId,
+            @Nullable Instant startedAt,
+            int attempt,
+            @Nullable ItemRef preparedWork,
+            ReviewJobStatus status) {
         ReviewJob job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace.getId());
 
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
+        ReviewJobFixtures.withStatus(job, status);
         job.setConfigSnapshot(new ConfigSnapshot(
                         ConfigSnapshot.SCHEMA_VERSION,
                         new FrozenModel(

@@ -18,12 +18,10 @@ import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -63,15 +61,6 @@ public class ReviewRunKind implements AgentRunHandler {
     /** A review whose workspace authority narrowed while it ran (ADR 0134). */
     static final String AUTHORITY_CHANGED = "Access to the workspace changed while the review ran, so it stopped.";
 
-    /**
-     * {@link #RETRIES_EXHAUSTED} for a queued job, with the crash of its last attempt's review programs when they
-     * recorded one. The attempt that ended last spent the last retry.
-     */
-    static String retriesExhausted(ReviewJob job) {
-        String why = RunnerEnd.describeProgramFailure(job.getCapture(), job.spentAttempts() - 1);
-        return why == null ? RETRIES_EXHAUSTED : RETRIES_EXHAUSTED + " " + why;
-    }
-
     private static final Logger log = LoggerFactory.getLogger(ReviewRunKind.class);
 
     private final ReviewJobRepository jobs;
@@ -84,8 +73,8 @@ public class ReviewRunKind implements AgentRunHandler {
     private final ReviewStart reviewStart;
     private final FeedbackRepair repairs;
     private final MeterRegistry meters;
-    private final ReviewProducerPin pins;
     private final ApplicationEventPublisher events;
+    private final ReviewJobLifecycleService lifecycle;
 
     ReviewRunKind(
             ReviewJobRepository jobs,
@@ -98,8 +87,8 @@ public class ReviewRunKind implements AgentRunHandler {
             ReviewStart reviewStart,
             FeedbackRepair repairs,
             MeterRegistry meters,
-            ReviewProducerPin pins,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            ReviewJobLifecycleService lifecycle) {
         this.jobs = jobs;
         this.runs = runs;
         this.capacity = capacity;
@@ -110,8 +99,8 @@ public class ReviewRunKind implements AgentRunHandler {
         this.reviewStart = reviewStart;
         this.repairs = repairs;
         this.meters = meters;
-        this.pins = pins;
         this.events = events;
+        this.lifecycle = lifecycle;
         compositionUnconfirmed(AgentRunStopReason.ATTEMPTS_EXHAUSTED);
         compositionUnconfirmed(AgentRunStopReason.DEADLINE);
     }
@@ -179,6 +168,16 @@ public class ReviewRunKind implements AgentRunHandler {
         jobs.lockByRun(run.id(), run.workspaceId());
     }
 
+    @Override
+    @Transactional
+    public boolean cancelInvalidatedRun(AgentRunRef run) {
+        var job = jobs.lockByRun(run.id(), run.workspaceId()).orElse(null);
+        if (job == null || !job.inputsErased()) return false;
+        if (job.getStatus() != ReviewJobStatus.QUEUED && job.getStatus() != ReviewJobStatus.RUNNING) return false;
+        lifecycle.cancelIfActive(job.getWorkspaceId(), job.getId(), ReviewJobCancellationReason.PERSON_DATA_ERASED);
+        return true;
+    }
+
     /**
      * The job goes back to the queue, unless the lost lease spent its last retry: then the review fails now, and its
      * run ends with it. The reaper's write settles the lost claim's open calls.
@@ -233,7 +232,11 @@ public class ReviewRunKind implements AgentRunHandler {
         boolean queued = job.getStatus() == ReviewJobStatus.QUEUED;
         if (queued && !ResultAdmissionService.isAdmitted(job)) {
             jobs.transitionStatus(
-                    job.getId(), ReviewJobStatus.FAILED, now, retriesExhausted(job), Set.of(ReviewJobStatus.QUEUED));
+                    job.getId(),
+                    ReviewJobStatus.FAILED,
+                    now,
+                    RunnerEnd.retriesExhausted(job),
+                    Set.of(ReviewJobStatus.QUEUED));
             return;
         }
         if (!queued && (job.getStatus() != ReviewJobStatus.RUNNING || job.getAttempt() != attempt(lastEpoch))) return;
@@ -420,36 +423,6 @@ public class ReviewRunKind implements AgentRunHandler {
     @Transactional(propagation = Propagation.MANDATORY)
     public void releaseBudgetHolds(long workspaceId) {
         runs.releaseHolds(workspaceId, AgentRunHold.BUDGET);
-    }
-
-    /**
-     * Queues the composition of a completed review again when delivery proof can resume it: on a new run that
-     * continues the ended one, so its attempts keep their own numbers.
-     *
-     * @return whether a composition was queued
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean resumeComposition(long workspaceId, UUID reviewId) {
-        receipts.holdCopyAdmission();
-        if (jobs.lockParentByReview(workspaceId, reviewId).isEmpty()) return false;
-        // A job that sealed before the pin existed is LEGACY, but a later seal can pin another producer on the review:
-        // its composition then never resumes, so the review never gets both kinds of feedback.
-        if (pins.pinned(workspaceId, reviewId)
-                .filter(pinned -> pinned != FeedbackProducer.LEGACY)
-                .isPresent()) return false;
-        var resumable = jobs.lockResumableComposition(workspaceId, reviewId, capacity.reviewRetries())
-                .orElse(null);
-        if (resumable == null) return false;
-        AgentRunRef ended = new AgentRunRef(resumable.getRunId(), workspaceId);
-        // A review that composed on its review run, before composition had a run of its own, resumes on one. That run
-        // ended COMPLETED long ago and does not change, so it is resumed work like any other, not a hand-off.
-        // A repair is new work, requested now: it runs under the access of now, not of the review that it resumes.
-        AgentRunRef next = runs.resume(
-                ended, resumable.getEpoch(), AgentRunKind.REVIEW_COMPOSE, null, ReviewCompositionBasis.RETENTION);
-        jobs.queueOnRun(resumable.getId(), workspaceId, next.id());
-        reviewStart.requeue(workspaceId, reviewId);
-        runs.retire(ended);
-        return true;
     }
 
     private Counter compositionUnconfirmed(AgentRunStopReason reason) {
