@@ -34,6 +34,7 @@ const workspace = {
 	activeMonitoredChannelCount: 2,
 	personalContext: { granted: false, termsVersion: 1 },
 	paused: false,
+	slackAccountConnected: true,
 };
 
 export const Linked = meta.story({
@@ -189,6 +190,56 @@ export const SavingTwoWorkspaces = meta.story({
 		}
 		await expect(channelMessages("Teaching")).not.toHaveAttribute("aria-readonly", "true");
 		await expect(channelMessages("Teaching")).not.toHaveAttribute("aria-busy", "true");
+	},
+});
+
+const disconnected = { ...workspace, slackAccountConnected: false };
+
+/**
+ * The person disconnected Slack, and their messages are still in use: the row stays, and turning
+ * message use off asks first, as it does while Slack is connected.
+ */
+export const DisconnectedMessageUseOn = meta.story({
+	args: {
+		workspaces: [disconnected],
+		isSlackLinked: false,
+		canConnectSlack: true,
+	},
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByText("Slack is not connected")).toBeVisible();
+		await expect(canvas.getByText("Slack not connected")).toBeVisible();
+		await expect(
+			canvas.queryByRole("switch", { name: /use my personal context/iu }),
+		).not.toBeInTheDocument();
+
+		await userEvent.click(canvas.getByRole("switch", { name: "Use your channel messages" }));
+		const dialog = await screen.findByRole("alertdialog");
+		await userEvent.click(within(dialog).getByRole("button", { name: "Stop using and delete" }));
+		await expect(args.onToggleChannelMessages).toHaveBeenCalledWith("hephaestustest", false);
+	},
+});
+
+/**
+ * The person disconnected Slack and turned message use off: turning it on is not offered until they
+ * connect Slack again.
+ */
+export const DisconnectedMessageUseOff = meta.story({
+	args: {
+		workspaces: [{ ...disconnected, channelMessagesAllowed: false }],
+		isSlackLinked: false,
+		canConnectSlack: true,
+	},
+	play: async ({ args, canvas }) => {
+		const messageUse = canvas.getByRole("switch", { name: "Use your channel messages" });
+		await expect(messageUse).toHaveAttribute("aria-readonly", "true");
+		// The field also lends the switch its general description, so the reason is one part of it.
+		await expect(messageUse).toHaveAccessibleDescription(
+			/Connect Slack again to allow your channel messages\./u,
+		);
+
+		await userEvent.click(messageUse);
+		await expect(args.onToggleChannelMessages).not.toHaveBeenCalled();
+		await expect(messageUse).not.toBeChecked();
 	},
 });
 
