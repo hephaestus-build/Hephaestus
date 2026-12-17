@@ -334,6 +334,34 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     @Test
     @WithMentorUser
+    void shouldTurnOffFiveSlackUsersWithOnePrivacyFactSoTheAnswerReportsWhatItCommitted() {
+        var others = List.of("UHELD1", "UHELD2", "UHELD3", "UHELD4");
+        others.forEach(slackUserId -> link(slackUserId, account, Instant.now()));
+        for (String slackUserId : others) insertMessage("held." + slackUserId, null, slackUserId);
+
+        var answer = Objects.requireNonNull(patch(false)
+                .expectStatus()
+                .isOk()
+                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .returnResult()
+                .getResponseBody());
+
+        assertThat(answer.channelMessagesAllowed()).isFalse();
+        for (String slackUserId : List.of("UHELD1", "UHELD2", "UHELD3", "UHELD4", SLACK_USER)) {
+            assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
+                            workspace.getId(), slackUserId))
+                    .as(slackUserId)
+                    .isTrue();
+        }
+        assertThat(messageTimestamps()).isEmpty();
+        // An answer confirms only a few stored facts. One fact names every Slack user, so any number of them fits.
+        assertThat(withdrawalFactsInTheJournal()).isOne();
+        assertThat(withdrawalsInTheJournal())
+                .containsExactlyInAnyOrder("UHELD1", "UHELD2", "UHELD3", "UHELD4", SLACK_USER);
+    }
+
+    @Test
+    @WithMentorUser
     void shouldTurnOffAnOlderDisconnectedSlackUserThatTheAccountStillHoldsWhenAnotherAccountHoldsTheNewerOne() {
         link("UNEWER", account, Instant.now());
         link("UNEWER", otherAccount, Instant.now());
@@ -352,9 +380,17 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     /** The Slack users whose withdrawal in this workspace the privacy journal holds. */
     private List<@Nullable String> withdrawalsInTheJournal() {
         return jdbc.queryForList(
-                "SELECT refs->>'slackUserId' FROM privacy_journal"
+                "SELECT jsonb_array_elements_text(refs->'slackUserIds') FROM privacy_journal"
                         + " WHERE kind = 'SLACK_PARTICIPANT_WITHDRAWN' AND refs->>'workspaceId' = ?",
                 String.class,
+                Long.toString(workspace.getId()));
+    }
+
+    private @Nullable Integer withdrawalFactsInTheJournal() {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM privacy_journal"
+                        + " WHERE kind = 'SLACK_PARTICIPANT_WITHDRAWN' AND refs->>'workspaceId' = ?",
+                Integer.class,
                 Long.toString(workspace.getId()));
     }
 

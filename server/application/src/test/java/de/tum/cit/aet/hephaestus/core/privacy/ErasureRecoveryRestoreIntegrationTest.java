@@ -1040,7 +1040,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
-                  "slackUserId":"U-opted-out","scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
+                  "slackUserIds":["U-opted-out"],"scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
                 """.formatted(workspace.getId());
         assertThat(slackMessagesOf("U-opted-out"))
                 .as("the restore brought the words back")
@@ -1095,7 +1095,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /**
      * Row 30 after a disconnect: the person disconnected Slack before the opt-out, so the link is disabled. The replayed
-     * opt-out still erases the conversation results about the account that holds the link.
+     * opt-out still erases the conversation results about the account that holds the link. The fact has the shape that
+     * an earlier release recorded, with one {@code slackUserId}.
      */
     @Test
     void shouldWithdrawAgainASlackParticipantWhoDisconnectedSlackBeforeTheOptOut() throws Exception {
