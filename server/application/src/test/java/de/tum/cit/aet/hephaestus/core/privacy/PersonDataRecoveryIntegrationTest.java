@@ -456,7 +456,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"ACCOUNT_ERASED","refs":{"accountId":%d}},
                  {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
-                  "serverUrl":"https://gitlab.added-after-the-restore.example.test","subject":"4242"}],
+                  "serverUrl":"https://gitlab.added-after-the-restore.example.test","subject":"4242"},
+                  {"providerType":"FIGMA","serverUrl":"https://figma.example.test","subject":"opaque-42"}],
                   "externalCopiesRemoved":false}}]}
                 """.formatted(absentAccount()));
         var processing = new AtomicBoolean();

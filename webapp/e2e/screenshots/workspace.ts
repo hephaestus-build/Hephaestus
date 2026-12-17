@@ -295,6 +295,7 @@ function feedback(
 		readAt: null,
 		response: null,
 		unverifiedHistory: false,
+		copy: { state: "POSTED", deadline: null },
 		whatGoodLooksLike: null,
 		whyItMatters: null,
 		withdrawn: false,
@@ -388,6 +389,7 @@ const conversation: Conversation = {
 	lastAnswerAt: minutesAgo(3),
 	lastReadAt: minutesAgo(3),
 	latestSeq: 2,
+	scopeEpoch: 0,
 	threads: [],
 };
 

@@ -44,16 +44,39 @@ public class LoginProvider {
         GITHUB,
         GITLAB,
         /** Link-only OIDC provider; attaching its identity requires an authenticated account. */
-        SLACK,
+        SLACK(Link.TEAM),
         /** Link-only OAuth2 provider; Outline identity comes from POST /api/auth.info, without OIDC discovery. */
-        OUTLINE,
+        OUTLINE(Link.TEAM),
         /** A generic OpenID Connect issuer; {@code base_url} holds the issuer. It signs in. */
         OIDC,
-        FIGMA;
+        FIGMA(Link.DIRECT);
 
-        /** Read stored rows before allowing this version to create a registration. */
-        public boolean available() {
-            return this != FIGMA;
+        private enum Link {
+            STANDARD,
+            TEAM,
+            DIRECT
+        }
+
+        private final Link link;
+
+        ProviderType() {
+            this(Link.STANDARD);
+        }
+
+        ProviderType(Link link) {
+            this.link = link;
+        }
+
+        public boolean requiresTeam() {
+            return link == Link.TEAM;
+        }
+
+        public boolean linksDirectly() {
+            return link == Link.DIRECT;
+        }
+
+        public boolean operatorPinned() {
+            return this == FIGMA;
         }
 
         /** Link-only providers cannot start an unauthenticated sign-in. */

@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.common;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -150,8 +152,12 @@ public class GitHubAccessReader {
                     isBaseRole(body.roleName())
                             ? Objects.requireNonNull(body.roleName())
                             : highest(body.permissions()));
-        } catch (WebClientResponseException.NotFound absent) {
-            return Optional.empty();
+        } catch (WebClientResponseException failure) {
+            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
+                    instanceof ProviderReply.NotFound) {
+                return Optional.empty();
+            }
+            throw failure;
         }
     }
 
@@ -185,8 +191,12 @@ public class GitHubAccessReader {
                     .retrieve()
                     .bodyToMono(type)
                     .block(syncProperties.graphqlTimeout()));
-        } catch (WebClientResponseException.NotFound absent) {
-            return Optional.empty();
+        } catch (WebClientResponseException failure) {
+            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
+                    instanceof ProviderReply.NotFound) {
+                return Optional.empty();
+            }
+            throw failure;
         }
     }
 
@@ -201,8 +211,12 @@ public class GitHubAccessReader {
                     .toBodilessEntity()
                     .block(syncProperties.graphqlTimeout());
             return response != null && response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT);
-        } catch (WebClientResponseException.NotFound absent) {
-            return false;
+        } catch (WebClientResponseException failure) {
+            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
+                    instanceof ProviderReply.NotFound) {
+                return false;
+            }
+            throw failure;
         }
     }
 }

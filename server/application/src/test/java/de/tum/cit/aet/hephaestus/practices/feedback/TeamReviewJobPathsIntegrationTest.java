@@ -196,18 +196,18 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
         store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
         UUID reader = copyOfReview();
         var rows = new TeamReviewRows(client);
-        UUID resting = rows.feedback(reader, supportingResult, "CONVERSATION", "WITHHELD", "VOLUME_CAPPED", false);
+        UUID resting = rows.feedback(reader, supportingResult, "PRACTICE_PAGE", "WITHHELD", "VOLUME_CAPPED", false);
         jdbc.update(
                 "UPDATE feedback SET checks = (SELECT checks FROM feedback WHERE id = ?) WHERE id = ?",
                 feedbackId,
                 resting);
-        assertThat(reads.reviewChecks(workspace.getId(), reader))
+        assertThat(reads.reviewChecks(workspace.getId(), reader, developerId))
                 .as("before the result is a team's, as a control")
                 .isNotEmpty();
 
         rows.readBy(reviewId, rows.team(workspace.getId(), developerId));
 
-        assertThat(reads.reviewChecks(workspace.getId(), reader)).isEmpty();
+        assertThat(reads.reviewChecks(workspace.getId(), reader, developerId)).isEmpty();
     }
 
     /**

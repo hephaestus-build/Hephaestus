@@ -456,7 +456,7 @@ export function listenToStorybook(names: readonly string[]) {
 }
 
 /** Reads the viewport the rendered story asks for. Runs in the page. */
-function requestedViewport(): ViewportRequest {
+export function requestedViewport(): ViewportRequest {
 	// The page runs this function on its own, without the module around it.
 	// oxlint-disable-next-line unicorn/consistent-function-scoping
 	const read = (value: unknown, key: string): unknown =>
@@ -792,6 +792,18 @@ const attempt = ({ outcome, detail }: Result) => `${outcome}${detail === "" ? ""
 export const describeResult = (result: Failure) =>
 	`  ${result.id} (${result.size.width} × ${result.size.height}): ${result.repeat}; first: ${attempt(result)}; again: ${result.again === undefined ? "not opened" : attempt(result.again)}`;
 
+/** Affected stories use the same viewport and retry rules as the full catalog. */
+export async function checkStoryFailures(
+	openContext: OpenContext,
+	origin: string,
+	ids: readonly string[],
+	concurrency: number,
+): Promise<Failure[]> {
+	const first = await checkAll(openContext, origin, ids, concurrency);
+	const failed = first.filter((result) => result.outcome !== "passed").map(({ id }) => id);
+	return failures(first, await checkAgain(openContext, origin, failed));
+}
+
 async function main(args: readonly string[]): Promise<number> {
 	const [staticDir] = args;
 	if (staticDir === undefined) {
@@ -818,15 +830,11 @@ async function main(args: readonly string[]): Promise<number> {
 	const browser = await chromium.launch();
 	try {
 		const started = Date.now();
-		const openContext = playwrightContexts(browser);
-		const firstPass = await checkAll(openContext, origin, ids, concurrency);
-		const failedFirst = firstPass.filter((r) => r.outcome !== "passed").map((r) => r.id);
-		const rerun = await checkAgain(openContext, origin, failedFirst);
-		const failed = failures(firstPass, rerun);
+		const failed = await checkStoryFailures(playwrightContexts(browser), origin, ids, concurrency);
 		const blocking = failed.filter((failure) => failure.blocking);
 		const cleared = failed.filter((failure) => !failure.blocking);
 		console.log(
-			`Opened ${ids.length} stories in ${Math.round((Date.now() - started) / 1000)} s: ${failedFirst.length} failed the first attempt, ${blocking.length} fail the check.`,
+			`Opened ${ids.length} stories in ${Math.round((Date.now() - started) / 1000)} s: ${failed.length} failed the first attempt, ${blocking.length} fail the check.`,
 		);
 		if (cleared.length > 0) {
 			console.log(

@@ -32,6 +32,9 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
     @Autowired
     WebTestClient client;
 
+    @Autowired
+    FeedbackCardService cards;
+
     @Test
     void shouldAnswerTheSameNotFoundForEveryFeedbackThatIsNotTheCallersOwnOnWork() {
         var own = page(workspace.getId(), developerId, reviewId);
@@ -90,6 +93,12 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
         var bodies = requests.stream().map(this::notFound).toList();
         assertThat(bodies).allSatisfy(body -> assertThat(body).isEqualTo(bodies.getFirst()));
         assertThat(bodies.getFirst().path("status").asInt()).isEqualTo(404);
+
+        // The practice page's summary knows the same one card and no other. The person's practice page of the other
+        // workspace knows only that workspace's card.
+        var asked = List.of(own, anotherPersons, anotherWorkspaces, slack, outline, onWork, team, replaced);
+        assertThat(cards.summaries(workspace.getId(), developerId, asked)).containsOnlyKeys(own);
+        assertThat(cards.summaries(otherWorkspace.getId(), developerId, asked)).containsOnlyKeys(anotherWorkspaces);
     }
 
     private int status(UUID feedbackId) {

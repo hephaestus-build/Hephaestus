@@ -1,28 +1,51 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
+import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.practices.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -46,12 +69,30 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     PracticeTrialService trials;
 
+    @Autowired
+    AccountRepository accounts;
+
+    @Autowired
+    MembershipService memberships;
+
+    @Autowired
+    ObjectMapper mapper;
+
+    @Autowired
+    List<McpTool> tools;
+
     Scenario scenario;
 
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
+    }
+
+    @AfterEach
+    void clearTheToolContext() {
+        WorkspaceContextHolder.clearContext();
+        SecurityContextHolder.clearContext();
     }
 
     String root() {
@@ -150,10 +191,10 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
         retention.purge();
 
-        assertThat(read(expired).outcomeRemoved()).isTrue();
+        assertThat(getTrial(expired).outcomeRemoved()).isTrue();
         assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, expired))
                 .isTrue();
-        assertThat(read(recent).outcomeRemoved()).isFalse();
+        assertThat(getTrial(recent).outcomeRemoved()).isFalse();
         assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, recent))
                 .isFalse();
     }
@@ -171,7 +212,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private TrialDTO read(UUID id) {
+    private TrialDTO getTrial(UUID id) {
         return Objects.requireNonNull(http.get()
                 .uri(root() + "/" + id)
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
@@ -264,6 +305,253 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                     .as(choice.name())
                     .isFalse();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/coverage", "/feedback-checks"})
+    void shouldAnswerATrialToAnotherAdminAsAnUnknownReview(String path) {
+        UUID trial = admissions
+                .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
+                .review()
+                .getId();
+        get(reviews() + "/" + trial + path, ReviewIntegrationData.memberToken(scenario))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        String otherAdmin = "mock-jwt-member-" + admin();
+        var unknown = notFound(reviews() + "/" + UUID.randomUUID() + path, otherAdmin);
+        assertThat(notFound(reviews() + "/" + trial + path, otherAdmin))
+                .usingRecursiveComparison()
+                // Spring sets the instance to the request path, which contains the queried id; each request
+                // has its id.
+                .ignoringFields("instance", "properties.requestId")
+                .isEqualTo(unknown);
+    }
+
+    @Test
+    void shouldLeaveATrialOutOfTheLineageThatAnotherAdminReads() {
+        UUID trial = admissions
+                .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
+                .review()
+                .getId();
+        String item = reviews() + "/lineage?kind=ITEM&itemId=" + scenario.item().getId();
+        var started = getJson(item, ReviewIntegrationData.memberToken(scenario));
+        assertThat(started.get("nodes").valueStream().map(node -> node.get("id").asString()))
+                .contains("review:" + trial);
+
+        String otherAdmin = "mock-jwt-member-" + admin();
+        // The item's lineage as it reads with no trial: the item alone.
+        ObjectNode withoutTrial = started.deepCopy();
+        var nodes = withoutTrial.putArray("nodes");
+        started.get("nodes")
+                .valueStream()
+                .filter(node -> "ITEM".equals(node.get("kind").asString()))
+                .forEach(nodes::add);
+        withoutTrial.putArray("edges");
+        assertThat(getJson(item, otherAdmin)).isEqualTo(withoutTrial);
+
+        var unknown = notFound(reviews() + "/lineage?kind=REVIEW&reviewId=" + UUID.randomUUID(), otherAdmin);
+        assertThat(notFound(reviews() + "/lineage?kind=REVIEW&reviewId=" + trial, otherAdmin))
+                .usingRecursiveComparison()
+                .ignoringFields("instance", "properties.requestId")
+                .isEqualTo(unknown);
+    }
+
+    /** The MCP review tools answer another admin as the routes do: the trial is not listed and reads as unknown. */
+    @Test
+    void shouldLeaveATrialOutOfTheReviewToolsForAnotherAdmin() {
+        UUID trial = admissions
+                .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
+                .review()
+                .getId();
+        Map<String, Object> ofTheItem = Map.of("itemId", scenario.item().getId().toString());
+        Map<String, Object> theTrial = Map.of("reviewId", trial.toString());
+
+        asTheToolsCaller(Objects.requireNonNull(scenario.account().getId()));
+        var started = listed(ofTheItem);
+        assertThat(started).contains(trial.toString());
+        assertThat(call("get_review", theTrial).get("id").asString()).isEqualTo(trial.toString());
+
+        asTheToolsCaller(admin());
+        assertThat(listed(ofTheItem))
+                .isEqualTo(started.stream()
+                        .filter(id -> !id.equals(trial.toString()))
+                        .toList());
+        var unknown = catchThrowable(
+                () -> call("get_review", Map.of("reviewId", UUID.randomUUID().toString())));
+        assertThat(unknown).isInstanceOf(EntityNotFoundException.class);
+        assertThat(catchThrowable(() -> call("get_review", theTrial)))
+                .isExactlyInstanceOf(unknown.getClass())
+                .hasMessage(unknown.getMessage());
+    }
+
+    @Test
+    void shouldLeaveATrialOutOfTheItemTraceThatAnotherAdminReads() {
+        String path = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/items/"
+                + scenario.item().getId() + "/trace";
+        String otherAdmin = "mock-jwt-member-" + admin();
+        var withoutTrial = getJson(path, otherAdmin);
+
+        UUID trial = admissions
+                .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
+                .review()
+                .getId();
+
+        assertThat(getJson(path, otherAdmin)).isEqualTo(withoutTrial);
+        var requester = getJson(path, ReviewIntegrationData.memberToken(scenario));
+        assertThat(requester
+                        .get("reviews")
+                        .valueStream()
+                        .map(review -> review.get("id").asString()))
+                .contains(trial.toString());
+    }
+
+    @Test
+    void shouldLeaveATrialOutOfTheQueueHeadThatAnotherAdminReads() {
+        admissions.pending(scenario, Instant.now(), null);
+        String path = reviews() + "/queue";
+        long otherAdmin = admin();
+        String otherToken = "mock-jwt-member-" + otherAdmin;
+        var restWithoutTrial = getJson(path, otherToken);
+        asTheToolsCaller(otherAdmin);
+        var mcpWithoutTrial = (ObjectNode) call("get_review_queue", Map.of());
+
+        UUID trial = admissions
+                .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
+                .review()
+                .getId();
+
+        var rest = getJson(path, otherToken);
+        var mcp = call("get_review_queue", Map.of());
+        // The workspace total includes the trial. Each snapshot uses its own read time.
+        assertThat(rest.get("running").asLong())
+                .isEqualTo(restWithoutTrial.get("running").asLong() + 1);
+        assertThat(mcp.get("running").asLong())
+                .isEqualTo(mcpWithoutTrial.get("running").asLong() + 1);
+        restWithoutTrial.set("asOf", rest.get("asOf"));
+        restWithoutTrial.set("running", rest.get("running"));
+        mcpWithoutTrial.set("asOf", mcp.get("asOf"));
+        mcpWithoutTrial.set("running", mcp.get("running"));
+        assertThat(rest).isEqualTo(restWithoutTrial);
+        assertThat(mcp).isEqualTo(mcpWithoutTrial);
+
+        var requester = getJson(path, ReviewIntegrationData.memberToken(scenario));
+        assertThat(requester
+                        .get("head")
+                        .valueStream()
+                        .map(job -> job.get("reviewId").asString()))
+                .contains(trial.toString());
+        asTheToolsCaller(Objects.requireNonNull(scenario.account().getId()));
+        assertThat(call("get_review_queue", Map.of())
+                        .get("head")
+                        .valueStream()
+                        .map(job -> job.get("reviewId").asString()))
+                .contains(trial.toString());
+    }
+
+    @Test
+    void shouldCountAStalledTrialButShowItsWaitOnlyToTheRequester() {
+        var trial = admissions.pending(
+                scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        RuntimeJobTestData.moveJob(
+                jdbc,
+                trial.jobId(),
+                () -> jdbc.update(
+                        "UPDATE review_job SET status='QUEUED', processing_status='NONE', started_at=NULL WHERE id=?",
+                        trial.jobId()));
+        jdbc.update(
+                "UPDATE agent_run SET available_at=? WHERE id=(SELECT run_id FROM review_job WHERE id=?)",
+                Timestamp.from(Instant.now().minus(Duration.ofHours(3))),
+                trial.jobId());
+
+        long other = admin();
+        asTheToolsCaller(other);
+        var hidden = stallEvidence(call("get_review_health", Map.of()));
+        assertThat(hidden.get("waiting").asLong()).isOne();
+        assertThat(hidden.get("oldestWaitSeconds").isNull()).isTrue();
+        assertThat(stallEvidence(getJson(reviews() + "/health", "mock-jwt-member-" + other))
+                        .get("oldestWaitSeconds")
+                        .isNull())
+                .isTrue();
+
+        asTheToolsCaller(Objects.requireNonNull(scenario.account().getId()));
+        assertThat(stallEvidence(call("get_review_health", Map.of()))
+                        .get("oldestWaitSeconds")
+                        .asDouble())
+                .isGreaterThan(2 * 3600);
+    }
+
+    private static JsonNode stallEvidence(JsonNode health) {
+        return health.get("problems")
+                .valueStream()
+                .filter(problem -> problem.get("code").asString().equals("QUEUE_STALLED"))
+                .findFirst()
+                .orElseThrow()
+                .get("evidence");
+    }
+
+    /** The context that the MCP endpoint sets for a workspace admin before a tool runs. */
+    private void asTheToolsCaller(long accountId) {
+        WorkspaceContextHolder.setContext(
+                WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(WorkspaceRole.ADMIN), null));
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")
+                        .header("alg", "none")
+                        .subject(Long.toString(accountId))
+                        .build()));
+    }
+
+    private JsonNode call(String name, Map<String, Object> arguments) {
+        var result = tools.stream()
+                .filter(tool -> tool.definition().name().equals(name))
+                .findFirst()
+                .orElseThrow()
+                .call(arguments);
+        assertThat(result.isError()).as("the tool's error").isNotEqualTo(true);
+        return mapper.valueToTree(result.structuredContent());
+    }
+
+    private List<String> listed(Map<String, Object> arguments) {
+        return call("list_reviews", arguments)
+                .get("reviews")
+                .valueStream()
+                .map(review -> review.get("id").asString())
+                .toList();
+    }
+
+    private String reviews() {
+        return "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews";
+    }
+
+    private WebTestClient.ResponseSpec get(String uri, String token) {
+        return http.get().uri(uri).headers(h -> h.setBearerAuth(token)).exchange();
+    }
+
+    private ProblemDetail notFound(String uri, String token) {
+        return Objects.requireNonNull(get(uri, token)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private ObjectNode getJson(String uri, String token) {
+        JsonNode body = mapper.readTree(Objects.requireNonNull(get(uri, token)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody()));
+        return (ObjectNode) body;
+    }
+
+    private long admin() {
+        long id = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Staff", Account.Status.ACTIVE))
+                .getId());
+        memberships.createMembership(scenario.workspace(), id, WorkspaceRole.ADMIN);
+        return id;
     }
 
     private void choose(long accountId, AiChoice choice) {

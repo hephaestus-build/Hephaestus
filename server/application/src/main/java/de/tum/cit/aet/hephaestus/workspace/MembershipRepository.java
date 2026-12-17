@@ -30,6 +30,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             @Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     @Query(
+            "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL ORDER BY m.id.accountId")
+    List<Long> findCurrentAccountIds(@Param("workspaceId") long workspaceId);
+
+    @Query(
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.reviewSelected = true ORDER BY m.id.accountId")
     List<Long> findSelectedAccountIds(@Param("workspaceId") long workspaceId);
 

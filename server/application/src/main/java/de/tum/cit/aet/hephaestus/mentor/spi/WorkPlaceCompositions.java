@@ -94,7 +94,12 @@ public interface WorkPlaceCompositions {
          * A Not met result would reach the work, but it names no linked author, so it stays private. A review is
          * public only about a person whom Hephaestus knows.
          */
-        NO_LINKED_AUTHOR
+        NO_LINKED_AUTHOR,
+        /**
+         * A Not met result of a linked author would reach the work, but its practice's feedback mode or the workspace's
+         * work copy setting keeps it off. The feedback is withheld by a setting, never a pass.
+         */
+        NOT_ENABLED
     }
 
     /** What a check found. */

@@ -1057,6 +1057,18 @@ export const zFeedbackAccountRef = z.object({
 	id: z.int(),
 });
 
+export const zFeedbackCardCopyState = z.enum([
+	"NONE",
+	"STAGED",
+	"APPROVAL_REQUIRED",
+	"POSTING",
+	"READBACK_FAILED",
+	"POSTED",
+	"WITHDRAWN",
+	"DEADLINE_PASSED",
+	"WITHHELD",
+]);
+
 /**
  * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
  */
@@ -1144,6 +1156,14 @@ export const zFeedbackCopyState = z.enum([
 	"WITHHELD",
 	"RETRACTED",
 ]);
+
+/**
+ * What a practice-page card says about its copy on the work before the person opens the copy.
+ */
+export const zFeedbackCopySummary = z.object({
+	deadline: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	state: zFeedbackCardCopyState,
+});
 
 export const zFeedbackDecisionAction = z.enum(["APPROVE", "REJECT", "WITHDRAW", "RESTORE"]);
 
@@ -1315,7 +1335,6 @@ export const zFeedbackCheck = z.object({
 
 export const zFeedbackCopy = z.object({
 	body: z.string().nullable(),
-	conversationEntryId: z.uuid().nullable(),
 	endLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -1926,6 +1945,8 @@ export const zIdentityView = z.object({
 	displayName: z.string().optional(),
 	id: z.int(),
 	lastLoginAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	linkConfirmation: z.string().optional(),
+	linkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	providerType: z.string(),
 	subject: z.string(),
 	username: z.string().optional(),
@@ -2218,7 +2239,7 @@ export const zConversationTurn = z.object({
 	partial: zConversationTurnPartial.optional(),
 	phase: zConversationTurnPhase.optional(),
 	requestId: z.string(),
-	scopeEpoch: z.int().optional(),
+	scopeEpoch: z.int(),
 	status: zConversationTurnStatus,
 	surface: zConversationTurnSurface,
 	waitingFor: zConversationTurnWaitingFor.optional(),
@@ -2233,7 +2254,7 @@ export const zConversation = z.object({
 	lastAnswerAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	lastReadAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	latestSeq: z.int(),
-	scopeEpoch: z.int().optional(),
+	scopeEpoch: z.int(),
 	threads: z.array(zConversationThreadSummary),
 });
 
@@ -3164,6 +3185,7 @@ export const zPracticePageFeedback = z.object({
 	cleanWork: z.array(zPracticePageCleanWork),
 	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	closedBy: zFeedbackClosedBy.nullable(),
+	copy: zFeedbackCopySummary.nullable(),
 	evidence: z.array(zPracticePageEvidence),
 	groupName: z.string().nullable(),
 	groupSlug: z.string().nullable(),

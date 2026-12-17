@@ -7,13 +7,13 @@
 
 **Supersedes:** [ADR 0112](0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md)
 
-**Amends:** [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rules 1, 19 and 21. [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) rule 16. [ADR 0047](0047-the-practice-profile-has-one-reader.md), its View as user exception. [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), its smallest count.
+**Amends:** [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rules 1, 19 and 21. [ADR 0047](0047-the-practice-profile-has-one-reader.md), its View as user exception. [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), its smallest count.
 
 **Amended by:** [ADR 0153](0153-a-public-page-shows-instance-reach-released-once-each-half-year.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow)
 
 **Builds on:** ADR 0124 (proposed in #4866)
 
-**Relates to:** ADR 0141 and ADR 0149 (proposed in #4868), research datasets and delivery experiments. ADR 0139 (proposed in #4865), delivery decisions
+**Relates to:** ADR 0141 and ADR 0149 (proposed in #4868), research datasets and delivery experiments. ADR 0139 (proposed in #4865), delivery decisions. [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) rule 16 incorporates the removal of the read-only admin view.
 
 ## Context
 
@@ -76,6 +76,11 @@ Option 4.
     - "Your employer sees nothing about you" appears only where the operator declares that it is not the employer.
 11. **Activity shows each reader only what that reader may read.** Its sort stays as ADR 0093 decides it.
     - A member-visible Activity projection follows the provider reader rules of [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md). Or it shows only sources that every member may read. So ADR 0093 rule 1 changes.
+      Member Activity shows a repository only when the server can confirm that every member may read it.
+      A repository counts while the provider recently confirmed it public.
+      It also counts while the last collaborator listing of the repository completed within the visibility bound.
+      That listing must give the provider link of each current member a role that reads code.
+      On GitLab, Guest does not read code.
     - No member-visible projection shows conversations, personal records or practice feedback.
     - The owner's item cards live on a separate owner-only route with its own cache (ADR 0150, proposed in #4862).
 12. **The copy on the work names its developer,** as the work itself does. The admin guide tells the operator that this copy is public to the employer.

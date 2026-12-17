@@ -11,7 +11,8 @@ export type CopyOnTheWork =
 	| {
 			copyState: "STAGED";
 			item: ItemRef;
-			deadlineAt: Date;
+			/** Only while the copy's send has a deadline; a repair's send has none. */
+			deadlineAt?: Date;
 			words: CopyWords;
 			problems: CopyProblem[];
 	  }
@@ -32,13 +33,16 @@ export type CopyOnTheWork =
 	  }
 	| { copyState: "DEADLINE_PASSED"; item: ItemRef; composed: true; words: CopyWords }
 	| { copyState: "DEADLINE_PASSED"; item: ItemRef; composed: false }
-	| { copyState: "WITHHELD"; item: ItemRef; reason: string };
+	| { copyState: "WITHHELD"; item: ItemRef; reason: string }
+	/** A state that this build does not know: an open code. It says only what is certain. */
+	| { copyState: "UNKNOWN"; item: ItemRef };
 
 export type CopyState = CopyOnTheWork["copyState"];
 
 /** The exact words of one copy: one summary and the notes anchored in the work. */
 export interface CopyWords {
-	summary: string;
+	/** A copy whose notes say everything has none. */
+	summary?: string;
 	notes: CopyNote[];
 }
 
@@ -48,7 +52,8 @@ export type CopyNote =
 			path: string;
 			startLine: number;
 			endLine: number;
-			side: string;
+			/** Where the line sits in a diff; not every note names it. */
+			side?: string;
 			body: string;
 	  }
 	| { kind: "FILE_NOTE"; path: string; body: string };
@@ -63,8 +68,11 @@ export interface CopyProblem {
 	exclusionAllowed: boolean;
 }
 
+/** The name of the section, and of the control on a feedback card that opens it. */
+export const COPY_TITLE = "Copy on the work";
+
 /** What the card says about the copy in each state. The server's state names it; no rule here derives it. */
-export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN">, string> = {
+export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">, string> = {
 	NONE: "This review put no copy on the work.",
 	PENDING: "Hephaestus is writing the copy on the work.",
 	STAGED: "The copy is ready. Hephaestus posts it on the work.",
@@ -75,6 +83,36 @@ export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN">, string> = 
 	DEADLINE_PASSED: "The copy was not posted in time.",
 	WITHHELD: "The copy was not posted on the work.",
 };
+
+/** The deadline is for the start of the write. The post can land after it. */
+export function stagedDeadlineText(at: string): string {
+	return `If posting has not started by ${at}, the copy is not posted.`;
+}
+
+/** What a feedback card knows about its copy before the reader opens it. */
+export interface CopySummary {
+	copyState: CopyState;
+	/** Only a staged copy has one, and not every staged copy. */
+	deadlineAt?: Date;
+}
+
+/** The one line of a closed card: the sentences that the opened section says for the same state. */
+export function copySummaryText(
+	{ copyState, deadlineAt }: CopySummary,
+	formatTime: (date: Date) => string,
+): string {
+	// The page states a withdrawal only when it is the reader's own.
+	if (copyState === "WITHDRAWN") {
+		return withdrawnText("PERSON");
+	}
+	if (copyState === "UNKNOWN") {
+		return UNKNOWN_COPY_STATE_TEXT;
+	}
+	if (copyState === "STAGED" && deadlineAt !== undefined) {
+		return `${COPY_STATE_TEXT.STAGED} ${stagedDeadlineText(formatTime(deadlineAt))}`;
+	}
+	return COPY_STATE_TEXT[copyState];
+}
 
 /** Who took the copy off the work; an unknown actor, an open code, gets the sentence that names none. */
 const WITHDRAWN_TEXT = new Map([

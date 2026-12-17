@@ -200,6 +200,28 @@ class FigmaClientTest {
                 .isEqualTo(new FigmaReply.Retryable<>());
     }
 
+    @Test
+    void pinnedAppUsesTheConfiguredConsentAndApiOrigins() {
+        var app = client.registration("https://figma.example");
+        assertThat(app.id()).isEqualTo("figma");
+        assertThat(app.scopes()).isEqualTo("current_user:read file_content:read file_versions:read");
+        assertThat(app.authorizationUri()).isEqualTo("https://figma.example/oauth");
+        assertThat(app.tokenUri()).isEqualTo(figma.url("/v1/oauth/token").toString());
+        assertThat(app.userInfoUri()).isEqualTo(figma.url("/v1/me").toString());
+    }
+
+    @Test
+    void missingHandleStillIdentifiesTheAccountWithoutEmailOrImage() {
+        var user = reply(
+                        200,
+                        "{\"id\":\"stable-id\",\"email\":\"private@example.test\",\"img_url\":\"https://example.test/portrait\"}")
+                .profile(TOKEN)
+                .orElseThrow();
+        assertThat(user.id()).isEqualTo("stable-id");
+        assertThat(user.confirmation()).isEqualTo("Figma account");
+        assertThat(user.toString()).doesNotContain("private@example.test", "portrait");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "{", "{}", "{\"id\":7,\"handle\":\"Example\"}", "{\"id\":\"7\",\"handle\":[]}"})
     void shouldRefuseMalformedOrCoercibleReplies(String body) {

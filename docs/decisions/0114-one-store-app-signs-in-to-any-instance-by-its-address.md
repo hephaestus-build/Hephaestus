@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md): `InstalledClientKind` gains the two mobile apps, the official mobile apps are allowed by default (unlike the extension), a mobile session has its own absolute deadline, and every handoff response names its issuer.
 
-**Builds on:** [ADR 0113](0113-the-mobile-apps-are-native-clients-of-the-server-api.md), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) (the public API contract), [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)
+**Builds on:** [ADR 0113](0113-the-mobile-apps-are-native-clients-of-the-server-api.md), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) (the public API contract), [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md)
 
 ## Context
 

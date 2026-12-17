@@ -215,6 +215,16 @@ There, each one's own start decides whether its sources changed.
 An attempt seals early only when the submitted version ended or no practice is open.
 A refusal that can pass, such as an exhausted budget, keeps every event of the window waiting, so that the retry still selects their union.
 
+If the source refuses consent when the server pins a version, only the occasion that names that version waits with `CONSENT_WITHHELD`.
+The next offer tries the newest occasion in the window.
+The recorded version must still match.
+When a Slack channel resumes, a new [history gap](./sync-lifecycle.mdx) can change a whole thread into an incomplete one.
+The old version then stays withheld with `OCCASION_EVIDENCE_UNAVAILABLE`.
+
+If a review starts, it coalesces the older occasions that waited for consent.
+If it expires, the ledger keeps the consent reason.
+A collection fault still leaves the publication open for retry.
+
 A practice that starts after its own sources changed is withheld.
 Its reason is `REPLACED` when a newer review of the item measured it or can still measure it, and `SOURCES_MOVED` otherwise.
 A newer review that ended without measuring it takes nothing over.
@@ -1356,8 +1366,9 @@ A review with no public Not met result has no handoff.
 The decision then records why, for a person's review as for a work place's:
 
 - `NO_LINKED_AUTHOR`: a Not met result stays private only because it names no linked author. That feedback is withheld, and it is not a pass. This is a guard. An item review assigns each practice to a developer, so a normal seal does not reach it.
+- `NOT_ENABLED`: a Not met result of a linked author stays off the work only because of a setting. The practice's feedback mode is Off or On request, or the workspace turned work copies off. That feedback is withheld, and it is not a pass.
 - `REVIEW_PARTIAL`: the review is partial. A capture or evidence failure is never a claim about the work, so it is not a pass.
-- `NOTHING_TO_SAY`: any other review, such as an obvious pass. This includes a review whose results are all private for their feedback mode or work copy setting.
+- `NOTHING_TO_SAY`: any other review, such as an obvious pass.
 
 A handoff that expired records `HANDOFF_EXPIRED`, also after retention deleted it.
 So does a handoff that the seal could not build from its retained inputs, because no record keeps that failure apart from an expiry.
@@ -1382,11 +1393,14 @@ Without those guards, a seal that chose `MENTOR` or `WORK_PLACE` would still sta
 
 ### The mentor's review call
 
-The mentor's review runner makes one model call for each claim of a review attempt.
+The mentor's review runner asks the model once for each claim of a review attempt.
+When the output limit cut that answer, the runner can ask once more with a lean call, as described below.
 The call goes through the model gateway inside the server. Its ledger row bills the attempt (`MENTOR_ATTEMPT`) and names the sealed review.
 The workspace's budget and the person's AI choice apply to it, as they apply to the review's own calls.
+
 The call guard (`ScanCallGuard`) checks that the attempt answers a person's review in the call's workspace.
-It refuses a call when the ledger already has two calls for the attempt's lease epoch.
+It refuses a call when the ledger already has twice the runner's calls for the attempt's lease epoch.
+For a person's review and for a team's review, that is four calls.
 
 The runner puts each refusal into one of two groups:
 
@@ -1406,12 +1420,12 @@ The runner puts each refusal into one of two groups:
 
 An answer that the provider stopped at the call's output limit is no reply, even with a tool call in it (`Answer.Cut`).
 A reasoning model can spend the whole limit on its reasoning, so the same call would be cut again.
-When an admin set the model's reasoning effort, a team's next call is lean: it asks for the effort `none`.
-With **Provider default**, or on the Messages API, no effort lowers the reasoning, so the lean call answers `Answer.Cut` without a call.
+When an admin set the model's reasoning effort, the next call is lean: it asks for the effort `none`.
+This holds for a person's review, a work place's review and a team's calls.
+With **Provider default**, at the effort `none` already, or on the Messages API, no effort lowers the reasoning, so the lean call answers `Answer.Cut` without a call.
 The limit itself never grows.
 
-When the last call is cut too, the team post stays silent as `OUTPUT_LIMIT`.
-A person's review makes one call for each lease epoch, so a cut answer ends it with `OUTPUT_LIMIT` at once.
+When the lean call is cut too, the review ends with `OUTPUT_LIMIT`, and a team post stays silent.
 The outcome is never `ANSWER_INVALID`: an admin can act on the model's limit or effort ([Troubleshooting](/admin/troubleshooting#the-mentor-ends-a-review-without-feedback-because-the-models-output-limit-cut-its-answer)).
 
 `mentor_review_call_refused_total` counts each refusal by its group and result, for a person, a work place and a team ([Metrics](/admin/metrics)).
