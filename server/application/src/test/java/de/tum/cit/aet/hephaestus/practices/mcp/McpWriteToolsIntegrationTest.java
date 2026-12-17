@@ -599,14 +599,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldListAProposalWithYourTrialAndKeepItAfterThePracticeStops() {
-        var live =
-                createAndActivate(Map.of("slug", "mcp-proposed", "kind", "scm.pull_request", "definition", definition()));
+        var live = createAndActivate(
+                Map.of("slug", "mcp-proposed", "kind", "scm.pull_request", "definition", definition()));
         String proposed = structured(call(
                         writeToken,
                         "update_practice",
                         Map.of(
                                 "slug", "mcp-proposed",
-                                "expectedVersionId", live.path("expectedVersionId").asString(),
+                                "expectedVersionId",
+                                        live.path("expectedVersionId").asString(),
                                 "definition", Map.of("criteria", "Name the risk."))))
                 .path("proposedVersionId")
                 .asString();
@@ -615,8 +616,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode row = proposal(proposed);
         assertThat(row.propertyNames())
                 .containsExactlyInAnyOrder(
-                        "slug", "state", "versionNumber", "versionId", "currentVersionId", "tried",
-                        "ownTrialId");
+                        "slug", "state", "versionNumber", "versionId", "currentVersionId", "tried", "ownTrialId");
         assertThat(row.path("slug").asString()).isEqualTo("mcp-proposed");
         assertThat(row.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(row.path("currentVersionId").asString())
@@ -647,18 +647,20 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldSayOnlyThatAnotherAdminTriedAProposal() {
-        var live =
-                createAndActivate(Map.of("slug", "mcp-their-trial", "kind", "scm.pull_request", "definition", definition()));
+        var live = createAndActivate(
+                Map.of("slug", "mcp-their-trial", "kind", "scm.pull_request", "definition", definition()));
         String proposed = structured(call(
                         writeToken,
                         "update_practice",
                         Map.of(
                                 "slug", "mcp-their-trial",
-                                "expectedVersionId", live.path("expectedVersionId").asString(),
+                                "expectedVersionId",
+                                        live.path("expectedVersionId").asString(),
                                 "definition", Map.of("criteria", "Name the owner."))))
                 .path("proposedVersionId")
                 .asString();
-        long otherAdmin = McpAuthorizationFlow.accountId(flow.signIn("mcp-other-admin-" + UUID.randomUUID().toString().substring(0, 8)));
+        long otherAdmin = McpAuthorizationFlow.accountId(
+                flow.signIn("mcp-other-admin-" + UUID.randomUUID().toString().substring(0, 8)));
         insertTrial(proposed, false, otherAdmin);
 
         JsonNode row = proposal(proposed);
@@ -683,7 +685,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     /** The row of list_practice_proposals for one version, which must be listed. */
     private JsonNode proposal(String versionId) {
         JsonNode listed = structured(call(writeToken, "list_practice_proposals", Map.of()));
-        return listed.path("proposals").valueStream()
+        return listed.path("proposals")
+                .valueStream()
                 .filter(row -> row.path("versionId").asString().equals(versionId))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("not listed: " + versionId + " in " + listed));
