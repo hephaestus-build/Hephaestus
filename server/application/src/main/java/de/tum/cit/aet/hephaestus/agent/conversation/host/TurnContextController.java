@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.host;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
@@ -102,7 +101,7 @@ public class TurnContextController {
         authority.require(run.fence(), AuthorityBoundary.CONTEXT_READ);
         var turn = turns.write(run, false, held -> held);
         var admission = turns.write(run, false, held -> {
-            requireLoadAccess(held);
+            if (!contexts.hasFullAccess(held)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             return folder.admit(held);
         });
         if (admission.isPresent())
@@ -124,7 +123,6 @@ public class TurnContextController {
             authority.require(run.fence(), AuthorityBoundary.CONTEXT_READ);
             // The last handoff before the archive streams binds the repository, so an erasure finds what it shapes.
             turns.write(run, false, true, held -> {
-                requireLoadAccess(held);
                 contexts.bindLoad(
                         held,
                         prepared.source().repositoryId(),
@@ -134,10 +132,6 @@ public class TurnContextController {
             archive(prepared, response);
             return null;
         }
-    }
-
-    private void requireLoadAccess(TurnAttempt turn) {
-        if (!contexts.hasFullAccess(turn)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
     /** The response task owns source cleanup, including cancellation before streaming or during a blocked write. */

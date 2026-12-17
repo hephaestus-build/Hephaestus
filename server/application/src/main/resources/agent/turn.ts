@@ -546,8 +546,7 @@ function asTurnContext(value: unknown): TurnContext {
 		entries,
 		prompt: value.prompt,
 		situation: value.situation,
-		contextFolder: value.contextFolder === true,
-		loadContext: value.contextFolder === true && value.loadContext === true,
+		loadContext: value.loadContext === true,
 		systemPrompt: value.systemPrompt,
 		documents: value.documents,
 		model: {
@@ -1058,17 +1057,15 @@ function turnTools(
 		},
 	});
 	return [
-		...(context.contextFolder
-			? contextFolderTools(
-					new ContextFolder(folderRoot, {
-						...api.folder,
-						documents: async () => Buffer.from(context.documents, "base64"),
-					}),
-					context.loadContext,
-					signalOf,
-				)
-			: []),
-		...(context.contextFolder && context.loadContext ? linkTools : []),
+		...contextFolderTools(
+			new ContextFolder(folderRoot, {
+				...api.folder,
+				documents: async () => Buffer.from(context.documents, "base64"),
+			}),
+			context.loadContext,
+			signalOf,
+		),
+		...(context.loadContext ? linkTools : []),
 		searchConversation,
 	];
 }

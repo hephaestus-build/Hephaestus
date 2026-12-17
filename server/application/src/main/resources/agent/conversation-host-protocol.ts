@@ -115,9 +115,7 @@ export interface TurnContext {
 	model: TurnModel;
 	/** The transient message appended after the path on every model request; never stored. */
 	situation: string;
-	/** The worker serves `read` and `bash` for this turn. The turn reads a missing field as `false`. */
-	contextFolder: boolean;
-	/** Only an explicit grant of this capability enables `load_context`. */
+	/** Only full access enables repository loads and feedback links. */
 	loadContext: boolean;
 	/** Hephaestus's system prompt for the turn's session. */
 	systemPrompt: string;

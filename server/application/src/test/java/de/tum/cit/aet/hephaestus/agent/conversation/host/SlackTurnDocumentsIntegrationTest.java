@@ -345,7 +345,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                         null,
                         null));
         var app = claim(sandboxes, kind);
-        assertThat(kind.context(app).path("contextFolder").asBoolean()).isTrue();
+        assertThat(kind.context(app).path("loadContext").asBoolean()).isTrue();
         transactions.executeWithoutResult(status -> kind.end(app, SandboxRunKind.Outcome.COMPLETED));
 
         submitSlack(team, "D1", "1.0");
@@ -360,7 +360,6 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(served.path("situation").asString())
                 .contains("In Slack, the folder holds only the workspace's practice catalog and name.")
                 .doesNotContain("Personal context is");
-        assertThat(served.path("contextFolder").asBoolean()).isTrue();
         assertThat(served.path("loadContext").asBoolean()).isFalse();
         try (TurnContextLoads folder = ConversationTurnFixtures.folder(beans)) {
             var controller = new TurnContextController(contexts, held, folder, mock(AgentRunAuthority.class));
@@ -480,7 +479,6 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                         "FIELDS.md",
                         "inputs/context/practice_catalog.json",
                         "inputs/context/workspace.json");
-        assertThat(context.contextFolder()).isTrue();
         assertThat(context.loadContext()).isFalse();
         assertThat(files.get("INDEX.md"))
                 .contains("inputs/context/practice_catalog.json", "inputs/context/workspace.json")
@@ -518,7 +516,6 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(context.loadContext()).isTrue();
         assertThat(files.get("INDEX.md")).contains("load_context", "inputs/context/results_history/");
         assertThat(contexts.admitsResult(turn, resultId)).isTrue();
-        assertThat(context.contextFolder()).isTrue();
         assertThat(contexts.document(turn, DeliveredFeedbackContentSource.resourceOf(feedbackId))
                         .orElseThrow()
                         .document())

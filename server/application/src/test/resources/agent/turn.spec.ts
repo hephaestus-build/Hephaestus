@@ -729,84 +729,26 @@ void test("a Slack turn offers only read, bash and conversation search and gets 
 	assert.deepEqual(worker.loads, []);
 });
 
-void test("Hephaestus has read, bash and load_context only in a turn whose context says the worker serves them", async () => {
-	for (const contextFolder of [false, true]) {
-		const requests: FauxRequest[] = [];
-		const worker = fakeWorker({ ...contextOf([], "question"), contextFolder });
-		await runTurn(
-			worker,
-			fauxModels([
-				(context) => {
-					requests.push(context);
-					return faux.fauxAssistantMessage("answer");
-				},
-			]),
-		);
-		for (const tool of CONTEXT_FOLDER_TOOL_NAMES) {
-			assert.equal(offers(requests[0], tool), contextFolder, tool);
-		}
-		for (const tool of ["link_result", "link_problem", "show_feedback"]) {
-			assert.equal(offers(requests[0], tool), contextFolder, tool);
-		}
-		assert.ok(offers(requests[0], "search_conversation"));
-	}
-
-	// A worker that does not name the field serves no context folder.
-	const served: unknown = JSON.parse(
-		readFileSync(
-			new URL("conversation-turn-contract/context.response.json", import.meta.url),
-			"utf8",
-		),
-	);
-	assert.ok(isRecord(served));
-	const { contextFolder: _contextFolder, ...withoutFolder } = served;
-	const server = createServer((_request, response) => {
-		response.writeHead(200, { "content-type": "application/json" });
-		response.end(JSON.stringify(withoutFolder));
-	});
-	server.listen(0, "127.0.0.1");
-	await once(server, "listening");
-	try {
-		const address = server.address();
-		assert.ok(isRecord(address) && typeof address.port === "number");
-		const context = await httpTurnApi({
-			base: `http://127.0.0.1:${address.port}/turn/turn-1`,
-			headers: { Authorization: "Bearer token" },
-			label: "turn turn-1",
-			patience: new AbortController().signal,
-		}).context();
-		assert.equal(context.contextFolder, false);
-		assert.equal(context.loadContext, false);
-	} finally {
-		server.close();
-	}
-});
-
-void test("a turn without a context folder never reaches the worker for files and still ends with its answer", async () => {
-	const worker = fakeWorker({
-		...contextOf([], "Why is my pull request not met?"),
-		contextFolder: false,
-	});
-	const requests: FauxRequest[] = [];
+void test("an app turn offers folder tools, feedback links and conversation search", async () => {
+	const worker = fakeWorker(contextOf([], "question"));
 	const end = await runTurn(
 		worker,
 		fauxModels([
-			(context) => {
-				requests.push(context);
-				return faux.fauxAssistantMessage([faux.fauxToolCall("read", { path: "INDEX.md" })], {
-					stopReason: "toolUse",
-				});
-			},
-			(context) => {
-				requests.push(context);
-				return faux.fauxAssistantMessage("I can't look at your pull requests right now.");
+			(request) => {
+				for (const tool of [
+					...CONTEXT_FOLDER_TOOL_NAMES,
+					"link_result",
+					"link_problem",
+					"show_feedback",
+					"search_conversation",
+				]) {
+					assert.ok(offers(request, tool), tool);
+				}
+				return faux.fauxAssistantMessage("answer");
 			},
 		]),
 	);
-
 	assert.equal(end.outcome, "DONE");
-	assert.equal(requests.length, 2);
-	assert.equal(worker.loads.length, 0);
 });
 
 function contract(name: string): Record<string, unknown> {

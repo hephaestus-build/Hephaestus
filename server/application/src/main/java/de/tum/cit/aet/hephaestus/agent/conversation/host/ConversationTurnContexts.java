@@ -113,7 +113,6 @@ public class ConversationTurnContexts {
      * @param entries the Pi session entries before the turn, rendered by the path builder
      * @param prompt the turn's question as the loop passes it to {@code prompt()}
      * @param situation the turn's situation ({@link ConversationSituation})
-     * @param contextFolder whether the turn can read its folder with read and bash
      * @param loadContext whether the turn can load additional items
      * @param systemPrompt Hephaestus's system prompt, which the loop gives the turn's session
      */
@@ -123,7 +122,6 @@ public class ConversationTurnContexts {
             String prompt,
             Model model,
             String situation,
-            boolean contextFolder,
             boolean loadContext,
             String systemPrompt,
             String documents) {}
@@ -174,7 +172,6 @@ public class ConversationTurnContexts {
                         admitted.maxOutputTokens(),
                         effort == null ? null : effort.name()),
                 situation,
-                true,
                 full,
                 SYSTEM_PROMPT,
                 Base64.getEncoder()

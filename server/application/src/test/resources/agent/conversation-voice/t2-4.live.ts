@@ -103,21 +103,19 @@ void test("T2-4: the oracle rejects staging's wording and the opposite answer", 
 	});
 });
 
-for (const where of ["app", "Slack"] as const) {
-	void test(
-		`T2-4 (${where}): Hephaestus says in plain words that a pull request waits for an approval`,
-		{ skip, timeout: TURN_MS },
-		async () => {
-			const reply = await ask(
-				`t2-4-waiting-for-review-${where}`,
-				turn("Is anything of mine still waiting to be reviewed right now?", true, "", where),
-				WAITING_FOR_APPROVAL,
-			);
-			assert.ok(
-				reply.looked.some((entry) => entry.includes("merge_readiness")),
-				`answered without reading merge readiness: ${reply.looked.join(", ")}`,
-			);
-			assertWaitsForApproval(reply);
-		},
-	);
-}
+void test(
+	"T2-4 (app): Hephaestus says in plain words that a pull request waits for an approval",
+	{ skip, timeout: TURN_MS },
+	async () => {
+		const reply = await ask(
+			"t2-4-waiting-for-review-app",
+			turn("Is anything of mine still waiting to be reviewed right now?"),
+			WAITING_FOR_APPROVAL,
+		);
+		assert.ok(
+			reply.looked.some((entry) => entry.includes("merge_readiness")),
+			`answered without reading merge readiness: ${reply.looked.join(", ")}`,
+		);
+		assertWaitsForApproval(reply);
+	},
+);

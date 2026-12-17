@@ -19,10 +19,10 @@ class SlackConsentBlocksTest extends BaseUnitTest {
     @Test
     void newlyRenderedChannelNoticesUseTheProductName() {
         assertThat(SlackConsentBlocks.activationNotice().toString())
-                .contains("helps Hephaestus answer them in direct messages")
+                .contains("answer them in the app")
                 .doesNotContainPattern("\\bConversation\\b");
         assertThat(SlackConsentBlocks.lateJoinNotice().toString())
-                .contains("helps Hephaestus answer you in direct messages")
+                .contains("answer you in the app")
                 .doesNotContainPattern("\\bConversation\\b");
         assertThat(SlackConsentBlocks.channelMessageOptOutConfirm().getText().getText())
                 .contains("Your direct messages with Hephaestus stay as they are.")
@@ -58,7 +58,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                 .contains(
                         "may use the messages and thread replies",
                         "including recent ones from before this notice",
-                        "give each person private feedback on software practices and helps Hephaestus answer them in direct messages",
+                        "give each person private feedback on software practices and answer them in the app",
                         "Hephaestus will not reply in this channel",
                         "deletes the channel-message data that Hephaestus already collected from you",
                         "Do not use my channel messages")
@@ -79,7 +79,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                 .contains(
                         "You joined a channel that Hephaestus monitors",
                         "may use your messages and thread replies",
-                        "give you private feedback on software practices and helps Hephaestus answer you in direct messages",
+                        "give you private feedback on software practices and answer you in the app",
                         "You can manage this at any time in App Home")
                 .doesNotContain("Starting now")
                 .doesNotContainPattern("\\bConversation\\b");

@@ -10,7 +10,6 @@
     "reasoningEffort": null
   },
   "situation": "<situation>\nNow: Thu 2026-10-08 09:12 UTC.\n</situation>",
-  "contextFolder": true,
   "loadContext": true,
   "systemPrompt": "You are Hephaestus.",
   "documents": ""
