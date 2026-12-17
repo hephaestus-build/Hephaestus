@@ -84,6 +84,29 @@ void test("takes the test context boot out of the class's seconds and reads its 
 	});
 });
 
+void test("a top-level report counts only its own lines, not those of its nested classes", () => {
+	const log = [
+		"Started Example.Inner in 12 seconds",
+		"hephaestus-test-context-scan contexts=80 millis=9000",
+		"hephaestus-test-context=de.Inner boot=true dirties=false order=2",
+		"Started Example in 20 seconds",
+		"hephaestus-test-context=de.Base boot=true dirties=true order=1",
+	].join("\n");
+	assert.deepEqual(classSeconds(report(log)), {
+		name: "de.Example",
+		topLevel: true,
+		seconds: 40,
+		boots: [20],
+		context: "de.Base",
+		dirties: true,
+	});
+	const scanned = [
+		"hephaestus-test-context-scan contexts=80 millis=9000",
+		"hephaestus-test-context=de.Base boot=false dirties=false order=1",
+	].join("\n");
+	assert.equal(classSeconds(report(scanned))?.seconds, 51);
+});
+
 void test("a nested class's boot names it after its top-level class", () => {
 	const nested =
 		'<testsuite name="Inner" time="30"><testcase classname="de.Example$Inner" name="a()"/>' +

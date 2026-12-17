@@ -2,11 +2,15 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -94,25 +98,39 @@ public class TestContextKeyReporter implements TestExecutionListener {
         };
         scanner.addIncludeFilter(new RegexPatternTypeFilter(Pattern.compile(".*Test(\\$.*)?")));
         ClassLoader loader = TestContextKeyReporter.class.getClassLoader();
-        Map<MergedContextConfiguration, String> found = new HashMap<>();
-        for (BeanDefinition candidate : scanner.findCandidateComponents(ROOT_PACKAGE)) {
-            String name = candidate.getBeanClassName();
-            if (name == null) {
-                continue;
-            }
-            try {
-                Class<?> type = ClassUtils.resolveClassName(name, loader);
-                if (CONFIGURATION.stream()
-                        .anyMatch(annotation ->
-                                TestContextAnnotationUtils.findAnnotationDescriptor(type, annotation) != null)) {
-                    found.merge(merged(type), name, (a, b) -> a.compareTo(b) <= 0 ? a : b);
-                }
-            } catch (RuntimeException | LinkageError unusable) {
-                // A class whose configuration cannot be merged cannot share a context, so no group needs it.
-                log.debug("No test context key for {}", name, unusable);
+        ClassLoader context = Thread.currentThread().getContextClassLoader();
+        Map<MergedContextConfiguration, String> found = new ConcurrentHashMap<>();
+        // Each merged configuration finds its @SpringBootConfiguration with a class path scan. Spring Boot caches the
+        // result for each package, so one thread merges all classes of a package, and the threads share the scans.
+        Map<String, List<String>> packages = scanner.findCandidateComponents(ROOT_PACKAGE).stream()
+                .map(BeanDefinition::getBeanClassName)
+                .filter(Objects::nonNull)
+                .collect(Collectors.groupingBy(ClassUtils::getPackageName));
+        try (ExecutorService pool =
+                Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors(), task -> {
+                    Thread thread = new Thread(task, "test-context-key-scan");
+                    thread.setContextClassLoader(context);
+                    return thread;
+                })) {
+            for (List<String> names : packages.values()) {
+                pool.execute(() -> names.forEach(name -> group(name, loader, found)));
             }
         }
         return found;
+    }
+
+    private static void group(String name, ClassLoader loader, Map<MergedContextConfiguration, String> found) {
+        try {
+            Class<?> type = ClassUtils.resolveClassName(name, loader);
+            if (CONFIGURATION.stream()
+                    .anyMatch(annotation ->
+                            TestContextAnnotationUtils.findAnnotationDescriptor(type, annotation) != null)) {
+                found.merge(merged(type), name, (a, b) -> a.compareTo(b) <= 0 ? a : b);
+            }
+        } catch (RuntimeException | LinkageError unusable) {
+            // A class whose configuration cannot be merged cannot share a context, so no group needs it.
+            log.debug("No test context key for {}", name, unusable);
+        }
     }
 
     private static MergedContextConfiguration merged(Class<?> testClass) {

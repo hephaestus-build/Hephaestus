@@ -1873,6 +1873,7 @@ The seconds of a class with a context do not include its boot.
 `TestContextKeyReporter` writes the context of each class into its JUnit report.
 The context key is the smallest name of the test classes whose merged configurations Spring's context cache finds equal.
 Thus, the key is the same in each JVM of one commit.
+The first class of each JVM does this grouping for all test classes, and its recorded seconds do not include it.
 The report line also tells if the class booted its context, so a full run can show that each boot matches a new key.
 
 The CI matrix lists `review` and each numbered shard, and `scripts/ci-contract*.test.ts` pins the matrix to the file.
