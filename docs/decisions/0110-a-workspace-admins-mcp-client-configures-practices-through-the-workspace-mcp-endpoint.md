@@ -468,3 +468,18 @@ Three facts keep the grant away from instance administration:
 **A trial that cannot run.** When the person's AI choice allows no ready model, another caller gets the refusal of a trial in which no eligible person holds the role. When the choice changes after the trial starts, the trial ends as one that had no model. Both answers have other causes too. Only the person reads the cause of a refusal. After the trial starts, nobody reads the cause.
 
 **Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an admin who runs a trial on another person's work gets trial output for any AI choice of that person, or when that person does not get it after choosing **Cloud**. `ReviewRequestRejectedTest` fails when the refusal of a trial on another person's work names the AI choice.
+
+## Update — 2026-12-17: a trial says what each code means and what to do next
+
+**Decision.** A trial result describes its codes. The output schema lists the values of `status`, `outcome` and the new field `nextStep` from the Java enums, and describes each value.
+`nextStep` says what the admin can do after a stop or withheld reason, such as to start the trial again or to try other work.
+`stopReason` and `withheldReason` stay plain codes. A candidate refusal, stored in lower case, goes out in upper case.
+
+**Reason.** A client could not tell which statuses are final, which outcomes are results, or what to do after a reason.
+
+**Data contract.** `nextStep` is derived from `stopReason` and `withheldReason`, so it adds no data class and holds no text from the work.
+A consent that is not in place reads as `ROLE_UNAVAILABLE`, and it gets the step of that reason. No step names a person or a person's choice, and no step says how to get around a rule.
+
+**Confirmation.** `McpTrialCodesTest` fails when a published list differs from its Java enum.
+It fails when a status, outcome or step has no description.
+It also fails when a stop reason, candidate refusal or `ReviewWithholdings` constant has no step.
