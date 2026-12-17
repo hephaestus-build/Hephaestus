@@ -1371,14 +1371,18 @@ Its step `Record that this run uses the draft tier` records the decision for the
 
 Marking the pull request ready for review (`ready_for_review`) starts an ordinary pull-request run.
 That run includes the server suites and the images that such a run builds ([The `ci:images` label](./ci-cd.mdx#the-preview-label)).
-`ci:full` on a draft selects the tier of a ready pull request with that label ([Reproduce a queue-tier failure](#reproduce-a-queue-tier-failure)).
+`ci:full` on a draft leaves the draft tier and runs the queue tier's tests ([Reproduce a queue-tier failure](#reproduce-a-queue-tier-failure)).
+Its image selection still follows the draft state, so it builds no image without `ci:images`.
 A read of the pull request that fails also leaves the draft tier, and a release candidate never enters it.
 A draft that is a layer of a stack also runs the [light tier](#light-tier-for-stacked-layers), which skips more.
 
 Because `Changes` reads the live draft state, a re-run of all jobs after `ready_for_review` runs the tests of the ready tier.
 Its image selection still follows the draft state of its event.
 Thus, it builds no image and runs no cluster leg unless the pull request carries `ci:images`.
-The merge group runs both.
+
+**Re-run failed jobs** keeps the `Changes` result of the first attempt, so it keeps the draft tier.
+The merge group runs the suites and the images that a draft skips.
+It skips the [recovery drill](#recovery-tests) and the [release history drill](#release-history-drill), which run only on pull requests and nightly.
 A pull request that goes back to draft (`converted_to_draft`) starts no run. Its next push runs the draft tier.
 
 ## Path filters
@@ -2004,7 +2008,7 @@ Unit or `review` must have run. No browser suite can have run.
 
 A run that verified the queue tier is left out: it carried `ci:full`, or its label read failed.
 Its `Changes` job records that tier in the step `Record that this run verifies the queue tier`, so labels changed later do not move a run.
-A run of the [draft tier](#draft-tier) is left out too. The report counts it as the draft tier, from the step `Record that this run uses the draft tier`.
+The report leaves out a run of the [draft tier](#draft-tier) too. The step `Record that this run uses the draft tier` identifies it.
 A run from before both records is left out too, because its tier is unknown.
 Migration PRs remain in that cohort when they run Database and the drills.
 

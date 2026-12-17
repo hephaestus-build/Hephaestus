@@ -111,9 +111,21 @@ function dictionary(context: Record<string, unknown>): data.Dictionary {
 	return converted;
 }
 
-function github(pullRequest: PullRequest) {
+function github(pullRequest: PullRequest, event = "pull_request") {
+	if (event === "merge_group") {
+		return {
+			event_name: event,
+			repository: "hephaestus-build/Hephaestus",
+			head_ref: "",
+			ref_name: "gh-readonly-queue/main/pr-1-head",
+			event: {
+				repository: { default_branch: "main" },
+				merge_group: { head_sha: "head", base_sha: "base", base_ref: "refs/heads/main" },
+			},
+		};
+	}
 	return {
-		event_name: "pull_request",
+		event_name: event,
 		repository: "hephaestus-build/Hephaestus",
 		head_ref: "feature",
 		ref_name: "1/merge",
@@ -130,13 +142,18 @@ function github(pullRequest: PullRequest) {
 }
 
 /** Every `detect-changes` output for a same-repository pull request into the default branch. */
-function detect(pullRequest: PullRequest, change = CHANGE): Record<string, string> {
+function detect(
+	pullRequest: PullRequest,
+	change = CHANGE,
+	event = "pull_request",
+): Record<string, string> {
 	const context = dictionary({
-		github: github(pullRequest),
+		github: github(pullRequest, event),
 		inputs: {},
 		steps: {
 			filter: { outputs: change },
-			opt_in: { outputs: optIn(pullRequest) },
+			// The opt-in step reads a pull request, so a merge group writes none of its outputs.
+			opt_in: { outputs: event === "pull_request" ? optIn(pullRequest) : {} },
 			release_candidate: { outputs: { "release-candidate": "false" } },
 			rename_only: { outputs: { "rename-only": "false" } },
 			alias_base: { outputs: { commit: "base" } },
@@ -247,9 +264,9 @@ const STORY_BROWSER_CHECKS = [
  * caller of an expanded reusable workflow is its jobs, and Webapp stories also names its browser
  * checks, which its steps select.
  */
-function simulate(pullRequest: PullRequest, change = CHANGE) {
-	const outputs = detect(pullRequest, change);
-	const event = github(pullRequest);
+function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_request") {
+	const outputs = detect(pullRequest, change, eventName);
+	const event = github(pullRequest, eventName);
 	const completions: Record<string, Completion> = {
 		"detect-changes": { result: "success", outputs },
 	};
@@ -258,7 +275,7 @@ function simulate(pullRequest: PullRequest, change = CHANGE) {
 		if (name === "detect-changes") {
 			continue;
 		}
-		const runs = jobRuns(cicd, name, "pull_request", completions);
+		const runs = jobRuns(cicd, name, eventName, completions);
 		// A leg that published an image reports its digest, as the image build does.
 		const digests = { "server-digest": "sha256:server", "postgres-digest": "sha256:postgres" };
 		completions[name] = {
@@ -277,7 +294,7 @@ function simulate(pullRequest: PullRequest, change = CHANGE) {
 		const inputs = callerInputs(name, workflow, { github: event, needs: completions });
 		const inner: Record<string, Completion> = {};
 		for (const job of ordered(workflow, () => true)) {
-			const selected = jobRuns(workflow, job, "pull_request", inner, false, inputs);
+			const selected = jobRuns(workflow, job, eventName, inner, false, inputs);
 			inner[job] = { result: selected ? "success" : "skipped" };
 			if (selected) {
 				legs.push(`${display} / ${String(workflow.getIn(["jobs", job, "name"]))}`);
@@ -400,7 +417,7 @@ void describe("ci-contract: draft tier", () => {
 		);
 	});
 
-	void test("`ci:full` on a draft runs what it runs on a ready pull request", () => {
+	void test("`ci:full` on a draft runs the tests that it runs on a ready pull request", () => {
 		const draft = simulate({ draft: true, full: "true" });
 		assert.equal(draft.outputs["draft-tier"], "false");
 		assert.deepEqual(draft.legs, [...DRAFT_TIER, ...READY_ONLY, ...QUEUE_ONLY].toSorted());
@@ -411,6 +428,16 @@ void describe("ci-contract: draft tier", () => {
 		const rerun = simulate({ draft: true, full: "false", liveDraft: false });
 		assert.equal(rerun.outputs["draft-tier"], "false");
 		assert.deepEqual(rerun.legs, simulate({ draft: false, full: "false" }).legs);
+	});
+
+	// The merge group is the only full gate, so every leg that a draft defers must run there.
+	void test("a merge group runs every leg that a draft leaves to its ready run", () => {
+		const group = simulate({ draft: false, full: "false" }, CHANGE, "merge_group");
+		assert.equal(group.outputs["draft-tier"], "false");
+		const missing = READY_ONLY.filter(
+			(leg) => leg !== "Build / Database migrations" && !group.legs.includes(leg),
+		);
+		assert.deepEqual(missing, []);
 	});
 
 	void test("a failed pull-request read leaves the draft tier for the fuller tier", () => {

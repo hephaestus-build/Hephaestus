@@ -144,9 +144,9 @@ jobs:
       # of a stack runs the light tier, and a draft runs the draft tier: its clause here is the
       # negation of `draft-tier`. A failed label read selects them. ci-cd.mdx § Server suites on pull requests.
       full-integration: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.draft != 'true' || steps.opt_in.outputs.full != 'false' || steps.release_candidate.outputs.release-candidate == 'true')) }}
-      # A draft runs the fast tier and builds no image: no cluster jobs, no image scan, unless it
-      # carries `ci:images`. A release candidate always builds its evidence. Marking it
-      # ready starts the ordinary run. ci-cd.mdx § Two verification tiers.
+      # A draft builds no image: no cluster jobs, no image scan, unless it carries `ci:images`.
+      # A release candidate always builds its evidence. Marking it ready starts the ordinary run.
+      # ci-cd.mdx § Draft tier.
       draft: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && steps.opt_in.outputs.images != 'true' && steps.release_candidate.outputs.release-candidate != 'true' }}
       # A draft runs the draft tier until it is ready for review: the fast tier without the server
       # integration and database suites, the drills, Windows and the story browser checks. Its unit
