@@ -70,7 +70,7 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                                 "10:2",
                                 "Gains × Return: Fewer cups in park bins"),
                         element("10:2/2/0", "figma.cell", "Row 3, column 1", "10:2", "Row 3, column 1: Wider impact"),
-                        element("10:2/2/1", "figma.cell", "Wider impact × Use", "10:2", "(empty)"),
+                        element("10:2/2/1", "figma.cell", "Wider impact × Use", "10:2", "Wider impact × Use: (empty)"),
                         element(
                                 "10:2/2/2",
                                 "figma.cell",
@@ -129,6 +129,31 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
     private static String changed(String document, String target, String replacement) {
         assertThat(document).contains(target);
         return document.replace(target, replacement);
+    }
+
+    /** A note over a table names the cell under it, and an empty cell says how many notes sit on it. */
+    @Test
+    void shouldNameTheCellThatANoteSitsInAndCountItsNotesWhenTheCellHasNoTextOfItsOwn() throws IOException {
+        var placed = changed(
+                fixture(), "\"text\": \"Deposit machine\"", "\"text\": \"Deposit machine\", \"cell\": \"10:2/2/1\"");
+
+        var index = indexer.index(placed.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(index.elements())
+                .filteredOn(e -> e.id().equals("10:4") || e.id().equals("10:2/2/1"))
+                .containsExactly(
+                        element(
+                                "10:2/2/1",
+                                "figma.cell",
+                                "Wider impact × Use",
+                                "10:2",
+                                "Wider impact × Use: (no text of its own; 1 note on it)"),
+                        element(
+                                "10:4",
+                                "figma.shape",
+                                "Shape in Wider impact × Use",
+                                "10:1",
+                                "Shape in Wider impact × Use: Deposit machine"));
     }
 
     @Test
@@ -494,6 +519,34 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                                 "\"text\": \"Deposit machine\"",
                                 "\"text\": \"Deposit machine\", \"authorName\": \"Ada\""),
                         SnapshotRefusal.UNKNOWN_FIELD),
+                Arguments.of(
+                        "a cell on a connector",
+                        changed(
+                                valid,
+                                "\"text\": \"returns cup to\"",
+                                "\"text\": \"returns cup to\", \"cell\": \"10:2/2/1\""),
+                        SnapshotRefusal.UNKNOWN_FIELD),
+                Arguments.of(
+                        "a note placed in a table rather than a cell",
+                        changed(
+                                valid,
+                                "\"text\": \"Deposit machine\"",
+                                "\"text\": \"Deposit machine\", \"cell\": \"10:2\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a note placed in a cell that the document does not hold",
+                        changed(
+                                valid,
+                                "\"text\": \"Deposit machine\"",
+                                "\"text\": \"Deposit machine\", \"cell\": \"10:2/9/9\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a note placed in no cell",
+                        changed(
+                                valid,
+                                "\"text\": \"Deposit machine\"",
+                                "\"text\": \"Deposit machine\", \"cell\": null"),
+                        SnapshotRefusal.MALFORMED),
                 Arguments.of(
                         "a missing key",
                         changed(valid, "\"headerRow\": true,\n      \"headerColumn\": true", "\"headerRow\": true"),
