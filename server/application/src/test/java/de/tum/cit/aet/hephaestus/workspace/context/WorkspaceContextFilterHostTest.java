@@ -58,7 +58,8 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
             JsonMapper.builder().build(),
             mock(WorkspaceElevationAudit.class),
             mock(WorkspaceActorSelector.class),
-            mock(AdminPasskeyAccess.class));
+            mock(AdminPasskeyAccess.class),
+            mock(ElevationRefusingRoutes.class));
 
     @AfterEach
     void signOut() {

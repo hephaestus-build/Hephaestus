@@ -449,6 +449,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "LlmModelCapabilityProbe", // Catalog controllers remain available without the agent runtime;
                     // no provider call occurs when its proxy gateway is absent.
                     "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
+                    "ElevationRefusingRoutes", // The workspace filter is built before the handler mapping.
                     "MembershipAudit", // MemberRemovalContributor is implemented by project, which is server-only; on
                     // another role no module keeps an admin's removal
                     "PracticeService", // Only deletion needs TeamReviewSetupService, which exists on the server role.
