@@ -543,6 +543,8 @@ export async function runScope(
 					};
 					signal.addEventListener("abort", stop, { once: true });
 					try {
+						// A cancel during the open has no listener to call: it must not send the question.
+						signal.throwIfAborted();
 						await Promise.race([
 							promptPractice(
 								opened.session,
