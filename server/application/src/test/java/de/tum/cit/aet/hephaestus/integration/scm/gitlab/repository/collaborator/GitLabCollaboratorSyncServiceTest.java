@@ -166,6 +166,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldKeepTheListingCompleteWhenAMemberIsErasedBetweenTheCheckAndTheLookup() {
         Repository project = project();
+        when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(true);
         User student = user(21L, "student");
         List<RepositoryCollaborator> stored = stored(project);
         GitLabUserService users = mock(GitLabUserService.class);
@@ -193,6 +194,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         var result = service(users).syncCollaboratorsForRepository(2L, project);
 
         assertThat(result).isEqualTo(SyncResult.completed(1));
+        assertThat(lateChecks.get()).isEqualTo(2);
         assertThat(stored)
                 .extracting(collaborator -> collaborator.getUser().getLogin())
                 .as("the student is granted and the erased member is left out")
