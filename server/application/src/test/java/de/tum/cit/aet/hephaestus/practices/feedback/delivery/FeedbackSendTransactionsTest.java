@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.practices.feedback.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
@@ -275,26 +274,26 @@ class FeedbackSendTransactionsTest {
 
     @Test
     void shouldAdmitARemovalWhateverTheAccessIsNow() {
-        when(store.check(row, true)).thenReturn(refused(FeedbackStopReason.NO_AI));
+        when(store.check(row)).thenReturn(refused(FeedbackStopReason.NO_AI));
         assertThat(corrections.admitCorrection(1, id, owner, copyId, false)).isEqualTo(CorrectionAdmission.ADMITTED);
-        verify(store, never()).check(any(), anyBoolean());
+        verify(store, never()).check(any());
     }
 
     /** The access check of a restore comes after the waits for the developer's data and the feedback row. */
     @Test
     void shouldCheckARestoreAfterItsWaits() {
-        when(store.check(row, true)).thenReturn(allowed());
+        when(store.check(row)).thenReturn(allowed());
         assertThat(corrections.admitCorrection(1, id, owner, copyId, true)).isEqualTo(CorrectionAdmission.ADMITTED);
         var order = inOrder(privacy, store);
         order.verify(privacy).holdForAccountWrite(2);
         order.verify(store).lock(1, id);
-        order.verify(store).check(row, true);
+        order.verify(store).check(row);
         verify(copies, never()).recordError(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
     void shouldRecordARefusedRestoreOnItsCopy() {
-        when(store.check(row, true)).thenReturn(refused(FeedbackStopReason.NO_AI));
+        when(store.check(row)).thenReturn(refused(FeedbackStopReason.NO_AI));
         assertThat(corrections.admitCorrection(1, id, owner, copyId, true)).isEqualTo(CorrectionAdmission.SKIPPED);
         verify(copies).refuseRestore(1, id, copyId, FeedbackStopReason.NO_AI.name());
     }
@@ -303,14 +302,14 @@ class FeedbackSendTransactionsTest {
     void shouldSkipARestoreThatAWithdrawalEndedDuringItsWaits() {
         when(visibility.withdrawn(1, id)).thenReturn(true);
         assertThat(corrections.admitCorrection(1, id, owner, copyId, true)).isEqualTo(CorrectionAdmission.SKIPPED);
-        verify(store, never()).check(any(), anyBoolean());
+        verify(store, never()).check(any());
         verify(copies, never()).recordError(anyLong(), any(), any(), any(), any(), any());
     }
 
     /** A refused restore stays withdrawn: the end of a later send does not queue it again, also once access returns. */
     @Test
     void shouldNotRestoreARefusedRestoreOnItsOwn() {
-        when(store.check(row, true)).thenReturn(allowed());
+        when(store.check(row)).thenReturn(allowed());
         when(parents.lockByIdAndWorkspaceId(id, 1)).thenReturn(Optional.of(row));
         var copy = FeedbackCopy.builder()
                 .id(copyId)

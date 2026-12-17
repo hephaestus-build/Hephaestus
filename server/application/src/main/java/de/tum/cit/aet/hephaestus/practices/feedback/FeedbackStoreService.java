@@ -163,7 +163,7 @@ public class FeedbackStoreService implements FeedbackStore {
      *     later generation of the copy's lane; on a refusal nothing is queued
      */
     public boolean postExact(Feedback row, Instant deadline) {
-        if (!check(row, true).allowed()) return false;
+        if (!check(row).allowed()) return false;
         // A newer review's send that takes the copy lane's next generation holds the lane until it commits, so the card
         // read before cannot see its copies. Waiting for the lane lets this read see them (G26).
         var lanes = new TreeSet<String>();
