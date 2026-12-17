@@ -97,6 +97,7 @@ class TeamSealGuidanceTest {
     @CsvSource(delimiter = '|', textBlock = """
                 SHAPE             |   | 7
                 SHAPE             |   | {"practice":"3","change":"RETIRE","reason":"RESOLVED"}
+                SHAPE             |   | {"practice":99999999999999999999,"change":"RETIRE","reason":"RESOLVED"}
                 SHAPE             | 3 | {"practice":3,"change":"RETIRE","reason":"RESOLVED","text":"Done."}
                 SHAPE             | 99 | {"practice":99,"change":"RETIRE","reason":"RESOLVED","text":"Done."}
                 SHAPE             | 3 | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["ROUTES"]}

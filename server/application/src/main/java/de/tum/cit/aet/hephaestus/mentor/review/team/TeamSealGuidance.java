@@ -67,7 +67,9 @@ final class TeamSealGuidance {
             Set<Long> practices,
             TeamSealPacket packet,
             TeamSealReply.MemberNames memberNames) {
-        if (!entry.isObject() || !entry.path("practice").canConvertToExactIntegral()) {
+        // The schema's integer has no range, so a practice past a long is the one shape that only the check refuses.
+        var practice = entry.path("practice");
+        if (!entry.isObject() || !practice.canConvertToExactIntegral() || !practice.canConvertToLong()) {
             return new Invalid(null, Invalid.Reason.SHAPE);
         }
         long practiceId = entry.get("practice").asLong();
