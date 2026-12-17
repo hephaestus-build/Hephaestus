@@ -339,12 +339,16 @@ public class GitLabPullRequestReviewThreadProcessor {
             existing.setState(newState);
             changed = true;
         }
-        // The read proves the current resolver; intervening reopenings remain unknown.
+        // The read proves the current resolver; intervening reopenings remain unknown. A new resolution, one with a
+        // resolution time that differs from the stored one, has the resolver that the read names, also when it names
+        // nobody: the stored resolver did not resolve it this time. An erased resolver is named as nobody (#6188).
         User resolver = data.resolvedBy();
         User storedResolver = existing.getResolvedBy();
-        if (Boolean.TRUE.equals(resolved)
-                && resolver != null
-                && (storedResolver == null || !Objects.equals(storedResolver.getId(), resolver.getId()))) {
+        boolean newResolution = data.resolvedAt() != null && !data.resolvedAt().equals(existing.getResolvedAt());
+        boolean otherResolver = resolver == null
+                ? storedResolver != null
+                : storedResolver == null || !Objects.equals(storedResolver.getId(), resolver.getId());
+        if (Boolean.TRUE.equals(resolved) && (resolver != null || newResolution) && otherResolver) {
             existing.setResolvedBy(resolver);
             changed = true;
         }
