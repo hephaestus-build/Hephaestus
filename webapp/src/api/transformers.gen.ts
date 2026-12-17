@@ -1174,6 +1174,9 @@ const identityViewSchemaResponseTransformer = (data: any) => {
 	if (data.lastLoginAt) {
 		data.lastLoginAt = new Date(data.lastLoginAt);
 	}
+	if (data.linkedAt) {
+		data.linkedAt = new Date(data.linkedAt);
+	}
 	return data;
 };
 

@@ -1946,6 +1946,8 @@ export const zIdentityView = z.object({
 	displayName: z.string().optional(),
 	id: z.int(),
 	lastLoginAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	linkConfirmation: z.string().optional(),
+	linkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	providerType: z.string(),
 	subject: z.string(),
 	username: z.string().optional(),
