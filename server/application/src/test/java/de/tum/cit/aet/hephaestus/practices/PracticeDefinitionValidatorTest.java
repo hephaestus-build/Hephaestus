@@ -323,6 +323,21 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 .hasMessageContaining("scans files cannot have questions");
     }
 
+    @Test
+    void shouldRefuseQuestionsOnAPracticeThatHasItsOwnScript() {
+        var definition = DefinitionTestFixtures.withQuestions(
+                DefinitionTestFixtures.definition(
+                        new ItemKind("scm.pull_request"),
+                        "Describe the change",
+                        "Explain the change and its purpose.",
+                        "export default {};"),
+                List.of(new PracticeQuestion("names-change", "Does the description name the change?")));
+        assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), definition))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(
+                        "A practice that has its own script cannot have questions. Remove the script or the questions.");
+    }
+
     private void enableScan(boolean supportsComplete) {
         when(descriptor.reviewCapabilities())
                 .thenReturn(new ReviewCapabilities(

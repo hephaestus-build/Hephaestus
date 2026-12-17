@@ -95,7 +95,7 @@ public class PracticeDefinitionValidator {
                 }
             }
         }
-        questions(definition.questions(), scan != null);
+        questions(definition.questions(), scan != null, definition.script() != null);
         var guidance = definition.guidance();
         guidance(guidance.whyItMatters());
         guidance(guidance.whatGoodLooksLike());
@@ -138,11 +138,16 @@ public class PracticeDefinitionValidator {
 
     /**
      * Each question is asked on its own and decides in its order, so a key names one question and a text is one line.
-     * A scan reviews its files in a session of their own, which asks no questions.
+     * A scan reviews its files in a session of their own, which asks no questions. The questions replace the review that
+     * a practice's own script would ask for, so a practice has a script or questions, not both.
      */
-    private static void questions(@Nullable List<PracticeQuestion> questions, boolean scans) {
+    private static void questions(@Nullable List<PracticeQuestion> questions, boolean scans, boolean scripted) {
         if (questions == null) return;
         if (scans) throw new InvalidInputException("A practice that scans files cannot have questions.");
+        if (scripted) {
+            throw new InvalidInputException(
+                    "A practice that has its own script cannot have questions. Remove the script or the questions.");
+        }
         if (questions.size() > PracticeQuestion.MAX_COUNT) {
             throw new InvalidInputException("Ask at most " + PracticeQuestion.MAX_COUNT + " questions.");
         }

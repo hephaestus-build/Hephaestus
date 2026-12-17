@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1797534992704-1" author="hephaestus">
-        <comment>A practice definition can carry one to three ordered questions, each with a key and one line of text. A practice that scans files has none. A definition without questions keeps its stored form. A rollback restores the check without questions: a practice with questions must drop them before its next change.</comment>
+        <comment>A practice definition can carry one to three ordered questions, each with a key and one line of text. A practice that scans files, or that has its own script, has none. A definition without questions keeps its stored form. A rollback restores the check without questions: a practice with questions must drop them before its next change.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE OR REPLACE FUNCTION practice_definition_complete(d jsonb) RETURNS boolean
 LANGUAGE plpgsql IMMUTABLE STRICT AS $$
@@ -110,7 +110,7 @@ BEGIN
   IF jsonb_typeof(d->'lineNotes')<>'boolean' THEN RETURN false; END IF;
   IF d ? 'questions' THEN
     IF jsonb_typeof(d->'questions')<>'array' OR jsonb_array_length(d->'questions') NOT BETWEEN 1 AND 3
-      OR d->'scan'<>'null'::jsonb THEN RETURN false; END IF;
+      OR d->'scan'<>'null'::jsonb OR d->'script'<>'null'::jsonb THEN RETURN false; END IF;
     seen:=ARRAY[]::text[];
     FOR e IN SELECT value FROM jsonb_array_elements(d->'questions') LOOP
       IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['key','text']
