@@ -629,31 +629,25 @@ void describe("ci-contract: server", () => {
 					reporters.add(`${file}: ${name}`);
 					for (const status of ["success", "failure", "cancelled"]) {
 						for (const tests of ["success", "failure", "skipped"]) {
-							for (const chromatic of ["success", "failure", "skipped"]) {
-								const context: unknown = JSON.parse(
-									JSON.stringify({
-										job: { status },
-										steps: { tests: { outcome: tests }, chromatic: { outcome: chromatic } },
-									}),
-									data.reviver,
-								);
-								assert.ok(context instanceof data.Dictionary);
-								const failed =
-									status === "failure" ||
-									(name === "Test Results - Webapp stories" && tests === "failure") ||
-									(name === "Test Results - Chromatic" && chromatic === "failure");
-								assert.equal(
-									new Evaluator(parsed, context).evaluate().coerceString(),
-									failed ? "50" : "0",
-									`${file}: ${name}, ${status}, tests=${tests}, chromatic=${chromatic}`,
-								);
-							}
+							const context: unknown = JSON.parse(
+								JSON.stringify({ job: { status }, steps: { tests: { outcome: tests } } }),
+								data.reviver,
+							);
+							assert.ok(context instanceof data.Dictionary);
+							const failed =
+								status === "failure" ||
+								(name === "Test Results - Webapp stories" && tests === "failure");
+							assert.equal(
+								new Evaluator(parsed, context).evaluate().coerceString(),
+								failed ? "50" : "0",
+								`${file}: ${name}, ${status}, tests=${tests}`,
+							);
 						}
 					}
 				},
 			});
 		}
-		assert.equal(reporters.size, 6);
+		assert.equal(reporters.size, 5);
 	});
 
 	void test("security mutation checks follow their Gradle inputs and compile the tests once", async () => {

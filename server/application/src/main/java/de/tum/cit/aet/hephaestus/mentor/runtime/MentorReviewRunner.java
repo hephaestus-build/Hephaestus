@@ -450,14 +450,16 @@ class MentorReviewRunner {
     /**
      * Why a review has no work-place handoff to read. Only a handoff that the seal had to write is HANDOFF_EXPIRED, also
      * when it could not build it: no record keeps that failure apart from an expiry. "Had to" reads today's feedback
-     * settings, as no record keeps the seal's, and a refused read of the public history lands here too. A Not met result that stays private
-     * only for its missing linked author is withheld feedback, and a partial review's silence is no pass: a capture or
-     * evidence failure is never a claim about the work.
+     * settings, as no record keeps the seal's, and a refused read of the public history lands here too. A Not met
+     * result that stays private only for its missing linked author, or only for its practice's feedback mode or the
+     * work copy setting, is withheld feedback. A partial review's silence is no pass: a capture or evidence failure is
+     * never a claim about the work.
      */
     private ReviewOutcome withoutHandoff(SealedReviewRef review) {
         var silence = workPlaces.silence(review).orElse(null);
         if (silence == null) return ReviewOutcome.HANDOFF_EXPIRED;
         if (silence == WorkPlaceCompositions.Silence.NO_LINKED_AUTHOR) return ReviewOutcome.NO_LINKED_AUTHOR;
+        if (silence == WorkPlaceCompositions.Silence.NOT_ENABLED) return ReviewOutcome.NOT_ENABLED;
         return partial(review) ? ReviewOutcome.REVIEW_PARTIAL : ReviewOutcome.NOTHING_TO_SAY;
     }
 

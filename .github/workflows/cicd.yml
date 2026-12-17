@@ -89,6 +89,7 @@ jobs:
       sandbox-qualification: ${{ github.event_name != 'push' && steps.filter.outputs.sandbox-qualification == 'true' }}
       ci-config: ${{ steps.filter.outputs.ci-config }}
       quality-config: ${{ steps.filter.outputs.quality-config }}
+      visual-review-config: ${{ steps.filter.outputs.visual-review-config }}
       build-config: ${{ steps.filter.outputs.build-config }}
       test-config: ${{ steps.filter.outputs.test-config }}
       security-config: ${{ steps.filter.outputs.security-config }}
@@ -358,6 +359,8 @@ jobs:
               - 'scripts/check-theme-tokens.test.ts'
               - 'scripts/check-primitive-stories.ts'
               - 'scripts/check-primitive-stories.test.ts'
+              - 'scripts/visual-review.ts'
+              - 'scripts/visual-review.test.ts'
               - 'scripts/ci-browser.ts'
               - '.github/playwright-image.json'
               # The fixture tests compare the webapp's catalog fixtures with these server resources,
@@ -768,6 +771,8 @@ jobs:
               - '.github/workflows/ci-kubernetes.yml'
               - '.github/workflows/kubernetes-nightly.yml'
               - '.github/actions/setup-kubernetes-tools/**'
+              # The cluster's runner sets up Docker through this action.
+              - '.github/actions/docker-hub-mirror/**'
               - '.github/ci-tools/{helm,k3d,kind,kubeconform,gateway-api}.json'
             # The upgrade from the latest release's chart to this one (chart-upgrade.yml).
             chart-upgrade:
@@ -776,6 +781,7 @@ jobs:
               - 'scripts/lib/chart-*.ts'
               - 'scripts/kubernetes-cluster.ts'
               - '.github/workflows/chart-upgrade.yml'
+              - '.github/actions/docker-hub-mirror/**'
             # What the release evidence reads: the images as built, their SBOMs, and the scripts that
             # generate and verify the bundle.
             release-evidence:
@@ -839,6 +845,18 @@ jobs:
               - '.github/actions/setup-caches/**'
               - '.github/actions/setup-browsers/**'
               - '.github/actions/setup-helm/**'
+            visual-review-config:
+              - '.github/workflows/cicd.yml'
+              - '.github/workflows/ci-visual-review.yml'
+              - '.github/actions/setup-toolchain/**'
+              - '.github/actions/setup-browsers/**'
+              - 'scripts/lib/preview-comment.ts'
+              - 'scripts/visual-review.ts'
+              - 'scripts/visual-review.test.ts'
+              - 'scripts/render-preview-comment.ts'
+              - 'scripts/render-preview-comment.test.ts'
+              - 'scripts/publish-preview-comments.ts'
+              - 'scripts/publish-preview-comments.test.ts'
             build-config:
               - 'tsconfig.agent-runtime.json'
               - 'scripts/compile-agent-runtime.ts'
@@ -1232,13 +1250,9 @@ jobs:
         needs.detect-changes.outputs.quality-config == 'true' ||
         needs.detect-changes.outputs.unfiltered == 'true'
       )
-    secrets:
-      CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
     permissions:
       checks: write
       contents: read
-      pull-requests: write
-      statuses: write
       packages: read
     with:
       merge_group_base: ${{ needs.detect-changes.outputs.merge-group-base }}
@@ -1257,6 +1271,29 @@ jobs:
       story_plays: ${{ needs.detect-changes.outputs.story-plays }}
       pmd_canary: ${{ (needs.detect-changes.outputs.pmd-canary == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       gradle_dependencies: ${{ needs.detect-changes.outputs.gradle-dependencies }}
+
+  # Reviewer evidence, not a gate: CI Status Gate does not need this job, so it neither delays nor
+  # blocks a merge. A fork's pull request has no secrets, and a bot's branch gets no credentialed
+  # upload, so neither gets a preview. docs/contributor/ci-cd.mdx § Visual review.
+  Visual-review:
+    uses: ./.github/workflows/ci-visual-review.yml
+    needs: [detect-changes, Security]
+    if: |
+      !cancelled() && github.event_name == 'pull_request' && needs.detect-changes.result == 'success' &&
+      (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
+      needs.detect-changes.outputs.should_skip != 'true' && (
+        needs.detect-changes.outputs.webapp == 'true' ||
+        needs.detect-changes.outputs.visual-review-config == 'true' ||
+        needs.detect-changes.outputs.unfiltered == 'true'
+      ) &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'renovate/')
+    secrets:
+      CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
 
   # Package once; artifact checks, the image and the PostgreSQL drills independently consume the
   # same JAR. A run that publishes every image packages even when its diff holds no code, such as a

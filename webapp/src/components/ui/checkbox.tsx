@@ -4,8 +4,19 @@ import type { ComponentProps } from "react";
 
 import { cn } from "cn";
 
-/**
+/*
  * Checked or not: no caller shows a mixed state, so `"indeterminate"` stays out of the props.
+ */
+/**
+ * **Use it** for one independent choice or several choices that can apply together.
+ * **Not for** mutually exclusive options. Use RadioGroup for those.
+ *
+ * Do: name the choice with a visible label that also toggles the box.
+ * Don't: use a mixed state. This control accepts only checked and unchecked.
+ *
+ * A form supplies any error message. A read-only box stays focusable, while a disabled box leaves the tab order.
+ *
+ * [APG checkbox](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/) · [UI SDK](https://ui-sdk.dev/docs/components/checkbox)
  */
 function Checkbox({
 	className,

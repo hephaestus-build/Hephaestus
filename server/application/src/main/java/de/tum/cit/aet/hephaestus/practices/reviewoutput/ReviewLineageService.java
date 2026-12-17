@@ -28,6 +28,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -86,7 +88,7 @@ public class ReviewLineageService {
                     .get(itemId);
             if (item == null) throw missing(root);
             nodes.put(key(kind, root), new ReviewLineageNodeDTO(key(kind, root), kind, item, null, null, null, null));
-            reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(ws, itemId).stream()
+            reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(ws, itemId).stream()
                     .filter(content::shows)
                     .filter(review -> !review.isTrialOfAnother(readerAccountId))
                     .limit(LIMIT)
@@ -137,7 +139,10 @@ public class ReviewLineageService {
                     .limit(LIMIT)
                     .forEach(feedbackIds::add);
         }
-        var rows = results.findByWorkspaceIdAndIdIn(ws, resultIds);
+        // The read has no order, so the graph lists the results in the order it reached them.
+        var byId = results.findByWorkspaceIdAndIdIn(ws, resultIds).stream()
+                .collect(Collectors.toMap(Result::getId, Function.identity()));
+        var rows = resultIds.stream().map(byId::get).filter(Objects::nonNull).toList();
         var facts = rows.stream().map(Result::facts).toList();
         var permitted = authorization.permitsAll(ws, facts, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
         for (var v : views.operatorViews(ws, facts)) {
