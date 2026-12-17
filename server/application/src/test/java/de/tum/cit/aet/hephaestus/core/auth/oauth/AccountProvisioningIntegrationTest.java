@@ -3,20 +3,27 @@ package de.tum.cit.aet.hephaestus.core.auth.oauth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.core.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderClientRegistrationRepository;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +36,10 @@ import org.assertj.core.api.Assertions;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
@@ -74,6 +84,176 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private HephaestusAuthSuccessHandler handler;
+
+    @Autowired
+    private AuthProperties auth;
+
+    @Autowired
+    private LoginProviderClientRegistrationRepository registrations;
+
+    private LoginProvider figma() {
+        seedProvider("figma", LoginProvider.ProviderType.FIGMA);
+        var row = loginProviderRepository.findByRegistrationId("figma").orElseThrow();
+        row.setBaseUrl("https://www.figma.com");
+        row.setScopes("current_user:read file_content:read file_versions:read");
+        return loginProviderRepository.saveAndFlush(row);
+    }
+
+    private MockHttpServletResponse signIn(LoginProvider row, String subject) throws Exception {
+        var principal = new LinkedAccountPrincipal(subject, "Transient handle");
+        var token = new ProviderBoundToken(
+                principal, principal.getAuthorities(), row.getRegistrationId(), rowVersion(row.getRegistrationId()));
+        var response = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, token);
+        return response;
+    }
+
+    private Map<String, @Nullable Object> signInRows() {
+        return jdbc.queryForMap("""
+                SELECT (SELECT count(*) FROM account) AS accounts, (SELECT count(*) FROM identity) AS identities,
+                       (SELECT count(*) FROM identity_provider) AS providers, (SELECT count(*) FROM auth_event) AS events,
+                       (SELECT count(*) FROM issued_jwt) AS sessions,
+                       (SELECT count(*) FROM client_sign_in_handoff) AS handoffs,
+                       (SELECT count(*) FROM client_session) AS clients
+                """);
+    }
+
+    @Test
+    void shouldRefuseAnUnknownFigmaSubjectWithoutCreatingAnything() throws Exception {
+        var row = figma();
+        var before = signInRows();
+        var response = signIn(row, "unlinked");
+        assertThat(response.getRedirectedUrl()).endsWith("/auth/error?code=no_account");
+        assertThat(response.getCookie(auth.cookieName())).isNull();
+        assertThat(signInRows()).isEqualTo(before);
+    }
+
+    @Test
+    void shouldSignInTheLinkedAccountOnlyWhileTheInstanceAppIsEnabled() throws Exception {
+        var row = figma();
+        var account = persistedId(
+                accountRepository.saveAndFlush(new Account("Existing")).getId());
+        var principal = new LinkedAccountPrincipal("stable-id", "Old handle");
+        service.resolveOrProvision(
+                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(account, null));
+        row.setEnabled(false);
+        row = loginProviderRepository.saveAndFlush(row);
+        assertThat(registrations.listRegistrations())
+                .extracting(r -> r.getRegistrationId())
+                .doesNotContain("figma");
+        var before = signInRows();
+        assertThat(signIn(row, "stable-id").getCookie(auth.cookieName())).isNull();
+        assertThat(signInRows()).isEqualTo(before);
+        row.setEnabled(true);
+        row = loginProviderRepository.saveAndFlush(row);
+        assertThat(registrations.listRegistrations())
+                .extracting(r -> r.getRegistrationId())
+                .contains("figma");
+        assertThat(signIn(row, "stable-id").getCookie(auth.cookieName())).isNotNull();
+        assertThat(jdbc.queryForList("SELECT account_id FROM issued_jwt", Long.class))
+                .containsExactly(account);
+        var after = signInRows();
+        assertThat(signIn(row, "unlinked").getRedirectedUrl()).endsWith("/auth/error?code=no_account");
+        assertThat(signInRows()).isEqualTo(after);
+    }
+
+    @Test
+    void shouldRollBackTheIdentityTouchWhenSessionIssuanceFails() throws Exception {
+        var row = figma();
+        var account = persistedId(
+                accountRepository.saveAndFlush(new Account("Existing")).getId());
+        var principal = new LinkedAccountPrincipal("stable-id", "Member");
+        service.resolveOrProvision(
+                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(account, null));
+        jdbc.update("UPDATE identity SET last_login_at = NULL WHERE account_id = ?", account);
+        var token = new ProviderBoundToken(
+                principal, principal.getAuthorities(), row.getRegistrationId(), rowVersion("figma"));
+        var response = new MockHttpServletResponse();
+        // The issuer reads the user agent while it constructs the session row, after provisioning has touched the link.
+        var request = new MockHttpServletRequest() {
+            @Override
+            public @Nullable String getHeader(String name) {
+                if ("User-Agent".equals(name)) throw new IllegalStateException("Session unavailable");
+                return super.getHeader(name);
+            }
+        };
+        handler.onAuthenticationSuccess(request, response, token);
+        assertThat(response.getCookie(auth.cookieName())).isNull();
+        assertThat(response.getRedirectedUrl()).endsWith("/auth/error?code=connection_failed");
+        assertThat(identityRepository.findByAccount_Id(account))
+                .singleElement()
+                .satisfies(link -> assertThat(link.getLastLoginAt()).isNull());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM issued_jwt", Long.class))
+                .isZero();
+    }
+
+    @Test
+    void shouldRejectAWorkspaceAppCallbackEvenWithTheSameSubject() throws Exception {
+        figma();
+        var account = persistedId(
+                accountRepository.saveAndFlush(new Account("Existing")).getId());
+        var principal = new LinkedAccountPrincipal("stable-id", "Member");
+        service.resolveOrProvision(
+                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(account, null));
+        var before = signInRows();
+        var token = new ProviderBoundToken(principal, principal.getAuthorities(), "workspace-app", rowVersion("figma"));
+        var response = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, token);
+        assertThat(response.getCookie(auth.cookieName())).isNull();
+        assertThat(signInRows()).isEqualTo(before);
+    }
+
+    @Test
+    void shouldCreateOnlyWithPermissionAndBootstrapBySubjectAlone(
+            @Autowired AccountJitCreator creator,
+            @Autowired PersonDataWriteFence fence,
+            @Autowired ApplicationEventPublisher events,
+            @Autowired VerifiedEmailResolver emails) {
+        figma();
+        var seed = new AuthProperties.LoginProviderSeed(
+                LoginProvider.ProviderType.FIGMA, "https://www.figma.com", "client", "secret", "Figma", true);
+        var properties = AuthPropertiesFixture.withLoginProviders(Map.of("figma", seed));
+        var bootstrap = mock(AuthProperties.class);
+        when(bootstrap.bootstrapAdmins()).thenReturn(List.of("figma:@Transient", "figma:admin-id"));
+        var enabled = new AccountProvisioningService(
+                accountRepository,
+                identityRepository,
+                providers,
+                loginProviderRepository,
+                emails,
+                creator,
+                new AdminBootstrapPolicy(bootstrap),
+                Clock.systemUTC(),
+                events,
+                fence,
+                people,
+                properties);
+        for (String id : List.of("regular-id", "admin-id")) {
+            var principal = new LinkedAccountPrincipal(id, "Transient");
+            var token = new ProviderBoundToken(principal, principal.getAuthorities(), "figma", rowVersion("figma"));
+            var account = providerBinding
+                    .provision(token, () -> enabled.resolveOrProvision("figma", id, principal, null))
+                    .account();
+            assertThat(account.getAppRole())
+                    .isEqualTo(id.equals("admin-id") ? Account.AppRole.APP_ADMIN : Account.AppRole.USER);
+            assertThat(account.getPrimaryEmail()).isNull();
+            assertThat(identityRepository.findByAccount_Id(persistedId(account.getId())))
+                    .singleElement()
+                    .satisfies(identity -> {
+                        assertThat(identity.getProviderUserKey()).isEqualTo(id);
+                        assertThat(identity.getTeamKey()).isEmpty();
+                        assertThat(identity.getIdentifier()).isNull();
+                    });
+            assertThat(jdbc.queryForObject("""
+                    SELECT row_to_json(i)::text || row_to_json(a)::text
+                    FROM identity i JOIN account a ON a.id = i.account_id WHERE a.id = ?
+                    """, String.class, account.getId()))
+                    .doesNotContain("Transient", "private@example.test", "https://example.test/portrait");
+        }
+    }
+
     @Test
     void shouldLinkOnlyTheStableFigmaSubjectToTheAuthenticatedAccount() {
         seedProvider("figma", LoginProvider.ProviderType.FIGMA);
@@ -93,8 +273,6 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                         "team_id",
                         "ignored"),
                 "id");
-        assertThatThrownBy(() -> service.resolveOrProvision("figma", principal.getName(), principal, null))
-                .isInstanceOf(LinkOnlyProviderLoginException.class);
         var result = service.resolveOrProvision(
                 "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(target, null));
         assertThat(result.identityLinked()).isTrue();
@@ -112,6 +290,14 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         var firstLink = identityRepository.findByAccount_Id(target).getFirst();
         firstLink.setDisabledAt(Instant.EPOCH);
         identityRepository.saveAndFlush(firstLink);
+        assertThatThrownBy(() -> service.resolveOrProvision(
+                        "figma",
+                        principal.getName(),
+                        new LinkedAccountPrincipal(principal.getName(), "Temporary handle"),
+                        null))
+                .isInstanceOfSatisfying(
+                        OAuth2AuthenticationException.class,
+                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo("no_account"));
         var reconnected = service.resolveOrProvision(
                 "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(target, null));
         assertThat(reconnected.linkedIdentityId()).isEqualTo(firstLink.getId());

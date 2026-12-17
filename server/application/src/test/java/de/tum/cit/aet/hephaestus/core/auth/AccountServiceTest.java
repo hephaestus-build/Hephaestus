@@ -130,6 +130,15 @@ class AccountServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheLastIdentityEvenWhenItCannotSignIn() {
+        var only = link(10L, 100L);
+        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(only));
+        lenient().when(providers.providerTypeName(100L)).thenReturn("SLACK");
+        assertThatThrownBy(() -> service.unlinkIdentity(1L, 10L)).isInstanceOf(ResponseStatusException.class);
+        assertThat(only.getDisabledAt()).isNull();
+    }
+
+    @Test
     void shouldRefuseToDisconnectTheOnlySignInIdentityWhenSlackRemainsConnected() {
         var github = link(10L, 100L);
         var slack = link(11L, 101L);

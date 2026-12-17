@@ -2,6 +2,7 @@
 
 | Variable | Setting | Application default | Containers | Description |
 | --- | --- | --- | --- | --- |
+| `FIGMA_OAUTH_ALLOW_ACCOUNT_CREATION` | `hephaestus.auth.login-providers.figma.allow-account-creation` | `default: false` | `server` | Initial login providers keyed by registration ID; seeding never overwrites later administrator edits. |
 | `FIGMA_OAUTH_CLIENT_ID` | `hephaestus.auth.login-providers.figma.client-id` | `default: (empty)` | `server` | Client ID of the instance Figma app. Set it with the client secret to offer account linking in User settings. Startup creates the provider only if it is absent. |
 | `FIGMA_OAUTH_CLIENT_SECRET` | `hephaestus.auth.login-providers.figma.client-secret` | `default: (empty)` | `server` | Client secret of the instance Figma app. Set it with the client ID. After startup, rotate the credentials in Instance administration under Login providers. |
 | `GITHUB_OAUTH_CLIENT_ID` | `hephaestus.auth.login-providers.github.client-id` | `default: (empty)` | `server` | Client ID of the GitHub OAuth App for sign-in. Set it with its client secret: a provider with only one of the two is not seeded. It seeds the github login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers. |

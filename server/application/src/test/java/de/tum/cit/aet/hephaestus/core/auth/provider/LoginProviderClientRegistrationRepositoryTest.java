@@ -140,14 +140,14 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldOfferOnlyTheInstanceFigmaAppForLinking() {
+    void shouldOfferOnlyTheEnabledInstanceFigmaAppForSignIn() {
         var repo = mock(LoginProviderRepository.class);
         var figma = provider("figma", LoginProvider.ProviderType.FIGMA, "https://figma.example", FIGMA_APP.scopes());
         when(repo.findByRegistrationId("figma")).thenReturn(Optional.of(figma));
         var registrations = new LoginProviderClientRegistrationRepository(
                 repo, "https://app.example/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY, FIGMA_APP);
-        assertThat(figma.getType().signsIn()).isFalse();
-        assertThat(figma.getType().isLinkOnly()).isTrue();
+        assertThat(figma.getType().signsIn()).isTrue();
+        assertThat(figma.getType().isLinkOnly()).isFalse();
         var registration = registrations.findByRegistrationId("figma");
         assertNotNull(registration);
         assertThat(registration.getRedirectUri()).isEqualTo("https://app.example/api/login/oauth2/code/figma");
@@ -155,6 +155,11 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
         assertThat(registration.getProviderDetails().getTokenUri()).isEqualTo("https://api.example/v1/oauth/token");
         assertThat(registration.getProviderDetails().getUserInfoEndpoint().getUri())
                 .isEqualTo("https://api.example/v1/me");
+        when(repo.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(figma));
+        assertThat(registrations.listRegistrations()).containsExactly(registration);
+        figma.setRegistrationId("workspace-app");
+        assertThat(registrations.listRegistrations()).isEmpty();
+        figma.setRegistrationId("figma");
         figma.setBaseUrl("https://other.example");
         assertThat(registrations.findByRegistrationId("figma")).isNull();
     }

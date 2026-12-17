@@ -19,7 +19,7 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -145,12 +145,41 @@ public class HephaestusAuthSuccessHandler extends SimpleUrlAuthenticationSuccess
             }
         }
 
-        AccountProvisioningService.ProvisionResult provisioned;
+        Completion completed;
         try {
-            provisioned = providerBinding.provision(
-                    token, () -> provisioningService.resolveOrProvision(registrationId, subject, principal, intent));
+            completed = providerBinding.provision(token, () -> {
+                var result = provisioningService.resolveOrProvision(registrationId, subject, principal, intent);
+                if (result.account().getStatus() != Account.Status.ACTIVE)
+                    throw new OAuth2AuthenticationException("account_inactive");
+                long accountId = Objects.requireNonNull(result.account().getId());
+                if (intent != null && intent.mode() == AuthIntentCookie.Intent.Mode.LINK)
+                    return new Completion(result, null, null);
+                Instant now = clock.instant();
+                var deadline = now.plus(authProperties.sessionMaxLifetime());
+                if (client instanceof ClientCallback.Registered registered) {
+                    var handoff = clientSessionService
+                            .createHandoff(
+                                    accountId,
+                                    registered.client(),
+                                    registered.request().codeChallenge(),
+                                    deadline,
+                                    now)
+                            .orElseThrow(() -> new OAuth2AuthenticationException("account_inactive"));
+                    return new Completion(result, null, handoff);
+                }
+                return new Completion(
+                        result, jwtIssuer.issue(accountId, TokenConstraints.session(deadline, now), request), null);
+            });
         } catch (OAuth2AuthenticationException e) {
             String code = e.getError().getErrorCode();
+            if ("account_inactive".equals(code) || "no_account".equals(code)) {
+                refuse(request, response, client, code);
+                return;
+            }
+            if (principal instanceof LinkedAccountPrincipal && ProviderBinding.PROVIDER_CHANGED.equals(code)) {
+                refuse(request, response, client, "unknown_provider");
+                return;
+            }
             if (intent == null
                     || intent.mode() != AuthIntentCookie.Intent.Mode.LINK
                     || !("identity_processing_suppressed".equals(code) || "provider_already_linked".equals(code)))
@@ -170,74 +199,21 @@ public class HephaestusAuthSuccessHandler extends SimpleUrlAuthenticationSuccess
             log.warn("auth.success: refused link because the identity is already linked to another" + " account");
             refuse(request, response, client, "identity_already_linked");
             return;
-        }
-        Account account = provisioned.account();
-
-        // Authoritative account-status gate (ADR 0017). A BLOCKED / DELETING / DELETED account must
-        // never obtain a fresh JWT — otherwise a re-login silently resurrects a deleting account and
-        // undoes an admin's block. We bail out BEFORE minting the cookie. The decoder
-        // /
-        // JwtPrincipalFactory enforce the same invariant as defense-in-depth, but this is where the
-        // login decision is made, so it must be rejected here too. No cookie is set on this path.
-        if (account.getStatus() != Account.Status.ACTIVE) {
-            log.warn(
-                    "auth.success: rejecting login for non-ACTIVE accountId={} status={}",
-                    account.getId(),
-                    account.getStatus());
-            refuse(request, response, client, "account_inactive");
+        } catch (RuntimeException failure) {
+            if (!(principal instanceof LinkedAccountPrincipal)) throw failure;
+            log.error(
+                    "auth.success: could not complete provider={} reason={}",
+                    registrationId,
+                    failure.getClass().getSimpleName());
+            refuse(request, response, client, "connection_failed");
             return;
         }
 
-        // An installed-client sign-in ends in a single-use code bound to the client's PKCE
-        // challenge,
-        // redeemed by the client itself. No cookie is set: the window that ran the sign-in never
-        // holds a
-        // Hephaestus session.
-        if (client instanceof ClientCallback.Registered registered) {
-            Instant now = clock.instant();
-            Optional<String> code = clientSessionService.createHandoff(
-                    Objects.requireNonNull(account.getId()),
-                    registered.client(),
-                    registered.request().codeChallenge(),
-                    now.plus(authProperties.sessionMaxLifetime()),
-                    now);
-            if (code.isEmpty()) {
-                refuse(request, response, client, "account_inactive");
-                return;
-            }
-            authEventLogger
-                    .event(
-                            provisioned.identityLinked()
-                                    ? AuthEvent.EventType.IDENTITY_LINKED
-                                    : AuthEvent.EventType.LOGIN,
-                            AuthEvent.Result.SUCCESS)
-                    .account(account.getId())
-                    .record();
-            getRedirectStrategy()
-                    .sendRedirect(
-                            request,
-                            response,
-                            ClientSignInRedirect.success(
-                                    registered.client().redirectUri(),
-                                    code.get(),
-                                    registered.request().state()));
-            return;
-        }
-
-        // Attaching an identity to a session that is already signed in is not a sign-in: minting a
-        // token
-        // here would reset both the absolute session ceiling and auth_time, so linking would become
-        // a way
-        // to renew the very freshness the step-up gate reads.
-        if (intent == null || intent.mode() != AuthIntentCookie.Intent.Mode.LINK) {
-            Instant now = clock.instant();
-            HephaestusJwtIssuer.Token issued = jwtIssuer.issue(
-                    Objects.requireNonNull(account.getId()),
-                    // Absolute session ceiling, stamped once at login and carried through
-                    // every refresh,
-                    // alongside the auth_time this login establishes.
-                    TokenConstraints.session(now.plus(authProperties.sessionMaxLifetime()), now),
-                    request);
+        // Cookies and handoff codes reach the browser only after the provider transaction commits.
+        var provisioned = completed.result();
+        var account = provisioned.account();
+        var issued = completed.cookie();
+        if (issued != null) {
             setAccessCookie(
                     response,
                     issued.value(),
@@ -258,6 +234,17 @@ public class HephaestusAuthSuccessHandler extends SimpleUrlAuthenticationSuccess
                 .account(account.getId())
                 .record();
 
+        if (client instanceof ClientCallback.Registered registered) {
+            getRedirectStrategy()
+                    .sendRedirect(
+                            request,
+                            response,
+                            ClientSignInRedirect.success(
+                                    registered.client().redirectUri(),
+                                    Objects.requireNonNull(completed.handoff()),
+                                    registered.request().state()));
+            return;
+        }
         if (provisioned.linkedIdentityId() != null && principal instanceof LinkedAccountPrincipal linked) {
             authIntentCookie.writeConfirmation(
                     response,
@@ -267,6 +254,16 @@ public class HephaestusAuthSuccessHandler extends SimpleUrlAuthenticationSuccess
         }
         String redirectTo = (intent != null) ? ReturnToValidator.safeOrFallback(intent.returnTo()) : "/";
         redirectToApp(request, response, redirectTo);
+    }
+
+    private record Completion(
+            AccountProvisioningService.ProvisionResult result,
+            HephaestusJwtIssuer.@Nullable Token cookie,
+            @Nullable String handoff) {
+        @Override
+        public String toString() {
+            return "Authentication completed";
+        }
     }
 
     private void refuse(HttpServletRequest request, HttpServletResponse response, ClientCallback client, String code)

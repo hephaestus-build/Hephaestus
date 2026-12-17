@@ -96,18 +96,18 @@ class LoginProviderServiceTest extends BaseUnitTest {
     }
 
     private static AuthProperties.LoginProviderSeed githubSeed(String clientId, String secret) {
-        return new AuthProperties.LoginProviderSeed(LoginProvider.ProviderType.GITHUB, "", clientId, secret, "");
+        return new AuthProperties.LoginProviderSeed(LoginProvider.ProviderType.GITHUB, "", clientId, secret, "", false);
     }
 
     private static AuthProperties.LoginProviderSeed gitlabSeed(
             String clientId, String secret, String baseUrl, String displayName) {
         return new AuthProperties.LoginProviderSeed(
-                LoginProvider.ProviderType.GITLAB, baseUrl, clientId, secret, displayName);
+                LoginProvider.ProviderType.GITLAB, baseUrl, clientId, secret, displayName, false);
     }
 
     private static AuthProperties.LoginProviderSeed outlineSeed(String clientId, String secret, String baseUrl) {
         return new AuthProperties.LoginProviderSeed(
-                LoginProvider.ProviderType.OUTLINE, baseUrl, clientId, secret, "Team Wiki");
+                LoginProvider.ProviderType.OUTLINE, baseUrl, clientId, secret, "Team Wiki", false);
     }
 
     private static LoginProviderService.Draft gitlabDraft(
@@ -141,7 +141,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(registrationCache.isPinnedSlot(any())).thenAnswer(invocation -> "figma".equals(invocation.getArgument(0)));
         when(registrationCache.pinnedScopes()).thenReturn("current_user:read file_content:read file_versions:read");
         var type = LoginProvider.ProviderType.FIGMA;
-        var seed = new AuthProperties.LoginProviderSeed(type, "https://figma.example", "client", "secret", "Figma");
+        var seed =
+                new AuthProperties.LoginProviderSeed(type, "https://figma.example", "client", "secret", "Figma", false);
         var providers = service(Map.of("figma", seed, "another", seed));
         providers.seedFromEnvOnStartup();
         var captor = ArgumentCaptor.forClass(LoginProvider.class);
@@ -317,7 +318,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
     void skipsSeedWithAClientIdButNoClientSecret(LoginProvider.ProviderType type) {
         service(Map.of(
                         "provider",
-                        new AuthProperties.LoginProviderSeed(type, "https://host.example.com", "client-id", "", "")))
+                        new AuthProperties.LoginProviderSeed(
+                                type, "https://host.example.com", "client-id", "", "", false)))
                 .seedFromEnvOnStartup();
 
         verifyNoInteractions(repository);
@@ -328,7 +330,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
     void skipsSeedWithAClientSecretButNoClientId(LoginProvider.ProviderType type) {
         service(Map.of(
                         "provider",
-                        new AuthProperties.LoginProviderSeed(type, "https://host.example.com", "  ", "secret", "")))
+                        new AuthProperties.LoginProviderSeed(
+                                type, "https://host.example.com", "  ", "secret", "", false)))
                 .seedFromEnvOnStartup();
 
         verifyNoInteractions(repository);

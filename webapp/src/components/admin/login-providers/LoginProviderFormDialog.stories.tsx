@@ -135,6 +135,7 @@ export const EditFigma = meta.story({
 		},
 	},
 	play: async () => {
+		screen.getByText(/People can sign in with Figma/u);
 		screen.getByText("https://public.example/api/login/oauth2/code/figma");
 		await expect(screen.getByLabelText("Scopes")).toBeDisabled();
 	},

@@ -45,7 +45,7 @@ import { LINK_ONLY_PROVIDER_TYPES } from "@/lib/sign-in-providers";
  * rather than derived from the link-only set: the server counts no other type, so an identity of a
  * type not listed here never holds the account's last sign-in.
  */
-const SIGN_IN_PROVIDER_TYPES = new Set(["GITHUB", "GITLAB", "OIDC"]);
+const SIGN_IN_PROVIDER_TYPES = new Set(["GITHUB", "GITLAB", "OIDC", "FIGMA"]);
 
 const signsIn = (identity: IdentityView) =>
 	SIGN_IN_PROVIDER_TYPES.has(identity.providerType.toUpperCase());
@@ -64,7 +64,6 @@ type LinkableProvider = IdentityProviderView & { registrationId: string };
  * has to earn the click on its own — the account it links to is not a way into Hephaestus.
  */
 const LINK_ONLY_RATIONALE: Record<string, string> = {
-	FIGMA: "Connect the Figma account you use for your project. You can disconnect it here later.",
 	SLACK: "Connect Slack to manage your channel-message preference and talk to Hephaestus in a DM.",
 	OUTLINE: "Connect Outline so the documents you write there are recognized as your work.",
 };
@@ -188,7 +187,7 @@ export function LinkedAccountsSection({
 		return !linkedProviderTypes.has(type);
 	});
 
-	// Slack, Outline and Figma link an identity but are never a way in, so they cannot be offered among the
+	// Slack and Outline link an identity but are never a way in, so they cannot be offered among the
 	// sign-in providers — they get their own explained CTA instead. An instance can run SEVERAL of
 	// a type (Outline is unique on (type, base_url), one row per deployment), so this is a list and
 	// never a single `find(...)` match; each unconnected one is named by its display name.
@@ -202,7 +201,7 @@ export function LinkedAccountsSection({
 	);
 
 	const signInCount = identities.filter(signsIn).length;
-	// A GitHub, GitLab or OIDC provider offered below would let the last one go; Slack and Outline would not.
+	// A sign-in provider offered below would let the last one go; Slack and Outline would not.
 	const canConnectSignIn = signInProviders.some(
 		(provider) =>
 			SIGN_IN_PROVIDER_TYPES.has(provider.providerType?.toUpperCase() ?? "") &&
@@ -265,7 +264,9 @@ export function LinkedAccountsSection({
 										identityId={identity.id}
 										name={name}
 										providerType={identity.providerType}
-										isOnlySignIn={signsIn(identity) && signInCount <= 1}
+										isOnlySignIn={
+											identities.length === 1 || (signsIn(identity) && signInCount <= 1)
+										}
 										canConnectSignIn={canConnectSignIn}
 										isUnlinking={unlinkingId === identity.id}
 										onConfirm={() => onUnlink(identity.id)}
@@ -412,23 +413,25 @@ function UnlinkControl({
 	isUnlinking,
 	onConfirm,
 }: UnlinkControlProps) {
+	const isLinkOnly = LINK_ONLY_PROVIDER_TYPES.has(providerType?.toUpperCase() ?? "");
 	if (isOnlySignIn) {
+		const reason = isLinkOnly
+			? "This is your only connected account."
+			: "This is your only sign-in method.";
 		return (
 			<p
 				id={`lockout-hint-${identityId}`}
 				className="max-w-3xs shrink-0 text-xs text-muted-foreground"
 			>
+				{reason}{" "}
 				{canConnectSignIn
-					? "This is your only sign-in method. To remove it, first connect another sign-in account below."
-					: "This is your only sign-in method. To remove it, delete your account in Danger zone."}
+					? "To remove it, first connect another sign-in account below."
+					: "To remove it, delete your account in Danger zone."}
 			</p>
 		);
 	}
 
 	const provider = getProviderLabel(providerType);
-	// Slack and Outline are link-only — they are never a sign-in method, so the consequence copy must
-	// not claim the user is losing one.
-	const isLinkOnly = LINK_ONLY_PROVIDER_TYPES.has(providerType?.toUpperCase() ?? "");
 	return (
 		<AlertDialog>
 			<AlertDialogTrigger
@@ -454,7 +457,7 @@ function UnlinkControl({
 					<AlertDialogDescription>
 						{isLinkOnly
 							? `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time from User settings.`
-							: `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can reconnect it at any time by signing in with ${provider} again.`}
+							: `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again in User settings.`}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

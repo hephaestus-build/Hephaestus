@@ -118,7 +118,8 @@ public record AuthProperties(
             @DefaultValue("") String baseUrl,
             @DefaultValue("") String clientId,
             @DefaultValue("") String clientSecret,
-            @DefaultValue("") String displayName) {
+            @DefaultValue("") String displayName,
+            @DefaultValue("false") boolean allowAccountCreation) {
         /** Incomplete credentials must not expose a login provider that cannot exchange tokens. */
         public boolean configured() {
             return !isBlank(clientId) && !isBlank(clientSecret);

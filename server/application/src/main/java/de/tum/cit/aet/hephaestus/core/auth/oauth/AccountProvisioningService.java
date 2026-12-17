@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth.oauth;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -50,6 +51,7 @@ public class AccountProvisioningService {
     private final ApplicationEventPublisher eventPublisher;
     private final PersonDataWriteFence writeFence;
     private final PeopleRegistryService people;
+    private final AuthProperties auth;
 
     public AccountProvisioningService(
             AccountRepository accountRepository,
@@ -62,7 +64,9 @@ public class AccountProvisioningService {
             Clock clock,
             ApplicationEventPublisher eventPublisher,
             PersonDataWriteFence writeFence,
-            PeopleRegistryService people) {
+            PeopleRegistryService people,
+            AuthProperties auth) {
+        this.auth = auth;
         this.accountRepository = accountRepository;
         this.identityRepository = identityRepository;
         this.gitProviderRegistry = gitProviderRegistry;
@@ -97,9 +101,17 @@ public class AccountProvisioningService {
         // Before any write: the token's issuer keys the identity's namespace, and a registration cached before
         // another server replaced this row could be another type's.
         if (oidc) requireIssuerOf(provider, principal);
-        long providerId =
-                gitProviderRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
         AuthIntentCookie.Intent.Mode mode = (intent != null) ? intent.mode() : AuthIntentCookie.Intent.Mode.LOGIN;
+        var seed = auth.loginProviders().get(registrationId);
+        boolean allowCreation = seed != null && seed.type() == provider.getType() && seed.allowAccountCreation();
+        // Resolving a new provider commits its namespace separately. A refused first sign-in must write nothing.
+        boolean lookupOnly =
+                provider.getType().linksDirectly() && mode != AuthIntentCookie.Intent.Mode.LINK && !allowCreation;
+        long providerId = lookupOnly
+                ? gitProviderRegistry
+                        .findProviderId(provider.getType().name(), provider.getBaseUrl())
+                        .orElseThrow(() -> new OAuth2AuthenticationException("no_account"))
+                : gitProviderRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
         // Link-only providers may only ATTACH an identity to an authenticated
         // account —
         // never act as a primary login. AuthBeginController rejects these at flow begin; this is
@@ -118,6 +130,10 @@ public class AccountProvisioningService {
             throw new OAuth2AuthenticationException("identity_processing_suppressed");
         }
         if (provider.getType().linksDirectly()) {
+            identityRepository.lockOwnership(
+                    new Long[] {providerId}, new String[] {subject}, new String[] {verifiedIdentity.teamKey()});
+            if (mode != AuthIntentCookie.Intent.Mode.LINK)
+                return signInDirectly(provider, verifiedIdentity, allowCreation);
             if (intent == null || intent.linkingAccountId() == null)
                 throw new LinkOnlyProviderLoginException(registrationId);
             return linkDirectly(provider, verifiedIdentity, intent.linkingAccountId());
@@ -145,10 +161,33 @@ public class AccountProvisioningService {
         return value instanceof Long || value instanceof Integer ? value.toString() : null;
     }
 
-    /** No mirrored person to claim. Serialize ownership first, then competing links on the same account. */
+    /** A disconnected identity can only be restored by an explicit link from its account. */
+    private ProvisionResult signInDirectly(LoginProvider provider, PersonIdentity key, boolean allowCreation) {
+        var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.teamKey()).stream()
+                .findFirst()
+                .orElse(null);
+        Account account;
+        if (existing == null) {
+            if (!allowCreation) throw new OAuth2AuthenticationException("no_account");
+            // No roster or contact details. Create the active account and its sign-in identity together.
+            account = accountRepository.saveAndFlush(new Account(provider.getDisplayName() + " account"));
+            existing = newIdentity(account, key.providerId(), key.subject(), null);
+            existing.setLastLoginAt(clock.instant());
+            identityRepository.saveAndFlush(existing);
+        } else {
+            account = existing.getAccount();
+            long id = Objects.requireNonNull(account.getId());
+            requireActiveAccountForWrite(id);
+            if (!identityRepository.isActiveLink(id, key.providerId(), key.subject(), key.teamKey()))
+                throw new OAuth2AuthenticationException("no_account");
+            identityRepository.touchLastLogin(existing.getId(), clock.instant());
+        }
+        return new ProvisionResult(
+                promoteIfBootstrapAdmin(account, provider.getRegistrationId(), key.subject(), null), null);
+    }
+
+    /** Ownership is locked. Serialize competing links on the same account too. */
     private ProvisionResult linkDirectly(LoginProvider provider, PersonIdentity key, long accountId) {
-        identityRepository.lockOwnership(
-                new Long[] {key.providerId()}, new String[] {key.subject()}, new String[] {key.teamKey()});
         requireActiveAccountForWrite(accountId);
         var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.teamKey()).stream()
                 .findFirst()
@@ -324,7 +363,7 @@ public class AccountProvisioningService {
                 .orElseThrow(() -> new IllegalArgumentException("unknown login registrationId: " + registrationId));
     }
 
-    // Bootstrap promotion commits before JWT issuance; demotion requires an explicit admin action.
+    // Bootstrap promotion precedes JWT issuance. Demotion requires an explicit admin action.
     private Account promoteIfBootstrapAdmin(
             Account account, String registrationId, String subject, @Nullable String login) {
         if (account.getAppRole() != Account.AppRole.APP_ADMIN

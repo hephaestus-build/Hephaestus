@@ -251,7 +251,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void figmaShowsTheLinkDateAndCanBeDisconnectedWithoutLosingTheOnlySignIn() {
+    void figmaShowsTheLinkDateAndCannotBeDisconnectedAsTheLastSignIn() {
         var account = accountRepository.save(new Account("Figma member"));
         var github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-figma");
         var figma = seedLink(account, IdentityProviderType.FIGMA, "https://figma.example", "stable-id");
@@ -279,17 +279,17 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                 .headers(h -> h.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
-                .isEqualTo(409);
+                .isNoContent();
         webTestClient
                 .delete()
                 .uri("/user/identities/{id}", figma.getId())
                 .headers(h -> h.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
-                .isNoContent();
+                .isEqualTo(409);
         assertThat(identityRepository.findActiveByAccountId(persistedId(account.getId())))
                 .extracting(Identity::getId)
-                .containsExactly(github.getId());
+                .containsExactly(figma.getId());
     }
 
     /** No mirror names an OIDC identity, so its login provider names it, and the issuer keeps its path. */

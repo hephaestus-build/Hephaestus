@@ -161,10 +161,11 @@ public class AccountService {
                         "We could not find that connected account. It may"
                                 + " have been deleted. Reload the page to see"
                                 + " what is current."));
-        if (isSignInIdentity(target)
-                && active.stream()
-                        .filter(identity -> !identity.getId().equals(identityId))
-                        .noneMatch(this::isSignInIdentity)) {
+        if (active.size() == 1
+                || (isSignInIdentity(target)
+                        && active.stream()
+                                .filter(identity -> !identity.getId().equals(identityId))
+                                .noneMatch(this::isSignInIdentity))) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "You cannot disconnect your only sign-in method. Connect another provider"
@@ -188,7 +189,8 @@ public class AccountService {
 
     private boolean isSignInIdentity(Identity identity) {
         String type = providers.providerTypeName(identity.getProviderId());
-        return type.equals("GITHUB") || type.equals("GITLAB") || type.equals("OIDC");
+        return LoginProvider.ProviderType.signingIn().stream()
+                .anyMatch(provider -> provider.name().equals(type));
     }
 
     public Page<Account> adminList(int page, int size) {

@@ -45,6 +45,12 @@ export function callbackErrorMessage(error: string): string {
 	if (error === "access_denied") {
 		return "The provider declined the sign-in. Try again.";
 	}
+	if (error === "no_account") {
+		return "Sign in another way, then connect Figma in User settings under Connected accounts.";
+	}
+	if (error === "connection_failed") {
+		return "Figma could not be connected. Try again.";
+	}
 	if (error === "account_blocked") {
 		return "An instance admin blocked this account, so it cannot sign in. Ask your instance admin to unblock it.";
 	}

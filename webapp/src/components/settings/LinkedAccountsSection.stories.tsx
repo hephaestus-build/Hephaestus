@@ -149,6 +149,14 @@ export const MultipleIdentities = meta.story({
 	},
 });
 
+export const LastConnectedAccount = meta.story({
+	args: { identities: [slack], providers: [githubProvider], linkedProviders: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/only connected account/iu)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /^disconnect /iu })).toBeNull();
+	},
+});
+
 /** Only one sign-in identity — disconnect is unavailable so the account can never lock itself out. */
 export const SingleIdentity = meta.story({
 	args: { identities: [github], providers: [githubProvider], linkedProviders: [githubLinked] },
@@ -228,6 +236,19 @@ export const ConnectFigma = meta.story({
 	},
 });
 
+export const OnlyFigma = meta.story({
+	args: {
+		identities: [{ id: 5, providerType: "FIGMA", subject: "private-subject" }],
+		providers: [],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/This is your only sign-in method/u)).toBeVisible();
+		await expect(
+			canvas.queryByRole("button", { name: "Disconnect Figma account" }),
+		).not.toBeInTheDocument();
+	},
+});
+
 export const ConnectedFigma = meta.story({
 	args: {
 		identities: [
@@ -242,6 +263,7 @@ export const ConnectedFigma = meta.story({
 		providers: [],
 	},
 	play: async ({ canvas }) => {
+		canvas.getByRole("button", { name: "Disconnect Figma account" });
 		canvas.getByText("Figma account");
 		canvas.getByText(/^Connected (?!accounts)/u);
 		await expect(canvas.queryByText("private-subject")).not.toBeInTheDocument();

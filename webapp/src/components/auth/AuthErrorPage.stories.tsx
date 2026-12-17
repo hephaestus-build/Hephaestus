@@ -17,6 +17,20 @@ const meta = preview.meta({
 	args: { code: "oauth_failure", next: { kind: "sign-in" } },
 });
 
+export const NoAccount = meta.story({
+	args: { code: "no_account" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("User settings");
+	},
+});
+
+export const ConnectionFailed = meta.story({
+	args: { code: "connection_failed" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Figma could not be connected");
+	},
+});
+
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");

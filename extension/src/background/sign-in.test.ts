@@ -27,6 +27,10 @@ describe("readCallback", () => {
 });
 
 describe("callbackErrorMessage", () => {
+	it("points a person without a linked account to User settings", () => {
+		expect(callbackErrorMessage("no_account")).toContain("User settings");
+	});
+
 	it("tells a blocked person why the sign-in stopped", () => {
 		expect(callbackErrorMessage("account_blocked")).toBe(
 			"An instance admin blocked this account, so it cannot sign in. Ask your instance admin to unblock it.",

@@ -129,7 +129,7 @@ public class LoginProviderClientRegistrationRepository
         return app.scopes();
     }
 
-    boolean isApproved(LoginProvider provider) {
+    public boolean isApproved(LoginProvider provider) {
         if (provider.getType().operatorPinned())
             return app.accepts(provider.getRegistrationId(), provider.getBaseUrl(), provider.getScopes());
         if (provider.getType() == LoginProvider.ProviderType.GITLAB) return allowedGitLab(provider.getBaseUrl());
