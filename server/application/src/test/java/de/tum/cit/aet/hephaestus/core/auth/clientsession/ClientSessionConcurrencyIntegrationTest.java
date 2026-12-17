@@ -120,7 +120,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         Long accountId = accountOf(r0);
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Boolean> outcome =
-                inOrder(() -> clientSessions.refresh(r0.refreshToken(), null), () -> {
+                inOrder(() -> clientSessions.refresh(r0.refreshToken(), null, null), () -> {
                     authSessions.revokeSession(accountId, sid);
                     return true;
                 });
@@ -140,7 +140,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
                     authSessions.revokeSession(accountId, sid);
                     return true;
                 },
-                () -> clientSessions.refresh(r0.refreshToken(), null));
+                () -> clientSessions.refresh(r0.refreshToken(), null, null));
 
         assertThat(outcome.second()).isEmpty();
         assertFamilyDead(r0.accessToken(), r0.refreshToken());
@@ -153,8 +153,8 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Optional<ClientSessionService.ClientTokens>> outcome =
                 inOrder(
-                        () -> clientSessions.refresh(r0.refreshToken(), null),
-                        () -> clientSessions.refresh(r0.refreshToken(), null));
+                        () -> clientSessions.refresh(r0.refreshToken(), null, null),
+                        () -> clientSessions.refresh(r0.refreshToken(), null, null));
 
         ClientSessionService.ClientTokens minted = outcome.first().orElseThrow();
         assertThat(outcome.second()).isEmpty();
@@ -171,7 +171,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         UUID sid = sidOf(tokens.accessToken());
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Boolean> outcome =
-                inOrder(() -> clientSessions.refresh(tokens.refreshToken(), null), () -> {
+                inOrder(() -> clientSessions.refresh(tokens.refreshToken(), null, null), () -> {
                     accountPurger.purge(accountId);
                     return true;
                 });
@@ -210,7 +210,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
             });
             awaitLockWaiters(1, purge);
             Future<Optional<ClientSessionService.ClientTokens>> refresh =
-                    pool.submit(() -> clientSessions.refresh(tokens.refreshToken(), null));
+                    pool.submit(() -> clientSessions.refresh(tokens.refreshToken(), null, null));
             awaitLockWaiters(2, refresh);
             release.countDown();
 
@@ -239,7 +239,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         Long accountId = accountOf(target);
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Boolean> outcome =
-                inOrder(() -> clientSessions.refresh(target.refreshToken(), null), () -> {
+                inOrder(() -> clientSessions.refresh(target.refreshToken(), null, null), () -> {
                     authSessions.revokeAllExcept(accountId, jtiOf(keeper.accessToken()), sidOf(keeper.accessToken()));
                     return true;
                 });
@@ -258,7 +258,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         Outcome<Integer, Optional<ClientSessionService.ClientTokens>> outcome = inOrder(
                 () -> sessionRevocation.revokeAccount(
                         accountId, IssuedJwt.RevokedReason.SIGN_OUT_EVERYWHERE, null, null),
-                () -> clientSessions.refresh(target.refreshToken(), null));
+                () -> clientSessions.refresh(target.refreshToken(), null, null));
 
         assertThat(outcome.second()).isEmpty();
         assertFamilyDead(target.accessToken(), target.refreshToken());
@@ -270,7 +270,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         Long accountId = accountOf(target);
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Integer> outcome = inOrder(
-                () -> clientSessions.refresh(target.refreshToken(), null),
+                () -> clientSessions.refresh(target.refreshToken(), null, null),
                 () -> accountService.adminRevokeAllSessions(accountId, accountId));
 
         ClientSessionService.ClientTokens rotated = outcome.first().orElseThrow();
@@ -284,7 +284,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         Long accountId = accountOf(target);
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Boolean> outcome =
-                inOrder(() -> clientSessions.refresh(target.refreshToken(), null), () -> {
+                inOrder(() -> clientSessions.refresh(target.refreshToken(), null, null), () -> {
                     accountService.softDelete(accountId);
                     return true;
                 });
@@ -303,7 +303,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
                     accountService.softDelete(accountId);
                     return true;
                 },
-                () -> clientSessions.refresh(target.refreshToken(), null));
+                () -> clientSessions.refresh(target.refreshToken(), null, null));
 
         assertThat(outcome.second()).isEmpty();
         assertFamilyDead(target.accessToken(), target.refreshToken());
@@ -455,7 +455,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         try {
             Future<Optional<ClientSessionService.ClientTokens>> refresh = pool.submit(() -> tx.execute(status -> {
                 try {
-                    return clientSessions.refresh(tokens.refreshToken(), null);
+                    return clientSessions.refresh(tokens.refreshToken(), null, null);
                 } finally {
                     held.countDown();
                     await(release);
@@ -488,7 +488,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
                     pruner.prune();
                     return true;
                 },
-                () -> clientSessions.refresh(tokens.refreshToken(), null));
+                () -> clientSessions.refresh(tokens.refreshToken(), null, null));
 
         assertThat(outcome.second()).isEmpty();
         assertThat(sessionRepository.findById(sid)).isEmpty();

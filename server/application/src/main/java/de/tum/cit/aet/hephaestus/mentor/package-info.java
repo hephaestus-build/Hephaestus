@@ -20,12 +20,16 @@
             "core::web",
             // The contact decisions stop every notification while the instance is in silent mode.
             "core::settings-spi",
+            // The team seal takes the team redaction lock before the first guidance entry row it writes.
+            "core::team-redaction",
             // A team review's ending posts its fixed line, and an answer's receipt reads its sources, through the
             // conversation's ports.
             "conversation::spi",
             // The review keys point at practices: sfk_mentor_event_review and sfk_mentor_request_review.
             "practices::spi",
             "project::spi",
+            // The typed log admits only declared fields and filters the caller's context.
+            "relationship",
             "workspace::spi"
         })
 @NullMarked

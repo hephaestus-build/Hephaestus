@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797228350070-1" author="hephaestus">
+        <comment>A review request whose work outcome is CHECK_REFUSED records the step that refused the mentor's answer, a closed code and never text. The column is new and empty, and the previous release leaves it null. NOT VALID adds each check without a table scan; the next change set validates them.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE mentor_request ADD COLUMN work_refusal varchar(32),
+    ADD CONSTRAINT ck_mentor_request_work_refusal CHECK (work_refusal IN ('TOOL_NOT_BOUND', 'PLACE_GONE', 'NOT_JSON', 'DRAFT_INVALID', 'TEXT_REFUSED', 'ADMISSION_CONFLICT', 'COPY_UNAVAILABLE', 'PUBLIC_HISTORY_CHANGED', 'PUBLIC_DELIVERY_UNRESOLVED')) NOT VALID,
+    ADD CONSTRAINT ck_mentor_request_work_refusal_outcome CHECK (work_refusal IS NULL OR work_outcome IS NOT DISTINCT FROM 'CHECK_REFUSED') NOT VALID;</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE mentor_request DROP COLUMN work_refusal;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797228350070-2" author="hephaestus">
+        <comment>Validation changes no row and no definition, so its rollback has nothing to reverse. The previous change set's rollback drops both checks with the column.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE mentor_request VALIDATE CONSTRAINT ck_mentor_request_work_refusal;
+ALTER TABLE mentor_request VALIDATE CONSTRAINT ck_mentor_request_work_refusal_outcome;</sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

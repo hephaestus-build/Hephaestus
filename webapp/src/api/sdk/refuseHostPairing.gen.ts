@@ -31,4 +31,8 @@ export const refuseHostPairing = <ThrowOnError extends boolean = false>(
 		],
 		url: "/user/host-pairings/{pairingId}/refusal",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});

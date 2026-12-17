@@ -31,13 +31,18 @@ public final class ScriptedGraphQlClient {
 
     public static HttpGraphQlClient of(Function<Request, Mono<ClientGraphQlResponse>> script) {
         return mock(HttpGraphQlClient.class, client -> {
-            if (!client.getMethod().getName().equals("documentName")) return RETURNS_DEFAULTS.answer(client);
+            String method = client.getMethod().getName();
+            if (!method.equals("documentName") && !method.equals("document")) return RETURNS_DEFAULTS.answer(client);
             String document = client.getArgument(0);
             Map<String, @Nullable Object> variables = new HashMap<>();
             return mock(GraphQlClient.RequestSpec.class, spec -> switch (spec.getMethod()
                     .getName()) {
                 case "variable" -> {
                     variables.put(spec.getArgument(0), spec.getArgument(1));
+                    yield spec.getMock();
+                }
+                case "variables" -> {
+                    variables.putAll(spec.<Map<String, @Nullable Object>>getArgument(0));
                     yield spec.getMock();
                 }
                 case "execute" ->

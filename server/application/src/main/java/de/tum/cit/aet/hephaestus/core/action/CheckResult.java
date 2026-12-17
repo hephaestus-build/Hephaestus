@@ -11,14 +11,23 @@ public sealed interface CheckResult {
     /** A decision and the data its adapter applies through {@link RestoreFollowUp} in the settle. */
     record WithFollowUp(Decision decision, RestoreFollowUp.Data data) implements CheckResult {
         public WithFollowUp {
-            if (decision instanceof Unknown) {
+            // Unknown and Unprovable both come from an incomplete read, so they record nothing that it read.
+            if (decision instanceof Unknown || decision instanceof Unprovable) {
                 throw new IllegalArgumentException("An incomplete restore check cannot carry follow-up data");
             }
         }
     }
 
-    /** The effect exists. The action ends {@link ActionState#DONE}, and its adapter's {@code ended} hook runs. */
-    record Found(@Nullable String readbackRef) implements Decision {}
+    /**
+     * The effect exists. The action ends {@link ActionState#DONE}, and its adapter's {@code ended} hook runs.
+     *
+     * @param ownEffect whether the check proved this action's own effect, not only an earlier write that it reconciles
+     */
+    record Found(@Nullable String readbackRef, boolean ownEffect) implements Decision {
+        public Found(@Nullable String readbackRef) {
+            this(readbackRef, true);
+        }
+    }
 
     /**
      * The check located the target. The action is still live and can run after the barrier lifts.

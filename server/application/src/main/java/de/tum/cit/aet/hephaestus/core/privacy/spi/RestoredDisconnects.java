@@ -8,7 +8,7 @@ public interface RestoredDisconnects {
      * records is tried after commit and retried until provider egress is open again; the erasure never waits for it.
      *
      * @return whether it erased: false when the restore has no such connection in the workspace or it is disconnected
-     *     already
+     *     already, or this build can only read the provider and logs why it skipped the row
      */
     boolean disconnectAgain(long workspaceId, long connectionId);
 }

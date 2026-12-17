@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -32,10 +33,13 @@ import org.springframework.transaction.annotation.Transactional;
  * P4). Each version ends at the keep-until or 365 days after its submission, whichever is earlier, and a stored end
  * only ever moves earlier.
  *
- * <p>A change holds the workspace, reads the team mentoring setting again, and then takes the default project end's
- * lock, which every submit takes shared: a submit that read the old default project end commits before the change, or
- * reads the new one. The change then locks the versions it shortens in id order, as an erasure and a team or item
- * removal do.
+ * <p>The default project end is the default and the ceiling of each team project's own work end ({@link
+ * TeamProjectWorkEndService}): a version ends at the earlier of the two keep-untils.
+ *
+ * <p>A change of either end locks, in this order: the workspace, then (for a team project's end) the team {@code FOR
+ * SHARE}, then the workspace's lock of its ends, which every submit takes shared after the team. A submit that read an
+ * old end commits before the change, or reads the new one, and the journal records the changes in their commit order.
+ * The change then locks the versions it shortens in id order, as an erasure and a team or item removal do.
  */
 @Service
 @ConditionalOnServerRole
@@ -53,10 +57,13 @@ public class TeamWorkRetentionService {
 
     private static final LocalDate LATEST_PROJECT_END = LocalDate.of(2100, 12, 31);
 
-    /** The default project end is the workspace's default and ceiling for its team projects' work. */
+    /** What a work end covers: the workspace's default and ceiling, or one team project's work inside it. */
     private static final String WORKSPACE = "WORKSPACE";
 
+    private static final String TEAM_PROJECT = "TEAM_PROJECT";
+
     private final TeamWorkRetentionRepository retention;
+    private final TeamProjectWorkEndRepository projectEnds;
     private final TeamWorkRetentionProperties properties;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceQueries workspaces;
@@ -78,10 +85,7 @@ public class TeamWorkRetentionService {
      */
     public TeamWorkRetentionDTO set(long workspaceId, LocalDate defaultProjectEndsOn, boolean confirmed) {
         holdForChange(workspaceId);
-        if (defaultProjectEndsOn.isBefore(EARLIEST_PROJECT_END) || defaultProjectEndsOn.isAfter(LATEST_PROJECT_END)) {
-            throw new InvalidInputException("The default project end must be between " + EARLIEST_PROJECT_END + " and "
-                    + LATEST_PROJECT_END + ".");
-        }
+        requireSupportedEnd(defaultProjectEndsOn);
         @Nullable
         LocalDate before = retention.findDefaultProjectEnd(workspaceId).orElse(null);
         Instant keepUntil = keepUntil(defaultProjectEndsOn);
@@ -105,23 +109,20 @@ public class TeamWorkRetentionService {
                                     new TeamWorkRetentionAuditSnapshot(before),
                                     after));
         }
-        recordChange(workspaceId, defaultProjectEndsOn, keepUntil, moved);
+        recordChange(workspaceId, null, defaultProjectEndsOn, keepUntil, moved);
         return describe(workspaceId, defaultProjectEndsOn);
     }
 
     /**
-     * Clears the default project end. Stored ends stay, because they never move later; later submissions get 365 days
-     * again.
+     * Clears the default project end. Stored ends stay, because they never move later; later submissions end at their team
+     * project's own end, or 365 days after they are submitted.
      */
     public void clear(long workspaceId) {
         holdForChange(workspaceId);
         @Nullable
         LocalDate before = retention.findDefaultProjectEnd(workspaceId).orElse(null);
         if (before == null || retention.delete(workspaceId) == 0) {
-            // A repeated request answers only once the first one's recovery record is stored.
-            journal.confirmPending(
-                    PrivacyJournalKind.TEAM_WORK_END_CHANGED,
-                    Map.of("workspaceId", workspaceId, "endScope", WORKSPACE, "cleared", true));
+            confirmPendingClear(workspaceId, null);
             return;
         }
         audit.record(ConfigAuditEntry.deleted(
@@ -129,65 +130,104 @@ public class TeamWorkRetentionService {
                 workspaceId,
                 workspaceId,
                 new TeamWorkRetentionAuditSnapshot(before)));
-        recordChange(workspaceId, null, null, 0);
+        recordChange(workspaceId, null, null, null, 0);
+    }
+
+    /** A repeated clear answers only once the first one's recovery record is stored. */
+    public void confirmPendingClear(long workspaceId, @Nullable UUID teamId) {
+        journal.confirmPending(PrivacyJournalKind.TEAM_WORK_END_CHANGED, scope(workspaceId, teamId, true));
     }
 
     /**
-     * Records the change for recovery, in this transaction: a restore of an older backup sets the default project end
-     * again from the fact, and ends the versions no later than its keep-until. The log line after the commit carries
-     * the whole fact and its entry ID, so a recovery without the journal bucket can list it. The fact names no person,
-     * so the log may carry all of it.
+     * Records the change of the workspace's end, or of the team project's end when {@code teamId} is set, for
+     * recovery, in this transaction: a restore of an older backup sets the end again from the fact, and ends that
+     * scope's versions no later than its keep-until. The log line after the commit carries the whole fact and its entry
+     * ID, so a recovery without the journal bucket can list it. The fact names no person, so the log may carry all of
+     * it. It takes the lock of the workspace's ends, which the caller holds already, so no fact is recorded outside it
+     * and the journal records the changes in their commit order.
      */
-    private void recordChange(
+    public void recordChange(
             long workspaceId,
-            @Nullable LocalDate defaultProjectEndsOn,
+            @Nullable UUID teamId,
+            @Nullable LocalDate endsOn,
             @Nullable Instant keepUntil,
             int versionsShortened) {
+        // A second take in the same transaction returns at once.
+        holdEndsForChange(workspaceId);
         UUID entryId = UUID.randomUUID();
-        @Nullable Long endsOnDay = defaultProjectEndsOn == null ? null : defaultProjectEndsOn.toEpochDay();
+        @Nullable Long endsOnDay = endsOn == null ? null : endsOn.toEpochDay();
         @Nullable
         Long keepUntilDay = keepUntil == null
                 ? null
                 : LocalDate.ofInstant(keepUntil, ZoneOffset.UTC).toEpochDay();
-        journal.record(
-                entryId,
-                PrivacyJournalKind.TEAM_WORK_END_CHANGED,
-                endsOnDay == null || keepUntilDay == null
-                        ? Map.of("workspaceId", workspaceId, "endScope", WORKSPACE, "cleared", true)
-                        : Map.of(
-                                "workspaceId",
-                                workspaceId,
-                                "endScope",
-                                WORKSPACE,
-                                "cleared",
-                                false,
-                                "endsOnDay",
-                                endsOnDay,
-                                "keepUntilDay",
-                                keepUntilDay));
+        Map<String, Object> refs = scope(workspaceId, teamId, endsOnDay == null || keepUntilDay == null);
+        if (endsOnDay != null && keepUntilDay != null) {
+            refs.put("endsOnDay", endsOnDay);
+            refs.put("keepUntilDay", keepUntilDay);
+        }
+        journal.record(entryId, PrivacyJournalKind.TEAM_WORK_END_CHANGED, Map.copyOf(refs));
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "team_work.retention.changed")
                 .addKeyValue("privacy.journal.entry.id", entryId)
                 .addKeyValue(StructuredLogKeys.WORKSPACE_ID, workspaceId)
-                .addKeyValue("team_work.end_scope", WORKSPACE)
-                .addKeyValue("team_work.cleared", defaultProjectEndsOn == null)
+                .addKeyValue("team_work.end_scope", teamId == null ? WORKSPACE : TEAM_PROJECT)
+                .addKeyValue("team_work.team_id", teamId)
+                .addKeyValue("team_work.cleared", endsOnDay == null)
                 .addKeyValue("team_work.ends_on_day", endsOnDay)
                 .addKeyValue("team_work.keep_until_day", keepUntilDay)
                 .addKeyValue("team_work.versions_shortened", versionsShortened)
-                .log("Changed the default project end"));
+                .log("Changed a team work end"));
+    }
+
+    /** The references that name a work end's scope: the workspace, and the team project for a project's end. */
+    private static Map<String, Object> scope(long workspaceId, @Nullable UUID teamId, boolean cleared) {
+        Map<String, Object> refs = new HashMap<>();
+        refs.put("workspaceId", workspaceId);
+        refs.put("endScope", teamId == null ? WORKSPACE : TEAM_PROJECT);
+        if (teamId != null) refs.put("teamId", teamId);
+        refs.put("cleared", cleared);
+        return refs;
     }
 
     /**
-     * The keep-until of the workspace for a submit, held against a change of the default project end until the caller's
-     * transaction ends. Null while the workspace has no default project end. The caller holds the workspace first.
+     * The keep-until of a team project's work for a submit: the earlier of the workspace's and the project's own, held
+     * against a change of either until the caller's transaction ends. Null while neither has an end. The caller holds
+     * the workspace and then the team first.
      */
-    public @Nullable Instant holdKeepUntilForSubmit(long workspaceId) {
+    public @Nullable Instant holdKeepUntilForSubmit(long workspaceId, UUID teamId) {
         retention.holdForSubmit(workspaceId);
+        return earlier(
+                findKeepUntil(workspaceId),
+                projectEnds.findEnd(workspaceId, teamId).map(this::keepUntil).orElse(null));
+    }
+
+    /** The workspace's keep-until, or null while it has no default project end. */
+    public @Nullable Instant findKeepUntil(long workspaceId) {
         return retention.findDefaultProjectEnd(workspaceId).map(this::keepUntil).orElse(null);
     }
 
-    public Instant keepUntil(LocalDate defaultProjectEndsOn) {
-        return keepUntil(defaultProjectEndsOn, properties.keepAfterProjectEnd());
+    /** How long the instance keeps work after an end, as an ISO-8601 period. */
+    public String keepAfterEnd() {
+        return properties.keepAfterProjectEnd().toString();
+    }
+
+    /** The earlier of two keep-untils; null only when both are. */
+    public static @Nullable Instant earlier(@Nullable Instant one, @Nullable Instant other) {
+        if (one == null) return other;
+        if (other == null) return one;
+        return one.isBefore(other) ? one : other;
+    }
+
+    /** An end outside this range is a typing mistake, and far dates overflow the date arithmetic. */
+    public void requireSupportedEnd(LocalDate endsOn) {
+        if (endsOn.isBefore(EARLIEST_PROJECT_END) || endsOn.isAfter(LATEST_PROJECT_END)) {
+            throw new InvalidInputException(
+                    "The end must be between " + EARLIEST_PROJECT_END + " and " + LATEST_PROJECT_END + ".");
+        }
+    }
+
+    public Instant keepUntil(LocalDate endsOn) {
+        return keepUntil(endsOn, properties.keepAfterProjectEnd());
     }
 
     /** The start of the day after the default project end plus the keep period, in UTC. */
@@ -208,13 +248,26 @@ public class TeamWorkRetentionService {
     }
 
     private void holdForChange(long workspaceId) {
+        holdWorkspaceForChange(workspaceId);
+        holdEndsForChange(workspaceId);
+    }
+
+    /** The first lock of a change of a work end: the workspace, with the team mentoring setting read under it. */
+    public void holdWorkspaceForChange(long workspaceId) {
         if (!workspaceLocks.holdActive(workspaceId)) throw teamProjectsUnavailable();
         // Read after the lock: the setting can have been turned off while this waited.
         requireTeamMentoring(workspaceId);
+    }
+
+    /**
+     * The lock of the workspace's ends, which a change of the workspace's end and of each project's end takes
+     * exclusively, and every submit shared. The caller holds the workspace, and for a project's end the team, first.
+     */
+    public void holdEndsForChange(long workspaceId) {
         retention.holdForChange(workspaceId);
     }
 
-    private void requireTeamMentoring(long workspaceId) {
+    public void requireTeamMentoring(long workspaceId) {
         boolean enabled = workspaces
                 .findById(workspaceId)
                 .map(workspace -> workspace.features().teamMentorEnabled())

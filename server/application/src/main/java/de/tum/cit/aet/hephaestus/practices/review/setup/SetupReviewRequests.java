@@ -2,9 +2,13 @@ package de.tum.cit.aet.hephaestus.practices.review.setup;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.practices.review.report.ProblemComparison;
@@ -13,10 +17,14 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.practices.spi.SetupReviewRequest;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -31,8 +39,6 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class SetupReviewRequests {
-    private static final String REPOSITORY = "scm.repository";
-
     private final ReviewSetupRepository setups;
     private final SubmittedVersions versions;
     private final TeamItems teams;
@@ -40,8 +46,52 @@ public class SetupReviewRequests {
     private final ReviewRequestTransactions transactions;
     private final ReviewService reviews;
     private final JsonMapper json;
+    private final ScanScopes scanScopes;
+    private final PracticeRepository practices;
 
-    private record Setup(SetupForRequest setup, List<Long> practiceIds) {}
+    private record Setup(SetupForRequest setup, SetupPractices selected) {
+        List<Long> practiceIds() {
+            return selected.reviewed().stream().map(SetupPractice::id).toList();
+        }
+    }
+
+    /** A practice that a request through its setup reviews, with the version it reviews. */
+    record SetupPractice(long id, long versionId) {}
+
+    /**
+     * @param reviewed the practices that Hephaestus reviews now, in id order
+     * @param stopped the slugs of the practices that people or nobody review now, in slug order
+     */
+    record SetupPractices(List<SetupPractice> reviewed, List<String> stopped) {}
+
+    /**
+     * What a request through the setup reviews: its practices that Hephaestus reviews now. A practice that an admin set
+     * to people or nobody stays in the setup and is skipped, so that setting it back to Hephaestus restores it. Every
+     * other check of the review gate stays as strict. Call it in a read transaction.
+     */
+    SetupPractices practicesOf(long workspaceId, UUID setupId) {
+        var reviewed = new ArrayList<SetupPractice>();
+        var stopped = new ArrayList<String>();
+        practices.findByWorkspaceIdAndIdIn(workspaceId, setups.findPracticeIds(workspaceId, setupId)).stream()
+                .sorted(Comparator.comparing(Practice::getId))
+                .forEach(practice -> {
+                    if (reviewedByHephaestus(practice))
+                        reviewed.add(new SetupPractice(
+                                practice.getId(),
+                                Objects.requireNonNull(
+                                        practice.getCurrentVersion().getId())));
+                    else stopped.add(practice.getSlug());
+                });
+        return new SetupPractices(
+                List.copyOf(reviewed), stopped.stream().sorted().toList());
+    }
+
+    private boolean reviewedByHephaestus(Practice practice) {
+        return json.convertValue(practice.getCurrentVersion().getDefinition(), PracticeDefinition.class)
+                        .reviewedBy()
+                        .by()
+                == ReviewedByKind.HEPHAESTUS;
+    }
 
     /**
      * Not transactional: the review request pins the repository, which fetches its mirror, outside any transaction.
@@ -60,12 +110,21 @@ public class SetupReviewRequests {
         var read = transactions
                 .read(() -> setups.findForRequest(request.workspaceId(), request.setupId())
                         .filter(setup -> setup.enabled() && setup.removedAt() == null)
-                        .map(setup ->
-                                new Setup(setup, setups.findPracticeIds(request.workspaceId(), request.setupId()))))
+                        .map(setup -> new Setup(setup, practicesOf(request.workspaceId(), request.setupId()))))
                 // Missing, of another workspace, removed or turned off: the caller cannot tell them apart.
                 .orElseThrow(() -> new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.SETUP_UNAVAILABLE, "This review setup does not exist."));
-        if (read.practiceIds().isEmpty()) throw unsupported("This review setup selects no practice.");
+        var stopped = read.selected().stopped();
+        if (read.practiceIds().isEmpty())
+            throw unsupported(
+                    stopped.isEmpty()
+                            ? "This review setup selects no practice."
+                            : "Hephaestus reviews none of the practices in this review setup now. People or nobody"
+                                    + " review " + String.join(", ", stopped) + ". To start one again, a workspace"
+                                    + " owner or admin opens it in Practice setup and sets Reviewed by to Hephaestus."
+                                    + " For a practice edited in the practice repository, change or restore its folder"
+                                    + " there and sync the repository, or choose Edit in Hephaestus on the practice"
+                                    + " first.");
         return switch (request.item()) {
             case ReviewedItem.RepositoryCommit item ->
                 reviews.request(repositoryCommit(request, read, item, budgetCapUsd));
@@ -116,7 +175,7 @@ public class SetupReviewRequests {
             ReviewedItem.RepositoryCommit item,
             @Nullable BigDecimal budgetCapUsd) {
         var setup = read.setup();
-        if (!setup.itemKind().equals(REPOSITORY))
+        if (!scanScopes.contains(setup.itemKind()))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "This review setup does not review a repository.");
         switch (setup.audience()) {

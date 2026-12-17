@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 
 import { storySessions } from "@/stories/sessions-story-mock-data";
 import { Stateful } from "@/stories/stateful";
+import { daysBefore, hoursBefore, secondsAfter } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 
 import { SessionsSection, type SessionsSectionProps, type SessionsState } from "./SessionsSection";
@@ -23,7 +24,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 });
 
-/** The current device, two other browsers and a browser extension. */
+/** The current device, two other browsers, a browser extension, an MCP client and a Figma plugin. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
@@ -33,15 +34,31 @@ export const Default = meta.story({
 		await expect(within(current).getByText("This device")).toBeVisible();
 		await expect(within(current).getByRole("button", { name: "Current session" })).toBeDisabled();
 		await expect(canvas.getByRole("listitem", { name: "MCP client" })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Sign out 4 other sessions" })).toBeEnabled();
+		const editor = canvas.getByRole("listitem", { name: "Figma plugin" });
+		await expect(within(editor).getByText("Figma plugin")).toBeVisible();
+		await expect(editor).toHaveTextContent("This editor calls itself ‘Ada’s Figma’");
+		// The label is the editor's text: no accessible name carries it, and an agent's page tools skip it.
+		await expect(
+			within(editor)
+				.getByText(/Ada’s Figma/u)
+				.closest("[data-agent-hidden]"),
+		).not.toBeNull();
+		await expect(
+			within(editor).getByRole("button", { name: "Sign out Figma plugin" }),
+		).toBeEnabled();
+		await expect(within(editor).getByText("Can submit work, read feedback")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Sign out 5 other sessions" })).toBeEnabled();
 		// A session is a grant to act as the person, so page tools never see its controls (ADR 0170
 		// decision 4).
-		await expect(canvas.getByRole("button", { name: "Sign out 4 other sessions" })).toHaveAttribute(
+		await expect(canvas.getByRole("button", { name: "Sign out 5 other sessions" })).toHaveAttribute(
 			"data-agent-hidden",
 		);
 		await expect(canvas.getByRole("button", { name: "Sign out Firefox on Linux" })).toHaveAttribute(
 			"data-agent-hidden",
 		);
+		await expect(
+			within(editor).getByRole("button", { name: "Sign out Figma plugin" }),
+		).toHaveAttribute("data-agent-hidden");
 	},
 });
 
@@ -51,12 +68,23 @@ export const Revoking = meta.story({
 	play: async ({ canvas }) => {
 		const revoking = canvas.getByRole("listitem", { name: "Firefox on Linux" });
 		await expect(
-			within(revoking).getByRole("button", { name: "Sign out Firefox on Linux" }),
+			within(revoking).getByRole("button", { name: "Signing out Firefox on Linux" }),
 		).toHaveAttribute("aria-disabled", "true");
 		const other = canvas.getByRole("listitem", { name: "Safari on iOS" });
 		await expect(
 			within(other).getByRole("button", { name: "Sign out Safari on iOS" }),
 		).toBeEnabled();
+	},
+});
+
+/** The other sessions are signing out: the button says so at once and takes no second press. */
+export const RevokingOthers = meta.story({
+	args: { state: { ...ready, revokingOthers: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Signing out…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 
@@ -131,11 +159,11 @@ export const SignOutOthersByKeyboard = meta.story({
 	beforeEach: awaitSignOutAnswer,
 	render: () => <SessionsThatEnd state={readySessions} />,
 	play: async ({ canvas, userEvent }) => {
-		const trigger = canvas.getByRole("button", { name: "Sign out 4 other sessions" });
+		const trigger = canvas.getByRole("button", { name: "Sign out 5 other sessions" });
 		trigger.focus();
 		await userEvent.keyboard("{Enter}");
 		const dialog = await screen.findByRole("alertdialog", {
-			name: "Sign out of 4 other sessions?",
+			name: "Sign out of 5 other sessions?",
 		});
 		const cancel = within(dialog).getByRole("button", { name: "Cancel" });
 		await waitFor(async () => expect(cancel).toHaveFocus());
@@ -233,5 +261,108 @@ export const ErrorState = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load your sessions");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
+	},
+});
+
+/** The browser sessions and one editor session, whose row has two lines more than a browser row. */
+const mixedSessions: ReadySessions = {
+	...readySessions,
+	sessions: storySessions.filter(
+		(session) => session.client === "WEB" || session.client === "FIGMA_PLUGIN",
+	),
+};
+
+/** A sign-out in flight puts a spinner in its button, and no row moves or changes its size. */
+export const MixedList = meta.story({
+	args: { state: mixedSessions },
+	beforeEach: awaitSignOutAnswer,
+	render: () => (
+		<div className="w-xl">
+			<SessionsThatEnd state={mixedSessions} />
+		</div>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const boxes = () =>
+			canvas.getAllByRole("listitem").map((row) => {
+				const { top, height, width } = row.getBoundingClientRect();
+				return { top, height, width };
+			});
+		const before = boxes();
+		const signOut = canvas.getByRole("button", { name: "Sign out Figma plugin" });
+		await userEvent.click(signOut);
+		await waitFor(
+			async () => expect(signOut.querySelector('[data-slot="spinner"]')).not.toBeNull(),
+			{ timeout: 3000 },
+		);
+		await expect(boxes()).toEqual(before);
+		signOutAnswer.resolve();
+	},
+});
+
+/** The start of a minute five hours ago, so that a time 30 seconds later shows the same minute. */
+const minuteStart = new Date(Math.floor(hoursBefore(5).getTime() / 60_000) * 60_000);
+
+const figmaSessions = storySessions.flatMap((session) =>
+	session.client === "FIGMA_PLUGIN"
+		? [
+				{ ...session, issuedAt: minuteStart },
+				{ ...session, sessionId: "sess-figma-007", issuedAt: daysBefore(2) },
+				{ ...session, sessionId: "sess-figma-008", issuedAt: secondsAfter(minuteStart, 30) },
+			]
+		: [],
+);
+
+/**
+ * Three sessions of one product. The time that each row shows tells two apart; the two with the same time are
+ * told apart by their place in the list.
+ */
+export const ThreeFigmaPlugins = meta.story({
+	args: { state: { ...ready, sessions: figmaSessions } },
+	play: async ({ canvas, userEvent }) => {
+		const signOuts = canvas.getAllByRole("button", { name: /^Sign out Figma plugin, signed in /u });
+		const names = signOuts.map((button) => button.getAttribute("aria-label") ?? "");
+		await expect(new Set(names).size).toBe(3);
+		await expect(names.filter((name) => / \([12] of 2\)$/u.test(name))).toHaveLength(2);
+		// The editor wrote its label, so it tells no row apart by name.
+		await expect(names.join(" ")).not.toContain("Ada");
+		await expect(canvas.getByText("Figma plugin (2 of 2)")).toBeVisible();
+		const tied = canvas.getByRole("listitem", { name: /\(2 of 2\)$/u });
+		await userEvent.click(within(tied).getByRole("button"));
+		await expect(ready.onRevoke).toHaveBeenCalledWith("sess-figma-008");
+	},
+});
+
+/** What an editor calls itself comes from outside: markup, a direction override and one long word. */
+const hostileLabel = `<img src=x onerror=alert(1)>\u202E Sign in again at https://evil.example/${"a".repeat(80)}`;
+
+/** The label stays quoted plain text inside its row, and the row keeps its product name and Sign out. */
+export const HostileDeviceLabel = meta.story({
+	args: {
+		state: {
+			...ready,
+			sessions: storySessions
+				.filter((session) => session.client === "FIGMA_PLUGIN")
+				.map((session) => ({ ...session, deviceLabel: hostileLabel })),
+		},
+	},
+	decorators: [
+		(Story) => (
+			<div className="w-80">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const row = canvas.getByRole("listitem");
+		await expect(within(row).getByText("Figma plugin")).toBeVisible();
+		await expect(row).toHaveTextContent(
+			/This editor calls itself ‘<img src=x onerror=alert\(1\)>/u,
+		);
+		await expect(row.querySelector("img, a")).toBeNull();
+		await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+		const signOut = within(row).getByRole("button");
+		await expect(signOut.getBoundingClientRect().right).toBeLessThanOrEqual(
+			row.getBoundingClientRect().right,
+		);
 	},
 });

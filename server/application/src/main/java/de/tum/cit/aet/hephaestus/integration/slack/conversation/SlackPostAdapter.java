@@ -198,7 +198,13 @@ class SlackPostAdapter implements ActionAdapter {
                 admittedProof);
     }
 
-    ActionResult postNotice(ActionAttempt attempt, Post post, boolean readBeforeWrite, int readbackPages) {
+    /**
+     * Posts a notice once under its action's delivery key.
+     *
+     * @param earlierKeys the keys of earlier actions that can have posted the same notice; when there are any, the
+     *     history is read for them before a write
+     */
+    ActionResult postNotice(ActionAttempt attempt, Post post, Set<String> earlierKeys, int readbackPages) {
         String key = attempt.deliveryKey();
         // A notice carries its action's delivery key: a notify key, or the channel key of the consent announcement.
         if (!key.startsWith("notify:v1:") && !key.startsWith("channel:v1:"))
@@ -207,8 +213,10 @@ class SlackPostAdapter implements ActionAdapter {
                 attempt,
                 post,
                 SlackConversationPosts.noticeMetadata(key),
-                message -> SlackConversationPosts.isNoticeOf(message, key),
-                readBeforeWrite,
+                message -> SlackConversationPosts.isNoticeOf(message, key)
+                        || earlierKeys.stream()
+                                .anyMatch(earlier -> SlackConversationPosts.isNoticeOf(message, earlier)),
+                !earlierKeys.isEmpty(),
                 readbackPages,
                 () -> true);
     }

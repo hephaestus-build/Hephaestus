@@ -158,6 +158,30 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
         assertThat(coverage.eligibleAccountIds(scenario.workspace().getId())).isEmpty();
     }
 
+    /** Neither the counts nor the answer to a scope change says whether the selected person allows AI. */
+    @Test
+    void shouldAnswerAScopeOfOnePersonTheSameWhateverThatPersonChose() {
+        var workspace = WorkspacePortFixtures.queries(workspaces)
+                .findById(scenario.workspace().getId())
+                .orElseThrow();
+        var onlyThem = new WorkspaceReviewScope(
+                ReviewScopeMode.ALL,
+                ReviewScopeMode.SELECTED,
+                List.of(),
+                List.of(Objects.requireNonNull(scenario.account().getId())));
+        var before = coverage.preview(workspace, onlyThem, 0);
+        assertThat(before.proposed().selectedPeople()).isEqualTo(1);
+
+        jdbc.sql("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=:id")
+                .param("id", scenario.account().getId())
+                .update();
+
+        assertThat(coverage.preview(workspace, onlyThem, 0)).isEqualTo(before);
+        coverage.replace(workspace, onlyThem);
+        // The choice itself still stops the review.
+        assertThat(coverage.eligibleAccountIds(workspace.id())).isEmpty();
+    }
+
     @Test
     void shouldKeepLoadedMembershipsCoherentWhenSelectionIsReplacedAndReset() {
         long workspaceId = scenario.workspace().getId();

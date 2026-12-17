@@ -15,7 +15,9 @@ import { E2E_BASE_URL } from "./urls.ts";
 // sandboxes in a k3d cluster, as `vp run dev` starts them, and an OpenAI-compatible model. The model is read and provisioned by the same code as
 // `scripts/e2e-setup.ts`, so the variables and defaults are the same. The key goes to the server in a
 // request body and nowhere else.
-const SEEDED_CONVERSATION_MODEL = 2;
+const ASSIGNMENTS = "/api/workspaces/e2e/model-assignments";
+const LIVE_SLOT = `${ASSIGNMENTS}/CONVERSATION?dataHandlingTier=CLOUD`;
+const AI_CHOICE = "/api/user/ai-choice";
 const ANSWER_TIMEOUT = 240_000;
 
 const configured = ["E2E_LLM_BASE_URL", "E2E_LLM_KEY", "E2E_MODEL"].every(
@@ -61,12 +63,14 @@ async function bindConversation(
 	instanceModelId: number,
 ): Promise<void> {
 	await body(
-		await context.put(
-			"/api/workspaces/e2e/model-assignments/CONVERSATION?dataHandlingTier=UNDECLARED",
-			{
-				data: { instanceModelId, enabled: true, timeoutSeconds: 300 },
-			},
-		),
+		await context.patch(`/api/admin/llm/models/${instanceModelId}`, {
+			data: { operatedBy: "PROVIDER" },
+		}),
+	);
+	await body(
+		await context.put(LIVE_SLOT, {
+			data: { instanceModelId, enabled: true, timeoutSeconds: 300 },
+		}),
 	);
 }
 
@@ -85,21 +89,38 @@ async function liveModel(context: APIRequestContext, route: E2eLlmRoute): Promis
 }
 
 let api: APIRequestContext;
+let bound = false;
 
 test.beforeAll(async () => {
 	api = await adminApi();
 	// The server refuses an account every other request until it has completed the current notice.
 	await completeTransparencyNotice(apiOf(api));
+	// Only the synthetic dev-login account in its seeded state may run this fixture.
+	expect(await body(await api.get(AI_CHOICE))).toMatchObject({ choice: "IN_HOUSE_ONLY" });
+	expect(await body(await api.get(ASSIGNMENTS))).not.toContainEqual(
+		expect.objectContaining({ purpose: "CONVERSATION", dataHandlingTier: "CLOUD" }),
+	);
 	const route = readLlmRoute(
 		(_flag, name, fallback = "") => process.env[name] ?? fallback,
 		process.env,
 	);
 	await bindConversation(api, await liveModel(api, route));
+	bound = true;
+	await body(await api.put(AI_CHOICE, { data: { choice: "CLOUD" } }));
 });
 
 test.afterAll(async () => {
-	await bindConversation(api, SEEDED_CONVERSATION_MODEL);
-	await api.dispose();
+	try {
+		if (bound) {
+			try {
+				await body(await api.put(AI_CHOICE, { data: { choice: "IN_HOUSE_ONLY" } }));
+			} finally {
+				await body(await api.delete(LIVE_SLOT));
+			}
+		}
+	} finally {
+		await api.dispose();
+	}
 });
 
 test.beforeEach(async ({ page }) => {

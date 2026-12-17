@@ -7,13 +7,16 @@ page_type: how-to
 This release changes the marker on Slack replies and notices. Settle writes that started on the old
 release before you upgrade. Posts remain in Slack during the upgrade.
 
-1. Pause new Slack submissions, channel consent announcements and scheduled Slack notices.
-2. Let the old release drain queued Slack replies, notices and consent announcements and settle every write that started.
+1. For each Slack channel that shows **Activation failed**, select **Retry activation** on the old release.
+   A retry on the new release does not recognize an announcement of the old release, so it can post a second one.
+   If the retry also fails, remove the channel and add it again after the upgrade.
+2. Pause new Slack submissions, channel consent announcements and scheduled Slack notices.
+3. Let the old release drain queued Slack replies, notices and consent announcements and settle every write that started.
    For a write with an unknown outcome,
    check the destination in Slack and record the result before you continue.
-3. Use the [stopped upgrade procedure](../upgrade#stopped-schema-upgrades). Keep every runtime role
+4. Use the [stopped upgrade procedure](../upgrade#stopped-schema-upgrades). Keep every runtime role
    stopped until the migration completes.
-4. Start the new release and resume Slack submissions and notices.
+5. Start the new release and resume Slack submissions and notices.
 
 ## Check that it worked
 

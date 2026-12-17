@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,6 +22,23 @@ public interface RepositoryCollaboratorRepository
             @Param("repositoryId") Long repositoryId, @Param("userId") Long userId);
 
     List<RepositoryCollaborator> findByRepository_Id(Long repositoryId);
+
+    @WorkspaceAgnostic("Activity passes repository ids that it took from the workspace's monitored scope")
+    @Query("""
+            SELECT c.repository.id FROM RepositoryCollaborator c
+            WHERE c.repository.id IN :repositoryIds
+            AND c.user.provider.id = :providerId
+            AND c.user.nativeId IN :nativeIds
+            AND c.permission IN :permissions
+            GROUP BY c.repository.id
+            HAVING COUNT(DISTINCT c.user.nativeId) = :readers
+        """)
+    List<Long> findReadByAll(
+            @Param("repositoryIds") Collection<Long> repositoryIds,
+            @Param("providerId") long providerId,
+            @Param("nativeIds") Collection<Long> nativeIds,
+            @Param("permissions") Collection<RepositoryCollaborator.Permission> permissions,
+            @Param("readers") long readers);
 
     /**
      * The people who collaborate with {@code permissions} on the organization's repositories. An erased person is left

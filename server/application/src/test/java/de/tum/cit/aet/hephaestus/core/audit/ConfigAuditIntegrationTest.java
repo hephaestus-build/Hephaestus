@@ -206,7 +206,8 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         DefinitionTestFixtures.authoring(definition(
                                 "Focused code reviews",
                                 "Updated private criteria describe retained review expectations.")),
-                        practice.currentVersion().id()))
+                        practice.currentVersion().id(),
+                        null))
                 .exchange()
                 .expectStatus()
                 .isOk()

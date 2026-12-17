@@ -52,8 +52,8 @@ class RecoverySteps {
         // Before the people: a departure finds its notes through the submitter, which erasing the account removes.
         content.replayTeamWork(RecoveryOrder.withdrawals(replays), RecoveryOrder.departures(replays));
         content.removeTeamsAgain(RecoveryOrder.teamRemovals(replays), RecoveryOrder.teamMemberRemovals(replays));
-        // After the purges: a workspace that the restore does not hold, or that is purged, keeps no default project
-        // end.
+        // After the purges and team removals: a workspace that the restore does not hold, or that is purged, keeps no
+        // end, and neither does a removed team project.
         content.changeDefaultProjectEndsAgain(RecoveryOrder.workEndChanges(replays).stream()
                 .filter(change -> purges.holds(change.workspaceId()))
                 .toList());

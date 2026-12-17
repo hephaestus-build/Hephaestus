@@ -73,7 +73,7 @@ export function AiChoiceCards({ labelledBy, saved, onChoice, workspace }: AiChoi
 								type="button"
 								className={cn(
 									"group/ai-choice relative grid min-h-11 min-w-0 cursor-pointer content-start gap-0.5 rounded-lg border border-input bg-transparent px-3 py-2.5 text-start text-sm leading-snug select-none dark:bg-input/20",
-									"not-data-disabled:hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden motion-safe:transition-colors data-disabled:cursor-not-allowed",
+									"not-data-disabled:hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-hidden motion-safe:transition-colors data-disabled:cursor-not-allowed",
 									"group-aria-invalid/ai-choice-group:border-destructive data-checked:border-primary/40 data-checked:bg-muted dark:data-checked:bg-muted",
 									"md:grid-rows-subgrid md:gap-2.5",
 									workspace ? "md:row-span-5" : "md:row-span-4",

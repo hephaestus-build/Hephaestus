@@ -17,12 +17,24 @@ public interface AccountIdentityQuery {
     Map<Long, List<IdentityView>> activeLinksForAccounts(Collection<Long> accountIds);
 
     /**
+     * Every link of each account, disabled links included, oldest first; an account without a link has no entry. A
+     * restriction can name a disabled link, so a person's restriction check reads them all.
+     */
+    Map<Long, List<IdentityView>> linksForAccounts(Collection<Long> accountIds);
+
+    /**
      * Resolves an enabled link by immutable provider, subject and team. Account status is not
      * checked, so this also supports historical attribution; use {@link #resolveActiveAccountId}
      * for live access. The team is part of the identity key for Slack/Outline and null for
      * GitHub/GitLab.
      */
     Optional<Long> resolveAccountId(Long providerId, String subject, @Nullable String teamId);
+
+    /**
+     * The account that holds the link of this provider, subject and team, enabled or disabled. A disconnect disables
+     * the link but leaves it on its account, so an erasure that follows a person still finds them after it.
+     */
+    Optional<Long> resolveHolderAccountId(Long providerId, String subject, String teamId);
 
     /**
      * Like {@link #resolveAccountId}, but requires an active account for admission to a new

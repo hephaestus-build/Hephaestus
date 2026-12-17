@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAttemptGuard;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBudget;
@@ -12,6 +13,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 public abstract class AbstractResultAdmissionIntegrationTest extends BaseIntegrationTest {
     @MockitoSpyBean
     protected ProductItemQuery productItems;
+
+    @MockitoSpyBean
+    protected ScmItemService scmItems;
 
     @MockitoBean
     protected ReviewAttemptGuard ownership;

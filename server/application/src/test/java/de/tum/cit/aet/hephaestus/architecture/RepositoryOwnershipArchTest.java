@@ -21,8 +21,9 @@ import org.springframework.data.repository.Repository;
 /**
  * A module reaches another module's persistence only through that module's interface (ADR 0099). This covers entities
  * too, so no JPA association crosses a module (ADR 0138). Main's earlier entity uses are listed in
- * {@code legacy-entity-uses.txt} by class and entity, with the count of their dependency sites, the shared SCM mirror's
- * included. An edge that touches a mentoring module has none.
+ * {@code legacy-entity-uses.txt} by class and entity, with the count of their dependency sites. The code-host adapters
+ * use the shared SCM mirror's repositories and entities ({@link SharedMirror}). An edge that touches a mentoring module
+ * has no exception.
  */
 class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
     @Test
@@ -33,12 +34,9 @@ class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
             String source = module.getIdentifier().toString();
             module.getDirectDependencies(modules).stream().forEach(dependency -> {
                 String target = dependency.getTargetModule().getIdentifier().toString();
-                // The GitHub and GitLab adapters share the SCM mirror (ADR 0095).
-                boolean sharedMirror = target.equals("integration.scm")
-                        && (source.equals("integration.scm.github") || source.equals("integration.scm.gitlab"));
                 // A DTO named Repository is not a Spring Data repository.
                 if (!source.equals(target)
-                        && !sharedMirror
+                        && !SharedMirror.allows(source, target)
                         && dependency.getTargetType().isAssignableTo(Repository.class)) {
                     violations.add(dependency.getSourceType().getName() + " -> "
                             + dependency.getTargetType().getName());
@@ -99,7 +97,7 @@ class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
                     JavaClass entity = dependency.getTargetClass();
                     if (!entity.isAnnotatedWith(Entity.class)) continue;
                     String target = moduleOf.apply(entity.getName()).orElse(source);
-                    if (target.equals(source)) continue;
+                    if (target.equals(source) || SharedMirror.allows(source, target)) continue;
                     String use = type.getName() + " -> " + entity.getName();
                     if (MentoringModules.touches(source, target)) mentoring.add(use);
                     else counts.merge(use, 1, Integer::sum);

@@ -82,7 +82,7 @@ public class FeedbackListReadQuery {
 
     private Facts facts(long workspaceId, List<Feedback> feedback) {
         var ids = feedback.stream().map(Feedback::getId).toList();
-        var copyFacts = copies.copyCounts(workspaceId, ids).stream()
+        var copyFacts = copies.copyCounts(workspaceId, ids, StaffStopReasons.NOT_SENT_AGAIN).stream()
                 .collect(Collectors.groupingBy(
                         FeedbackCopyRepository.CopyCount::feedbackId,
                         Collectors.collectingAndThen(Collectors.toList(), FeedbackListReadQuery::copyFacts)));
@@ -134,7 +134,8 @@ public class FeedbackListReadQuery {
         var copies = facts.copies().getOrDefault(id, NO_COPIES);
         boolean privateDestination = row.getDestination() != FeedbackDestination.ON_WORK;
         boolean allowed = !privateDestination && selected.readable();
-        String body = allowed ? row.getBody() : null;
+        boolean folded = StaffStopReasons.folded(row.getStopReason());
+        String body = allowed && !folded ? row.getBody() : null;
         return new ReviewFeedbackDTO(
                 id,
                 row.getReviewId(),
@@ -149,16 +150,14 @@ public class FeedbackListReadQuery {
                 row.getDeliveredAt(),
                 body == null ? null : body.substring(0, Math.min(body.length(), PREVIEW_LENGTH)),
                 body != null && body.length() > PREVIEW_LENGTH,
-                privateDestination || (!allowed && (row.getBody() != null || copies.bodyPresent())),
+                privateDestination || (!allowed && !folded && (row.getBody() != null || copies.bodyPresent())),
                 Result.includesEarlierReviews(selected.results()),
                 (int) selected.edges().stream()
                         .map(FeedbackBasisRepository.ReadRow::resultId)
                         .distinct()
                         .count(),
                 copies.counts(),
-                facts.withdrawn().contains(id),
-                // The developer's answer is theirs; the field stays for one release, for pages loaded before it.
-                null);
+                facts.withdrawn().contains(id));
     }
 
     private record CopyFacts(FeedbackCopyCountsDTO counts, boolean bodyPresent) {}

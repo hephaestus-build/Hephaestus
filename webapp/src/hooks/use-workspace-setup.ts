@@ -4,17 +4,13 @@ import {
 	getConnectionSyncStatusOptions,
 	getFeedbackModeRollupOptions,
 	getIntegrationCatalogOptions,
-	getMemberOnboardingSettingsOptions,
 	getWorkspaceOptions,
 	listModelAssignmentsOptions,
 	listPracticesOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { Workspace } from "@/api/types.gen";
-import {
-	memberTiers,
-	unservedReviewTiers,
-} from "@/components/admin/practices/review/review-readiness";
+import { reviewModelServes } from "@/components/admin/practices/review/review-readiness";
 import {
 	type FirstReviewFact,
 	type PracticeReviewsFact,
@@ -95,7 +91,6 @@ export function useWorkspaceSetup(
 	});
 	const practicesQuery = useQuery({ ...listPracticesOptions({ path }), enabled });
 	const bindingsQuery = useQuery({ ...listModelAssignmentsOptions({ path }), enabled });
-	const onboardingQuery = useQuery({ ...getMemberOnboardingSettingsOptions({ path }), enabled });
 	const rollupQuery = useQuery({ ...getFeedbackModeRollupOptions({ path }), enabled });
 	const finishedReviewsQuery = useQuery({
 		...listReviewsOptions({
@@ -111,7 +106,6 @@ export function useWorkspaceSetup(
 		...(connectionId === undefined ? [] : [statusQuery]),
 		practicesQuery,
 		bindingsQuery,
-		onboardingQuery,
 		rollupQuery,
 		finishedReviewsQuery,
 	];
@@ -127,15 +121,10 @@ export function useWorkspaceSetup(
 	}
 
 	const bindings = fresh(bindingsQuery);
-	const onboarding = fresh(onboardingQuery);
 	const reviewModel: ReviewModelFact =
-		bindings === undefined || onboarding === undefined
+		bindings === undefined
 			? { status: "unknown" }
-			: {
-					status: "known",
-					unserved: unservedReviewTiers(bindings, onboarding.aiChoiceRequired),
-					memberTiers: memberTiers(onboarding.aiChoiceRequired).length,
-				};
+			: { status: "known", serves: reviewModelServes(bindings) };
 	const finished = fresh(finishedReviewsQuery)?.totalElements;
 	let firstReview: FirstReviewFact = { status: "unknown" };
 	if (finished !== undefined) {

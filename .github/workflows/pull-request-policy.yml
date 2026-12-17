@@ -174,7 +174,7 @@ jobs:
           script: |
             const { writeFile } = require("node:fs/promises");
             const { pathToFileURL } = await import("node:url");
-            const { parseMaintainers } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/review-policy.ts`).href);
+            const { isForeignAuthor, parseMaintainers } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/review-policy.ts`).href);
             const maintainers = parseMaintainers(process.env.MAINTAINERS);
 
             // `authors(first:1)` is the primary author alone: a co-author after the first is a
@@ -218,10 +218,8 @@ jobs:
             // `renovate[bot]`. Deriving the one from the other keeps bots under the same rule
             // rather than exempting them.
             const expected = author.__typename === "Bot" ? `${author.login}[bot]` : author.login;
-            const offenders = nodes.filter(({ commit }) => {
-              const resolved = commit.authors.nodes[0]?.user?.login?.toLowerCase();
-              return resolved === undefined || (resolved !== expected.toLowerCase() && !maintainers.has(resolved));
-            });
+            const offenders = nodes.filter(({ commit }) =>
+              isForeignAuthor(commit.authors.nodes[0]?.user?.login, expected, maintainers));
             if (offenders.length === 0) return;
 
             const listed = offenders.map(({ commit }) => {
@@ -361,7 +359,7 @@ jobs:
   # Not a required check: GitHub's native review requirement owns merge eligibility.
   # No base filter: stacked layers need approval before retargeting. Pushes dismiss stale reviews.
   approve:
-    name: Approve a maintainer's pull request
+    name: Approve a maintainer's or folder owner's pull request
     needs: resolve
     if: needs.resolve.outputs.number != ''
     runs-on: ubuntu-latest
@@ -376,20 +374,27 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-          sparse-checkout: scripts
+          # package.json is what makes the policy module load as ESM.
+          sparse-checkout: |
+            /package.json
+            /scripts/
+            /.github/CODEOWNERS
+          sparse-checkout-cone-mode: false
 
       # Requires the organisation's "Allow GitHub Actions to create and approve pull requests" setting.
-      - name: Approve when the author is a listed maintainer
+      - name: Approve a listed maintainer, or an owner who changes only their folders
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           MAINTAINERS: ${{ vars.REVIEW_POLICY_MAINTAINERS }}
           PR_NUMBER: ${{ needs.resolve.outputs.number }}
         with:
           script: |
+            const { readFile } = require("node:fs/promises");
             const policy = await import(`${process.env.GITHUB_WORKSPACE}/scripts/review-policy.ts`);
             await policy.enforce({
               github,
               core,
+              codeowners: await readFile(`${process.env.GITHUB_WORKSPACE}/.github/CODEOWNERS`, "utf8"),
               context: { eventName: context.eventName, repo: context.repo, payload: { pull_request: { number: Number(process.env.PR_NUMBER) } } },
             });
 

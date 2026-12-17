@@ -1,4 +1,3 @@
-import { subDays } from "date-fns";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,6 +5,7 @@ import {
 	REVIEW_RANGE_DEFS,
 	REVIEW_RANGE_OPTIONS,
 	reviewRangeStart,
+	UTC_DAY_MS,
 } from "./review-range";
 
 describe("the overview's ranges", () => {
@@ -26,11 +26,12 @@ describe("the overview's ranges", () => {
 		expect(REVIEW_RANGE_DEFS["1y"].previous).toBe("the previous 12 months");
 	});
 
-	it("starts the 12 months at local midnight 364 days back, so the year includes today", () => {
-		const now = new Date(2026, 11, 3, 15, 30);
-		const start = reviewRangeStart(now.getTime(), "1y");
-		expect(start).toStrictEqual(new Date(2025, 11, 4));
+	it("starts the 12 months at UTC midnight 364 days back, so the year includes today", () => {
+		const start = reviewRangeStart(Date.parse("2026-12-03T23:30:00Z"), "1y");
+		expect(start).toStrictEqual(new Date("2025-12-04T00:00:00Z"));
 		// The period it is set against is the 365 days before, which ends where the range starts.
-		expect(subDays(start, REVIEW_RANGE_DEFS["1y"].days)).toStrictEqual(new Date(2024, 11, 4));
+		expect(new Date(start.getTime() - REVIEW_RANGE_DEFS["1y"].days * UTC_DAY_MS)).toStrictEqual(
+			new Date("2024-12-04T00:00:00Z"),
+		);
 	});
 });

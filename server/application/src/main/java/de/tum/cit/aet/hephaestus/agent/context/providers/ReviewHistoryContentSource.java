@@ -5,11 +5,13 @@ import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
@@ -18,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -28,21 +31,42 @@ public class ReviewHistoryContentSource {
     private final ResultHistoryQuery results;
     private final FeedbackHistoryQuery feedback;
     private final HistoryCopies copies;
+    private final HistoryCustodyQuery custody;
     private final RegisteredItemLabels labels;
     private final ObjectMapper mapper;
 
+    /**
+     * A result's own copy record is complete, so it names the people of every result that it copied. A source job is
+     * kept beside it while its receipt vouches: the receipt also names the people whom that job read after the result,
+     * and the next result then keeps their names after the receipt expires. Other source jobs are left out, because an
+     * erasure can remove the receipt of a job whose result it keeps.
+     */
     public List<ResultHistoryEntry> previousResults(ReviewAssignmentSnapshot assignment) {
-        return results.forAssignment(assignment.item().workspaceId(), assignment.id(), 20).stream()
+        long workspaceId = assignment.item().workspaceId();
+        var previous = results.forAssignment(workspaceId, assignment.id(), 20);
+        var receipts = custody.findEach(
+                workspaceId,
+                previous.stream()
+                        .flatMap(entry -> entry.sourceJobIds().stream())
+                        .distinct()
+                        .toList());
+        return previous.stream()
                 .filter(entry -> copies.record(new HistoryCopy(
                         entry.copyAuthorityComplete(),
                         entry.copiedIdentities(),
                         entry.repositoryIds(),
-                        entry.sourceJobIds())))
+                        entry.sourceJobIds().stream()
+                                .filter(job -> {
+                                    var receipt = receipts.get(job);
+                                    return receipt != null && receipt.complete();
+                                })
+                                .toList())))
                 .toList();
     }
 
     public PublicHistoryRead publicSameItemFeedback(ReviewJob job, List<ReviewAssignmentSnapshot> assignments) {
         var selected = new ArrayList<FeedbackHistoryEntry>();
+        var delivered = new ArrayList<FeedbackHistoryEntry>();
         var itemIds = assignments.stream()
                 .map(entry -> entry.item().itemId())
                 .distinct()
@@ -63,6 +87,7 @@ public class ReviewHistoryContentSource {
         for (long viewer : viewers)
             for (var entry : feedback.deliveredOnWork(
                     job.getWorkspaceId(), itemIds.getFirst(), viewer, job.getReviewId(), 100)) {
+                delivered.add(entry);
                 if (entry.body() == null) continue;
                 if (!copies.of(entry).complete())
                     throw new ResultAdmissionService.PublicHistoryRefusedException(
@@ -90,12 +115,21 @@ public class ReviewHistoryContentSource {
         return new PublicHistoryRead(
                 new PublicFeedbackSnapshot(
                         Instant.now(), publicationContext, new PublicFeedbackSnapshot.History(ref, projection)),
-                selected.stream().map(copies::of).toList());
+                selected.stream().map(copies::of).toList(),
+                HistoryCopies.people(delivered));
     }
 
-    public record PublicHistoryRead(PublicFeedbackSnapshot response, List<HistoryCopy> copies) {
+    /**
+     * @param people everyone whose words the pieces delivered on this work can hold, also those that are not listed
+     *     because their words may not be read now; null when not all of them are known
+     */
+    public record PublicHistoryRead(
+            PublicFeedbackSnapshot response,
+            List<HistoryCopy> copies,
+            @Nullable List<PersonCopyIdentity> people) {
         public PublicHistoryRead {
             copies = List.copyOf(copies);
+            people = people == null ? null : List.copyOf(people);
         }
     }
 }

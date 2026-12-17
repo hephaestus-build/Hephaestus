@@ -1032,7 +1032,12 @@ class LlmProxyService {
                     // No cap on a stream's body: it would cut a conversation answer that keeps writing, and the
                     // exchange's
                     // limit bounds every call.
-                    var responseParts = ProxyStreamingUtils.parts(upstream, null, body);
+                    // The refusal reason that a caller reads comes from this gateway's own checks.
+                    var responseParts = ProxyStreamingUtils.parts(upstream, null, body)
+                            .doOnNext(part -> {
+                                if (part instanceof ProxyStreamingUtils.Head head)
+                                    head.headers().remove(REFUSAL_HEADER);
+                            });
                     LlmApiProtocol reviewProtocol = exchange.reviewProtocol();
                     if (reviewProtocol != null
                             && bounds != null

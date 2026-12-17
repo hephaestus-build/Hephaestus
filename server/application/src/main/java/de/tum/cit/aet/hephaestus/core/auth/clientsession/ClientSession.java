@@ -53,6 +53,21 @@ public class ClientSession {
     @Column(name = "auth_time", nullable = false)
     private Instant authTime;
 
+    /** What the person calls this install, such as the editor's name for the device; set for an editor host only. */
+    @Column(name = "device_label", length = 64)
+    private @Nullable String deviceLabel;
+
+    /**
+     * The hash of the refresh secret that the last rotation replaced, and when it did so: the one secret that an editor
+     * host may still present inside its rotation grace. Set under the session lock at each rotation, so the order of
+     * the rotations never depends on the time stamps of the rows or on a server's clock. Null for the other kinds.
+     */
+    @Column(name = "previous_refresh_hash", length = 64)
+    private @Nullable String previousRefreshHash;
+
+    @Column(name = "rotated_at")
+    private @Nullable Instant rotatedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private @Nullable Instant createdAt;
@@ -70,13 +85,15 @@ public class ClientSession {
             InstalledClientKind clientKind,
             String clientId,
             Instant sessionExpiresAt,
-            Instant authTime) {
+            Instant authTime,
+            @Nullable String deviceLabel) {
         this.id = id;
         this.accountId = accountId;
         this.clientKind = clientKind;
         this.clientId = clientId;
         this.sessionExpiresAt = sessionExpiresAt;
         this.authTime = authTime;
+        this.deviceLabel = deviceLabel;
     }
 
     /** Moves the deadline of a session whose grant lapses only when idle; it never moves earlier. */
@@ -84,5 +101,16 @@ public class ClientSession {
         if (deadline.isAfter(sessionExpiresAt)) {
             this.sessionExpiresAt = deadline;
         }
+    }
+
+    /** Records the secret that a rotation replaced. Callers hold the session lock. */
+    public void recordRotation(String replacedRefreshHash, Instant at) {
+        this.previousRefreshHash = replacedRefreshHash;
+        this.rotatedAt = at;
+    }
+
+    /** Whether {@code refreshHash} is what the last rotation replaced, and that rotation was at or after {@code notBefore}. */
+    public boolean isPreviousSecret(String refreshHash, Instant notBefore) {
+        return refreshHash.equals(previousRefreshHash) && rotatedAt != null && !rotatedAt.isBefore(notBefore);
     }
 }

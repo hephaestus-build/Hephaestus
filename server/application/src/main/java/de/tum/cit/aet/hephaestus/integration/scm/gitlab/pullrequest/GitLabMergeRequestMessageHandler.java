@@ -123,13 +123,20 @@ public class GitLabMergeRequestMessageHandler extends AbstractIntegrationMessage
         var project = event.project();
         Stored stored = transactionTemplate.execute(status -> {
             ProcessingContext context = handle(event, arrivedAt);
-            if (context == null || context.repository() == null || attributes == null || attributes.iid() == null) {
+            if (context == null
+                    || context.repository() == null
+                    || attributes == null
+                    || attributes.iid() == null
+                    || attributes.id() == null) {
                 return null;
             }
             var read = contextResolver.capture(context).orElse(null);
             if (read == null) return null;
+            // Bound to the hook's merge request: when its number holds another one, the processor refused the hook,
+            // and nothing read after it may be written to the other one. This also holds for a redelivery whose
+            // first transaction an earlier attempt committed.
             return mergeRequestProcessor
-                    .storedVersion(context.repository(), attributes.iid())
+                    .storedVersion(context.repository(), attributes.iid(), attributes.id())
                     .map(version -> new Stored(context, version, read))
                     .orElse(null);
         });

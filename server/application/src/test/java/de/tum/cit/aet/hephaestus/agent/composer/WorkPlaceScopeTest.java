@@ -35,6 +35,24 @@ class WorkPlaceScopeTest {
     private static final List<String> FORMS = List.of("FILE_NOTE", "LINE_NOTE");
     private static final String PRIVATE_TEXT = "context/staged/" + "f".repeat(64) + ".txt";
 
+    /**
+     * An obvious pass says nothing on the work: no public result is Not met. A Not met result that is not public, or a
+     * public result that is met, leaves nothing to say; one public Not met result is something to say.
+     */
+    @Test
+    void shouldSayNothingWhenNoPublicResultIsNotMet() {
+        var met = MAPPER.createObjectNode().put("publicEligible", true).put("outcome", "MET");
+        var privateNotMet =
+                MAPPER.createObjectNode().put("publicEligible", false).put("outcome", "NOT_MET");
+        var publicNotMet = MAPPER.createObjectNode().put("publicEligible", true).put("outcome", "NOT_MET");
+
+        assertThat(WorkPlaceScope.saysNothing(List.of())).isTrue();
+        assertThat(WorkPlaceScope.saysNothing(List.<JsonNode>of(met, privateNotMet)))
+                .isTrue();
+        assertThat(WorkPlaceScope.saysNothing(List.<JsonNode>of(met, publicNotMet)))
+                .isFalse();
+    }
+
     @Test
     void shouldKeepNothingPrivateOnAnyFixture() throws Exception {
         var fixtures = new ArrayList<WorkPlaceScope.Sealed>();

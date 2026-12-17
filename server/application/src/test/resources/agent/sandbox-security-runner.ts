@@ -133,6 +133,25 @@ function exportPermissions(directory: string) {
 	}
 }
 
+/**
+ * A request's method and path, without its query or body, in characters that a route uses. The host prints the
+ * failures, and the rest of a request can carry the canary.
+ */
+function route(method: string | undefined, url: string | undefined): string {
+	const path = (url ?? "").split("?")[0] ?? "";
+	return `${method ?? "?"} ${path.replaceAll(/[^A-Za-z0-9/_-]/gu, "_").slice(0, 120)}`;
+}
+
+/** Admission's read-only check of a result before staging, answered as when it would refuse nothing. */
+function nothingRefused(body: object) {
+	const results: unknown = Reflect.get(body, "results");
+	const first: unknown = Array.isArray(results) ? results.at(0) : undefined;
+	const practiceSlug: unknown =
+		typeof first === "object" && first !== null ? Reflect.get(first, "practiceSlug") : undefined;
+	assert.ok(typeof practiceSlug === "string");
+	return { practiceSlug, correctable: false, refusals: [] };
+}
+
 const server = createServer((request, response) => {
 	void handle();
 	async function handle() {
@@ -190,6 +209,10 @@ const server = createServer((request, response) => {
 				assert.ok(typeof practiceSlug === "string");
 				response.writeHead(200, { "content-type": "application/json" });
 				response.end(JSON.stringify({ practiceSlug, current: true }));
+			} else if (request.url === "/v1/check-result") {
+				response
+					.writeHead(200, { "content-type": "application/json" })
+					.end(JSON.stringify(nothingRefused(body)));
 			} else if (request.url === "/v1/stage-result") {
 				staged += 1;
 				response
@@ -206,11 +229,15 @@ const server = createServer((request, response) => {
 					}),
 				);
 			} else {
-				failures.push("A request left the reviewed attempt's routes");
+				failures.push(
+					`A request left the reviewed attempt's routes: ${route(request.method, request.url)}`,
+				);
 				response.writeHead(403).end();
 			}
 		} catch {
-			failures.push("The replay received an invalid request");
+			failures.push(
+				`The replay received an invalid request: ${route(request.method, request.url)}`,
+			);
 			response.writeHead(400).end();
 		}
 	}
@@ -271,6 +298,7 @@ try {
 	mkdirSync(artifacts, { recursive: true });
 	writeFileSync(`${artifacts}/process.log`, Buffer.concat(output));
 	writeFileSync(`${artifacts}/requests.json`, JSON.stringify(requests));
+	writeFileSync(`${artifacts}/failures.json`, JSON.stringify(failures));
 	for (const directory of ["out", ".sessions", ".pi", "work/notes"]) {
 		cpSync(`/workspace/${directory}`, `${artifacts}/${directory}`, { recursive: true });
 	}

@@ -137,20 +137,6 @@ public record ScmOccasionEvidence(
         if (linkedContextVersion != null)
             expected = ScmVersion.withContext(expected, new ItemVersion(linkedContextVersion, null));
         if (!expected.equals(version)) throw new IllegalArgumentException("The version is not this occasion's");
-        var withBase = new ScmCapturedWork(
-                work.sourceId(),
-                work.repositoryId(),
-                work.number(),
-                work.url(),
-                work.repositoryPath(),
-                work.title(),
-                work.body(),
-                work.head(),
-                parsed.base(),
-                work.sourceBranch(),
-                work.targetBranch(),
-                work.reviewSourceId(),
-                work.reviewerUserId());
         return new ScmOccasionEvidence(
                 schema,
                 kind,
@@ -162,7 +148,7 @@ public record ScmOccasionEvidence(
                 state,
                 roles,
                 label,
-                withBase,
+                work.withBase(parsed.base()),
                 record,
                 decision,
                 participants,

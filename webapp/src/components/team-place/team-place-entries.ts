@@ -5,7 +5,10 @@ import type { RevisitConclusion } from "@/components/practice-vocabulary/revisit
  * the generated types onto them field for field when the endpoints exist.
  */
 
-/** A member as the team place shows them. An erased member has no name and no account: a "Former member". */
+/**
+ * A member as the team place shows them. A "Former member" has left the team and keeps their name: `former` is true and
+ * the name stays. An erased member is no member at all: their message is `deleted` and has no author.
+ */
 export interface TeamMemberRef {
 	accountId?: number;
 	displayName?: string;
@@ -15,14 +18,26 @@ export interface TeamMemberRef {
 	former: boolean;
 }
 
-/** A member's message, under that member's own identity. A deleted message has no text. */
-export interface TeamMemberMessageData {
+/**
+ * What a member's question can still expect from Hephaestus. `WAITING`: an answer can still come. `NOT_ANSWERED`: none
+ * comes. A question that has its answer, and a message that is no question, have neither.
+ */
+export type TeamQuestionAnswerState = "WAITING" | "NOT_ANSWERED";
+
+/**
+ * A member's message, under that member's own identity. A deleted message has no author and no text, so nothing shows
+ * it as anyone's.
+ */
+export type TeamMemberMessageData = {
 	id: string;
-	author: TeamMemberRef;
 	createdAt: Date;
-	text?: string;
-	deleted: boolean;
-}
+} & (
+	| { deleted: false; author: TeamMemberRef; text: string; answerState?: TeamQuestionAnswerState }
+	| { deleted: true; author?: never; text?: never; answerState?: never }
+);
+
+/** A message that a member wrote and that is still there. */
+export type TeamMemberWords = Extract<TeamMemberMessageData, { deleted: false }>;
 
 /** The element of a reviewed version that a citation opens. The server derived it from the cited text. */
 export interface TeamAnchor {
@@ -33,7 +48,10 @@ export interface TeamAnchor {
 	label: string;
 }
 
-/** One place in the work that Hephaestus's message cites. A source that is gone is not `available` and has no anchor. */
+/**
+ * One place in the work that Hephaestus's message cites. A source that is gone is not `available` and has no anchor. An
+ * `available` citation without an anchor names no place, which says nothing about whether the work is still there.
+ */
 export interface TeamCitation {
 	observationId: string;
 	anchor?: TeamAnchor;
@@ -93,7 +111,12 @@ export interface TeamMentorMessageData {
 	answerUse: TeamAnswerUseData;
 }
 
-/** How a member is named: their name, or "Former member" once they are erased. */
+/** One message of a review's discussion, as the page lists it. */
+export type TeamEntryData =
+	| { kind: "MEMBER"; message: TeamMemberMessageData }
+	| { kind: "MENTOR"; message: TeamMentorMessageData };
+
+/** How a member is named: by their name, which a member who left keeps. A name that never arrived reads "Former member". */
 export function memberName(member: TeamMemberRef): string {
-	return member.former || member.displayName === undefined ? "Former member" : member.displayName;
+	return member.displayName ?? "Former member";
 }

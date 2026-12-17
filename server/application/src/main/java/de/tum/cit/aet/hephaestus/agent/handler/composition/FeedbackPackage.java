@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.handler.composition;
 
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

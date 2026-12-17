@@ -9,4 +9,10 @@ import java.time.Instant;
  */
 public interface AccountSessionRevocationContributor {
     void revokeAll(long accountId, Instant at);
+
+    /**
+     * Refuses what a person's sign-out of one editor host leaves redeemable: the approved pairing requests of the
+     * account. It runs in the transaction of that sign-out, after the account's share lock.
+     */
+    default void revokeEditorHostSession(long accountId, Instant at) {}
 }

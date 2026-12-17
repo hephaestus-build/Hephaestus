@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -29,6 +30,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemIdentity;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookLabel;
@@ -37,6 +40,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhook
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
@@ -108,7 +112,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 userRepository,
                 labelRepository,
                 properties,
-                eventPublisher);
+                eventPublisher,
+                new GitLabItemIdentity(new SimpleMeterRegistry()));
 
         gitLabProvider = new IdentityProvider();
         gitLabProvider.setId(PROVIDER_ID);
@@ -123,8 +128,29 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         // Default: upsertCore succeeds
         lenient()
                 .when(issueRepository.upsertCore(
-                        anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                        any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any()))
+                        anyLong(),
+                        anyLong(),
+                        anyInt(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        anyLong(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        anyBoolean()))
                 .thenReturn(1);
 
         // upsertUser is void — no stubbing needed
@@ -143,31 +169,90 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
             assertThat(result).isNull();
             verify(issueRepository, never())
                     .upsertCore(
-                            anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
-                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any());
+                            anyLong(),
+                            anyLong(),
+                            anyInt(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            anyLong(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            anyBoolean());
         }
 
         @Test
         void purgeConfidentialTombstonesStoredSnapshot() {
             GitLabIssueEventDTO event = createEvent("update", "opened", true);
-            when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(eq(REPO_ID), eq(List.of(ISSUE_IID)), any()))
+            when(issueRepository.tombstoneIssueOfNativeId(
+                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any()))
                     .thenReturn(1);
 
             boolean purged = processor.purgeConfidential(event, createContext());
 
             assertThat(purged).isTrue();
-            verify(issueRepository).tombstoneIssuesByRepositoryIdAndNumbers(eq(REPO_ID), eq(List.of(ISSUE_IID)), any());
+            verify(issueRepository)
+                    .tombstoneIssueOfNativeId(eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any());
         }
 
         @Test
         void purgeConfidentialIsNoopWhenNothingStored() {
             GitLabIssueEventDTO event = createEvent("update", "opened", true);
-            when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(eq(REPO_ID), eq(List.of(ISSUE_IID)), any()))
+            when(issueRepository.tombstoneIssueOfNativeId(
+                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any()))
                     .thenReturn(0);
 
             boolean purged = processor.purgeConfidential(event, createContext());
 
             assertThat(purged).isFalse();
+        }
+
+        @Test
+        void shouldTombstoneNothingWhenTheConfidentialHookNamesNoIssueId() {
+            GitLabIssueEventDTO confidential = createEvent("update", "opened", true);
+            var attrs = Objects.requireNonNull(confidential.objectAttributes());
+            GitLabIssueEventDTO withoutId = new GitLabIssueEventDTO(
+                    confidential.objectKind(),
+                    confidential.eventType(),
+                    confidential.user(),
+                    confidential.project(),
+                    new GitLabIssueEventDTO.ObjectAttributes(
+                            null,
+                            attrs.iid(),
+                            attrs.title(),
+                            attrs.description(),
+                            attrs.state(),
+                            attrs.action(),
+                            attrs.confidential(),
+                            attrs.authorId(),
+                            attrs.assigneeId(),
+                            attrs.milestoneId(),
+                            attrs.createdAt(),
+                            attrs.updatedAt(),
+                            attrs.closedAt(),
+                            attrs.duplicatedToId(),
+                            attrs.type(),
+                            attrs.url()),
+                    confidential.labels(),
+                    confidential.assignees(),
+                    confidential.changes());
+
+            assertThat(processor.purgeConfidential(withoutId, createContext())).isFalse();
+
+            verifyNoInteractions(issueRepository);
         }
 
         @Test
@@ -195,13 +280,34 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null);
-            Issue result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            var result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
 
-            assertThat(result).isNull();
+            assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
             verify(issueRepository, never())
                     .upsertCore(
-                            anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
-                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any());
+                            anyLong(),
+                            anyLong(),
+                            anyInt(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            anyLong(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            anyBoolean());
         }
     }
 
@@ -241,7 +347,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -277,7 +384,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -313,7 +421,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
     }
 
@@ -341,9 +450,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         @Test
         void processCreatesNewIssue() {
             Issue issue = createIssueEntity();
-            // The stale check and the existence check find nothing; the read after the upsert finds the issue.
+            // The locked read finds nothing; the read after the upsert finds the issue.
             when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
                     .thenReturn(Optional.empty())
                     .thenReturn(Optional.of(issue));
 
@@ -461,7 +569,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -594,6 +703,170 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         }
     }
 
+    /** GitLab can create an issue at the number of a deleted one, whose row the mirror still holds (#6210). */
+    @Nested
+    class NumberHeldByAnotherIssue {
+
+        private static final Instant STORED_VERSION = Instant.parse("2026-01-31T18:03:35Z");
+
+        private Issue anotherIssue() {
+            Issue other = createIssueEntity();
+            other.setNativeId(RAW_ISSUE_ID + 1);
+            other.setTitle("The deleted issue");
+            other.setUpdatedAt(STORED_VERSION);
+            return other;
+        }
+
+        @ParameterizedTest
+        @CsvSource({"open, opened", "update, opened", "close, closed", "reopen, opened"})
+        void shouldRefuseAHookWhenItsNumberHoldsAnotherIssue(String action, String state) {
+            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
+                    .thenReturn(Optional.of(anotherIssue()));
+            GitLabIssueEventDTO event = createEvent(action, state, false);
+
+            Issue result = switch (action) {
+                case "update" -> processor.processUpdated(event, createContext());
+                case "close" -> processor.processClosed(event, createContext());
+                case "reopen" -> processor.processReopened(event, createContext());
+                default -> processor.process(event, createContext());
+            };
+
+            assertThat(result).isNull();
+            verifyNoCoreWrite();
+            verify(issueRepository, never()).save(any(Issue.class));
+            verifyNoInteractions(eventPublisher, gitLabUserService, labelRepository);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"-60", "0", "60"})
+        void shouldRefuseASyncReadOfAnyVersionWhenItsNumberHoldsAnotherIssue(long secondsNewer) {
+            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
+                    .thenReturn(Optional.of(anotherIssue()));
+
+            var result = processor.processFromSync(
+                    syncData(STORED_VERSION.plusSeconds(secondsNewer)), ProcessingContext.forSync(1L, testRepo));
+
+            assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            verifyNoCoreWrite();
+            verifyNoInteractions(eventPublisher, gitLabUserService);
+        }
+
+        @Test
+        void shouldRefuseAHookWhenAnotherIssueTookTheEmptyNumberFirst() {
+            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(anotherIssue()));
+            whenTheGuardedWriteIsRefused();
+
+            Issue result = processor.process(createEvent("open", "opened", false), createContext());
+
+            assertThat(result).isNull();
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void shouldRefuseASyncReadWhenAnotherIssueTookTheEmptyNumberFirst() {
+            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(anotherIssue()));
+            whenTheGuardedWriteIsRefused();
+
+            var result = processor.processFromSync(syncData(STORED_VERSION), ProcessingContext.forSync(1L, testRepo));
+
+            assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void shouldWriteOnlyTheRowOfItsOwnIssue() {
+            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(createIssueEntity()));
+
+            processor.processFromSync(syncData(STORED_VERSION), ProcessingContext.forSync(1L, testRepo));
+            processor.process(createEvent("open", "opened", false), createContext());
+
+            verify(issueRepository, times(2))
+                    .upsertCore(
+                            anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
+                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any(), eq(true));
+        }
+
+        @Test
+        void shouldTombstoneNothingWhenTheConfidentialHookNamesAnotherIssue() {
+            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
+                    .thenReturn(Optional.of(anotherIssue()));
+
+            boolean purged = processor.purgeConfidential(createEvent("update", "opened", true), createContext());
+
+            assertThat(purged).isFalse();
+            verify(issueRepository)
+                    .tombstoneIssueOfNativeId(eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any());
+            verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(any(), any(), any());
+        }
+
+        private void whenTheGuardedWriteIsRefused() {
+            when(issueRepository.upsertCore(
+                            anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
+                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any(), eq(true)))
+                    .thenReturn(0);
+        }
+
+        private void verifyNoCoreWrite() {
+            verify(issueRepository, never())
+                    .upsertCore(
+                            anyLong(),
+                            anyLong(),
+                            anyInt(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            anyLong(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            anyBoolean());
+        }
+
+        private GitLabIssueProcessor.SyncIssueData syncData(Instant updatedAt) {
+            return new GitLabIssueProcessor.SyncIssueData(
+                    "gid://gitlab/Issue/" + RAW_ISSUE_ID,
+                    String.valueOf(ISSUE_IID),
+                    "The new issue",
+                    null,
+                    "opened",
+                    false,
+                    "https://example.com",
+                    updatedAt.toString(),
+                    updatedAt.toString(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    0,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+    }
+
     @Nested
     class SyncProcessing {
 
@@ -631,7 +904,9 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null);
-            Issue result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            Issue result = processor
+                    .processFromSync(syncData, ProcessingContext.forSync(1L, testRepo))
+                    .item();
 
             assertThat(result).isNotNull();
             assertThat(result.getProvider()).isEqualTo(gitLabProvider);
@@ -659,7 +934,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @ParameterizedTest
@@ -688,9 +964,9 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null);
-            Issue result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            var result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
 
-            assertThat(result).isNull();
+            assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
         }
 
         @Test
@@ -790,7 +1066,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -850,7 +1127,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -1026,7 +1304,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -1080,7 +1359,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -1145,7 +1425,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -1187,7 +1468,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -1232,7 +1514,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -1264,7 +1547,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         private GitLabIssueProcessor.SyncIssueData syncDataWithType(String typeName) {
@@ -1301,6 +1585,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
     private Issue createIssueEntity() {
         Issue issue = new Issue();
         issue.setId(ENTITY_ISSUE_ID);
+        issue.setNativeId(RAW_ISSUE_ID);
         issue.setNumber(ISSUE_IID);
         issue.setTitle("Feature: Add user authentication");
         issue.setState(Issue.State.OPEN);

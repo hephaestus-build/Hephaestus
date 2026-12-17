@@ -10,7 +10,7 @@ const readyModel = {
 		purpose: "PRACTICE_REVIEW",
 		enabled: true,
 		ready: true,
-		servedTiers: ["IN_HOUSE", "CLOUD"],
+		servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 	} satisfies ModelAssignment,
 };
 

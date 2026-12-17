@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
@@ -121,7 +122,7 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenario();
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(CORE, SAME), null))
                 .when(productItems)
-                .read(any(), any(), any());
+                .read(any(), any(), any(), isNull());
         var recordedAt = Instant.now().minusSeconds(120);
         earlier = data.result(
                 scenario,
@@ -254,7 +255,7 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
         var pending = requested(ReviewOrigin.REQUEST);
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(CORE, "b".repeat(64)), null))
                 .when(productItems)
-                .read(any(), any(), any());
+                .read(any(), any(), any(), isNull());
         assertMeasures(pending, capture(pending, "b".repeat(64)));
     }
 
@@ -268,7 +269,7 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
                 earlier.getReviewId());
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(CORE, SAME, COMMENTS, "c".repeat(64)), null))
                 .when(productItems)
-                .read(any(), any(), any());
+                .read(any(), any(), any(), isNull());
         var pending = requested(ReviewOrigin.REQUEST);
         assertMeasures(pending, capture(pending, SAME));
         assertThat(jdbc.queryForObject(
@@ -283,7 +284,7 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
     void shouldMeasureAgainWhenCurrentProofIsUnavailable() {
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
                 .when(productItems)
-                .read(any(), any(), any());
+                .read(any(), any(), any(), isNull());
         var pending = requested(ReviewOrigin.REQUEST);
         assertMeasures(pending, capture(pending, SAME));
     }

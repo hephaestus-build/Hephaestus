@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
@@ -48,9 +49,9 @@ import tools.jackson.databind.ObjectMapper;
  * Stores the work that a project team submits as immutable versions (ADR 0165).
  *
  * <p>A submission locks, in this order: the person-data copy fence, the workspace, the account, the team's key, the
- * member row, the team, the workspace's default project end (shared), the team's submissions, the item and its
- * versions. Only the first wait has no bound, and it holds nothing. An erasure, a leave and a removal that run beside a
- * submission then wait for it and end what it stored, or came first and refuse it.
+ * member row, the team, the workspace's work ends (shared), the team's submissions, the item and its versions. Only the
+ * first wait has no bound, and it holds nothing. An erasure, a leave and a removal that run beside a submission then
+ * wait for it and end what it stored, or came first and refuse it.
  */
 @Service
 @ConditionalOnServerRole
@@ -60,8 +61,8 @@ class TeamSubmissionService implements TeamSubmissions {
     private static final Logger log = LoggerFactory.getLogger(TeamSubmissionService.class);
 
     /**
-     * The latest date a version keeps its content, counted from its submission. A workspace's default project end ends
-     * it earlier ({@link TeamWorkRetentionService}); without one, this ceiling holds.
+     * The latest date a version keeps its content, counted from its submission. The workspace's default project end and the
+     * team project's own end end it earlier ({@link TeamWorkRetentionService}); without either, this ceiling holds.
      */
     static final int RETENTION_DAYS = 365;
 
@@ -84,6 +85,7 @@ class TeamSubmissionService implements TeamSubmissions {
     private final ItemIndexService itemIndex;
     private final ObjectMapper mapper;
     private final TeamWorkRetentionService retention;
+    private final TeamItemAttribution attribution;
 
     private record NewElement(
             String elementId,
@@ -96,9 +98,31 @@ class TeamSubmissionService implements TeamSubmissions {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean admits(Sender sender) {
+        return currentMember(sender);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Item> items(Sender sender) {
         requireCurrentMember(sender);
-        return store.findItems(sender.workspaceId(), sender.teamId()).stream()
+        var rows = store.findItems(sender.workspaceId(), sender.teamId());
+        var attributionRead = attribution.check(
+                sender.workspaceId(),
+                rows.stream().map(TeamSubmissionRepository.ItemRow::itemId).toList());
+        var readable = rows.stream()
+                .filter(row -> attributionRead.allows(sender.workspaceId(), row.itemId()))
+                .toList();
+        if (readable.isEmpty()) return List.of();
+        // A selected version can end before attribution finishes, including while a restriction still holds.
+        var available = Set.copyOf(store.findAvailableVersionIds(
+                sender.workspaceId(),
+                sender.teamId(),
+                readable.stream()
+                        .map(TeamSubmissionRepository.ItemRow::versionId)
+                        .toList()));
+        return readable.stream()
+                .filter(row -> available.contains(row.versionId()))
                 .map(row -> new Item(
                         row.itemId(),
                         new ItemKind(row.kind()),
@@ -127,7 +151,7 @@ class TeamSubmissionService implements TeamSubmissions {
     public Submitted submit(Sender sender, CaptureRoute route, Draft draft, UUID requestKey) {
         try {
             holdCurrentMember(sender);
-            @Nullable Instant keepUntil = retention.holdKeepUntilForSubmit(sender.workspaceId());
+            @Nullable Instant keepUntil = retention.holdKeepUntilForSubmit(sender.workspaceId(), sender.teamId());
             var reading = reader.read(draft);
             return store(sender, route, draft, reading, requestKey, keepUntil);
         } catch (RuntimeException failure) {
@@ -187,7 +211,7 @@ class TeamSubmissionService implements TeamSubmissions {
                         RETENTION_DAYS,
                         keepUntil,
                         reading.title()))
-                // The default project end has passed by more than the keep period: the workspace keeps no new work.
+                // The workspace's or the team project's end has passed by more than the keep period: no new work.
                 .orElseThrow(() -> new TeamSubmissionRefusedException(RETENTION_ENDED));
         var snapshotId = UUID.randomUUID();
         @Nullable URI liveLink = reading.liveLink();
@@ -218,12 +242,15 @@ class TeamSubmissionService implements TeamSubmissions {
 
     /** The receiving-team authority and the settings, for a read. */
     private void requireCurrentMember(Sender sender) {
-        if (!teamMentorOn(sender.workspaceId())
-                || accounts.find(sender.accountId())
+        if (!currentMember(sender)) throw new TeamSubmissionRefusedException(UNAVAILABLE);
+    }
+
+    private boolean currentMember(Sender sender) {
+        return teamMentorOn(sender.workspaceId())
+                && accounts.find(sender.accountId())
                         .filter(AccountDirectory.AccountView::active)
-                        .isEmpty()
-                || !teams.isCurrentMember(sender.workspaceId(), sender.teamId(), sender.accountId()))
-            throw new TeamSubmissionRefusedException(UNAVAILABLE);
+                        .isPresent()
+                && teams.isCurrentMember(sender.workspaceId(), sender.teamId(), sender.accountId());
     }
 
     /**

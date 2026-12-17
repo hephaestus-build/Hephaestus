@@ -32,12 +32,12 @@ export const STAGE_HEADERS: Record<StageKey, { label: string; icon: LucideIcon; 
 	feedback: {
 		label: TRACE_STAGE_LABELS.feedback,
 		icon: MessageSquareTextIcon,
-		holds: "each piece, where it went or why not",
+		holds: "the listed pieces and their delivery status",
 	},
 	effect: {
 		label: TRACE_STAGE_LABELS.effect,
 		icon: TargetIcon,
-		holds: "what the developer made of it",
+		holds: "where the recorded path ends",
 	},
 };
 

@@ -109,13 +109,7 @@ function StateBoard() {
 					Disabled and selected
 				</Toggle>
 			</div>
-			<ToggleGroup
-				role="toolbar"
-				variant="outline"
-				size="sm"
-				aria-label="Filter practices"
-				defaultValue={["all"]}
-			>
+			<ToggleGroup variant="outline" size="sm" aria-label="Filter practices" defaultValue={["all"]}>
 				<ToggleGroupItem value="all">All</ToggleGroupItem>
 				<ToggleGroupItem value="overrides">Set by hand</ToggleGroupItem>
 				<ToggleGroupItem value="paused" disabled>
@@ -156,8 +150,8 @@ async function expectOneChannelPerState(canvas: StoryContext["canvas"]) {
 }
 
 async function expectSegmentsJoinOnce(canvas: StoryContext["canvas"]) {
-	const toolbar = canvas.getByRole("toolbar", { name: "Filter practices" });
-	const [first, second, third] = within(toolbar).getAllByRole("button");
+	const group = canvas.getByRole("group", { name: "Filter practices" });
+	const [first, second, third] = within(group).getAllByRole("button");
 	if (!first || !second || !third) {
 		throw new Error("The segmented run needs three segments");
 	}

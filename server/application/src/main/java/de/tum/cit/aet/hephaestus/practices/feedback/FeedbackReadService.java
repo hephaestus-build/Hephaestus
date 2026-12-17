@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCheckDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCheckFactsDTO;
@@ -96,13 +97,18 @@ public class FeedbackReadService {
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
         var actualCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id).stream()
+                .filter(copy ->
+                        !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
                 .map(copy -> staffCopy(copy, readable))
                 .toList();
-        var activeSend = sends
-                .current(workspaceId, id)
-                .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
-                .stream()
-                .toList();
+        // A send that ended for a reason that staff do not read would say so in its attempts and its error.
+        var activeSend = StaffStopReasons.folded(row.getStopReason())
+                ? List.<FeedbackSendDTO>of()
+                : sends
+                        .current(workspaceId, id)
+                        .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
+                        .stream()
+                        .toList();
         return new ReviewFeedbackDetailDTO(
                 summary.id(),
                 summary.reviewId(),
@@ -122,16 +128,15 @@ public class FeedbackReadService {
                 summary.resultCount(),
                 summary.copyCounts(),
                 summary.withdrawn(),
-                summary.disagreedAt(),
-                readable ? row.getBody() : null,
+                readable && !StaffStopReasons.folded(row.getStopReason()) ? row.getBody() : null,
                 bound,
                 actualCopies,
                 activeSend,
                 history(workspaceId, id),
-                // As disagreedAt: the developer's answer is theirs, and the field stays for one release.
-                null,
                 checks(row),
-                readable ? digests.current(workspaceId, id) : null);
+                readable && FeedbackDecisionService.acceptsApprovalDecision(row.getState())
+                        ? digests.current(workspaceId, id)
+                        : null);
     }
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {
@@ -154,9 +159,10 @@ public class FeedbackReadService {
                 .toList();
     }
 
-    public List<FeedbackCheckDTO> reviewChecks(long workspaceId, UUID reviewId) {
+    public List<FeedbackCheckDTO> reviewChecks(long workspaceId, UUID reviewId, long readerAccountId) {
         var content = teamContent.read(workspaceId);
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .filter(row -> !row.isTrialOfAnother(readerAccountId))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         content.require(review);
         var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, review.getId());
@@ -175,22 +181,28 @@ public class FeedbackReadService {
                 .toList();
     }
 
+    /**
+     * The checks as staff read them. Only some of the reasons that staff read as one come from a check, so a check that
+     * failed for one of them, or the checks of feedback that such a reason stopped, would tell those reasons apart.
+     */
     private static List<FeedbackCheckDTO> checks(Feedback row) {
+        if (StaffStopReasons.folded(row.getStopReason())) return List.of();
         return row.getChecks().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .flatMap(entry -> entry.getValue().checks().stream())
+                .filter(check -> !StaffStopReasons.folded(check.reason()))
                 .map(check -> new FeedbackCheckDTO(
                         check.stage(),
                         check.allowed(),
-                        StaffStopReasons.shown(check.reason()),
+                        check.reason(),
                         check.checkedAt(),
                         FeedbackCheckFactsDTO.from(check.facts())))
                 .toList();
     }
 
-    /** Refuses, as for an unknown id, feedback that today's routes do not show: a write checks it first. */
+    /** Staff writes exclude team reviews as well as private conversations. */
     public void requireShown(long workspaceId, UUID id) {
-        required(workspaceId, id);
+        readable(workspaceId, id, TeamContent.NONE);
     }
 
     /**
@@ -202,16 +214,9 @@ public class FeedbackReadService {
                 ended -> feedback.findReadable(id, workspaceId, content.teamsParameter(), ended), "Feedback", id);
     }
 
-    /**
-     * A team's members decide on its feedback. This write path answers as unknown for team review feedback.
-     */
-    private Feedback required(long workspaceId, UUID id) {
-        return feedback.findShown(id, workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));
-    }
-
     /** One copy as staff read it, without its text and place unless the work shows them. */
     private static FeedbackCopyDTO staffCopy(FeedbackCopy copy, boolean readable) {
+        boolean folded = StaffStopReasons.folded(copy.getStopReason());
         return new FeedbackCopyDTO(
                 copy.getId(),
                 copy.getKind(),
@@ -225,10 +230,9 @@ public class FeedbackReadService {
                 copy.getWriteStartedAt(),
                 copy.getExternalUrl(),
                 copy.getExternalRef(),
-                copy.getConversationEntryId(),
                 copy.getPostedAt(),
                 StaffStopReasons.shown(copy.getStopReason()),
-                copy.getLastError(),
-                copy.getReadback());
+                folded ? null : copy.getLastError(),
+                folded ? null : copy.getReadback());
     }
 }

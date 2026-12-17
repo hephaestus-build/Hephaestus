@@ -18,7 +18,6 @@ import { reviewCoverageHandler } from "@/mocks/handlers";
 
 import {
 	busyReviewQueue,
-	disagreedResultIds,
 	feedbackDecisions,
 	feedbackDetail,
 	feedbackIdsFrom,
@@ -130,7 +129,6 @@ function inPracticeScope(url: URL, practiceSlugs: readonly string[]) {
 }
 
 function filterResults(rows: readonly ReviewResult[], url: URL) {
-	const disagreed = disagreedResultIds();
 	return rows.filter(
 		(row) =>
 			withinScope(url, row) &&
@@ -140,8 +138,7 @@ function filterResults(rows: readonly ReviewResult[], url: URL) {
 			matches(values(url, "severity"), row.severity) &&
 			equals(url, "currentness", row.currentness) &&
 			flag(url, "markedIncorrect", row.markedIncorrectAt !== null) &&
-			flag(url, "accepted", row.acceptedAt !== null) &&
-			flag(url, "disagreed", disagreed.has(row.id)),
+			flag(url, "accepted", row.acceptedAt !== null),
 	);
 }
 
@@ -157,7 +154,6 @@ function filterProblems(rows: readonly ReviewProblem[], url: URL) {
 			equals(url, "currentness", row.currentness) &&
 			flag(url, "markedIncorrect", row.markedIncorrectAt !== null) &&
 			flag(url, "accepted", row.acceptedAt !== null) &&
-			flag(url, "disagreed", row.disagreedAt !== null) &&
 			(single(url, "openOnly") !== "true" || row.markedIncorrectAt === null),
 	);
 }
@@ -313,7 +309,7 @@ export function reviewHandlers({
 				workspaceListItem("other", { id: 2, practicesEnabled: true }),
 			]),
 		),
-		// One fixed range whatever `from` and `zone` asked for: the overview's counts are the server's
+		// One fixed range whatever `from` asked for: the overview's counts are the server's
 		// arithmetic, and a story reads them rather than proving them.
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/overview", () =>
 			HttpResponse.json(practiceReviewOverview),

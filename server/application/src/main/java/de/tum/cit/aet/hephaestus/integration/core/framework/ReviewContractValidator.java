@@ -33,7 +33,7 @@ public class ReviewContractValidator {
     public List<String> validateDescriptors() {
         List<String> violations = new ArrayList<>();
         for (ItemDescriptor descriptor : descriptors.all()) {
-            if (descriptor.recordSchemaResource().isBlank())
+            if (descriptor.evidence().recordSchemaResource().isBlank())
                 violations.add(descriptor.kind() + " has no record schema");
             for (ItemEventDefinition event : descriptor.events())
                 if (!event.name().value().startsWith(descriptor.kind().value() + "."))

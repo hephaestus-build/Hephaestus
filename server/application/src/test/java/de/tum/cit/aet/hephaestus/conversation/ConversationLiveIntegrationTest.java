@@ -346,6 +346,83 @@ class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
+     * Two developers reconnect at the same time. Each stream starts with its own developer's snapshot and then carries
+     * only that developer's changes, never the other's.
+     */
+    @Test
+    void shouldKeepEachDevelopersSnapshotAndChangesSeparateWhenBothReconnect() {
+        User peer = persistUser("testuser");
+        ensureMembership(workspace, peer, WorkspaceRole.MEMBER);
+        String peerToken = "mock-jwt-token-for-test-user";
+        Stream first = open();
+        Stream firstPeer = open(peerToken, null);
+        try {
+            await().atMost(WAIT)
+                    .until(() ->
+                            first.has(SNAPSHOT, "\"activeTurns\":[]") && firstPeer.has(SNAPSHOT, "\"activeTurns\":[]"));
+        } finally {
+            first.subscription().dispose();
+            firstPeer.subscription().dispose();
+        }
+
+        var foreign = submit(peer, "A colleague's question");
+        claims.claim(foreign.turn());
+        var own = submit(developer, "My question");
+
+        Stream developerStream = open();
+        Stream peerStream = open(peerToken, null);
+        try {
+            await().atMost(WAIT)
+                    .until(() -> developerStream.has(
+                                    SNAPSHOT, own.turn().getId().toString())
+                            && peerStream.has(SNAPSHOT, foreign.turn().getId().toString()));
+            assertThat(developerStream.events().getFirst().event()).isEqualTo(SNAPSHOT);
+            assertThat(developerStream.events().getFirst().data())
+                    .contains(own.turn().getConversationId().toString());
+            assertThat(peerStream.events().getFirst().event()).isEqualTo(SNAPSHOT);
+            assertThat(peerStream.events().getFirst().data())
+                    .contains(foreign.turn().getConversationId().toString(), "\"status\":\"RUNNING\"");
+            awaitListening();
+
+            var foreignFollowUp = submit(peer, "A colleague's follow-up question");
+            var ownFollowUp = submit(developer, "My follow-up question");
+            await().atMost(WAIT)
+                    .until(() -> peerStream.has(
+                                    ENTRY, foreignFollowUp.question().getId().toString())
+                            && peerStream.has(
+                                    TURN, foreignFollowUp.turn().getId().toString())
+                            && developerStream.has(
+                                    ENTRY, ownFollowUp.question().getId().toString())
+                            && developerStream.has(
+                                    TURN, ownFollowUp.turn().getId().toString()));
+
+            assertThat(developerStream.events())
+                    .extracting(ServerSentEvent::data)
+                    .filteredOn(Objects::nonNull)
+                    .allSatisfy(data -> assertThat(data)
+                            .doesNotContain(
+                                    foreign.turn().getConversationId().toString(),
+                                    foreign.turn().getId().toString(),
+                                    foreign.question().getId().toString(),
+                                    foreignFollowUp.turn().getId().toString(),
+                                    foreignFollowUp.question().getId().toString()));
+            assertThat(peerStream.events())
+                    .extracting(ServerSentEvent::data)
+                    .filteredOn(Objects::nonNull)
+                    .allSatisfy(data -> assertThat(data)
+                            .doesNotContain(
+                                    own.turn().getConversationId().toString(),
+                                    own.turn().getId().toString(),
+                                    own.question().getId().toString(),
+                                    ownFollowUp.turn().getId().toString(),
+                                    ownFollowUp.question().getId().toString()));
+        } finally {
+            developerStream.subscription().dispose();
+            peerStream.subscription().dispose();
+        }
+    }
+
+    /**
      * The snapshot on open, after a resync and on a reconnect reads the developer's rows with their account bound as
      * the owner of its transaction, as the conversation tables' owner policy needs.
      */

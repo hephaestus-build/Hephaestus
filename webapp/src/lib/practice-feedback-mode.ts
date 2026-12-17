@@ -7,13 +7,18 @@ export type FeedbackMode = FeedbackModeAssignment["effective"];
 /** The level that set a feedback mode. A practice inherits from its group, then the workspace. */
 export type FeedbackModeLevel = FeedbackModeAssignment["source"];
 
+/**
+ * A mode that a count holds. Approve first ended, so a stored practice in it counts as Automatic,
+ * as the server does.
+ */
+export type CountedFeedbackMode = Exclude<FeedbackMode, "APPROVE_FIRST">;
+
 /** Every mode a practice can be in, in the order that counts list them. */
 export const FEEDBACK_MODES = [
 	"OFF",
 	"ON_REQUEST",
-	"APPROVE_FIRST",
 	"AUTOMATIC",
-] as const satisfies readonly FeedbackMode[];
+] as const satisfies readonly CountedFeedbackMode[];
 
 /**
  * The modes the admin consoles offer. On request joins them with its destination settings.
@@ -82,15 +87,11 @@ export function feedbackModeSourceSentence(source: FeedbackModeSource): string {
 }
 
 export function feedbackModeCounts(
-	rollup: Pick<
-		FeedbackModeRollup,
-		"off" | "onRequest" | "approveFirst" | "automatic" | "automaticWorkCopyOff"
-	>,
-): Record<FeedbackMode, number> {
+	rollup: Pick<FeedbackModeRollup, "off" | "onRequest" | "automatic" | "automaticWorkCopyOff">,
+): Record<CountedFeedbackMode, number> {
 	return {
 		OFF: rollup.off,
 		ON_REQUEST: rollup.onRequest,
-		APPROVE_FIRST: rollup.approveFirst,
 		// Automatic is a mode whether or not its copy on the work is on; the switch has its own sentence.
 		AUTOMATIC: rollup.automatic + rollup.automaticWorkCopyOff,
 	};
@@ -107,12 +108,12 @@ export function workCopyOffSentence(automaticWorkCopyOff: number): string {
 }
 
 export interface FeedbackModeCount {
-	feedbackMode: FeedbackMode;
+	feedbackMode: CountedFeedbackMode;
 	count: number;
 }
 
 export function feedbackModeDistribution(
-	counts: Record<FeedbackMode, number>,
+	counts: Record<CountedFeedbackMode, number>,
 ): FeedbackModeCount[] {
 	return FEEDBACK_MODES.map((feedbackMode) => ({
 		feedbackMode,
@@ -120,11 +121,13 @@ export function feedbackModeDistribution(
 	})).filter(({ count }) => count > 0);
 }
 
-export function feedbackModeTotal(counts: Record<FeedbackMode, number>): number {
+export function feedbackModeTotal(counts: Record<CountedFeedbackMode, number>): number {
 	return FEEDBACK_MODES.reduce((total, feedbackMode) => total + counts[feedbackMode], 0);
 }
 
-export function feedbackModeDistributionSentence(counts: Record<FeedbackMode, number>): string {
+export function feedbackModeDistributionSentence(
+	counts: Record<CountedFeedbackMode, number>,
+): string {
 	const parts = feedbackModeDistribution(counts).map(
 		({ feedbackMode, count }) =>
 			`${count} set to ${FEEDBACK_MODE_LABELS[feedbackMode].toLowerCase()}`,

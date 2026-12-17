@@ -30,7 +30,9 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.agent.composer.ComposerStreamAnswer;
+import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunBand;
@@ -38,6 +40,12 @@ import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -70,6 +78,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -96,6 +105,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -1798,6 +1808,60 @@ class LlmProxyServiceTest extends BaseUnitTest {
             }
             assertThat(streamingHealth.isOpen(routing.connectionScope(), routing.connectionId()))
                     .isTrue();
+        }
+
+        /** A provider's server error passes for each owner of a review, so a later claim calls again. */
+        @ParameterizedTest
+        @MethodSource("owners")
+        void shouldTakeTheReasonOfAReviewCallsRefusalFromItsOwnChecks(ReviewScope owner) {
+            var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 12L, 11L, 3L);
+            var route = FrozenRoute.workspace(3L, ModelCatalog.WORKSPACE, 11L, 12L);
+            var review = new SealedReviewRef(3L, UUID.randomUUID(), UUID.randomUUID(), "admission");
+            var routes = mock(MentorReviewRouteAdapter.class);
+            when(routes.current(owner, review, route))
+                    .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
+                            ref,
+                            new ResolvedLlmModel(
+                                    upstream.url("/v1").toString(),
+                                    "openai-completions",
+                                    "catalog-model",
+                                    32_000,
+                                    2_048,
+                                    null,
+                                    false))));
+            when(resolver.resolveProxyCredential(ref))
+                    .thenReturn(new LlmModelResolver.ProxyCredential(
+                            upstream.url("/v1").toString(),
+                            "openai-completions",
+                            LlmAuthMode.BEARER,
+                            "catalog-model",
+                            "secret",
+                            42L));
+            upstream.enqueue(new MockResponse.Builder()
+                    .code(502)
+                    .addHeader("Content-Type", "application/json")
+                    .addHeader(LlmProxyService.REFUSAL_HEADER, ProxyRefusal.BUDGET.name())
+                    .body("{}")
+                    .build());
+            doAnswer(invocation -> {
+                        invocation.<Runnable>getArgument(1).run();
+                        return null;
+                    })
+                    .when(routingService)
+                    .sendMentorRequest(any(), any());
+            var prompt = new WorkPlaceCompositions.Prompt(
+                    "System.", "Input.", "tool", "A tool.", "{}", "digest", "[]", null, null, Instant.EPOCH);
+
+            var answer = new MentorReviewCallAdapter(streamingController, routes, OBJECT_MAPPER)
+                    .ask(new ReviewModelCalls.Call(
+                            UUID.randomUUID(), 1L, laterThanAnyTest(), owner, route, review, prompt, false));
+
+            assertThat(upstream.getRequestCount()).isOne();
+            assertThat(answer).isEqualTo(new ReviewModelCalls.Answer.Refused("STATUS_502", false));
+        }
+
+        static List<ReviewScope> owners() {
+            return List.of(new ReviewScope.Personal(7L), new ReviewScope.Team(3L, UUID.randomUUID()));
         }
 
         @Test

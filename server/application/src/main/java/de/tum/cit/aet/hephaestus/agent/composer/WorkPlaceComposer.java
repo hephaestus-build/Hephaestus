@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.agent.composer;
 
-import de.tum.cit.aet.hephaestus.agent.handler.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextPolicy;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -62,6 +64,17 @@ final class WorkPlaceComposer {
      * @param publicHistory Hephaestus's own earlier copies on this work, as the public history read returns them
      */
     static Session session(WorkPlaceHandoff handoff, JsonNode publicHistory) {
+        return session(handoff, publicHistory, Set.of());
+    }
+
+    /**
+     * The session of a handoff without the problems that the developer answered, as the legacy plan leaves them out
+     * ({@link AdmittedResults#withoutAnswered}). A check of this session refuses a draft that cites one, as it refuses
+     * any citation outside the session.
+     *
+     * @param answered the problems whose earlier feedback the developer answered before the session's cutoff
+     */
+    static Session session(WorkPlaceHandoff handoff, JsonNode publicHistory, Set<UUID> answered) {
         var files = new ComposerFiles(handoff.files());
         JsonNode folderIndex = files.json(SandboxLayout.MANIFEST_PATH, MAPPER).orElse(JSON.missingNode());
         JsonNode practiceIndex =
@@ -71,7 +84,7 @@ final class WorkPlaceComposer {
                 new CapturedWork(files, MAPPER),
                 folderIndex,
                 practiceIndex,
-                handoff.results(),
+                AdmittedResults.withoutAnswered(handoff.results(), answered),
                 handoff.onWorkCopyForms(),
                 publicHistory,
                 handoff.notReached(),
@@ -82,6 +95,20 @@ final class WorkPlaceComposer {
                 List.of(new Tool(PlaceTools.CHECK_PACKAGE, ReviewOnWork.TOOL_DESCRIPTION, turn.toolParameters())),
                 turn,
                 WorkPlaceScope.quotes(handoff));
+    }
+
+    /** The public Not met results that the handoff offers, in its order: what a quiet review on the work rests on. */
+    static List<UUID> publicBasis(WorkPlaceHandoff handoff) {
+        return handoff.results().stream()
+                .filter(ReviewOnWork::publicNotMet)
+                .map(result -> UUID.fromString(Evidence.text(result.path("resultId"))))
+                .toList();
+    }
+
+    /** Whether the developer answered every problem that the handoff's public Not met results raise. */
+    static boolean allAnswered(WorkPlaceHandoff handoff, Set<UUID> answered) {
+        return AdmittedResults.withoutAnswered(handoff.results(), answered).stream()
+                .noneMatch(ReviewOnWork::publicNotMet);
     }
 
     /**

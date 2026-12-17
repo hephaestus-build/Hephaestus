@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.catalog.EgressPolicy;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
+import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
@@ -21,6 +23,7 @@ import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -63,6 +66,9 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     @Mock
     private MentorCallSources mentorCalls;
 
+    @Mock
+    private MentorReviewRouteAdapter teamRoutes;
+
     private ProxyRequestPolicy policy;
     private final UUID id = UUID.fromString("5f6696f2-1557-4ea1-b3d2-bfc338ae41bc");
     private final LlmModelResolver.ConnectionRef model =
@@ -80,7 +86,8 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 routing,
                 teamAi,
                 lifecycle,
-                mentorCalls);
+                mentorCalls,
+                teamRoutes);
     }
 
     private ProxyRouting request(UsageSourceType source) {
@@ -180,6 +187,23 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
 
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
                 .isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+        verifyNoInteractions(reviews, routing, turns, teamRoutes);
+    }
+
+    /**
+     * A team's call is sent only on the model that its review routes to, read again for each call. No member's AI choice
+     * is read for it.
+     */
+    @Test
+    void shouldSendATeamsReviewCallOnlyOnTheModelThatItsReviewRoutesTo() {
+        UUID review = UUID.randomUUID();
+        UUID team = UUID.randomUUID();
+        when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, team, review)));
+        when(teamAi.permits(1L, review)).thenReturn(true);
+        when(teamRoutes.routesTeam(new ReviewScope.Team(1L, team), model)).thenReturn(true, false);
+
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
         verifyNoInteractions(reviews, routing, turns);
     }
 
@@ -208,23 +232,44 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     }
 
     /**
-     * Every other mentor call is refused: a team's, which has no runner yet, a call on another workspace than its
-     * review's, a call without a review, and a call whose lease no longer holds the attempt.
+     * A work place's call has no member to ask: it is sent on its review's workspace while the team AI rules permit the
+     * work and the workspace's own routing allows the model, and refused otherwise.
+     */
+    @Test
+    void shouldSendAWorkPlacesCallOnlyOnItsWorkspaceWhileTheWorkspacePermitsItsModel() {
+        UUID review = UUID.randomUUID();
+        when(mentorCalls.source(id, 0))
+                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(1L, review)))
+                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(1L, review)))
+                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(1L, review)))
+                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(2L, review)));
+        when(teamAi.permits(1L, review)).thenReturn(true, true, false);
+        when(routing.allows(1L, null, model)).thenReturn(true, false);
+
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
+                .isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
+        verify(routing, times(2)).allows(1L, null, model);
+    }
+
+    /**
+     * Every other mentor call is refused: a call on another workspace than its review's, a person's or a team's, a call
+     * without a review, and a call whose lease no longer holds the attempt.
      */
     @Test
     void shouldRefuseEveryOtherMentorCall() {
         UUID review = UUID.randomUUID();
-        when(teamAi.permits(1L, review)).thenReturn(true);
         when(mentorCalls.source(id, 0))
-                .thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, UUID.randomUUID(), review)))
                 .thenReturn(Optional.of(new MentorCallSources.Source.Team(2L, UUID.randomUUID(), review)))
                 .thenReturn(Optional.of(new MentorCallSources.Source.Personal(5L, 2L, review)))
                 .thenReturn(Optional.of(new MentorCallSources.Source.Personal(5L, 1L, null)))
                 .thenReturn(Optional.empty());
 
-        for (int call = 0; call < 5; call++)
+        for (int call = 0; call < 4; call++)
             assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
-        verifyNoInteractions(routing);
+        verifyNoInteractions(routing, teamRoutes);
     }
 
     private ReviewJobRepository.ReviewJobCall reviewJob() {

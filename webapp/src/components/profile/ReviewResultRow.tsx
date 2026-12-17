@@ -325,6 +325,7 @@ export function ReviewResultDetails({
 	feedbackLinks?: ObservationFeedbackLinks;
 }) {
 	const markedIncorrect = result.markedIncorrectAt != null;
+	const reason = isResultDetail(result) ? result.markedIncorrectReason : null;
 	const note = claimCurrentnessNote(result);
 	const reasons = reasonsOf(result);
 	const feedback = deliveredFeedback(result);
@@ -338,12 +339,17 @@ export function ReviewResultDetails({
 	return (
 		<>
 			{markedIncorrect && (
-				<p className="text-sm">
-					<span className="font-medium">
-						A workspace admin marked this observation as incorrect.
-					</span>{" "}
-					It no longer counts toward your standing or what Hephaestus knows about your work.
-				</p>
+				<div className="space-y-1 text-sm">
+					<p>
+						<span className="font-medium">
+							A workspace admin marked this observation as incorrect.
+						</span>{" "}
+						It no longer counts toward your standing or what Hephaestus knows about your work.
+					</p>
+					{reason != null && (
+						<p className="wrap-anywhere whitespace-pre-wrap">Reason: “{reason}”</p>
+					)}
+				</div>
 			)}
 			<CurrentnessNotice freshness={result} />
 			<ReasonSections reasons={reasons} />

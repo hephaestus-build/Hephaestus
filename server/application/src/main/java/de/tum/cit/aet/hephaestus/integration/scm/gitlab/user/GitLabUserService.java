@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.user;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
@@ -94,12 +95,12 @@ public class GitLabUserService {
             List<String> globalIds = new ArrayList<>(page.size());
             page.forEach(id -> globalIds.add(USER_GLOBAL_ID_PREFIX + id));
             clients.acquirePermission();
-            ClientGraphQlResponse response = clients.forScope(scopeId)
-                    .documentName(GET_USERS_BY_IDS_DOCUMENT)
-                    .variable("ids", globalIds)
-                    .variable("first", globalIds.size())
-                    .execute()
-                    .block(gitLabProperties.graphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                    clients.forScope(scopeId)
+                            .documentName(GET_USERS_BY_IDS_DOCUMENT)
+                            .variable("ids", globalIds)
+                            .variable("first", globalIds.size()),
+                    gitLabProperties.graphqlTimeout());
             if (handler.handle(response, "users", log).action()
                             != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE
                     || !Objects.requireNonNull(response).getErrors().isEmpty()

@@ -368,23 +368,24 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
         UUID team = UUID.randomUUID();
         UUID source = UUID.randomUUID();
         UUID request = UUID.randomUUID();
+        UUID review = MentorReviewFixture.reviewRow(tableOwner, workspaceId);
         tableOwner.update(
                 "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Mentor', now())",
                 team,
                 workspaceId);
         tableOwner.update("""
                 INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id, producer,
-                    revision, state, transport, owner_kind, team_id)
-                VALUES (?, ?, ?, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?)
-                """, source, account, workspaceId, source.toString(), team);
+                    revision, state, transport, owner_kind, team_id, review_id)
+                VALUES (?, ?, ?, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?, ?)
+                """, source, account, workspaceId, source.toString(), team, review);
         tableOwner.update("""
                 INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
                     audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
                     scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, owner_kind, team_id,
-                    workspace_id)
+                    workspace_id, review_id)
                 VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 0, 0, 'PERSONAL', now(), now() + interval '1 hour', '1',
-                    'app-message:1', 'TEAM', ?, ?)
-                """, request, account, source, team, workspaceId);
+                    'app-message:1', 'TEAM', ?, ?, ?)
+                """, request, account, source, team, workspaceId, review);
         return request;
     }
 

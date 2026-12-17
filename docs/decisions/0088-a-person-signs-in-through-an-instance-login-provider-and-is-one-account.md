@@ -1,9 +1,9 @@
 # ADR 0088: A person signs in through an instance login provider and is one account in every workspace
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md)
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md)
+**Amended by:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md), [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md) (Figma signs in)
 
 **Supersedes:** [ADR 0017](0017-replace-keycloak-with-spring-native-auth.md), [ADR 0019](0019-workspace-membership-keyed-on-account.md)
 

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.agent.handler.spi;
 
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.evidence.AutomatedReviewReadinessReport;
 import de.tum.cit.aet.hephaestus.evidence.capture.EvidenceDirectory;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collections;

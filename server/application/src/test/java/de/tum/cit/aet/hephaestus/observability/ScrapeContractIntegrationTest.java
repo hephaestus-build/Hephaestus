@@ -86,7 +86,6 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry("agent_sandbox_sandboxes", "worker role"),
             Map.entry("agent_review_pool_held", "the first held review creates it, with its pool and reason"),
             Map.entry("llm_pool_limit", "worker role"),
-            Map.entry("mentor_review_call_refused_total", "worker role: the review runner registers each refusal"),
             Map.entry("llm_pool_lease_renewal_failures_total", "worker role"),
             Map.entry("llm_pool_permit_wait_seconds_bucket", "worker role"),
             Map.entry("llm_pool_permit_wait_seconds_count", "worker role"),
@@ -97,7 +96,9 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry("llm_pool_upstream_throttled_total", "worker role"),
             Map.entry("llm_budget_blocked_total", "the first blocked call creates it, with its surface and cap"),
             Map.entry("llm_budget_exhausted_total", "the first exhausted budget creates it, with its cap"),
-            Map.entry("conversation_turn_completed_total", "the first ended turn creates it, with its outcome"),
+            Map.entry(
+                    "conversation_turn_completed_total",
+                    "the first ended turn creates it, with its outcome and detail"),
             Map.entry("event_publications_overdue", "the first overdue publication creates it, with its listener"),
             Map.entry("event_publications_exhausted", "the first exhausted publication creates it, with its listener"),
             Map.entry("integration_consumer_retry_total", "the first retry creates it, with its kind"),

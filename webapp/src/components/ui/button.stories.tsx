@@ -4,7 +4,8 @@ import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { expectFocusRing } from "@/stories/focus";
+import { contrastRatio } from "@/stories/contrast";
+import { expectFocusRing, paintedLayers } from "@/stories/focus";
 import { themeColor } from "@/stories/theme-color";
 
 /** `pending` and its timing are described on `Button`; `webapp/DESIGN.md` § Loading and errors owns the rule. */
@@ -140,3 +141,38 @@ export const PendingAfterPress = meta.story({
 		});
 	},
 });
+
+const colorsOf = (layer: string) => layer.match(/(?:rgba?|oklch|oklab|lab|color)\([^)]*\)/gu) ?? [];
+
+/**
+ * On a band filled with the brand colour, `on-brand` gives the text, the focus ring and its halo the
+ * brand's foreground at full opacity: each reaches 3:1 against the band, which the default halo, the
+ * ring at 50%, does not.
+ */
+export const OnBrandBand = meta.story({
+	args: { children: "Start a conversation" },
+	render: (args) => (
+		<section aria-label="Closing" className="flex flex-col items-start gap-4 bg-brand p-6 on-brand">
+			<p>Your personal AI mentor.</p>
+			<Button {...args} />
+		</section>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const band = canvas.getByRole("region", { name: "Closing" });
+		const ground = themeColor(band, "brand");
+		const button = canvas.getByRole("button", { name: "Start a conversation" });
+		await expect(contrastRatio(getComputedStyle(band).color, ground)).toBeGreaterThanOrEqual(4.5);
+		await userEvent.tab();
+		await expectFocusRing(button);
+		// Without `on-brand`, the halo is the page's ring at 50%, which this check rejects.
+		const pageHalo = `color-mix(in oklab, ${themeColor(document.body, "ring", "color")} 50%, transparent)`;
+		await expect(contrastRatio(pageHalo, ground)).toBeLessThan(3);
+		const ringColors = paintedLayers(getComputedStyle(button).boxShadow).flatMap(colorsOf);
+		await expect(ringColors.length).toBeGreaterThan(0);
+		for (const color of ringColors) {
+			await expect(contrastRatio(color, ground), color).toBeGreaterThanOrEqual(3);
+		}
+	},
+});
+
+export const OnBrandBandDark = meta.story({ ...OnBrandBand.input, globals: { theme: "dark" } });

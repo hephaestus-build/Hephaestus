@@ -78,9 +78,9 @@ export const CONVERSATION_NOTICE_COPY = {
 			"Your personal data was erased, so Hephaestus does not answer you here. Contact your instance’s privacy contact if you have questions.",
 	},
 	"choice-required": {
-		title: "Choose which AI may handle your work",
+		title: "Choose which AI may answer your questions",
 		description:
-			"Until you choose, there are no practice reviews about you and no conversation answers in this workspace. You answer once, for all your workspaces.",
+			"Until you choose, Hephaestus does not answer your questions. You answer once, for all your workspaces.",
 		cta: "Make your AI choice",
 	},
 	unavailable: {

@@ -3,31 +3,37 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackProducerProperties;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.SealResultsRequestDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
@@ -55,11 +61,13 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
@@ -70,8 +78,11 @@ import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.review.admission.RuntimeNonResultDTO;
+import de.tum.cit.aet.hephaestus.practices.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
@@ -81,6 +92,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -92,6 +104,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -104,11 +117,13 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
+import org.assertj.core.api.SoftAssertions;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -137,6 +152,27 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private static final String QUOTE = "The export handler now catches the failure and returns without its cause.";
     private static final String SUMMARY = "Keep the failure cause when the export handler gives up.";
     private static final String MODEL = "scripted-model";
+
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private AttemptCopyReceipts receipts;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private ReviewJobAssignments assignments;
+
+    @Autowired
+    private ReviewHistoryContentSource history;
+
+    @Autowired
+    private EvidenceFolderPersonDataCatalog evidenceReceipts;
+
+    /** People besides the author whose words the next captures copy, such as a reviewer who commented. */
+    private List<PersonCopyIdentity> alsoCopied = List.of();
 
     @Autowired
     private ReviewIntegrationData data;
@@ -211,10 +247,25 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private MentorReviewIntakePass intake;
 
     @Autowired
+    private MentorAttempts attempts;
+
+    @Autowired
+    private MentorTeamAttempts teamAttempts;
+
+    @Autowired
     private MentorAttemptRepository attemptRows;
 
     @Autowired
+    private MentorReviewSignals signals;
+
+    @Autowired
     private MentorReviewRepository reviewRows;
+
+    @Autowired
+    private MentorWorkPlaceRepository placeRows;
+
+    @Autowired
+    private MentorWorkPlaceAttempts places;
 
     @Autowired
     private ReviewAuthority authority;
@@ -275,7 +326,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         ReviewRouteAdmission routes = new ReviewRouteAdmission() {
             @Override
             public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {
-                return new RouteAdmission.Admitted(FrozenRoute.workspace(review.workspaceId(), 11L, 12L));
+                return new RouteAdmission.Admitted(
+                        FrozenRoute.workspace(review.workspaceId(), ModelCatalog.WORKSPACE, 11L, 12L));
             }
 
             @Override
@@ -283,7 +335,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 return true;
             }
         };
-        var rules = new ReviewKindRules(reviewRows, authority, routes, onWork, teamAi);
+        var rules = new ReviewKindRules(
+                reviewRows, placeRows, authority, routes, onWork, teamAi, mock(TeamSealCommit.class));
         var store = new MentorAttempts(
                 attemptRows,
                 copies,
@@ -291,7 +344,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
-                List.of(rules));
+                List.of(rules),
+                signals);
         // The runner holds no transaction: each step of the attempt store runs in its own, as the server's bean does.
         var proxy = new ProxyFactory(store);
         proxy.setProxyTargetClass(true);
@@ -299,19 +353,21 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         proxy.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
         ReviewModelCalls calls = call -> {
             asked.add(call);
-            return model.apply(call.prompt());
+            return model.apply((WorkPlaceCompositions.Prompt) call.prompt());
         };
         runner = new MentorReviewRunner(
                 (MentorAttempts) proxy.getProxy(),
-                reviewRows,
+                places,
                 intake,
-                owners,
                 transactions,
                 workPlaces,
                 calls,
                 onWork,
                 new MentorReviewProperties(true),
-                meters);
+                meters,
+                mock(MentorTeamAttempts.class),
+                mock(TeamReviewWork.class),
+                mock(TeamQuestionWork.class));
     }
 
     @AfterEach
@@ -323,8 +379,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Case 1: a review that finds nothing to improve sends the author nothing. The Mentor makes no model call and
-     * records its work outcome. That outcome is HANDOFF_EXPIRED, because the seal writes no work-place handoff
-     * without a NOT_MET result. The runner does not yet tell this apart from a handoff that expired.
+     * records its work outcome. The seal writes no work-place handoff without a NOT_MET result, so the outcome is
+     * NOTHING_TO_SAY, never HANDOFF_EXPIRED: no handoff existed to expire.
      */
     @Test
     void shouldSendNothingForAnObviousPassAndRecordTheMentorsOutcome() {
@@ -340,7 +396,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             runner.run(review.developerId());
 
             assertThat(asked).isEmpty();
-            assertThat(requests(review)).containsExactly("ANSWERED REVIEWED HANDOFF_EXPIRED");
+            assertThat(requests(review)).containsExactly("ANSWERED REVIEWED NOTHING_TO_SAY");
             assertThat(feedback(review)).isEmpty();
             drain();
             assertThat(posts(review)).isEmpty();
@@ -349,7 +405,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Case 2: a practice whose run could not complete makes no result and no claim about the work. Its reason stays on
-     * the review item, apart from a pass, and the Mentor never records a finding or a pass for it.
+     * the review item, apart from a pass, and the Mentor never records a finding or a pass for it. The completion pass
+     * closes such a review as partial with {@code EXECUTION_INCOMPLETE}, so the Mentor records REVIEW_PARTIAL.
      */
     @Test
     void shouldKeepACheckThatCouldNotRunApartFromAPassAndSendNothing() {
@@ -365,7 +422,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                             List.of(new RuntimeNonResultDTO(
                                     review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED))));
             sealForTheMentor(review);
-            close(review);
+            close(review, ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_INCOMPLETE);
 
             assertThat(reviewItems(review)).containsExactly("WITHHELD EXECUTION_FAILED");
             assertThat(resultOutcomes(review)).isEmpty();
@@ -373,9 +430,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             runner.run(review.developerId());
 
             assertThat(asked).isEmpty();
-            assertThat(requests(review))
-                    .noneMatch(request ->
-                            request != null && (request.endsWith(" SUBMITTED") || request.endsWith(" NOTHING_TO_SAY")));
+            assertThat(requests(review)).containsExactly("ANSWERED REVIEWED REVIEW_PARTIAL");
             assertThat(feedback(review)).isEmpty();
             drain();
             assertThat(posts(review)).isEmpty();
@@ -446,6 +501,74 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(posts(review)).as("a later send").hasSize(1);
             assertThat(feedback(review)).hasSize(1);
             assertThat(asked).hasSize(2);
+        }
+    }
+
+    /**
+     * Case 3b: an attempt stages a NOT_MET result and is lost before its seal. The next attempt finds every practice
+     * ended, so it seals what the lost attempt staged without a new capture, as {@code ReviewAttemptPreparation}
+     * completes it without execution. The staged finding still reaches its author: the seal writes the work place,
+     * its prompt reads and is vouched for under the lost attempt's capture, and the Mentor's answer is checked and
+     * delivered on the work.
+     */
+    @Test
+    void shouldComposeAWorkPlaceReviewThatAReSealAdmittedWithoutANewCapture() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            stage(review, request(review, notMetCandidate(SUMMARY)));
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            int resealing = RuntimeJobTestData.retry(jdbc, job);
+            assertThat(resealing).as("the attempt after the lost one").isOne();
+            var identity = new ResultAdmissionService.AdmissionIdentity(
+                    job.getId(), review.workspaceId(), resealing, job.getRunId());
+            openTheGate(review);
+            boolean tookStaged;
+            try {
+                tookStaged = admission.sealUnmeasured(
+                        identity, SealResultsRequestDTO.ofServer(review.reviewId(), job.getId(), resealing));
+            } finally {
+                producers.setAllowMentorBeforeAdviceErasure(false);
+                producers.setMentorWorkspaceIds(Set.of());
+            }
+            close(review);
+            var sealed = jobs.findById(job.getId()).orElseThrow();
+            assertThat(tookStaged)
+                    .as("the seal admits the lost attempt's staged result")
+                    .isTrue();
+            assertThat(resultOutcomes(review)).containsExactly("NOT_MET");
+            assertThat(sealed.getAdmissionAttempt()).isEqualTo(resealing);
+            var ref = new SealedReviewRef(
+                    review.workspaceId(),
+                    review.reviewId(),
+                    job.getId(),
+                    Objects.requireNonNull(sealed.getAdmissionDigest()));
+
+            var soft = new SoftAssertions();
+            soft.assertThat(producer(review)).as("producer").containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
+            soft.assertThat(owner.queryForObject(
+                            "SELECT count(*) FROM review_composition_basis WHERE job_id = ?",
+                            Integer.class,
+                            job.getId()))
+                    .as("the seal keeps the composition inputs")
+                    .isOne();
+            soft.assertThat(handoffs(review))
+                    .as("the seal writes the work place's handoff")
+                    .isOne();
+            soft.assertThat(workPlaces.prompt(ref))
+                    .as("the work place's prompt")
+                    .isPresent();
+            soft.assertThat(workPlaces.vouches(ref))
+                    .as("the captured inputs still vouch for a prompt")
+                    .isTrue();
+            soft.assertThat(intake.admit(review.developerId(), 20)).as("intake").isOne();
+            model = this::raise;
+            runner.run(review.developerId());
+            soft.assertThat(requests(review)).as("the Mentor's request").containsExactly("ANSWERED REVIEWED SUBMITTED");
+            drain();
+            soft.assertThat(feedback(review))
+                    .as("the author's feedback")
+                    .extracting(Feedback::body)
+                    .containsExactly(SUMMARY);
+            soft.assertAll();
         }
     }
 
@@ -583,7 +706,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
             assertThat(reviewItems(review)).containsExactly("TRIED null");
             assertThat(resultOutcomes(review)).isEmpty();
-            assertThat(producer(review)).containsExactly("LEGACY", null, null);
+            assertThat(producer(review)).hasSize(3).containsOnlyNulls();
             assertThat(handoffs(review)).isZero();
             assertThat(events(review)).isEmpty();
             assertThat(intake.admit(review.developerId(), 20)).isZero();
@@ -673,7 +796,40 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A LEGACY draft that waits for approval: sealed while the gate is closed, then composed by its own run. */
+    /**
+     * The switch of the review pass alone moves no individual's review: with the pass on and the producer gate closed,
+     * the review stays LEGACY, its own run's feedback reaches the work once, and the Mentor gets no event, opens no
+     * request and calls no model.
+     */
+    @Test
+    void shouldKeepAnIndividualsReviewOnLegacyWhileTheReviewPassIsOnAndTheGateIsClosed() {
+        var on = new MentorReviewPass(
+                new MentorReviewProperties(true), intake, attempts, teamAttempts, places, new SimpleMeterRegistry());
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            UUID feedbackId = legacyDraft(review);
+            close(review);
+
+            on.run();
+            assertThat(runner.run(review.developerId())).isZero();
+            drain();
+            on.run();
+            drain();
+
+            assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
+            assertThat(posts(review))
+                    .singleElement()
+                    .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
+            assertThat(feedback(review)).singleElement().satisfies(row -> {
+                assertThat(row.id()).isEqualTo(feedbackId);
+                assertThat(row.state()).isEqualTo("DELIVERED");
+            });
+            assertThat(events(review)).isEmpty();
+            assertThat(requests(review)).isEmpty();
+            assertThat(asked).isEmpty();
+        }
+    }
+
+    /** A LEGACY piece of feedback: sealed while the gate is closed, then composed by its own run. */
     private UUID legacyDraft(ClaimedReview review) {
         stage(review, request(review, notMetCandidate(SUMMARY)));
         var admitted = seal(review);
@@ -769,7 +925,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(runner.run(review.developerId())).isOne();
             drain();
 
-            var prompt = asked.getFirst().prompt();
+            var prompt = (WorkPlaceCompositions.Prompt) asked.getFirst().prompt();
             for (String text : List.of(withheldText, privateText))
                 assertThat(List.of(prompt.system(), prompt.input(), prompt.toolParameters(), prompt.publicHistory()))
                         .as(text)
@@ -794,8 +950,241 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             @Nullable Long item,
             @Nullable String body) {}
 
+    /** Which run follows the seal of each review, and so reads the author's earlier results. */
+    private enum Reader {
+        NONE,
+        LEGACY_COMPOSITION,
+        MENTOR_WORK_CALL
+    }
+
+    /** Who starts the erasure: an administrator for the person, or the person, who deletes their own account. */
+    private enum Erasure {
+        BY_AN_ADMINISTRATOR,
+        BY_THE_PERSON
+    }
+
+    /**
+     * Three reviews of one author, each of another pull request. A second person's words are in the first pull request
+     * only. When that person is erased, the first review's result and feedback go, and the author keeps those of the two
+     * others: neither copied the person's words. The mentor's feedback names the people that its own call read.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "NONE, BY_AN_ADMINISTRATOR",
+        "LEGACY_COMPOSITION, BY_AN_ADMINISTRATOR",
+        "MENTOR_WORK_CALL, BY_AN_ADMINISTRATOR",
+        "NONE, BY_THE_PERSON",
+        "LEGACY_COMPOSITION, BY_THE_PERSON",
+        "MENTOR_WORK_CALL, BY_THE_PERSON"
+    })
+    void shouldKeepTheLaterResultsWhenAPersonWhomOnlyTheFirstReviewCopiedIsErased(Reader reader, Erasure erasure) {
+        var commenter = commenter();
+        model = this::raise;
+        alsoCopied = List.of(commenter.identity());
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            alsoCopied = List.of();
+            reviewedBy(reader, first);
+            try (var second = anotherPullRequest(first)) {
+                reviewedBy(reader, second);
+                try (var third = anotherPullRequest(second)) {
+                    reviewedBy(reader, third);
+                    var reviews = List.of(first, second, third);
+                    if (reader != Reader.NONE)
+                        assertThat(reviews.stream().map(review -> receiptNames(review, commenter)))
+                                .as("the later read puts the person on each job's receipt")
+                                .containsOnly(true);
+
+                    erase(commenter, erasure);
+
+                    assertThat(reviews.stream().map(this::resultsLeft).toList())
+                            .as("results left of the three reviews")
+                            .containsExactly(0, 1, 1);
+                    if (reader == Reader.MENTOR_WORK_CALL)
+                        assertThat(reviews.stream().map(this::feedbackLeft).toList())
+                                .as("feedback left of the three reviews")
+                                .containsExactly(0, 1, 1);
+                }
+            }
+        }
+    }
+
+    /**
+     * The read after the seal puts the person on the job's receipt, and the receipt expires long before the feedback.
+     * The next review of the same work takes the person over from the receipt, so a later erasure still finds its
+     * feedback and its result: their records now name the person. The second review's feedback stays: its own record
+     * names the people that its call read, as when the receipts are kept.
+     */
+    @Test
+    void shouldDeleteTheFeedbackOfRepeatedReviewsAfterTheirReceiptsExpired() {
+        var commenter = commenter();
+        model = this::raise;
+        alsoCopied = List.of(commenter.identity());
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            alsoCopied = List.of();
+            reviewedBy(Reader.MENTOR_WORK_CALL, first);
+            try (var second = anotherPullRequest(first)) {
+                reviewedBy(Reader.MENTOR_WORK_CALL, second);
+                try (var repeated = again(second)) {
+                    reviewedBy(Reader.MENTOR_WORK_CALL, repeated);
+                    var reviews = List.of(first, second, repeated);
+                    assertThat(reviews.stream().map(this::feedbackLeft)).containsExactly(1, 1, 1);
+                    reviews.forEach(this::expire);
+                    assertThat(reviews.stream().map(review -> receiptNames(review, commenter)))
+                            .as("the receipts expired")
+                            .containsOnly(false);
+
+                    erase(commenter, Erasure.BY_AN_ADMINISTRATOR);
+
+                    assertThat(reviews.stream().map(this::feedbackLeft).toList())
+                            .as("feedback left of the three reviews")
+                            .containsExactly(0, 1, 0);
+                    assertThat(reviews.stream().map(this::resultsLeft).toList())
+                            .as("results left of the three reviews")
+                            .containsExactly(0, 1, 0);
+                }
+            }
+        }
+    }
+
+    /** The erasure keeps the result and removes its job's receipt. The next review still reads and stores its own. */
+    @Test
+    void shouldReviewTheSameWorkAgainAfterAnErasureKeptItsEarlierResult() {
+        var commenter = commenter();
+        model = this::raise;
+        alsoCopied = List.of(commenter.identity());
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            alsoCopied = List.of();
+            reviewedBy(Reader.MENTOR_WORK_CALL, first);
+            try (var second = anotherPullRequest(first)) {
+                reviewedBy(Reader.MENTOR_WORK_CALL, second);
+                erase(commenter, Erasure.BY_AN_ADMINISTRATOR);
+                assertThat(resultsLeft(second)).isOne();
+
+                try (var repeated = again(second)) {
+                    reviewedBy(Reader.NONE, repeated);
+
+                    assertThat(resultsLeft(repeated)).isOne();
+                    assertThat(receiptNames(repeated, commenter)).isFalse();
+                }
+            }
+        }
+    }
+
+    /** The earlier review's job and receipt expired. The next review still reads the earlier result and stores its own. */
+    @Test
+    void shouldReviewTheSameWorkAgainAfterTheEarlierReceiptExpired() {
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            reviewedBy(Reader.NONE, first);
+            expire(first);
+
+            try (var repeated = again(first)) {
+                reviewedBy(Reader.NONE, repeated);
+
+                assertThat(resultsLeft(repeated)).isOne();
+            }
+        }
+    }
+
+    /**
+     * A read that ends before the admission can still reach the result's words. The result's own copy record then names
+     * the people of that read, so their erasure deletes the result.
+     */
+    @Test
+    void shouldDeleteAResultWhenItsRunReadThePersonsWordsBeforeTheAdmission() {
+        var commenter = commenter();
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            stage(review, request(review, notMetCandidate(SUMMARY)));
+            receipts.indexLateRead(
+                    review.identity(),
+                    () -> "read",
+                    read -> new AttemptCopyReceipts.LateCopies(
+                            List.of(new HistoryCopy(true, List.of(commenter.identity()), List.of(), List.of()))));
+            seal(review);
+            close(review);
+            assertThat(resultsLeft(review)).isOne();
+
+            erase(commenter, Erasure.BY_AN_ADMINISTRATOR);
+
+            assertThat(resultsLeft(review)).isZero();
+        }
+    }
+
+    /** A person who wrote on a pull request and has an account. */
+    private record Commenter(long accountId, PersonCopyIdentity identity) {}
+
+    private Commenter commenter() {
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(
+                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        users.save(TestUserFactory.createUser(nativeId, "commenter-" + nativeId, provider));
+        var account = accounts.saveAndFlush(new Account("Commenter on the first pull request"));
+        var link = new Identity();
+        link.setAccount(account);
+        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setProviderUserKey(Long.toString(nativeId));
+        identities.saveAndFlush(link);
+        return new Commenter(
+                Objects.requireNonNull(account.getId()),
+                new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(nativeId), null));
+    }
+
+    /** The job row goes after its retention period, and then its receipt. */
+    private void expire(ClaimedReview review) {
+        owner.update("DELETE FROM review_job WHERE id = ?", review.identity().jobId());
+        evidenceReceipts.retireReceiptsOfDeletedJobs(500);
+    }
+
+    private void erase(Commenter person, Erasure erasure) {
+        if (erasure == Erasure.BY_THE_PERSON) {
+            personData.eraseForAccount(person.accountId());
+            return;
+        }
+        var administrator = new Account("Erasure administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        UUID request = personData
+                .preview(administratorId, person.accountId(), List.of())
+                .request()
+                .getId();
+        personData.requestErasure(request, administratorId, true, false);
+        personData.run(request);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    private void reviewedBy(Reader reader, ClaimedReview review) {
+        stage(review, request(review, notMetCandidate(SUMMARY)));
+        if (reader == Reader.LEGACY_COMPOSITION) seal(review);
+        else sealForTheMentor(review);
+        close(review);
+        if (reader != Reader.MENTOR_WORK_CALL) return;
+        assertThat(intake.admit(review.developerId(), 20)).isOne();
+        assertThat(runner.run(review.developerId())).isOne();
+    }
+
+    private @Nullable Integer resultsLeft(ClaimedReview review) {
+        return owner.queryForObject(
+                "SELECT count(*)::int FROM result WHERE review_id = ?", Integer.class, review.reviewId());
+    }
+
+    private @Nullable Integer feedbackLeft(ClaimedReview review) {
+        return owner.queryForObject(
+                "SELECT count(*)::int FROM feedback WHERE review_id = ?", Integer.class, review.reviewId());
+    }
+
+    private @Nullable Boolean receiptNames(ClaimedReview review, Commenter person) {
+        return owner.queryForObject(
+                """
+                SELECT EXISTS (SELECT 1 FROM person_evidence_copy c, jsonb_array_elements(c.payload->'identities') i
+                    WHERE c.job_id = ? AND i->>'subject' = ?)
+                """, Boolean.class, review.identity().jobId(), person.identity().subject());
+    }
+
     /** A claimed review of one pull request revision, its job attempt and its captured evidence. */
     private record ClaimedReview(
+            ReviewIntegrationData.Scenario scenario,
             ResultAdmissionService.AdmissionIdentity identity,
             UUID reviewId,
             String practiceSlug,
@@ -822,7 +1211,16 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
      * visible member with practice feedback on, and linked to the pull request's author.
      */
     private ClaimedReview claimedReview(FeedbackMode mode, ReviewOrigin origin) {
-        var scenario = data.scenario(DefinitionTestFixtures.definition());
+        return claimedReview(mode, origin, null);
+    }
+
+    /** A running review of another pull request by the same author, in the earlier review's workspace and repository. */
+    private ClaimedReview anotherPullRequest(ClaimedReview earlier) {
+        return claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST, earlier);
+    }
+
+    private ClaimedReview claimedReview(FeedbackMode mode, ReviewOrigin origin, @Nullable ClaimedReview earlier) {
+        var scenario = earlier == null ? data.scenario(DefinitionTestFixtures.definition()) : earlier.scenario();
         var workspace = scenario.workspace();
         // A practice override cannot turn on a copy on the work that the workspace keeps off.
         jdbc.update(
@@ -837,6 +1235,24 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(
                         () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        if (earlier != null) {
+            Long earlierPull = Objects.requireNonNull(earlier.item().sourceId());
+            Long authorId = owner.queryForObject("SELECT author_id FROM issue WHERE id = ?", Long.class, earlierPull);
+            Long repositoryId =
+                    owner.queryForObject("SELECT repository_id FROM issue WHERE id = ?", Long.class, earlierPull);
+            var author = users.findById(Objects.requireNonNull(authorId)).orElseThrow();
+            var repository =
+                    repositories.findById(Objects.requireNonNull(repositoryId)).orElseThrow();
+            return pulled(
+                    origin,
+                    scenario,
+                    provider,
+                    author,
+                    Objects.requireNonNull(author.getNativeId()),
+                    repository,
+                    Objects.requireNonNull(earlier.item().parentId()),
+                    earlier.pullRequestNumber() + 1);
+        }
         long authorNativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         var author = users.save(TestUserFactory.createUser(authorNativeId, "author-" + authorNativeId, provider));
         var identity = new Identity();
@@ -869,16 +1285,45 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         repository = repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        var parent = new Item();
+        parent.setWorkspaceId(workspace.getId());
+        parent.setKind(ScmItemEvents.REPOSITORY);
+        parent.setSourceId(repository.getId());
+        parent.setCreatedAt(now);
+        parent = items.saveAndFlush(parent);
+        return pulled(
+                origin,
+                scenario,
+                provider,
+                author,
+                authorNativeId,
+                repository,
+                Objects.requireNonNull(parent.getId()),
+                17);
+    }
+
+    /** The pull request, its item and its running review, for an author whose workspace and repository exist. */
+    private ClaimedReview pulled(
+            ReviewOrigin origin,
+            ReviewIntegrationData.Scenario scenario,
+            IdentityProvider provider,
+            User author,
+            long authorNativeId,
+            Repository repository,
+            long parentId,
+            int number) {
+        var workspace = scenario.workspace();
+        var now = Instant.now();
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         pull.setProvider(provider);
         pull.setRepository(repository);
-        pull.setNumber(17);
+        pull.setNumber(number);
         pull.setTitle("Retry the invoice export");
         pull.setBody(QUOTE);
         pull.setState(Issue.State.OPEN);
         pull.setAuthor(author);
-        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/17");
+        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/" + number);
         pull.setCreatedAt(now);
         pull.setUpdatedAt(now);
         pull.setHeadRefOid("a".repeat(40));
@@ -887,16 +1332,10 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         pull.setBaseRefName("main");
         pull = pullRequests.saveAndFlush(pull);
         github.head(repository.getNameWithOwner(), pull.getNumber(), pull.getHeadRefOid());
-        var parent = new Item();
-        parent.setWorkspaceId(workspace.getId());
-        parent.setKind(ScmItemEvents.REPOSITORY);
-        parent.setSourceId(repository.getId());
-        parent.setCreatedAt(now);
-        parent = items.saveAndFlush(parent);
         var pullItem = new Item();
         pullItem.setWorkspaceId(workspace.getId());
         pullItem.setKind(ScmItemEvents.PULL_REQUEST);
-        pullItem.setParentId(parent.getId());
+        pullItem.setParentId(parentId);
         pullItem.setSourceId(pull.getId());
         pullItem.setCreatedAt(now);
         pullItem = items.saveAndFlush(pullItem);
@@ -907,6 +1346,43 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 pullItem.getSourceId(),
                 pullItem.getParentId(),
                 null);
+        return running(
+                origin, scenario, provider, authorNativeId, repository.getNameWithOwner(), number, pullItem, item, 0);
+    }
+
+    /** Another running review of the same work, which reads the earlier review's result as each review does. */
+    private ClaimedReview again(ClaimedReview earlier) {
+        Long authorNativeId = owner.queryForObject(
+                "SELECT u.native_id FROM issue i JOIN \"user\" u ON u.id = i.author_id WHERE i.id = ?",
+                Long.class,
+                Objects.requireNonNull(earlier.item().sourceId()));
+        return running(
+                ReviewOrigin.REQUEST,
+                earlier.scenario(),
+                providers
+                        .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                        .orElseThrow(),
+                Objects.requireNonNull(authorNativeId),
+                earlier.repository(),
+                earlier.pullRequestNumber(),
+                items.findById(earlier.item().itemId()).orElseThrow(),
+                earlier.item(),
+                1);
+    }
+
+    /** A running review of the work, whose capture copies the work and the {@code previous} results about it. */
+    private ClaimedReview running(
+            ReviewOrigin origin,
+            ReviewIntegrationData.Scenario scenario,
+            IdentityProvider provider,
+            long authorNativeId,
+            String repository,
+            int number,
+            Item pullItem,
+            ItemRef item,
+            int previous) {
+        var workspace = scenario.workspace();
+        var now = Instant.now();
         var reviewed = new ReviewIntegrationData.Scenario(workspace, scenario.account(), scenario.practice(), pullItem);
         var version = itemSource.currentVersion(item).orElseThrow();
         long developerId = Objects.requireNonNull(scenario.account().getId());
@@ -930,6 +1406,10 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         files.beginPersonCapture(job);
         recorder.recordIdentity(
                 new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(authorNativeId), null));
+        alsoCopied.forEach(recorder::recordIdentity);
+        assertThat(assignments.load(job).stream().flatMap(assignment -> history.previousResults(assignment).stream()))
+                .as("results of earlier reviews of the same work")
+                .hasSize(previous);
         var captured = capture(record);
         var capturedFiles = new TreeMap<String, byte[]>();
         capturedFiles.put(RECORD, record);
@@ -956,14 +1436,15 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 .toJson(mapper));
         jobs.saveAndFlush(job);
         return new ClaimedReview(
+                scenario,
                 new ResultAdmissionService.AdmissionIdentity(job.getId(), workspace.getId(), 0, job.getRunId()),
                 pending.review().getId(),
                 scenario.practice().getSlug(),
                 item,
                 version.value(),
                 developerId,
-                repository.getNameWithOwner(),
-                pull.getNumber(),
+                repository,
+                number,
                 inputs,
                 pending);
     }
@@ -1073,13 +1554,20 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
      * only for a closed review.
      */
     private void close(ClaimedReview review) {
+        close(review, ReviewStatus.COMPLETE, null);
+    }
+
+    /** A partial, failed or cancelled review carries its stop reason ({@code ck_review_reason}). */
+    private void close(ClaimedReview review, ReviewStatus status, @Nullable ReviewStopReason stop) {
         RuntimeJobTestData.updateJobs(
                 jdbc,
                 "UPDATE review_job SET status = 'COMPLETED', completed_at = now() WHERE workspace_id = ? AND id = ?",
                 review.workspaceId(),
                 review.identity().jobId());
         jdbc.update(
-                "UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE workspace_id = ? AND id = ?",
+                "UPDATE review SET status = ?, stop_reason = ?, completed_at = now() WHERE workspace_id = ? AND id = ?",
+                status.name(),
+                stop == null ? null : stop.name(),
                 review.workspaceId(),
                 review.reviewId());
     }

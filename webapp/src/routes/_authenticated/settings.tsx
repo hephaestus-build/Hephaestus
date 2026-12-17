@@ -35,14 +35,10 @@ import {
 	getSlackUserPreferencesQueryKey,
 	getUserSettingsOptions,
 	getUserSettingsQueryKey,
-	listHostGrantsOptions,
-	listHostGrantsQueryKey,
 	listIdentityProvidersOptions,
-	listLinkedIdentitiesOptions,
 	listLinkedIdentitiesQueryKey,
 	listSessionsOptions,
 	listSessionsQueryKey,
-	revokeHostGrantMutation,
 	revokeOtherSessionsMutation,
 	revokeSessionMutation,
 	unlinkIdentityMutation,
@@ -56,8 +52,8 @@ import {
 	grantSlackPersonalContextMutation,
 	revokeSlackPersonalContextMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { listLinkedIdentities } from "@/api/sdk.gen";
 import type {
-	HostGrant,
 	SessionView,
 	SlackUserPreferences,
 	SlackUserWorkspacePreferences,
@@ -69,7 +65,6 @@ import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { WORDING_VERSION } from "@/components/auth/consent-wording";
 import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import type { EmailPreferencesSectionProps } from "@/components/settings/EmailPreferencesSection";
-import type { HostGrantsSectionProps } from "@/components/settings/HostGrantsSection";
 import type { LinkedAccountsSectionProps } from "@/components/settings/LinkedAccountsSection";
 import { PasskeySettings } from "@/components/settings/PasskeySettings";
 import type { ProductFeedbackSharingSectionProps } from "@/components/settings/ProductFeedbackSharingSection";
@@ -84,7 +79,6 @@ import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pendi
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import {
-	isProblemType,
 	problemDetailOf,
 	problemStatusOf,
 	type StepUpChallenge,
@@ -128,7 +122,6 @@ function slackContextProblemOf(error: unknown): SlackPersonalContextProblem {
 	}
 	return { kind: "failed", error };
 }
-const HOST_GRANT_REVOKE_KEY = ["revokeHostGrant"];
 const SESSION_REVOKE_KEY = ["revokeSession"];
 
 function slackPreferenceWorkspaceOf(variables: unknown): string | undefined {
@@ -236,7 +229,17 @@ function RouteComponent() {
 	};
 
 	const linkedIdentitiesQuery = useQuery({
-		...listLinkedIdentitiesOptions({}),
+		queryKey: listLinkedIdentitiesQueryKey({}),
+		queryFn: async ({ signal }) => {
+			const { data } = await listLinkedIdentities({ signal, throwOnError: true });
+			// Consume the confirmation before TanStack Query caches the identities.
+			return data.map(({ linkConfirmation, ...identity }) => {
+				if (hasText(linkConfirmation)) {
+					toast.success(`Connected ${linkConfirmation}`);
+				}
+				return identity;
+			});
+		},
 	});
 
 	const identityProvidersQuery = useQuery({
@@ -637,8 +640,6 @@ function RouteComponent() {
 		sessionsState = { status: "error", error: sessionsQuery.error, ...sessionsRetry };
 	}
 
-	const hostGrantsState = useHostGrantsState();
-
 	return (
 		<>
 			<SettingsPage
@@ -696,7 +697,6 @@ function RouteComponent() {
 				showSlackPreferencesSection={slackAvailable}
 				slackPreferencesProps={slackPreferencesProps}
 				sessionsProps={{ state: sessionsState }}
-				hostGrantsProps={{ state: hostGrantsState }}
 				leaveWorkspaceProps={leaveWorkspaceProps}
 				supportSharesProps={supportSharesProps}
 				operatorStatementProps={operatorStatementProps}
@@ -745,59 +745,6 @@ function openSignInAfterDeletion() {
 }
 
 /** Asks for a recent sign-in before a session is signed out or a sign-in method is disconnected. */
-/** The member's connected editors and their Revoke, for the Connected editors section. */
-function useHostGrantsState(): HostGrantsSectionProps["state"] {
-	const queryClient = useQueryClient();
-	const hostGrantsQuery = useQuery(listHostGrantsOptions({}));
-	// A grant that has ended leaves the list at once, so no later failed read can show it as active.
-	const dropGrant = (grantId: string) => {
-		queryClient.setQueryData<HostGrant[]>(listHostGrantsQueryKey(), (grants) =>
-			grants?.filter((grant) => grant.grantId !== grantId),
-		);
-	};
-	const revokeHostGrant = useMutation({
-		...filedUnder(HOST_GRANT_REVOKE_KEY, revokeHostGrantMutation()),
-		onSuccess: (_data, { path }) => {
-			dropGrant(path.grantId);
-			toast.success("Editor disconnected");
-		},
-		onError: (error, { path }) => {
-			if (isProblemType(error, "grant-unavailable")) {
-				dropGrant(path.grantId);
-				toast.info("That editor was already disconnected");
-				return;
-			}
-			toast.error("We could not disconnect that editor. Try again.");
-		},
-		// Read the list again after every answer: a grant can end while the page is open.
-		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: listHostGrantsQueryKey() });
-		},
-	});
-	// Every revoke in flight, not only the latest: each row stays held until its own answer.
-	const revokingIds = usePendingMutationIds(HOST_GRANT_REVOKE_KEY, (variables) =>
-		pathString(variables, "grantId"),
-	);
-	// Pending while the failed read reads again; a press then starts nothing.
-	const retry = readRetry(hostGrantsQuery);
-	// The last list that loaded stays when a later read fails, with that failure and a retry above it.
-	if (hostGrantsQuery.data !== undefined) {
-		return {
-			status: "ready",
-			grants: hostGrantsQuery.data,
-			revokingIds,
-			onRevoke: (grantId) => revokeHostGrant.mutate({ path: { grantId } }),
-			refreshError: hostGrantsQuery.isError
-				? { error: hostGrantsQuery.error, ...retry }
-				: undefined,
-		};
-	}
-	if (hostGrantsQuery.isError) {
-		return { status: "error", error: hostGrantsQuery.error, ...retry };
-	}
-	return { status: "loading" };
-}
-
 function RecentSignInConfirmAccess({
 	challenge,
 	onClose,

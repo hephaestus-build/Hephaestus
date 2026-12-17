@@ -62,7 +62,7 @@
     }, {
       "basisResultIds" : [ "30000000-0000-4000-8000-000000000001" ],
       "composition" : [ {
-        "destination" : "PRACTICE_PAGE",
+        "destination" : "CONVERSATION",
         "resultIds" : [ "30000000-0000-4000-8000-000000000001" ],
         "summary" : null,
         "notes" : [ ],
@@ -88,7 +88,7 @@
     }, {
       "basisResultIds" : [ "30000000-0000-4000-8000-000000000001" ],
       "composition" : [ {
-        "destination" : "CONVERSATION",
+        "destination" : "PRACTICE_PAGE",
         "resultIds" : [ "30000000-0000-4000-8000-000000000001" ],
         "summary" : null,
         "notes" : [ ],

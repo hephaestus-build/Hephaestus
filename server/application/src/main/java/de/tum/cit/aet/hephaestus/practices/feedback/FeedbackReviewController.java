@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -49,7 +49,7 @@ import org.springframework.web.server.ResponseStatusException;
 @WorkspaceScopedController
 @TeamOnly
 @ConditionalOnServerRole
-@RequireAtLeastWorkspaceAdmin
+@RequireWorkspaceAdminMembership
 @RequestMapping("/practices/reviews")
 @RequiredArgsConstructor
 @Validated
@@ -131,7 +131,11 @@ public class FeedbackReviewController {
             var refused = new ResponseStatusException(
                     HttpStatus.CONFLICT, "The publication context does not permit approval.");
             refused.getBody().setType(ProblemType.FEEDBACK_WITHHELD.uri());
-            refused.getBody().setProperty("withholdingReason", refusal.name());
+            refused.getBody()
+                    .setProperty(
+                            "withholdingReason",
+                            Objects.requireNonNull(StaffStopReasons.shown(refusal))
+                                    .name());
             refused.getBody().setProperty("state", outcome.state().name());
             throw refused;
         }
@@ -176,6 +180,7 @@ public class FeedbackReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "listReviewFeedbackChecks")
     public List<FeedbackCheckDTO> checks(WorkspaceContext workspace, @PathVariable UUID reviewId) {
-        return reader.reviewChecks(workspace.id(), reviewId);
+        return reader.reviewChecks(
+                workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

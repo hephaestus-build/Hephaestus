@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndexer;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Note;
 import java.net.URI;
@@ -31,9 +32,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class SubmittedDraftReader {
 
-    /** The January limits of one snapshot (ADR 0165). */
-    static final int MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
-
+    /** The January limits of one snapshot (ADR 0165), beside {@link TeamSubmissions#MAX_DOCUMENT_BYTES}. */
     static final int MAX_ELEMENTS = 5000;
 
     /** What the database holds for one element, and what all elements of one snapshot may add up to. */
@@ -45,8 +44,6 @@ class SubmittedDraftReader {
     static final int MAX_LABEL_LENGTH = 500;
 
     static final int MAX_KIND_LENGTH = 64;
-    static final int MAX_TITLE_LENGTH = 200;
-    static final int MAX_NOTE_LENGTH = 10_000;
     static final int MAX_LINK_LENGTH = 2048;
 
     /** A selection link's node, and no other query: a share token or another credential is never stored. */
@@ -88,7 +85,7 @@ class SubmittedDraftReader {
     }
 
     private static SnapshotIndex index(SnapshotIndexer indexer, byte[] document) {
-        if (document.length > MAX_DOCUMENT_BYTES) throw refused(SnapshotRefusal.TOO_LARGE);
+        if (document.length > TeamSubmissions.MAX_DOCUMENT_BYTES) throw refused(SnapshotRefusal.TOO_LARGE);
         try {
             return indexer.index(document);
         } catch (SnapshotRefusedException e) {
@@ -140,7 +137,7 @@ class SubmittedDraftReader {
         if (title == null) return null;
         var stripped = title.strip();
         if (isBlank(stripped)) return null;
-        if (stripped.codePointCount(0, stripped.length()) > MAX_TITLE_LENGTH
+        if (stripped.codePointCount(0, stripped.length()) > TeamSubmissions.MAX_TITLE_LENGTH
                 || !isStorable(stripped)
                 || stripped.codePoints().anyMatch(Character::isISOControl))
             throw invalid("A title is one line of at most 200 characters.");
@@ -149,8 +146,8 @@ class SubmittedDraftReader {
 
     private static @Nullable Note note(@Nullable Note note) {
         if (note == null || isBlank(note.text())) return null;
-        if (note.text().codePointCount(0, note.text().length()) > MAX_NOTE_LENGTH || !isStorable(note.text()))
-            throw invalid("A note has at most 10,000 characters.");
+        if (note.text().codePointCount(0, note.text().length()) > TeamSubmissions.MAX_NOTE_LENGTH
+                || !isStorable(note.text())) throw invalid("A note has at most 10,000 characters.");
         return note;
     }
 

@@ -24,10 +24,13 @@ import de.tum.cit.aet.hephaestus.core.security.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.State;
+import de.tum.cit.aet.hephaestus.integration.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
 import java.time.Clock;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,20 +53,55 @@ public class ActivityPeopleService {
     private final Clock clock;
     private final PublicRepositoryVisibility visibility;
     private final PublicActivityWorkQueryRepository publicWork;
+    private final WorkspaceMemberships memberships;
+    private final ActivityScmFacts scm;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityPeopleDTO people(
             long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
         var teams = queries.teams(workspace);
-        var repositories = queries.repositories(workspace);
+        var repositories = repositories(workspace);
         var scope = select(workspace, team, repositoryKeys, teams, repositories);
         return aggregate(scope, params, teams, repositories);
+    }
+
+    /** The monitored repositories that member Activity reads: those {@link #readable} admits. */
+    List<ActivityRepositoryDTO> repositories(long workspace) {
+        var monitored = queries.repositories(workspace);
+        var readable = readable(
+                workspace, monitored.stream().map(ActivityRepositoryDTO::id).toList());
+        return monitored.stream()
+                .filter(repository -> readable.contains(repository.id()))
+                .toList();
+    }
+
+    /**
+     * The repositories among {@code repositoryIds} that every current member may read on the provider (ADR 0125
+     * decision 11). The provider recently confirmed the repository public, or a recent complete collaborator listing
+     * gave each member's link to its provider a role that reads code. A repository the server cannot prove this for,
+     * for example after a listing failed or with a member who has no link to that provider, is left out.
+     */
+    Set<Long> readable(long workspace, Collection<Long> repositoryIds) {
+        Set<Long> candidates = Set.copyOf(repositoryIds);
+        Set<Long> readable = ids(queries.publicRepositories(workspace, visibility.maxAgeSeconds()), candidates);
+        if (readable.size() == candidates.size()) return readable;
+        var listed = ids(queries.readersListedRepositories(workspace, visibility.maxAgeSeconds()), candidates);
+        listed.removeAll(readable);
+        if (!listed.isEmpty()) readable.addAll(scm.readByAll(listed, memberships.currentAccountIds(workspace)));
+        return readable;
+    }
+
+    private static Set<Long> ids(List<ActivityRepositoryDTO> repositories, Set<Long> candidates) {
+        return repositories.stream()
+                .map(ActivityRepositoryDTO::id)
+                .filter(candidates::contains)
+                .collect(Collectors.toCollection(HashSet::new));
     }
 
     /** What {@link #people} lists to narrow by, without counting anyone. No period or scope changes it. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityFacetsDTO facets(long workspace) {
-        return new ActivityFacetsDTO(queries.repositories(workspace), queries.teams(workspace));
+        return new ActivityFacetsDTO(repositories(workspace), queries.teams(workspace));
     }
 
     /**
@@ -151,8 +189,12 @@ public class ActivityPeopleService {
             @Nullable String team,
             Set<String> repositoryKeys) {
         boolean own = CurrentScmIdentityHolder.getAccountActorIds().contains(userId);
-        var contributor = queries.contributor(workspace, userId, own);
-        var repositories = queries.repositories(workspace);
+        var repositories = repositories(workspace);
+        var contributor = queries.contributor(
+                workspace,
+                userId,
+                own,
+                repositories.stream().map(ActivityRepositoryDTO::id).toList());
         var scope = select(workspace, team, repositoryKeys, queries.teams(workspace), repositories);
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
         return detail(scope, range, userId, own, contributor, repositories);

@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.profile.ProfileOverviewRepository;
@@ -22,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.hibernate.SessionFactory;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,6 +62,9 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient http;
+
+    @Autowired
+    private AccountRepository accounts;
 
     private Scenario scm;
     private Scenario teamWork;
@@ -299,6 +306,102 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         assertThat(profile.activeReview(ws, developer)).isEmpty();
     }
 
+    /**
+     * An instance admin who enters by elevation configures the workspace and reads its run status, never a result or
+     * problem about a person's work (ADR 0164, amendment of 2026-12-06). An instance admin whose own membership is a
+     * plain member reads none either, and neither can mark a result. The owner, and a workspace admin by explicit
+     * membership, read them, and team content only as a member of the team. An instance admin who holds the admin role
+     * reads them too, until the role is taken away.
+     */
+    @Test
+    void shouldServePersonalResultsAndProblemsOnlyToAnExplicitWorkspaceAdmin() {
+        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, shown.getId())
+                .getFirst();
+        var content = List.of(
+                "/practices/reviews/results?size=100",
+                "/practices/reviews/problems?openOnly=false&size=100",
+                "/practices/reviews/results/" + shown.getId(),
+                "/practices/reviews/results/" + shown.getId() + "/marks",
+                "/practices/reviews/problems/" + problem.getId(),
+                "/practices/reviews/lineage?kind=RESULT&resultId=" + shown.getId(),
+                "/practices/items/" + scm.item().getId() + "/trace");
+        var elevated = "mock-jwt-admin-"
+                + accounts.save(new Account("Elevated instance admin")).getId();
+        var memberOnly = "mock-jwt-admin-" + data.member(ws).getId();
+
+        assertSoftly(softly -> {
+            for (var token : List.of(elevated, memberOnly))
+                for (var path : content) {
+                    var read = get(path, token).expectBody(String.class).returnResult();
+                    // A refusal's problem instance echoes the requested path, ids included.
+                    softly.assertThat(Objects.requireNonNullElse(read.getResponseBody(), "")
+                                    .replaceAll("\"instance\":\"[^\"]*\"", ""))
+                            .as(path)
+                            .doesNotContain(
+                                    shown.getId().toString(), problem.getId().toString());
+                    softly.assertThat(read.getStatus().value()).as(path).isEqualTo(403);
+                }
+        });
+        for (var token : List.of(elevated, memberOnly))
+            for (var path : List.of("/practices/reviews/queue", "/practices/review-settings"))
+                get(path, token).expectStatus().isOk().expectBody(Void.class);
+
+        var mark = data.mark(shown, ResultMarkKind.INCORRECT, developer);
+        var marksBefore = marks(shown.getId());
+        for (var token : List.of(elevated, memberOnly)) {
+            mark(HttpMethod.POST, shown.getId(), "", Map.of("kind", "ACCEPTED", "reason", "Intentional"), token)
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+            mark(HttpMethod.DELETE, shown.getId(), "/" + mark.getId(), Map.of("reason", "Corrected"), token)
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+        }
+        assertThat(marks(shown.getId())).as("marks after the refused writes").isEqualTo(marksBefore);
+
+        assertThat(body("/practices/reviews/results?size=100"))
+                .as("the owner")
+                .contains(shown.getId().toString());
+
+        long admin = Objects.requireNonNull(data.member(ws).getId());
+        role(admin, "ADMIN");
+        var explicit = "mock-jwt-member-" + admin;
+        var instanceAdmin = "mock-jwt-admin-" + admin;
+        assertThat(body("/practices/reviews/results?size=100", explicit))
+                .contains(shown.getId().toString())
+                .doesNotContain(ofTeam.getId().toString());
+        assertThat(body("/practices/reviews/results?size=100", instanceAdmin))
+                .as("an instance admin who holds the admin role")
+                .contains(shown.getId().toString());
+        rows.join(ws, team, admin);
+        assertThat(body("/practices/reviews/results?size=100", explicit))
+                .contains(shown.getId().toString(), ofTeam.getId().toString());
+
+        role(admin, "MEMBER");
+        for (var token : List.of(explicit, instanceAdmin))
+            get("/practices/reviews/results?size=100", token)
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+    }
+
+    private void role(long account, String role) {
+        jdbc.sql("UPDATE membership SET role = :role WHERE workspace_id = :ws AND account_id = :account")
+                .param("role", role)
+                .param("ws", ws)
+                .param("account", account)
+                .update();
+    }
+
+    private List<@Nullable String> marks(UUID result) {
+        return jdbc.sql("SELECT id || ':' || kind || ':' || (removed_at IS NULL) FROM result_mark"
+                        + " WHERE result_id = :id ORDER BY id")
+                .param("id", result)
+                .query(String.class)
+                .list();
+    }
+
     /** A team row's id reads as an unknown id does: the same status and the same body, but for the id and request. */
     private void readsAsUnknown(String path, UUID teamId) {
         UUID unknown = UUID.randomUUID();
@@ -317,6 +420,15 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 .replaceAll("\"requestId\":\"[^\"]*\"", "");
     }
 
+    private String body(String path, String token) {
+        return Objects.requireNonNull(get(path, token)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
     private String body(String path) {
         return Objects.requireNonNull(get(path)
                 .expectStatus()
@@ -331,18 +443,27 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec mark(HttpMethod method, UUID result, String suffix, Map<String, String> body) {
+        return mark(method, result, suffix, body, ReviewIntegrationData.memberToken(scm));
+    }
+
+    private WebTestClient.ResponseSpec mark(
+            HttpMethod method, UUID result, String suffix, Map<String, String> body, String token) {
         return http.method(method)
                 .uri(root() + "/practices/reviews/results/" + result + "/marks" + suffix)
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scm)))
+                .headers(h -> h.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange();
     }
 
     private WebTestClient.ResponseSpec get(String path) {
+        return get(path, ReviewIntegrationData.memberToken(scm));
+    }
+
+    private WebTestClient.ResponseSpec get(String path, String token) {
         return http.get()
                 .uri(root() + path)
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scm)))
+                .headers(h -> h.setBearerAuth(token))
                 .exchange();
     }
 

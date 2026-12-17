@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
 	adminGetInstanceSettingsQueryKey,
@@ -10,6 +10,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { setPublicUsagePublished } from "@/hooks/use-public-usage-published";
 import { problemType } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { testReadRetry } from "@/test/read-retry";
@@ -20,6 +21,7 @@ beforeAll(async () => loadRouteCode("/admin/settings", "/admin/users"), ROUTE_RE
 // The footer flag lives as long as the document; each test starts from a page that the server wrote with it off.
 afterEach(() => {
 	setPublicUsagePublished(false);
+	vi.restoreAllMocks();
 });
 
 const settings = (revision: number) => ({
@@ -241,6 +243,8 @@ describe("instance settings route", () => {
 		"posts $expectedBody to the test-email endpoint and shows that the mail server accepted the email",
 		async ({ recipient, expectedBody }) => {
 			const user = userEvent.setup();
+			const success = vi.spyOn(toast, "success");
+			const warning = vi.spyOn(toast, "warning");
 			let body: unknown;
 			server.use(
 				http.get("*/admin/settings", () => HttpResponse.json(settings(1))),
@@ -262,11 +266,15 @@ describe("instance settings route", () => {
 			await screen.findByText("Handed to mail server");
 			expect(body).toStrictEqual(expectedBody);
 			await screen.findByText("<abc@hephaestus.example>");
+			// The card reports the outcome, and no toast repeats it.
+			expect(success).not.toHaveBeenCalled();
+			expect(warning).not.toHaveBeenCalled();
 		},
 	);
 
 	it("names the stop a withheld test email hit", async () => {
 		const user = userEvent.setup();
+		const warning = vi.spyOn(toast, "warning");
 		server.use(
 			http.get("*/admin/settings", () => HttpResponse.json(settings(1))),
 			http.post("*/admin/email/test", () => HttpResponse.json({ outcome: "SILENT_MODE" })),
@@ -277,7 +285,9 @@ describe("instance settings route", () => {
 			await screen.findByRole("button", { name: "Send test email" }, ROUTE_RENDER_WAIT),
 		);
 
-		await screen.findAllByText("Withheld by silent mode");
+		// The card reports the outcome, and no toast repeats it.
+		await screen.findByText("Withheld by silent mode");
+		expect(warning).not.toHaveBeenCalled();
 		expect(screen.queryByText("Handed to mail server")).toBeNull();
 	});
 

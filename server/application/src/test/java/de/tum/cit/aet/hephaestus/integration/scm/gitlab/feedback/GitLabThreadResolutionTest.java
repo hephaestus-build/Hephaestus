@@ -66,6 +66,23 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadOwnedDiscussionStatesUsingOnlyGets() {
+        rest.answer(200, Map.of("id", BOT));
+        rest.answer(200, discussion(false, BOT));
+        assertThat(writer.readResolved(TARGET, copy())).isFalse();
+
+        rest.answer(200, Map.of("id", BOT));
+        rest.answer(200, discussion(true, BOT));
+        assertThat(writer.readResolved(TARGET, copy())).isTrue();
+
+        rest.answer(200, Map.of("id", BOT));
+        rest.answer(503, Map.of());
+        assertThat(writer.readResolved(TARGET, copy())).isNull();
+        assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
+        verify(egressGuard, never()).deliveryAllowed(anyString());
+    }
+
+    @Test
     void shouldResolveAnOwnedDiscussionAndConfirmItsState() {
         rest.answer(200, discussion(false, BOT));
         rest.answer(200, discussion(true, BOT));

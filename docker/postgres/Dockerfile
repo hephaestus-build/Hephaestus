@@ -26,6 +26,10 @@ RUN set -eux; \
     [ "${expected}" = "${actual}" ]
 
 COPY size-from-memory.sh reindex-after-glibc-change.sh /usr/local/bin/
+# COPY keeps a file's mode from the build context. A checkout made under umask 077 would leave these
+# unreadable to the postgres user, and the entrypoint, which sources the second file as postgres, exits 2.
+# COPY --chmod would do this in one step, but the classic builder of Testcontainers' fallback build rejects it.
+RUN chmod 0755 /usr/local/bin/size-from-memory.sh && chmod 0644 /usr/local/bin/reindex-after-glibc-change.sh
 # PostgreSQL 18's postmaster treats every child it did not start as a crashed backend and restarts
 # all of them. As PID 1 it inherits the orphans of exec sessions, such as a timed-out exec probe's
 # pg_isready, so tini takes PID 1 and reaps them. The entrypoint chain execs, so postgres stays

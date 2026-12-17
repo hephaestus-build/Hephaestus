@@ -1163,14 +1163,29 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .isEqualTo("Hephaestus's answer was lost while it showed the feedback.");
     }
 
-    /** A claim without a receipt may still be on its way to Slack. */
+    /**
+     * A claim without a receipt may still be on its way to Slack. The preview lists it for the administrator, and the
+     * erasure is admitted and waits for it with its hold.
+     */
     @Test
-    void shouldStillRefuseAClaimThatNoReceiptSettled() {
+    void shouldWaitForAClaimThatNoReceiptSettled() {
         Asked asked = ask(main, ConversationTurn.Surface.SLACK);
-        claimed(asked.turn());
+        UUID feedback = claimed(asked.turn());
 
-        assertThatThrownBy(() -> personData.preview(administrator, developer, List.of()))
-                .isInstanceOf(ResponseStatusException.class);
+        var preview = personData.preview(administrator, developer, List.of());
+        assertThat(preview.copies()).anySatisfy(copy -> {
+            assertThat(copy.handler()).isEqualTo(CopyHandler.ADMINISTRATOR);
+            assertThat(copy.locator()).contains("of feedback " + feedback).contains("an answer without a receipt");
+        });
+        UUID request = preview.request().getId();
+        personData.requestErasure(request, administrator, false, false);
+
+        var stopped = personData.get(request).request();
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, developer))
+                .as("the erasure is admitted")
+                .isEqualTo("DELETING");
     }
 
     /** A Slack answer that showed the developer's feedback and that Slack confirmed, sent to the recorded DM. */

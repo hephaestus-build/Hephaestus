@@ -25,11 +25,17 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @Transactional(readOnly = true)
 public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
-    // Runtime reads must not hydrate the capture, input, config snapshot, or output JSON.
+    // Runtime reads must not hydrate the capture, input, config snapshot, or output JSON. Staff read these rows, and a
+    // person's AI choice is private (ADR 0125 decision 1), so a job that it stopped reads as one without a model.
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.spi.ReviewJobSnapshot(
           j.id,j.status,j.attempt,j.processingStatus,j.availableAt,j.startedAt,j.completedAt,
-          j.exitCode,j.errorMessage,j.traceId)
+          j.exitCode,
+          CASE WHEN j.cancellationReason IN (
+              de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason.MEMBER_AI_DECLINED,
+              de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason.MODEL_UNAVAILABLE)
+            THEN 'No review model was available for this work.' ELSE j.errorMessage END,
+          j.traceId)
         FROM ReviewJob j WHERE j.workspaceId=:workspaceId AND j.reviewId=:reviewId
         ORDER BY j.availableAt,j.id
         """)
@@ -71,20 +77,44 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
     /**
      * Each attempt's calls. Its cost counts each open or unmeasured call at its upper bound ({@code
      * LlmUsageEventRepository.SPEND}); it is unknown while one call has neither a price nor a bound.
+     * The current composition run contributes its last claim even when the ledger has no calls for it.
      */
     @Query(
-            value = "SELECT e.review_id, e.source_id, e.source_attempt, CAST(SUM(e.total_calls) AS bigint),"
-                    + " CAST(SUM(e.input_tokens) AS bigint), CAST(SUM(e.output_tokens) AS bigint),"
-                    + " CAST(SUM(e.reasoning_tokens) AS bigint), CAST(SUM(e.cache_read_tokens) AS bigint),"
-                    + " CAST(SUM(e.cache_write_tokens) AS bigint),"
-                    + " CASE WHEN bool_and(" + SPEND + " IS NOT NULL) THEN SUM(" + SPEND + ") END,"
+            value = """
+                    WITH measured AS (
+                      SELECT e.review_id, e.source_id, e.source_attempt,
+                             SUM(e.total_calls)::bigint AS calls,
+                             SUM(e.input_tokens)::bigint AS input_tokens,
+                             SUM(e.output_tokens)::bigint AS output_tokens,
+                             SUM(e.reasoning_tokens)::bigint AS reasoning_tokens,
+                             SUM(e.cache_read_tokens)::bigint AS cache_read_tokens,
+                             SUM(e.cache_write_tokens)::bigint AS cache_write_tokens,
+                    """
+                    + " CASE WHEN bool_and(" + SPEND + " IS NOT NULL) THEN SUM(" + SPEND + ") END AS cost_usd,"
                     + " CASE WHEN bool_or(" + SPEND + " IS NULL) THEN 'UNPRICED'"
                     + " WHEN bool_and(e.pricing_state = 'NO_CHARGE' OR (" + BOUNDED + " AND e.cost_bound_usd = 0))"
-                    + " THEN 'NO_CHARGE' ELSE 'PRICED' END,"
-                    + " bool_or(" + BOUNDED + ")"
-                    + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId AND e.review_id = ANY(:reviewIds)"
-                    + " GROUP BY e.review_id, e.source_id, e.source_attempt"
-                    + " ORDER BY e.review_id, e.source_id, e.source_attempt",
+                    + " THEN 'NO_CHARGE' ELSE 'PRICED' END AS pricing_state,"
+                    + " bool_or(" + BOUNDED + ") AS includes_upper_bound"
+                    + """
+
+                        FROM llm_usage_event e
+                       WHERE e.workspace_id = :workspaceId AND e.review_id = ANY(:reviewIds)
+                       GROUP BY e.review_id, e.source_id, e.source_attempt
+                    )
+                    SELECT * FROM measured
+                    UNION ALL
+                    SELECT j.review_id, j.id, r.lease_epoch - 1, 0::bigint,
+                           0::bigint, 0::bigint, 0::bigint, 0::bigint, 0::bigint,
+                           0.000000, 'NO_CHARGE', false
+                      FROM review_job j
+                      JOIN agent_run r ON r.id = j.run_id AND r.workspace_id = j.workspace_id
+                     WHERE j.workspace_id = :workspaceId AND j.review_id = ANY(:reviewIds)
+                       AND r.kind = 'REVIEW_COMPOSE' AND r.started_at IS NOT NULL
+                       AND NOT EXISTS (
+                           SELECT 1 FROM measured m WHERE m.review_id = j.review_id
+                             AND m.source_id = j.id AND m.source_attempt = r.lease_epoch - 1)
+                    ORDER BY 1, 2, 3
+                    """,
             nativeQuery = true)
     List<UsageRow> usageRows(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
 

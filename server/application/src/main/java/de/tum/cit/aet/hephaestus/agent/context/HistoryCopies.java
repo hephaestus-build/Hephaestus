@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.agent.context;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
+import java.util.Collection;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -14,6 +18,18 @@ public class HistoryCopies {
     public HistoryCopy of(FeedbackHistoryEntry entry) {
         return new HistoryCopy(
                 entry.copyAuthorityComplete(), entry.copiedIdentities(), entry.repositoryIds(), entry.sourceJobIds());
+    }
+
+    /**
+     * Everyone whose words these pieces can hold. Null when that is not known: a piece without its own copy record can
+     * hold words of people whom its results do not name, and a piece whose results may not be read names nobody.
+     */
+    public static @Nullable List<PersonCopyIdentity> people(Collection<FeedbackHistoryEntry> entries) {
+        if (!entries.stream().allMatch(entry -> entry.copiesRecorded() && entry.copyAuthorityComplete())) return null;
+        return entries.stream()
+                .flatMap(entry -> entry.copiedIdentities().stream())
+                .distinct()
+                .toList();
     }
 
     public boolean record(HistoryCopy copy) {

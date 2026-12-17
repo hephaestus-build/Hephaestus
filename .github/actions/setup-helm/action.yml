@@ -53,7 +53,9 @@ runs:
         fi
         # Only the binary leaves the archive.
         if [ "$format" = zip ]; then
-          unzip -q "$work/$archive" "$platform/$binary" -d "$work"
+          # The Windows runner's Git Bash has no unzip, and its GNU tar cannot read zip. Windows' own
+          # tar (bsdtar) can, and it takes Windows paths.
+          "$(cygpath -S)/tar.exe" -xf "$(cygpath -w "$work/$archive")" -C "$(cygpath -w "$work")" "$platform/$binary"
         else
           tar -xzf "$work/$archive" -C "$work" "$platform/$binary"
         fi

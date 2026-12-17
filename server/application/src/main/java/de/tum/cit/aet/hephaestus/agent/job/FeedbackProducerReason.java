@@ -18,7 +18,7 @@ public enum FeedbackProducerReason {
     AUTHOR_INACTIVE,
     /** The author is no current, visible member of the workspace. */
     AUTHOR_NOT_MEMBER,
-    /** The author has practice feedback delivery off, or made no AI choice, or chose No AI. */
+    /** The author made no AI choice, or chose No AI. */
     AUTHOR_NOT_CONSENTING,
     /** The write fence refused the mailbox row: a processing restriction, or a blocked or deleting author. */
     OWNER_REFUSED,

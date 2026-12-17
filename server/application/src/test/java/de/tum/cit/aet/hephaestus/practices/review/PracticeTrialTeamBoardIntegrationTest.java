@@ -169,6 +169,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertThat(teamReviews.history(workspace(), team, student, null, 20).content())
                 .isEmpty();
         assertThat(teamReviews.findReadable(workspace(), trial, student)).isEmpty();
+        assertThat(teamReviews.newestOfEachVersion(workspace(), team, student)).isEmpty();
         // The admin who started it reads it as a trial.
         assertThat(trials.get(
                                 workspace(),

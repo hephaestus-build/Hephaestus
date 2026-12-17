@@ -1035,6 +1035,38 @@ public class SlackMessageService implements AutoCloseable {
         }
     }
 
+    /**
+     * One page of {@code conversations.members}: the people who are in the channel now. Throws
+     * {@link SlackSendException} on any failure, so a caller that needs the whole list reads nothing instead of
+     * guessing.
+     */
+    public MemberPage fetchMemberPage(long workspaceId, String channelId, @Nullable String cursor, int limit) {
+        String token = resolveToken(workspaceId)
+                .orElseThrow(() -> new SlackSendException(workspaceId, channelId, "no_active_slack_connection"));
+        try {
+            var response = callHonoringRateLimit(
+                    SlackBackoff.history(time, rateLimitTracker, workspaceId),
+                    () -> slack.methods(token)
+                            .conversationsMembers(req -> req.channel(channelId)
+                                    .cursor(cursor == null || cursor.isBlank() ? null : cursor)
+                                    .limit(limit)));
+            if (!response.isOk()) {
+                throw new SlackSendException(
+                        workspaceId, channelId, response.getError() == null ? "unknown" : response.getError());
+            }
+            var metadata = response.getResponseMetadata();
+            String next = metadata == null ? null : metadata.getNextCursor();
+            return new MemberPage(
+                    response.getMembers() == null ? List.of() : response.getMembers(),
+                    next == null || next.isBlank() ? null : next);
+        } catch (SlackApiException | IOException e) {
+            throw new SlackSendException(workspaceId, channelId, "transport_failure", e);
+        }
+    }
+
+    /** One page of a channel's current members (Slack user IDs); the cursor is null on the last page. */
+    public record MemberPage(List<String> members, @Nullable String nextCursor) {}
+
     /** One inclusive page for restore. A rate limit ends the read so it can be attempted again from the start. */
     public HistoryPage deliveryPage(long workspaceId, SlackConversation target, BoundBot bot, @Nullable String cursor) {
         String channel = target.channel();

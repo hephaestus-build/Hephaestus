@@ -8,9 +8,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -19,9 +21,10 @@ class MentorReviewPassTest {
     private final MentorReviewIntakePass intake = mock(MentorReviewIntakePass.class);
     private final MentorAttempts attempts = mock(MentorAttempts.class);
     private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
+    private final MentorWorkPlaceAttempts placeAttempts = mock(MentorWorkPlaceAttempts.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final MentorReviewPass pass =
-            new MentorReviewPass(new MentorReviewProperties(true), intake, attempts, teamAttempts, meters);
+    private final MentorReviewPass pass = new MentorReviewPass(
+            new MentorReviewProperties(true), intake, attempts, teamAttempts, placeAttempts, meters);
 
     @Test
     void shouldStillEndAnAccountsOverdueWorkWhenItsIntakeFails() {
@@ -46,6 +49,20 @@ class MentorReviewPassTest {
         verify(attempts).control(8L, MentorRequest.Kind.REVIEW, MentorReviewPass.EVENTS_PER_ACCOUNT);
         assertThat(failures("timeouts")).isEqualTo(1.0);
         assertThat(failures("intake")).isZero();
+    }
+
+    /** The same pass takes up a team's sealed reviews, and a failed intake still lets the team's overdue work end. */
+    @Test
+    void shouldTakeUpATeamsSealedReviewsAndStillEndItsOverdueWorkWhenThatFails() {
+        var team = new ReviewScope.Team(3L, UUID.randomUUID());
+        when(teamAttempts.teams(null, MentorReviewPass.OWNERS_PER_PAGE)).thenReturn(List.of(team));
+        when(intake.admit(team, MentorReviewPass.EVENTS_PER_ACCOUNT)).thenThrow(new IllegalStateException("intake"));
+
+        pass.run();
+
+        verify(intake).admit(team, MentorReviewPass.EVENTS_PER_ACCOUNT);
+        verify(teamAttempts).control(team, MentorRequest.Kind.REVIEW, MentorReviewPass.EVENTS_PER_ACCOUNT);
+        assertThat(failures("intake")).isEqualTo(1.0);
     }
 
     /** Each review request that the control pass ends counts as not run in the outcome metric. */

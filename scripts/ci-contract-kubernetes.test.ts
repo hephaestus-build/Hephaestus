@@ -127,10 +127,13 @@ void test("one pinned Helm installer verifies the official archive before it ext
 	);
 	const compared = script.indexOf('if [ "$actual" != "$checksum" ]; then');
 	assert.ok(compared > 0, "the archive checksum must be compared");
-	for (const extraction of ["unzip -q", "tar -xzf"]) {
+	for (const extraction of ['/tar.exe" -xf', "tar -xzf"]) {
 		assert.ok(script.indexOf(extraction) > compared, `${extraction} must follow the checksum`);
 	}
-	assert.match(script, /unzip -q "\$work\/\$archive" "\$platform\/\$binary" -d "\$work"/u);
+	assert.match(
+		script,
+		/"\$\(cygpath -S\)\/tar\.exe" -xf "\$\(cygpath -w "\$work\/\$archive"\)" -C "\$\(cygpath -w "\$work"\)" "\$platform\/\$binary"/u,
+	);
 	assert.match(script, /tar -xzf "\$work\/\$archive" -C "\$work" "\$platform\/\$binary"/u);
 	assert.match(script, /trap 'rm -rf "\$work"' EXIT/u);
 	// Its own directory under the runner's temporary space, first on PATH, never a system location.
@@ -400,6 +403,7 @@ void test("a nightly eviction failure opens or updates the existing Kubernetes t
 				KUBERNETES: "failure",
 				FOOTPRINT: "success",
 				CHART_UPGRADE: "success",
+				SANDBOX_QUALIFICATION: "success",
 			}),
 		});
 		assert.equal(result.status, 0, result.stderr);

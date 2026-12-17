@@ -46,6 +46,27 @@ public class QueryPlans {
      */
     public List<FullScan> fullScans(Collection<String> statements) {
         List<FullScan> scans = new ArrayList<>();
+        for (Planned planned : plans(statements)) collect(planned.plan(), planned.sql(), scans);
+        return scans;
+    }
+
+    /**
+     * One index read. Only {@code condition} narrows what the index returns: a predicate that the index cannot serve
+     * filters the rows afterwards and is not part of it.
+     */
+    public record IndexScan(String index, String condition) {}
+
+    /** The index reads in the plans of these statements, planned as {@link #fullScans} plans them. */
+    public List<IndexScan> indexScans(Collection<String> statements) {
+        List<IndexScan> scans = new ArrayList<>();
+        for (Planned planned : plans(statements)) collectIndexScans(planned.plan(), scans);
+        return scans;
+    }
+
+    private record Planned(String sql, JsonNode plan) {}
+
+    private List<Planned> plans(Collection<String> statements) {
+        List<Planned> plans = new ArrayList<>();
         // pgjdbc sends even a plain statement through the extended protocol, where the server reads $1 as a protocol
         // parameter that has no value. The simple query protocol passes the placeholders to EXPLAIN as text.
         Properties settings = new Properties();
@@ -57,20 +78,17 @@ public class QueryPlans {
                 Statement statement = connection.createStatement()) {
             requirePostgres18(statement);
             statement.execute("SET enable_seqscan = off");
-            int planned = 0;
             for (String sql : new LinkedHashSet<>(statements)) {
                 JsonNode plan = plan(statement, sql);
-                if (plan == null) continue;
-                planned++;
-                collect(plan, sql, scans);
+                if (plan != null) plans.add(new Planned(sql, plan));
             }
-            if (planned == 0 && !statements.isEmpty()) {
+            if (plans.isEmpty() && !statements.isEmpty()) {
                 throw new IllegalStateException("No statement could be planned, so none was checked: " + statements);
             }
         } catch (SQLException failure) {
             throw new IllegalStateException("Could not open a connection to plan statements", failure);
         }
-        return scans;
+        return plans;
     }
 
     /** Before PostgreSQL 18, a plan does not mark a scan that the planner was forced to use, so every check passes. */
@@ -102,6 +120,14 @@ public class QueryPlans {
                     node.path("Relation Name").asString(), node.path("Filter").asString(), sql));
         }
         for (JsonNode child : node.path("Plans")) collect(child, sql, scans);
+    }
+
+    private static void collectIndexScans(JsonNode node, List<IndexScan> scans) {
+        if (node.has("Index Name")) {
+            scans.add(new IndexScan(
+                    node.path("Index Name").asString(), node.path("Index Cond").asString("")));
+        }
+        for (JsonNode child : node.path("Plans")) collectIndexScans(child, scans);
     }
 
     /**

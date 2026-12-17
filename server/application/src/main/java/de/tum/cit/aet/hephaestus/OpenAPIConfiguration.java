@@ -100,8 +100,9 @@ import tools.jackson.databind.json.JsonMapper;
                     description = "Workspace-admin access to reviews, results, and feedback delivery history"),
             @Tag(
                     name = "Host",
-                    description = "An editor host's calls for one team project, with its team grant (ADR 0166). They"
-                            + " accept no account session."),
+                    description =
+                            "An editor host's calls, with its session token (ADR 0175). The routes of one team are"
+                                    + " under its workspace. They accept no account session."),
             @Tag(
                     name = "Practice review trace",
                     description =
@@ -118,11 +119,12 @@ import tools.jackson.databind.json.JsonMapper;
         description = "Hephaestus-native JWT bearer authentication. The SPA normally authenticates through the "
                 + "`__Host-HEPHAESTUS_AT` session cookie. This scheme documents the equivalent bearer token.")
 @SecurityScheme(
-        name = "hostGrant",
+        name = "hostSession",
         type = SecuritySchemeType.HTTP,
         scheme = "bearer",
-        description = "The team grant of a paired editor host (ADR 0166), sent only as `Authorization: Bearer`. The"
-                + " host API refuses an account session, and no other route authenticates with a team grant.")
+        description = "The access token of a paired editor host's session (ADR 0175), sent only as"
+                + " `Authorization: Bearer`. The host API refuses an account session, and no other route accepts a host"
+                + " session.")
 public class OpenAPIConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAPIConfiguration.class);
@@ -418,6 +420,12 @@ public class OpenAPIConfiguration {
         for (String id : List.of("scanId", "activeScanId")) {
             members.put(id, new StringSchema().format("uuid"));
         }
+        members.put(
+                "reason",
+                new StringSchema().description("Which refusal of a team submission this is, such as ITEM_UNAVAILABLE"));
+        members.put(
+                "refusal",
+                new StringSchema().description("Why the indexer refused the submitted document, such as TOO_LARGE"));
         for (String text : List.of(
                 "by",
                 "callbackError",

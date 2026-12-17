@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
@@ -56,6 +57,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.integration.submission.TeamProjectWorkEndService;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamWorkRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -74,8 +76,10 @@ import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Period;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -208,6 +212,62 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** #4968 U5: the recovery tells each client that the data it cached may be from before the restore. */
+    @Test
+    void shouldRecordTheRestoreWhenRecoveryCompletes() throws Exception {
+        clearRestore();
+        Instant before = Instant.now().minusSeconds(1);
+
+        recover(restoreManifest("2026-01-01T00:00:00Z"), service);
+
+        var row = jdbc.queryForMap("SELECT restored_at, restore_point FROM instance_settings WHERE id = 1");
+        assertThat(((Timestamp) Objects.requireNonNull(row.get("restored_at"))).toInstant())
+                .isAfter(before);
+        assertThat(((Timestamp) Objects.requireNonNull(row.get("restore_point"))).toInstant())
+                .isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+    }
+
+    /** #4968 case 52: a start after the run completed leaves the recorded restore alone. */
+    @Test
+    void shouldKeepRestoredAtWhenRecoveryStartsAgainAfterCompletion() throws Exception {
+        clearRestore();
+        Path manifest = restoreManifest("2026-01-01T00:00:00Z");
+        recover(manifest, service);
+        Timestamp recorded = restoredAt();
+
+        recover(manifest, service);
+
+        assertThat(restoredAt()).isEqualTo(recorded);
+    }
+
+    @Test
+    void shouldRecordANewRestoredAtWhenALaterRestoreHasAnotherRecoveryPoint() throws Exception {
+        clearRestore();
+        recover(restoreManifest("2026-01-01T00:00:00Z"), service);
+        Timestamp first = restoredAt();
+
+        recover(restoreManifest("2026-01-02T00:00:00Z"), service);
+
+        assertThat(restoredAt()).isAfter(first);
+        assertThat(Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT restore_point FROM instance_settings WHERE id = 1", Timestamp.class))
+                        .toInstant())
+                .isEqualTo(Instant.parse("2026-01-02T00:00:00Z"));
+    }
+
+    @Test
+    void shouldRecordNoRestoreWhenRecoveryFails() throws Exception {
+        clearRestore();
+
+        assertBlocked(manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[]}
+                """));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM instance_settings WHERE id = 1 AND restored_at IS NOT NULL", Long.class))
+                .isZero();
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
@@ -256,9 +316,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 """
                 false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
                  "refs":{"workspaceId":3,"cleared":true}}]""",
-                """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"endScope":"TEAM_PROJECT","teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","cleared":true}}]""",
                 """
                 false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"},
                  "recordedAt":"2999-01-01T00:00:00Z"}]"""
@@ -318,6 +375,31 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
+    /**
+     * A runtime role that cannot move an ID sequence stops the recovery before its first fact. The monitor sequence
+     * stands for every sequence that a fact can name: the application role keeps its use of the sequence meanwhile.
+     */
+    @Test
+    void shouldReplayNothingWhenTheRuntimeRoleCannotMoveAnIdSequence(CapturedOutput output) throws Exception {
+        long blocked = account("Blocked after the recovery point, before a sequence that cannot move");
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ACCOUNT_SUSPENDED","refs":{"accountId":%d}}]}
+                """.formatted(blocked));
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute("REVOKE UPDATE ON SEQUENCE public.repository_to_monitor_id_seq FROM "
+                + PostgreSQLTestContainer.APP_USER);
+        try {
+            assertBlocked(manifest);
+        } finally {
+            owner.execute("GRANT UPDATE ON SEQUENCE public.repository_to_monitor_id_seq TO "
+                    + PostgreSQLTestContainer.APP_USER);
+        }
+
+        assertThat(output).contains("ID_SEQUENCES").doesNotContain("ERASURE_INCOMPLETE");
+        assertThat(accounts.findById(blocked).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+    }
+
     /** #4968 B1: a self-deletion after the recovery point is erased before the first read, with no administrator. */
     @Test
     void shouldEraseAnAccountAgainWithoutAnAdministrator() throws Exception {
@@ -372,11 +454,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldStartWhenTheRestoreLacksTheAccountOrTheProviderOfAnErasure() throws Exception {
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"ACCOUNT_ERASED","refs":{"accountId":987654321987}},
+                 {"kind":"ACCOUNT_ERASED","refs":{"accountId":%d}},
                  {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
-                  "serverUrl":"https://gitlab.added-after-the-restore.example.test","subject":"4242"}],
+                  "serverUrl":"https://gitlab.added-after-the-restore.example.test","subject":"4242"},
+                  {"providerType":"FIGMA","serverUrl":"https://figma.example.test","subject":"opaque-42"}],
                   "externalCopiesRemoved":false}}]}
-                """);
+                """.formatted(absentAccount()));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
@@ -432,7 +515,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .isEmpty())
             inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
-        long accountId = accountRestored ? account("Restored account with an unlinked identity") : 987654321989L;
+        long accountId = accountRestored ? account("Restored account with an unlinked identity") : absentAccount();
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
@@ -556,6 +639,94 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
             assertThat(waitingForAdministrator(events)).isEqualTo(1);
         }
+    }
+
+    /**
+     * A replayed account erasure that meets a copy whose provider write is unresolved is admitted and waits for an
+     * administrator with its hold. Only a running server can check the copy's delivery, so startup goes on. The request
+     * page names the copy, Resume names it again while it is unresolved, and the erasure finishes once it is settled.
+     */
+    @Test
+    void shouldStartAndHoldARestoredAccountErasureThatMeetsAnUnresolvedCopy() throws Exception {
+        var store = new GrowingStore();
+        var growing = growingService(store);
+        store.add("before the restore", null);
+        store.unresolved(true);
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long person = account("Person with an unresolved copy");
+        long provider = githubProvider();
+        String subject = Long.toString(7_000_000 + person % 1_000_000);
+        jdbc.update(
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                        + " VALUES (?,?,?,'',now(),'MANUAL')",
+                person,
+                provider,
+                subject);
+
+        var events = recover(
+                manifest(personFacts(
+                        administratorId,
+                        "{\"accountId\":%d,\"identities\":[],\"externalCopiesRemoved\":false}".formatted(person))),
+                growing);
+
+        UUID request = jdbc.queryForObject(
+                "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
+                UUID.class,
+                Long.toString(person));
+        var stopped = new StoppedErasure(Objects.requireNonNull(request), administratorId, person, provider, subject);
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+        assertThat(waitingForAdministrator(events)).isEqualTo(1);
+        assertThat(store.erased()).isEmpty();
+        assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
+        assertThat(growing.get(stopped.request()).copies())
+                .as("the request page names the copy for the administrator")
+                .contains(new PersonDataService.ListedCopy(
+                        0, GrowingStore.UNRESOLVED_COPY, PersonDataService.CopyHandler.ADMINISTRATOR));
+
+        assertThatThrownBy(() -> growing.requestErasure(stopped.request(), administratorId, false, true))
+                .isInstanceOf(PersonDataCopyUnresolved.class)
+                .hasMessageContaining(GrowingStore.UNRESOLVED_REASON);
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+
+        store.unresolved(false);
+        growing.requestErasure(stopped.request(), administratorId, false, false);
+        growing.run(stopped.request());
+
+        assertStopped(stopped, "COMPLETE", null, false);
+        assertThat(store.erased()).extracting(row -> row.columns().get("key")).containsExactly("before the restore");
+    }
+
+    /** A replayed erasure of identities without an account waits the same way, and startup goes on. */
+    @Test
+    void shouldStartAndHoldARestoredIdentityErasureThatMeetsAnUnresolvedCopy() throws Exception {
+        var store = new GrowingStore();
+        var growing = growingService(store);
+        store.add("before the restore", null);
+        store.unresolved(true);
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long provider = githubProvider();
+        String subject = Long.toString(5_000_000 + administratorId % 1_000_000);
+
+        var events = recover(factsManifest(administratorId, """
+                        {"kind":"PERSON_ERASED","refs":{"identities":[
+                         {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                         "externalCopiesRemoved":false}}""".formatted(subject)), growing);
+
+        UUID request = jdbc.queryForObject(
+                "SELECT id FROM person_data_request WHERE administrator_account_id = ?", UUID.class, administratorId);
+        var stopped = new StoppedErasure(Objects.requireNonNull(request), administratorId, 0, provider, subject);
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+        assertThat(waitingForAdministrator(events)).isEqualTo(1);
+        assertThat(store.erased()).isEmpty();
+        assertThat(growing.get(stopped.request()).copies())
+                .contains(new PersonDataService.ListedCopy(
+                        0, GrowingStore.UNRESOLVED_COPY, PersonDataService.CopyHandler.ADMINISTRATOR));
     }
 
     /**
@@ -1132,9 +1303,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
-                 "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":987654321990,"identities":[],
+                 "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],
                   "externalCopiesRemoved":true}}]}
-                """.formatted(administratorId));
+                """.formatted(administratorId, absentAccount()));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
@@ -1647,9 +1818,60 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A workspace that the restore does not hold, or that is purged, gets no default project end: the fact has no
-     * target.
+     * The workspace's end was set under a longer keep period, so T's version ends later than the workspace's keep-until
+     * under today's period. Setting T's end moves the version to T's own keep-until, and the fact records that
+     * keep-until. A restore of the older backup then gives the version exactly the live end, and keeps the workspace's
+     * end.
      */
+    @Test
+    void shouldRestoreAProjectEndThatAKeepPeriodChangeLeftLaterThanTheWorkspaceEnd() throws Exception {
+        Workspace teamWorkspace = workspace("recovery-project-end-period");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", teamWorkspaceId);
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate workspaceEndsOn = today.plusDays(10);
+        LocalDate endsOn = today.plusDays(20);
+        jdbc.update(
+                "INSERT INTO team_work_retention(workspace_id, default_project_ends_on, updated_at) VALUES (?, ?, now())",
+                teamWorkspaceId,
+                workspaceEndsOn);
+        // As the workspace end left it under an earlier keep period of seven months.
+        Instant olderEnd = TeamWorkRetentionService.keepUntil(workspaceEndsOn, Period.ofMonths(7));
+        UUID ofT = teamVersion(teamWorkspaceId, student, olderEnd);
+        UUID t = teamOf(ofT);
+        long mark = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
+        beans.getBean(TeamProjectWorkEndService.class).set(teamWorkspaceId, t, endsOn, true);
+        Instant liveEnd = expiresAt(ofT);
+        assertThat(liveEnd).isEqualTo(TeamWorkRetentionService.keepUntil(endsOn, Period.ofMonths(6)));
+        String facts = String.join(
+                ",",
+                jdbc.query(
+                        "SELECT entry_id, refs::text, recorded_at FROM privacy_journal"
+                                + " WHERE id > ? AND kind = 'TEAM_WORK_END_CHANGED' ORDER BY id",
+                        (row, index) -> """
+                                {"kind":"TEAM_WORK_END_CHANGED","entryId":"%s","recordedAt":"%s","refs":%s}""".formatted(
+                                row.getObject(1, UUID.class),
+                                Objects.requireNonNull(row.getTimestamp(3)).toInstant(),
+                                row.getString(2)),
+                        mark));
+
+        // The restore: the backup's journal, no project end, and a version of T with the backup's end.
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark);
+        jdbc.update("DELETE FROM team_project_work_end WHERE workspace_id = ?", teamWorkspaceId);
+        UUID restored = UUID.randomUUID();
+        new TransactionTemplate(beans.getBean(PlatformTransactionManager.class))
+                .executeWithoutResult(status -> insertVersionOfTeam(teamWorkspaceId, t, student, restored, olderEnd));
+        recoverDefaultProjectEnds(facts);
+
+        assertThat(expiresAt(restored)).isEqualTo(liveEnd);
+        assertThat(projectEnd(teamWorkspaceId, t)).isEqualTo(endsOn);
+        assertThat(defaultProjectEnd(teamWorkspaceId)).isEqualTo(workspaceEndsOn);
+    }
+
+    /** A workspace that the restore does not hold, or that is purged, gets no default project end: the fact has no target. */
     @Test
     void shouldSetNoDefaultProjectEndForAWorkspaceThatTheRestoreDoesNotHoldOrThatIsPurged() throws Exception {
         Workspace purgedWorkspace = workspace("recovery-project-end-purged");
@@ -1670,6 +1892,259 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         assertThat(defaultProjectEnd(purged)).isNull();
         assertThat(defaultProjectEnd(absent)).isNull();
+    }
+
+    /** A project fact sets that project's end and shortens its versions alone: the sibling and the workspace keep theirs. */
+    @Test
+    void shouldApplyAProjectEndFactToThatProjectAlone() throws Exception {
+        Workspace teamWorkspace = workspace("recovery-project-end");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        UUID ofT = teamVersion(teamWorkspaceId, student);
+        UUID ofV = teamVersion(teamWorkspaceId, student);
+        UUID t = teamOf(ofT);
+        Instant vEnd = expiresAt(ofV);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+
+        recoverDefaultProjectEnds(
+                projectFact(teamWorkspaceId, t, Instant.now().minusSeconds(60), today.plusDays(1), today.plusDays(5)));
+
+        assertThat(expiresAt(ofT))
+                .isEqualTo(today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant());
+        assertThat(projectEnd(teamWorkspaceId, t)).isEqualTo(today.plusDays(1));
+        assertThat(expiresAt(ofV)).isEqualTo(vEnd);
+        assertThat(projectEnd(teamWorkspaceId, teamOf(ofV))).isNull();
+        assertThat(defaultProjectEnd(teamWorkspaceId)).isNull();
+    }
+
+    /** A project fact, set or clear, changes neither a sibling's end nor the workspace's end, the ceiling. */
+    @Test
+    void shouldChangeNoSiblingAndNoWorkspaceEndWhenAProjectFactReplays() throws Exception {
+        Workspace teamWorkspace = workspace("recovery-project-end-sibling");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        UUID ofT = teamVersion(teamWorkspaceId, student);
+        UUID ofV = teamVersion(teamWorkspaceId, student);
+        UUID t = teamOf(ofT);
+        UUID v = teamOf(ofV);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        jdbc.update(
+                "INSERT INTO team_work_retention(workspace_id, default_project_ends_on, updated_at) VALUES (?, ?, now())",
+                teamWorkspaceId,
+                today.plusDays(100));
+        jdbc.update(
+                "INSERT INTO team_project_work_end(workspace_id, team_id, ends_on, updated_at) VALUES (?, ?, ?, now())",
+                teamWorkspaceId,
+                v,
+                today.plusDays(50));
+        Instant vEnd = expiresAt(ofV);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+
+        recoverDefaultProjectEnds("""
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"TEAM_PROJECT","teamId":"%4$s","cleared":true}},
+                 %5$s
+                """.formatted(
+                        teamWorkspaceId,
+                        UUID.randomUUID(),
+                        now.minusSeconds(120),
+                        t,
+                        projectFact(teamWorkspaceId, t, now.minusSeconds(60), today.plusDays(2), today.plusDays(4))));
+
+        assertThat(defaultProjectEnd(teamWorkspaceId)).isEqualTo(today.plusDays(100));
+        assertThat(projectEnd(teamWorkspaceId, v)).isEqualTo(today.plusDays(50));
+        assertThat(expiresAt(ofV)).isEqualTo(vEnd);
+        assertThat(projectEnd(teamWorkspaceId, t)).isEqualTo(today.plusDays(2));
+    }
+
+    /** A workspace fact still caps every project, also one whose own end is later, and keeps each project's row. */
+    @Test
+    void shouldCapEveryProjectWhenAWorkspaceFactReplays() throws Exception {
+        Workspace teamWorkspace = workspace("recovery-project-end-ceiling");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        UUID ofT = teamVersion(teamWorkspaceId, student);
+        UUID ofV = teamVersion(teamWorkspaceId, student);
+        UUID t = teamOf(ofT);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        jdbc.update(
+                "INSERT INTO team_project_work_end(workspace_id, team_id, ends_on, updated_at) VALUES (?, ?, ?, now())",
+                teamWorkspaceId,
+                t,
+                today.plusDays(25));
+
+        recoverDefaultProjectEnds("""
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}}
+                """.formatted(
+                        teamWorkspaceId,
+                        UUID.randomUUID(),
+                        Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS),
+                        today.plusDays(1).toEpochDay(),
+                        today.plusDays(5).toEpochDay()));
+
+        Instant ceiling = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
+        assertThat(expiresAt(ofT)).isEqualTo(ceiling);
+        assertThat(expiresAt(ofV)).isEqualTo(ceiling);
+        assertThat(projectEnd(teamWorkspaceId, t)).isEqualTo(today.plusDays(25));
+    }
+
+    /**
+     * Workspace and project facts replay in the order the journal recorded them, whatever order the manifest lists
+     * them in. The same facts replayed again, after the journal lost them, leave the same rows.
+     */
+    @Test
+    void shouldReplayWorkspaceAndProjectFactsInRecordingOrderTwiceToTheSameRows() throws Exception {
+        Workspace teamWorkspace = workspace("recovery-mixed-ends");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        UUID ofT = teamVersion(teamWorkspaceId, student);
+        UUID ofV = teamVersion(teamWorkspaceId, student);
+        UUID t = teamOf(ofT);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        String setT = projectFact(teamWorkspaceId, t, now.minusSeconds(300), today.plusDays(10), today.plusDays(40));
+        String setWorkspace = """
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}}
+                """.formatted(
+                        teamWorkspaceId,
+                        UUID.randomUUID(),
+                        now.minusSeconds(240),
+                        today.plusDays(2).toEpochDay(),
+                        today.plusDays(20).toEpochDay());
+        String clearT = """
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"TEAM_PROJECT","teamId":"%4$s","cleared":true}}
+                """.formatted(teamWorkspaceId, UUID.randomUUID(), now.minusSeconds(180), t);
+        String setTAgain = projectFact(teamWorkspaceId, t, now.minusSeconds(120), today.plusDays(3), today.plusDays(8));
+        String clearWorkspace = """
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":true}}
+                """.formatted(teamWorkspaceId, UUID.randomUUID(), now.minusSeconds(60));
+        String facts = String.join(",", setTAgain, setWorkspace, clearWorkspace, setT, clearT);
+        long mark = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
+
+        recoverDefaultProjectEnds(facts);
+        assertThat(projectEnd(teamWorkspaceId, t))
+                .as("the last project fact sets T's end")
+                .isEqualTo(today.plusDays(3));
+        assertThat(defaultProjectEnd(teamWorkspaceId))
+                .as("the last workspace fact cleared the end")
+                .isNull();
+        assertThat(expiresAt(ofT))
+                .isEqualTo(today.plusDays(8).atStartOfDay(ZoneOffset.UTC).toInstant());
+        assertThat(expiresAt(ofV))
+                .isEqualTo(today.plusDays(20).atStartOfDay(ZoneOffset.UTC).toInstant());
+        Instant tEnd = expiresAt(ofT);
+        Instant vEnd = expiresAt(ofV);
+        // The journal as before the first replay, so the second one runs every step again.
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark);
+        recoverDefaultProjectEnds(facts);
+
+        assertThat(projectEnd(teamWorkspaceId, t)).isEqualTo(today.plusDays(3));
+        assertThat(defaultProjectEnd(teamWorkspaceId)).isNull();
+        assertThat(expiresAt(ofT)).isEqualTo(tEnd);
+        assertThat(expiresAt(ofV)).isEqualTo(vEnd);
+    }
+
+    /**
+     * A project fact whose team the restore does not hold has no target: an unknown team, a removed team, a team of
+     * another workspace and a team of a purged workspace get no end, and their versions keep theirs.
+     */
+    @Test
+    void shouldSkipAProjectFactForATeamTheRestoreDoesNotHold() throws Exception {
+        Workspace teamWorkspace = workspace("recovery-project-end-absent");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
+        Workspace otherWorkspace = workspace("recovery-project-end-abroad");
+        long other = Objects.requireNonNull(otherWorkspace.getId());
+        Workspace purgedWorkspace = workspace("recovery-project-end-purged");
+        long purged = Objects.requireNonNull(purgedWorkspace.getId());
+        long student = account("Student");
+        var memberships = beans.getBean(MembershipService.class);
+        memberships.createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        memberships.createMembership(otherWorkspace, student, WorkspaceRole.MEMBER);
+        UUID ofRemoved = teamVersion(teamWorkspaceId, student);
+        UUID removed = teamOf(ofRemoved);
+        jdbc.update(
+                "UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                removed,
+                teamWorkspaceId);
+        Instant removedEnd = expiresAt(ofRemoved);
+        UUID ofAbroad = teamVersion(other, student);
+        UUID abroad = teamOf(ofAbroad);
+        Instant abroadEnd = expiresAt(ofAbroad);
+        UUID inPurged = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                inPurged,
+                purged);
+        beans.getBean(WorkspaceLifecycleService.class).purgeWorkspace(purgedWorkspace.getWorkspaceSlug());
+        UUID unknown = UUID.randomUUID();
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        Instant at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS);
+
+        recoverDefaultProjectEnds(String.join(
+                ",",
+                projectFact(teamWorkspaceId, unknown, at, today.plusDays(1), today.plusDays(5)),
+                projectFact(teamWorkspaceId, removed, at, today.plusDays(1), today.plusDays(5)),
+                projectFact(teamWorkspaceId, abroad, at, today.plusDays(1), today.plusDays(5)),
+                projectFact(purged, inPurged, at, today.plusDays(1), today.plusDays(5))));
+
+        for (UUID team : List.of(unknown, removed, abroad, inPurged)) {
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM team_project_work_end WHERE team_id = ?", Long.class, team))
+                    .isZero();
+        }
+        assertThat(expiresAt(ofAbroad)).isEqualTo(abroadEnd);
+        assertThat(versionState(teamWorkspaceId, ofRemoved)).isEqualTo("WITHDRAWN");
+        assertThat(expiresAt(ofRemoved)).isEqualTo(removedEnd);
+    }
+
+    /** Recovery stops for a fact that does not say what it covers: no scope, or a project scope without its team. */
+    @ParameterizedTest
+    @ValueSource(strings = {"""
+            {"workspaceId":3,"cleared":true}""", """
+            {"workspaceId":3,"endScope":"TEAM_PROJECT","cleared":true}""", """
+            {"workspaceId":3,"endScope":"TEAM_PROJECT","cleared":false,"endsOnDay":20877,"keepUntilDay":21062}""", """
+            {"workspaceId":3,"endScope":"WORKSPACE","teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","cleared":true}"""})
+    void shouldStopForAFactWithoutAScopeOrAProjectFactWithoutATeamId(String refs, CapturedOutput output)
+            throws Exception {
+        assertBlocked(manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z","refs":%s}]}
+                """.formatted(refs)));
+        assertThat(output).contains("MANIFEST_INVALID");
+    }
+
+    /** A recorded set of one team project's end. */
+    private static String projectFact(
+            long workspace, UUID team, Instant recordedAt, LocalDate endsOn, LocalDate keepUntilDay) {
+        return """
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"TEAM_PROJECT","teamId":"%4$s","cleared":false,
+                   "endsOnDay":%5$d,"keepUntilDay":%6$d}}
+                """.formatted(
+                        workspace,
+                        UUID.randomUUID(),
+                        recordedAt.truncatedTo(ChronoUnit.SECONDS),
+                        team,
+                        endsOn.toEpochDay(),
+                        keepUntilDay.toEpochDay());
+    }
+
+    private @Nullable LocalDate projectEnd(long workspace, UUID team) {
+        List<LocalDate> ends = jdbc.query(
+                "SELECT ends_on FROM team_project_work_end WHERE workspace_id = ? AND team_id = ?",
+                (row, index) -> row.getObject(1, LocalDate.class),
+                workspace,
+                team);
+        return ends.isEmpty() ? null : ends.getFirst();
     }
 
     private void recoverDefaultProjectEnds(String facts) throws Exception {
@@ -1824,15 +2299,31 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(accounts.saveAndFlush(new Account(name)).getId());
     }
 
+    /**
+     * An account ID that no row holds, just above the account sequence and table. Recovery moves the shared sequence
+     * past every account that a fact names, so a far ID would move the account IDs of every later test with it.
+     */
+    private long absentAccount() {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT GREATEST((SELECT last_value FROM public.account_id_seq),
+                                (SELECT COALESCE(max(id), 0) FROM public.account)) + 10000
+                """, Long.class));
+    }
+
     /** A new version with a note in a new team of the workspace, written as a submission writes it. */
     private UUID teamVersion(long workspace, long account) {
+        return teamVersion(workspace, account, null);
+    }
+
+    /** As {@link #teamVersion(long, long)}, ending at {@code expiresAt}, or in 30 days when it is null. */
+    private UUID teamVersion(long workspace, long account, @Nullable Instant expiresAt) {
         UUID version = UUID.randomUUID();
         new TransactionTemplate(beans.getBean(PlatformTransactionManager.class))
-                .executeWithoutResult(status -> insertTeamVersion(workspace, account, version));
+                .executeWithoutResult(status -> insertTeamVersion(workspace, account, version, expiresAt));
         return version;
     }
 
-    private void insertTeamVersion(long workspace, long account, UUID version) {
+    private void insertTeamVersion(long workspace, long account, UUID version, @Nullable Instant expiresAt) {
         UUID team = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, ?, now())",
@@ -1845,25 +2336,31 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 team,
                 account);
+        insertVersionOfTeam(workspace, team, account, version, expiresAt);
+        jdbc.update(
+                "INSERT INTO team_context(id, workspace_id, version_id, text, shared_with_review)"
+                        + " VALUES (gen_random_uuid(), ?, ?, 'Why we chose this', false)",
+                workspace,
+                version);
+    }
+
+    /** A new item of the team with one version, ending at {@code expiresAt}, or in 30 days when it is null. */
+    private void insertVersionOfTeam(
+            long workspace, UUID team, long account, UUID version, @Nullable Instant expiresAt) {
         Long item = jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
                         + " VALUES (?, ?, 'team.board', now()) RETURNING id",
                 Long.class,
                 workspace,
                 team);
-        jdbc.update(
-                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
-                        + " request_key, state, expires_at) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
-                        + " 'AVAILABLE', now() + interval '30 days')",
-                version,
-                workspace,
-                item,
-                account);
-        jdbc.update(
-                "INSERT INTO team_context(id, workspace_id, version_id, text, shared_with_review)"
-                        + " VALUES (gen_random_uuid(), ?, ?, 'Why we chose this', false)",
-                workspace,
-                version);
+        String insert = "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by,"
+                + " submitted_at, request_key, state, expires_at) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
+                + " 'AVAILABLE', ";
+        if (expiresAt == null) {
+            jdbc.update(insert + "now() + interval '30 days')", version, workspace, item, account);
+        } else {
+            jdbc.update(insert + "?)", version, workspace, item, account, Timestamp.from(expiresAt));
+        }
     }
 
     private long notes(long workspace, UUID version) {
@@ -2224,7 +2721,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     /** An erasure of an account that the restore lacks needs no administrator: nothing is erased under the account. */
     @Test
     void shouldStartWithoutAnAdministratorWhenTheRestoreLacksTheErasedAccount() throws Exception {
-        long absentAccountId = 987654321991L;
+        long absentAccountId = absentAccount();
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":-1,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
@@ -2552,10 +3049,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @PersonDataStores({"recovery_growing_store"})
     private record GrowingStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
-    /** A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. */
+    /**
+     * A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. While a test
+     * marks a copy unresolved, the store refuses as a copy whose provider write nothing settled does.
+     */
     private static final class GrowingStore implements PersonDataContributor {
+        static final String UNRESOLVED_COPY = "Copy 1: unresolved provider write. Check its delivery.";
+        static final String UNRESOLVED_REASON = "Copy 1 has an unresolved provider write.";
+
         private final List<PersonDataSelection.RowKey> rows = new CopyOnWriteArrayList<>();
         private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
+        private final AtomicBoolean unresolved = new AtomicBoolean();
+
+        void unresolved(boolean unresolved) {
+            this.unresolved.set(unresolved);
+        }
 
         void add(String key, @Nullable String locator) {
             rows.add(new PersonDataSelection.RowKey(
@@ -2588,12 +3096,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         @Override
+        public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+            if (unresolved.get()) throw new PersonDataCopyUnresolved(UNRESOLVED_REASON, List.of());
+        }
+
+        @Override
         public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
-            return selection.rows().stream()
+            var copies = selection.rows().stream()
                     .map(row -> row.columns().get("locator"))
                     .filter(Objects::nonNull)
                     .map(locator -> new ExternalDelivery(0, locator))
                     .toList();
+            if (!unresolved.get()) return copies;
+            var listed = new ArrayList<>(copies);
+            listed.add(new ExternalDelivery(0, UNRESOLVED_COPY));
+            throw new PersonDataCopyUnresolved(UNRESOLVED_REASON, listed);
         }
     }
 
@@ -2693,6 +3210,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 Arrays.stream(refs)
                                         .map(person -> "{\"kind\":\"PERSON_ERASED\",\"refs\":" + person + "}")
                                         .toList()));
+    }
+
+    private Path restoreManifest(String restorePoint) throws Exception {
+        return manifest("""
+                {"version":6,"restorePoint":"%s","noLaterFacts":true,"facts":[]}
+                """.formatted(restorePoint));
+    }
+
+    private void clearRestore() {
+        jdbc.update("UPDATE instance_settings SET restored_at = NULL, restore_point = NULL");
+    }
+
+    private Timestamp restoredAt() {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT restored_at FROM instance_settings WHERE id = 1", Timestamp.class));
     }
 
     private Path manifest(String content) throws Exception {

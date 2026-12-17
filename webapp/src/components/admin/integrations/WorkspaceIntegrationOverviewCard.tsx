@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon, PlugZapIcon } from "lucide-react";
+import { ArrowRightIcon, PaletteIcon, PlugZapIcon } from "lucide-react";
 import type { ConnectionSyncStatus, IntegrationCatalogEntry } from "@/api/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
+import type { LoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { definitionFor, isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
@@ -23,15 +24,17 @@ export const DETAIL_ROUTE = {
 	GITLAB: "/w/$workspaceSlug/admin/integrations/scm",
 	SLACK: "/w/$workspaceSlug/admin/integrations/slack",
 	OUTLINE: "/w/$workspaceSlug/admin/integrations/outline",
-} as const satisfies Record<string, string>;
+	FIGMA: undefined,
+} as const satisfies Record<string, string | undefined>;
 
-type DetailRoute = (typeof DETAIL_ROUTE)[keyof typeof DETAIL_ROUTE];
+type DetailRoute = NonNullable<(typeof DETAIL_ROUTE)[keyof typeof DETAIL_ROUTE]>;
 
 export const KIND_ICON = {
 	GITHUB: <GitHubIcon className="size-5" />,
 	GITLAB: <GitLabIcon className="size-5" />,
 	SLACK: <SlackIcon className="size-5" />,
 	OUTLINE: <OutlineIcon className="size-5" />,
+	FIGMA: <PaletteIcon className="size-5" />,
 } satisfies Record<string, React.ReactNode>;
 
 /** An integration kind that this build does not know has no page here and a neutral mark. */
@@ -62,14 +65,8 @@ export interface WorkspaceIntegrationOverviewCardProps {
 	workspaceSlug: string;
 	entry: IntegrationCatalogEntry;
 	status?: ConnectionSyncStatus;
-	isStatusLoading?: boolean;
-	isStatusError?: boolean;
-	/** The thrown status error, so the alert can name what went wrong and judge whether Retry helps. */
-	statusError?: unknown;
-	/** Refetches the status query. Omit only where no refetch handle exists. */
-	onRetryStatus?: () => void;
-	statusRetryPending: boolean;
-	isTriggering?: boolean;
+	statusState: LoadState;
+	pending?: boolean;
 	onSync: () => void;
 }
 
@@ -77,12 +74,8 @@ export function WorkspaceIntegrationOverviewCard({
 	workspaceSlug,
 	entry,
 	status,
-	isStatusLoading = false,
-	isStatusError = false,
-	statusError,
-	onRetryStatus,
-	statusRetryPending,
-	isTriggering = false,
+	statusState,
+	pending = false,
 	onSync,
 }: WorkspaceIntegrationOverviewCardProps) {
 	const detailTo = isKnownValue(DETAIL_ROUTE, entry.kind) ? DETAIL_ROUTE[entry.kind] : undefined;
@@ -122,11 +115,7 @@ export function WorkspaceIntegrationOverviewCard({
 					detailTo={detailTo}
 					isConnectionActive={isConnectionActive}
 					status={status}
-					isStatusLoading={isStatusLoading}
-					isStatusError={isStatusError}
-					statusError={statusError}
-					onRetryStatus={onRetryStatus}
-					statusRetryPending={statusRetryPending}
+					statusState={statusState}
 				/>
 			</CardContent>
 			{isConnectionActive && (
@@ -142,7 +131,7 @@ export function WorkspaceIntegrationOverviewCard({
 					{!entry.credentialsUnreadableSince && (
 						<WorkspaceSyncNowButton
 							onClick={onSync}
-							triggeringType={isTriggering ? "RECONCILIATION" : null}
+							triggeringType={pending ? "RECONCILIATION" : null}
 							activeJob={status?.activeJob}
 							// Only a stopping reconciliation is this trigger's to retry; a backfill or initial
 							// sync stays with its detail page.
@@ -176,11 +165,7 @@ interface OverviewBodyProps {
 	detailTo: DetailRoute | undefined;
 	isConnectionActive: boolean;
 	status: ConnectionSyncStatus | undefined;
-	isStatusLoading: boolean;
-	isStatusError: boolean;
-	statusError: unknown;
-	onRetryStatus: (() => void) | undefined;
-	statusRetryPending: boolean;
+	statusState: LoadState;
 }
 
 /** What a card offers for a kind with no connection: SCM is chosen at creation, and a kind the instance has not enabled has no connect page. */
@@ -220,11 +205,7 @@ function OverviewBody({
 	detailTo,
 	isConnectionActive,
 	status,
-	isStatusLoading,
-	isStatusError,
-	statusError,
-	onRetryStatus,
-	statusRetryPending,
+	statusState,
 }: OverviewBodyProps) {
 	const now = useNow();
 	const isScm = entry.kind === "GITHUB" || entry.kind === "GITLAB";
@@ -248,7 +229,7 @@ function OverviewBody({
 	if (!isConnectionActive || entry.credentialsUnreadableSince) {
 		return null;
 	}
-	if (isStatusLoading) {
+	if (statusState.status === "loading") {
 		// Two text lines, matching the status strip this resolves into, so the card holds its
 		// height across the load.
 		return (
@@ -258,13 +239,13 @@ function OverviewBody({
 			</div>
 		);
 	}
-	if (isStatusError) {
+	if (statusState.status === "error") {
 		return (
 			<QueryErrorAlert
-				error={statusError}
+				error={statusState.error}
 				title="We could not load sync status"
-				pending={statusRetryPending}
-				onRetry={onRetryStatus}
+				pending={statusState.pending}
+				onRetry={statusState.onRetry}
 			/>
 		);
 	}

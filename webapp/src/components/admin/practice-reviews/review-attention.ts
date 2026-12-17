@@ -1,4 +1,4 @@
-import type { ReviewResultCounts } from "@/api/types.gen";
+import type { ReviewOverviewResultCounts } from "@/api/types.gen";
 import type { BadgeVariant } from "@/components/common/status-def";
 
 import { PRACTICE_MARKER_THRESHOLDS } from "./review-attention-thresholds";
@@ -40,18 +40,26 @@ export const PRACTICE_MARKER_DEFS: Record<PracticeMarker, PracticeMarkerDef> = {
 	},
 };
 
+/** A share is only judged over a whole split: a withheld count earns no marker. */
 export function practiceMarker(
-	counts: ReviewResultCounts,
+	counts: ReviewOverviewResultCounts | null,
 ): { marker: PracticeMarker; count: number; whole: number } | undefined {
-	const whole = counts.met + counts.notMet + counts.doesNotApply + counts.couldNotDetermine;
+	if (counts === null) {
+		return undefined;
+	}
+	const { met, notMet, doesNotApply, couldNotDetermine } = counts;
+	if (met === null || notMet === null || doesNotApply === null || couldNotDetermine === null) {
+		return undefined;
+	}
+	const whole = met + notMet + doesNotApply + couldNotDetermine;
 	if (whole < PRACTICE_MARKER_THRESHOLDS.minimumResults) {
 		return undefined;
 	}
-	if (shareOf(counts.doesNotApply, whole) >= PRACTICE_MARKER_THRESHOLDS.neverAppliesShare) {
-		return { marker: "NEVER_APPLIES", count: counts.doesNotApply, whole };
+	if (shareOf(doesNotApply, whole) >= PRACTICE_MARKER_THRESHOLDS.neverAppliesShare) {
+		return { marker: "NEVER_APPLIES", count: doesNotApply, whole };
 	}
-	if (shareOf(counts.couldNotDetermine, whole) >= PRACTICE_MARKER_THRESHOLDS.oftenUndecidedShare) {
-		return { marker: "OFTEN_UNDECIDED", count: counts.couldNotDetermine, whole };
+	if (shareOf(couldNotDetermine, whole) >= PRACTICE_MARKER_THRESHOLDS.oftenUndecidedShare) {
+		return { marker: "OFTEN_UNDECIDED", count: couldNotDetermine, whole };
 	}
 	return undefined;
 }
@@ -59,8 +67,12 @@ export function practiceMarker(
 const MARKER_RANK: Record<PracticeMarker, number> = { NEVER_APPLIES: 0, OFTEN_UNDECIDED: 1 };
 const UNMARKED_RANK = 2;
 
+/** Withheld rows keep their place after the shown ones, as the server sends them. */
 export function needsALookFirst<
-	T extends { results: ReviewResultCounts; resultsMarkedIncorrect: number },
+	T extends {
+		results: ReviewOverviewResultCounts | null;
+		resultsMarkedIncorrect: number | null;
+	},
 >(rows: readonly T[]): T[] {
 	const rank = (row: T) => {
 		const found = practiceMarker(row.results);
@@ -70,9 +82,10 @@ export function needsALookFirst<
 		.map((row, index) => ({ row, index, rank: rank(row) }))
 		.sort(
 			(a, b) =>
+				Number(a.row.results === null) - Number(b.row.results === null) ||
 				a.rank - b.rank ||
-				b.row.resultsMarkedIncorrect - a.row.resultsMarkedIncorrect ||
-				b.row.results.couldNotDetermine - a.row.results.couldNotDetermine ||
+				(b.row.resultsMarkedIncorrect ?? 0) - (a.row.resultsMarkedIncorrect ?? 0) ||
+				(b.row.results?.couldNotDetermine ?? 0) - (a.row.results?.couldNotDetermine ?? 0) ||
 				a.index - b.index,
 		)
 		.map(({ row }) => row);

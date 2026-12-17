@@ -22,11 +22,11 @@ const onRetryScopes = fn();
 
 const connected = {
 	state: "connected",
-	scopeCheck: { state: "checked", missingScopes: [] },
+	scopeCheck: { status: "ready", missingScopes: [] },
 	onReconnect,
-	isReconnecting: false,
+	reconnectPending: false,
 	onDisconnect,
-	isDisconnecting: false,
+	disconnectPending: false,
 } as const;
 
 const meta = preview.meta({
@@ -56,17 +56,13 @@ function DisconnectThatEnds({ request }: { request: () => Promise<void> }) {
 	const [state, setState] = useState<"connected" | "disconnecting" | "disconnected">("connected");
 	if (state === "disconnected") {
 		return (
-			<WorkspaceSlackConnectionSettings
-				state="disconnected"
-				onConnect={fn()}
-				isConnecting={false}
-			/>
+			<WorkspaceSlackConnectionSettings state="disconnected" onConnect={fn()} pending={false} />
 		);
 	}
 	return (
 		<WorkspaceSlackConnectionSettings
 			{...connected}
-			isDisconnecting={state === "disconnecting"}
+			disconnectPending={state === "disconnecting"}
 			onDisconnect={async () => {
 				setState("disconnecting");
 				await request();
@@ -127,7 +123,7 @@ export const WithoutConnectionId = meta.story({
 });
 
 export const NotConnected = meta.story({
-	args: { state: "disconnected", onConnect: fn(), isConnecting: false },
+	args: { state: "disconnected", onConnect: fn(), pending: false },
 });
 
 /** This instance has not enabled Slack: the card offers no install, and says why. */
@@ -142,7 +138,7 @@ export const NotEnabled = meta.story({
 });
 
 export const Connecting = meta.story({
-	args: { state: "disconnected", onConnect: fn(), isConnecting: true },
+	args: { state: "disconnected", onConnect: fn(), pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Redirecting to Slack…" })).toHaveAttribute(
 			"aria-disabled",
@@ -169,7 +165,7 @@ export const CredentialUnreadable = meta.story({
  * so the card names the scope and makes Reconnect the main action.
  */
 export const MissingScopes = meta.story({
-	args: { ...connected, scopeCheck: { state: "checked", missingScopes: ["reactions:write"] } },
+	args: { ...connected, scopeCheck: { status: "ready", missingScopes: ["reactions:write"] } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Permissions missing")).toBeVisible();
 		await expect(canvas.getByText("reactions:write")).toBeVisible();
@@ -188,7 +184,7 @@ export const MissingScopes = meta.story({
 
 /** Until Slack answers, the card claims neither that the token can post nor that it lacks a scope. */
 export const CheckingPermissions = meta.story({
-	args: { ...connected, scopeCheck: { state: "checking" } },
+	args: { ...connected, scopeCheck: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Checking permissions")).toBeVisible();
 		await expect(canvas.queryByText("Connected")).not.toBeInTheDocument();
@@ -200,7 +196,7 @@ export const CheckingPermissions = meta.story({
 export const PermissionCheckFailed = meta.story({
 	args: {
 		...connected,
-		scopeCheck: { state: "failed", onRetry: onRetryScopes, isRetrying: false },
+		scopeCheck: { status: "error", error: { status: 503 }, onRetry: onRetryScopes, pending: false },
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Permissions unknown")).toBeVisible();
@@ -213,7 +209,7 @@ export const PermissionCheckFailed = meta.story({
 export const PermissionCheckRetrying = meta.story({
 	args: {
 		...connected,
-		scopeCheck: { state: "failed", onRetry: onRetryScopes, isRetrying: true },
+		scopeCheck: { status: "error", error: { status: 503 }, onRetry: onRetryScopes, pending: true },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Checking…" })).toHaveAttribute(
@@ -228,7 +224,7 @@ export const Reconnecting = meta.story({
 	args: {
 		...connected,
 		credentialsUnreadableSince: new Date("2026-09-20T08:00:00Z"),
-		isReconnecting: true,
+		reconnectPending: true,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Redirecting to Slack…" })).toHaveAttribute(

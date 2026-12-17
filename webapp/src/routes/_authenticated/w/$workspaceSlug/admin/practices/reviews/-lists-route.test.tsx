@@ -204,9 +204,8 @@ describe("practice review list routes", () => {
 	});
 
 	/**
-	 * The feedback list reads its ordering from the same URL word, and the approvals queue on the
-	 * overview links here oldest first, so a lost ordering would put the newest proposal at the top of
-	 * a queue that is worked through from the other end.
+	 * The feedback list reads its ordering from the same URL word, so a lost ordering would put the
+	 * newest row at the top of a list that a link asked for oldest first.
 	 */
 	it("asks the feedback endpoint for the ordering the URL chose, under the same names", async () => {
 		const { feedbackUrls } = recordRequests();
@@ -307,7 +306,7 @@ describe("practice review list routes", () => {
 		const { feedbackUrls } = recordRequests();
 
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback");
-		await screen.findByText("No feedback yet", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No feedback listed", undefined, ROUTE_RENDER_WAIT);
 
 		expect(feedbackUrls.at(-1)?.searchParams.get("sort")).toBeNull();
 	});
@@ -420,13 +419,13 @@ describe("practice review list routes", () => {
 		const { feedbackUrls } = recordRequests();
 
 		renderRouteAtWithRouter(
-			'/w/acme/admin/practices/reviews/feedback?withheldFamily=["HOUSEKEEPING"]',
+			'/w/acme/admin/practices/reviews/feedback?withheldFamily=["NOT_SHOWN"]',
 		);
 		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
 		const reasons = values(feedbackUrls.at(-1), "stopReason");
-		expect(reasons).toContain("NOTHING_NEW");
-		expect(reasons).not.toContain("HOUSEKEEPING");
+		expect(reasons).toContain("NOT_SENT_AGAIN");
+		expect(reasons).not.toContain("NOT_SHOWN");
 		expect(feedbackUrls.at(-1)?.searchParams.get("withheldFamily")).toBeNull();
 	});
 

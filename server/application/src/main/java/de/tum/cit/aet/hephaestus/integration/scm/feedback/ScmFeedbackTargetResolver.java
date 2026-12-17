@@ -55,7 +55,21 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
         return resolveSubject(target, provider);
     }
 
+    /** The provider's own ID of the work at {@link #subject}, so that a writer can prove the number still names it. */
+    @Transactional(readOnly = true)
+    public long nativeId(FeedbackTarget target, IntegrationKind provider) {
+        return resolveWork(target, provider).getNativeId();
+    }
+
     private String resolveSubject(FeedbackTarget target, IntegrationKind provider) {
+        var work = resolveWork(target, provider);
+        String path = Objects.requireNonNull(work.getRepository()).getNameWithOwner();
+        if (provider == IntegrationKind.GITHUB)
+            return path + (work instanceof PullRequest ? "#" : "/issues/") + work.getNumber();
+        return path + (work instanceof PullRequest ? "!" : "#") + work.getNumber();
+    }
+
+    private Issue resolveWork(FeedbackTarget target, IntegrationKind provider) {
         var item = target.item();
         try {
             items.require(item);
@@ -83,10 +97,7 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
                 || !ScmOrigin.of(namespace.get().serverUrl())
                         .equals(ScmOrigin.of(repository.getProvider().getServerUrl())))
             throw new FeedbackNotSentException("Feedback target belongs to another provider instance");
-        String path = repository.getNameWithOwner();
-        if (provider == IntegrationKind.GITHUB)
-            return path + (work instanceof PullRequest ? "#" : "/issues/") + work.getNumber();
-        return path + (work instanceof PullRequest ? "!" : "#") + work.getNumber();
+        return work;
     }
 
     @Override

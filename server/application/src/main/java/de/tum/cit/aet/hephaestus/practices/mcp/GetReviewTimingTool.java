@@ -33,14 +33,14 @@ class GetReviewTimingTool implements McpTool {
     private static final String INPUT_SCHEMA = """
         {"type": "object", "additionalProperties": false,
          "properties": {"days": {"type": "integer", "enum": [7, 30, 90], "default": %s,
-           "description": "How many days to measure up to now."}}}
+           "description": "How many UTC days to measure, today included."}}}
         """.formatted(DEFAULT_DAYS);
 
     private static final String STAGE_SCHEMA = """
         {"type": "object", "additionalProperties": false, "required": ["medianSeconds", "p90Seconds"],
          "properties": {
-           "medianSeconds": {"type": ["number", "null"], "description": "Median duration in seconds. Null when there are no measurements."},
-           "p90Seconds": {"type": ["number", "null"], "description": "90th percentile duration in seconds. Null when there are no measurements."}}}
+           "medianSeconds": {"type": ["number", "null"], "description": "Median duration in seconds. Null with no measurements, or with measurements of 1 to 4 reviews."},
+           "p90Seconds": {"type": ["number", "null"], "description": "90th percentile duration in seconds. Null with no measurements, or with measurements of 1 to 4 reviews."}}}
         """;
 
     private static final String SHARES_SCHEMA = """
@@ -69,7 +69,7 @@ class GetReviewTimingTool implements McpTool {
            "finished": %1$s,
            "finishedShares": %2$s,
            "waitingLong": {"type": "integer", "description": "Reviews still waiting after more than 10 minutes."},
-           "finishedAfterMerge": {"type": "integer", "description": "Reviews that finished after the work was merged."}}}
+           "finishedAfterMerge": {"type": ["integer", "null"], "description": "Reviews that finished after the work was merged. Null if the total, the reviews started by the merge, or the other reviews is 1 to 4."}}}
         """.formatted(STAGE_SCHEMA, SHARES_SCHEMA);
 
     private final ReviewTimingService timing;
@@ -83,8 +83,9 @@ class GetReviewTimingTool implements McpTool {
                 jsonMapper,
                 "get_review_timing",
                 "Get review timing",
-                "Shows how long reviews wait and how much time each stage takes over the last 7, 30 or 90 days."
+                "Shows how long reviews wait and how much time each stage takes over the last 7, 30 or 90 UTC days."
                         + " It gives the median, 90th percentile, stage shares, and counts of long waits and finishes after merge."
+                        + " The times leave out team reviews that you may not read."
                         + " These times and counts measure how Hephaestus runs reviews."
                         + " Use list_reviews to find reviews in a time range and get_review for one review.",
                 INPUT_SCHEMA,
@@ -101,7 +102,8 @@ class GetReviewTimingTool implements McpTool {
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         int days = McpTools.optionalInt(arguments, "days", DEFAULT_DAYS);
         Instant to = clock.instant();
-        var range = new TimeRange(to.minus(days, ChronoUnit.DAYS), to);
+        // The service counts whole UTC days, so the window starts at one: today and the days before it.
+        var range = new TimeRange(to.truncatedTo(ChronoUnit.DAYS).minus(days - 1, ChronoUnit.DAYS), to);
         return McpTools.result(
                 Result.of(timing.timing(WorkspaceContextHolder.getContext().id(), range)));
     }
@@ -121,7 +123,7 @@ class GetReviewTimingTool implements McpTool {
             Stage finished,
             @Nullable Shares finishedShares,
             long waitingLong,
-            long finishedAfterMerge) {
+            @Nullable Long finishedAfterMerge) {
         static Result of(ReviewTimingDTO timing) {
             return new Result(
                     timing.from(),

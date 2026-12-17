@@ -375,7 +375,6 @@ class ReviewsContractTest {
                 created(ReviewOrigin.REQUEST),
                 null,
                 null,
-                null,
                 created(ReviewOrigin.REQUEST).plusSeconds(600));
         Map<String, ReviewComparisonDTO> comparisons = new LinkedHashMap<>();
         comparisons.put(

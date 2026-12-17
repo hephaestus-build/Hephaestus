@@ -160,6 +160,68 @@ public final class ActionTestSupport {
         });
     }
 
+    /** Settles the test's claimed row through the real check token and transaction. */
+    public static Runnable restoreCheck(
+            ApplicationContext context, ActionAdapter adapter, ActionCheck check, UUID token, Runnable beforeFollowUp) {
+        var store = context.getBean(RestoreCheckStore.class);
+        var claim = new RestoreCheckStore.CheckClaim(
+                check.id(),
+                check.workspaceId(),
+                check.kind(),
+                check.idempotencyKey(),
+                check.deliveryKey(),
+                check.payload().toString(),
+                check.readbackRef(),
+                null,
+                check.barrierHeldSince(),
+                token,
+                1);
+        var result = adapter.check(check);
+        return () -> {
+            switch (result) {
+                case CheckResult.WithFollowUp followed ->
+                    store.settle(
+                            claim,
+                            followed.decision(),
+                            () -> {
+                                beforeFollowUp.run();
+                                ((RestoreFollowUp) adapter).apply(check, followed.data());
+                            },
+                            adapter::ended);
+                case CheckResult.Decision decision -> store.settle(claim, decision, () -> {}, adapter::ended);
+            }
+        };
+    }
+
+    /** Records proof for a restore check whose token the test installed on this action. */
+    public static boolean recordRestoreFound(
+            ApplicationContext context, ActionAttempt attempt, UUID token, String readbackRef) {
+        return recordRestoreFound(context, attempt, token, new CheckResult.Found(readbackRef));
+    }
+
+    /** Settles a restore check of the attempt with this finding, as a restore check worker would. */
+    public static boolean recordRestoreFound(
+            ApplicationContext context, ActionAttempt attempt, UUID token, CheckResult.Found found) {
+        var claim = new RestoreCheckStore.CheckClaim(
+                attempt.id(),
+                attempt.workspaceId(),
+                attempt.kind(),
+                attempt.idempotencyKey(),
+                attempt.deliveryKey(),
+                attempt.payload().toString(),
+                null,
+                null,
+                Instant.now(),
+                token,
+                1);
+        var adapters = context.getBeansOfType(ActionAdapter.class).values();
+        return context.getBean(RestoreCheckStore.class)
+                .settle(claim, found, () -> {}, ended -> {
+                    for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
+                })
+                .isPresent();
+    }
+
     /** A payload that names no variant. */
     public record Untyped() {}
 
