@@ -1,4 +1,4 @@
-import { BotIcon, MonitorIcon, PuzzleIcon } from "lucide-react";
+import { BotIcon, MonitorIcon, PaletteIcon, PuzzleIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 
 import type { SessionView } from "@/api/types.gen";
@@ -69,25 +69,72 @@ function describeUserAgent(ua?: string): string {
 /**
  * The label a person recognises a session by. A browser extension signs in on its own, beside the
  * browser tab it lives in, so its row says so rather than repeating that browser's label. An MCP
- * client's user agent is an HTTP library, so its row names the kind of client instead.
+ * client's user agent is an HTTP library, so its row names the kind of client instead. An editor's row
+ * names the product.
  */
 function describeSession(session: SessionView): string {
 	if (session.client === "MCP_CLIENT") {
 		return "MCP client";
 	}
+	if (session.client === "FIGMA_PLUGIN") {
+		return "Figma plugin";
+	}
 	const device = describeUserAgent(session.userAgent);
 	return session.client === "BROWSER_EXTENSION" ? `Browser extension in ${device}` : device;
+}
+
+/** How many of `names` equal `name`, and the place of the one at `index` among them. */
+function placeOf(names: readonly string[], index: number) {
+	const name = names[index];
+	return {
+		count: names.filter((other) => other === name).length,
+		place: names.slice(0, index + 1).filter((other) => other === name).length,
+	};
+}
+
+/**
+ * What tells each row and its Sign out apart, for the eye and for a screen reader. Two sessions can share a label,
+ * such as two Figma plugins: the time that their rows show comes first, then their place in the list when the time
+ * is the same too. The label that an editor wrote is never part of it.
+ */
+function rowLabels(sessions: readonly SessionView[], today: Date) {
+	const labels = sessions.map(describeSession);
+	const timed = labels.map((label, index) => {
+		const issuedAt = asDate(sessions[index]?.issuedAt);
+		return placeOf(labels, index).count > 1 && issuedAt
+			? `${label}, signed in ${formatDayTime(issuedAt, today)}`
+			: label;
+	});
+	return labels.map((label, index) => {
+		const { count, place } = placeOf(timed, index);
+		const suffix = count > 1 ? ` (${place} of ${count})` : "";
+		return { visible: `${label}${suffix}`, name: `${timed[index] ?? label}${suffix}` };
+	});
 }
 
 const SESSION_ICONS = {
 	WEB: MonitorIcon,
 	BROWSER_EXTENSION: PuzzleIcon,
 	MCP_CLIENT: BotIcon,
+	FIGMA_PLUGIN: PaletteIcon,
 } satisfies Record<SessionView["client"], unknown>;
+
+/** What an editor session may do, in the words of the row. The server fixes the list by kind. */
+const SCOPE_TEXT: Record<string, string> = {
+	"host:submit": "submit work",
+	"host:feedback:read": "read feedback",
+	"host:mentor:converse": "talk with the mentor",
+};
+
+function describeScopes(scopes: string[]): string | undefined {
+	return scopes.length === 0
+		? undefined
+		: `Can ${scopes.map((scope) => SCOPE_TEXT[scope] ?? scope).join(", ")}`;
+}
 
 export type SessionsState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			sessions: SessionView[];
@@ -97,7 +144,7 @@ export type SessionsState =
 			onRevoke: (sessionId: string) => void;
 			onRevokeOthers: () => void;
 			/** A later read failed: the list above is the last one that loaded. */
-			refreshError?: { error: unknown; onRetry: () => void };
+			refreshError?: { error: unknown; pending: boolean; onRetry: () => void };
 	  };
 
 const HEADING_ID = "sessions-heading";
@@ -152,18 +199,26 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your sessions"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
 	} else if (sessions.length === 0) {
 		body = <p className="text-sm text-muted-foreground">No active sessions found.</p>;
 	} else {
+		const rows = rowLabels(sessions, today);
 		body = (
 			<div className="space-y-3" role="list">
-				{sessions.map((session) => {
+				{sessions.map((session, index) => {
 					const issuedAt = asDate(session.issuedAt);
 					const expiresAt = asDate(session.expiresAt);
-					const deviceLabel = describeSession(session);
+					const signedIn = issuedAt && `signed in ${formatDayTime(issuedAt, today)}`;
+					const label = rows[index]?.visible ?? describeSession(session);
+					const name = rows[index]?.name ?? label;
+					// The editor wrote this text, so the row quotes it as a claim. It stays out of every accessible name,
+					// which an agent's page tools read beside the Sign out button.
+					const selfName = hasText(session.deviceLabel) ? session.deviceLabel : undefined;
+					const scopes = describeScopes(session.scopes);
 					const SessionIcon = SESSION_ICONS[session.client];
 					const isRevokingThis =
 						hasText(session.sessionId) && state.revokingSessionIds.has(session.sessionId);
@@ -171,7 +226,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 						<div
 							key={session.sessionId}
 							role="listitem"
-							aria-label={deviceLabel}
+							aria-label={name}
 							className="flex items-center justify-between gap-4 rounded-lg border p-4"
 						>
 							<div className="flex min-w-0 items-center gap-3">
@@ -182,14 +237,23 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 											className="truncate text-sm font-medium"
 											title={session.userAgent ?? undefined}
 										>
-											{deviceLabel}
+											{label}
 										</span>
 										{session.current && <Badge variant="secondary">This device</Badge>}
 									</div>
+									{/* These two lines wrap: a cut label or permission would mislead. */}
+									{selfName !== undefined && (
+										<p data-agent-hidden className="text-xs wrap-anywhere text-muted-foreground">
+											This editor calls itself ‘<bdi>{selfName}</bdi>’
+										</p>
+									)}
+									{scopes !== undefined && (
+										<p className="text-xs text-muted-foreground">{scopes}</p>
+									)}
 									<p className="truncate text-xs text-muted-foreground">
 										{[
 											session.ip,
-											issuedAt && `signed in ${formatDayTime(issuedAt, today)}`,
+											signedIn,
 											expiresAt && `expires ${formatDayTime(expiresAt, today)}`,
 										]
 											.filter(Boolean)
@@ -214,9 +278,10 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 											state.onRevoke(session.sessionId);
 										}
 									}}
-									aria-label={`Sign out ${deviceLabel}`}
+									aria-label={isRevokingThis ? `Signing out ${name}` : `Sign out ${name}`}
+									data-agent-hidden
 								>
-									Sign out
+									{isRevokingThis ? "Signing out…" : "Sign out"}
 								</Button>
 							)}
 						</div>
@@ -249,9 +314,16 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 									variant="outline"
 									size="sm"
 									className="mt-1 shrink-0"
+									data-agent-hidden
 								>
-									Sign out {otherSessionCount} other{" "}
-									{otherSessionCount === 1 ? "session" : "sessions"}
+									{state.revokingOthers ? (
+										"Signing out…"
+									) : (
+										<>
+											Sign out {otherSessionCount} other{" "}
+											{otherSessionCount === 1 ? "session" : "sessions"}
+										</>
+									)}
 								</Button>
 							}
 						/>
@@ -289,6 +361,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 				<QueryErrorAlert
 					error={refreshError.error}
 					title="We could not refresh your sessions"
+					pending={refreshError.pending}
 					onRetry={refreshError.onRetry}
 				/>
 			)}

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -18,11 +19,18 @@ public interface OnWorkFeedback {
      */
     boolean hold(long workspaceId, UUID reviewId);
 
+    /** Whether a newer review of the review's item, not a trial, has sealed: its feedback speaks for the work now. */
+    boolean superseded(long workspaceId, UUID reviewId);
+
+    /** The review's status, read without a lock; empty when the review is gone. */
+    Optional<ReviewStatus> status(long workspaceId, UUID reviewId);
+
     /**
      * Prepares the package.
      *
-     * @throws Refused when the review is not a sealed mentor review, the recipient's processing is suppressed, the
-     *     feedback already has other content, or a piece is no longer publishable
+     * @throws Refused when the review is not a sealed mentor review, a newer review of its item has sealed, the
+     *     recipient's processing is suppressed, the feedback already has other content, or a piece is no longer
+     *     publishable
      */
     PreparedPackage submit(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts);
 
@@ -44,8 +52,11 @@ public interface OnWorkFeedback {
 
     enum Reason {
         NOT_SEALED,
+        /** A newer review of the same item has sealed; its feedback speaks for the work now. */
+        SUPERSEDED,
         RECIPIENT_UNAVAILABLE,
         OTHER_CONTENT,
+        /** The gate or a changed public history refused a piece, or the review is a scan. */
         NOT_PUBLISHABLE
     }
 }

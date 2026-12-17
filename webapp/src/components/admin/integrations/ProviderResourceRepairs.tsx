@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ShieldAlertIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import type { ProviderResourceRepair } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -76,7 +76,7 @@ export interface ProviderRepairItem {
 export interface ProviderResourceRepairsProps {
 	state:
 		| { status: "loading" }
-		| { status: "error"; error: unknown; onRetry: () => void }
+		| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 		| { status: "ready"; items: ProviderRepairItem[] };
 	onRelease?: (repair: ProviderResourceRepair) => Promise<void>;
 	isReleasing?: boolean;
@@ -123,6 +123,7 @@ export function ProviderResourceRepairs({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load provider removals"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				)}
@@ -236,7 +237,6 @@ function ReleaseConfirmation({
 	onClose: () => void;
 	onRelease: (repair: ProviderResourceRepair) => Promise<void>;
 }) {
-	const checkboxId = useId();
 	const [confirmed, setConfirmed] = useState(false);
 	const [error, setError] = useState<unknown>();
 	async function release() {
@@ -271,13 +271,8 @@ function ReleaseConfirmation({
 						{[repair.origin, repair.parentId, repair.resourceId].filter(Boolean).join(" · ")}
 					</p>
 					<Field orientation="horizontal">
-						<Checkbox
-							id={checkboxId}
-							checked={confirmed}
-							onCheckedChange={setConfirmed}
-							disabled={pending}
-						/>
-						<FieldLabel htmlFor={checkboxId}>
+						<Checkbox checked={confirmed} onCheckedChange={setConfirmed} disabled={pending} />
+						<FieldLabel>
 							I confirmed that the old resource is gone and its removal is complete.
 						</FieldLabel>
 					</Field>

@@ -9,6 +9,7 @@ import {
 	feedbackCounts,
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
+	withheldReviewOverview,
 	reviewOverviewScope,
 } from "./fixtures";
 import type { OverviewRegionState, PreviousReviewPeriodState } from "./review-states";
@@ -80,7 +81,7 @@ export const Default = meta.story({
 		// Each total is set against the period before it, without a verdict either way.
 		canvas.getByText("9 more than the previous 30 days");
 		canvas.getByText("Same as the previous 30 days");
-		canvas.getByText("5 fewer than the previous 30 days");
+		canvas.getByText("8 fewer than the previous 30 days");
 		// This preview has no workspace, so nothing links; with one, each title opens its tab
 		// (TitlesOpenTheirTabs).
 		await expect(within(stages).queryByRole("link")).not.toBeInTheDocument();
@@ -108,7 +109,6 @@ export const Default = meta.story({
 				.getAllByRole("listitem")
 				.map((item) => item.textContent),
 		).toEqual([
-			"3 awaiting approval",
 			"1 ready",
 			"14 delivered",
 			"1 delivery unconfirmed",
@@ -192,6 +192,7 @@ export const WithoutComparison = meta.story({
 	args: {
 		previous: {
 			status: "error",
+			pending: false,
 			error: { status: 503, detail: "The overview is unavailable." },
 			onRetry: () => undefined,
 		},
@@ -248,5 +249,24 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Stages" })).toHaveAttribute("aria-busy", "true");
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
+	},
+});
+
+/**
+ * A small range: the feedback tile's whole split is withheld, single counts are named without a
+ * number, a total with a part missing is a lower bound, and nothing is set against the period before.
+ */
+export const Withheld = meta.story({
+	args: { state: { status: "ready", overview: withheldReviewOverview, stale: false } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText("At least")).toHaveLength(2);
+		await expect(canvas.getByRole("list", { name: "Reviews not finished yet" })).toHaveTextContent(
+			"1 not finished yet",
+		);
+		await expect(canvas.queryByText(/previous 30 days/u)).not.toBeInTheDocument();
+		await expect(canvas.getAllByText("Gaps: Not shown")).toHaveLength(3);
+		await expect(
+			canvas.queryByRole("list", { name: "Feedback by delivery" }),
+		).not.toBeInTheDocument();
 	},
 });

@@ -299,7 +299,7 @@ export const Loading = meta.story({
 
 /** A server fault is worth repeating, so the level offers Retry and calls it once per press. */
 export const LoadFailed = meta.story({
-	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args }) => {
 		await settledReviewPanel();
 		await expect(screen.getByText("We could not load this review")).toBeVisible();
@@ -313,7 +313,7 @@ export const LoadFailed = meta.story({
 
 /** A review that is not the reader's, or is gone, answers 404, which offers no retry. */
 export const NotFound = meta.story({
-	args: { state: { status: "error", error: { status: 404 }, onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: { status: 404 }, onRetry: fn() } },
 	play: async () => {
 		await settledReviewPanel();
 		await expect(screen.getByText("We could not find this review")).toBeVisible();

@@ -20,10 +20,15 @@ public record WorkspaceOnboardingDTO(
         @NonNull String workspaceName,
         @Schema(requiredMode = RequiredMode.REQUIRED) boolean enabled,
         @Schema(requiredMode = RequiredMode.REQUIRED) boolean needsSetup,
-        @Schema(requiredMode = RequiredMode.REQUIRED) boolean aiChoiceRequired,
         @Nullable AiChoice aiChoice,
         @NonNull List<WorkspaceAiOptionDTO> aiOptions,
         @NonNull List<WorkspaceOnboardingLinkDTO> links,
+
+        @Schema(
+                description = "Whether the workspace lacks an active GitHub or GitLab connection or a repository in"
+                        + " review scope. Present only for workspace admins and owners.")
+        @Nullable
+        Boolean workspaceSetupOpen,
 
         @Schema(
                 description =

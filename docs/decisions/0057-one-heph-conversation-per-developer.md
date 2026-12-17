@@ -594,3 +594,7 @@ The ledger, the conversation model, the context model and delivery of this decis
 
 The opt-in, the time window, the rule that a quiet week writes nothing, and the rule of no score, rank or streak stay.
 The destination rules of § Weekly digest decide which facts the server gives the run.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The weekly digest, its schedule, its notes in Slack and by email, and its subscription are gone. No code writes a new digest. A conversation keeps the digests that it already holds as read-only history. Erasure, export and retention still cover them. The rule that a developer has one conversation does not change.

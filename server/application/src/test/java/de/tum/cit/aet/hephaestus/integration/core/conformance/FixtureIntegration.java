@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OccasionKind;
@@ -24,7 +25,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
@@ -117,13 +117,8 @@ final class FixtureIntegration {
             }
 
             @Override
-            public String recordSchemaResource() {
-                return "fixture/widget.schema.json";
-            }
-
-            @Override
-            public SourceKind recordSource() {
-                return new SourceKind("fixture.widget.parts");
+            public ItemEvidence evidence() {
+                return ItemEvidence.record("fixture/widget.schema.json", new SourceKind("fixture.widget.parts"));
             }
 
             @Override
@@ -220,16 +215,6 @@ final class FixtureIntegration {
             @Override
             public IntegrationKind kind() {
                 return KIND;
-            }
-
-            @Override
-            public SummaryHandle postSummary(FeedbackTarget target, SummaryContent content) {
-                return new SummaryHandle("fixture-summary-1", null);
-            }
-
-            @Override
-            public SummaryLookup findExistingSummary(FeedbackTarget target, SummaryContent expected) {
-                return SummaryLookup.absent();
             }
 
             @Override

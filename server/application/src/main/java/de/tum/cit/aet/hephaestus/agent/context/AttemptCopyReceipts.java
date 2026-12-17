@@ -122,9 +122,19 @@ public class AttemptCopyReceipts {
         return receipts.vouchesForLiveAttempt(identity.jobId(), identity.workspaceId(), identity.attempt());
     }
 
+    /** See {@link EvidenceReceipts#vouchesForLiveAttempt}. */
+    public boolean vouchesForLiveAttempt(UUID jobId, long workspaceId, int attempt) {
+        return receipts.vouchesForLiveAttempt(jobId, workspaceId, attempt);
+    }
+
     /** See {@link EvidenceReceipts#vouchesForOriginalCopy}. */
     public boolean vouchesForOriginalCopy(UUID copyId, UUID jobId, long workspaceId, int attempt) {
         return receipts.vouchesForOriginalCopy(copyId, jobId, workspaceId, attempt);
+    }
+
+    /** See {@link EvidenceReceipts#originalCopy}. */
+    public EvidenceReceipts.OriginalCopy originalCopy(UUID copyId, UUID jobId, long workspaceId, int attempt) {
+        return receipts.originalCopy(copyId, jobId, workspaceId, attempt);
     }
 
     /** See {@link EvidenceReceipts#holdVouchingReceipt}. */

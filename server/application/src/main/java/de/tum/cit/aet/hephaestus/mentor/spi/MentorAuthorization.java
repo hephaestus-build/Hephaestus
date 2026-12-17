@@ -22,7 +22,11 @@ public interface MentorAuthorization {
     /** As {@link #captureApp(long, Audience, Long)}, with what a busy answer does to the caller's work. */
     Capture captureApp(long verifiedAccountId, Audience audience, @Nullable Long workWorkspaceId, OnBusy onBusy);
 
-    /** Uses the verified ingress envelope. An unlinked actor or inconsistent binding cannot open a request. */
+    /**
+     * Uses the verified ingress envelope. An unlinked actor or inconsistent binding cannot open a request. In a
+     * one-to-one DM, the person's active personal context grant puts its generation in the stamp's consent epoch; without
+     * one the request opens on the default closed list.
+     */
     Capture captureSlack(VerifiedActor actor, Binding binding, Audience audience);
 
     /**
@@ -73,6 +77,12 @@ public interface MentorAuthorization {
         /** A proof is missing or newer than the stamp. */
         STALE,
         /** A writer held a guard through every read. Not a refusal. */
-        BUSY
+        BUSY,
+        /**
+         * Every other guard proves the stamp, and the caller's transaction holds them, but the personal grant that the
+         * stamp names no longer holds: revoked, or granted again at another generation. Not a refusal: the request goes
+         * on with the default closed list, and nothing read under the grant may reach the answer.
+         */
+        GRANT_ENDED
     }
 }

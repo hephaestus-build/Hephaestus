@@ -1,5 +1,5 @@
 import { InfoIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import type { PersonalGoal } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -30,7 +30,7 @@ export interface GoalWriteFailure {
 
 export type GoalEditorState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			/** A goal never saved has revision 0 and no words; a forgotten goal has a later revision and no words. */
@@ -73,6 +73,7 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load your goal"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
@@ -86,7 +87,6 @@ function GoalForm({
 	onSave,
 	onForget,
 }: Omit<GoalEditorProps, "state"> & { state: Extract<GoalEditorState, { status: "ready" }> }) {
-	const fieldId = useId();
 	const { goal, pending, stale, failed } = state;
 	const savedWords = goal.words ?? "";
 	const [words, setWords] = useState(savedWords);
@@ -154,9 +154,8 @@ function GoalForm({
 					)}
 				</AlertRegion>
 				<Field>
-					<FieldLabel htmlFor={fieldId}>What do you want to get better at?</FieldLabel>
+					<FieldLabel>What do you want to get better at?</FieldLabel>
 					<Textarea
-						id={fieldId}
 						value={words}
 						onChange={(event) => {
 							setWords(event.target.value);

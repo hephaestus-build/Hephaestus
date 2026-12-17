@@ -16,15 +16,19 @@ beforeEach(() => {
 	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 });
 
-// The route harness renders no toaster, so the outcome a toast reports is read from its call.
-vi.mock("@/lib/toast", () => ({
-	toast: Object.assign(vi.fn(), {
-		success: vi.fn(),
-		error: vi.fn(),
-		warning: vi.fn(),
-		info: vi.fn(),
-	}),
-}));
+vi.mock(import("@/lib/toast"), async (importOriginal) => {
+	const actual = await importOriginal();
+	return {
+		...actual,
+		toast: {
+			...actual.toast,
+			success: vi.fn(),
+			error: vi.fn(),
+			warning: vi.fn(),
+			info: vi.fn(),
+		},
+	};
+});
 
 const pending: Wire<GitHubInstallationRequest> = {
 	installationId: 101,

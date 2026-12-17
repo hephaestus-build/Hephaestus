@@ -12,12 +12,12 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectControlOnScreen, expectNoPageOverflow } from "@/stories/reflow";
 import { WorkspaceLlmProviderPanel } from "./WorkspaceLlmProviderPanel";
 
-import { mockAvailableModels, SERVED_ALONE } from "./fixtures";
+import { mockAvailableModels, servedAlone } from "./fixtures";
 import { ModelAssignmentsPage, bindingTargetKey } from "./ModelAssignmentsPage";
 
 type Scope = StoryContext["canvas"];
 
-const UNCHOSEN_ROW = "Members who have not chosen";
+const UNDECLARED_ROW = DATA_HANDLING_DEFS.UNDECLARED.label;
 
 function trigger(canvas: Scope, title: string): HTMLElement {
 	return canvas.getByRole("button", { name: new RegExp(`^${title}`, "u") });
@@ -57,15 +57,16 @@ function binding(
 	overrides: Partial<ModelAssignment> = {},
 ): ModelAssignment {
 	const live = (overrides.enabled ?? true) && (overrides.ready ?? true);
+	const purpose = overrides.purpose ?? "PRACTICE_REVIEW";
 	return {
-		purpose: "PRACTICE_REVIEW",
+		purpose,
 		dataHandlingTier: tier,
 		instanceModelId: model.scope === "SHARED" ? model.id : undefined,
 		workspaceModelId: model.scope === "WORKSPACE" ? model.id : undefined,
 		enabled: true,
 		ready: true,
 		timeoutSeconds: 600,
-		servedTiers: live ? [...SERVED_ALONE[tier]] : [],
+		servedTiers: live ? servedAlone(purpose, tier) : [],
 		...overrides,
 	};
 }
@@ -73,7 +74,7 @@ function binding(
 const partiallyCovered: ModelAssignment[] = [
 	binding("IN_HOUSE", inHouseModel),
 	binding("CLOUD", cloudModel, { ready: false }),
-	binding("UNDECLARED", undeclaredModel),
+	binding("UNDECLARED", undeclaredModel, { servedTiers: [] }),
 ];
 
 const everyoneCovered: ModelAssignment[] = [
@@ -82,9 +83,9 @@ const everyoneCovered: ModelAssignment[] = [
 ];
 
 const reviewsOnBothTiers: ModelAssignment[] = [
-	binding("IN_HOUSE", inHouseModel, { servedTiers: ["IN_HOUSE"] }),
+	binding("IN_HOUSE", inHouseModel),
 	binding("IN_HOUSE", inHouseModel, { purpose: "CONVERSATION" }),
-	binding("CLOUD", cloudModel),
+	binding("CLOUD", cloudModel, { servedTiers: [] }),
 ];
 
 const statusLabel = (status: PurposeStatus) => PURPOSE_STATUS_DEFS[status].label;
@@ -109,7 +110,6 @@ const meta = preview.meta({
 		bindings: [binding("IN_HOUSE", inHouseModel)],
 		availableModels: mockAvailableModels,
 		practicesEnabled: true,
-		aiChoiceRequired: false,
 		ownProviderAllowed: true,
 		pendingWrites: new Map(),
 		onFocusPurposeClosed: fn(),
@@ -137,7 +137,7 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Reviews and conversations" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
-		await expect(screen.queryByRole("status")).toBeNull();
+		await expect(canvas.queryByRole("status")).toBeNull();
 	},
 });
 
@@ -145,6 +145,7 @@ export const LoadForbidden = meta.story({
 	args: {
 		state: {
 			status: "error",
+			pending: false,
 			error: {
 				type: "about:blank",
 				title: "Forbidden",
@@ -167,6 +168,7 @@ export const LoadFailed = meta.story({
 	args: {
 		state: {
 			status: "error",
+			pending: false,
 			error: { status: 503, title: "Service Unavailable" },
 			onRetry: retryLoad,
 		},
@@ -180,7 +182,7 @@ export const LoadFailed = meta.story({
 });
 
 export const Quiet = meta.story({
-	args: { bindings: everyoneCovered, aiChoiceRequired: true },
+	args: { bindings: everyoneCovered },
 	play: async ({ canvas }) => {
 		for (const title of ["Practice reviews", "Ask Hephaestus"]) {
 			await expect(trigger(canvas, title)).toHaveAttribute("aria-expanded", "false");
@@ -194,19 +196,35 @@ export const Quiet = meta.story({
 	},
 });
 
-export const PartlySet = meta.story({
-	args: { bindings: [binding("CLOUD", cloudModel)], aiChoiceRequired: true },
+/** One review assignment serves every member, so a cloud model covers In-house members too. */
+export const OneReviewModelForEveryMember = meta.story({
+	args: { bindings: [binding("CLOUD", cloudModel)] },
 	play: async ({ canvas }) => {
-		const reviews = trigger(canvas, "Practice reviews");
-		await expect(reviews).toHaveAccessibleName(
+		await expect(trigger(canvas, "Practice reviews")).toHaveAccessibleName(
+			expect.stringContaining(
+				`In-house: ${cloudModel.displayName} Cloud Cloud: ${cloudModel.displayName}`,
+			),
+		);
+		await expect(
+			within(trigger(canvas, "Practice reviews")).queryByText(statusLabel("PARTLY_SET")),
+		).toBeNull();
+	},
+});
+
+/** A conversation follows the member’s choice, so a cloud model alone leaves In-house members out. */
+export const PartlySet = meta.story({
+	args: { bindings: [binding("CLOUD", cloudModel, { purpose: "CONVERSATION" })] },
+	play: async ({ canvas }) => {
+		const conversations = trigger(canvas, "Ask Hephaestus");
+		await expect(conversations).toHaveAccessibleName(
 			expect.stringContaining(
 				`In-house: none Cloud: ${cloudModel.displayName} ${statusLabel("PARTLY_SET")}`,
 			),
 		);
 		await expect(
-			within(reviews).getByText(statusLabel("PARTLY_SET"), { ignore: ".sr-only" }),
+			within(conversations).getByText(statusLabel("PARTLY_SET"), { ignore: ".sr-only" }),
 		).toBeVisible();
-		await expect(reviews).toHaveAttribute("aria-expanded", "false");
+		await expect(conversations).toHaveAttribute("aria-expanded", "false");
 	},
 });
 
@@ -217,12 +235,12 @@ export const TiersPartiallyCovered = meta.story({
 		await expect(reviewsTrigger).toHaveAttribute("aria-expanded", "true");
 		await expect(reviewsTrigger).toHaveAccessibleName(
 			expect.stringContaining(
-				`In-house: ${inHouseModel.displayName} Cloud: ${inHouseModel.displayName} In-house Not chosen: ${undeclaredModel.displayName} ${statusLabel("NEEDS_ATTENTION")}`,
+				`In-house: ${inHouseModel.displayName} Cloud: ${inHouseModel.displayName} In-house ${statusLabel("NEEDS_ATTENTION")}`,
 			),
 		);
 		const reviews = within(canvas.getByRole("region", { name: "Practice reviews" }));
 
-		await expect(row(reviews, "In-house").queryByText(/ready/iu)).toBeNull();
+		await expect(row(reviews, "In-house").queryByText("Not ready")).toBeNull();
 		await expect(row(reviews, "Cloud").getByText("Not ready")).toBeVisible();
 
 		await userEvent.click(row(reviews, "Cloud").getByRole("combobox", { name: /Cloud/u }));
@@ -232,29 +250,28 @@ export const TiersPartiallyCovered = meta.story({
 	},
 });
 
+/** No AI choice allows an undeclared model, so it covers no conversation. */
 export const NothingCovered = meta.story({
-	args: { bindings: [binding("UNDECLARED", undeclaredModel)] },
+	args: { bindings: [binding("UNDECLARED", undeclaredModel, { purpose: "CONVERSATION" })] },
 	play: async ({ canvas }) => {
-		await expect(trigger(canvas, "Practice reviews")).toHaveAccessibleName(
-			expect.stringContaining(
-				`In-house: none Cloud: none Not chosen: ${undeclaredModel.displayName} ${statusLabel("PARTLY_SET")}`,
-			),
+		await expect(trigger(canvas, "Ask Hephaestus")).toHaveAccessibleName(
+			expect.stringContaining(`In-house: none Cloud: none ${statusLabel("NOT_SET")}`),
 		);
-		const unchosen = row(await openPurpose(canvas, "Practice reviews"), UNCHOSEN_ROW);
-		await expect(unchosen.getByRole("heading", { level: 4 })).toHaveTextContent(UNCHOSEN_ROW);
-		await expect(unchosen.queryByText(DATA_HANDLING_DEFS.UNDECLARED.label)).toBeNull();
+		const undeclared = row(await openPurpose(canvas, "Ask Hephaestus"), UNDECLARED_ROW);
+		await expect(undeclared.getByText(/no conversation uses it\./u)).toBeVisible();
 	},
 });
 
-export const ChoiceRequired = meta.story({
-	args: { bindings: partiallyCovered, aiChoiceRequired: true },
+/** The undeclared assignment is a review fallback; conversations offer it only to be cleared. */
+export const UndeclaredRowOnlyForReviews = meta.story({
+	args: { bindings: everyoneCovered },
 	play: async ({ canvas }) => {
-		await expect(trigger(canvas, "Practice reviews")).not.toHaveAccessibleName(/Not chosen/u);
-		await expect(canvas.queryByText("Not chosen")).toBeNull();
 		const reviews = await openPurpose(canvas, "Practice reviews");
-		await expect(row(reviews, UNCHOSEN_ROW).getByText(/no one uses it now/u)).toBeVisible();
+		await expect(
+			row(reviews, UNDECLARED_ROW).getByText(/when no In-house or Cloud assignment is ready/u),
+		).toBeVisible();
 		const conversations = await openPurpose(canvas, "Ask Hephaestus");
-		await expect(conversations.queryByRole("group", { name: UNCHOSEN_ROW })).toBeNull();
+		await expect(conversations.queryByRole("group", { name: UNDECLARED_ROW })).toBeNull();
 	},
 });
 
@@ -280,9 +297,6 @@ export const SlotRejected = meta.story({
 		const picker = inHouse.getByRole("combobox", { name: /In-house/u });
 		await expect(picker).toHaveTextContent("Local Llama (self-hosted)");
 		await expect(picker).toHaveAttribute("aria-invalid", "true");
-		await expect(inHouse.getByRole("alert")).toHaveTextContent(
-			"This model is declared as Cloud. Assign it under Cloud.",
-		);
 		await expect(picker).toHaveAccessibleDescription(
 			/This model is declared as Cloud\. Assign it under Cloud\./u,
 		);
@@ -360,7 +374,7 @@ export const NoModelsAvailable = meta.story({
 			"No model for this use declared as Cloud is available yet. Ask an instance admin, or add one to a provider under Your providers.",
 		);
 		await expect(
-			row(reviews, UNCHOSEN_ROW).getByText(/No model for this use is available yet/u),
+			row(reviews, UNDECLARED_ROW).getByText(/No model for this use is available yet/u),
 		).toBeVisible();
 		await expect(canvas.getByText("Connect your own provider")).toBeVisible();
 	},
@@ -376,7 +390,7 @@ export const NoModelsOwnProvidersBlocked = meta.story({
 			"No model for this use declared as Cloud is available yet. Ask an instance admin to share one.",
 		);
 		await expect(
-			row(reviews, UNCHOSEN_ROW).getByText(/No model for this use is available yet/u),
+			row(reviews, UNDECLARED_ROW).getByText(/No model for this use is available yet/u),
 		).toHaveTextContent(
 			"No model for this use is available yet. Ask an instance admin to share one.",
 		);
@@ -389,10 +403,18 @@ export const ProjectReviewsDisabled = meta.story({
 		practicesEnabled: false,
 	},
 	play: async ({ canvas }) => {
-		await expect(trigger(canvas, "Practice reviews")).toHaveAccessibleName(
-			new RegExp(`${statusLabel("OFF")}$`, "u"),
+		const summary = trigger(canvas, "Practice reviews");
+		await expect(summary).toHaveAttribute("aria-expanded", "false");
+		const unused = "(not used while practice reviews are off)";
+		await expect(summary).toHaveAccessibleName(
+			expect.stringContaining(
+				`In-house: ${inHouseModel.displayName} ${unused} Cloud: ${cloudModel.displayName} ${unused} ${UNDECLARED_ROW}: ${undeclaredModel.displayName} ${unused} ${statusLabel("OFF")}`,
+			),
 		);
-		await expect(trigger(canvas, "Practice reviews")).toHaveAttribute("aria-expanded", "false");
+		for (const model of [inHouseModel, cloudModel, undeclaredModel]) {
+			await expect(within(summary).getByText(model.displayName)).toBeVisible();
+		}
+		await expect(within(summary).getAllByText(unused)).toHaveLength(3);
 		await expect(
 			canvas.getByText(/Practice reviews are off, so their model is not used\./u),
 		).toBeVisible();
@@ -401,9 +423,6 @@ export const ProjectReviewsDisabled = meta.story({
 			"/w/acme/admin/practices/review?section=automated-review",
 		);
 
-		await expect(trigger(canvas, "Practice reviews")).toHaveAccessibleName(
-			expect.stringContaining(`In-house: none Cloud: none Not chosen: none ${statusLabel("OFF")}`),
-		);
 		const reviews = await openPurpose(canvas, "Practice reviews");
 		await expect(reviews.queryByText("Not ready")).toBeNull();
 		await expect(reviews.queryByRole("alert")).toBeNull();
@@ -411,8 +430,17 @@ export const ProjectReviewsDisabled = meta.story({
 			row(reviews, "In-house").getByRole("button", { name: /^Save assignment/u }),
 		).toBeEnabled();
 		await expect(trigger(canvas, "Ask Hephaestus")).toHaveAccessibleName(
+			expect.stringContaining(`In-house: none Cloud: none ${statusLabel("NOT_SET")}`),
+		);
+	},
+});
+
+export const ReviewsOffWithOneAssignment = meta.story({
+	args: { practicesEnabled: false, bindings: [binding("IN_HOUSE", inHouseModel)] },
+	play: async ({ canvas }) => {
+		await expect(trigger(canvas, "Practice reviews")).toHaveAccessibleName(
 			expect.stringContaining(
-				`In-house: none Cloud: none Not chosen: none ${statusLabel("NOT_SET")}`,
+				`In-house: ${inHouseModel.displayName} (not used while practice reviews are off) Cloud: none ${UNDECLARED_ROW}: none ${statusLabel("OFF")}`,
 			),
 		);
 	},
@@ -495,15 +523,17 @@ export const AdvancedDisclosure = meta.story({
 });
 
 export const InvalidRunLimit = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ args, canvas }) => {
 		const inHouse = row(await openPurpose(canvas, "Practice reviews"), "In-house");
 		await openAdvanced(inHouse);
 
-		await userEvent.clear(inHouse.getByLabelText(/^Timeout \(seconds\)/u));
+		const timeout = inHouse.getByLabelText(/^Timeout \(seconds\)/u);
+		await userEvent.clear(timeout);
 		await userEvent.click(inHouse.getByRole("button", { name: /^Save assignment/u }));
 
-		await expect(await canvas.findByText("Enter a number of seconds.")).toBeVisible();
-		await expect(screen.queryByRole("status")).toBeNull();
+		await expect(timeout).toHaveAttribute("aria-invalid", "true");
+		await expect(timeout).toHaveAccessibleDescription("Enter a number of seconds.");
+		await expect(args.onSave).not.toHaveBeenCalled();
 	},
 });
 
@@ -537,7 +567,7 @@ export const InUse = meta.story({
 		await expect(glyphTone("Ask Hephaestus")).toBe(glyphTone("Practice reviews"));
 		await expect(trigger(canvas, "Ask Hephaestus")).toHaveAccessibleName(
 			expect.stringContaining(
-				`In-house: ${inHouseModel.displayName} Cloud: ${inHouseModel.displayName} In-house Not chosen: none ${statusLabel("PARTLY_SET")}`,
+				`In-house: ${inHouseModel.displayName} Cloud: ${inHouseModel.displayName} In-house`,
 			),
 		);
 	},

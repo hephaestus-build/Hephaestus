@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackProviderReadback;
@@ -53,7 +52,6 @@ public class FeedbackSendService {
 
     private final FeedbackSendTransactions transactions;
     private final FeedbackTargetResolver targets;
-    private final List<SummaryWriter> summaries;
     private final List<LineNoteWriter> notes;
     private final PostedCopyCorrector corrector;
     private final FeedbackReadbackMeters readbacks;
@@ -71,17 +69,29 @@ public class FeedbackSendService {
         long workspaceId = Objects.requireNonNull(owner.workspaceId());
         UUID feedbackId = FeedbackSendQueue.feedbackOf(owner.idempotencyKey());
         var action = FeedbackSendQueue.actionOf(owner.idempotencyKey());
-        // The fence checks the sources against this server's mirror under its locks. A provider that cannot be reached
-        // here throws before the claim, which the outbox retries; the piece is never withheld for a cold mirror.
-        if (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
-            gate.syncSources(workspaceId, feedbackId);
+        if (transactions.superseded(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
+        boolean reconciling = owner.payload().hasNonNull("reconciles");
+        boolean syncSources = action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT;
+        // The fence checks the sources against this server's mirror under its locks. A reconciling send checks
+        // Silent Mode before it contacts the provider, including when it refreshes that mirror.
+        if (syncSources && !reconciling) gate.syncSources(workspaceId, feedbackId);
         var attempt = transactions.claim(workspaceId, feedbackId, owner);
         if (attempt == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        if (reconciling)
+            attempt = new FeedbackSendTransactions.Attempt(
+                    attempt.feedback(),
+                    attempt.action(),
+                    attempt.copies().stream()
+                            .filter(copy -> copy.getState() != FeedbackCopyState.PLANNED)
+                            .toList(),
+                    attempt.attempts());
         // Readback deletes a package's leftover draft, a write that Silent Mode refuses. The send waits without
         // spending an attempt, so lifting Silent Mode settles it.
         if (attempt.action() != FeedbackSendAction.RETRACT
                 && attempt.copies().stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
                 && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
+        if (syncSources && reconciling) gate.syncSources(workspaceId, feedbackId);
+        boolean issueCopyUnconfirmed = false;
         try {
             var target = attempt.action() == FeedbackSendAction.RETRACT
                             || attempt.copies().stream().anyMatch(copy -> copy.getWriteStartedAt() != null)
@@ -97,10 +107,7 @@ public class FeedbackSendService {
                     if (target.item().kind().value().equals("scm.pull_request")) {
                         var waiting = packageOnWork(attempt, target, owner, writes);
                         if (waiting != null) return waiting;
-                    } else
-                        for (var copy : attempt.copies())
-                            if (copy.getKind() == FeedbackCopyKind.SUMMARY)
-                                summary(attempt, target, owner, copy, writes);
+                    } else issueCopyUnconfirmed = endIssueCopies(attempt, owner);
                 }
             }
             if (writes.refusedByAction()) return new ActionResult.Abandoned();
@@ -120,66 +127,40 @@ public class FeedbackSendService {
                     feedbackId,
                     failure.getClass().getName());
         }
-        return transactions.finish(workspaceId, feedbackId, owner);
+        var result = transactions.finish(workspaceId, feedbackId, owner);
+        // The copy cannot be read back, so waiting would spend every attempt on the same answer.
+        return issueCopyUnconfirmed && result instanceof ActionResult.Reread
+                ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
+                : result;
     }
 
-    private void summary(
-            FeedbackSendTransactions.Attempt attempt,
-            FeedbackTarget target,
-            ActionAttempt owner,
-            FeedbackCopy copy,
-            FirstWrite writes) {
-        if (copy.getState() != FeedbackCopyState.PLANNED && copy.getState() != FeedbackCopyState.WRITE_STARTED) return;
-        var matching = summaries.stream()
-                .filter(writer -> writer.kind() == target.integration().kind())
-                .toList();
-        if (matching.size() != 1) {
-            transactions.withholdCopies(
-                    copy.getWorkspaceId(),
-                    copy.getFeedbackId(),
-                    owner,
-                    List.of(copy.getId()),
-                    FeedbackStopReason.RECIPIENT_UNAVAILABLE);
-            return;
-        }
-        var writer = matching.getFirst();
-        var content = new SummaryContent(
-                copy.getId(),
-                Objects.requireNonNull(attempt.feedback().getBody()),
-                Objects.requireNonNull(copy.getWriteKey()),
-                Objects.requireNonNull(copy.getWriteMarker()),
-                null,
-                attempt.feedback().getProvenance());
-        if (copy.getState() == FeedbackCopyState.WRITE_STARTED) {
-            var readAt = clock.instant();
-            var lookup = writer.findExistingSummary(target, content);
-            readbacks.record(target.integration().kind(), lookup.presence());
-            if (lookup.presence() == LookupPresence.FOUND) {
-                var handle = Objects.requireNonNull(lookup.handle());
-                transactions.receipt(
+    /**
+     * An issue gets no copy on the work any more, and its provider writer reads and writes only pull and merge
+     * requests. A copy from before that change ends here, with no provider call. A started write may have reached the
+     * provider, so it ends unconfirmed, with its write evidence kept. A planned copy was never written, so it is
+     * withheld. Returns whether a started copy ended unconfirmed.
+     */
+    private boolean endIssueCopies(FeedbackSendTransactions.Attempt attempt, ActionAttempt owner) {
+        boolean unconfirmed = false;
+        for (var copy : attempt.copies()) {
+            if (copy.getKind() != FeedbackCopyKind.SUMMARY) continue;
+            if (copy.getState() == FeedbackCopyState.WRITE_STARTED) {
+                transactions.unconfirmed(
                         copy.getWorkspaceId(),
                         copy.getFeedbackId(),
                         owner,
-                        List.of(new CopyReceipt(
-                                copy.getId(),
-                                CopyDisposition.PRESERVED_EXISTING,
-                                handle.externalRef(),
-                                handle.url(),
-                                true,
-                                null)));
-            } else if (lookup.presence() == LookupPresence.ABSENT)
-                transactions.absent(copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId(), readAt);
-            return;
+                        copy.getId(),
+                        "The copy is on an issue and can no longer be read back.");
+                unconfirmed = true;
+            } else if (copy.getState() == FeedbackCopyState.PLANNED)
+                transactions.withholdCopies(
+                        copy.getWorkspaceId(),
+                        copy.getFeedbackId(),
+                        owner,
+                        List.of(copy.getId()),
+                        FeedbackStopReason.RECIPIENT_UNAVAILABLE);
         }
-        if (!writes.begin(() -> transactions.fence(
-                copy.getWorkspaceId(), copy.getFeedbackId(), owner, List.of(copy.getId()), List.of()))) return;
-        var handle = writer.postSummary(target, content);
-        transactions.receipt(
-                copy.getWorkspaceId(),
-                copy.getFeedbackId(),
-                owner,
-                List.of(new CopyReceipt(
-                        copy.getId(), CopyDisposition.POSTED, handle.externalRef(), handle.url(), true, null)));
+        return unconfirmed;
     }
 
     /**
@@ -193,6 +174,9 @@ public class FeedbackSendService {
         UUID feedbackId = attempt.feedback().getId();
         var unresolved = copies(attempt, FeedbackCopyState.WRITE_STARTED);
         var planned = copies(attempt, FeedbackCopyState.PLANNED);
+        // Silent Mode can engage while the send refreshes its sources or resolves its target. Readback can delete a
+        // leftover draft, a write that Silent Mode refuses.
+        if (!unresolved.isEmpty() && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
         // While a write may have reached the provider, only readback may settle it: a planned sibling is not sent.
         if (!unresolved.isEmpty() && !planned.isEmpty()) {
             transactions.withholdCopies(
@@ -248,8 +232,17 @@ public class FeedbackSendService {
         }
         // The locked checks read this server's copy of the work, which can miss a push. The provider's head decides,
         // read once for this send. Nothing is written for a reviewed version that is no longer the head.
-        switch (writer.liveHead(target)) {
-            case CURRENT -> {}
+        var head = writer.liveHead(target);
+        switch (head) {
+            case CURRENT -> {
+                if (planned.stream().anyMatch(copy -> copy.getLastError() != null))
+                    transactions.recordHeadCheck(
+                            workspaceId,
+                            feedbackId,
+                            owner,
+                            planned.stream().map(FeedbackCopy::getId).toList(),
+                            head);
+            }
             case MOVED -> {
                 transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.REVIEWED_VERSION_CHANGED);
                 return null;
@@ -258,12 +251,25 @@ public class FeedbackSendService {
                 transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.SOURCE_BRANCH_MISSING);
                 return null;
             }
-            case UNKNOWN -> {
-                log.info(
-                        "Feedback send waits for the provider head: workspaceId={}, feedbackId={}, attempt={}",
+            case REPLACED -> {
+                // GitLab reuses a number only after the reviewed item was deleted: the reviewed work is gone.
+                transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.ITEM_GONE);
+                return null;
+            }
+            case RATE_LIMITED, READ_FAILED -> {
+                transactions.recordHeadCheck(
                         workspaceId,
                         feedbackId,
-                        owner.attempt());
+                        owner,
+                        planned.stream().map(FeedbackCopy::getId).toList(),
+                        head);
+                log.info(
+                        "Feedback send waits for the provider head: workspaceId={}, feedbackId={}, attempt={},"
+                                + " cause={}",
+                        workspaceId,
+                        feedbackId,
+                        owner.attempt(),
+                        head);
                 return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
             }
         }
@@ -338,8 +344,14 @@ public class FeedbackSendService {
                 new FeedbackAnchor(
                         Objects.requireNonNull(copy.getPath()), copy.getStartLine(), copy.getEndLine(), copy.getSide()),
                 Objects.requireNonNull(copy.getBody()),
-                Objects.requireNonNull(copy.getWriteKey()),
+                providerWriteKey(copy),
                 Objects.requireNonNull(copy.getWriteMarker()),
                 copy.getProvenance());
+    }
+
+    static String providerWriteKey(FeedbackCopy copy) {
+        return DeliveryKeys.workMarkerOf(Objects.requireNonNull(copy.getWriteMarker()))
+                .map(marker -> marker.key() + ":" + marker.part())
+                .orElseGet(() -> Objects.requireNonNull(copy.getWriteKey()));
     }
 }

@@ -214,8 +214,8 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                 null, // parentIssueId - handled separately by dependency sync
                 null, // subIssuesTotal - populated by sub-issue sync, not from DTO
                 null, // subIssuesCompleted - populated by sub-issue sync, not from DTO
-                null // subIssuesPercentCompleted - populated by sub-issue sync, not from DTO
-                );
+                null, // subIssuesPercentCompleted - populated by sub-issue sync, not from DTO
+                /* sameItemOnly= */ false);
 
         // Re-fetch to get a JPA-managed entity for relationship handling below.
         Issue issue = issueRepository

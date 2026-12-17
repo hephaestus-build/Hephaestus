@@ -17,15 +17,6 @@ public record NotificationPreferencesDTO(
 
         @Schema(requiredMode = RequiredMode.REQUIRED) boolean workspaceAlerts,
 
-        @Schema(requiredMode = RequiredMode.REQUIRED, description = "The weekly digest is on")
-        boolean weeklyDigest,
-
-        @Schema(
-                requiredMode = RequiredMode.REQUIRED,
-                description =
-                        "Hephaestus can answer in at least one of your workspaces, so a weekly digest can be written")
-        boolean weeklyDigestAvailable,
-
         @NonNull String etag,
 
         @Schema(requiredMode = RequiredMode.REQUIRED) boolean productFeedbackUpdates) {}

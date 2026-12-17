@@ -18,7 +18,22 @@ import org.jspecify.annotations.Nullable;
  */
 public interface TeamSubmissions {
 
-    /** The team's items that have a version to read, the item with the newest submission first. */
+    /** The largest document in bytes, before any transport encoding (ADR 0165). */
+    int MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
+
+    /** The longest title and note, in code points. */
+    int MAX_TITLE_LENGTH = 200;
+
+    int MAX_NOTE_LENGTH = 10_000;
+
+    /**
+     * Whether each method admits the sender now: the workspace is active with the team mentor on, the sender's account
+     * is active, and the sender is a current member of the team. A host lists only the teams that it admits, so a
+     * listed team never answers its read as an unknown team.
+     */
+    boolean admits(Sender sender);
+
+    /** The team's items with an available version and a source that is not suppressed, newest submission first. */
     List<Item> items(Sender sender);
 
     /**

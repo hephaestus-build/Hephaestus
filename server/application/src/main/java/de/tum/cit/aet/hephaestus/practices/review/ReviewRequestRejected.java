@@ -29,7 +29,12 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         /** The review setup cannot start this review, such as a review of a repository without a budget. */
         SETUP_UNSUPPORTED,
         /** The requester asked for as many reviews in the last hour as one person may. */
-        REQUESTER_QUOTA_EXHAUSTED;
+        REQUESTER_QUOTA_EXHAUSTED,
+        /**
+         * The workspace has a ready review model, and the AI choice of a person the review is about (none made, No AI,
+         * or a tier ceiling) keeps every one from the work. A retry fails until that person chooses.
+         */
+        MEMBER_AI_DECLINED;
 
         public boolean transientReason() {
             return this == BUDGET_UNAVAILABLE
@@ -77,7 +82,8 @@ public final class ReviewRequestRejected extends ErrorResponseException {
             case REQUEST_CONFLICT, VERSION_CHANGED, WORKSPACE_INACTIVE, SCAN_ACTIVE, PRACTICES_CHANGED, TRIAL_ACTIVE ->
                 HttpStatus.CONFLICT;
             case BUDGET_UNAVAILABLE, REQUESTER_QUOTA_EXHAUSTED -> HttpStatus.TOO_MANY_REQUESTS;
-            case ITEM_INELIGIBLE, REF_UNSUPPORTED, SETUP_UNSUPPORTED -> HttpStatus.UNPROCESSABLE_CONTENT;
+            case ITEM_INELIGIBLE, REF_UNSUPPORTED, SETUP_UNSUPPORTED, MEMBER_AI_DECLINED ->
+                HttpStatus.UNPROCESSABLE_CONTENT;
             case SETUP_UNAVAILABLE -> HttpStatus.NOT_FOUND;
             case MODEL_UNAVAILABLE, SOURCE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };

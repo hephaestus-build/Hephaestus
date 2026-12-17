@@ -94,35 +94,6 @@ class GitLabMrResolver {
         return new MrCoordinates(projectPath, iid);
     }
 
-    /**
-     * Resolves an issue's GraphQL global gid ({@code GetIssueGlobalId}). GitLab's {@code createNote}
-     * mutation takes any {@code NoteableID}, so the same note-posting path serves issues once the gid
-     * is resolved — only this lookup differs from the MR path.
-     */
-    String resolveIssueGid(long scopeId, String projectPath, int issueIid) {
-        ClientGraphQlResponse response = gitLabProvider
-                .forScope(scopeId)
-                .documentName("GetIssueGlobalId")
-                .variable("fullPath", projectPath)
-                .variable("iid", String.valueOf(issueIid))
-                .execute()
-                .block(GRAPHQL_TIMEOUT);
-
-        if (response == null) {
-            throw new FeedbackDeliveryException(
-                    "The lookup of the issue gid returned no response: " + projectPath + "#" + issueIid);
-        }
-        String gid = Objects.requireNonNull(response).field("project.issue.id").getValue();
-        if (gid == null) {
-            List<?> errors = Objects.requireNonNull(response).getErrors();
-            throw new FeedbackDeliveryException("Issue not found through GraphQL: " + projectPath
-                    + "#"
-                    + issueIid
-                    + (errors.isEmpty() ? "" : ", errors=" + errors));
-        }
-        return gid;
-    }
-
     /** Splits {@code "project/full/path#42"} (GitLab issue external-id convention) into path + iid. */
     static MrCoordinates parseIssueSubjectExternalId(String subjectExternalId) {
         if (subjectExternalId == null || subjectExternalId.isBlank()) {

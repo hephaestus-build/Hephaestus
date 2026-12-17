@@ -14,7 +14,6 @@ import {
 	UNKNOWN_DATA_HANDLING_DEF,
 	DATA_HANDLING_DEFS,
 	type DataHandlingTier,
-	UNCHOSEN_MEMBERS,
 } from "@/components/practice-vocabulary/data-handling-defs";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -29,11 +28,9 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { capitalise, hasText } from "@/lib/text";
+import { hasText } from "@/lib/text";
 import type { BindingTarget, BindingWrite } from "./ModelAssignmentsPage";
 import { ModelPicker, type ModelSelection } from "./ModelPicker";
-
-const UNCHOSEN_ROW_TITLE = capitalise(UNCHOSEN_MEMBERS);
 
 const MIN_TIMEOUT_SECONDS = 30;
 const MAX_TIMEOUT_SECONDS = 10_800;
@@ -107,7 +104,6 @@ interface ModelAssignmentEditorProps {
 	target: BindingTarget;
 	binding?: ModelAssignment;
 	availableModels: AvailableLlmModel[];
-	aiChoiceRequired: boolean;
 	ownProviderAllowed: boolean;
 	practiceReviewsOff: boolean;
 	pendingWrite?: BindingWrite;
@@ -120,7 +116,6 @@ export function ModelAssignmentEditor({
 	target,
 	binding,
 	availableModels,
-	aiChoiceRequired,
 	ownProviderAllowed,
 	practiceReviewsOff,
 	pendingWrite,
@@ -136,7 +131,6 @@ export function ModelAssignmentEditor({
 
 	const undeclared = tier === "UNDECLARED";
 	const tierLabel = definitionFor(DATA_HANDLING_DEFS, tier, UNKNOWN_DATA_HANDLING_DEF).label;
-	const rowTitle = undeclared ? UNCHOSEN_ROW_TITLE : tierLabel;
 	// The undeclared row takes any model; a declared row holds only models of its own tier.
 	const pickerTier = undeclared ? undefined : tier;
 	const noModels = !availableModels.some(
@@ -164,20 +158,7 @@ export function ModelAssignmentEditor({
 	const modelError = showErrors && !selection ? "Choose the model this runs on." : null;
 	const timeoutError = showErrors ? fieldErrors?.timeoutSeconds?.[0] : undefined;
 
-	const modelId = `${rowId}-model`;
 	const modelLabelId = `${rowId}-model-label`;
-	const modelHintId = `${rowId}-model-hint`;
-	const modelErrorId = `${rowId}-model-error`;
-	const saveErrorId = `${rowId}-save-error`;
-	const timeoutErrorId = `${rowId}-timeout-error`;
-	const modelDescribedBy = Object.entries({
-		[modelHintId]: hintShown,
-		[modelErrorId]: hasText(modelError),
-		[saveErrorId]: hasText(refusal),
-	})
-		.filter(([, shown]) => shown)
-		.map(([id]) => id)
-		.join(" ");
 
 	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -201,38 +182,32 @@ export function ModelAssignmentEditor({
 	};
 
 	// Every row repeats the same controls, so each control names its row for a screen reader.
-	const forRow = <span className="sr-only"> for {rowTitle}</span>;
+	const forRow = <span className="sr-only"> for {tierLabel}</span>;
 
 	return (
 		<div role="group" aria-labelledby={headingId} className="space-y-3 py-4 last:pb-0">
 			<TierEditorHeading
 				id={headingId}
+				purpose={purpose}
 				tier={tier}
-				aiChoiceRequired={aiChoiceRequired}
 				readiness={binding && !practiceReviewsOff ? bindingReadiness(binding) : null}
 			/>
 			<form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-2">
 				{/* Picker, switch and buttons on one line from `md`; the switch and buttons sit level
 				    with the picker, below its label, whatever hint grows under it. */}
 				<div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-[minmax(0,32rem)_auto_1fr]">
-					<Field data-invalid={Boolean(modelError ?? refusal)}>
-						<FieldLabel id={modelLabelId} htmlFor={modelId}>
-							Model{forRow}
-						</FieldLabel>
+					<Field invalid={Boolean(modelError ?? refusal)}>
+						<FieldLabel id={modelLabelId}>Model{forRow}</FieldLabel>
 						<ModelPicker
-							id={modelId}
 							aria-labelledby={modelLabelId}
 							availableModels={availableModels}
 							tier={pickerTier}
 							value={selection}
 							onChange={setSelection}
 							disabled={pending || noModels}
-							invalid={Boolean(modelError ?? refusal)}
-							aria-describedby={modelDescribedBy}
 						/>
 						{hintShown && (
 							<ModelHint
-								id={modelHintId}
 								movedModel={boundModelMoved ? boundModel : undefined}
 								noModels={noModels}
 								undeclared={undeclared}
@@ -240,14 +215,13 @@ export function ModelAssignmentEditor({
 								ownProviderAllowed={ownProviderAllowed}
 							/>
 						)}
-						{modelError && <FieldError id={modelErrorId}>{modelError}</FieldError>}
-						{hasText(refusal) && <FieldError id={saveErrorId}>{refusal}</FieldError>}
+						{modelError && <FieldError match>{modelError}</FieldError>}
+						{hasText(refusal) && <FieldError match>{refusal}</FieldError>}
 					</Field>
 
 					<Field orientation="horizontal" className="w-auto md:mt-7 md:h-8">
-						<FieldLabel htmlFor={`${rowId}-enabled`}>Use this model{forRow}</FieldLabel>
+						<FieldLabel>Use this model{forRow}</FieldLabel>
 						<Switch
-							id={`${rowId}-enabled`}
 							checked={selection != null && enabled}
 							onCheckedChange={setEnabled}
 							disabled={pending || selection == null}
@@ -278,8 +252,8 @@ export function ModelAssignmentEditor({
 						<FieldSet className="pt-2 pb-2">
 							<FieldLegend variant="label">Limits</FieldLegend>
 							<FieldGroup>
-								<Field data-invalid={Boolean(timeoutError)}>
-									<FieldLabel htmlFor={`${rowId}-timeout`}>Timeout (seconds){forRow}</FieldLabel>
+								<Field invalid={Boolean(timeoutError)}>
+									<FieldLabel>Timeout (seconds){forRow}</FieldLabel>
 									<Input
 										id={`${rowId}-timeout`}
 										type="number"
@@ -287,14 +261,10 @@ export function ModelAssignmentEditor({
 										min={MIN_TIMEOUT_SECONDS}
 										max={ceiling.max}
 										value={timeoutSeconds}
-										aria-invalid={Boolean(timeoutError)}
-										aria-describedby={hasText(timeoutError) ? timeoutErrorId : undefined}
 										onChange={(e) => setTimeoutSeconds(e.target.value)}
 										disabled={pending}
 									/>
-									{hasText(timeoutError) && (
-										<FieldError id={timeoutErrorId}>{timeoutError}</FieldError>
-									)}
+									{hasText(timeoutError) && <FieldError match>{timeoutError}</FieldError>}
 								</Field>
 							</FieldGroup>
 						</FieldSet>
@@ -307,13 +277,12 @@ export function ModelAssignmentEditor({
 
 interface TierEditorHeadingProps {
 	id: string;
+	purpose: BindingTarget["purpose"];
 	tier: DataHandlingTier;
-	aiChoiceRequired: boolean;
 	readiness: BindingReadiness | null;
 }
 
-function TierEditorHeading({ id, tier, aiChoiceRequired, readiness }: TierEditorHeadingProps) {
-	const undeclared = tier === "UNDECLARED";
+function TierEditorHeading({ id, purpose, tier, readiness }: TierEditorHeadingProps) {
 	const { label, icon: TierIcon } = definitionFor(
 		DATA_HANDLING_DEFS,
 		tier,
@@ -324,11 +293,9 @@ function TierEditorHeading({ id, tier, aiChoiceRequired, readiness }: TierEditor
 			<div className="min-w-0 flex-1 space-y-0.5">
 				<h4 id={id} className="flex items-center gap-2 text-sm font-medium">
 					<TierIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-					{undeclared ? UNCHOSEN_ROW_TITLE : label}
+					{label}
 				</h4>
-				<p className="text-sm text-muted-foreground">
-					{bindingAudience(undeclared, aiChoiceRequired, label)}
-				</p>
+				<p className="text-sm text-muted-foreground">{bindingAudience(purpose, tier, label)}</p>
 			</div>
 			{readiness && <StatusBadge def={BINDING_READINESS_DEFS[readiness]} />}
 		</div>
@@ -336,7 +303,6 @@ function TierEditorHeading({ id, tier, aiChoiceRequired, readiness }: TierEditor
 }
 
 interface ModelHintProps {
-	id: string;
 	movedModel?: AvailableLlmModel;
 	noModels: boolean;
 	undeclared: boolean;
@@ -346,7 +312,6 @@ interface ModelHintProps {
 }
 
 function ModelHint({
-	id,
 	movedModel,
 	noModels,
 	undeclared,
@@ -355,7 +320,7 @@ function ModelHint({
 }: ModelHintProps) {
 	if (movedModel) {
 		return (
-			<FieldDescription id={id}>
+			<FieldDescription>
 				{movedModel.displayName} is now declared as{" "}
 				<span className="font-medium">
 					{
@@ -380,7 +345,7 @@ function ModelHint({
 	}
 	if (undeclared) {
 		return (
-			<FieldDescription id={id}>
+			<FieldDescription>
 				No model for this use is available yet.{" "}
 				{ownProviderAllowed
 					? "Ask an instance admin to share one, or connect a provider under Your providers."
@@ -389,7 +354,7 @@ function ModelHint({
 		);
 	}
 	return (
-		<FieldDescription id={id}>
+		<FieldDescription>
 			No model for this use declared as <span className="font-medium">{tierLabel}</span> is
 			available yet.{" "}
 			{ownProviderAllowed
@@ -431,12 +396,25 @@ function RowActions({ bound, pendingWrite, forRow, onClear }: RowActionsProps) {
 	);
 }
 
-function bindingAudience(undeclared: boolean, required: boolean, tierLabel: string): string {
-	if (!undeclared) {
-		return `For members whose AI choice allows ${tierLabel}.`;
+function bindingAudience(
+	purpose: BindingTarget["purpose"],
+	tier: DataHandlingTier,
+	tierLabel: string,
+): string {
+	if (purpose === "CONVERSATION") {
+		return tier === "UNDECLARED"
+			? "No member’s AI choice allows this assignment, so no conversation uses it."
+			: `For members whose AI choice allows ${tierLabel}.`;
 	}
-	if (required) {
-		return "For members who have not chosen yet, when choosing is optional. Every member here must choose, so no one uses it now.";
+	switch (tier) {
+		case "IN_HOUSE": {
+			return "Every review uses this one when it is ready.";
+		}
+		case "CLOUD": {
+			return "Reviews use this one when no In-house assignment is ready.";
+		}
+		case "UNDECLARED": {
+			return "Reviews use this one when no In-house or Cloud assignment is ready.";
+		}
 	}
-	return "For members who have not chosen yet, when choosing is optional. A member who has chosen never uses it.";
 }

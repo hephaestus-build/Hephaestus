@@ -40,11 +40,11 @@ export function useUpdateNotice(): void {
 		if (latest == null || latest === "DEV" || latest === version) {
 			return;
 		}
-		const id = toast("Hephaestus was updated", {
+		const id = toast.info("Hephaestus was updated", {
 			id: "deployment-update",
 			description: "You can keep working. Save any text you need before you reload.",
 			duration: Number.POSITIVE_INFINITY,
-			action: { label: "Reload page", onClick: () => window.location.reload() },
+			action: { label: "Reload page", onAction: () => window.location.reload() },
 		});
 		return () => {
 			toast.dismiss(id);

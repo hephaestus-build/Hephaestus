@@ -45,12 +45,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.dao.QueryTimeoutException;
@@ -62,19 +65,42 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Tag("unit")
 class ConnectionServiceTest extends BaseUnitTest {
 
+    private static ConnectionRepository.LiveOwner live(long workspaceId, IntegrationState state) {
+        return new ConnectionRepository.LiveOwner(workspaceId, state);
+    }
+
     @Test
     void shouldResolveExactlyOneActiveWorkspaceAndRefuseAnAmbiguousProviderInstance() {
-        when(connectionRepository.findWorkspaceIdsByKindAndInstanceKeyAndState(
-                        eq(IntegrationKind.SLACK), eq("T1"), eq(IntegrationState.ACTIVE), any()))
+        when(connectionRepository.findLiveOwners(eq(IntegrationKind.SLACK), eq("T1"), any()))
                 .thenReturn(List.of())
-                .thenReturn(List.of(1L))
-                .thenReturn(List.of(1L, 2L));
-        assertThat(service.findUniqueActiveWorkspaceId(IntegrationKind.SLACK, "T1"))
+                .thenReturn(List.of(live(1L, IntegrationState.ACTIVE)))
+                .thenReturn(List.of(live(1L, IntegrationState.ACTIVE), live(2L, IntegrationState.ACTIVE)))
+                .thenReturn(List.of(live(3L, IntegrationState.SUSPENDED)));
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
                 .isEmpty();
-        assertThat(service.findUniqueActiveWorkspaceId(IntegrationKind.SLACK, "T1"))
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
                 .contains(1L);
-        assertThat(service.findUniqueActiveWorkspaceId(IntegrationKind.SLACK, "T1"))
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
                 .isEmpty();
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldDecideWhoOwnsAnInstanceWithOneReadIncludingASuspendedConnection() {
+        when(connectionRepository.findLiveOwners(eq(IntegrationKind.SLACK), eq("T1"), any()))
+                .thenReturn(List.of(live(3L, IntegrationState.SUSPENDED)))
+                .thenReturn(List.of(live(1L, IntegrationState.ACTIVE), live(3L, IntegrationState.SUSPENDED)))
+                .thenReturn(List.of(live(3L, IntegrationState.SUSPENDED), live(4L, IntegrationState.SUSPENDED)));
+
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", true))
+                .contains(3L);
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", true))
+                .contains(1L);
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", true))
+                .isEmpty();
+        // Each decision is one read: no second read can see another state.
+        verify(connectionRepository, times(3)).findLiveOwners(eq(IntegrationKind.SLACK), eq("T1"), any());
     }
 
     @Mock
@@ -351,6 +377,35 @@ class ConnectionServiceTest extends BaseUnitTest {
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
         verify(syncJobService, never()).requestCancelForTeardown(anyLong());
+    }
+
+    @Test
+    void disconnectsAStoredFigmaConnectionUnderTheJobFenceWithoutProviderTeardown() {
+        var stored = connection(55L, IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
+        service.disconnect(stored, disconnectRequest(), null);
+        assertThat(stored.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        verify(syncJobService).requestCancelForTeardown(55L);
+        assertThat(stored.getProviderTeardownRequestedAt()).isNull();
+        assertThat(journal.facts()).isEmpty();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void recoveryRecordsWhyItSkipsAStoredFigmaConnection(CapturedOutput output) {
+        var stored = connection(55L, IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
+        var recovery = new RestoredConnectionErasure(connectionRepository, service, List.of());
+        assertThat(recovery.disconnectAgain(7L, 55L)).isFalse();
+        assertThat(output).contains("reason=readerOnly", "kind=FIGMA", "connectionId=55");
+        assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
+    }
+
+    @Test
+    void refusesToDisconnectAnIntegrationWithAMissingEraseStrategy() {
+        var stored = connectionInState(IntegrationState.ACTIVE);
+        assertThatThrownBy(() -> service.disconnect(stored, disconnectRequest(), null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("turned off on this instance");
+        assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
     }
 
     @Test

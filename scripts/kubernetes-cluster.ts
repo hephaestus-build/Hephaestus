@@ -19,7 +19,10 @@
  *   turn-removal  with the same fakes: deleting a question fences the reply that runs on it, and the
  *            next model request holds none of a removed thread anchor's text
  *   team-proof  with the same fakes, the model scripted by --script: the #5411 proof's two workspaces, only
- *            lf-proof permitted for team AI, then --journey runs against the release (learning-fund/TEAM-PROOF.md)
+ *            lf-proof permitted for team AI, then --journey runs against the release (learning-fund/TEAM-PROOF.md).
+ *            With --live-journey, --live-base-url, --live-key-file and --live-model, --live-passes LIVE passes follow,
+ *            each on a fresh release of the same images: the workspaces' model becomes that gateway's, through a
+ *            forwarder that records each request.
  *   gvisor   the pinned gVisor of k3s-containerd.toml.tmpl, unpacked into --work, for k3s nodes to mount
  *   sandbox-icmp  the host firewall's sandbox ICMP table, loaded into each node of the k3d cluster
  *   render   the manifests of those values for synthetic images, with backups on and with an external
@@ -50,6 +53,7 @@ import {
 	readFile,
 	rename,
 	rm,
+	stat,
 	writeFile,
 } from "node:fs/promises";
 import { BlockList, connect, createServer, isIP } from "node:net";
@@ -64,6 +68,7 @@ import type { ChartImage } from "./kubernetes-chart.ts";
 import { submitTurn } from "./lib/capacity-chat.ts";
 import { ROLL_ECHO, rollOutput } from "./lib/capacity-replay.ts";
 import {
+	bindLiveModel,
 	bindReplayModel,
 	releaseSilentMode,
 	syntheticApi,
@@ -89,6 +94,7 @@ import {
 import { parseResolvedImages } from "./resolve-release-images.ts";
 import { isolationGate, type Target } from "./sandbox-isolation.ts";
 import { FAKE_INSTALL_CODE, FAKE_MEMBER, FAKE_TEAM } from "./slack-fake.ts";
+import { liveUpstream } from "./team-proof-live-proxy.ts";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const CHART = path.join(ROOT, "deploy", "chart", "hephaestus");
@@ -278,6 +284,11 @@ async function kubectl(args: string[], input?: string, signal?: AbortSignal): Pr
 		...(input === undefined ? {} : { input }),
 		signal,
 	});
+}
+
+async function kubectlSucceeds(args: string[]): Promise<boolean> {
+	const [command, ...prefix] = kubectlCommand;
+	return succeeds(command, [...prefix, ...args]);
 }
 
 /** Applies a manifest from standard input, so that no generated value appears in an argument list. */
@@ -470,16 +481,39 @@ export async function lostCa(work: string): Promise<boolean> {
 	return !hasCa && Object.keys(await secretData(`${RELEASE}-postgresql-tls`, NAMESPACE)).length > 0;
 }
 
-/** Installs the pinned Gateway API definitions on a cluster that has none; a cluster's own stay as they are. */
-async function gatewayApi(work: string): Promise<void> {
-	const installed = await output("kubectl", ["get", "crd", "-o", "name"]);
-	if (
-		installed
-			.split("\n")
-			.includes(
-				"customresourcedefinition.apiextensions.k8s.io/httproutes.gateway.networking.k8s.io",
-			)
-	) {
+const HTTPROUTES =
+	"customresourcedefinition.apiextensions.k8s.io/httproutes.gateway.networking.k8s.io";
+
+/**
+ * Installs the pinned Gateway API definitions on a cluster that has none; a cluster's own stay as they are.
+ *
+ * k3s installs them through its bundled HelmChart `kube-system/gateway-api-crd`. Its Job can finish
+ * between a check for the definitions and an apply of ours. Helm's field manager then owns them, and
+ * the server-side apply fails with a conflict. So on k3s this waits for them and applies nothing.
+ * The server version tells k3s apart from the moment the API answers; the HelmChart object comes later,
+ * so a check for it can still race.
+ */
+export async function gatewayApi(work: string, pause = 10_000): Promise<void> {
+	const { gitVersion } = asRecord(
+		parseJson(await kubectl(["get", "--raw", "/version"])),
+		"Kubernetes server version",
+	);
+	if (asString(gitVersion, "Kubernetes server version").includes("+k3s")) {
+		// `kubectl wait` fails at once while the definition does not exist yet, so a loop waits for it.
+		for (let attempt = 1; attempt <= 30; attempt += 1) {
+			if (
+				await kubectlSucceeds(["wait", "--for=condition=Established", HTTPROUTES, "--timeout=1s"])
+			) {
+				return;
+			}
+			await sleep(pause);
+		}
+		throw new Error(
+			"k3s installed no Gateway API definitions in 5 minutes. See kubectl -n kube-system get helmchart gateway-api-crd and the Job it names",
+		);
+	}
+	const installed = await kubectl(["get", "crd", "-o", "name"]);
+	if (installed.split("\n").includes(HTTPROUTES)) {
 		return;
 	}
 	const { bytes: body } = await resolveCiTool(await ciToolPin("gateway-api"));
@@ -782,8 +816,7 @@ const GATEWAY_TLS = "gateway-tls";
 export async function prepare(options: PrepareOptions): Promise<{ rotated: boolean }> {
 	await mkdir(options.work, { recursive: true, mode: 0o700 });
 	await chmod(options.work, 0o700);
-	// k3s installs the Gateway API definitions with Traefik, through a Helm chart that cannot adopt
-	// definitions that someone else installed first. `gateway` waits for them.
+	// With a Gateway of its own, the cluster brings the definitions, and `gateway` waits for them.
 	if (options.gateway === undefined) {
 		await gatewayApi(options.work);
 	}
@@ -1814,6 +1847,8 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 const ROLL_PROVIDER = "capacity-bench-turn-roll";
 /** The fake model provider's Service. docs/admin/private-network.mdx § Admit a model endpoint on a private network. */
 const REPLAY_HOST = `replay.${ROLL_PROVIDER}.svc.cluster.local`;
+/** The team proof's recording forwarder to the live gateway (scripts/team-proof-live-proxy.ts), beside the fake. */
+const LIVE_HOST = `live.${ROLL_PROVIDER}.svc.cluster.local`;
 /** The synthetic workspace and admin that `scripts/capacity-bench/seed-identities.sql` links. */
 const ROLL_WORKSPACE = "capacity-bench-course";
 /** That workspace's id and slug, as `scripts/capacity-bench/seed-identities.sql` seeds it. */
@@ -2143,6 +2178,14 @@ async function sandboxClaimIdentity(name: string, sandboxId: string): Promise<st
 		"sandbox Pod",
 	);
 	const podMetadata = asRecord(pod.metadata, "sandbox Pod metadata");
+	const owner = asArray(podMetadata.ownerReferences, "sandbox Pod owners")
+		.map((reference) => asRecord(reference, "Pod owner"))
+		.find((reference) => reference.kind === "Sandbox" && reference.controller === true);
+	assert.equal(
+		asRecord(podMetadata.labels, "sandbox Pod labels")["agents.x-k8s.io/sandbox-uid"],
+		asString(owner?.uid, "owning Sandbox UID"),
+		"the controller must label the Pod with the UID used for Service routing",
+	);
 	return `${asString(metadata.uid, "claim uid")}/${asString(podMetadata.uid, "sandbox Pod uid")}`;
 }
 
@@ -2387,6 +2430,8 @@ interface TurnDrillOptions {
 	 * which copies the Deployment's environment, so both servers decide alike.
 	 */
 	serverEnv?: Readonly<Record<string, string>>;
+	/** Also serve the recording forwarder to this gateway, and admit it as a model host. */
+	liveUpstream?: string;
 }
 
 /**
@@ -2427,6 +2472,7 @@ async function withTurnDrill(
 		"--client",
 		NAMESPACE,
 		"--slack",
+		...(options.liveUpstream === undefined ? [] : ["--live-upstream", options.liveUpstream]),
 	]);
 	// A provider of an earlier drill holds its release.
 	await kubectl(["delete", "namespace", ROLL_PROVIDER, "--ignore-not-found", "--wait=true"]);
@@ -2436,6 +2482,9 @@ async function withTurnDrill(
 	try {
 		await kubectl(["-n", ROLL_PROVIDER, "rollout", "status", "deployment/replay", "--timeout=5m"]);
 		await kubectl(["-n", ROLL_PROVIDER, "rollout", "status", "deployment/slack", "--timeout=5m"]);
+		if (options.liveUpstream !== undefined) {
+			await kubectl(["-n", ROLL_PROVIDER, "rollout", "status", "deployment/live", "--timeout=5m"]);
+		}
 		// New for this run and kept in the release's Secret, which the Pods of the install read. Both turn drills
 		// write them under one field manager, so the second drill on a release replaces the first's secrets.
 		const slackSecrets = {
@@ -2459,11 +2508,11 @@ async function withTurnDrill(
 				...extra,
 				...(await layer(work, name, {
 					config: {
-						llmPrivateHosts: [host],
+						llmPrivateHosts: [host, ...(options.liveUpstream === undefined ? [] : [LIVE_HOST])],
 						llmPrivateHostsAllowHttp: true,
 						slack: { enabled: true, clientId: "turn-roll-slack-client" },
 					},
-					// Both fakes serve on 8080, in the Pod network.
+					// Both fakes, and the team proof's forwarder, serve on 8080 in the Pod network.
 					networkPolicy: { modelEndpoints: [{ cidr: podCidr, ports: [8080] }] },
 				})),
 			],
@@ -2530,6 +2579,72 @@ async function withTurnDrill(
 		await kubectl(["-n", NAMESPACE, "delete", "pod", signIn, "--ignore-not-found", "--wait=false"]);
 		// Without its provider, a turn that a failed drill left fails at its next model call.
 		await kubectl(["delete", "namespace", ROLL_PROVIDER, "--ignore-not-found", "--wait=false"]);
+	}
+}
+
+/**
+ * Uninstalls the release and deletes its sandboxes; `prepare`'s namespaces, Secrets and values stay, so `install` can run
+ * the same images again. Without `keepData`, the database volume goes too, and the sandbox namespace is made again, as
+ * `prepare` makes it: the next install starts on an empty database.
+ */
+async function removeRelease({ keepData }: { keepData: boolean }): Promise<void> {
+	// Keep the database available until the server's drain has ended.
+	const server = await kubectl([
+		"-n",
+		NAMESPACE,
+		"get",
+		"deployment",
+		`${RELEASE}-server`,
+		"--ignore-not-found",
+		"-o",
+		"name",
+	]);
+	if (server.trim() !== "") {
+		await kubectl(["-n", NAMESPACE, "scale", `deployment/${RELEASE}-server`, "--replicas=0"]);
+		const listed = await kubectl([
+			"-n",
+			NAMESPACE,
+			"get",
+			"pods",
+			"-l",
+			`app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=server`,
+			"-o",
+			"name",
+		]);
+		const pods = listed.trim().split("\n").filter(Boolean);
+		if (pods.length > 0) {
+			await kubectl(["-n", NAMESPACE, "wait", "--for=delete", ...pods, "--timeout=15m"]);
+		}
+	}
+	await kubectl([
+		"delete",
+		"namespace",
+		SANDBOXES,
+		"--ignore-not-found",
+		"--wait=true",
+		"--timeout=5m",
+	]);
+	await run("helm", [
+		"uninstall",
+		RELEASE,
+		"-n",
+		NAMESPACE,
+		"--ignore-not-found",
+		"--wait",
+		"--timeout=5m",
+	]);
+	if (!keepData) {
+		await kubectl([
+			"-n",
+			NAMESPACE,
+			"delete",
+			"pvc",
+			`data-${RELEASE}-postgresql-0`,
+			"--ignore-not-found",
+			"--wait=true",
+			"--timeout=5m",
+		]);
+		await namespace(SANDBOXES);
 	}
 }
 
@@ -2727,6 +2842,7 @@ const SLACK_READS = new Set([
 	"auth.test",
 	"conversations.history",
 	"conversations.info",
+	"conversations.members",
 	"conversations.replies",
 	"team.info",
 	"users.info",
@@ -2761,11 +2877,172 @@ export function scriptChecks(state: unknown): RollCheck[] {
 	];
 }
 
+/** The team proof's LIVE passes through a real model gateway (TEAM-PROOF.md § Harness, "Live passes"). */
+export interface LivePass {
+	journey: string;
+	/** How many times the live journey runs, one after another, on the same release. */
+	passes: number;
+	/** The gateway's OpenAI-compatible base URL, ending in `/v1`. */
+	baseUrl: string;
+	/** A file that holds only the gateway's key; the drill reads it and never prints it. */
+	keyFile: string;
+	model: string;
+}
+
+/** The LIVE passes of the team-proof options: all four, or none for a REPLAY-only run; `--live-passes` is optional. */
+export function livePass(values: {
+	"live-journey"?: string | undefined;
+	"live-base-url"?: string | undefined;
+	"live-key-file"?: string | undefined;
+	"live-model"?: string | undefined;
+	"live-passes"?: string | undefined;
+}): LivePass | undefined {
+	const {
+		"live-journey": journey,
+		"live-base-url": baseUrl,
+		"live-key-file": keyFile,
+		"live-model": model,
+		"live-passes": count = "1",
+	} = values;
+	if (
+		[journey, baseUrl, keyFile, model, values["live-passes"]].every((value) => value === undefined)
+	) {
+		return undefined;
+	}
+	if (
+		journey === undefined ||
+		baseUrl === undefined ||
+		keyFile === undefined ||
+		model === undefined ||
+		journey.trim() === "" ||
+		keyFile === ""
+	) {
+		throw new Error(
+			"a live pass needs --live-journey, --live-base-url, --live-key-file and --live-model together",
+		);
+	}
+	liveUpstream(baseUrl);
+	if (!/^[\w.:/@-]+$/u.test(model)) {
+		throw new Error("--live-model must be the gateway's model id");
+	}
+	const passes = Number(count);
+	if (!/^[1-9]\d*$/u.test(count) || passes > 20) {
+		throw new Error("--live-passes must be 1..20");
+	}
+	return { journey, passes, baseUrl, keyFile: path.resolve(keyFile), model };
+}
+
+/** The gateway's key, from a file that only its owner can read. No error names it. */
+export async function readLiveKey(file: string): Promise<string> {
+	const { mode } = await stat(file);
+	// The low six bits of the mode are the group's and the others' permissions.
+	if (mode % 0o100 !== 0) {
+		throw new Error("--live-key-file must be readable by its owner only (mode 0600)");
+	}
+	const text = await readFile(file, "utf8");
+	const key = text.trim();
+	if (key === "" || /\s/u.test(key)) {
+		throw new Error("--live-key-file must hold one key on one line");
+	}
+	return key;
+}
+
 /**
- * The #5411 team proof on this release (learning-fund/TEAM-PROOF.md). It seeds the two proof workspaces, with the team
- * mentor on for lf-proof alone, binds the scripted fake model to both, and runs `journey` with the release's
- * API and the fakes on local ports. Afterwards the script must be used up, and the Slack fake must have received
- * nothing (row 9). The journey itself is the command's: the runner class over `TeamReviewDriver`.
+ * One pass's journey environment: every pass gets the same, apart from the pass, the model route it reads and, for a
+ * LIVE pass, its index from 1.
+ */
+export function journeyEnv(
+	shared: Readonly<Record<string, string>>,
+	model: string,
+	liveIndex?: number,
+): Record<string, string> {
+	return {
+		...shared,
+		TEAM_PROOF_MODEL: model,
+		...(liveIndex === undefined
+			? { TEAM_PROOF_PASS: "REPLAY" }
+			: { TEAM_PROOF_PASS: "LIVE", TEAM_PROOF_PASS_INDEX: String(liveIndex) }),
+	};
+}
+
+/**
+ * One LIVE pass's checks after its journey: model calls went through the forwarder, the forwarder refused none, the
+ * gateway answered each with 2xx, and Slack received no write (row 9). The script's checks do not apply.
+ */
+export function liveChecks(records: unknown, slackAfter: readonly ReceivedCall[]): RollCheck[] {
+	const entries = asArray(records, "live requests").map((entry) => asRecord(entry, "live request"));
+	const refused = entries.filter((entry) => entry.refused !== null);
+	// A refused call already fails the check above; a missing status means the answer never arrived.
+	const unanswered = entries
+		.filter((entry) => entry.refused === null)
+		.filter((entry) => typeof entry.status !== "number" || entry.status < 200 || entry.status > 299)
+		.map(
+			(entry) =>
+				`call ${String(entry.call)}: ${typeof entry.status === "number" ? String(entry.status) : "no answer"}`,
+		);
+	return [
+		{
+			claim: `${entries.length} model call(s) went through the forwarder`,
+			failure: entries.length > 0 ? undefined : "no model call went through the forwarder",
+		},
+		{
+			claim: "the forwarder refused no model call",
+			failure:
+				refused.length === 0
+					? undefined
+					: refused
+							.map((entry) => `call ${String(entry.call)}: ${String(entry.refused)}`)
+							.join(", "),
+		},
+		{
+			claim: "the gateway answered every model call with 2xx",
+			failure: unanswered.length === 0 ? undefined : unanswered.join(", "),
+		},
+		...slackWriteChecks(slackAfter),
+	];
+}
+
+/** The distinct image digests that a pass's `team-proof-*-images.tsv` lists, sorted. */
+export function imageIds(listing: string): string[] {
+	const ids = listing
+		.split("\n")
+		.flatMap((line) => line.split("\t").slice(1).join(" ").split(" "))
+		.filter((id) => id !== "");
+	return [...new Set(ids)].toSorted();
+}
+
+/** Every pass runs the images of the first: a later pass on other images would prove another build. */
+export function sameImageChecks(first: readonly string[], current: readonly string[]): RollCheck[] {
+	const changed = [
+		...first.filter((id) => !current.includes(id)).map((id) => `-${id}`),
+		...current.filter((id) => !first.includes(id)).map((id) => `+${id}`),
+	];
+	return [
+		{
+			claim: "the release runs the first pass's images",
+			failure: changed.length === 0 ? undefined : changed.join(", "),
+		},
+	];
+}
+
+/** Prints each check of a pass that may fail without stopping the next one, and returns whether all held. */
+function printChecks(checks: readonly RollCheck[], drill: string): boolean {
+	for (const { claim, failure } of checks) {
+		process.stdout.write(`${drill}: ${claim}${failure === undefined ? "" : `: no, ${failure}`}\n`);
+	}
+	return checks.every(({ failure }) => failure === undefined);
+}
+
+/**
+ * The #5411 team proof (learning-fund/TEAM-PROOF.md). It seeds the two proof workspaces, with the team mentor on for
+ * lf-proof alone, binds the model to both, and runs the journey with the release's API and the fakes on local ports.
+ * The journey itself is the command's: the runner class over `TeamReviewDriver`.
+ *
+ * The REPLAY pass binds the scripted fake and runs `journey`; afterwards the script must be used up. With `live`,
+ * `live.passes` LIVE passes follow: each binds the gateway's model through the recording forwarder and runs
+ * `live.journey`. Each pass runs on a fresh release of the images that `prepare` set, on an empty database: passes on
+ * one release would share its rows, totals, metrics and hourly cleanup. Every pass keeps its own evidence, and the Slack
+ * fake must receive no write (row 9). A failed pass does not stop the next; the run fails after the last.
  */
 export async function teamProof(
 	work: string,
@@ -2774,7 +3051,76 @@ export async function teamProof(
 	profiles: readonly string[],
 	script: string,
 	journey: string,
+	live?: LivePass,
 ): Promise<void> {
+	// A bad key file fails the run before anything is installed.
+	const liveKey = live === undefined ? undefined : await readLiveKey(live.keyFile);
+	const passes = [
+		{ name: "REPLAY", prefix: "team-proof-replay", index: undefined },
+		...Array.from({ length: live?.passes ?? 0 }, (_, offset) => ({
+			name: `LIVE ${offset + 1}`,
+			prefix: `team-proof-live-${offset + 1}`,
+			index: offset + 1,
+		})),
+	];
+	// Set by the first pass that lists its images, also when that pass fails later.
+	const reference: { images?: string[] } = {};
+	const failed: string[] = [];
+	for (const pass of passes) {
+		let held = false;
+		try {
+			const result = await teamProofPass(
+				{ work, podCidr, extra, profiles, script, journey },
+				pass,
+				pass.index === undefined || live === undefined || liveKey === undefined
+					? undefined
+					: { ...live, key: liveKey },
+				reference,
+			);
+			({ held } = result);
+			process.stdout.write(
+				`team proof: ${pass.name}, ${result.calls} model call(s), ${held ? "passed" : "failed"}\n`,
+			);
+		} catch (error) {
+			process.stdout.write(
+				`team proof: ${pass.name}, failed: ${error instanceof Error ? error.message : String(error)}\n`,
+			);
+		}
+		if (!held) {
+			failed.push(pass.name);
+		}
+	}
+	if (failed.length > 0) {
+		throw new Error(`team proof: ${failed.join(", ")} failed`);
+	}
+}
+
+/**
+ * One pass of the team proof on a fresh release: whether its checks held, its model calls, and the image digests it
+ * ran. A check that fails before the journey throws.
+ */
+async function teamProofPass(
+	setup: {
+		work: string;
+		podCidr: string;
+		extra: readonly string[];
+		profiles: readonly string[];
+		script: string;
+		journey: string;
+	},
+	pass: { name: string; prefix: string; index: number | undefined },
+	passLive: (LivePass & { key: string }) | undefined,
+	reference: { images?: string[] },
+): Promise<{ held: boolean; calls: number; images: string[] }> {
+	const { work, podCidr, extra, profiles, script, journey } = setup;
+	const drill = `team proof ${pass.name}`;
+	const evidenceFile = (suffix: string) => path.join(work, `${pass.prefix}-${suffix}`);
+	const result: { held: boolean; calls: number; images: string[] } = {
+		held: false,
+		calls: 0,
+		images: [],
+	};
+	await removeRelease({ keepData: false });
 	await withTurnDrill(
 		"team-proof",
 		work,
@@ -2792,7 +3138,15 @@ export async function teamProof(
 			);
 			const api = syntheticApi(base, token);
 			for (const workspace of [PROOF_WORKSPACE, REFUSED_WORKSPACE]) {
-				await bindReplayModel(api, workspace.slug, `http://${REPLAY_HOST}:8080/v1`, 900);
+				await (passLive === undefined
+					? bindReplayModel(api, workspace.slug, `http://${REPLAY_HOST}:8080/v1`, 900)
+					: bindLiveModel(
+							api,
+							workspace.slug,
+							`http://${LIVE_HOST}:8080/v1`,
+							passLive.model,
+							passLive.key,
+						));
 			}
 			// The release's servers and the sign-in server, which carries their labels; not those a roll is removing.
 			const running = asArray(
@@ -2831,7 +3185,7 @@ export async function teamProof(
 					},
 					...slackFakeChecks(running),
 				],
-				"team proof",
+				drill,
 			);
 			const images = await kubectl([
 				"-n",
@@ -2841,25 +3195,34 @@ export async function teamProof(
 				"-o",
 				String.raw`jsonpath={range .items[*]}{.metadata.name}{"\t"}{.status.containerStatuses[*].imageID}{"\n"}{end}`,
 			]);
-			await writeFile(path.join(work, "team-proof-images.tsv"), images, { mode: 0o600 });
-			process.stdout.write(`team proof: images\n${images}`);
+			await writeFile(evidenceFile("images.tsv"), images, { mode: 0o600 });
+			process.stdout.write(`${drill}: images\n${images}`);
+			result.images = imageIds(images);
+			reference.images ??= result.images;
+			report(sameImageChecks(reference.images, result.images), drill);
 			const stops: (() => void)[] = [];
 			try {
-				const store = path.join(work, "team-proof-logs");
+				const store = evidenceFile("logs");
 				await mkdir(store, { recursive: true, mode: 0o700 });
 				stops.push(collectLogs(store));
 				const signInApi = await lastingForward(stops, signIn, 8080);
 				// A release server by name: a Deployment forward could pick the sign-in Pod, which carries the same labels.
 				const [releasePod] = pods.filter((pod) => pod !== signIn).toSorted();
 				if (releasePod === undefined) {
-					throw new Error("team proof: no release server Pod");
+					throw new Error(`${drill}: no release server Pod`);
 				}
 				const release = await lastingForward(stops, releasePod, 8080);
-				const model = await lastingForward(stops, "deployment/replay", 8080, ROLL_PROVIDER);
+				const model = await lastingForward(
+					stops,
+					passLive === undefined ? "deployment/replay" : "deployment/live",
+					8080,
+					ROLL_PROVIDER,
+				);
 				const slack = await lastingForward(stops, "deployment/slack", 8080, ROLL_PROVIDER);
-				// The management port listens on the Pod IP, where the kubelet's probes reach it and metrics answer only on
-				// that address (SecurityConfig.managementListener). The API server's Pod proxy reaches it there from its own
-				// node, as the probes do, so the proof runs on a one-node cluster; a port forward arrives on the loopback.
+				// The management port listens on the Pod IP, where the kubelet's probes reach it and metrics answer only
+				// on that address (SecurityConfig.managementListener). The API server's Pod proxy reaches it there from
+				// its own node, as the probes do, so the proof runs on a one-node cluster; a port forward arrives on the
+				// loopback.
 				const proxy = await freeLocalPort();
 				// The proxy serves only reads of the servers' metrics, not the rest of the API to every local process.
 				stops.push(
@@ -2890,7 +3253,7 @@ export async function teamProof(
 					const scraped = await fetch(url);
 					metrics.set(url, `${scraped.ok ? "" : `HTTP ${scraped.status} `}${await scraped.text()}`);
 				}
-				const probe = path.join(work, "team-proof-logs-probe");
+				const probe = evidenceFile("logs-probe");
 				await run(logsTool, [probe], { env: evidence });
 				const probed = await readdir(probe);
 				report(
@@ -2899,7 +3262,7 @@ export async function teamProof(
 						metrics,
 						probed.length,
 					),
-					"team proof",
+					drill,
 				);
 				const slackCalls = async (after: number) => {
 					const listed = await fetch(`${slack}/received?after=${after}&timeoutMs=0`);
@@ -2915,51 +3278,54 @@ export async function teamProof(
 							failure: engaged ? "it is still engaged" : undefined,
 						},
 					],
-					"team proof",
+					drill,
 				);
 				await installSlack(base, token, PROOF_WORKSPACE);
 				// Row 9 counts from here: the install above calls Slack, the journey may not write.
 				const before = await slackCalls(0);
-				const cursor = before.length;
-				// The evidence leaves the cluster before the teardown deletes the fakes, above all when the journey failed.
-				const kept: { state: string; slackAfter: ReceivedCall[] } = { state: "", slackAfter: [] };
-				const keepEvidence = async () => {
-					const scriptState = await fetch(`${model}/script`);
-					kept.state = await scriptState.text();
-					const requests = await fetch(`${model}/requests?after=0`);
-					kept.slackAfter = await slackCalls(cursor);
-					await writeFile(path.join(work, "team-proof-script.json"), kept.state, { mode: 0o600 });
-					await writeFile(path.join(work, "team-proof-requests.json"), await requests.text(), {
-						mode: 0o600,
-					});
-					await writeFile(
-						path.join(work, "team-proof-slack.json"),
-						JSON.stringify(kept.slackAfter),
-						{
-							mode: 0o600,
-						},
-					);
+				const shared = {
+					...evidence,
+					TEAM_PROOF_API: `${release}/api`,
+					TEAM_PROOF_SIGN_IN_API: `${signInApi}/api`,
+					TEAM_PROOF_ADMIN_TOKEN: token,
+					TEAM_PROOF_STAFF_TOKEN: staff,
+					TEAM_PROOF_WORKSPACE: PROOF_WORKSPACE.slug,
+					TEAM_PROOF_REFUSED_WORKSPACE: REFUSED_WORKSPACE.slug,
+					TEAM_PROOF_SLACK: slack,
+					TEAM_PROOF_IMAGES: evidenceFile("images.tsv"),
 				};
+				let journeyFailure: string | undefined;
 				try {
-					await run("sh", ["-c", journey], {
-						env: {
-							...evidence,
-							TEAM_PROOF_API: `${release}/api`,
-							TEAM_PROOF_SIGN_IN_API: `${signInApi}/api`,
-							TEAM_PROOF_ADMIN_TOKEN: token,
-							TEAM_PROOF_STAFF_TOKEN: staff,
-							TEAM_PROOF_WORKSPACE: PROOF_WORKSPACE.slug,
-							TEAM_PROOF_REFUSED_WORKSPACE: REFUSED_WORKSPACE.slug,
-							TEAM_PROOF_MODEL: model,
-							TEAM_PROOF_SLACK: slack,
-							TEAM_PROOF_IMAGES: path.join(work, "team-proof-images.tsv"),
-						},
+					await run("sh", ["-c", passLive?.journey ?? journey], {
+						env: journeyEnv(shared, model, pass.index),
 					});
-				} finally {
-					await keepEvidence();
+				} catch (error) {
+					journeyFailure = error instanceof Error ? error.message : String(error);
 				}
-				report(scriptChecks(parseJson(kept.state)), "team proof");
-				report(slackWriteChecks(kept.slackAfter), "team proof");
+				// The evidence leaves the cluster before the teardown deletes the fakes, above all when the journey failed.
+				const listed = await fetch(`${model}/requests?after=0`);
+				const requests = await listed.text();
+				const slackAfter = await slackCalls(before.length);
+				await writeFile(evidenceFile("requests.json"), requests, { mode: 0o600 });
+				await writeFile(evidenceFile("slack.json"), JSON.stringify(slackAfter), {
+					mode: 0o600,
+				});
+				const journeyCheck = { claim: "the journey passed", failure: journeyFailure };
+				if (passLive === undefined) {
+					const scriptState = await fetch(`${model}/script`);
+					const state = await scriptState.text();
+					await writeFile(evidenceFile("script.json"), state, { mode: 0o600 });
+					const scripted = asRecord(parseJson(state), "script state");
+					result.calls = Number(scripted.requests);
+					result.held = printChecks(
+						[journeyCheck, ...scriptChecks(scripted), ...slackWriteChecks(slackAfter)],
+						drill,
+					);
+				} else {
+					const records = parseJson(requests);
+					result.calls = asArray(records, "live requests").length;
+					result.held = printChecks([journeyCheck, ...liveChecks(records, slackAfter)], drill);
+				}
 			} finally {
 				for (const stop of stops) {
 					stop();
@@ -2972,8 +3338,10 @@ export async function teamProof(
 			serverEnv: {
 				[SLACK_API_BASE_ENV]: SLACK_API_BASE,
 			},
+			...(passLive === undefined ? {} : { liveUpstream: passLive.baseUrl }),
 		},
 	);
+	return result;
 }
 
 /** The drill turn's run fence and physical conversation sandbox, from the database. */
@@ -4687,6 +5055,11 @@ if (import.meta.main) {
 			receipt: { type: "string" },
 			script: { type: "string" },
 			journey: { type: "string" },
+			"live-journey": { type: "string" },
+			"live-base-url": { type: "string" },
+			"live-key-file": { type: "string" },
+			"live-model": { type: "string" },
+			"live-passes": { type: "string" },
 		},
 	});
 	const [command = ""] = positionals;
@@ -4740,51 +5113,7 @@ if (import.meta.main) {
 			if (!(await ownsDevNamespace(process.env.KUBECONFIG, NAMESPACE, ROOT))) {
 				break;
 			}
-			// Keep the database available until the server's drain has ended.
-			const server = await kubectl([
-				"-n",
-				NAMESPACE,
-				"get",
-				"deployment",
-				`${RELEASE}-server`,
-				"--ignore-not-found",
-				"-o",
-				"name",
-			]);
-			if (server.trim() !== "") {
-				await kubectl(["-n", NAMESPACE, "scale", `deployment/${RELEASE}-server`, "--replicas=0"]);
-				const listed = await kubectl([
-					"-n",
-					NAMESPACE,
-					"get",
-					"pods",
-					"-l",
-					`app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=server`,
-					"-o",
-					"name",
-				]);
-				const pods = listed.trim().split("\n").filter(Boolean);
-				if (pods.length > 0) {
-					await kubectl(["-n", NAMESPACE, "wait", "--for=delete", ...pods, "--timeout=15m"]);
-				}
-			}
-			await kubectl([
-				"delete",
-				"namespace",
-				SANDBOXES,
-				"--ignore-not-found",
-				"--wait=true",
-				"--timeout=5m",
-			]);
-			await run("helm", [
-				"uninstall",
-				RELEASE,
-				"-n",
-				NAMESPACE,
-				"--ignore-not-found",
-				"--wait",
-				"--timeout=5m",
-			]);
+			await removeRelease({ keepData: true });
 			await kubectl(["annotate", "namespace", NAMESPACE, `${DEV_OWNER}-`]);
 			break;
 		}
@@ -4835,6 +5164,7 @@ if (import.meta.main) {
 				values.profile,
 				path.resolve(script),
 				journey,
+				livePass(values),
 			);
 			break;
 		}

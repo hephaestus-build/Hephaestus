@@ -97,6 +97,7 @@ const meta = preview.meta({
 		isError: { control: "boolean" },
 	},
 	args: {
+		pending: false,
 		onLink: fn(),
 		onUnlink: fn(),
 		onRetry: fn(),
@@ -116,6 +117,9 @@ export const Default = meta.story({
 			throw new Error("No linked account rendered a disconnect control");
 		}
 		await expect(firstTrigger).toBeEnabled();
+		// A linked account is a grant to sign in or to attribute work, so page tools never see its
+		// Disconnect (ADR 0170 decision 4).
+		await expect(firstTrigger).toHaveAttribute("data-agent-hidden");
 
 		// Drive the confirm flow: open the dialog, then confirm. The dialog renders in a portal,
 		// so query the whole document for its destructive "Disconnect" action.
@@ -213,6 +217,37 @@ export const UnavailableSignInProvider = meta.story({
  * Outline connect CTA. Outline is configured but unlinked, so a dedicated row offers it — and with
  * TWO Outline instances configured, BOTH are offered, each named by its display name.
  */
+export const ConnectFigma = meta.story({
+	args: {
+		identities: [github],
+		providers: [{ registrationId: "figma", providerType: "FIGMA", displayName: "Figma" }],
+	},
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Connect Figma" }));
+		await expect(args.onLink).toHaveBeenCalledWith("figma");
+	},
+});
+
+export const ConnectedFigma = meta.story({
+	args: {
+		identities: [
+			github,
+			{
+				id: 5,
+				providerType: "FIGMA",
+				subject: "private-subject",
+				linkedAt: new Date("2026-10-24T11:00:00Z"),
+			},
+		],
+		providers: [],
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("Figma account");
+		canvas.getByText(/^Connected (?!accounts)/u);
+		await expect(canvas.queryByText("private-subject")).not.toBeInTheDocument();
+	},
+});
+
 export const OutlineConnectCTA = meta.story({
 	args: {
 		identities: [github, gitlab],

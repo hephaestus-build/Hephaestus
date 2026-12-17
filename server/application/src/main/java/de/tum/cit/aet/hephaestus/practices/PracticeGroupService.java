@@ -20,6 +20,7 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -81,28 +82,17 @@ public class PracticeGroupService {
         return group;
     }
 
+    /** Installs and adopts a catalog group alike: it sets no feedback mode, so it follows the workspace default. */
     @Transactional
     public PracticeGroup createGroupFromCatalog(
             WorkspaceContext ctx, String slug, GroupDefinition definition, int position) {
-        return createCatalogGroup(ctx, slug, definition, position);
-    }
-
-    @Transactional
-    public PracticeGroup adoptGroupFromCatalog(
-            WorkspaceContext ctx, String slug, GroupDefinition definition, int position) {
-        return createCatalogGroup(ctx, slug, definition, position);
-    }
-
-    private PracticeGroup createCatalogGroup(
-            WorkspaceContext ctx, String slug, GroupDefinition definition, int position) {
-        PracticeGroup group = create(
+        return create(
                 ctx,
                 slug,
                 new GroupAttributes(
                         definition.name(), definition.description(), position, definition.icon(), definition.color()),
                 true,
                 definition);
-        return group;
     }
 
     @Transactional
@@ -119,11 +109,16 @@ public class PracticeGroupService {
     }
 
     @Transactional
-    public PracticeGroup setFeedbackMode(WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode) {
+    public PracticeGroup setFeedbackMode(
+            WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
+        FeedbackModeChoice.requireOffered(mode);
         lock(ctx);
         PracticeGroup group = getGroup(ctx, slug);
         var before = PracticeGroupSnapshot.of(group);
         group.setFeedbackMode(mode);
+        // An override that sets no mode has no switch of its own, so a reset also turns its switch back on.
+        if (mode == null) group.setWorkCopyEnabled(true);
+        else if (workCopyEnabled != null) group.setWorkCopyEnabled(workCopyEnabled);
         groups.save(group);
         record(ctx, group, before);
         return group;
@@ -171,6 +166,15 @@ public class PracticeGroupService {
     public void restoreCatalogBinding(WorkspaceContext ctx, Practice practice, @Nullable String groupSlug) {
         lock(ctx);
         if (changeBinding(ctx, practice, groupSlug)) practices.save(practice);
+    }
+
+    /**
+     * Moves the practice as part of the caller's change. The caller holds the workspace lock and owns the audit
+     * entry, so this runs only in the caller's transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void bindWithinCallerTransaction(WorkspaceContext ctx, Practice practice, @Nullable String groupSlug) {
+        changeBinding(ctx, practice, groupSlug);
     }
 
     private boolean changeBinding(WorkspaceContext ctx, Practice practice, @Nullable String groupSlug) {

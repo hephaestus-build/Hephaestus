@@ -21,6 +21,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.jspecify.annotations.Nullable;
 
 /** Provider rows are instance-scoped; environment values seed missing rows without overwriting administrator edits. */
 @Entity
@@ -43,15 +44,44 @@ public class LoginProvider {
         GITHUB,
         GITLAB,
         /** Link-only OIDC provider; attaching its identity requires an authenticated account. */
-        SLACK,
+        SLACK(Link.TEAM),
         /** Link-only OAuth2 provider; Outline identity comes from POST /api/auth.info, without OIDC discovery. */
-        OUTLINE,
+        OUTLINE(Link.TEAM),
         /** A generic OpenID Connect issuer; {@code base_url} holds the issuer. It signs in. */
-        OIDC;
+        OIDC,
+        FIGMA(Link.DIRECT);
+
+        private enum Link {
+            STANDARD,
+            TEAM,
+            DIRECT
+        }
+
+        private final Link link;
+
+        ProviderType() {
+            this(Link.STANDARD);
+        }
+
+        ProviderType(Link link) {
+            this.link = link;
+        }
+
+        public boolean requiresTeam() {
+            return link == Link.TEAM;
+        }
+
+        public boolean linksDirectly() {
+            return link == Link.DIRECT;
+        }
+
+        public boolean operatorPinned() {
+            return this == FIGMA;
+        }
 
         /** Link-only providers cannot start an unauthenticated sign-in. */
         public boolean isLinkOnly() {
-            return this == SLACK || this == OUTLINE;
+            return !signsIn();
         }
 
         /** Whether a person can sign in through the type, so that a provider of it keeps an instance open. */
@@ -93,6 +123,9 @@ public class LoginProvider {
     /** Space-separated OAuth scopes. */
     @Column(name = "scopes", nullable = false, length = 512)
     private String scopes;
+
+    @Column(name = "identifier_claim", length = 64)
+    private @Nullable String identifierClaim;
 
     @Column(name = "enabled", nullable = false)
     private boolean enabled = true;

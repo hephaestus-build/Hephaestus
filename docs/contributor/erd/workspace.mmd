@@ -58,6 +58,15 @@ erDiagram
         BIGINT proof_generation "NOT NULL"
         TIMESTAMPTZ public_observation_at
         TIMESTAMPTZ proof_generation_at "NOT NULL"
+        TIMESTAMPTZ proof_changed_at "NOT NULL"
+    }
+
+    ResourceReader {
+        BIGINT id PK
+        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT reader_native_id UK "NOT NULL"
+        BIGINT repository_to_monitor_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
     }
 
     ReviewScopeRepository {
@@ -108,11 +117,11 @@ erDiagram
         VARCHAR(4000) support_resources
         TIMESTAMPTZ namespace_erased_at
         TIMESTAMPTZ namespace_erasure_pending_at
+        BOOLEAN work_copy_enabled "NOT NULL"
     }
 
     WorkspaceOnboardingSetting {
         BIGINT workspace_id PK,FK
-        BOOLEAN ai_choice_required "NOT NULL"
         BOOLEAN enabled "NOT NULL"
         JSONB required_connection_ids "NOT NULL"
         BIGINT revision "NOT NULL"
@@ -131,6 +140,7 @@ erDiagram
     }
 
     Account["Account · Core"]
+    IdentityProvider["IdentityProvider · Integration Identity"]
     Organization["Organization · Integration Identity"]
 
     %% Relationships
@@ -143,6 +153,8 @@ erDiagram
     Account ||--o{ Membership : belongs_to
     Workspace ||--o{ Membership : belongs_to
     Workspace ||--o{ RepositoryToMonitor : monitors
+    RepositoryToMonitor ||--o{ ResourceReader : has
+    IdentityProvider ||--o{ ResourceReader : references
     Workspace ||--o{ WorkspaceSlugHistory : has
 
     %% Many-to-Many relationships
@@ -156,6 +168,7 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class IdentityProvider referenceEntity
     class Organization referenceEntity
     class RepositoryToMonitor metadataEntity
     class Workspace primaryEntity

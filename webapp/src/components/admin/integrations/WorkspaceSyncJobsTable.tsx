@@ -1,7 +1,6 @@
-import type { VariantProps } from "class-variance-authority";
 import { formatDistanceStrict } from "date-fns";
 import { AlertCircleIcon, ChevronDownIcon, HistoryIcon } from "lucide-react";
-import { definitionFor } from "@/components/common/status-def";
+import { StatusBadge } from "@/components/common/StatusBadge";
 
 import { cn } from "cn";
 import type { SyncJob } from "@/api/types.gen";
@@ -11,7 +10,7 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { TablePagination } from "@/components/common/TablePagination";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
-import { Badge, type badgeVariants } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -29,24 +28,13 @@ import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import {
-	jobStatusLabel,
+	jobStatusDef,
 	jobTriggerLabel,
 	jobTypeLabel,
 	jobProgress,
 	phaseLabel,
 	type SyncJobProgress,
 } from "./sync-format";
-
-type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
-
-export const STATUS_VARIANT = {
-	PENDING: "secondary",
-	RUNNING: "default",
-	SUCCEEDED: "success",
-	SUCCEEDED_WITH_WARNINGS: "warning",
-	FAILED: "destructive",
-	CANCELLED: "secondary",
-} satisfies Record<string, BadgeVariant>;
 
 export interface WorkspaceSyncJobsTableProps {
 	jobs: SyncJob[];
@@ -55,6 +43,7 @@ export interface WorkspaceSyncJobsTableProps {
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** Reading the jobs again failed; the jobs last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	page?: number;
@@ -205,9 +194,7 @@ function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 				)}
 			</TableCell>
 			<TableCell>
-				<Badge variant={definitionFor(STATUS_VARIANT, job.status, "outline")}>
-					{jobStatusLabel(job.status)}
-				</Badge>
+				<StatusBadge def={jobStatusDef(job.status)} wrap />
 				{followed && <span className="ml-2 text-xs text-muted-foreground">This run</span>}
 			</TableCell>
 			{/* Type and trigger are one fact read as one phrase — "Reconciliation · scheduled" — not two
@@ -270,6 +257,7 @@ export function WorkspaceSyncJobsTable({
 	isError = false,
 	error,
 	onRetry,
+	pending,
 	refreshFailure,
 	page,
 	totalPages,
@@ -277,7 +265,12 @@ export function WorkspaceSyncJobsTable({
 }: WorkspaceSyncJobsTableProps) {
 	if (isError) {
 		return (
-			<QueryErrorAlert error={error} title="We could not load the sync history" onRetry={onRetry} />
+			<QueryErrorAlert
+				error={error}
+				title="We could not load the sync history"
+				pending={pending}
+				onRetry={onRetry}
+			/>
 		);
 	}
 

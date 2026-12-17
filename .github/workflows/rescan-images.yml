@@ -160,6 +160,7 @@ jobs:
       contents: read
       issues: write
       packages: read
+      security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -186,9 +187,11 @@ jobs:
         with:
           max-age-hours: "24"
           metadata-path: reports/deployed/trivy-db.json
+      # The run log and step summary are public: the evaluator leaves the findings in the report files.
       - name: Rescan the images that a commit channel names
         id: channels
         env:
+          VULNERABILITY_FINDINGS_PRIVATE: "true"
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/scan-deployed-images.ts deploy-state reports/deployed
@@ -198,6 +201,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           STAGING_RELEASE: ${{ steps.channels.outputs.staging-release }}
+          VULNERABILITY_FINDINGS_PRIVATE: "true"
           PRODUCTION_RELEASE: ${{ steps.channels.outputs.production-release }}
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
@@ -214,20 +218,20 @@ jobs:
             node scripts/rescan-release-images.ts "release-evidence/$tag" "reports/deployed/$tag" "$tag" || status=1
           done
           exit "$status"
-      - name: Route KEV, critical and refused findings to the exposure issue
+      # Security alerts are access-controlled. The issue is public, so it gets counts only, and the reports
+      # stay on the runner: an artifact of a public repository is not access-controlled.
+      - name: Route KEV, critical and refused findings to code scanning and the exposure issue
         if: ${{ !cancelled() && steps.channels.outcome != 'skipped' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DEPLOYED_TARGETS: the images that the signed staging and production channels name
-        run: node scripts/report-deployed-exposure.ts reports/deployed
-      - name: Upload the deployed rescan reports
-        if: ${{ !cancelled() }}
-        uses: ./.github/actions/upload-artifact-retry
+          DEPLOYED_TARGETS: the images that the signed deployment channels name
+        run: node scripts/report-deployed-exposure.ts --sarif deployed-exposure.sarif reports/deployed
+      # Branch analyses can annotate pull requests. Keep these findings on the default branch.
+      - name: Publish restricted deployed-image alerts
+        if: ${{ !cancelled() && hashFiles('deployed-exposure.sarif') != '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          name: deployed-rescan-${{ github.run_id }}
-          path: reports/deployed
-          if-no-files-found: warn
-          retention-days: 30
+          sarif_file: deployed-exposure.sarif
       - name: Report a failed deployed rescan
         if: failure()
         env:
@@ -295,10 +299,27 @@ jobs:
           retries: 2
           script: |
             const marker = '<!-- hephaestus:platform-rescan-unavailable -->';
-            const body = `${marker}\n@hephaestus-build/maintainer: a scheduled security scan is unavailable, or a platform image no longer satisfies the vulnerability policy. Inspect [this run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}).`;
+            const body = `${marker}\n@hephaestus-build/maintainer: a scheduled security scan is unavailable, or a platform image no longer satisfies the vulnerability policy. Inspect [this run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}). The next passing run closes this issue.`;
             const issues = await github.paginate(github.rest.issues.listForRepo, {
               ...context.repo, creator: 'github-actions[bot]', state: 'open', per_page: 100,
             });
             const existing = issues.find(issue => !issue.pull_request && issue.body?.startsWith(marker));
             if (existing) await github.rest.issues.createComment({ ...context.repo, issue_number: existing.number, body });
             else await github.rest.issues.create({ ...context.repo, title: 'Scheduled security scan unavailable', body });
+      # A passing run means the scan ran and every finding is fixed or dispositioned, so the issue has nothing left to say.
+      - name: Close the unavailable-rescan issue when the rescan passes
+        if: success()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          retries: 2
+          script: |
+            const marker = '<!-- hephaestus:platform-rescan-unavailable -->';
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              ...context.repo, creator: 'github-actions[bot]', state: 'open', per_page: 100,
+            });
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            for (const issue of issues.filter(issue => !issue.pull_request && issue.body?.startsWith(marker))) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: issue.number,
+                body: `The scan runs again and every platform image satisfies the vulnerability policy. Closed by [this run](${run}).` });
+              await github.rest.issues.update({ ...context.repo, issue_number: issue.number, state: 'closed', state_reason: 'completed' });
+            }

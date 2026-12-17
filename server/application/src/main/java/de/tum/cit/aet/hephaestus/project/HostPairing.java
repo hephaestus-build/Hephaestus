@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.Lifecycle;
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -17,9 +18,11 @@ import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A host's pairing request (ADR 0166). It precedes any authority: it holds no workspace, team or content, only the
- * hash of the typed code, the host's S256 challenge and, once approved, the approving account. It is deleted at
- * redemption, refusal or expiry. Only a {@link HostGrant} authorizes anything.
+ * A host's pairing request (ADR 0175). It precedes any authority: it holds no content, only the hash of the host's
+ * code, the three codes that the approval page shows, the host's S256 challenge, the kind and label of the host and,
+ * once approved, the approving account. It names no team, because the session that redemption opens covers every team
+ * of the account. It is deleted at redemption, refusal, a wrong pick or expiry. Only a client session authorizes
+ * anything.
  */
 @Entity
 @Table(
@@ -52,8 +55,12 @@ public class HostPairing {
     private String codeChallenge;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "host_kind", nullable = false, length = 16)
-    private HostKind hostKind;
+    @Column(name = "client_kind", nullable = false, length = 32)
+    private InstalledClientKind clientKind;
+
+    /** What the member calls the host's install, as the host sent it; the session list shows it. */
+    @Column(name = "device_label", nullable = false, length = 64)
+    private String deviceLabel;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
@@ -61,6 +68,10 @@ public class HostPairing {
 
     @Column(name = "approved_account_id")
     private @Nullable Long approvedAccountId;
+
+    /** The codes that the approval page shows, comma-separated in display order: the host's code and two others. */
+    @Column(name = "code_choices", nullable = false, length = 26)
+    private String codeChoices;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

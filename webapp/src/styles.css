@@ -1,12 +1,11 @@
-/* UI SDK adds a little CSS in this layer when a part mounts. Declared first, so every layer and rule below wins over it. */
-@layer ui-sdk;
+/* First, so every layer and rule below wins over UI SDK's. It also keeps server-rendered `hidden` parts hidden before hydration. */
+@import "@ui-sdk/core/layer.css";
 
 @import "tailwindcss";
 
 @source "../node_modules/streamdown/dist";
 
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "./styles/primitive-utilities.css";
 @import "./styles/theme-tokens.css";
 @plugin "@tailwindcss/typography";
 
@@ -67,6 +66,22 @@ code {
 		--background: var(--popover-covered);
 		--card: var(--popover-covered);
 	}
+}
+
+/* The mentor's speech bubble: the brand's offset shadow, `--shadow-speech`. */
+@utility speech-shadow {
+	box-shadow: var(--shadow-speech);
+}
+
+/*
+ * A band filled with the brand colour. Text, rings and halos on it take the brand's foreground at full
+ * opacity: the default halo, the ring at 50%, falls below 3:1 against the brand blue. A focused field's
+ * edge on the band takes the same colour.
+ */
+@utility on-brand {
+	--ring: var(--brand-foreground);
+	--focus-halo: var(--brand-foreground);
+	color: var(--brand-foreground);
 }
 
 /*

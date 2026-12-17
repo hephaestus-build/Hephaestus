@@ -8,5 +8,59 @@ public final class MentorMetrics {
      */
     public static final String AUTHORITY_BUSY = "mentor.authority.busy";
 
+    /**
+     * A step of the mentor's review pass that failed for one owner, by {@code step}: {@code intake}, {@code timeouts},
+     * {@code run} or {@code team}. The next pass runs the step again.
+     */
+    public static final String REVIEW_PASS_FAILURES = "mentor.review.pass.failures";
+
+    /**
+     * A review request that the mentor settled, by its work {@code outcome}: the code that the request records, such as
+     * {@code SUBMITTED}, {@code NOTHING_TO_SAY} or {@code SUPERSEDED}, and {@code NOT_RUN} for one that failed or ran out
+     * of time.
+     */
+    public static final String REVIEW_OUTCOME = "mentor.review.outcome";
+
+    /**
+     * A review call that the model gateway refused, by {@code refusal}: the refusal that ended its attempt ({@code
+     * limits_changed}, {@code provider_refused}, …), or {@code passing} when a later claim calls again.
+     */
+    public static final String REVIEW_CALL_REFUSED = "mentor.review.call.refused";
+
+    /**
+     * A person's question that ended {@code ALREADY_ANSWERED} because another Slack post already answers its source,
+     * by {@code stage}: {@code answer} when its own commit or claim found the source covered, {@code restore} when a
+     * restore check found the post that answers it.
+     */
+    public static final String ALREADY_ANSWERED = "mentor.requests.already.answered";
+
+    /**
+     * An answer effect whose committed answer text was missing at the proof. The proof refuses it and never renders it.
+     * The commit writes the text with the effect, so any count is a defect.
+     */
+    public static final String ANSWER_TEXT_MISSING = "mentor.effect.answer.missing";
+
+    /**
+     * A team seal post whose request the commit settled, by {@code outcome}: {@code WRITTEN}, or the code of a post that
+     * stayed silent, such as {@code NOTHING_TO_SAY}, {@code NOT_ENABLED}, {@code ANSWER_INVALID}, {@code TOO_LARGE} or {@code OUTPUT_LIMIT}.
+     */
+    public static final String TEAM_POST = "mentor.review.team.post";
+
+    /**
+     * A member's question in a team review's discussion whose commit ended it, by {@code outcome}: {@code ANSWERED}, an
+     * answer that says the evidence does not settle the question ({@code CANNOT_SAY}), or {@code ANSWER_INVALID} when
+     * both replies failed their checks.
+     */
+    public static final String TEAM_QUESTION = "mentor.team.question";
+
+    /** A revisit of a team decision that a posted reply left out or that failed its check, by {@code reason}. */
+    public static final String REVISIT_REFUSED = "mentor.review.revisit.refused";
+
+    /** A mentor answer that the work place refused, by {@code refusal}: the step that refused it. */
+    public static final String CHECK_REFUSED = "mentor.review.check.refused";
+
+    /** A team post's reply that its check refused, by {@code reason}; {@code NO_CALL} when it did not call the tool. */
+    public static final String TEAM_REPLY_REFUSED = "mentor.review.team.reply.refused";
+
     private MentorMetrics() {}
 }

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.exception.ConversationRefusedException;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetExhaustedException;
@@ -55,7 +54,6 @@ public class ConversationTurnStarter {
 
     private final ConversationTurnService turns;
     private final ConversationAdmission admission;
-    private final DigestAdmission digests;
     private final ConversationTurnAccess turnRows;
     private final PersonDataWriteFence writeFence;
     private final MeterRegistry meters;
@@ -94,7 +92,6 @@ public class ConversationTurnStarter {
 
     private Optional<StartedTurn> admitInContext(ConversationTurn turn) {
         long accountId = turns.accountId(turn);
-        if (digests.refuses(turn.getWorkspaceId(), turn.getId())) return decline(turn, DigestAdmission.REFUSED);
         if (turn.getSurface() != ConversationTurn.Surface.SYSTEM)
             meters.counter(AgentMetrics.CONVERSATION_TURN_STARTED).increment();
         Instant startedAt = Objects.requireNonNull(turn.getStartedAt());
@@ -172,7 +169,12 @@ public class ConversationTurnStarter {
                         turn.getAttempt(),
                         reason);
         if (turn.getSurface() != ConversationTurn.Surface.SYSTEM)
-            meters.counter(AgentMetrics.CONVERSATION_TURN_COMPLETED, "outcome", "failed")
+            meters.counter(
+                            AgentMetrics.CONVERSATION_TURN_COMPLETED,
+                            "outcome",
+                            "failed",
+                            "detail",
+                            ConversationTurnCompletion.NO_DETAIL)
                     .increment();
         return Optional.empty();
     }

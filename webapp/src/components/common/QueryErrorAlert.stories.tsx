@@ -12,8 +12,8 @@ import { QueryErrorAlert, type QueryErrorAlertProps } from "./QueryErrorAlert";
 /**
  * The one failed-query surface, shared by every section that loads over the network.
  *
- * The HTTP status decides three things: the severity, the guidance, and whether Retry is offered at
- * all — a 403 and a 503 are both errors, but only one gets better if you press a button.
+ * The HTTP status sets the severity, the guidance, and whether Retry is offered. A pending
+ * Retry stays in place until the reads settle.
  *
  * The server's `detail` says what happened and is more specific than anything we can infer, so it
  * leads; the status-derived next step follows. Without a `detail`, the status supplies the cause.
@@ -28,6 +28,7 @@ const meta = preview.meta({
 	args: {
 		title: "We could not load the sync history",
 		onRetry: fn(),
+		pending: false,
 	},
 });
 
@@ -149,6 +150,20 @@ export const Forbidden = meta.story({
 	},
 });
 
+export const ForbiddenWhileRetryPending = meta.story({
+	args: {
+		error: { status: 403, detail: "You are not an admin of this workspace." },
+		pending: true,
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("You do not have access to the sync history");
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
 /** 404 — deleted in another tab, most likely. A reload helps; a retry doesn't. */
 export const NotFound = meta.story({
 	args: {
@@ -209,6 +224,14 @@ export const RateLimited = meta.story({
 		// appending the next step rather than run the two together as "Rate limit exceeded Wait…".
 		canvas.getByText("Rate limit exceeded. Wait a moment, then try again.");
 		canvas.getByRole("button", { name: /retry/iu });
+	},
+});
+
+export const RetryDisabled = meta.story({
+	args: { error: { status: 429 }, retryDisabled: true, onRetry: fn() },
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeDisabled();
+		await expect(args.onRetry).not.toHaveBeenCalled();
 	},
 });
 

@@ -26,11 +26,28 @@ SELECT 987100, a.id, 'MEMBER', 'PERSON', false, false, 0, false, now()
 FROM account a
 WHERE a.display_name IN ('capacity-bench-002', 'capacity-bench-003')
 ON CONFLICT DO NOTHING;
+-- The capacity bench seed links an identity only to the accounts that signed in before it ran, the admin alone.
+-- The staff, A and B sign in later, and an account without an identity cannot store a conversation entry
+-- (the person-data write fence holds an account write on its identities), so they get the same synthetic link.
+INSERT INTO "user" (created_at, updated_at, native_id, provider_id, login, name, type, avatar_url, html_url)
+SELECT now(), now(), a.id, p.id, a.display_name, a.display_name, 'USER', '', 'http://127.0.0.1:18080/synthetic'
+FROM account a JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'http://127.0.0.1:18080'
+WHERE a.display_name IN ('capacity-bench-001', 'capacity-bench-002', 'capacity-bench-003')
+ON CONFLICT DO NOTHING;
+INSERT INTO identity (account_id, provider_id, provider_user_key, team_key, linked_via, linked_at, last_login_at)
+SELECT a.id, p.id, a.id::text, '', 'SIGN_IN', now(), now()
+FROM account a JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'http://127.0.0.1:18080'
+WHERE a.display_name IN ('capacity-bench-001', 'capacity-bench-002', 'capacity-bench-003')
+ON CONFLICT DO NOTHING;
 DO $$ BEGIN
     IF (SELECT count(*) FROM membership m JOIN account a ON a.id = m.account_id
         WHERE m.workspace_id = 987100 AND m.role = 'MEMBER' AND a.status = 'ACTIVE'
           AND a.display_name IN ('capacity-bench-002', 'capacity-bench-003')) <> 2 THEN
         RAISE EXCEPTION 'A and B must be active members of lf-proof';
+    END IF;
+    IF (SELECT count(DISTINCT a.id) FROM account a JOIN identity i ON i.account_id = a.id
+        WHERE a.display_name IN ('capacity-bench-001', 'capacity-bench-002', 'capacity-bench-003')) <> 3 THEN
+        RAISE EXCEPTION 'The staff, A and B must each have a sign-in identity';
     END IF;
     IF (SELECT count(*) FROM workspace WHERE id IN (987100, 987101) AND status = 'ACTIVE') <> 2 THEN
         RAISE EXCEPTION 'Proof workspaces missing';

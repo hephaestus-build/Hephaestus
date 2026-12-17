@@ -18,7 +18,7 @@ export type EmailNotificationChoices = UpdateNotificationPreferences;
 
 type EmailPreferencesState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			preferences: Omit<NotificationPreferences, "etag">;
@@ -131,6 +131,7 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 				<QueryErrorAlert
 					title="We could not load your email choices"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
@@ -153,14 +154,10 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 						{visibleChoices.map((choice) => (
 							<Field key={choice.key} orientation="horizontal">
 								<FieldContent>
-									<FieldLabel htmlFor={`${id}-${choice.key}`}>{choice.label}</FieldLabel>
-									<FieldDescription id={`${id}-${choice.key}-description`}>
-										{choice.description}
-									</FieldDescription>
+									<FieldLabel>{choice.label}</FieldLabel>
+									<FieldDescription>{choice.description}</FieldDescription>
 								</FieldContent>
 								<Switch
-									id={`${id}-${choice.key}`}
-									aria-describedby={`${id}-${choice.key}-description`}
 									checked={state.preferences[choice.key]}
 									disabled={
 										busy || (!state.preferences.emailAvailable && !state.preferences[choice.key])

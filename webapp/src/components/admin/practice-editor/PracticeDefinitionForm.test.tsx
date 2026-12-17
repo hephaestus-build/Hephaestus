@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, type Mock, vi } from "vitest";
 
+import { pageBridge } from "@/lib/page-tools/bridge";
 import { deferred } from "@/test/async";
 import { renderWithRouter } from "@/test/router-harness";
 
@@ -349,5 +350,21 @@ describe("the practice script section", () => {
 		await renderEditForm(vi.fn());
 		fireEvent.click(screen.getByRole("radio", { name: /^People/u }));
 		expect(screen.queryByRole("button", { name: /^Script/u })).toBeNull();
+	});
+});
+
+describe("the long text fields of the practice", () => {
+	it("are found by the page tools as textareas, each with its label", async () => {
+		await renderCreateForm(vi.fn());
+		const { agent } = await pageBridge();
+
+		await expect(agent.query({ kind: "textarea" })).resolves.toMatchObject([
+			{ label: "What to look for *" },
+			{ label: "Why it matters" },
+			{ label: "What good looks like" },
+			{ label: "Going well" },
+			{ label: "SVG markup" },
+			{ label: "Guide text" },
+		]);
 	});
 });

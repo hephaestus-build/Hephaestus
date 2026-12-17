@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.lang.ArchRule;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -10,19 +12,43 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * The module-boundary violations that main had before ADR 0138, one per line, in
- * {@code src/test/resources/architecture/<name>.txt}. A new violation fails, and so does a listed one that no longer
- * occurs, so the list only shrinks. An edge that touches a mentoring module never gets an entry.
+ * Each line in {@code src/test/resources/architecture/<name>.txt} must match an actual violation.
+ * The architecture debt gate checks the reason on each new or increased entry. The module ownership checks reject every
+ * cross-module table or entity access that touches a mentoring module before they compare their lists.
  */
 final class LegacyBoundaryBaseline {
     private static final Path DIRECTORY = Path.of("src/test/resources/architecture");
 
     private LegacyBoundaryBaseline() {}
 
+    /** Count identical reports separately, but do not freeze the line numbers of existing violations. */
+    static void assertRuleMatches(String name, ArchRule rule, JavaClasses classes, String advice) {
+        var counts = new TreeMap<String, Integer>();
+        for (String detail : rule.evaluate(classes).getFailureReport().getDetails()) {
+            String key = detail.replaceFirst(" in \\([^()]+\\.java:[0-9]+\\)$", "");
+            counts.merge(key, 1, Integer::sum);
+        }
+        assertMatches(
+                name,
+                counts.entrySet().stream()
+                        .map(entry -> entry.getKey() + " x" + entry.getValue())
+                        .toList(),
+                advice);
+    }
+
     static void assertMatches(String name, Collection<String> violations) {
+        assertMatches(
+                name,
+                violations,
+                "Module-boundary violations. Go through the owner's interface instead of adding one, and remove or lower"
+                        + " the line of one you fixed");
+    }
+
+    static void assertMatches(String name, Collection<String> violations, String advice) {
         var listed = listed(name);
         var actual = new TreeSet<>(violations);
         var added = new TreeSet<>(actual);
@@ -30,18 +56,24 @@ final class LegacyBoundaryBaseline {
         var fixed = new TreeSet<>(listed);
         fixed.removeAll(actual);
         assertThat(Map.of("new", added, "fixed", fixed))
-                .as(
-                        "Module-boundary violations against %s.txt. Go through the owner's interface instead of adding one,"
-                                + " and remove or lower the line of one you fixed",
-                        name)
+                .as("%s.txt: %s", name, advice)
                 .isEqualTo(Map.of("new", Set.of(), "fixed", Set.of()));
     }
 
     private static Set<String> listed(String name) {
         try {
             List<String> lines = Files.readAllLines(DIRECTORY.resolve(name + ".txt"));
+            assertThat(lines)
+                    .as("The architecture debt gate must see %s.txt", name)
+                    .startsWith("# debt: shrink-only");
             var listed = new TreeSet<String>();
-            for (String line : lines) if (!line.isBlank() && !line.startsWith("#")) listed.add(line.strip());
+            for (String raw : lines) {
+                String line = raw.strip();
+                if (line.isEmpty() || line.startsWith("#")) continue;
+                // The reason belongs to the review. Compare only the violation and its count.
+                int separator = line.indexOf(" |");
+                listed.add(separator < 0 ? line : line.substring(0, separator).stripTrailing());
+            }
             return listed;
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);

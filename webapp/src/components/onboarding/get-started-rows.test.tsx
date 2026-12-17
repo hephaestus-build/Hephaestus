@@ -60,11 +60,12 @@ const overviewOf = (
 function listFor(
 	overview: Overview | undefined,
 	onboarding: WorkspaceOnboarding = workspaceOnboarding(),
-	{ isAdmin = false } = {},
+	{ isAdmin = false, workspaceProvider = undefined as string | undefined } = {},
 ) {
 	const state = getStartedState({
 		workspaceName: "Acme",
 		isAdmin,
+		workspaceProvider,
 		onboarding: { state: { status: "ready" }, data: onboarding },
 		review:
 			overview === undefined
@@ -93,6 +94,12 @@ function listFor(
 
 const reviewStatus = (overview: Overview, onboarding?: WorkspaceOnboarding) =>
 	listFor(overview, onboarding).setup.find((row) => row.id === "first-review")?.status;
+
+/** A workspace where Hephaestus can answer under a Cloud choice. */
+const withConversationModel = (): WorkspaceOnboarding => ({
+	...workspaceOnboarding(),
+	aiOptions: [{ choice: "CLOUD", conversationReady: true, practiceReviewsReady: true, models: [] }],
+});
 
 const GITLAB = {
 	available: true,
@@ -158,14 +165,30 @@ describe("Get started's rows", () => {
 	});
 
 	it("lets a review that waits for a step above it offer no second way on", () => {
-		const { setup } = listFor(overviewOf("CHOICE_REQUIRED"), {
+		const { setup } = listFor(overviewOf("NOT_ELIGIBLE"), {
 			...workspaceOnboarding(),
-			aiChoiceRequired: true,
+			links: [GITLAB],
 		});
 		const review = setup.find((row) => row.id === "first-review");
 		expect(review?.status).toBe("cannot-start");
 		expect(review?.action).toBeUndefined();
-		expect(setup.find((row) => row.id === "ai-choice")?.status).toBe("to-do");
+		expect(setup.find((row) => row.id === "account:3")?.status).toBe("to-do");
+	});
+
+	it("asks for the AI choice where Hephaestus can answer, and never holds the review for it", () => {
+		const unanswered = listFor(overviewOf(null), withConversationModel()).setup;
+		expect(unanswered.map((row) => [row.id, row.status])).toStrictEqual([
+			["ai-choice", "to-do"],
+			["first-review", "to-do"],
+		]);
+		const [choice] = listFor(overviewOf(null), {
+			...withConversationModel(),
+			aiChoice: "CLOUD",
+		}).setup;
+		expect(choice?.status).toBe("done");
+		expect(words(choice?.summary)).toBe("You chose Cloud.");
+		// No model answers questions here, so there is nothing to choose for.
+		expect(listFor(overviewOf(null)).setup.map((row) => row.id)).toStrictEqual(["first-review"]);
 	});
 
 	it.each(["NO_PRACTICE", "NO_MODEL"] as const)(
@@ -211,15 +234,39 @@ describe("Get started's rows", () => {
 		expect(listFor(undefined, onboarding).setup).toStrictEqual([]);
 	});
 
-	it("gives an admin a way to the setup summary that claims no status, and a member none", () => {
-		const admin = listFor(overviewOf(null), workspaceOnboarding(), { isAdmin: true });
-		const row = admin.learn.find((each) => each.id === "workspace-setup");
-		expect(row?.title).toBe("Check the workspace setup");
-		expect(row?.render.props).toMatchObject({ href: "/admin/settings" });
-		// A way to learn: it is never a setup step and never the next step.
-		expect(admin.setup.map((each) => each.id)).not.toContain("workspace-setup");
-		expect(admin.next?.rowId).not.toBe("workspace-setup");
-		expect(listFor(overviewOf(null)).learn.map((each) => each.id)).not.toContain("workspace-setup");
+	it("gives an admin the workspace setup step while the server says setup is open, with words for the gap", () => {
+		const open = { ...workspaceOnboarding(), workspaceSetupOpen: true };
+		const withoutProvider = listFor(overviewOf(null), open, { isAdmin: true });
+		const row = withoutProvider.setup.find((each) => each.id === "workspace-setup");
+		expect(row?.status).toBe("to-do");
+		expect(words(row?.summary)).toMatch(/^Connect GitHub or GitLab/u);
+		// It comes before the first review, so Continue leads to it.
+		expect(withoutProvider.setup.map((each) => each.id)).toStrictEqual([
+			"workspace-setup",
+			"first-review",
+		]);
+		expect(withoutProvider.next?.render.props).toMatchObject({ href: "/admin/settings" });
+
+		const withProvider = listFor(overviewOf(null), open, {
+			isAdmin: true,
+			workspaceProvider: "GITHUB",
+		});
+		expect(
+			words(withProvider.setup.find((each) => each.id === "workspace-setup")?.summary),
+		).toMatch(/^Add a repository, or include one in Review scope/u);
+	});
+
+	it.each([
+		{ reader: "an admin once setup is done", setupOpen: false, isAdmin: true },
+		{ reader: "a member, who gets no fact", setupOpen: undefined, isAdmin: false },
+	])("leaves out the workspace setup step for $reader", ({ setupOpen, isAdmin }) => {
+		const list = listFor(
+			overviewOf(null),
+			{ ...workspaceOnboarding(), workspaceSetupOpen: setupOpen },
+			{ isAdmin },
+		);
+		expect(list.setup.map((each) => each.id)).not.toContain("workspace-setup");
+		expect(list.learn.map((each) => each.id)).not.toContain("workspace-setup");
 	});
 
 	it("shows one account step for each account the workspace requires and offers", () => {
@@ -253,11 +300,11 @@ describe("Get started's rows", () => {
 
 describe("Get started's Continue", () => {
 	it("leads to the first setup step the reader can take now, never to one that waits", () => {
-		const { next } = listFor(overviewOf("CHOICE_REQUIRED"), {
-			...workspaceOnboarding(),
-			aiChoiceRequired: true,
+		const { next } = listFor(overviewOf("NOT_ELIGIBLE"), {
+			...withConversationModel(),
+			links: [GITLAB],
 		});
-		expect(next?.about).toBe("Choose how AI handles your work");
+		expect(next?.about).toBe("Choose which AI may answer your questions");
 		expect(next?.render).toBe(LINKS.setup);
 	});
 

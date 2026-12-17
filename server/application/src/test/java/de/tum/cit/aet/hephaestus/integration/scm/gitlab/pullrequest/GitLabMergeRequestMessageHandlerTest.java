@@ -13,6 +13,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.handler.EventPayloadDeserializer;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -112,7 +114,7 @@ class GitLabMergeRequestMessageHandlerTest extends BaseUnitTest {
         lenient().when(contextResolver.capture(any())).thenReturn(Optional.of(originalRead));
         lenient().when(contextResolver.mayStillWrite(any(), any())).thenReturn(true);
         lenient()
-                .when(mergeRequestProcessor.storedVersion(any(), anyInt()))
+                .when(mergeRequestProcessor.storedVersion(any(), anyInt(), anyLong()))
                 .thenReturn(Optional.of(new GitLabMergeRequestProcessor.StoredVersion("abc123", null)));
 
         // Default: context resolver returns a valid context
@@ -283,6 +285,22 @@ class GitLabMergeRequestMessageHandlerTest extends BaseUnitTest {
             handler.onMessage(mockMessage(event));
 
             verify(readiness, never()).applyReadiness(any(), anyInt(), any(), any(), any());
+            verify(mergeRequestProcessor, never()).replaceClosingIssues(any(), anyInt(), any(), any(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource({"update, opened", "merge, merged", "approved, opened"})
+        void shouldReadAndWriteNothingAfterAHookWhoseNumberHoldsAnotherMergeRequest(String action, String state)
+                throws IOException {
+            // The processor refused the hook: the row at its number is another merge request's (#6210).
+            GitLabMergeRequestEventDTO event = createEvent(action, state, false);
+            setupRepository();
+            when(mergeRequestProcessor.storedVersion(any(), eq(5), eq(999555L))).thenReturn(Optional.empty());
+
+            handler.onMessage(mockMessage(event));
+
+            verifyNoInteractions(readinessReader, closingIssueClient, discussionSyncService, readiness);
+            verify(mergeRequestProcessor, never()).offerMerge(any(), anyInt(), any());
             verify(mergeRequestProcessor, never()).replaceClosingIssues(any(), anyInt(), any(), any(), any());
         }
 

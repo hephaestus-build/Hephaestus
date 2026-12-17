@@ -3,13 +3,12 @@ package de.tum.cit.aet.hephaestus.workspace;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -31,6 +30,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             @Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     @Query(
+            "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL ORDER BY m.id.accountId")
+    List<Long> findCurrentAccountIds(@Param("workspaceId") long workspaceId);
+
+    @Query(
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.reviewSelected = true ORDER BY m.id.accountId")
     List<Long> findSelectedAccountIds(@Param("workspaceId") long workspaceId);
 
@@ -44,12 +47,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
-          AND a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE,
-                           de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.UNCLAIMED,
-                           de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.BLOCKED)
-        ORDER BY a.displayName, a.id
+          AND a.status <> de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED
+        ORDER BY m.id.accountId
         """)
-    Page<Long> findViewableAccountIds(@Param("workspaceId") long workspaceId, Pageable pageable);
+    List<Long> findAccountIdsToRedact(@Param("workspaceId") long workspaceId);
 
     @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
@@ -94,6 +95,25 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """, nativeQuery = true)
     List<Long> lockActiveVisibleMembership(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
+    /**
+     * Ends a standing membership that a restore brought back. The role source is what the live end left, so provider sync
+     * adds the person again only when it did then: {@code PERSON} stays out, and so does an owner whom an administrator
+     * removed, because an owner's role is always a person's decision.
+     *
+     * @param source {@code PERSON} or {@code PROVIDER}; an {@code OWNER} keeps {@code PERSON} whatever it names
+     */
+    @Modifying
+    @Query(value = """
+        UPDATE membership SET left_at = GREATEST(:at, joined_at),
+            role_source = CASE WHEN role = 'OWNER' THEN 'PERSON' ELSE :source END
+        WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NULL
+        """, nativeQuery = true)
+    int endAgain(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("source") String source,
+            @Param("at") Instant at);
+
     /** The current membership row, share-locked: a leave waits for the caller's commit. */
     @Query(value = """
         SELECT m.account_id FROM membership m
@@ -122,7 +142,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND (:allAccounts = true OR m.id.accountId IN :accountIds)
           AND m.leftAt IS NULL AND m.hidden = false
-          AND (a.aiChoice IS NULL OR a.aiChoice <> de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice.NO_AI)
+          AND (:anyAiChoice = true OR a.aiChoice IS NULL OR a.aiChoice <> de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice.NO_AI)
           AND a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE,
                            de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.UNCLAIMED)
           AND (:providerId IS NULL OR EXISTS (SELECT i.id FROM Identity i
@@ -132,6 +152,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             @Param("workspaceId") long workspaceId,
             @Param("accountIds") Collection<Long> accountIds,
             @Param("allAccounts") boolean allAccounts,
+            @Param("anyAiChoice") boolean anyAiChoice,
             @Param("providerId") @Nullable Long providerId);
 
     @Modifying
@@ -211,6 +232,27 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     List<Long> findAccountIdsByWorkspaceIdAndRole(
             @Param("workspaceId") Long workspaceId, @Param("role") WorkspaceRole role);
+
+    /**
+     * A new membership of an account that joins by its own act through a team project join link: {@code MEMBER}, with
+     * a role that a person decided. A membership row that exists stays as it is.
+     */
+    @Modifying
+    @Query(value = """
+        INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected,
+                                public_activity_seen, joined_at)
+        VALUES (:workspaceId, :accountId, 'MEMBER', 'PERSON', false, false, false, CURRENT_TIMESTAMP)
+        ON CONFLICT (workspace_id, account_id) DO NOTHING
+        """, nativeQuery = true)
+    int insertJoinedByLink(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
+    /** An ended membership that comes back by the account's own act: {@code MEMBER}, with a role a person decided. */
+    @Modifying
+    @Query(value = """
+        UPDATE membership SET left_at = NULL, role = 'MEMBER', role_source = 'PERSON'
+        WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NOT NULL
+        """, nativeQuery = true)
+    int rejoinByLink(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     /** Does not replace an existing membership or its role under concurrent insertion. */
     @Modifying

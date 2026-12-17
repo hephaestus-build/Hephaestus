@@ -30,9 +30,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -459,6 +461,42 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         assertLoggedIds(appender.list, erasure, PrivacyJournalKind.PERSON_ERASED, Map.of());
     }
 
+    /** The fact's event carries the highest ID of each sequence that a fact can name, so a recovery can pass them. */
+    @Test
+    void shouldLogTheHighestIdOfEachJournalSequenceWithTheFact() {
+        var id = UUID.randomUUID();
+        Map<String, Long> before = new TreeMap<>();
+        for (var sequence : JournalIdSequence.values()) {
+            before.put(
+                    sequence.table(),
+                    Objects.requireNonNull(
+                            jdbc.queryForObject("SELECT last_value FROM " + sequence.sequence(), Long.class)));
+        }
+        var appender = new ListAppender<ILoggingEvent>();
+        var logger = (Logger) LoggerFactory.getLogger(DatabasePrivacyJournal.class);
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            transactions.executeWithoutResult(
+                    status -> journal.record(id, PrivacyJournalKind.ACCOUNT_ERASED, Map.of("accountId", 37L)));
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list)
+                .filteredOn(event -> event.getKeyValuePairs().stream()
+                        .anyMatch(pair -> pair.key.equals("privacy.journal.entry.id") && id.equals(pair.value)))
+                .singleElement()
+                .satisfies(event -> assertThat(event.getKeyValuePairs())
+                        .filteredOn(pair -> pair.key.equals("privacy.journal.id.marks"))
+                        .singleElement()
+                        .extracting(pair -> pair.value)
+                        .asInstanceOf(InstanceOfAssertFactories.map(String.class, Long.class))
+                        .containsOnlyKeys(before.keySet())
+                        .allSatisfy((table, mark) ->
+                                assertThat(mark).isGreaterThanOrEqualTo(Objects.requireNonNull(before.get(table)))));
+    }
+
     private static void assertLoggedIds(
             List<ILoggingEvent> events, UUID id, PrivacyJournalKind kind, Map<String, Object> targets) {
         assertThat(events)
@@ -466,18 +504,28 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                         .anyMatch(pair -> pair.key.equals("privacy.journal.entry.id") && id.equals(pair.value)))
                 .singleElement()
                 .satisfies(event -> {
+                    // Only these fields: a reference can name a person, and the log would keep it after the erasure.
                     assertThat(event.getKeyValuePairs())
                             .extracting(pair -> pair.key)
                             .containsExactly(
                                     "event.name",
                                     "privacy.journal.kind",
                                     "privacy.journal.entry.id",
-                                    "privacy.journal.target.ids");
+                                    "privacy.journal.recorded.at",
+                                    "privacy.journal.target.ids",
+                                    "privacy.journal.id.marks");
                     assertThat(event.getKeyValuePairs())
                             .extracting(pair -> pair.value)
-                            .containsExactly("privacy.journal.recorded", kind, id, targets);
+                            .startsWith("privacy.journal.recorded", kind, id, recordedAt(id), targets);
                     assertThat(event.getFormattedMessage()).isEqualTo("Recorded a privacy fact");
                 });
+    }
+
+    private static Instant recordedAt(UUID entryId) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT recorded_at FROM privacy_journal WHERE entry_id = ?", Timestamp.class, entryId))
+                .toInstant();
     }
 
     private void observeBackup(@Nullable Instant oldest, Instant observed) {

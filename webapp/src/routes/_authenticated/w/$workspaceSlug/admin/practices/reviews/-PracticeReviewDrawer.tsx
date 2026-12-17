@@ -1,5 +1,4 @@
 import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -34,7 +33,6 @@ import { REQUEST_BLOCKED } from "@/components/admin/practice-reviews/RequestRevi
 import { ResultLevel } from "@/components/admin/practice-reviews/ResultLevel";
 import { levelRecord, type RecordRef } from "@/components/admin/practice-reviews/review-layers";
 import {
-	feedbackLevel,
 	PRACTICE_REVIEW_LEVEL_LABELS,
 	type PracticeReviewLevel,
 	reviewLevel,
@@ -46,8 +44,7 @@ import { useTraceDisplay } from "@/components/admin/practice-reviews/trace-displ
 import { ALL_STEPS, type TraceFilter } from "@/components/admin/practice-reviews/trace-filter";
 import { type TraceChainState, TraceLevel } from "@/components/admin/practice-reviews/TraceLevel";
 import { WorkLevel } from "@/components/admin/practice-reviews/WorkLevel";
-import { panelState } from "@/components/common/panel-state";
-import { detailStackKey, stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { combineReadFailures, panelState } from "@/components/common/panel-state";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
@@ -57,11 +54,7 @@ import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequest
 import { TraceRefusalAlert } from "@/components/practice-trace/TraceRefusalAlert";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { AlertRegion } from "@/components/ui/alert";
-import {
-	useApprovalQueue,
-	useFeedbackController,
-	useNextInApprovalQueue,
-} from "@/hooks/use-feedback-controller";
+import { useFeedbackController } from "@/hooks/use-feedback-controller";
 import {
 	type AcceptedReviewRequest,
 	useRequestPracticeReview,
@@ -70,7 +63,6 @@ import { useResultController } from "@/hooks/use-result-controller";
 import { useReviewController } from "@/hooks/use-review-controller";
 import { type ReviewLineageTarget, useReviewLineage } from "@/hooks/use-review-lineage";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { useSearchState } from "@/lib/search-params";
 
 export interface PracticeReviewDrawerProps {
 	workspaceSlug: string;
@@ -79,8 +71,6 @@ export interface PracticeReviewDrawerProps {
 	onClose: (depth: number) => void;
 	/** Opens a record's sheet over the trace, the one level a trace has above it. */
 	onOpenOverTrace: (record: RecordRef) => void;
-	/** The feedback level in front is the approval queue, opened as one from Needs you. */
-	approvalQueue: boolean;
 }
 
 const labelOf = (entry: PracticeReviewLevel) => PRACTICE_REVIEW_LEVEL_LABELS[entry.kind];
@@ -96,28 +86,8 @@ export function PracticeReviewDrawer({
 	stack,
 	onClose,
 	onOpenOverTrace,
-	approvalQueue,
 }: PracticeReviewDrawerProps) {
 	const pathAt = levelPathAt(stack, { pageLabel: "Practice reviews", labelOf, onClose });
-	const setSearch = useSearchState();
-	const router = useRouter();
-	const moveOn = (decided: string, next: string | undefined) => {
-		if (next === undefined) {
-			if (stillInFront(router.latestLocation.search, decided)) {
-				onClose(0);
-			}
-			return;
-		}
-		// Written over the current history entry and keeping its mark: see `OpenInStackOptions.swap`.
-		void setSearch(
-			(previous) =>
-				stillInFront(previous, decided)
-					? { ...previous, detail: [detailStackKey(feedbackLevel(next))] }
-					: previous,
-			{ state: true, replace: true },
-		);
-	};
-
 	return (
 		<DetailDrawerStack stack={stack} onClose={onClose}>
 			{(entry, level) => {
@@ -140,14 +110,7 @@ export function PracticeReviewDrawer({
 						return <ProblemLevelRead {...shared} problemId={record.id} />;
 					}
 					case "feedback": {
-						return (
-							<FeedbackLevelRead
-								{...shared}
-								feedbackId={record.id}
-								inQueue={approvalQueue && level.depth === 0}
-								onMoveOn={(next) => moveOn(record.id, next)}
-							/>
-						);
+						return <FeedbackLevelRead {...shared} feedbackId={record.id} />;
 					}
 					case "item": {
 						return <ItemLevelRead {...shared} itemId={record.id} />;
@@ -159,17 +122,6 @@ export function PracticeReviewDrawer({
 			}}
 		</DetailDrawerStack>
 	);
-}
-
-/**
- * A decision moves on only from where it was taken: the decided feedback alone in the address, as
- * it is now rather than as this render was given it. By the time the decision lands the admin may
- * have stepped to another proposal, opened a record over this one or dismissed it, and moving on
- * then would override the step, drop the record or reopen the level.
- */
-function stillInFront(search: Record<string, unknown>, feedbackId: string) {
-	const current = stackInSearch(search.detail);
-	return current.length === 1 && current[0] === detailStackKey(feedbackLevel(feedbackId));
 }
 
 interface LevelReadProps {
@@ -461,14 +413,8 @@ function TraceLevelRead({
 			void queryClient.invalidateQueries({ queryKey: lineageOptions.queryKey, exact: true });
 		}
 	});
-	if (chain.status === "ready" && reviewQuery.isError) {
-		chain = {
-			status: "error",
-			error: reviewQuery.error,
-			onRetry: () => {
-				void reviewQuery.refetch();
-			},
-		};
+	if (chain.status === "ready") {
+		chain = combineReadFailures([reviewQuery]) ?? chain;
 	}
 	const practice = practices?.find((candidate) => candidate.slug === record.id);
 	return (
@@ -566,50 +512,13 @@ function ProblemLevelRead({
 	);
 }
 
-/**
- * Feedback opened as the approval queue reads the queue too, so a decision moves on to the next
- * proposal in it — or, once nothing else waits, closes the level.
- */
 function FeedbackLevelRead({
 	feedbackId,
 	workspaceSlug,
-	inQueue,
-	onMoveOn,
 	...props
-}: LevelReadProps & {
-	feedbackId: string;
-	inQueue: boolean;
-	/** Swaps this level for the `next` proposal in the queue, or closes it on none. */
-	onMoveOn: (next: string | undefined) => void;
-}) {
-	const nextAfterDecision = useNextInApprovalQueue(workspaceSlug, feedbackId);
-	const moveOn = async () => {
-		if (!inQueue) {
-			return;
-		}
-		let next = queue?.next;
-		if (next === undefined) {
-			// Nothing shown after it — the last of the page read, one reached by skipping others, or a
-			// queue not read yet — so whatever still waits is read, and the level closes on none, or
-			// when that read fails.
-			try {
-				next = await nextAfterDecision();
-			} catch {
-				next = undefined;
-			}
-		}
-		onMoveOn(next);
-	};
-	const controller = useFeedbackController(workspaceSlug, feedbackId, {
-		onDecided: () => {
-			void moveOn();
-		},
-	});
-	const awaitingApproval =
-		controller.feedback.status === "ready" &&
-		controller.feedback.feedback.state === "AWAITING_APPROVAL";
-	const queue = useApprovalQueue(workspaceSlug, feedbackId, inQueue && awaitingApproval);
-	return <FeedbackLevel {...props} {...controller} queue={queue} />;
+}: LevelReadProps & { feedbackId: string }) {
+	const controller = useFeedbackController(workspaceSlug, feedbackId);
+	return <FeedbackLevel {...props} {...controller} />;
 }
 
 function ItemLevelRead({ workspaceSlug, itemId, ...props }: LevelReadProps & { itemId: string }) {
@@ -668,16 +577,10 @@ function PracticeLevelRead({
 		listPracticeVersionsOptions({ path: { workspaceSlug, practiceSlug } }),
 	);
 	const practice = practicesQuery.data?.find((candidate) => candidate.slug === practiceSlug);
+	const failure = combineReadFailures([practicesQuery, optionsQuery]);
 	let state: PracticeLevelProps["practice"];
-	if (practicesQuery.isError || optionsQuery.isError) {
-		state = {
-			status: "error",
-			error: practicesQuery.error ?? optionsQuery.error,
-			onRetry: () => {
-				void practicesQuery.refetch();
-				void optionsQuery.refetch();
-			},
-		};
+	if (failure !== undefined) {
+		state = failure;
 	} else if (practicesQuery.data === undefined || optionsQuery.data === undefined) {
 		state = { status: "loading" };
 	} else {

@@ -46,6 +46,9 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Autowired
+    private MentorTeamOwnerRepository teamOwners;
+
+    @Autowired
     private MentorWorkspaceCleanup cleanup;
 
     /** The table owner, which row-level security does not limit. */
@@ -200,7 +203,7 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         Rows deletedRows = rows(workspace, "TEAM", deleted);
         Rows removedRows = rows(workspace, "TEAM", removed);
         Rows personalRows = rows(workspace, "PERSONAL", null);
-        owner.update("INSERT INTO mentor_team_owner(workspace_id, team_id) VALUES (?, ?)", workspace, deleted);
+        as(() -> owners.ofTeamJob(workspace, deleted), () -> teamOwners.upsert(workspace, deleted));
 
         owner.update("UPDATE project_team SET removed_at = now() WHERE id = ?", removed);
         owner.update("DELETE FROM project_team WHERE id = ?", deleted);
@@ -240,6 +243,9 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         assertThat(visible(() -> owners.ofJob(member), table, row))
                 .as("the member")
+                .isZero();
+        assertThat(visible(() -> owners.ofWorkspaceJob(workspace), table, row))
+                .as("the workspace without a team")
                 .isZero();
         assertThat(visible(() -> owners.ofTeamJob(workspace, other), table, row))
                 .as("another team")
@@ -330,14 +336,12 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         UUID team = team(workspace);
         UUID other = team(workspace);
 
-        as(() -> owners.ofTeamJob(workspace, team), () -> {
-            jdbc.update("INSERT INTO mentor_team_owner(workspace_id, team_id) VALUES (?, ?)", workspace, team);
-            return team;
-        });
-        assertThatThrownBy(() -> as(() -> owners.ofTeamJob(workspace, team), () -> {
-                    jdbc.update("INSERT INTO mentor_team_owner(workspace_id, team_id) VALUES (?, ?)", workspace, other);
-                    return other;
-                }))
+        assertThat(as(() -> owners.ofTeamJob(workspace, team), () -> teamOwners.upsert(workspace, team)))
+                .isOne();
+        assertThat(as(() -> owners.ofTeamJob(workspace, team), () -> teamOwners.upsert(workspace, team)))
+                .as("the row stands")
+                .isZero();
+        assertThatThrownBy(() -> as(() -> owners.ofTeamJob(workspace, team), () -> teamOwners.upsert(workspace, other)))
                 .isInstanceOf(DataAccessException.class)
                 .rootCause()
                 .hasMessageContaining("row-level security");
@@ -495,8 +499,8 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         owner.update(
                 """
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind, team_id)
-                VALUES (?, ?, ?, ?, ?, ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?)
+                    producer, revision, state, transport, owner_kind, team_id, review_id)
+                VALUES (?, ?, ?, ?, ?, ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?, ?)
                 """,
                 source,
                 row.account(),
@@ -506,7 +510,8 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
                 row.message(),
                 row.transport(),
                 row.ownerKind(),
-                row.team());
+                row.team(),
+                discussed(row.ownerKind(), row.workspace()));
         return source;
     }
 
@@ -517,11 +522,17 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
                     audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
                     scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
-                    owner_kind, team_id, workspace_id)
+                    owner_kind, team_id, workspace_id, review_id)
                 VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'app-message:1', 0, ?, ?, ?)
-                """, request, member, source, ownerKind, team, workspace);
+                    '1700000000.000100', 'app-message:1', 0, ?, ?, ?, ?)
+                """, request, member, source, ownerKind, team, workspace, discussed(ownerKind, workspace));
         return request;
+    }
+
+    /** The review that a team's thread discusses, in the row's workspace, so only its owner can refuse the row. */
+    private @Nullable UUID discussed(String ownerKind, @Nullable Long workspace) {
+        if (!ownerKind.equals("TEAM")) return null;
+        return workspace == null ? UUID.randomUUID() : review(workspace);
     }
 
     private UUID attempt(UUID request, String ownerKind, @Nullable UUID team, @Nullable Long workspace) {

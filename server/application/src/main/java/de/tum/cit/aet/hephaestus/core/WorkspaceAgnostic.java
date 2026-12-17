@@ -26,9 +26,8 @@ import java.lang.annotation.Target;
  *   <li>Cross-workspace queries for admin operations</li>
  * </ul>
  *
- * <p>The method-level annotation is load-bearing at runtime: dropping it from a method that queries
- * a workspace-scoped table without binding the workspace causes {@code TenancyViolationException} under
- * {@code hephaestus.tenancy.enforcement=throw}.
+ * <p>Without the method-level annotation, the inspector throws {@code TenancyViolationException}
+ * when it detects an unscoped query.
  */
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)

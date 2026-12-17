@@ -91,7 +91,10 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
                 response.setContentType(MediaType.TEXT_PLAIN_VALUE);
                 response.getWriter().write(ATTEMPT_ENDED);
             } else {
-                accounting.gatewayRefused(SandboxGatewayRefusal.UNAUTHENTICATED);
+                accounting.gatewayRefused(
+                        failure instanceof JobTokenAuthenticationProvider.ForeignSandboxAddress
+                                ? SandboxGatewayRefusal.FOREIGN_ADDRESS
+                                : SandboxGatewayRefusal.UNAUTHENTICATED);
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             }
         });
@@ -118,15 +121,19 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
                     segment(path, RUNTIME_PATH),
                     segment(path, TURN_PATH),
                     incoming.getHeader(SandboxRunArgumentResolver.RUN_HEADER),
-                    incoming.getHeader(SandboxRunArgumentResolver.EPOCH_HEADER));
+                    incoming.getHeader(SandboxRunArgumentResolver.EPOCH_HEADER),
+                    isPrivateIp(incoming.getRemoteAddr()),
+                    SandboxTokenAuthenticationFilter.privatePeerAddress(incoming));
         });
         return converter;
     }
 
     private static @Nullable Authentication convert(HttpServletRequest request) {
-        if (!isPrivateIp(request.getRemoteAddr())) throw new BadCredentialsException("Private gateway required");
         var authentication = CONVERTER.convert(request);
         if (authentication == null) throw new BadCredentialsException("Bearer credential required");
+        if (authentication.getDetails() instanceof RequestIdentity identity
+                && !identity.privateRemoteAddress()
+                && identity.sandboxAddress() == null) throw new BadCredentialsException("Private gateway required");
         return authentication;
     }
 
@@ -147,7 +154,9 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
             @Nullable String runtimeJobId,
             @Nullable String turnId,
             @Nullable String run,
-            @Nullable String epoch) {}
+            @Nullable String epoch,
+            boolean privateRemoteAddress,
+            @Nullable String sandboxAddress) {}
 
     static boolean isPrivateIp(@Nullable String ip) {
         if (ip == null || (!InetAddressUtils.isIPv4(ip) && !InetAddressUtils.isIPv6(ip))) return false;

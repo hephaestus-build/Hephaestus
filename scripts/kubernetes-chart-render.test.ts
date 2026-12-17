@@ -160,6 +160,23 @@ await test("admin assurance follows the operator's value and defaults to on", ()
 	);
 });
 
+await test("Figma linking needs a client ID and reads the secret only from the release Secret", () => {
+	const defaults = serverOf(layersFor("small"));
+	assert.equal(env(defaults, "FIGMA_OAUTH_CLIENT_ID"), undefined);
+	assert.equal(env(defaults, "FIGMA_OAUTH_CLIENT_SECRET"), undefined);
+	const server = serverOf([
+		...layersFor("small"),
+		{ config: { figma: { oauthClientId: "figma-app" } } },
+	]);
+	assert.equal(envValue(server, "FIGMA_OAUTH_CLIENT_ID"), "figma-app");
+	assert.deepEqual(env(server, "FIGMA_OAUTH_CLIENT_SECRET"), {
+		name: "FIGMA_OAUTH_CLIENT_SECRET",
+		valueFrom: {
+			secretKeyRef: { name: secretName, key: "FIGMA_OAUTH_CLIENT_SECRET", optional: true },
+		},
+	});
+});
+
 await test("an OpenID Connect login provider reaches the server as a first-start seed, with its secret from the Secret", () => {
 	const oidc = {
 		issuer: "https://staging.example.org/test-idp",
@@ -298,6 +315,7 @@ await test("the server knows the size of the bundled PostgreSQL volume, and of n
 await test("the server's operator settings reach the server alone", () => {
 	const settings = [
 		"HEPHAESTUS_RESEARCH_ORGANIZATION",
+		"HEPHAESTUS_RESEARCH_MIN_PEOPLE",
 		"HEPHAESTUS_WORKSPACE_CREATIONPOLICY",
 		"HEPHAESTUS_PUBLIC_ACTIVITY_ENABLED",
 		"HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE",
@@ -323,6 +341,7 @@ await test("the server's operator settings reach the server alone", () => {
 		settings.map((name) => envValue(defaults, name)),
 		[
 			"",
+			"20",
 			"ADMIN_ONLY",
 			"false",
 			"48h",
@@ -348,6 +367,7 @@ await test("the server's operator settings reach the server alone", () => {
 		{
 			config: {
 				researchOrganization: "A research group",
+				researchMinPeople: 25,
 				workspaceCreationPolicy: "SELF_SERVICE",
 				publicActivity: { enabled: true, repositoryVisibilityMaxAge: "12h" },
 				llmDisplayCurrency: "EUR",
@@ -379,6 +399,7 @@ await test("the server's operator settings reach the server alone", () => {
 		settings.map((name) => envValue(workload(resources, "server"), name)),
 		[
 			"A research group",
+			"25",
 			"SELF_SERVICE",
 			"true",
 			"12h",
@@ -406,6 +427,10 @@ await test("the server's operator settings reach the server alone", () => {
 				{ config: { email: { rateLimit: { dailyCapacity: 100, optionalDailyCapacity: 100 } } } },
 			]),
 		/optionalDailyCapacity must be lower than dailyCapacity/u,
+	);
+	assert.throws(
+		() => rendered([...layersFor("small"), { config: { researchMinPeople: 19 } }]),
+		/researchMinPeople/u,
 	);
 	for (const workloadRole of ["server"]) {
 		for (const retired of [
@@ -1089,6 +1114,18 @@ await test("the admin bundle is the generator's output, and grants the controlle
 	const controller = resources.find(
 		(resource) => resource.kind === "Deployment" && nameOf(resource) === CONTROLLER.name,
 	);
+	// Controllers that select Pods by name hash and by UID must never reconcile together.
+	for (const deployment of [pinned, controller]) {
+		assert.deepEqual(get(deployment, "spec", "strategy"), {
+			type: "RollingUpdate",
+			rollingUpdate: { maxSurge: 0, maxUnavailable: 1 },
+		});
+		assert.ok(
+			list(get(deployment, "spec", "template", "spec", "containers", 0, "args")).includes(
+				"--leader-elect=true",
+			),
+		);
+	}
 	assert.equal(
 		get(controller, "spec", "template", "spec", "containers", 0, "image"),
 		get(pinned, "spec", "template", "spec", "containers", 0, "image"),

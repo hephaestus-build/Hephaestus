@@ -65,6 +65,7 @@ export interface WorkspaceSlackChannelsSettingsProps {
 	error?: unknown;
 	/** Re-run the failed channel list query. */
 	onRetry?: () => void;
+	pending: boolean;
 	/** Reading the channels again failed; the channels last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	/** The channels Slack lists for the picker are still loading. */
@@ -140,6 +141,7 @@ export function WorkspaceSlackChannelsSettings({
 	isError = false,
 	error,
 	onRetry,
+	pending,
 	refreshFailure,
 	candidatesLoading = false,
 	candidatesFailure,
@@ -162,11 +164,11 @@ export function WorkspaceSlackChannelsSettings({
 						Slack channel monitoring
 					</WorkspaceIntegrationCardHeading>
 					<CardDescription>
-						Hephaestus reads the <strong>new</strong> messages in monitored channels and uses AI to
-						write practice feedback. The feedback goes to each author’s Practice profile and
-						conversation with Hephaestus, <strong>never into the channel</strong>. It reads{" "}
-						<strong>forward only</strong> and never reads past history. Each monitored channel gets
-						a <strong>visible announcement</strong> in the channel, and any member can{" "}
+						Hephaestus reads the messages in monitored channels, including{" "}
+						<strong>recent ones from before activation</strong>, and uses AI to write practice
+						feedback. The feedback goes to each author’s Practice profile and conversation with
+						Hephaestus, <strong>never into the channel</strong>. Each monitored channel gets a{" "}
+						<strong>visible announcement</strong> in the channel, and any member can{" "}
 						<strong>opt out</strong> from the app’s Home tab. Removing a channel{" "}
 						<strong>permanently erases</strong> everything collected from it.
 					</CardDescription>
@@ -194,6 +196,7 @@ export function WorkspaceSlackChannelsSettings({
 						loading={loading}
 						isError={isError}
 						error={error}
+						pending={pending}
 						onRetry={onRetry}
 						refreshFailure={refreshFailure}
 						hasChannels={channels.length > 0}
@@ -295,13 +298,14 @@ function ChannelsContent({
 	isError,
 	error,
 	onRetry,
+	pending,
 	refreshFailure,
 	hasChannels,
 	onAddChannel,
 	children,
 }: Pick<
 	WorkspaceSlackChannelsSettingsProps,
-	"hasSlackConnection" | "loading" | "error" | "onRetry" | "refreshFailure"
+	"hasSlackConnection" | "loading" | "error" | "onRetry" | "pending" | "refreshFailure"
 > & {
 	isError: boolean;
 	hasChannels: boolean;
@@ -337,6 +341,7 @@ function ChannelsContent({
 			<QueryErrorAlert
 				error={error}
 				title="We could not load the monitored channels"
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);

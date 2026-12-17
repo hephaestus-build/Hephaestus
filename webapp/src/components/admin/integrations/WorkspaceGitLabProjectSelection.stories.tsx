@@ -16,6 +16,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		retryPending: false,
 		selection: "ALL",
 		loading: false,
 		error: null,

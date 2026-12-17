@@ -46,7 +46,7 @@ export type FeedbackStatusFilter = "OPEN" | "IN_FLIGHT" | "ON_GITHUB" | "RESOLVE
 
 export type AdminFeedbackListState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			items: FeedbackItem[];
@@ -106,6 +106,7 @@ export function AdminFeedbackList({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load feedback"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

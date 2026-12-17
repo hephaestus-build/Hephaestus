@@ -142,7 +142,12 @@ export const Loading = meta.story({
 
 export const LoadError = meta.story({
 	args: {
-		state: { status: "error", error: { status: 503, title: "Service Unavailable" }, onRetry: fn() },
+		state: {
+			pending: false,
+			status: "error",
+			error: { status: 503, title: "Service Unavailable" },
+			onRetry: fn(),
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/could not load your contact settings/iu)).toBeVisible();

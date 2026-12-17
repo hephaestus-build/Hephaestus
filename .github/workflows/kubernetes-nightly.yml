@@ -170,10 +170,66 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # A pull request or merge group qualifies the sandbox only when it changes what the qualification judges, and a push
+  # to main never does, so a change outside that filter could break the qualification unseen. Each night it runs on the
+  # newest main build's agent and server images.
+  sandbox-qualification:
+    name: "Sandbox qualification"
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      COMMIT: ${{ needs.build.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "none"
+      - uses: ./.github/actions/ghcr-login
+        with:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Resolve the agent and server images of the tested build
+        id: images
+        run: node scripts/resolve-release-images.ts --subject agent --subject server "$COMMIT" "$RUNNER_TEMP/images.tsv"
+      - name: Qualify sandbox boundaries on the tested build's images
+        env:
+          IMAGE: ghcr.io/hephaestus-build/agent@${{ steps.images.outputs.agent-digest }}
+          APPLICATION_IMAGE: ghcr.io/hephaestus-build/server@${{ steps.images.outputs.server-digest }}
+        run: |
+          set -euo pipefail
+          node scripts/pull-images.ts "$IMAGE" "$APPLICATION_IMAGE"
+          node scripts/sandbox-security.ts --image "$IMAGE" --application-image "$APPLICATION_IMAGE" --report "$RUNNER_TEMP/sandbox-security.json"
+      # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
+      - name: Check out the upload action of this workflow
+        if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: workflow-actions
+          sparse-checkout: .github/actions/upload-artifact-retry
+          persist-credentials: false
+      - name: Retain sandbox qualification summary
+        if: always()
+        uses: ./workflow-actions/.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: sandbox-security-summary
+          path: ${{ runner.temp }}/sandbox-security.json
+          if-no-files-found: warn
+          retention-days: 14
+
   # A scheduled run has no pull request to fail, so each failed job reports on its own tracking issue.
   report:
     name: "Report a failure"
-    needs: [build, Kubernetes, chart-upgrade, footprint]
+    needs: [build, Kubernetes, chart-upgrade, footprint, sandbox-qualification]
     if: failure()
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -190,6 +246,7 @@ jobs:
           KUBERNETES: ${{ needs.Kubernetes.result }}
           FOOTPRINT: ${{ needs.footprint.result }}
           CHART_UPGRADE: ${{ needs.chart-upgrade.result }}
+          SANDBOX_QUALIFICATION: ${{ needs.sandbox-qualification.result }}
         run: |
           set -euo pipefail
           report() {
@@ -213,4 +270,8 @@ jobs:
           if [ "$FOOTPRINT" = failure ]; then
             report "The nightly sandbox footprint run failed" \
               "The nightly sandbox footprint run on \`${COMMIT:-no commit}\` failed: $RUN_URL. The \`sandbox-footprint\` artifact holds the report (its \`verdict.reasons\`), each container's log and the samples."
+          fi
+          if [ "$SANDBOX_QUALIFICATION" = failure ]; then
+            report "The nightly sandbox qualification failed" \
+              "The sandbox qualification of the agent and server images of \`${COMMIT:-no commit}\` failed: $RUN_URL. The job log names the case and the runner line where it stopped."
           fi

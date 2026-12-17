@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796387424776-1" author="hephaestus">
+        <comment>Store which Slack post answers each source. Coverage goes with its mentor request.</comment>
+        <sql><![CDATA[
+CREATE TABLE public.reply_coverage (
+    workspace_id bigint NOT NULL,
+    source_key text NOT NULL,
+    account_id bigint NOT NULL,
+    request_id uuid NOT NULL,
+    delivery_key text NOT NULL,
+    post_ts text,
+    CONSTRAINT reply_coverage_pkey PRIMARY KEY (workspace_id, source_key),
+    CONSTRAINT sfk_reply_coverage_request FOREIGN KEY (account_id, request_id)
+        REFERENCES public.mentor_request (account_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_reply_coverage_delivery ON public.reply_coverage (workspace_id, delivery_key);
+CREATE INDEX idx_reply_coverage_request ON public.reply_coverage (account_id, request_id);
+ALTER TABLE public.reply_coverage ENABLE ROW LEVEL SECURITY;
+CREATE POLICY reply_coverage_owner ON public.reply_coverage TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+LOCK TABLE public.reply_coverage IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.reply_coverage) THEN
+        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to reverse the Slack reply coverage store with rows.';
+    END IF;
+END
+$$;
+DROP TABLE public.reply_coverage;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

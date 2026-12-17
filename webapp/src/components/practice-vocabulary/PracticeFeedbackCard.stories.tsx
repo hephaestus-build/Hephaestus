@@ -1,3 +1,4 @@
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -10,6 +11,8 @@ import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
+import type { CopySummary } from "./copy-on-the-work";
+import { CopyOnTheWork, NoCopyOnTheWork } from "./CopyOnTheWork";
 import { text, work } from "./feedback-text";
 import {
 	PracticeFeedbackCard,
@@ -18,6 +21,12 @@ import {
 } from "./PracticeFeedbackCard";
 
 const card = NEW_FEEDBACK_CARD;
+/** An open card whose page read knows the copy on the work in this state. */
+const withCopy = (copySummary: CopySummary): PracticeFeedbackCardEntry => ({
+	...card,
+	state: "open",
+	copySummary,
+});
 /** One clean piece of work, reviewed on the day given, in the reader's own time zone. */
 const clean = (number: number, day: string) => ({
 	ref: pullRequest(number),
@@ -137,11 +146,16 @@ export const New = meta.story({
 		// and what the review saw.
 		const timeline = canvas.getByRole("list", { name: "Where it happened" });
 		const items = within(timeline).getAllByRole("listitem");
-		await expect(items.map((item) => item.textContent)).toStrictEqual([
-			"#17 (opens in a new tab)28 Aug, 28 August, needed attention, before this feedback",
-			"#20 (opens in a new tab)3 Sept, 3 September, needed attention, before this feedback",
-			"#19 (opens in a new tab)6 Sept, 6 September, needed attention, before this feedback",
-		]);
+		const pieces = [
+			["#17", "28 August, needed attention, before this feedback"],
+			["#20", "3 September, needed attention, before this feedback"],
+			["#19", "6 September, needed attention, before this feedback"],
+		] as const;
+		await expect(items).toHaveLength(pieces.length);
+		for (const [index, [name, description]] of pieces.entries()) {
+			await expect(items[index]).toHaveAccessibleName(name);
+			await expect(items[index]).toHaveAccessibleDescription(description);
+		}
 		// The meter's sentence is its description and its tooltip, no longer a line under the row.
 		const meter = canvas.getByRole("meter", { name: "Clean work in a row" });
 		await expect(meter).toHaveAccessibleDescription(
@@ -335,10 +349,14 @@ export const TwoOfThreeClean = meta.story({
 		const meter = canvas.getByRole("meter", { name: "Clean work in a row" });
 		await expect(meter).toHaveAttribute("aria-valuenow", "2");
 		await expect(meter).toHaveAttribute("aria-valuemax", "3");
-		await expect(canvas.getByRole("meter", { name: "Clean work in a row" })).toHaveAttribute(
-			"aria-valuetext",
-			"2 clean in a row · 1 more resolves it",
+		await expect(
+			meter.querySelectorAll('[data-slot="meter-track"] > [data-slot="meter-segment"]'),
+		).toHaveLength(3);
+		await expect(meter.querySelectorAll('[data-slot="meter-segment"][data-filled]')).toHaveLength(
+			2,
 		);
+		await expect(meter.querySelector('[data-slot="meter-indicator"]')).toBeNull();
+		await expect(meter).toHaveAttribute("aria-valuetext", "2 clean in a row · 1 more resolves it");
 		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
 		await expect(
 			timeline
@@ -359,7 +377,7 @@ export const TwoOfThreeClean = meta.story({
 			throw new Error("Expected the timeline's box.");
 		}
 		await expect(list.getBoundingClientRect().width).toBeGreaterThanOrEqual(box.clientWidth - 8);
-		const places = [...list.querySelectorAll<HTMLElement>(":scope > li")];
+		const places = [...list.querySelectorAll<HTMLElement>(":scope > *")];
 		await expect(places.findIndex((place) => Object.hasOwn(place.dataset, "feedbackCreated"))).toBe(
 			3,
 		);
@@ -489,6 +507,7 @@ export const ProgressSides = meta.story({
 		}
 		// The count is one muted line above the track, set like "Or mark it yourself".
 		const value = within(meterElement).getByText("2 clean in a row · 1 more resolves it");
+		await expect(Math.abs(value.getBoundingClientRect().left - meter.left)).toBeLessThan(1);
 		const answersLabel = canvas.getByText("Or mark it yourself");
 		await expect(getComputedStyle(value).fontSize).toBe(getComputedStyle(answersLabel).fontSize);
 		await expect(getComputedStyle(value).color).toBe(getComputedStyle(answersLabel).color);
@@ -675,12 +694,13 @@ export const Ratings = meta.story({
 	},
 });
 
+/** The disagreement band asks for an optional note that only the reader reads, so Send works with none. */
 export const DisagreeOpen = meta.story({
 	args: { card: { ...card, state: "open" }, openBand: "disagreement" },
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "What is wrong in this feedback?" });
-		await expect(field).toBeRequired();
-		await expect(field).toHaveAccessibleDescription(/Workspace admins read your sentence/u);
+		await expect(field).not.toBeRequired();
+		await expect(field).not.toHaveAccessibleDescription(/admin/u);
 		await userEvent.type(field, "#17 split the refactor out already.");
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(args.onSendDisagreement).toHaveBeenCalledWith(
@@ -883,7 +903,7 @@ export const EveryOutcome = meta.story({
 			markers.map((marker) => marker.classList.contains("text-muted-foreground")),
 		).toStrictEqual([false, true, false, true]);
 		// The mark for the feedback follows the evidence, and the places still missing follow it.
-		const places = [...list.querySelectorAll<HTMLElement>(":scope > li")];
+		const places = [...list.querySelectorAll<HTMLElement>(":scope > *")];
 		await expect(places.findIndex((place) => Object.hasOwn(place.dataset, "feedbackCreated"))).toBe(
 			4,
 		);
@@ -1012,22 +1032,40 @@ export const WorkWithoutAnAddress = meta.story({
 		const timeline = canvas.getByRole("list", { name: "Where it happened" });
 		await expect(canvas.queryByRole("link")).toBeNull();
 		await expect(within(timeline).getAllByRole("listitem")).toHaveLength(2);
-		await expect(timeline.parentElement).toHaveAttribute("tabindex", "0");
+		// No link or button on the line, so the pieces themselves are its tab stop.
+		await expect(timeline.parentElement).not.toHaveAttribute("tabindex");
+		await expect(within(timeline).getAllByRole("listitem")[0]).toHaveAttribute("tabindex", "0");
 		// The body names it in its own words, since only a number carries an address to link to.
 		await expect(await canvas.findByText(/^In #backend-review the outage/u)).toBeVisible();
 	},
 });
 
+/**
+ * The line is one tab stop on a piece of work. From it Tab reaches that piece's observation button,
+ * Right moves to the next piece, and Tab from there reaches its button.
+ */
 export const TabsToObservationButtons = meta.story({
 	args: { card: { ...workWithoutAnAddress, state: "closed" }, onOpenObservation: fn() },
 	play: async ({ canvas }) => {
 		const timeline = canvas.getByRole("list", { name: "Where it happened" });
-		const firstObservation = within(timeline).getByRole("button", {
-			name: "Open the observation on #backend-review, 12 August",
-		});
+		const [first, second] = within(timeline).getAllByRole("listitem");
+		const [firstObservation, secondObservation] = within(timeline).getAllByRole("button");
 		canvas.getByRole("button", { name: "Learn more about this practice" }).focus();
 		await userEvent.tab();
+		await expect(first).toHaveFocus();
+		await userEvent.tab();
 		await expect(firstObservation).toHaveFocus();
+		await expect(firstObservation).toHaveAccessibleName(
+			"Open the observation on #backend-review, 12 August",
+		);
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(firstObservation).toHaveFocus();
+		await userEvent.tab({ shift: true });
+		await expect(first).toHaveFocus();
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(second).toHaveFocus();
+		await userEvent.tab();
+		await expect(secondObservation).toHaveFocus();
 		await expect(timeline.parentElement).not.toHaveAttribute("tabindex");
 	},
 });
@@ -1202,6 +1240,177 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("article")).toBeNull();
 		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+/**
+ * The copy of this feedback on the work, under the work reviewed, behind a control that starts
+ * closed. Its commands sit above the card's link, so a press on one does not open the practice.
+ */
+export const WithCopyOnTheWork = meta.story({
+	args: {
+		card: withCopy({ copyState: "POSTED" }),
+		copy: (
+			<CopyOnTheWork
+				state={{
+					status: "ready",
+					copy: {
+						revision: "rev-1",
+						allowedCommands: ["WITHDRAW"],
+						copyState: "POSTED",
+						item: pullRequest(42),
+						postedAt: inStoryYear("09-10T09:00"),
+						copies: [
+							{
+								id: "c-1",
+								kind: "REVIEW",
+								postedAt: inStoryYear("09-10T09:00"),
+								externalUrl: "https://github.com/acme/shop/pull/42#pullrequestreview-1",
+							},
+						],
+						problems: [],
+					},
+				}}
+				onConfirm={fn()}
+			/>
+		),
+	},
+	play: async ({ args, canvas, userEvent: user }) => {
+		// Closed at first, so nothing of the copy is mounted, and so nothing of it is read.
+		await expect(canvas.queryByRole("region", { name: "Copy on the work" })).toBeNull();
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
+		await expect(section.getByText("The copy is on the work.")).toBeVisible();
+		// Open, only the copy's own read speaks.
+		await expect(canvas.getAllByText("The copy is on the work.")).toHaveLength(1);
+		await user.click(section.getByRole("button", { name: "Withdraw" }));
+		const dialog = await screen.findByRole("alertdialog");
+		await expect(dialog).toBeVisible();
+		await expect(within(dialog).getByText(/1 copy on #42/u)).toBeVisible();
+		await expect(args.onLearnMore).not.toHaveBeenCalled();
+	},
+});
+
+/** The copy's own read is under way: a skeleton, with the rest of the card in place. */
+export const CopyOnTheWorkLoading = meta.story({
+	args: {
+		card: withCopy({ copyState: "STAGED" }),
+		copy: <CopyOnTheWork state={{ status: "loading" }} onConfirm={fn()} />,
+	},
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		await expect(await canvas.findByRole("region", { name: "Copy on the work" })).toBeVisible();
+	},
+});
+
+/** The copy's read failed: the card's own words stay, and the copy says it could not load. */
+export const CopyOnTheWorkFailed = meta.story({
+	args: {
+		card: withCopy({ copyState: "STAGED" }),
+		copy: (
+			<CopyOnTheWork
+				state={{
+					status: "error",
+					error: { status: 503, title: "Service Unavailable" },
+					onRetry: fn(),
+					pending: false,
+				}}
+				onConfirm={fn()}
+			/>
+		),
+	},
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		await expect(await canvas.findByText("We could not load the copy on the work")).toBeVisible();
+	},
+});
+
+/** The copy's read found none for this feedback: the opened control says so. */
+export const CopyOnTheWorkAbsent = meta.story({
+	args: { card: withCopy({ copyState: "POSTED" }), copy: <NoCopyOnTheWork /> },
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		await expect(await canvas.findByText("There is no copy on the work to show.")).toBeVisible();
+	},
+});
+
+/** Closed, the control says the state of the copy in one line, and nothing of the copy is mounted. */
+const saysWhenClosed =
+	(line: string) =>
+	async ({ canvas }: { canvas: StoryContext["canvas"] }) => {
+		const control = canvas.getByRole("button", { name: "Copy on the work" });
+		await expect(control).toHaveAttribute("aria-expanded", "false");
+		await expect(control).toHaveAccessibleDescription(line);
+		await expect(canvas.getByText(line)).toBeVisible();
+		await expect(canvas.queryByRole("region", { name: "Copy on the work" })).toBeNull();
+	};
+
+/** The deadline that a closed card may not hide: after it, the copy is not posted. */
+export const CopyStaged = meta.story({
+	args: {
+		card: withCopy({ copyState: "STAGED", deadlineAt: inStoryYear("09-10T14:00") }),
+		copy: <NoCopyOnTheWork />,
+	},
+	play: saysWhenClosed(
+		"The copy is ready. Hephaestus posts it on the work. If posting has not started by 10 September, 2:00 pm, the copy is not posted.",
+	),
+});
+
+export const CopyStagedWithoutADeadline = meta.story({
+	args: { card: withCopy({ copyState: "STAGED" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("The copy is ready. Hephaestus posts it on the work."),
+});
+
+export const CopyPosting = meta.story({
+	args: { card: withCopy({ copyState: "POSTING" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("Hephaestus is posting the copy on the work."),
+});
+
+export const CopyReadbackFailed = meta.story({
+	args: { card: withCopy({ copyState: "READBACK_FAILED" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed(
+		"Hephaestus could not confirm that the copy is on the work. An admin can check it again.",
+	),
+});
+
+export const CopyPosted = meta.story({
+	args: { card: withCopy({ copyState: "POSTED" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("The copy is on the work."),
+});
+
+export const CopyWithdrawn = meta.story({
+	args: { card: withCopy({ copyState: "WITHDRAWN" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("You took the copy off the work."),
+});
+
+export const CopyDeadlinePassed = meta.story({
+	args: { card: withCopy({ copyState: "DEADLINE_PASSED" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("The copy was not posted in time."),
+});
+
+export const CopyWithheld = meta.story({
+	args: { card: withCopy({ copyState: "WITHHELD" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("The copy was not posted on the work."),
+});
+
+export const CopyNeverPut = meta.story({
+	args: { card: withCopy({ copyState: "NONE" }), copy: <NoCopyOnTheWork /> },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Copy on the work" })).toBeNull();
+		await expect(canvas.queryByText(/no copy/iu)).toBeNull();
+	},
+});
+
+export const CopyStateUnknown = meta.story({
+	args: { card: withCopy({ copyState: "UNKNOWN" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("The copy on the work has a state that this page cannot show."),
+});
+
+/** The empty case: the page read knows no copy for this reader, so the card says nothing about one. */
+export const WithoutACopy = meta.story({
+	args: { card: { ...card, state: "open" }, copy: <NoCopyOnTheWork /> },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Copy on the work" })).toBeNull();
 	},
 });
 

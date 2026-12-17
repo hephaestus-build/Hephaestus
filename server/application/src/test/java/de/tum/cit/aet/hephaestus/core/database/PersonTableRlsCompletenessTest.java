@@ -8,6 +8,10 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Table;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -18,10 +22,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String OWNER_POLICY = "(account_id = current_owner_account())";
+    private static final String WORKSPACE_POLICY = "(workspace_id = current_owner_workspace())";
+    private static final String TEAM_READER = "(team_id = current_owner_team())";
+    private static final String TEAM_OWNER = "(" + WORKSPACE_POLICY + " AND " + TEAM_READER + ")";
     private static final String PERSONAL_POLICY =
             "(((owner_kind)::text = 'PERSONAL'::text) AND (account_id = current_owner_account()))";
     private static final String TEAM_POLICY = "(((owner_kind)::text = 'TEAM'::text)"
             + " AND (workspace_id = current_owner_workspace()) AND (team_id = current_owner_team()))";
+
+    private static final String WORK_PLACE_POLICY = "(((owner_kind)::text = 'WORK_PLACE'::text)"
+            + " AND (workspace_id = current_owner_workspace()) AND (work_place_id = current_owner_work_place()))";
 
     private static final List<Policy> ACCOUNT_POLICIES = List.of(new Policy("*", OWNER_POLICY, OWNER_POLICY));
 
@@ -35,14 +45,17 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             new Policy("*", TEAM_POLICY, TEAM_POLICY),
             new Policy("d", OWNER_POLICY, null));
 
-    private static final Set<String> PERSON_OR_TEAM_TABLES = Set.of(
-            "mentor_attempt",
-            "mentor_attempt_basis",
-            "mentor_attempt_basis_edge",
-            "mentor_effect",
-            "mentor_event",
-            "mentor_request",
-            "mentor_source");
+    /**
+     * A sealed review's event, request and attempts may also be a work place's (ADR 0160, amendment of 2026-12-08):
+     * they answer to the bound workspace and work place, and no person's or team's binding shows them.
+     */
+    private static final List<Policy> PERSON_TEAM_OR_WORK_PLACE_POLICIES = List.of(
+            new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY),
+            new Policy("*", TEAM_POLICY, TEAM_POLICY),
+            new Policy("*", WORK_PLACE_POLICY, WORK_PLACE_POLICY),
+            new Policy("d", OWNER_POLICY, null));
+
+    private static final Set<String> WORK_PLACE_TABLES = Set.of("mentor_attempt", "mentor_event", "mentor_request");
 
     @Autowired
     private EntityManagerFactory entities;
@@ -60,6 +73,106 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 .toList();
         assertThat(tables).isNotEmpty();
         tables.forEach(this::assertSecurity);
+    }
+
+    @Test
+    void shouldRequireThePolicyOfEveryOwnedTable() throws IOException {
+        var missing = new HashSet<String>();
+        var protectedTables = jdbc.queryForList("""
+                SELECT c.relname FROM pg_class c
+                WHERE c.relnamespace = 'public'::regnamespace AND c.relrowsecurity
+                  AND c.relkind IN ('r','p') AND NOT c.relispartition
+                """, String.class);
+        for (TableScope scope : TableScope.values()) {
+            if (scope == TableScope.INSTANCE) {
+                assertThat(protectedTables).doesNotContainAnyElementsOf(scope.tables());
+                continue;
+            }
+            for (String table : scope.tables()) {
+                if (!protectedTables.contains(table)) {
+                    missing.add(table);
+                    continue;
+                }
+                switch (scope) {
+                    case PERSON, PERSON_OR_AUDIENCE -> assertSecurity(table);
+                    case WORKSPACE -> assertWorkspaceSecurity(table, false);
+                    case TEAM -> assertWorkspaceSecurity(table, true);
+                    default -> throw new AssertionError("Declare the owner policy of " + table);
+                }
+            }
+        }
+        assertThat(missing)
+                .as("Add the policy in the first migration. Remove each protected table from the legacy list.")
+                .containsExactlyInAnyOrderElementsOf(
+                        Files.readAllLines(Path.of("src/test/resources/architecture/legacy-owner-policies.txt")));
+    }
+
+    private void assertWorkspaceSecurity(String table, boolean team) {
+        List<Policy> expected;
+        if (table.equals("mentor_team_owner")) {
+            // The original policy puts both conditions in one AND. It has no second permissive policy.
+            expected = List.of(new Policy("*", TEAM_OWNER, TEAM_OWNER));
+        } else if (team) {
+            expected = List.of(
+                    new Policy("restrictive *", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                    new Policy("*", TEAM_READER, TEAM_READER));
+        } else {
+            expected = List.of(new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY));
+        }
+        assertPolicies(table, expected);
+        assertInvokerViews(table);
+    }
+
+    @Test
+    void shouldRequireTheWorkspaceForBothReadsAndWrites() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute("CREATE TABLE public.workspace_policy_fixture (workspace_id bigint NOT NULL)");
+        try {
+            owner.execute("""
+                    ALTER TABLE public.workspace_policy_fixture ENABLE ROW LEVEL SECURITY;
+                    CREATE POLICY workspace_owner ON public.workspace_policy_fixture TO hephaestus_app
+                        USING (workspace_id = public.current_owner_workspace()) WITH CHECK (true)
+                    """);
+            assertThatThrownBy(() -> assertWorkspaceSecurity("workspace_policy_fixture", false))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessageContaining("owner policy");
+            owner.execute("""
+                    ALTER POLICY workspace_owner ON public.workspace_policy_fixture
+                        WITH CHECK (workspace_id = public.current_owner_workspace())
+                    """);
+            assertWorkspaceSecurity("workspace_policy_fixture", false);
+        } finally {
+            owner.execute("DROP TABLE public.workspace_policy_fixture");
+        }
+    }
+
+    @Test
+    void shouldRequireBothWorkspaceAndReaderForAnAudience() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute(
+                "CREATE TABLE public.audience_policy_fixture (workspace_id bigint NOT NULL, team_id uuid NOT NULL)");
+        try {
+            owner.execute("""
+                    ALTER TABLE public.audience_policy_fixture ENABLE ROW LEVEL SECURITY;
+                    CREATE POLICY reader ON public.audience_policy_fixture TO hephaestus_app
+                        USING (team_id = public.current_owner_team()) WITH CHECK (team_id = public.current_owner_team());
+                    CREATE POLICY workspace ON public.audience_policy_fixture TO hephaestus_app
+                        USING (workspace_id = public.current_owner_workspace())
+                        WITH CHECK (workspace_id = public.current_owner_workspace())
+                    """);
+            assertThatThrownBy(() -> assertWorkspaceSecurity("audience_policy_fixture", true))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessageContaining("owner policy");
+            owner.execute("""
+                    DROP POLICY workspace ON public.audience_policy_fixture;
+                    CREATE POLICY workspace ON public.audience_policy_fixture AS RESTRICTIVE TO hephaestus_app
+                        USING (workspace_id = public.current_owner_workspace())
+                        WITH CHECK (workspace_id = public.current_owner_workspace())
+                    """);
+            assertWorkspaceSecurity("audience_policy_fixture", true);
+        } finally {
+            owner.execute("DROP TABLE public.audience_policy_fixture");
+        }
     }
 
     @Test
@@ -124,26 +237,10 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     }
 
     private void assertSecurity(String table) {
-        var expected = PERSON_OR_TEAM_TABLES.contains(table) ? PERSON_OR_TEAM_POLICIES : ACCOUNT_POLICIES;
-        // A policy that is not the application role's permissive policy, or that a table without enabled and unforced
-        // row-level security carries, never matches an expected one.
-        assertThat(jdbc.query(
-                        """
-            SELECT CASE WHEN c.relrowsecurity AND NOT c.relforcerowsecurity AND p.polpermissive
-                            AND p.polroles = ARRAY['hephaestus_app'::regrole::oid]
-                        THEN p.polcmd::text ELSE 'unenforced' END AS command,
-                   pg_get_expr(p.polqual, c.oid) AS qual, pg_get_expr(p.polwithcheck, c.oid) AS check_expression
-            FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
-            WHERE c.oid = to_regclass(?)
-            """,
-                        (row, number) -> new Policy(
-                                Objects.requireNonNull(row.getString("command")),
-                                row.getString("qual"),
-                                row.getString("check_expression")),
-                        "public." + table))
-                .as("%s owner policy", table)
-                .containsExactlyInAnyOrderElementsOf(expected);
-
+        var expected = WORK_PLACE_TABLES.contains(table)
+                ? PERSON_TEAM_OR_WORK_PLACE_POLICIES
+                : TableScope.PERSON_OR_AUDIENCE.tables().contains(table) ? PERSON_OR_TEAM_POLICIES : ACCOUNT_POLICIES;
+        assertPolicies(table, expected);
         assertThat(jdbc.queryForObject("""
             SELECT EXISTS (
                 SELECT FROM pg_index i
@@ -155,6 +252,30 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 .as("%s owner index", table)
                 .isTrue();
 
+        assertInvokerViews(table);
+    }
+
+    private void assertPolicies(String table, List<Policy> expected) {
+        assertThat(jdbc.query(
+                        """
+            SELECT CASE WHEN c.relrowsecurity AND NOT c.relforcerowsecurity
+                            AND p.polroles = ARRAY['hephaestus_app'::regrole::oid]
+                        THEN (CASE WHEN p.polpermissive THEN '' ELSE 'restrictive ' END) || p.polcmd::text
+                        ELSE 'unenforced' END AS command,
+                   pg_get_expr(p.polqual, c.oid) AS qual, pg_get_expr(p.polwithcheck, c.oid) AS check_expression
+            FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
+            WHERE c.oid = to_regclass(?)
+            """,
+                        (row, number) -> new Policy(
+                                Objects.requireNonNull(row.getString("command")),
+                                row.getString("qual"),
+                                row.getString("check_expression")),
+                        "public." + table))
+                .as("%s owner policy", table)
+                .containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    private void assertInvokerViews(String table) {
         assertThat(jdbc.queryForList("""
             WITH RECURSIVE dependents(oid) AS (
                 SELECT to_regclass(?)::oid

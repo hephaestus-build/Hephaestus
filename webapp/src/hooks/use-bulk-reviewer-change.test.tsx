@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Practice, ReviewedBy } from "@/api/types.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import { mockPracticeOf } from "@/components/admin/practices/fixtures";
-import { Toaster } from "@/components/ui/sonner";
+import { ToastHost } from "@/components/ui/ToastHost";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
 import { useBulkReviewerChange } from "./use-bulk-reviewer-change";
@@ -62,7 +62,7 @@ function renderChange() {
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
-	render(<Toaster />);
+	render(<ToastHost />);
 	return renderHook(() => useBulkReviewerChange("acme"), {
 		wrapper: ({ children }: { children: ReactNode }) => (
 			<QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -154,6 +154,30 @@ describe("useBulkReviewerChange", () => {
 
 		expect(saved.size).toBe(0);
 		await screen.findByText("We could not change 1 practice.");
+	});
+
+	it("clears the progress and offers Retry when the source contract cannot be read", async () => {
+		const saved = serve();
+		server.use(
+			http.get(
+				"*/workspaces/acme/practices/definition-options",
+				() => HttpResponse.json({ detail: "The catalog is unavailable." }, { status: 503 }),
+				{ once: true },
+			),
+		);
+		const { result } = renderChange();
+
+		await act(async () => {
+			await result.current.setManyReviewers([practice("one"), practice("two")], { by: "NOBODY" });
+		});
+
+		expect(saved.size).toBe(0);
+		expect(result.current.bulk).toBeNull();
+		await screen.findByText("We could not change 2 practices. Nothing was saved.");
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+		await screen.findByText("Changed 2 practices.");
+		expect([...saved.keys()]).toStrictEqual(["one", "two"]);
 	});
 
 	it("saves nothing when every selected practice already has the reviewer", async () => {

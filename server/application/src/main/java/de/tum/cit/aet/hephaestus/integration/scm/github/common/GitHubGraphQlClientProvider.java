@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.common;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AuthMode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.InstallationTokenProvider;
@@ -108,13 +109,18 @@ public class GitHubGraphQlClientProvider {
      *                                  config
      */
     public HttpGraphQlClient forScope(Long scopeId) {
-        String token = getToken(scopeId);
+        var access = tokenProvider.access(scopeId);
+        String token = getToken(scopeId, access);
         // Learn this scope's real GraphQL ceiling from REST GET /rate_limit while it has nothing observed.
         // Fire-and-forget and self-throttled, so it costs the sync neither latency nor quota (GitHub
         // documents that endpoint as not counting against the limit) — see GitHubRestRateLimitSeeder.
         rateLimitSeeder.seedIfUnobserved(scopeId, token);
-        return clientFactory.withBearerTokenAndAttribute(
+        var client = clientFactory.withBearerTokenAndAttribute(
                 baseClient, token, GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, scopeId);
+        Long installationId = access.connection().installationId();
+        return access.connection().authMode() == AuthMode.INSTALLATION_APP && installationId != null
+                ? clientFactory.withAttribute(client, ProviderGraphQlThrottle.INSTALLATION_ATTRIBUTE, installationId)
+                : client;
     }
 
     /** The request attribute that names a {@link ProviderReply.Exchange} for the response's status and headers. */
@@ -122,17 +128,22 @@ public class GitHubGraphQlClientProvider {
 
     /** Uses the same credential snapshot that admitted the commit identity read. */
     public HttpGraphQlClient forCredential(long scopeId, ActiveScm credential, ProviderReply.Exchange exchange) {
-        String token;
-        if (credential.config() instanceof ConnectionConfig.GitHubAppConfig app && app.installationId() != null) {
-            token = appTokens.getInstallationTokenDetails(app.installationId()).token();
-        } else if (credential.bearer() != null) {
-            token = credential.bearer().token();
-        } else {
-            throw new IllegalStateException("GitHub connection has no credential");
-        }
         var client = clientFactory.withBearerTokenAndAttribute(
-                baseClient, token, GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, scopeId);
+                baseClient, credentialToken(credential), GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, scopeId);
         return clientFactory.withAttribute(client, EXCHANGE_ATTRIBUTE, exchange);
+    }
+
+    /** A restore read must not record a credential refusal. */
+    public HttpGraphQlClient forRestoreRead(ActiveScm credential) {
+        return withToken(credentialToken(credential));
+    }
+
+    private String credentialToken(ActiveScm credential) {
+        if (credential.config() instanceof ConnectionConfig.GitHubAppConfig app && app.installationId() != null) {
+            return appTokens.getInstallationTokenDetails(app.installationId()).token();
+        }
+        if (credential.bearer() != null) return credential.bearer().token();
+        throw new IllegalStateException("GitHub connection has no credential");
     }
 
     /**
@@ -189,7 +200,10 @@ public class GitHubGraphQlClientProvider {
     }
 
     public String getToken(Long scopeId) {
-        var access = tokenProvider.access(scopeId);
+        return getToken(scopeId, tokenProvider.access(scopeId));
+    }
+
+    private String getToken(Long scopeId, InstallationTokenProvider.ScmAccess access) {
         // Fail fast for suspended/inactive scopes - don't waste API calls
         if (!access.active()) {
             throw new IllegalStateException(

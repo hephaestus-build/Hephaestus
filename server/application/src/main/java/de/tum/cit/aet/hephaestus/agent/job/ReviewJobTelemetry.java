@@ -84,11 +84,18 @@ final class ReviewJobTelemetry {
     private final Tracer tracer;
     private final MeterRegistry registry;
     private final ReviewStageTelemetry stages;
+    /** Registered at start, so an alert on a count that is still zero has a series to read. */
+    private final Counter compositionUnconfirmed;
 
     ReviewJobTelemetry(MeterRegistry registry, Tracer tracer) {
         this.tracer = tracer;
         this.registry = registry;
         stages = new ReviewStageTelemetry(registry, tracer);
+        compositionUnconfirmed = Counter.builder(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED)
+                .description("Admitted reviews whose runs ended before they confirmed each destination")
+                .tag("cause", "retries_exhausted")
+                .tag("outcome", "unrecorded")
+                .register(registry);
         for (Phase phase : Phase.values()) {
             durations.put(
                     phase,
@@ -208,6 +215,22 @@ final class ReviewJobTelemetry {
         if (createdAt == null) return Duration.ZERO;
         Duration age = Duration.between(createdAt, Instant.now());
         return age.isNegative() ? Duration.ZERO : age;
+    }
+
+    /**
+     * A composition whose review spent every attempt before it confirmed each destination: its results stay, and the
+     * review closes as Partial with {@code COMPOSITION_UNCONFIRMED}.
+     */
+    void compositionUnconfirmed(ReviewJob job, AgentRunFence claim) {
+        compositionUnconfirmed.increment();
+        log.atWarn()
+                .addKeyValue("event.name", "practice_review.composition.unconfirmed")
+                .addKeyValue(StructuredLogKeys.REVIEW_ID, job.getReviewId())
+                .addKeyValue(StructuredLogKeys.JOB_ID, job.getId())
+                .addKeyValue(StructuredLogKeys.RUN_ID, claim.runId())
+                .addKeyValue("composition.cause", "retries_exhausted")
+                .log(
+                        "A review's composition spent every attempt before it confirmed each destination; its results stay");
     }
 
     /** How long a measurement waited from its submission until its model pool first admitted it. */

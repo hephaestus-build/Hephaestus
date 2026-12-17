@@ -98,6 +98,28 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     PersonalSpend personalSpend(
             @Param("accountId") long accountId, @Param("from") Instant from, @Param("to") Instant to);
 
+    /**
+     * This UTC month's calls of unknown cost, by source: personal calls, as {@link #personalSpend} reads them, and
+     * probes. The database clock sets the month.
+     */
+    @WorkspaceAgnostic("Counts calls of the whole instance; the count names no workspace")
+    @Query(
+            value = "SELECT e.source_type AS source, count(*) AS calls FROM llm_usage_event e WHERE " + UNKNOWN
+                    + " AND (e.source_type = 'PROBE' OR (e.source_type = 'PERSONAL_CONVERSATION'"
+                    + " AND e.workspace_id IS NULL AND e.funding_source = 'INSTANCE'))"
+                    + " AND e.occurred_at >= date_trunc('month', timezone('UTC', now())) AT TIME ZONE 'UTC'"
+                    + " AND e.occurred_at < (date_trunc('month', timezone('UTC', now())) + interval '1 month')"
+                    + " AT TIME ZONE 'UTC' GROUP BY e.source_type",
+            nativeQuery = true)
+    List<UnknownCostCalls> unknownCostCallsThisMonth();
+
+    /** One row of {@link #unknownCostCallsThisMonth}. */
+    interface UnknownCostCalls {
+        String getSource();
+
+        long getCalls();
+    }
+
     /** One row of {@link #personalSpend}. */
     interface PersonalSpend {
         BigDecimal getShared();
@@ -189,16 +211,18 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     boolean hasReportDraftCall(@Param("runId") UUID runId, @Param("epoch") int epoch);
 
     /**
-     * Settles the open calls without a run whose deadline passed: capability probes and personal AI calls. A settled call
-     * keeps its upper bound, so a personal call still counts against both personal caps at its bound, never as an
-     * unknown cost. A late measurement by call id still replaces the bound.
+     * Settles the open calls without a run whose deadline passed: capability probes, personal AI calls and mentor
+     * attempts' calls. A settled call keeps its upper bound, so a personal call still counts against both personal caps
+     * at its bound, never as an unknown cost. A late measurement by call id still replaces the bound. None of these kinds
+     * has a run, and {@code run_id IS NULL} lets the query use {@code idx_llm_usage_runless_open}.
      */
-    @WorkspaceAgnostic("Recovery settles the expired calls of capability probes and of the personal purse")
+    @WorkspaceAgnostic(
+            "Recovery settles the expired calls of capability probes, of the personal purse and of mentor attempts")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event e SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
             pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1
-        WHERE e.call_state='OPEN' AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION')
+        WHERE e.call_state='OPEN' AND e.run_id IS NULL AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION','MENTOR_ATTEMPT')
           AND e.settle_after <= clock_timestamp()
         """, nativeQuery = true)
     int settleAbandonedInstanceCalls();
@@ -270,6 +294,18 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         """, nativeQuery = true)
     ReviewCalls countReviewCalls(
             @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("attempt") int attempt);
+
+    /** The calls that one attempt of a source opened at {@code attempt}, open or ended, measured or not. */
+    @Query(value = """
+        SELECT COUNT(*) FROM llm_usage_event e
+        WHERE e.workspace_id = :workspaceId AND e.source_type = :sourceType AND e.source_id = :sourceId
+          AND e.source_attempt = :attempt
+        """, nativeQuery = true)
+    long countAttemptCalls(
+            @Param("workspaceId") long workspaceId,
+            @Param("sourceType") String sourceType,
+            @Param("sourceId") UUID sourceId,
+            @Param("attempt") int attempt);
 
     /**
      * What one attempt's ended calls of a source cost; {@code null} when it made no call or one of its calls has no
@@ -437,6 +473,27 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             value = "SELECT " + OWN_PROVIDER_CONNECTED + " FROM workspace w WHERE w.id = :workspaceId",
             nativeQuery = true)
     boolean isOwnProviderConnected(@Param("workspaceId") Long workspaceId);
+
+    /**
+     * The upper bounds of a month's calls that are still open, in each purse: the part of {@link #sumCost} and
+     * {@link #sumByoCost} that frees up as those calls end.
+     */
+    @Query(
+            value = "SELECT COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.funding_source = 'INSTANCE'), 0)"
+                    + " AS instanceUsd,"
+                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.funding_source = 'WORKSPACE'), 0)"
+                    + " AS ownProviderUsd"
+                    + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId AND e.occurred_at >= :from"
+                    + " AND e.occurred_at < :to AND e.call_state = 'OPEN' AND e.cost_bound_usd IS NOT NULL",
+            nativeQuery = true)
+    OpenBounds openBounds(@Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
+
+    /** One row of {@link #openBounds}. */
+    interface OpenBounds {
+        BigDecimal getInstanceUsd();
+
+        BigDecimal getOwnProviderUsd();
+    }
 
     /**
      * The measured instance-funded cost of a month ({@link #CONFIRMED}), without the bound of any open or unmeasured

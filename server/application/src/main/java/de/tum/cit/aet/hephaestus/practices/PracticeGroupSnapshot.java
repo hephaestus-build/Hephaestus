@@ -14,6 +14,7 @@ record PracticeGroupSnapshot(
         @Nullable String color,
         int position,
         @Nullable FeedbackMode feedbackMode,
+        boolean workCopyEnabled,
         @Nullable String catalogSlug,
         @Nullable String catalogBaseDigest)
         implements ConfigAuditSnapshot {
@@ -27,6 +28,7 @@ record PracticeGroupSnapshot(
                 group.getColor(),
                 group.getPosition(),
                 group.getFeedbackMode(),
+                group.isWorkCopyEnabled(),
                 group.getCatalogSlug(),
                 group.getCatalogBase() == null
                         ? null

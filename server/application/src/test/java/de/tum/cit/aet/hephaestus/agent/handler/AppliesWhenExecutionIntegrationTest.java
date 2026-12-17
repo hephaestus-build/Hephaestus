@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.context.AppliesWhenEvaluator;
 import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.context.WorkspaceContextBuilder;
@@ -35,7 +34,9 @@ import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -51,6 +52,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommen
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
@@ -90,6 +93,8 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.admission.CandidateEvidenceVerifier;
+import de.tum.cit.aet.hephaestus.practices.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
@@ -496,8 +501,17 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         try (var prepared = handler.prepareInputs(job)) {
             var report = Objects.requireNonNull(prepared.automatedReviewReadinessReport());
             assertThat(report.decisions()).noneMatch(report::runs);
-            new ReviewOutputService(
-                            assignments, mock(CandidateEvidenceVerifier.class), store, mapper, reads, catalogs, members)
+            new ReviewJobOutput(
+                            assignments,
+                            reads,
+                            mapper,
+                            new ReviewOutputService(
+                                    mock(CandidateEvidenceVerifier.class),
+                                    store,
+                                    mapper,
+                                    catalogs,
+                                    members,
+                                    descriptors))
                     .seal(job, List.of());
         }
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
@@ -573,8 +587,12 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                             AppliesWhenCheck.Result.NOT_FOUND,
                             inlineCommentPresent ? AppliesWhenCheck.Result.FOUND : AppliesWhenCheck.Result.NOT_FOUND);
             if (!inlineCommentPresent) {
-                var output = new ReviewOutputService(
-                        assignments, mock(CandidateEvidenceVerifier.class), store, mapper, reads, catalogs, members);
+                var output = new ReviewJobOutput(
+                        assignments,
+                        reads,
+                        mapper,
+                        new ReviewOutputService(
+                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
                 var receipt = output.seal(job, List.of());
                 assertThat(receipt.withheldItems()).isEmpty();
                 assertThat(receipt.resultIds()).hasSize(1);
@@ -652,8 +670,12 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
             assertThat(job.getCapture()).isNotNull();
             assertThat(Objects.requireNonNull(job.getCapture()).path("index").isEmpty())
                     .isTrue();
-            var output = new ReviewOutputService(
-                    assignments, mock(CandidateEvidenceVerifier.class), store, mapper, reads, catalogs, members);
+            var output = new ReviewJobOutput(
+                    assignments,
+                    reads,
+                    mapper,
+                    new ReviewOutputService(
+                            mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
             var receipt = output.seal(job, List.of());
             ((ObjectNode) Objects.requireNonNull(job.getCapture())).set("admission", mapper.valueToTree(receipt));
         }
@@ -961,5 +983,102 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
         assertThat(members.endedPractices(workspaceId, reviewId, pending.jobId()))
                 .containsExactly(ended.getId());
+    }
+
+    /** A pull request practice that reads its core record and, optionally, one more source. */
+    private static PracticeDefinition readingAlso(SourceKind source) {
+        var d = DefinitionTestFixtures.definition();
+        return new PracticeDefinition(
+                d.name(),
+                d.reviewOn(),
+                null,
+                d.about(),
+                new PracticeReads(
+                        "3.1.0",
+                        List.of(
+                                new PracticeReadSource(PullRequestContentSource.CORE, ReadNeed.REQUIRED),
+                                new PracticeReadSource(source, ReadNeed.OPTIONAL))),
+                d.reviewedBy(),
+                d.criteria(),
+                d.script(),
+                d.scan(),
+                d.lineNotes(),
+                d.guidance());
+    }
+
+    /**
+     * One person's refusal covers one source. The item's source here refuses the diff for a commit author who chose
+     * No AI, which {@code ScmCaptureContributors} does for the commits of a reviewed pull request, and captures every
+     * other source. The practice that reads the diff is withheld for consent, and the practice that reads the comments
+     * is captured.
+     */
+    @Test
+    void shouldWithholdOnlyThePracticeThatReadsTheRefusedSourceAndCaptureTheOther() {
+        var pending = pending(readingAlso(PullRequestContentSource.DIFF));
+        var scenario = pending.scenario();
+        var comments = practiceVersions.create(new PracticeVersionService.NewPractice(
+                scenario.workspace().getId(),
+                "read-comments-" + UUID.randomUUID().toString().substring(0, 8),
+                scenario.item().getKind(),
+                readingAlso(PullRequestContentSource.COMMENTS),
+                null,
+                0,
+                scenario.account().getId()));
+        admissions.assigned(pending, comments);
+        var job = jobs.findById(pending.jobId()).orElseThrow();
+        var assignment = assignments.load(job).getFirst();
+        var snapshot = ItemFixtures.snapshot(assignment.item(), Map.of())
+                .version(assignment.version())
+                .build();
+        when(source.supports(assignment.item())).thenReturn(true);
+        when(source.pin(assignment.item(), assignment.version())).thenReturn(snapshot);
+        when(source.capture(eq(snapshot), any())).thenAnswer(call -> {
+            CaptureRequest request = call.getArgument(1);
+            if (request.sources().contains(PullRequestContentSource.DIFF)) {
+                throw new ItemCaptureException(
+                        ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld permission to process this work");
+            }
+            return CaptureContribution.empty();
+        });
+        when(source.record(eq(snapshot), any()))
+                .thenReturn(mapper.createObjectNode().put("title", "Captured change"));
+        captureFiles(job);
+        var contexts = new WorkspaceContextBuilder(
+                List.of(), List.of(source), catalogs, new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC()));
+
+        try (var prepared = handler(contexts).prepareInputs(job)) {
+            assertThat(Objects.requireNonNull(prepared.automatedReviewReadinessReport())
+                            .decisions())
+                    .singleElement()
+                    .satisfies(decision -> assertThat(decision.practiceSlug()).isEqualTo(comments.getSlug()));
+        }
+
+        long workspaceId = job.getWorkspaceId();
+        var diffMembership = reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndJobIdOrderByItemIdAsc(
+                workspaceId, job.getReviewId(), scenario.practice().getId(), job.getId());
+        assertThat(diffMembership).singleElement().satisfies(member -> {
+            assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD);
+            assertThat(member.getReason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+        });
+        var commentsMembership = reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndJobIdOrderByItemIdAsc(
+                workspaceId, job.getReviewId(), comments.getId(), job.getId());
+        assertThat(commentsMembership).singleElement().satisfies(member -> {
+            assertThat(member.getState()).isNotEqualTo(ReviewItemState.WITHHELD);
+            assertThat(member.getReason()).isNull();
+        });
+        var diff = practices
+                .findByWorkspaceIdAndReviewIdAndPracticeId(
+                        workspaceId, job.getReviewId(), scenario.practice().getId())
+                .orElseThrow();
+        assertThat(diff.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+        assertThat(diff.getReason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+        var captured = practices
+                .findByWorkspaceIdAndReviewIdAndPracticeId(workspaceId, job.getReviewId(), comments.getId())
+                .orElseThrow();
+        assertThat(captured.getStatus()).isEqualTo(ReviewPracticeStatus.READY);
+        assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(
+                        workspaceId, job.getReviewId(), job.getId()))
+                .extracting(member -> member.getReason())
+                .doesNotContain(ReviewStopReason.PREPARATION_FAILED.name());
     }
 }

@@ -6,6 +6,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import java.util.List;
+import java.util.Set;
 import java.util.function.LongConsumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.TestComponent;
@@ -21,7 +22,7 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldDetectCallsAndMethodReferencesFromAnUnmarkedCaller() {
         var fixture = new ClassFileImporter().importClasses(UnmarkedCaller.class, ControllerCaller.class);
-        assertThat(unauthorizedBindings(fixture)).hasSize(3);
+        assertThat(unauthorizedBindings(fixture)).hasSize(4);
     }
 
     private static List<String> unauthorizedBindings(JavaClasses inspected) {
@@ -30,7 +31,8 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
                         || type.isMetaAnnotatedWith(Controller.class))
                 .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
                 .filter(access -> access.getTargetOwner().isAssignableTo(OwnerScope.class)
-                        && (access.getName().equals("ofJob") || access.getName().equals("ofTeamJob")))
+                        && Set.of("ofJob", "ofWorkspaceJob", "ofTeamJob", "ofWorkPlaceJob")
+                                .contains(access.getName()))
                 .map(access -> access.getDescription())
                 .toList();
     }
@@ -39,6 +41,7 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
     private static final class UnmarkedCaller {
         void changeOwner(OwnerScope owners, long id) {
             owners.ofJob(id);
+            owners.ofWorkspaceJob(id);
         }
 
         LongConsumer changeOwnerLater(OwnerScope owners) {

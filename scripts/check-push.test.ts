@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import type { ChangelogSnapshot } from "./check-changelog-immutability.ts";
+import { type ChangelogSnapshot, LEGACY_OWNER_POLICIES } from "./check-changelog-immutability.ts";
 import {
 	changelogProblems,
 	focusedTests,
@@ -29,6 +29,7 @@ import {
 	skipsImportedTests,
 	toolingScopes,
 } from "./check-push.ts";
+import { NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { asRecord, asStringArray } from "./lib/json.ts";
 import { pushStaticTasks } from "./lib/push-gates.ts";
@@ -94,6 +95,25 @@ void test("a server change compiles the tests and runs Spotless, PMD and the arc
 	}
 });
 
+void test("a controller, the spec or the registry runs the API operation classification before the push", async () => {
+	const gate = "gate:api-operation-classification";
+	const tasks = await loadTasks();
+	for (const file of [
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/account/AccountController.java",
+		"server/openapi.yaml",
+		"server/public-api-operations.json",
+	]) {
+		assert.ok(pushTasks([file]).includes(gate), file);
+	}
+	assert.match(
+		commandsOf(tasks[gate]).join("\n"),
+		/node scripts\/check-api-operation-classification\.ts/u,
+	);
+	assert.ok(leafTasks(tasks, "affected:server").includes(gate));
+	// Build → Generated API runs the check against the regenerated spec, so ci:server skips it.
+	assert.ok(!leafTasks(tasks, "ci:server").includes(gate));
+});
+
 /**
  * The gates that `check:affected` runs for a scope and the hook does not, each with its reason. Every
  * other gate of `affected:<scope>` is in the hook's list for that scope.
@@ -104,6 +124,7 @@ const notInHook: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 			"A complete Node suite. The hook runs the changed and companion test files; PR CI runs the suite.",
 		"test:agents":
 			"A complete agent-runtime suite. The hook runs the changed spec files; PR CI runs the suite.",
+		"test:evals": "The evals package's complete suite. PR CI runs it.",
 	},
 	server: {
 		"gate:server":
@@ -391,7 +412,7 @@ async function fixture() {
 	git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "fixture");
 	await installCli(directory);
 	const calls = path.join(directory, ".git/calls");
-	const run = (cwd = directory, base = "HEAD", failTask?: string) =>
+	const run = (cwd = directory, base = "HEAD", failTask?: string, prBaseSha?: string) =>
 		spawnSync(process.execPath, [path.join(cwd, "scripts/check-push.ts"), "--base", base], {
 			cwd,
 			encoding: "utf8",
@@ -399,12 +420,35 @@ async function fixture() {
 				CALLS: calls,
 				FAIL_TASK: failTask,
 				NODE_TEST_CONTEXT: undefined,
+				PR_BASE_SHA: prBaseSha,
 				GIT_DIR: path.join(directory, ".git"),
 				GIT_WORK_TREE: directory,
 			}),
 		});
 	return { directory, git, run, calls };
 }
+
+void test("the hook skips Java tasks for a staged Unicode webapp path", async () => {
+	const f = await fixture();
+	try {
+		f.git("config", "core.quotePath", "true");
+		const changed = "webapp/src/café.ts";
+		await mkdir(path.join(f.directory, "webapp/src"), { recursive: true });
+		await writeFile(path.join(f.directory, changed), "export const feature = 1;\n");
+		f.git("add", "--", changed);
+		const result = f.run();
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		const calls = await readFile(f.calls, "utf8");
+		assert.ok(calls.includes(JSON.stringify(["run", "gate:webapp"])));
+		const javaTasks = ["check:push:server", "test:server:selection"];
+		assert.deepEqual(
+			javaTasks.filter((task) => calls.includes(JSON.stringify(["run", task]))),
+			[],
+		);
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
 
 void test("a selected failing test blocks the push after static checks, with one worker", async () => {
 	const f = await fixture();
@@ -424,22 +468,138 @@ void test("a selected failing test blocks the push after static checks, with one
 	}
 });
 
-void test("a migration that sorts before the base's newest blocks the push before any check runs", async () => {
+async function migrationFixture(t: TestContext, stacked = false) {
 	const f = await fixture();
-	try {
-		const next = path.join(f.directory, "server/application/src/main/resources/db/changelog/next");
+	t.after(async () => {
+		await rm(f.directory, { recursive: true, force: true });
+	});
+	const next = path.join(f.directory, NEXT_CHANGELOG_DIRECTORY);
+	const commit = (message: string) => {
+		f.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", message);
+	};
+	const addMigration = async (name: string, xml = "<databaseChangeLog/>\n") => {
 		await mkdir(next, { recursive: true });
-		await writeFile(path.join(next, "20261103000000-merged.xml"), "<databaseChangeLog/>\n");
-		f.git("add", ".");
-		f.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "main's migration");
-		await writeFile(path.join(next, "20261102000000-mine.xml"), "<databaseChangeLog/>\n");
-		const result = f.run();
+		await writeFile(path.join(next, name), xml);
+		f.git("add", "--", path.join(next, name));
+		commit(name);
+	};
+	f.git("branch", "-M", "main");
+	await addMigration("20261103000000-merged.xml");
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD");
+	f.git("remote", "add", "origin", ".");
+	if (stacked) {
+		f.git("checkout", "--quiet", "-b", "stack-base", "HEAD^");
+		await addMigration("20261101000000-parent.xml");
+	}
+	const base = f.git("rev-parse", "HEAD").toString().trim();
+	f.git("checkout", "--quiet", "-b", "topic");
+	await mkdir(path.join(f.directory, ".changeset"));
+	await writeFile(
+		path.join(f.directory, ".changeset/migrations.md"),
+		'---\n"hephaestus": patch\n---\n\nApply the new migrations.\n',
+	);
+	f.git("add", ".changeset");
+	commit("release note");
+	return { ...f, next, base, commit, addMigration };
+}
+
+void test("the hook rejects a committed migration collision even if its file is deleted locally", async (t) => {
+	const f = await migrationFixture(t, true);
+	const collision = "20261103000000-merged.xml";
+	await f.addMigration(collision, "<databaseChangeLog><!-- topic --></databaseChangeLog>\n");
+	await rm(path.join(f.next, collision));
+	assert.equal(
+		f.git("status", "--short").toString().trimEnd(),
+		` D ${NEXT_CHANGELOG_DIRECTORY}/${collision}`,
+	);
+
+	const result = f.run(f.directory, "origin/main", undefined, f.base);
+	assert.equal(result.status, 1, result.stdout + result.stderr);
+	assert.match(result.stderr, /20261103000000-merged\.xml/u);
+	assert.match(result.stderr, /vp run db:reorder/u);
+	await assert.rejects(readFile(f.calls, "utf8"), { code: "ENOENT" });
+});
+
+void test("on a non-stacked branch, the hook rejects an early migration until its reorder is committed", async (t) => {
+	const f = await migrationFixture(t);
+	await f.addMigration("20261102000000-mine.xml");
+	const assertRejected = () => {
+		const result = f.run(f.directory, "origin/main");
 		assert.equal(result.status, 1, result.stdout + result.stderr);
 		assert.match(result.stderr, /20261102000000-mine\.xml/u);
 		assert.match(result.stderr, /vp run db:reorder/u);
-		await assert.rejects(readFile(f.calls, "utf8"), { code: "ENOENT" });
-	} finally {
-		await rm(f.directory, { recursive: true, force: true });
+	};
+	assertRejected();
+	await assert.rejects(readFile(f.calls, "utf8"), { code: "ENOENT" });
+
+	const reorder = spawnSync(process.execPath, ["scripts/reorder-migrations.ts"], {
+		cwd: f.directory,
+		encoding: "utf8",
+		env: environmentForGitFixture(),
+	});
+	assert.equal(reorder.status, 0, reorder.stdout + reorder.stderr);
+	assert.match(
+		f.git("diff", "--cached", "--name-status", "-M").toString(),
+		/^R100\t.*mine\.xml\t.*mine\.xml$/mu,
+	);
+	assertRejected();
+
+	f.commit("reorder migration");
+	const result = f.run(f.directory, "origin/main");
+	assert.equal(result.status, 0, result.stdout + result.stderr);
+	assert.match(result.stdout, /Push checks passed/u);
+});
+
+void test("the hook ignores a staged migration collision that is absent from HEAD", async (t) => {
+	const f = await migrationFixture(t, true);
+	const collision = path.join(f.next, "20261103000000-merged.xml");
+	await writeFile(collision, "<databaseChangeLog><!-- topic --></databaseChangeLog>\n");
+	f.git("add", "--", collision);
+
+	const result = f.run(f.directory, "origin/main", undefined, f.base);
+	assert.equal(result.status, 0, result.stdout + result.stderr);
+	assert.match(result.stdout, /Push checks passed/u);
+});
+
+void test("the hook treats identical main content committed on a stacked branch as history", async (t) => {
+	const f = await migrationFixture(t, true);
+	f.git("merge", "--quiet", "--no-edit", "origin/main");
+	await f.addMigration("20261104000000-mine.xml");
+
+	const result = f.run(f.directory, "stack-base", undefined, f.base);
+	assert.equal(result.status, 0, result.stdout + result.stderr);
+	assert.match(result.stdout, /Push checks passed/u);
+});
+
+void test("the hook checks only the stacked branch's own migrations when given its base SHA", async (t) => {
+	const f = await migrationFixture(t, true);
+	await f.addMigration("20261102000000-mine.xml");
+	const early = f.run(f.directory, "origin/main", undefined, f.base);
+	assert.equal(early.status, 1, early.stdout + early.stderr);
+	assert.match(early.stderr, /20261102000000-mine\.xml/u);
+	assert.doesNotMatch(early.stderr, /20261101000000-parent\.xml/u);
+
+	f.git(
+		"mv",
+		path.join(f.next, "20261102000000-mine.xml"),
+		path.join(f.next, "20261104000000-mine.xml"),
+	);
+	f.commit("reorder migration");
+
+	const withoutBase = f.run(f.directory, "origin/main");
+	assert.equal(withoutBase.status, 1, withoutBase.stdout + withoutBase.stderr);
+	assert.match(withoutBase.stderr, /20261101000000-parent\.xml/u);
+
+	const withBase = f.run(f.directory, "origin/main", undefined, f.base);
+	assert.equal(withBase.status, 0, withBase.stdout + withBase.stderr);
+	assert.match(withBase.stdout, /Push checks passed/u);
+
+	const blob = f.git("rev-parse", "HEAD:package.json").toString().trim();
+	for (const invalid of ["stack-base", blob]) {
+		const result = f.run(f.directory, "origin/main", undefined, invalid);
+		assert.equal(result.status, 1, result.stdout + result.stderr);
+		assert.match(result.stdout, /Ignoring PR_BASE_SHA/u);
+		assert.match(result.stderr, /20261101000000-parent\.xml/u);
 	}
 });
 
@@ -892,6 +1052,7 @@ void test("a push that touches a changelog runs the changelog guard of CI, and a
 	assert.match(changelogProblems([added], "base", read).join("\n"), /without a rollback/u);
 	assert.deepEqual(reads, ["base", "HEAD"]);
 	assert.notDeepEqual(changelogProblems([master], "base", read), []);
+	assert.notDeepEqual(changelogProblems([LEGACY_OWNER_POLICIES], "base", read), []);
 	reads.length = 0;
 	assert.deepEqual(
 		changelogProblems(["server/application/src/main/java/A.java", "docs/a.mdx"], "base", read),

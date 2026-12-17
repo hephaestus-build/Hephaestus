@@ -41,6 +41,7 @@ const meta = preview.meta({
 		onLogin: fn(),
 		onLogout: fn(),
 		onRetrySession: fn(),
+		sessionRetryPending: false,
 	},
 	decorators: [
 		(Story) => (
@@ -91,7 +92,7 @@ export const Unavailable = meta.story({
 	play: async ({ args, canvas }) => {
 		canvas.getByText("Hephaestus is not reachable right now");
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Reconnect" }));
 		await expect(args.onRetrySession).toHaveBeenCalledOnce();
 	},
 });
@@ -109,7 +110,25 @@ export const UnavailableMobile = meta.story({
 	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
 		await expect(canvas.getByText("Not reachable")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Reconnect" })).toBeVisible();
+	},
+});
+
+export const SessionRetryPending = meta.story({
+	args: {
+		session: "unavailable",
+		sessionRetryPending: true,
+		sidebarTrigger: undefined,
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ args, canvas }) => {
+		await expectNoPageOverflow();
+		const retry = canvas.getByRole("button", { name: "Reconnecting…" });
+		await expect(retry).toHaveAttribute("aria-disabled", "true");
+		retry.focus();
+		await expect(retry).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onRetrySession).not.toHaveBeenCalled();
 	},
 });
 

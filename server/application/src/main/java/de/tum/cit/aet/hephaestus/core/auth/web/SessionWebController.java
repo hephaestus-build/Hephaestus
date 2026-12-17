@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.AuditLedger;
 import de.tum.cit.aet.hephaestus.core.Audited;
 import de.tum.cit.aet.hephaestus.core.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.core.auth.AuthSessionService;
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,12 +49,15 @@ public class SessionWebController {
         WEB,
         BROWSER_EXTENSION,
         MCP_CLIENT,
+        FIGMA_PLUGIN,
     }
 
     /**
      * @param sessionId the session, unchanged while its tokens rotate; signing out takes it
      * @param expiresAt when the token expires; for an installed client, the session's own deadline
      * @param client    what signed in
+     * @param deviceLabel what the person calls an editor-host install; absent for the other clients
+     * @param scopes    what an editor-host session may do, fixed by its kind; empty for the other clients
      */
     public record SessionViewDTO(
             @NonNull UUID sessionId,
@@ -62,7 +66,9 @@ public class SessionWebController {
             @Nullable String userAgent,
             @Nullable String ip,
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean current,
-            @NonNull SessionClient client) {}
+            @NonNull SessionClient client,
+            @Nullable String deviceLabel,
+            @NonNull List<String> scopes) {}
 
     @GetMapping
     @Operation(summary = "List active sessions for the current user", operationId = "listSessions")
@@ -78,7 +84,13 @@ public class SessionWebController {
                         entry.ip(),
                         entry.jti().equals(currentJti)
                                 || (currentSessionId != null && currentSessionId.equals(entry.sessionId())),
-                        client(entry.clientKind())))
+                        client(entry.clientKind()),
+                        entry.deviceLabel(),
+                        entry.clientKind() == null
+                                ? List.of()
+                                : entry.clientKind().scopes().stream()
+                                        .map(HostScope::value)
+                                        .toList()))
                 .toList();
         return ResponseEntity.ok(views);
     }
@@ -90,6 +102,7 @@ public class SessionWebController {
         return switch (kind) {
             case BROWSER_EXTENSION -> SessionClient.BROWSER_EXTENSION;
             case MCP_CLIENT -> SessionClient.MCP_CLIENT;
+            case FIGMA_PLUGIN -> SessionClient.FIGMA_PLUGIN;
         };
     }
 

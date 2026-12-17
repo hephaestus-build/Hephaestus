@@ -54,20 +54,17 @@ public class AgentRunReaper {
     private final Map<AgentRunKind, AgentRunHandler> handlers = new EnumMap<>(AgentRunKind.class);
     private final MeterRegistry meters;
     private final AgentRunTiming timing;
-    private final AgentRuns lifecycle;
 
     AgentRunReaper(
             AgentRunRepository runs,
             TransactionTemplate transactions,
             List<AgentRunHandler> handlers,
             MeterRegistry meters,
-            AgentRunTiming timing,
-            AgentRuns lifecycle) {
+            AgentRunTiming timing) {
         this.runs = runs;
         this.transactions = transactions;
         this.meters = meters;
         this.timing = timing;
-        this.lifecycle = lifecycle;
         for (AgentRunHandler handler : handlers) {
             if (this.handlers.put(handler.kind(), handler) != null)
                 throw new IllegalStateException("Two handlers for runs of kind " + handler.kind());
@@ -90,9 +87,6 @@ public class AgentRunReaper {
         for (AgentRunHandler handler : handlers.values()) {
             String kind = handler.kind().name();
             drain(skipped -> runs.findExpired(kind, skipped, timing.read()), row -> takeBack(handler, row));
-            if (handler.kind() == AgentRunKind.DIGEST) {
-                transactions.executeWithoutResult(_ -> lifecycle.cancelErasedDigests());
-            }
             drain(skipped -> runs.findOverdueQueued(kind, skipped, timing.read()), row -> endOverdue(handler, row));
         }
     }
@@ -126,6 +120,18 @@ public class AgentRunReaper {
         transactions.executeWithoutResult(status -> {
             handler.lock(new AgentRunRef(row.getId(), row.getWorkspaceId()));
             AgentRunFence lost = new AgentRunFence(row.getId(), row.getWorkspaceId(), row.getLeaseEpoch());
+            if (row.getPastDeadline()
+                    && row.getAttempt() < handler.retries()
+                    && handler.overdue(lost) instanceof AgentRunHandler.Continued continued) {
+                TransactionCallbacks.afterCommit(() -> {
+                    count(kind, AgentRunStopReason.DEADLINE.name().toLowerCase(Locale.ROOT));
+                    event(log.atInfo(), "agent.run.continued", row)
+                            .addKeyValue("run.stop_reason", AgentRunStopReason.DEADLINE.name())
+                            .addKeyValue("run.next_id", continued.next().id())
+                            .log("Run passed its deadline; its successor continues the work");
+                });
+                return;
+            }
             AgentRunStopReason reason = row.getPastDeadline()
                     ? AgentRunStopReason.DEADLINE
                     : row.getAttempt() < handler.retries() ? null : AgentRunStopReason.ATTEMPTS_EXHAUSTED;
@@ -167,7 +173,10 @@ public class AgentRunReaper {
             count(kind, reason.name().toLowerCase(Locale.ROOT));
             event(log.atInfo(), "agent.run.ended", row)
                     .addKeyValue("run.stop_reason", reason.name())
-                    .log("Run lease expired; the run ended");
+                    .log(
+                            reason == AgentRunStopReason.DEADLINE
+                                    ? "Run passed its deadline; the run ended"
+                                    : "Run lease expired; the run ended");
         });
     }
 

@@ -141,6 +141,38 @@ These limits apply:
 
 The bundled PostgreSQL of the chart runs one server without a standby.
 
+## Use a hybrid key exchange [#hybrid-key-exchange]
+
+Optional: do these steps to protect recorded database traffic against a future quantum computer.
+[Post-quantum key exchange](./threat-model#post-quantum-key-exchange) states which connections use a hybrid key exchange.
+
+1. Check that your PostgreSQL server uses OpenSSL 3.5 or later.
+   For a managed service, ask the provider.
+   An earlier OpenSSL does not know the hybrid group, and PostgreSQL then does not start again after a restart.
+2. Set `ssl_groups` on your PostgreSQL server:
+
+   ```ini title="postgresql.conf"
+   ssl_groups = 'X25519MLKEM768:X25519:prime256v1'
+   ```
+
+   The classical groups stay for clients that do not offer the hybrid group.
+
+3. Reload the configuration:
+
+   ```sql
+   SELECT pg_reload_conf();
+   ```
+
+4. Check the endpoint from a computer with OpenSSL 3.5 or later:
+
+   ```bash
+   openssl s_client -starttls postgres -connect <host>:5432 -groups X25519MLKEM768 -brief </dev/null
+   ```
+
+   A hybrid server prints `Negotiated TLS1.3 group: X25519MLKEM768`.
+
+The Hephaestus server offers the hybrid group without a chart setting.
+
 ## Check that it worked
 
 1. Read the log of the migration Job of the revision. It logs `Database migration completed`.

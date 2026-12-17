@@ -90,7 +90,13 @@ CurrentUserViewDTO.accessTokenExpiresAt
 CurrentUserViewDTO.id  # identifier
 DeliveredWorkFeedbackCopyDTO.endLine
 DeliveredWorkFeedbackCopyDTO.startLine
+DispatchHoldEvidenceDTO.admitted  # review queue holds
+DispatchHoldEvidenceDTO.congested  # review queue holds
+DispatchHoldEvidenceDTO.full  # review queue holds
+DispatchHoldEvidenceDTO.spacing  # review queue holds
+DispatchHoldEvidenceDTO.starting  # review queue holds
 DutyBasis.event
+ErasedNamespaceResultDTO.erasedConnections  # connections of one purged workspace
 EvidenceCitationDTO.endLine
 EvidenceCitationDTO.startLine
 ExportCreatedDTO.id  # identifier
@@ -108,8 +114,10 @@ FeedbackCopyDTO.endLine
 FeedbackCopyDTO.position
 FeedbackCopyDTO.startLine
 FeedbackItemDTO.issueNumber
-FeedbackModeRollupDTO.approveFirst  # practices
+FeedbackModeEvidenceDTO.practicesInUse
+FeedbackModeEvidenceDTO.practicesOff
 FeedbackModeRollupDTO.automatic  # practices
+FeedbackModeRollupDTO.automaticWorkCopyOff  # practices
 FeedbackModeRollupDTO.off  # practices
 FeedbackModeRollupDTO.onRequest  # practices
 FeedbackSendDTO.attemptCount
@@ -125,6 +133,14 @@ GitLabProjectDTO.id  # identifier
 HostCoverage.failedReads
 HostCoverage.reads
 HostCoverage.truncatedReads
+HostReviewDTO.itemId  # identifier
+HostReviewDTO.sequence  # version number
+HostReviewSummaryDTO.sequence  # version number
+HostSubmissionLimitationDTO.count  # capture elements affected by the limitation
+HostSubmittedVersionDTO.itemId  # identifier
+HostSubmittedVersionDTO.sequence  # version number
+HostTeamItemDTO.itemId  # identifier
+HostTeamItemDTO.newestSequence  # version number
 IdentityDTO.providerId  # identifier
 IdentityViewDTO.id  # identifier
 InitiateConnectionResponseDTO.connectionId  # identifier
@@ -134,6 +150,8 @@ IntroducedBasis.head
 JudgedScanReportItemDTO.problemCount
 LabelInfoDTO.id  # identifier
 LabelParamDTO.count  # work count in a label template
+LineNote.endLine
+LineNote.startLine
 LlmCallPoolDTO.baselineFirstTokenMs
 LlmCallPoolDTO.conversationReserve
 LlmCallPoolDTO.effectiveLimit
@@ -215,6 +233,7 @@ PracticeFileProblemDTO.line
 PracticeGroupDTO.position
 PracticeGroupStandingDTO.feedbackSpanDays
 PracticePageFeedbackDTO.cleanNeeded
+PracticeProposalDTO.versionNumber
 PracticeReviewScopeSummaryDTO.estimateWindowDays
 PracticeReviewScopeSummaryDTO.monitoredRepositories
 PracticeReviewScopeSummaryDTO.recentReviewVolume
@@ -262,6 +281,11 @@ PublicUsageFiguresDTO.feedbackDelivered
 PublicUsageFiguresDTO.practiceReviews
 PublicUsageFiguresDTO.reviewedWork
 PublicUsageFiguresDTO.workspaces  # instance totals of workspaces, after the floors and rounding of ADR 0153
+QueueBudgetEvidenceDTO.heldForBudget  # reviews
+QueueStallEvidenceDTO.finishedLastHour  # reviews
+QueueStallEvidenceDTO.oldestWaitSeconds
+QueueStallEvidenceDTO.queueP90Seconds
+QueueStallEvidenceDTO.waiting  # reviews
 RateLimitSnapshotDTO.limit
 RateLimitSnapshotDTO.remaining
 ReadReceipt.endLine
@@ -279,6 +303,7 @@ ResourceCountsDTO.stale
 ResourceCountsDTO.total
 ResultDetailDTO.practiceVersionNumber
 ReusedScanReportItemDTO.problemCount
+ReviewAnchorDTO.versionNumber  # the version's position in its team item
 ReviewBatchDTO.estimatedItems
 ReviewBatchDTO.failedCount
 ReviewBatchDTO.skippedCount
@@ -311,6 +336,18 @@ ReviewJobDTO.attempt
 ReviewJobDTO.exitCode
 ReviewMethodDTO.epoch
 ReviewOverviewDTO.resultsMarkedIncorrect  # results
+ReviewOverviewFeedbackCountsDTO.awaitingApproval  # feedback
+ReviewOverviewFeedbackCountsDTO.delivered  # feedback
+ReviewOverviewFeedbackCountsDTO.failed  # feedback
+ReviewOverviewFeedbackCountsDTO.ready  # feedback
+ReviewOverviewFeedbackCountsDTO.rejected  # feedback
+ReviewOverviewFeedbackCountsDTO.replaced  # feedback
+ReviewOverviewFeedbackCountsDTO.unconfirmed  # feedback
+ReviewOverviewFeedbackCountsDTO.withheld  # feedback
+ReviewOverviewResultCountsDTO.couldNotDetermine  # results
+ReviewOverviewResultCountsDTO.doesNotApply  # results
+ReviewOverviewResultCountsDTO.met  # results
+ReviewOverviewResultCountsDTO.notMet  # results
 ReviewPracticeCountsDTO.resultsMarkedIncorrect  # results
 ReviewPracticeDTO.number
 ReviewProblemDTO.endLine
@@ -391,8 +428,10 @@ ScanProgressDTO.listedPairs
 ScanProgressDTO.queuedJobs
 ScanProgressDTO.terminalPairs
 ScanSummaryDTO.practiceCount
+ScopeEvidenceDTO.selectedRepositories
 Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
+SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
 SlackUserWorkspacePreferencesDTO.activeMonitoredChannelCount  # channels
 SubmittedVersionDTO.number  # the version's position in its team item
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
@@ -415,9 +454,11 @@ TeamInfoDTO.parentId  # identifier
 TeamInfoDTO.repoPermissionCount  # repositories
 TeamProjectMemberDTO.accountId  # identifier
 TeamRefDTO.id  # identifier
-TeamReviewSetupDTO.practiceId  # identifier
+TeamReviewSetupDTO.practiceIds  # identifiers
 TeamSummaryDTO.id  # identifier
 TeamSummaryDTO.parentId  # identifier
+TeamVersionDTO.itemId  # identifier
+TeamVersionDTO.number  # the number of a version in its team item
 Tool.parameters  # opaque: a tool parameter schema
 TrendSupportDTO.bundleSize
 TrendSupportDTO.calendarSpanDays
@@ -467,3 +508,9 @@ WorkspaceOnboardingSettingsDTO.revision
 WorkspaceTileDTO.yours  # the reader's own figure
 WorsenedBasis.base
 WorsenedBasis.head
+TeamEntryDTO.seq  # the position of a message in its discussion
+TeamAnchorDTO.versionSequence  # the number of a version in its team item
+TeamAnswerUseDTO.decisions  # sources of a message, counted by kind; no people
+TeamAnswerUseDTO.messages  # sources of a message, counted by kind; no people
+TeamAnswerUseDTO.observations  # sources of a message, counted by kind; no people
+TeamAuthorDTO.accountId  # identifier of the account that wrote a message; no count of people

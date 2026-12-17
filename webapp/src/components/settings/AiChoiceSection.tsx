@@ -4,6 +4,10 @@ import { type SubmitEvent, useId, useState } from "react";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { AiChoiceCards } from "@/components/onboarding/AiChoiceCards";
 import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
+import {
+	PersonalUseControl,
+	type PersonalUseControlProps,
+} from "@/components/settings/PersonalUseControl";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -16,6 +20,9 @@ export interface AiChoiceSectionProps {
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	retryPending: boolean;
+	/** Whether the choice also covers questions outside a workspace, under the form; absent until it is read. */
+	personalUse?: PersonalUseControlProps;
 }
 
 export function AiChoiceSection({
@@ -26,6 +33,8 @@ export function AiChoiceSection({
 	isError = false,
 	error,
 	onRetry,
+	retryPending,
+	personalUse,
 }: AiChoiceSectionProps) {
 	return (
 		<section className="space-y-4" aria-labelledby="ai-choice-heading">
@@ -39,7 +48,12 @@ export function AiChoiceSection({
 			</div>
 
 			{isError ? (
-				<QueryErrorAlert title="We could not load your AI choice" error={error} onRetry={onRetry} />
+				<QueryErrorAlert
+					title="We could not load your AI choice"
+					error={error}
+					pending={retryPending}
+					onRetry={onRetry}
+				/>
 			) : (
 				// Keyed on the saved answer: a refetch that changes it remounts the form with a clean draft.
 				<AiChoiceForm
@@ -50,6 +64,7 @@ export function AiChoiceSection({
 					loading={loading}
 				/>
 			)}
+			{!isError && personalUse !== undefined && <PersonalUseControl {...personalUse} />}
 		</section>
 	);
 }
@@ -80,16 +95,17 @@ function AiChoiceForm({
 			<Field disabled={busy} className="flex min-w-0 flex-col gap-4">
 				<div>
 					<p id={labelId} className="text-base leading-snug font-medium text-pretty">
-						Which AI may handle your work?
+						Which AI may answer your questions?
 					</p>
 					<FieldDescription className="text-sm text-pretty text-muted-foreground">
-						Choose which AI may review your work and answer you in Hephaestus. Cloud also allows
-						in-house models. Each workspace shows the models it runs for your answer.
+						Your answer covers your own questions to Hephaestus. Practice reviews use the model that
+						each workspace chose. No AI also stops reviews about you. Cloud also allows in-house
+						models. Each workspace shows the models it runs for your answer.
 					</FieldDescription>
 				</div>
 				{loading ? (
 					<div className="grid gap-3 md:grid-cols-3" aria-busy="true">
-						<span className="sr-only">Loading…</span>
+						<span className="sr-only">Loading your AI choice…</span>
 						<Skeleton className="h-64" />
 						<Skeleton className="h-64" />
 						<Skeleton className="h-64" />
@@ -105,6 +121,7 @@ function AiChoiceForm({
 					type="submit"
 					disabled={!changed || busy}
 					aria-describedby={hintId}
+					data-agent-hidden
 				>
 					{pending ? "Saving…" : "Save AI choice"}
 				</Button>

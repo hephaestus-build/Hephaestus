@@ -84,6 +84,7 @@ export const Loading = meta.story({
 export const LoadError = meta.story({
 	args: {
 		state: {
+			pending: false,
 			status: "error",
 			error: {
 				status: 409,
@@ -107,7 +108,7 @@ export const LoadError = meta.story({
 });
 
 export const ServerError = meta.story({
-	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");
 		await expect(alert).toHaveTextContent("We could not complete the request");
@@ -166,6 +167,41 @@ export const ProviderCopies = meta.story({
 	},
 });
 
+const unresolvedCopy =
+	"Feedback copy 0b1c2d3e-0000-4000-8000-000000000002 of feedback 0b1c2d3e-0000-4000-8000-000000000003: unresolved provider write. Open that feedback and select Check delivery.";
+
+/** The erasure waits for a copy whose provider write is unresolved: its step is the delivery check, not a removal. */
+export const UnresolvedProviderWrite = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "FAILED",
+				failureCode: "EXTERNAL_COPIES_REQUIRE_REMOVAL",
+				externalDeliveries: [
+					{
+						workspaceId: 7,
+						locator: "https://gitlab.example.com/acme/api/-/merge_requests/12#note_345",
+						handler: "ADMINISTRATOR",
+					},
+					{ workspaceId: 7, locator: unresolvedCopy, handler: "ADMINISTRATOR" },
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(unresolvedCopy)).toBeVisible();
+		await expect(
+			canvas.getByText(
+				/If a line says that a provider write is unresolved, remove nothing for it yet\./u,
+			),
+		).toBeVisible();
+		await expect(canvas.getByText("Check delivery", { selector: "strong" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();
+	},
+});
+
 const reply = "slack:T12345/D123/1700000000.000100?question=0b1c2d3e-0000-4000-8000-000000000001";
 
 /** Hephaestus deletes its own reply; only the provider comment is the administrator's. */
@@ -217,6 +253,32 @@ export const WaitingForSlack = meta.story({
 			}),
 		).toBeVisible();
 		await expect(canvas.getByText(/up to 24 hours/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
+	},
+});
+
+/** The erasure waits for the mentor to remove the person's own Slack posts. */
+export const WaitingForMentorPosts = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "ERASING",
+				waitingFor: "MENTOR_RETRACT",
+				completed: { practice_result: 4 },
+				externalDeliveries: [
+					{ workspaceId: 7, locator: "slack:T1/D1/1700000001.000200", handler: "HEPHAESTUS" },
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Waiting for Slack to confirm deletion", {
+				selector: "[data-slot=card-title]",
+			}),
+		).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
 	},
 });

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.security;
 
+import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.security.core.Authentication;
@@ -20,10 +21,19 @@ public final class SecurityUtils {
 
     private SecurityUtils() {}
 
-    /** Native account id from the JWT subject, independent of the sign-in provider. */
+    /**
+     * Native account id, independent of the sign-in provider: the JWT subject of an app session, or the account of an
+     * {@link AccountPrincipal}.
+     */
     public static Optional<Long> getCurrentAccountId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !(authentication.getPrincipal() instanceof Jwt jwt)) {
+        if (authentication == null) {
+            return Optional.empty();
+        }
+        if (authentication.getPrincipal() instanceof AccountPrincipal account) {
+            return Optional.of(account.accountId());
+        }
+        if (!(authentication.getPrincipal() instanceof Jwt jwt)) {
             return Optional.empty();
         }
         String subject = jwt.getSubject();

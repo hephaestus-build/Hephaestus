@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
+
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -63,6 +65,19 @@ public class MentorAttempts implements PersonalAttemptLeases {
      */
     @Transactional
     public List<AttemptLease> claim(long account, WorkClass workClass, int limit, Duration lease) {
+        return claimOf(account, null, workClass, limit, lease);
+    }
+
+    /** {@link #claim}, of the requests of one kind only, so a runner never takes work that another kind owns. */
+    @Transactional
+    public List<AttemptLease> claim(
+            long account, MentorRequest.Kind kind, WorkClass workClass, int limit, Duration lease) {
+        return claimOf(account, kind, workClass, limit, lease);
+    }
+
+    // Self-invocation bypasses Spring's transactional proxy, so both claims share this one body.
+    private List<AttemptLease> claimOf(
+            long account, MentorRequest.@Nullable Kind kind, WorkClass workClass, int limit, Duration lease) {
         // A lease that is already over would spend one of the attempt's claims on nothing.
         if (!lease.isPositive()) throw new IllegalArgumentException("A lease must last: " + lease);
         if (limit <= 0 || !fence.holdForAccountWrite(account)) return List.of();
@@ -75,11 +90,33 @@ public class MentorAttempts implements PersonalAttemptLeases {
         // A few more candidates than room, so a skipped row does not leave a lease unclaimed this pass.
         var candidates = room <= 0
                 ? List.<MentorAttemptRepository.Due>of()
-                : attempts.due(account, workClass.name(), MentorAttempt.MAX_CLAIMS, (int) room * 2);
+                : attempts.due(
+                        account,
+                        workClass.name(),
+                        kind == null ? null : kind.name(),
+                        MentorAttempt.MAX_CLAIMS,
+                        (int) room * 2);
         for (var due : candidates) {
             if (leases.size() == room) break;
             if (attempts.lockLiveRequestOrSkip(account, due.getRequest(), due.getVersion())
                     .isEmpty()) continue;
+            var request = attempts.requestOf(account, OwnerKind.PERSONAL, due.getRequest())
+                    .orElseThrow();
+            @Nullable MentorRequestKindRules rules = rules(request.getKind());
+            // Another post already answers the request's source (reply coverage): no attempt starts, and the kind
+            // writes what it writes for an answered request, which for a question is no answer.
+            if (rules != null && rules.answeredElsewhere(request)) {
+                if (endAnsweredElsewhere(account, request.getId(), false)) {
+                    rules.settled(request, MentorRequest.State.ANSWERED);
+                }
+                continue;
+            }
+            // The request's input is not final yet, such as a sealed review whose job still runs: its queued attempt
+            // waits one recheck with no lease and no claim, so it leaves the due listings meanwhile.
+            if (rules != null && rules.waiting(request)) {
+                var _ = attempts.postpone(account, due.getAttempt(), seconds(MentorAttempt.INPUT_RECHECK));
+                continue;
+            }
             UUID token = UUID.randomUUID();
             var leased =
                     attempts.leaseOrSkip(account, due.getAttempt(), token, seconds(lease), MentorAttempt.MAX_CLAIMS);
@@ -100,15 +137,40 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return leases;
     }
 
-    /** Extends a lease that still runs while its request is live at its version; false when the holder lost it. */
+    /**
+     * Ends the person's question that another post answers (reply coverage). It locks the request, then ends its live
+     * attempts {@code ALREADY_ANSWERED} and the request {@code ANSWERED} with that reason. An attempt that another
+     * transition holds leaves the request live: the next claim finds the coverage again. A request that settled answered
+     * records the reason only when its own answer was withdrawn; any other settled request keeps its end. It runs in the
+     * caller's transaction, which has bound the person.
+     *
+     * @return whether the request ended or recorded the reason now
+     */
+    boolean endAnsweredElsewhere(long account, UUID request, boolean answerWithdrawn) {
+        if (attempts.lockRequest(account, request).isEmpty()) return false;
+        String reason = MentorRequest.EndReason.ALREADY_ANSWERED.name();
+        int live = attempts.liveAttempts(account, request);
+        if (attempts.endLiveOrSkip(account, request, MentorAttempt.EndReason.ALREADY_ANSWERED.name()) < live) {
+            return false;
+        }
+        if (attempts.settle(account, request, MentorRequest.State.ANSWERED.name(), reason, null) == 1) return true;
+        return answerWithdrawn && attempts.recordAnsweredReason(account, request, reason) == 1;
+    }
+
+    /**
+     * Extends a lease that still runs while its request is live at its version; false when the holder lost it. It holds
+     * the attempt before the update reads the time, so a lease that lapsed while the lock waited is not extended.
+     */
     @Transactional
     public boolean renew(AttemptLease lease, Duration duration) {
-        if (!fence.holdForAccountWrite(lease.accountId())) return false;
-        owners.ofJob(lease.accountId());
-        if (attempts.shareLiveRequest(lease.accountId(), lease.requestId(), lease.requestVersion())
-                .isEmpty()) return false;
-        return attempts.renew(
-                        lease.accountId(), lease.attemptId(), lease.leaseEpoch(), lease.leaseToken(), seconds(duration))
+        long account = lease.accountId();
+        if (!fence.holdForAccountWrite(account)) return false;
+        owners.ofJob(account);
+        if (attempts.shareLiveRequest(account, lease.requestId(), lease.requestVersion())
+                        .isEmpty()
+                || attempts.lockHeldLease(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken())
+                        .isEmpty()) return false;
+        return attempts.renew(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken(), seconds(duration))
                 == 1;
     }
 
@@ -116,7 +178,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * The control pass over one account's live requests of one kind (R2 § 2.2). A request whose deadline passed expires;
      * one whose current attempt ran out of work time, or out of claims after its lease lapsed, fails. Its attempts end
      * first, and the request settles only once none is left. A review request records every outcome as not run. It
-     * never waits: a held owner row, request or attempt leaves that request to the next pass.
+     * never waits: a held owner row, request or attempt leaves that request to the next pass. The candidate read takes
+     * no lock, so the pass reads each request's rule again after it holds the request, and that read decides.
      *
      * <p>An account whose writes the fence refuses still has its work ended: an ending writes no content, as intake
      * still records a refused author's events. Only an account whose writes the fence admits gets the effects that the
@@ -130,10 +193,13 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (attempts.lockOwnerOrSkip(account).isEmpty()) return 0;
         @Nullable MentorRequestKindRules rules = rules(kind);
         int settled = 0;
-        for (var overdue : attempts.overdue(account, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
-            UUID request = overdue.getRequest();
-            if (attempts.lockLiveOrSkip(account, request, overdue.getVersion()).isEmpty()) continue;
-            var reason = MentorRequest.EndReason.valueOf(overdue.getReason());
+        for (var candidate : attempts.overdue(account, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
+            UUID request = candidate.getRequest();
+            int version = candidate.getVersion();
+            if (attempts.lockLiveOrSkip(account, request, version).isEmpty()) continue;
+            var overdue = attempts.overdueHeld(account, request, version, MentorAttempt.MAX_CLAIMS);
+            if (overdue.isEmpty()) continue;
+            var reason = MentorRequest.EndReason.valueOf(overdue.get().getReason());
             var end = switch (reason) {
                 case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
                 case TIMED_OUT -> MentorAttempt.EndReason.TIMED_OUT;
@@ -161,8 +227,9 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * keeps the route an earlier claim froze. A refusal ends the attempt, fails the request and writes what the kind
      * writes for it. Database only.
      *
-     * <p>Lock order: the copy fence shared, the account's write fence, the request shared, the attempt, then what the
-     * kind's authority, admission and settlement take.
+     * <p>Lock order: the copy fence shared, the account's write fence, the request, the attempt, then what the kind's
+     * authority, admission and settlement take. The request is taken for update, because a refusal settles it: a share
+     * lock that the refusal upgraded could deadlock with another holder's share lock on the same request.
      */
     @Transactional
     public PrepareResult prepare(AttemptLease lease) {
@@ -170,11 +237,12 @@ public class MentorAttempts implements PersonalAttemptLeases {
         copies.holdForCapture();
         if (!fence.holdForAccountWrite(account)) return new PrepareResult.Lost();
         owners.ofJob(account);
-        if (attempts.shareRequest(account, lease.requestId()).isEmpty()
+        if (!names(lease)
+                || attempts.lockRequest(account, lease.requestId()).isEmpty()
                 || attempts.lockAttempt(account, lease.attemptId()).isEmpty()) return new PrepareResult.Lost();
         var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
-        // A request that settled, moved or expired is ended by the claim and the control pass, which never wait.
-        if (!held.getHeld() || !held.getLive() || !held.getCurrent() || held.getExpired()) {
+        // A request that settled or moved is ended by the claim and the control pass, which never wait.
+        if (!held.getHeld() || !held.getLive() || !held.getCurrent()) {
             return new PrepareResult.Lost();
         }
         var request = attempts.requestOf(account, OwnerKind.PERSONAL, lease.requestId())
@@ -210,8 +278,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * writes nothing. The request kind rechecks the owner's authority and what the attempt read, then writes what the
      * outcome carries, in this transaction. Database only.
      *
-     * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the request, the attempt, then what
-     * the kind takes. The time that decides is read after every guard.
+     * <p>Lock order: the copy fence shared, the account's write fence, the owner row, what the kind locks before the
+     * request ({@link MentorRequestKindRules#holdSources}), the request, the attempt, then what the kind takes. The
+     * lease is checked before the kind's guards, so a holder that lost it learns only that. An outcome of another kind
+     * than the request's is refused before the owner row.
      */
     @Transactional
     public CommitResult commit(AttemptLease lease, Outcome outcome) {
@@ -219,21 +289,28 @@ public class MentorAttempts implements PersonalAttemptLeases {
         copies.holdForCapture();
         if (!fence.holdForAccountWrite(account)) return new CommitResult.Lost();
         owners.ofJob(account);
-        if (attempts.lockOwner(account).isEmpty()
-                || attempts.lockRequest(account, lease.requestId()).isEmpty()
+        var answers = attempts.answers(account, lease.attemptId()).orElse(null);
+        if (answers == null || !answers.getRequest().equals(lease.requestId())) return new CommitResult.Lost();
+        var kind = MentorRequest.Kind.valueOf(answers.getKind());
+        boolean review = kind == MentorRequest.Kind.REVIEW;
+        if ((outcome instanceof Outcome.Reviewed) != review && !(outcome instanceof Outcome.Failed))
+            throw new IllegalArgumentException("A " + kind + " request does not end with " + outcome);
+        @Nullable MentorRequestKindRules rules = rules(kind);
+        if (attempts.lockOwner(account).isEmpty()) return new CommitResult.Lost();
+        if (rules != null) rules.holdSources(account, lease.requestId());
+        if (attempts.lockRequest(account, lease.requestId()).isEmpty()
                 || attempts.lockAttempt(account, lease.attemptId()).isEmpty()) return new CommitResult.Lost();
+        var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
+        boolean stale = outcome instanceof Outcome.Failed(Refusal refusal) && refusal == Refusal.STALE_ATTEMPT;
+        if (!held.getHeld() || stale) return new CommitResult.Lost();
         var request = attempts.requestOf(account, OwnerKind.PERSONAL, lease.requestId())
                 .orElseThrow();
         var attempt = attempts.attemptOf(account, OwnerKind.PERSONAL, lease.attemptId())
                 .orElseThrow();
-        @Nullable MentorRequestKindRules rules = rules(request.getKind());
         @Nullable
         End guarded = rules == null
                 ? End.failed(MentorRequest.EndReason.AUTHORIZATION_CHANGED)
                 : guards(rules, request, attempt, outcome);
-        var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
-        boolean stale = outcome instanceof Outcome.Failed(Refusal refusal) && refusal == Refusal.STALE_ATTEMPT;
-        if (!held.getHeld() || stale) return new CommitResult.Lost();
         @Nullable End first = precedence(held);
         End end = first != null ? first : guarded != null ? guarded : End.of(outcome);
         if (attempts.endHeld(lease, end.attempt().name()) != 1) {
@@ -244,7 +321,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (settled != null) {
             MentorRequest.@Nullable EndReason reason = end.reason();
             @Nullable
-            ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision d)
+            ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision d, var ignored)
                             && end.attempt() == MentorAttempt.EndReason.ANSWERED
                     ? d
                     : null;
@@ -279,6 +356,18 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return Optional.of(held);
     }
 
+    /** The request that the account's attempt answers. It locks nothing; the request never changes after intake. */
+    Optional<UUID> requestOf(long account, UUID attempt) {
+        return attempts.answers(account, attempt).map(MentorAttemptRepository.Answers::getRequest);
+    }
+
+    /** Whether the attempt that the lease holds belongs to the lease's request; a lease names it, the row decides. */
+    private boolean names(AttemptLease lease) {
+        return attempts.answers(lease.accountId(), lease.attemptId())
+                .filter(found -> found.getRequest().equals(lease.requestId()))
+                .isPresent();
+    }
+
     /** A prepare refusal always fails the request, so {@code end} names its state and reason. */
     private PrepareResult refuse(
             AttemptLease lease, End end, MentorRequest request, @Nullable MentorRequestKindRules rules) {
@@ -292,39 +381,48 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return new PrepareResult.Refused(end.attempt(), state);
     }
 
-    /** The owner's authority, then what the attempt read: the first end they call for, or null when both hold. */
-    private static @Nullable End guards(
+    /**
+     * The owner's authority, then what the attempt read, then whether another post already answers an answer's source:
+     * the first end they call for, or null when all hold.
+     */
+    static @Nullable End guards(
             MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt, Outcome outcome) {
         @Nullable End refused = authority(rules, request, attempt);
         if (refused != null) return refused;
-        boolean read = outcome instanceof Outcome.Answered || outcome instanceof Outcome.Reviewed;
+        boolean read = outcome instanceof Outcome.Answered
+                || outcome instanceof Outcome.TeamAnswered
+                || outcome instanceof Outcome.Reviewed
+                || outcome instanceof Outcome.TeamReviewed;
         if (read && !rules.basisCurrent(request, attempt, outcome))
             return End.failed(MentorRequest.EndReason.BASIS_CHANGED);
+        if (outcome instanceof Outcome.Answered && rules.answeredElsewhere(request)) return End.alreadyAnswered();
         return null;
     }
 
-    private static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
+    static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
         return rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
     }
 
-    /** § 2.2's rules that come before any outcome: the request settled or moved on, or its deadline passed. */
-    private static @Nullable End precedence(MentorAttemptRepository.Held held) {
+    /**
+     * § 2.2's rules that come before any outcome: the request settled or moved on. Its deadline is not among them: every
+     * attempt's work deadline falls at or before its request's, and a held lease needs a work deadline still ahead, so
+     * a held attempt's request has not expired. The control pass expires it once the lease is gone.
+     */
+    static @Nullable End precedence(MentorAttemptRepository.Held held) {
         if (!held.getLive()) return new End(MentorAttempt.EndReason.FENCED, null, null);
         if (!held.getCurrent()) return new End(MentorAttempt.EndReason.VERSION_STALE, null, null);
-        if (held.getExpired()) {
-            return new End(
-                    MentorAttempt.EndReason.REQUEST_EXPIRED,
-                    MentorRequest.State.EXPIRED,
-                    MentorRequest.EndReason.DEADLINE_PASSED);
-        }
         return null;
     }
 
     private @Nullable MentorRequestKindRules rules(MentorRequest.Kind kind) {
-        return kinds.stream().filter(rules -> rules.kind() == kind).findFirst().orElse(null);
+        return kinds.stream()
+                .filter(rules -> rules.kind() == kind && rules.serves(OwnerKind.PERSONAL))
+                .findFirst()
+                .orElse(null);
     }
 
-    private static @Nullable FrozenRoute frozen(MentorAttempt attempt) {
+    /** The route that the attempt froze, or null before its first prepare. */
+    static @Nullable FrozenRoute frozen(MentorAttempt attempt) {
         AttemptCredential.@Nullable PayerKind payer = attempt.getRoutePayer();
         if (payer == null) return null;
         // A reclaim rebuilds the route that the first claim froze, the personal terms included.
@@ -344,7 +442,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /** How an attempt ends, and how its request settles: a null request state leaves the request as it is. */
-    private record End(
+    record End(
             MentorAttempt.EndReason attempt,
             MentorRequest.@Nullable State request,
             MentorRequest.@Nullable EndReason reason) {
@@ -353,19 +451,32 @@ public class MentorAttempts implements PersonalAttemptLeases {
         static End failed(MentorRequest.EndReason reason) {
             var attempt = switch (reason) {
                 case CONSENT_CHANGED -> MentorAttempt.EndReason.CONSENT_CHANGED;
-                case NOT_ADMITTED -> MentorAttempt.EndReason.NOT_ADMITTED;
+                case NOT_ADMITTED, TEAM_AI_NOT_PERMITTED -> MentorAttempt.EndReason.NOT_ADMITTED;
                 case BASIS_CHANGED -> MentorAttempt.EndReason.BASIS_CHANGED;
                 case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
+                case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
+                case PROVIDER_REFUSED -> MentorAttempt.EndReason.PROVIDER_REFUSED;
+                case REVIEW_NOT_COMPLETED -> MentorAttempt.EndReason.REVIEW_NOT_COMPLETED;
+                case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
             };
             return new End(attempt, MentorRequest.State.FAILED, reason);
         }
 
+        /** Another post already answers the source, so the request is answered and this attempt posts nothing. */
+        static End alreadyAnswered() {
+            return new End(
+                    MentorAttempt.EndReason.ALREADY_ANSWERED,
+                    MentorRequest.State.ANSWERED,
+                    MentorRequest.EndReason.ALREADY_ANSWERED);
+        }
+
         static End of(Outcome outcome) {
             return switch (outcome) {
-                case Outcome.Answered ignored ->
+                case Outcome.Answered _, Outcome.TeamAnswered _ ->
                     new End(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED, null);
-                case Outcome.Reviewed ignored ->
+                // A team's seal post ends its request as any review decision does; its writes are the team commit's.
+                case Outcome.Reviewed _, Outcome.TeamReviewed _ ->
                     new End(
                             MentorAttempt.EndReason.ANSWERED,
                             MentorRequest.State.ANSWERED,
@@ -376,6 +487,12 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     failed(
                             switch (refusal) {
                                 case CONSENT_CHANGED, PERSON_UNAVAILABLE -> MentorRequest.EndReason.CONSENT_CHANGED;
+                                case AUTHORIZATION_CHANGED -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
+                                case NOT_ADMITTED -> MentorRequest.EndReason.NOT_ADMITTED;
+                                case LIMITS_CHANGED -> MentorRequest.EndReason.LIMIT_REACHED;
+                                case PROVIDER_REFUSED -> MentorRequest.EndReason.PROVIDER_REFUSED;
+                                // Both calls were made and neither reply passed: no later claim calls again.
+                                case ANSWER_INVALID -> MentorRequest.EndReason.ATTEMPTS_EXHAUSTED;
                                 default -> MentorRequest.EndReason.TEMPORARY;
                             });
             };
@@ -390,10 +507,16 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * erases takes these in the same order: authority, then the provider store, then the mentor rows. Only a Slack
      * attempt can pass, and it also needs a fresh observation of the asker, bound at this lease epoch. Database only. A
      * busy authority guard is no refusal: it fails the caller's transaction with a {@link CannotAcquireLockException},
-     * and the caller checks again later.
+     * and the caller checks again later. It reads the lease time only after it holds the attempt, so a lease that lapsed
+     * while the lock waited is not current.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean current(AttemptCredential credential) {
+        return dispatchable(credential);
+    }
+
+    /** {@link #current}, in the caller's transaction, for this class's own callers. */
+    private boolean dispatchable(AttemptCredential credential) {
         long account = credential.accountId();
         owners.ofJob(account);
         var answers = attempts.answers(account, credential.attemptId());
@@ -415,13 +538,44 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (recheck == MentorAuthorization.Recheck.BUSY) {
             throw new CannotAcquireLockException("A writer holds a mentor authority guard");
         }
-        if (recheck != MentorAuthorization.Recheck.CURRENT) return false;
+        // An ended personal grant is no refusal: the attempt goes on with the default closed list.
+        if (recheck != MentorAuthorization.Recheck.CURRENT && recheck != MentorAuthorization.Recheck.GRANT_ENDED) {
+            return false;
+        }
         if (storeShowsDeleted(target)) return false;
         if (attempts.shareLiveSource(account, target.getSource()).isEmpty()) return false;
         if (attempts.shareLiveRequest(account, target.getRequest(), target.getVersion())
-                .isEmpty()) return false;
-        return attempts.shareHeldAttempt(credential, seconds(ProviderObservation.FRESH_FOR))
+                        .isEmpty()
+                || attempts.shareHeldLease(
+                                account, credential.attemptId(), credential.leaseEpoch(), credential.leaseToken())
+                        .isEmpty()) return false;
+        return attempts.observedOnRoute(credential, seconds(ProviderObservation.FRESH_FOR))
                 .orElse(false);
+    }
+
+    /**
+     * {@link #current} for the model call of a personal review attempt that the proxy names by its id and lease epoch:
+     * the credential takes the lease token from the attempt row. A new claim always takes a new epoch, so the epoch
+     * alone names one claim. The payer is the review's workspace. False when the attempt holds no lease.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean currentReview(
+            long account, UUID attemptId, long leaseEpoch, long modelId, long connectionId, long workspaceId) {
+        owners.ofJob(account);
+        @Nullable
+        MentorAttempt held =
+                attempts.attemptOf(account, OwnerKind.PERSONAL, attemptId).orElse(null);
+        @Nullable UUID token = held == null ? null : held.getLeaseToken();
+        return token != null
+                && dispatchable(new AttemptCredential(
+                        account,
+                        attemptId,
+                        leaseEpoch,
+                        token,
+                        modelId,
+                        connectionId,
+                        AttemptCredential.PayerKind.WORKSPACE,
+                        workspaceId));
     }
 
     /**
@@ -447,9 +601,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /**
-     * A review attempt has no provider question: it holds the request live at its version and the attempt on its frozen
-     * route, then rechecks the owner's authority over the review. The account's write fence comes first, as in every
-     * path that writes the account's rows.
+     * A review attempt has no provider question: it holds the request live at its version and the attempt, then
+     * rechecks the owner's authority over the review. The account's write fence comes first, as in every path that
+     * writes the account's rows. The authority check can wait for the membership row, so the lease time and the route
+     * are read only after it.
      */
     private boolean reviewCurrent(AttemptCredential credential, MentorAttemptRepository.Answers answers) {
         long account = credential.accountId();
@@ -457,12 +612,14 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (rules == null || !fence.holdForAccountWrite(account)) return false;
         if (attempts.shareLiveReview(account, answers.getRequest(), answers.getVersion())
                         .isEmpty()
-                || attempts.shareHeldRoute(credential).isEmpty()) return false;
+                || attempts.shareHeldLease(
+                                account, credential.attemptId(), credential.leaseEpoch(), credential.leaseToken())
+                        .isEmpty()) return false;
         var request = attempts.requestOf(account, OwnerKind.PERSONAL, answers.getRequest())
                 .orElseThrow();
         var attempt = attempts.attemptOf(account, OwnerKind.PERSONAL, credential.attemptId())
                 .orElseThrow();
-        return rules.authorityRefusal(request, attempt).isEmpty();
+        return rules.authorityRefusal(request, attempt).isEmpty() && attempts.routeLive(credential);
     }
 
     /**
@@ -483,7 +640,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /** The stamp that intake stored with the request, rebuilt for its live recheck. */
-    static ScopeStamp stamp(long account, DispatchTarget request) {
+    static ScopeStamp stamp(long account, ScopeColumns request) {
         AuthorityScope authority = switch (request.getScopeAuthority()) {
             case "PERSONAL" -> new AuthorityScope.Personal();
             case "WORKSPACE" ->
@@ -504,9 +661,5 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 request.getScopeReaderEpoch(),
                 request.getScopeConsentEpoch(),
                 authority);
-    }
-
-    private static double seconds(Duration duration) {
-        return duration.toMillis() / 1000.0;
     }
 }

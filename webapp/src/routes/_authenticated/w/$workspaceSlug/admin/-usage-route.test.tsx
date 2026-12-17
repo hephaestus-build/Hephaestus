@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { computeAccessibleDescription } from "dom-accessibility-api";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -71,16 +72,24 @@ describe("workspace AI usage route", () => {
 		fireEvent.click(changeCap);
 		fireEvent.change(capField(), { target: { value: "999999999" } });
 		fireEvent.click(screen.getByRole("button", { name: "Save cap" }));
-		await screen.findByText(REJECTION);
+		const rejectionDialog = screen.getByRole("dialog", { name: "Set your provider cap" });
+		await within(rejectionDialog).findByText(REJECTION);
+		expect(computeAccessibleDescription(capField())).toContain(REJECTION);
+		expect(capField().getAttribute("aria-invalid")).toBe("true");
+		// UI SDK speaks the field's error in its shared polite region, which text queries skip by default.
+		await screen.findByText(REJECTION, { selector: "[aria-live=polite]", ignore: "script, style" });
 
-		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-		await waitFor(() => expect(screen.queryByText(REJECTION)).toBeNull());
+		fireEvent.click(within(rejectionDialog).getByRole("button", { name: "Cancel" }));
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "Set your provider cap" })).toBeNull(),
+		);
 
 		fireEvent.click(screen.getByRole("button", { name: "Change provider cap" }));
 
-		await screen.findByRole("button", { name: "Save cap" });
-		expect(screen.queryByText(REJECTION)).toBeNull();
-		expect(capField().getAttribute("aria-invalid")).toBe("false");
+		const reopened = await screen.findByRole("dialog", { name: "Set your provider cap" });
+		expect(within(reopened).queryByText(REJECTION)).toBeNull();
+		expect(computeAccessibleDescription(capField())).not.toContain(REJECTION);
+		expect(capField().getAttribute("aria-invalid")).toBeNull();
 	});
 
 	it("offers a provider cap for a connected provider before its first call", async () => {

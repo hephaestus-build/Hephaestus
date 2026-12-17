@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decisions 2, 3, 7 and 9. [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md) decision 8.
 
-**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow). The [amendment of 2026-12-05](#amendment-of-2026-12-05-a-private-disagreement-stays-private) (accepted, Felix 12-05 call) for decision 4. The [amendment of 2026-12-06](#amendment-of-2026-12-06-an-operator-is-not-a-default-reader) (accepted) for decision 8 and for elevation.
+**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow). The [amendment of 2026-12-05](#amendment-of-2026-12-05-a-private-disagreement-stays-private) (accepted, Felix 12-05 call) for decision 4. The [amendment of 2026-12-06](#amendment-of-2026-12-06-an-operator-is-not-a-default-reader) (accepted) for decision 8 and for elevation.
 
 **Builds on:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0128](0128-a-derived-record-keeps-its-basis-and-revocation-travels-by-generation.md)
 
@@ -94,7 +94,7 @@ Option 4.
 - `AccountErasureIntegrationTest` fails when an erasure leaves a support share of the person, as its sharer or its recipient.
 - `PersonDataDeliveryIntegrationTest` fails when another account downloads a delivery, or when a download shows a row that the preview did not freeze or that the person's current scope no longer selects.
 - `FeedbackReviewControllerIntegrationTest` and `PracticeReviewOutputControllerIntegrationTest` fail when a disagreement's explanation shows after 30 days.
-- `PerPersonResultsRemovalMigrationTest` fails when the removal does not record one audit row for each workspace that had the setting on.
+- `PerPersonResultsColumnDropMigrationTest` fails when the upgrade that drops the setting's column also removes the audit rows that recorded the removal.
 
 ## Revisit trigger
 
@@ -162,3 +162,8 @@ It replaces two clauses: the 30-day correction-text clause of ADR 0125 decision 
 - **No sharing prompt and no sharing workflow.** Hephaestus never asks a person to share, and never shares on its own. A person can show their own content directly.
 - **Quality work stays inside existing access.** An authorized person searches the reviews and evidence that they may read ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), amendment of 2026-12-06, item 6).
 - **Staff reads of observations about a person's own work** follow ADR 0125, amendment of 2026-12-06, item 5.
+
+## Update — 2026-12-06: the removal test goes with the upgrade floor
+
+`PerPersonResultsRemovalMigrationTest` was removed with the upgrade floor of 1.0.0-rc.26.
+It covered only the one-time conversion that recorded the removal. The confirmation now names `PerPersonResultsColumnDropMigrationTest`, which proves that those audit rows stay. No other decision changes.

@@ -22,9 +22,11 @@ public enum CandidateRefusal {
     CONSULTED_SOURCE_UNREAD("consulted_source_unread"),
     ABSENCE_NOT_SEARCHED("absence_not_searched"),
     ABSENCE_HITS_UNEXPLAINED("absence_hits_unexplained"),
+    ABSENCE_UNBOUNDED("absence_unbounded"),
     UNDECLARED_SOURCE_CITED("undeclared_source_cited"),
     UNFINISHED_RUN_CITED("unfinished_run_cited"),
-    CITATION_ELEMENT_UNRESOLVED("citation_element_unresolved");
+    CITATION_ELEMENT_UNRESOLVED("citation_element_unresolved"),
+    MET_ON_INCOMPLETE_CAPTURE("met_on_incomplete_capture");
 
     private final String wireValue;
 

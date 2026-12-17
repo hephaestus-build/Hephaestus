@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { computeAccessibleDescription } from "dom-accessibility-api";
 import { assert, describe, expect, it, vi } from "vitest";
 
 import type { LlmModel } from "@/api/types.gen";
@@ -139,18 +140,15 @@ describe("AdminLlmModelFormDialog", () => {
 		expect(rejected.contextWindow).toMatch(/tokens or fewer/u);
 		expect(onSave).not.toHaveBeenCalled();
 
-		const alerts = screen.getAllByRole("alert");
-		expect(alerts.map((alert) => alert.textContent)).toStrictEqual([
-			rejected.contextWindow,
-			rejected.maxOutputTokens,
-		]);
-		for (const [field, alert] of [
-			[contextWindow, alerts[0]],
-			[maxOutput, alerts[1]],
+		for (const [field, error] of [
+			[contextWindow, rejected.contextWindow],
+			[maxOutput, rejected.maxOutputTokens],
 		] as const) {
+			assert(hasText(error), "An out-of-range token count must have an error");
 			expect(field.getAttribute("aria-invalid")).toBe("true");
-			expect(field.getAttribute("aria-describedby")).toBe(alert?.id);
+			expect(computeAccessibleDescription(field)).toBe(error);
 		}
+		expect(within(screen.getByRole("dialog")).getAllByText(/tokens or fewer/u)).toHaveLength(2);
 
 		fireEvent.change(contextWindow, { target: { value: "200000" } });
 		fireEvent.change(maxOutput, { target: { value: "8000" } });

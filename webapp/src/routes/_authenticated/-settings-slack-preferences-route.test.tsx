@@ -40,6 +40,8 @@ const ALPHA: SlackUserWorkspacePreferences = {
 	slackTeamName: "Alpha Slack",
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
+	personalContext: { granted: false, termsVersion: 1 },
+	paused: false,
 };
 
 const BETA: SlackUserWorkspacePreferences = {
@@ -49,6 +51,8 @@ const BETA: SlackUserWorkspacePreferences = {
 	slackTeamName: "Beta Slack",
 	channelMessagesAllowed: false,
 	activeMonitoredChannelCount: 1,
+	personalContext: { granted: false, termsVersion: 1 },
+	paused: false,
 };
 
 const ALPHA_OFF = { workspaceSlug: ALPHA.workspaceSlug, body: { channelMessagesAllowed: false } };
@@ -162,7 +166,7 @@ function sent(slack: SlackServer) {
 
 function channelMessagesSwitch(workspace: SlackUserWorkspacePreferences) {
 	const group = screen.getByRole("group", { name: `${workspace.workspaceName} Slack preferences` });
-	return within(group).getByRole("switch", { name: "Use your new channel messages" });
+	return within(group).getByRole("switch", { name: "Use your channel messages" });
 }
 
 /**

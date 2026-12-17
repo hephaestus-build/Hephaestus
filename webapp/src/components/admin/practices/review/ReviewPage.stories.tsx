@@ -30,7 +30,7 @@ const readyBinding = {
 	purpose: "PRACTICE_REVIEW",
 	enabled: true,
 	ready: true,
-	servedTiers: ["IN_HOUSE", "CLOUD"],
+	servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 } satisfies ModelAssignment;
 
 const meta = preview.meta({
@@ -113,6 +113,7 @@ export const FeedbackModeSettingsLoadFailed = meta.story({
 				<QueryErrorAlert
 					error={{ status: 503 }}
 					title="We could not load the review settings"
+					pending={false}
 					onRetry={fn()}
 				/>
 			),
@@ -143,6 +144,7 @@ export const AutomatedReviewLoadFailed = meta.story({
 				<QueryErrorAlert
 					error={{ status: 503 }}
 					title="We could not load the review settings"
+					pending={false}
 					onRetry={fn()}
 				/>
 			),

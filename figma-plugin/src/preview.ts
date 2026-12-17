@@ -29,6 +29,30 @@ function count(value: number, one: string, many: string): string {
 	return value === 1 ? `1 ${one}` : `${value.toLocaleString("en")} ${many}`;
 }
 
+export function selectionLabel({ elements }: SelectionDocument) {
+	const sections = elements.filter((e) => e.kind === "section");
+	const tables = elements.filter((e) => e.kind === "table");
+	const notes = elements.filter((e) => e.kind === "sticky").length;
+	const parts = [];
+	const name = sections[0]?.name.trim() ?? "";
+	if (sections.length === 1 && name !== "") {
+		parts.push(name);
+	} else if (tables.length > 0) {
+		parts.push("Board");
+	}
+	if (tables.length === 1 && tables[0]) {
+		const { columns, headerColumn } = tables[0];
+		parts.push(count(columns - Number(headerColumn), "column", "columns"));
+	}
+	if (notes > 0) {
+		parts.push(count(notes, "note", "notes"));
+	}
+	if (parts.length > 0) {
+		return parts.join(" · ");
+	}
+	return elements.length === 0 ? "No items included" : count(elements.length, "item", "items");
+}
+
 function shown(text: string): string {
 	return text === "" ? "(empty)" : text;
 }
@@ -163,12 +187,19 @@ function rowText(
 const NOTE: Record<SelectionDocument["limitations"][number]["code"], (value: number) => string> = {
 	HIDDEN: (value) => `${count(value, "hidden layer is", "hidden layers are")} left out.`,
 	EXCLUDED: (value) => `${count(value, "item", "items")} you left out.`,
+	IMAGE: (value) => `${count(value, "image is", "images are")} left out.`,
+	MEDIA: (value) => `${count(value, "video or GIF is", "videos and GIFs are")} left out.`,
+	EMBED: (value) => `${count(value, "embed is", "embeds are")} left out.`,
+	WIDGET: (value) => `${count(value, "widget is", "widgets are")} left out.`,
+	DRAWING: (value) =>
+		`${count(value, "drawing is", "drawings are")} left out, so arrows drawn by hand do not count.`,
+	STAMP: (value) => `${count(value, "stamp is", "stamps are")} left out.`,
 	NOT_CAPTURED: (value) =>
-		`${count(value, "item is", "items are")} not captured: images, media, embeds, stamps, widgets and drawings.`,
+		`${count(value, "item of another kind is", "items of other kinds are")} left out.`,
 };
 
 /**
- * Exactly what Request review would send, in the panel's words. `offered` is the same selection with nothing left out,
+ * Exactly what Get feedback would send, in the panel's words. `offered` is the same selection with nothing left out,
  * so a row the member left out stays in the list and can be included again.
  */
 export function previewOf(

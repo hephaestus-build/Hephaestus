@@ -33,6 +33,15 @@ const meta = preview.meta({
 /** The owner can delete the workspace after typing its slug in the confirmation. */
 export const Owner = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		await expect(
+			canvas.getByRole("link", { name: "personal export in User settings" }),
+		).toHaveAttribute("href", "/settings");
+		// The region that said "Checking your permissions…" stays, empty, once the role is known.
+		await expect(canvas.getByRole("status")).toBeEmptyDOMElement();
+		// Deleting a workspace has no reverse, so page tools never see it (ADR 0170 decision 4).
+		await expect(canvas.getByRole("button", { name: /^delete workspace$/iu })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: /^delete workspace$/iu }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ase");

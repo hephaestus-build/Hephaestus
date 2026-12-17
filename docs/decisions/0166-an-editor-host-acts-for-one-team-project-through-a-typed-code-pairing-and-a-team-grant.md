@@ -1,12 +1,12 @@
 # ADR 0166: An editor host acts for one team project through a typed-code pairing and a team grant
 
-**Status:** Proposed
+**Status:** Superseded by [0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md)
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
 
 **Amends:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md)
 
-**Builds on:** [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)
+**Builds on:** [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md)
 
 **Relates to:** [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md)
 
@@ -135,3 +135,10 @@ The rolling rule needed an erasure that waits for a newer replica, and [#5819](h
 ## Update — 2026-12-02: the host API prefix has no version segment
 
 Rule 7 named the prefix `/api/host/v1/`. It is `/api/host/`. [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) keeps one version axis and rejected a path version, so a `v1` segment would contradict it. The rename costs nothing before the first host route ships. The host routes stay `internal` in the operation registry until a 1.0 caller is named for them.
+
+## Update — 2026-12-09: the team grant no longer exists
+
+The team grant of this ADR, with its table, its store and its Settings section, is gone.
+A paired editor host holds a client session of ADR 0048 instead: one person on one install, for every team project of the person.
+[ADR 0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md) states the rules in its update of this date.
+Reason: a grant for one team project and one hour made a person pair again for each project and each hour.

@@ -17,7 +17,7 @@ export const getReviewOverviewQueryKey = (options: Options<GetReviewOverviewData
 /**
  * Count practice reviews, results and feedback in a time range
  *
- * In total, over time and by practice. Reviews count by when they were created, results by when they were recorded and feedback by when it was created, as the review, result and feedback lists filter them. The range is split into days, weeks or months, by its length, in the given time zone.
+ * In total, over time and by practice. Reviews count by when they were created, a team review that the reader cannot read by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it. Queued and running counts are exact. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewOverviewOptions = (options: Options<GetReviewOverviewData>) =>
 	queryOptions<

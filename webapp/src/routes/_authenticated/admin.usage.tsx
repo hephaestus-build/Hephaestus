@@ -3,6 +3,7 @@ import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-route
 import { CircleDollarSign } from "lucide-react";
 import { useRef, useState } from "react";
 import { z } from "zod";
+import { panelState } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -41,9 +42,6 @@ const instanceUsageSearchSchema = usageSearchSchema.extend({
 		.catch(undefined),
 	page: z.coerce.number().int().min(0).optional().catch(undefined),
 });
-
-// TanStack Table caches data by array identity; share the loading fallback.
-const NO_WORKSPACES: AdminWorkspaceLlmUsage[] = [];
 
 const DEFAULT_VIEW: AdminInstanceUsageView = { q: "", sort: "sharedSpend", desc: true, page: 0 };
 
@@ -147,16 +145,14 @@ function AdminInstanceUsagePage() {
 			/>
 
 			<AdminInstanceLlmUsageTable
-				rows={listQuery.data?.workspaces ?? NO_WORKSPACES}
+				usage={panelState(listQuery, (data) => ({
+					status: "ready" as const,
+					rows: data.workspaces,
+				}))}
 				month={month}
 				now={now}
 				fx={fx}
 				isCurrentMonth={isCurrentMonth}
-				loading={listQuery.isLoading}
-				error={listQuery.error}
-				onRetry={() => {
-					void listQuery.refetch();
-				}}
 				view={view}
 				onViewChange={(patch) => {
 					void setSearch(
@@ -174,12 +170,7 @@ function AdminInstanceUsagePage() {
 					);
 				}}
 				expandedWorkspaceSlug={expanded?.workspaceSlug ?? null}
-				detailReport={detailQuery.data}
-				isDetailLoading={detailQuery.isLoading}
-				detailError={detailQuery.error}
-				onRetryDetail={() => {
-					void detailQuery.refetch();
-				}}
+				detail={panelState(detailQuery, (report) => ({ status: "ready" as const, report }))}
 				onToggleDetails={(workspace) =>
 					setExpanded((current) =>
 						current?.workspaceSlug === workspace.workspaceSlug ? null : workspace,

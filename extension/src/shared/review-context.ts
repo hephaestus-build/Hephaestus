@@ -13,18 +13,28 @@ export interface WorkspaceChoice {
 	displayName: string;
 }
 
+/**
+ * What every view says while a workspace that may know the work could not be asked, so that it is
+ * never left out without a word.
+ */
+export function couldNotAsk(workspaces: readonly WorkspaceChoice[]): string {
+	return `We could not ask ${workspaces.map((workspace) => workspace.displayName).join(", ")} about this work.`;
+}
+
 export interface ReadyContext {
 	status: "ready";
 	instanceHost: string;
 	workspace: WorkspaceChoice;
 	/** Other workspaces that know the same work; the reader may switch to one. */
 	alternatives: WorkspaceChoice[];
+	/** Workspaces of the account that could not be asked: any of them may know this work too. */
+	unavailable: WorkspaceChoice[];
 	/** The workspace's item for the work, as the server resolved it. */
 	item: ItemRef;
 	requestAllowed: boolean;
 	/** A workspace admin may open the review of every developer in the web app. */
 	canInspectReviewDetails: boolean;
-	/** The reader's latest own review: null if no trace was available, absent if the read failed. */
+	/** The reader's latest own review's trace: null when they have none to read, absent when it could not be read. */
 	trace?: OwnItemTrace | null;
 	links: { trace: string; reviewDetails?: string };
 	/** The page this answers for, canonical: a view shows it only while its tab shows the same. */
@@ -77,13 +87,14 @@ export type ReviewContext =
 	| { status: "server-too-old"; instanceHost: string; serverVersion?: string; oldestServer: string }
 	| { status: "signed-out"; instanceHost: string }
 	| { status: "consent-required"; instanceHost: string; webAppUrl: string }
-	| { status: "no-workspace"; instanceHost: string; siteOrigin: string }
 	| { status: "not-found"; instanceHost: string; workLabel: string }
 	| {
 			status: "choose-workspace";
 			instanceHost: string;
 			workLabel: string;
 			candidates: WorkspaceChoice[];
+			/** As {@link ReadyContext.unavailable}. */
+			unavailable: WorkspaceChoice[];
 	  }
 	| ReadyContext
 	| { status: "error"; message: string };

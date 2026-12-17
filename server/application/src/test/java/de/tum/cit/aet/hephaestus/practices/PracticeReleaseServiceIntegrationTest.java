@@ -60,7 +60,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         installer.install(workspace.getId());
         var source = catalog.effectiveCatalog().installablePractices().getFirst();
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
-        var practice = service.setFeedbackMode(ctx, source.slug(), FeedbackMode.OFF);
+        var practice = service.setFeedbackMode(ctx, source.slug(), FeedbackMode.OFF, null);
         var pinned = practice.getCurrentVersion();
         var recordedDefinition = versions.definitionOf(pinned);
         var offeredDefinition = DefinitionTestFixtures.withCriteria(
@@ -140,7 +140,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                         source.position()),
                 EntityTagPrecondition.parse(EntityTagPrecondition.format(source.etag())));
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
-        service.setFeedbackMode(ctx, source.slug(), FeedbackMode.OFF);
+        service.setFeedbackMode(ctx, source.slug(), FeedbackMode.OFF, null);
         var proposal = releases.get(ctx, source.slug());
         releases.decline(
                 ctx, source.slug(), EntityTagPrecondition.parse(EntityTagPrecondition.format(proposal.etag())));

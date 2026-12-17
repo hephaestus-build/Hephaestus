@@ -62,7 +62,7 @@ it("reloads the goal and says so when an edit names a stale revision", async () 
 	await user.type(await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT), " Today.");
 	await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-	const alert = await screen.findByRole("alert");
+	const alert = await within(screen.getByRole("main")).findByRole("alert");
 	expect(alert.textContent).toContain("Your goal changed elsewhere");
 	expect(writes).toStrictEqual([{ revision: 1, words: `${WORDS} Today.` }]);
 	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(elsewhere);
@@ -81,7 +81,7 @@ it("says so when the goal changed elsewhere while the person types, and shows th
 	current = { revision: 2, words: elsewhere };
 	await act(async () => queryClient.invalidateQueries({ queryKey: getPersonalGoalQueryKey() }));
 
-	const alert = await screen.findByRole("alert");
+	const alert = await within(screen.getByRole("main")).findByRole("alert");
 	expect(alert.textContent).toContain("Your goal changed elsewhere");
 	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(elsewhere);
 });
@@ -98,7 +98,7 @@ it("shows a goal that changed elsewhere without a notice when nothing was being 
 	await act(async () => queryClient.invalidateQueries({ queryKey: getPersonalGoalQueryKey() }));
 
 	await screen.findByDisplayValue(elsewhere);
-	expect(screen.queryByRole("alert")).toBeNull();
+	expect(within(screen.getByRole("main")).queryByRole("alert")).toBeNull();
 });
 
 it("says that the person forgot the goal when they edited the field before Forget", async () => {
@@ -194,4 +194,71 @@ it("asks for a recent sign-in when the server refuses to forget, and keeps the g
 	await screen.findByRole("dialog", { name: "Confirm access" });
 	expect(screen.queryByDisplayValue(WORDS)).not.toBeNull();
 	expect(screen.queryByText("We could not forget your goal")).toBeNull();
+});
+
+it("opens the choices from Our work after the person declined them, and saves them there in one request", async () => {
+	const writes: unknown[] = [];
+	const firstAgreementReads: string[] = [];
+	let held: unknown[] = [];
+	const reflection = {
+		id: "c1000000-0000-4000-8000-000000000001",
+		state: "ACTIVE",
+		aboutGoal: false,
+		weekday: "FRIDAY",
+		localTime: "16:00",
+		timeZone: "UTC",
+		revision: 1,
+	};
+	server.use(
+		http.get(GOAL, () => HttpResponse.json({ revision: 0 })),
+		http.get("*/user/check-ins", () => HttpResponse.json(held)),
+		http.get("*/user/first-agreement", () => {
+			firstAgreementReads.push("read");
+			return HttpResponse.json({ answeredAt: "2026-12-01T10:00:00Z" });
+		}),
+		http.put("*/user/first-agreement", async ({ request }) => {
+			writes.push(await request.json());
+			held = [reflection];
+			return HttpResponse.json({
+				answeredAt: "2026-12-03T10:00:00Z",
+				weeklyReflection: reflection,
+			});
+		}),
+	);
+	const user = userEvent.setup();
+	renderRouteAt("/our-work");
+	const show = await screen.findByRole("button", { name: "Show choices" }, ROUTE_RENDER_WAIT);
+	// The card waits for the person to open it.
+	expect(screen.queryByRole("region", { name: "What Hephaestus can do next" })).toBeNull();
+	expect(firstAgreementReads).toStrictEqual([]);
+
+	await user.click(show);
+	const card = await screen.findByRole("region", { name: "What Hephaestus can do next" });
+	await user.click(await within(card).findByRole("checkbox", { name: "Weekly reflection" }));
+	await user.click(within(card).getByRole("button", { name: "Save" }));
+
+	await screen.findByRole("button", { name: "Show choices" });
+	expect(writes).toHaveLength(1);
+	expect(writes[0]).toMatchObject({ weeklyReflection: { weekday: "FRIDAY", localTime: "16:00" } });
+	expect(screen.queryByRole("region", { name: "What Hephaestus can do next" })).toBeNull();
+	await screen.findByText(/Change or stop it in Check-ins\./u);
+});
+
+it("says on Our work that Not now keeps the choices out of the conversation, without sending the person to Our work", async () => {
+	server.use(
+		http.get(GOAL, () => HttpResponse.json({ revision: 0 })),
+		http.get("*/user/check-ins", () => HttpResponse.json([])),
+		http.get("*/user/first-agreement", () => HttpResponse.json({})),
+		http.put("*/user/first-agreement", () =>
+			HttpResponse.json({ answeredAt: "2026-12-03T10:00:00Z" }),
+		),
+	);
+	const user = userEvent.setup();
+	renderRouteAt("/our-work");
+	await user.click(await screen.findByRole("button", { name: "Show choices" }, ROUTE_RENDER_WAIT));
+	const card = await screen.findByRole("region", { name: "What Hephaestus can do next" });
+	await user.click(await within(card).findByRole("button", { name: "Not now" }));
+
+	await screen.findByText("Hephaestus will not offer these choices in your conversation again.");
+	expect(screen.queryByText(/on Our work/u)).toBeNull();
 });

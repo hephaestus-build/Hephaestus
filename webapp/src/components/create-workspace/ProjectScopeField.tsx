@@ -25,7 +25,7 @@ import type { ProjectScope } from "./wizard-context";
 /** One page of the group's projects, as the server reads it with the token. */
 export type ProjectChoices =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			projects: GitLabProject[];
@@ -118,7 +118,6 @@ function ProjectChoiceList({
 	onPreviousPage,
 	onNextPage,
 }: Omit<ProjectScopeFieldProps, "scope" | "onScopeChange">) {
-	const id = useId();
 	// The search being typed; the list shows the last one sent. It starts from the search the shown
 	// page answers, so returning to selected projects does not show a filtered list under an empty box.
 	const [draft, setDraft] = useState(() => (choices.status === "ready" ? choices.search : ""));
@@ -174,6 +173,7 @@ function ProjectChoiceList({
 				<QueryErrorAlert
 					error={choices.error}
 					title="We could not load the group’s projects"
+					pending={choices.pending}
 					onRetry={choices.onRetry}
 				/>
 			)}
@@ -192,12 +192,11 @@ function ProjectChoiceList({
 					{choices.projects.map((project) => (
 						<Field key={project.id} orientation="horizontal">
 							<Checkbox
-								id={`${id}-${project.id}`}
 								checked={selectedIds.includes(project.id)}
 								onCheckedChange={(checked) => onSelectedChange(project.id, checked)}
 							/>
 							<FieldContent className="min-w-0">
-								<FieldLabel htmlFor={`${id}-${project.id}`}>{project.name}</FieldLabel>
+								<FieldLabel>{project.name}</FieldLabel>
 								<FieldDescription>
 									<span className="break-all">{project.fullPath}</span>
 								</FieldDescription>

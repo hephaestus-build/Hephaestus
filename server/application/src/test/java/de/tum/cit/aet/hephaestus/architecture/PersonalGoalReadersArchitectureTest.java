@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.account.PersonalGoalController;
 import de.tum.cit.aet.hephaestus.account.PersonalGoals;
+import de.tum.cit.aet.hephaestus.core.auth.export.ErasableExportSources;
 import de.tum.cit.aet.hephaestus.core.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalGoalExport;
 import jakarta.persistence.Entity;
@@ -46,7 +47,7 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
     void shouldLetOnlyTheExportWorkerUseTheGoalExportPort() {
         noClasses()
                 .that()
-                .doNotBelongToAnyOf(ExportGenerationWorker.class)
+                .doNotBelongToAnyOf(ExportGenerationWorker.class, ErasableExportSources.class)
                 .and()
                 .doNotHaveFullyQualifiedName(ACCOUNT + "adapter.PersonalGoalExportAdapter")
                 .should()

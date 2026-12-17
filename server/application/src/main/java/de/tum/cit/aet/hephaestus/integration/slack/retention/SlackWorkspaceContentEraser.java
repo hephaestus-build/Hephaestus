@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
@@ -36,11 +36,11 @@ public class SlackWorkspaceContentEraser {
     private final ConversationEntryService conversationEntries;
     private final ConversationContextFence contextFence;
     private final ConversationService conversations;
-    private final SlackParticipantConsentRepository slackParticipantConsentRepository;
     private final ConversationFeedbackErasure conversationFeedbackErasure;
     private final AgentActions actions;
     private final ProviderEventStore events;
     private final MentorWorkspaceErasure mentorRows;
+    private final SlackPersonalContextGrantRepository personalContext;
 
     /** Idempotent: an already-erased (or never-populated) workspace deletes 0 rows. */
     @Transactional
@@ -64,7 +64,10 @@ public class SlackWorkspaceContentEraser {
         // The tool results that could have copied a channel message go with the messages they copied.
         conversationEntries.redactCopyingToolResults(workspaceId, null, true);
         conversations.clearSlackIdentities(workspaceId);
-        slackParticipantConsentRepository.deleteByWorkspaceId(workspaceId);
+        // A person's choice about their channel messages stays until the workspace is purged: after a reconnect, a
+        // channel's history is read again.
         mentorRows.eraseSlackRows(workspaceId);
+        // A reconnect starts without any grant: its owner chooses again.
+        var _ = personalContext.deleteByWorkspaceId(workspaceId);
     }
 }

@@ -28,4 +28,11 @@ public class ReviewModelBindingsAdapter implements ReviewModelBindings {
         return List.of(new BoundModelSlot(
                 "review", ModelKind.CHAT, review.map(methods::freezeIfAvailable).orElse(null)));
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean choiceExcludesReadyModel(long workspaceId, List<@Nullable Long> developerIds) {
+        return !developerIds.isEmpty()
+                && routing.choiceExcludesEveryReadyModel(workspaceId, ModelPurpose.PRACTICE_REVIEW, developerIds);
+    }
 }

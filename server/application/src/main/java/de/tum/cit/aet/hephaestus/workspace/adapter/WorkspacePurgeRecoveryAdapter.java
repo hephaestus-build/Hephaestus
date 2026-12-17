@@ -1,20 +1,32 @@
 package de.tum.cit.aet.hephaestus.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredWorkspacePurges;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import org.springframework.stereotype.Component;
 
 /** Erasure recovery purges a restored workspace again through the workspace lifecycle. */
 @Component
 class WorkspacePurgeRecoveryAdapter implements RestoredWorkspacePurges {
     private final WorkspaceLifecycleService lifecycle;
+    private final WorkspaceRepository workspaces;
 
-    WorkspacePurgeRecoveryAdapter(WorkspaceLifecycleService lifecycle) {
+    WorkspacePurgeRecoveryAdapter(WorkspaceLifecycleService lifecycle, WorkspaceRepository workspaces) {
         this.lifecycle = lifecycle;
+        this.workspaces = workspaces;
     }
 
     @Override
     public boolean purgeAgain(long workspaceId) {
         return lifecycle.purgeAgain(workspaceId);
+    }
+
+    @Override
+    public boolean holds(long workspaceId) {
+        return workspaces
+                .findById(workspaceId)
+                .filter(workspace -> workspace.getStatus() != Workspace.WorkspaceStatus.PURGED)
+                .isPresent();
     }
 }

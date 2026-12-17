@@ -1,15 +1,15 @@
 import type {
 	DeliveredWorkFeedback,
-	OwnItemTrace,
 	OffsetPageDtoResultList,
 	ResultList,
 	ReviewContext as ReviewContextDTO,
-	Workspace,
-	WorkspaceListItem,
+	WorkAcrossWorkspaces,
+	WorkInWorkspace,
 } from "~/api/types.gen";
 import { consentRequired, stale, WorkerError } from "~/background/errors";
 import type { InstanceConfig } from "~/background/storage";
 import {
+	couldNotAsk,
 	type ResultPage,
 	type ResultRow,
 	type ReadyContext,
@@ -20,6 +20,7 @@ import {
 	type WorkspaceChoice,
 	type WorkSubject,
 } from "~/shared/review-context";
+import { OLDEST_SERVER_VERSION, serverTooOldText } from "~/shared/server-version";
 import { workLinks } from "~/shared/web-app-links";
 import {
 	listTarget,
@@ -29,98 +30,56 @@ import {
 	workPageLabel,
 } from "~/shared/work-url";
 
-/** The slice of `AuthenticatedApi` the resolver uses, so a test can stand in for the server. */
-export interface ContextApi {
+/** The slices of `AuthenticatedApi` that the reads use, so a test can stand in for the server. */
+export interface SessionApi {
 	readonly generation: number;
 	assertCurrent: () => Promise<void>;
-	workspaces: () => Promise<WorkspaceListItem[]>;
-	workspace: (slug: string) => Promise<Workspace | undefined>;
+}
+
+/**
+ * One call answers for every workspace of the account: the server decides which of them know the
+ * work. `undefined` on a server that has no such operation.
+ */
+export interface ContextApi extends SessionApi {
+	work: (url: string) => Promise<WorkAcrossWorkspaces | undefined>;
+}
+
+/** What a section of the report asks of the one workspace it is about. */
+export interface DetailsApi extends SessionApi {
 	resolve: (slug: string, url: string) => Promise<ReviewContextDTO | undefined>;
-}
-
-export interface ReportApi extends ContextApi {
-	trace: (slug: string, itemId: string) => Promise<OwnItemTrace | null>;
-}
-
-export interface DetailsApi extends ContextApi {
 	ownResults: (slug: string, itemId: string, size: number) => Promise<OffsetPageDtoResultList>;
 	workFeedback: (slug: string, workUrl: string) => Promise<DeliveredWorkFeedback>;
 }
 
-export interface ContextEnvironment<TApi extends ContextApi = ContextApi> {
+/**
+ * Shares one `work` read in flight per session generation and address, so views that ask at once
+ * cost the server one read. No answer outlives its read, so the next ask sees what changed. An
+ * action never joins one: it is checked against a read of its own.
+ */
+export class SharedWorkReads {
+	readonly #pending = new Map<string, Promise<WorkAcrossWorkspaces | undefined>>();
+
+	async work(api: ContextApi, url: string): Promise<WorkAcrossWorkspaces | undefined> {
+		const key = `${api.generation} ${url}`;
+		const pending = this.#pending.get(key) ?? api.work(url);
+		this.#pending.set(key, pending);
+		try {
+			return await pending;
+		} finally {
+			if (this.#pending.get(key) === pending) {
+				this.#pending.delete(key);
+			}
+		}
+	}
+}
+
+export interface ContextEnvironment<TApi extends SessionApi = ContextApi> {
 	instance: InstanceConfig;
 	api: TApi;
 	/** The tab's current address, read from Chrome at the moment of asking; never from a message. */
 	tabUrl: (tabId: number) => Promise<string | undefined>;
-	directory: WorkspaceDirectory;
+	reads: SharedWorkReads;
 	now: () => Date;
-}
-
-const PROVIDER_DEFAULT_ORIGINS = {
-	GITHUB: "https://github.com",
-	GITLAB: "https://gitlab.com",
-} as const;
-
-export interface WorkspaceSite extends WorkspaceChoice {
-	providerType: "GITHUB" | "GITLAB";
-	/** The provider origin the workspace is connected to. */
-	siteOrigin: string;
-}
-
-function originOf(serverUrl: string | undefined, providerType: "GITHUB" | "GITLAB"): string {
-	if (serverUrl === undefined || serverUrl === "") {
-		return PROVIDER_DEFAULT_ORIGINS[providerType];
-	}
-	try {
-		return new URL(serverUrl).origin;
-	} catch {
-		return PROVIDER_DEFAULT_ORIGINS[providerType];
-	}
-}
-
-/**
- * Which provider site each of the account's workspaces is connected to. Only a read in flight is shared, within
- * one generation, as for the account and consent. A workspace that resumes or joins is found by the next read,
- * because no cached answer outlives the read that made it; the cost is one list and one detail read per
- * workspace on each page read.
- */
-export class WorkspaceDirectory {
-	#generation = -1;
-	#sites: Promise<WorkspaceSite[]> | undefined;
-
-	async sites(api: ContextApi): Promise<WorkspaceSite[]> {
-		if (this.#generation !== api.generation || this.#sites === undefined) {
-			this.#generation = api.generation;
-			this.#sites = WorkspaceDirectory.#load(api);
-		}
-		const pending = this.#sites;
-		try {
-			return await pending;
-		} finally {
-			if (this.#sites === pending) {
-				this.#sites = undefined;
-			}
-		}
-	}
-
-	static async #load(api: ContextApi): Promise<WorkspaceSite[]> {
-		const workspaces = await api.workspaces();
-		// The list also names a suspended workspace to its admins; it answers no lookup, so only SUSPENDED is left out.
-		const scm = workspaces.filter(
-			(workspace): workspace is WorkspaceListItem & { providerType: "GITHUB" | "GITLAB" } =>
-				workspace.status !== "SUSPENDED" &&
-				(workspace.providerType === "GITHUB" || workspace.providerType === "GITLAB"),
-		);
-		const details = await Promise.all(
-			scm.map(async (workspace) => api.workspace(workspace.workspaceSlug)),
-		);
-		return scm.map((workspace, index) => ({
-			slug: workspace.workspaceSlug,
-			displayName: workspace.displayName,
-			providerType: workspace.providerType,
-			siteOrigin: originOf(details[index]?.serverUrl, workspace.providerType),
-		}));
-	}
 }
 
 function workLabelFor(page: WorkPage): string {
@@ -129,7 +88,7 @@ function workLabelFor(page: WorkPage): string {
 
 /** Reads the tab again and fails `stale` if it no longer shows the work the request began with. */
 async function assertSamePage(
-	env: ContextEnvironment,
+	env: ContextEnvironment<SessionApi>,
 	tabId: number,
 	page: WorkPage,
 ): Promise<void> {
@@ -152,7 +111,7 @@ function listAddress(tabUrl: string): string {
  * filter or page of the same repository is another list, and its rows are not this one's.
  */
 async function assertSameList(
-	env: ContextEnvironment,
+	env: ContextEnvironment<SessionApi>,
 	tabId: number,
 	address: string,
 ): Promise<void> {
@@ -181,7 +140,7 @@ export type ReadyItemContext = Omit<ReadyContext, "trace" | "fetchedAt">;
  * that same repository and kind.
  */
 async function locate(
-	env: ContextEnvironment,
+	env: ContextEnvironment<SessionApi>,
 	tabId: number,
 	subject: WorkSubject,
 ): Promise<Located | undefined> {
@@ -203,42 +162,43 @@ async function locate(
 
 /**
  * What Hephaestus knows about the work in one tab, or in one row of the list the tab shows. The
- * address only picks which workspaces to ask; each workspace's server answers whether it is work it
- * monitors. Two workspaces that both know the work are a choice for the reader — never silently the
- * first.
+ * address goes to the server once; it answers for each workspace of the account that knows the work.
+ * Two workspaces that both know it are a choice for the reader — never silently the first.
  */
 export async function resolveContext(
-	env: ContextEnvironment<ReportApi>,
+	env: ContextEnvironment,
 	tabId: number,
 	requestedSlug?: string,
 	subject: WorkSubject = THE_PAGE,
 ): Promise<ReviewContext> {
-	const resolved = await resolveLocated(env, tabId, requestedSlug, subject);
+	const resolved = await resolveLocated(env, tabId, requestedSlug, subject, async (url) =>
+		env.reads.work(env.api, url),
+	);
 	if (resolved.located === undefined) {
 		return resolved.context;
 	}
-	const { context, located } = resolved;
-	let trace: OwnItemTrace | null | undefined;
-	try {
-		trace = await env.api.trace(context.workspace.slug, context.item.id);
-	} catch (error) {
-		if (!(error instanceof WorkerError) || (error.code !== "network" && error.code !== "server")) {
-			throw error;
-		}
-	}
+	const { context, located, entry } = resolved;
 	await located.stillThere();
+	// A trace that could not be read says nothing about whether the reader has a review.
+	const trace = entry.traceUnavailable ? undefined : (entry.trace ?? null);
 	return { ...context, trace, fetchedAt: env.now().toISOString() };
 }
 
 type LocatedContext =
-	| { context: Exclude<ReviewContext, ReadyContext>; located?: never }
-	| { context: ReadyItemContext; located: Located };
+	| { context: Exclude<ReviewContext, ReadyContext>; located?: never; entry?: never }
+	| { context: ReadyItemContext; located: Located; entry: WorkInWorkspace };
+
+/** A workspace that could not be asked may know the work, so it is never reported as not knowing it. */
+function unreadable(workspaces: readonly WorkspaceChoice[]): WorkerError {
+	return new WorkerError("server", `${couldNotAsk(workspaces)} Try again.`);
+}
 
 async function resolveLocated(
 	env: ContextEnvironment,
 	tabId: number,
 	requestedSlug: string | undefined,
 	subject: WorkSubject,
+	read: ContextApi["work"],
 ): Promise<LocatedContext> {
 	const located = await locate(env, tabId, subject);
 	if (located === undefined) {
@@ -246,49 +206,66 @@ async function resolveLocated(
 	}
 	const { page } = located;
 	const instanceHost = new URL(env.instance.origin).host;
-	const allSites = await env.directory.sites(env.api);
-	const sites = allSites.filter(
-		(site) => site.providerType === page.provider && site.siteOrigin === page.origin,
-	);
+	const answer = await read(page.canonicalUrl);
 	await located.stillThere();
-	if (sites.length === 0) {
-		return { context: { status: "no-workspace", instanceHost, siteOrigin: page.origin } };
+	if (answer === undefined) {
+		return {
+			context: { status: "server-too-old", instanceHost, oldestServer: OLDEST_SERVER_VERSION },
+		};
 	}
-	const answers = await Promise.all(
-		sites.map(async (site) => ({
-			site,
-			dto: await env.api.resolve(site.slug, page.canonicalUrl),
-		})),
-	);
-	await located.stillThere();
-	const matches = answers.flatMap(({ site, dto }) =>
-		dto === undefined || dto.item == null ? [] : [{ site, dto, item: dto.item }],
+	const unavailable = answer.unavailable.map(({ slug, displayName }) => ({ slug, displayName }));
+	const matches = answer.workspaces.flatMap((entry) =>
+		entry.context.item == null ? [] : [{ entry, item: entry.context.item }],
 	);
 	const workLabel = workLabelFor(page);
 	if (matches.length === 0) {
+		if (unavailable.length > 0) {
+			throw unreadable(unavailable);
+		}
 		return { context: { status: "not-found", instanceHost, workLabel } };
 	}
-	const chosen =
-		matches.find((match) => match.site.slug === requestedSlug) ??
-		(matches.length === 1 ? matches[0] : undefined);
-	const choices = matches.map(({ site }) => ({ slug: site.slug, displayName: site.displayName }));
+	// The reader's chosen workspace is never swapped for another because it could not be asked.
+	const chosenCouldNotBeAsked = unavailable.some((workspace) => workspace.slug === requestedSlug);
+	const onlyMatch = matches.length === 1 && !chosenCouldNotBeAsked ? matches[0] : undefined;
+	const chosen = matches.find((match) => match.entry.workspace.slug === requestedSlug) ?? onlyMatch;
+	const choices = matches.map(({ entry }) => ({
+		slug: entry.workspace.slug,
+		displayName: entry.workspace.displayName,
+	}));
 	if (chosen === undefined) {
 		return {
-			context: { status: "choose-workspace", instanceHost, workLabel, candidates: choices },
+			context: {
+				status: "choose-workspace",
+				instanceHost,
+				workLabel,
+				candidates: choices,
+				unavailable,
+			},
 		};
 	}
-	const { site, dto, item } = chosen;
+	const { entry, item } = chosen;
+	const { workspace, context: dto } = entry;
+	if (entry.trace !== undefined) {
+		requireOnlyThisItem([entry.trace.item.id, entry.trace.review.item.id], item.id);
+	}
 	return {
 		located,
+		entry,
 		context: {
 			status: "ready",
 			instanceHost,
-			workspace: { slug: site.slug, displayName: site.displayName },
-			alternatives: choices.filter((choice) => choice.slug !== site.slug),
+			workspace: { slug: workspace.slug, displayName: workspace.displayName },
+			alternatives: choices.filter((choice) => choice.slug !== workspace.slug),
+			unavailable,
 			item,
 			requestAllowed: dto.requestAllowed,
 			canInspectReviewDetails: dto.canInspectReviewDetails,
-			links: workLinks(env.instance.webAppOrigin, site.slug, item, dto.canInspectReviewDetails),
+			links: workLinks(
+				env.instance.webAppOrigin,
+				workspace.slug,
+				item,
+				dto.canInspectReviewDetails,
+			),
 			pageUrl: page.canonicalUrl,
 			view: page.view,
 		},
@@ -302,9 +279,9 @@ export interface ReadyFence {
 }
 
 /**
- * Resolves afresh in the requested workspace. The returned fence re-reads the tab immediately before
- * replying, so details of work the tab has navigated away from — or of a row of a list it has left —
- * are never returned.
+ * Resolves afresh in the requested workspace, for an action on the work. The returned fence re-reads
+ * the tab immediately before replying, so an action never reaches work the tab has navigated away
+ * from — or a row of a list it has left.
  */
 export async function requireReady(
 	env: ContextEnvironment,
@@ -312,9 +289,25 @@ export async function requireReady(
 	workspaceSlug: string,
 	subject: WorkSubject = THE_PAGE,
 ): Promise<ReadyFence> {
-	const { context, located } = await resolveLocated(env, tabId, workspaceSlug, subject);
+	const { context, located } = await resolveLocated(
+		env,
+		tabId,
+		workspaceSlug,
+		subject,
+		async (url) => env.api.work(url),
+	);
 	if (context.status === "consent-required") {
 		throw consentRequired();
+	}
+	if (context.status === "server-too-old") {
+		throw new WorkerError("server", serverTooOldText(context));
+	}
+	if (context.status === "choose-workspace") {
+		// An action whose workspace could not be asked says so, and keeps its intent for another try.
+		const chosen = context.unavailable.filter((workspace) => workspace.slug === workspaceSlug);
+		if (chosen.length > 0) {
+			throw unreadable(chosen);
+		}
 	}
 	if (
 		context.status !== "ready" ||
@@ -326,12 +319,37 @@ export async function requireReady(
 	return { context, stillShowing: located.stillThere };
 }
 
+/**
+ * Asks the one workspace a section is about whether the work is there, before the section is read:
+ * the reader's other workspaces have no part in it.
+ */
+async function requireWork(
+	env: ContextEnvironment<DetailsApi>,
+	tabId: number,
+	workspaceSlug: string,
+	subject: WorkSubject = THE_PAGE,
+) {
+	const located = await locate(env, tabId, subject);
+	if (located === undefined) {
+		throw stale();
+	}
+	const pageUrl = located.page.canonicalUrl;
+	const dto = await env.api.resolve(workspaceSlug, pageUrl);
+	await located.stillThere();
+	if (dto?.item == null) {
+		throw stale();
+	}
+	return { item: dto.item, pageUrl, stillShowing: located.stillThere };
+}
+
 export function sameItem(
 	itemId: string | undefined,
 	context: Pick<ReadyItemContext, "item">,
 ): boolean {
 	return itemId === context.item.id;
 }
+
+export const RESULT_PAGE_SIZE = 25;
 
 // Invalid totals cannot prove that the downloaded page is complete.
 function requiredTotal(total: number, returned: number): number {
@@ -341,14 +359,9 @@ function requiredTotal(total: number, returned: number): number {
 	return total;
 }
 
-export const RESULT_PAGE_SIZE = 25;
-
 // Reject the whole answer if the server returns another item's records.
-function requireOnlyThisItem(
-	itemIds: readonly (string | undefined)[],
-	context: ReadyItemContext,
-): void {
-	if (!itemIds.every((itemId) => sameItem(itemId, context))) {
+function requireOnlyThisItem(itemIds: readonly (string | undefined)[], itemId: string): void {
+	if (!itemIds.every((id) => id === itemId)) {
 		throw new WorkerError(
 			"server",
 			"Hephaestus returned records about different work, so the extension shows none of them. Open the work in Hephaestus instead.",
@@ -375,12 +388,12 @@ export async function resultPage(
 	tabId: number,
 	workspaceSlug: string,
 ): Promise<ResultPage> {
-	const { context, stillShowing } = await requireReady(env, tabId, workspaceSlug);
-	const answer = await env.api.ownResults(workspaceSlug, context.item.id, RESULT_PAGE_SIZE);
+	const { item, stillShowing } = await requireWork(env, tabId, workspaceSlug);
+	const answer = await env.api.ownResults(workspaceSlug, item.id, RESULT_PAGE_SIZE);
 	const { content } = answer;
 	requireOnlyThisItem(
 		content.map((row) => row.item.id),
-		context,
+		item.id,
 	);
 	await stillShowing();
 	return {
@@ -410,10 +423,7 @@ export async function resultPage(
  * work's origin — GitLab's `issues` and `work_items` addresses of one issue both count. Anything else
  * loses its link.
  */
-function verifiedPermalink(
-	permalink: string | undefined,
-	context: ReadyItemContext,
-): string | undefined {
+function verifiedPermalink(permalink: string | undefined, pageUrl: string): string | undefined {
 	if (permalink == null) {
 		return undefined;
 	}
@@ -424,7 +434,7 @@ function verifiedPermalink(
 		return undefined;
 	}
 	const page = parseWorkPage(url.href);
-	const work = parseWorkPage(context.pageUrl);
+	const work = parseWorkPage(pageUrl);
 	return page !== undefined &&
 		work !== undefined &&
 		url.hash.length > 1 &&
@@ -453,9 +463,9 @@ export async function workFeedback(
 	workspaceSlug: string,
 	subject: WorkSubject = THE_PAGE,
 ): Promise<WorkFeedback> {
-	const { context, stillShowing } = await requireReady(env, tabId, workspaceSlug, subject);
-	const answer = await env.api.workFeedback(workspaceSlug, context.pageUrl);
-	requireOnlyThisItem([answer.item?.id], context);
+	const { item, pageUrl, stillShowing } = await requireWork(env, tabId, workspaceSlug, subject);
+	const answer = await env.api.workFeedback(workspaceSlug, pageUrl);
+	requireOnlyThisItem([answer.item?.id], item.id);
 	await stillShowing();
 	const comments = new Map<string, WorkComment & { names: Map<string, string> }>();
 	for (const feedback of answer.feedback) {
@@ -470,7 +480,7 @@ export async function workFeedback(
 				path: copy.path ?? undefined,
 				startLine: copy.startLine ?? undefined,
 				endLine: copy.endLine ?? undefined,
-				permalink: verifiedPermalink(copy.externalUrl, context),
+				permalink: verifiedPermalink(copy.externalUrl, pageUrl),
 				postedAt: copy.postedAt,
 				practices: [],
 				names: new Map<string, string>(),
@@ -478,7 +488,7 @@ export async function workFeedback(
 			for (const practice of feedback.practices) {
 				comment.names.set(practice.slug, practice.name);
 			}
-			comment.permalink ??= verifiedPermalink(copy.externalUrl, context);
+			comment.permalink ??= verifiedPermalink(copy.externalUrl, pageUrl);
 			comment.postedAt = newest(comment.postedAt, copy.postedAt);
 			comments.set(externalRef, comment);
 		}

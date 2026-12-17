@@ -43,6 +43,16 @@ class MessageKindRules implements MentorRequestKindRules {
         return MentorRequest.Kind.MESSAGE;
     }
 
+    /** A question in a project team's thread is the team's: its answer rests on the team's authority and review. */
+    @Override
+    public boolean serves(OwnerKind owner) {
+        return owner == OwnerKind.PERSONAL;
+    }
+
+    /** A question's source is locked by the paths that read it; its commit locks nothing before the request. */
+    @Override
+    public void holdSources(long account, UUID request) {}
+
     /**
      * A question runs on the asker's personal route, paid from the personal purse with no workspace, and only on the
      * revision that intake admitted. The prepare holds the account's write fence, so admission takes no new wait.
@@ -61,7 +71,8 @@ class MessageKindRules implements MentorRequestKindRules {
     /**
      * The asker's stamped authority, then, once a personal route is frozen, the consent to publish its result. A busy
      * authority guard is no refusal: it fails the commit's transaction with a {@link CannotAcquireLockException}, and
-     * the holder commits again later.
+     * the holder commits again later. An ended personal grant is no refusal either: the question is answered from the
+     * default closed list, which is all that an attempt reads.
      */
     @Override
     public Optional<MentorRequest.EndReason> authorityRefusal(MentorRequest request, MentorAttempt attempt) {
@@ -70,7 +81,7 @@ class MessageKindRules implements MentorRequestKindRules {
             return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
         }
         switch (authorization.recheck(request.scopeStamp(), request.audience())) {
-            case CURRENT -> {}
+            case CURRENT, GRANT_ENDED -> {}
             case STALE -> {
                 return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
             }
@@ -89,6 +100,11 @@ class MessageKindRules implements MentorRequestKindRules {
     @Override
     public List<ContextPacket.Item> packetItems(MentorRequest request, MentorAttempt attempt) {
         return commitments.items(Objects.requireNonNull(request.getAccountId()), attempt.getId());
+    }
+
+    @Override
+    public boolean answeredElsewhere(MentorRequest request) {
+        return effects.answeredElsewhere(request);
     }
 
     /** An answer needs the basis it was written from, proven for this attempt at its lease epoch. */

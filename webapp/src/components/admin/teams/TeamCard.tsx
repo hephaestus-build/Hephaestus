@@ -65,6 +65,7 @@ export function TeamCard({
 							size="icon"
 							pending={visibilityPending}
 							aria-busy={visibilityPending}
+							data-agent-confirm={`Hides or shows ${team.name} in workspace activity.`}
 							onClick={() => onToggleVisibility(!team.hidden)}
 							title={
 								team.hidden

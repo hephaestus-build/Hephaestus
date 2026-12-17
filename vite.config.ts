@@ -5,6 +5,7 @@ import { defineConfig } from "vite-plus";
 import { asStringArray } from "./scripts/lib/json.ts";
 import {
 	agentStaticGates,
+	appStaticGates,
 	PUSH_CHECK_ENV,
 	changesetGates,
 	docsStaticGates,
@@ -136,6 +137,7 @@ const policyGates = [
 	"gate:no-legacy",
 	"gate:docs-addresses",
 	"gate:api-pagination",
+	"gate:architecture-debt",
 	"gate:configuration-reference",
 	"gate:shell",
 ];
@@ -176,6 +178,7 @@ export default defineConfig({
 			// Each leg saturates the machine on its own, so they run one after another.
 			verification: run([
 				"vp run quality",
+				"vp run test:evals",
 				"vp run verification:webapp-tests",
 				"vp run verification:storybook-tests",
 				"vp run verification:extension-tests",
@@ -195,7 +198,7 @@ export default defineConfig({
 
 			// Formatting
 			format: group([
-				"format:java",
+				"format:java:changed",
 				"format:webapp",
 				"format:extension",
 				"format:agents",
@@ -213,6 +216,8 @@ export default defineConfig({
 				"gate:config-format",
 			]),
 			"format:java": run(`${gradlew} :spotlessApply :application:spotlessApply --quiet`),
+			// `format` starts Gradle only for a change that touches a file Spotless formats.
+			"format:java:changed": run("node scripts/format-java-changed.ts"),
 			"format:java:check": run(`${gradlew} :spotlessCheck :application:spotlessCheck --quiet`),
 			"format:webapp": run(`vp fmt --write ${webappSources}`),
 			"format:webapp:check": group(["gate:webapp-format"]),
@@ -327,6 +332,12 @@ export default defineConfig({
 			"gate:api-pagination": run(
 				"node --test scripts/check-api-pagination.test.ts && node scripts/check-api-pagination.ts",
 			),
+			"gate:api-operation-classification": run(
+				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
+			),
+			"gate:architecture-debt": run(
+				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts",
+			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
 				`${gradlew} :application:test :application:jacocoTestCoverageVerification`,
@@ -393,6 +404,9 @@ export default defineConfig({
 			"gate:owned-code": run("node scripts/owned-source-sbom.ts"),
 			"gate:release-image-inventory": run("node scripts/check-release-image-inventory.ts"),
 			"gate:tooling-tests": group(["test:tooling"]),
+			// Not a gate: CI runs a folder owner's code only for a pull request and a merge group, in a job
+			// of its own (docs/contributor/ci-cd.mdx § Merge policy).
+			"test:evals": run("vp run --filter @hephaestus/evals test"),
 			"gate:agents": group([
 				...agentStaticGates,
 				"gate:release-image-inventory",
@@ -408,7 +422,7 @@ export default defineConfig({
 				"node --test scripts/kubernetes-chart.test.ts scripts/kubernetes-chart-render*.test.ts",
 			),
 			"test:tooling": run(
-				`node --import ./scripts/fixtures/tooling-docker-tripwire.ts --test ${nodeTestFiles} scripts/*.test.ts scripts/api-generator/*.test.ts docs/src/lib/*.test.ts server/application/src/test/resources/integration/scm/sarif/*.test.ts figma-plugin/src/*.test.ts`,
+				`node --import ./scripts/fixtures/tooling-docker-tripwire.ts --test ${nodeTestFiles} scripts/*.test.ts scripts/lib/*.test.ts scripts/api-generator/*.test.ts docs/src/lib/*.test.ts server/application/src/test/resources/integration/scm/sarif/*.test.ts figma-plugin/src/*.test.ts`,
 			),
 
 			// The Prometheus alert rules that operators load: promtool's checks and unit tests, in Docker.
@@ -459,9 +473,11 @@ export default defineConfig({
 
 			// What each CI job runs.
 			// The package job compiles the tests without the analysis; this leg runs it.
-			// Build → Generated API lints the spec that it generates from the packaged server.
+			// Build → Generated API lints and classifies the spec that it generates from the packaged server.
 			"ci:server": group([
-				...serverGates.filter((gate) => gate !== "gate:openapi-lint"),
+				...serverGates.filter(
+					(gate) => gate !== "gate:openapi-lint" && gate !== "gate:api-operation-classification",
+				),
 				"gate:adr-confirmation",
 				"gate:owned-code",
 				"gate:server-test-analysis",
@@ -514,11 +530,13 @@ export default defineConfig({
 			// Scoped selections for check:affected
 			"affected:agents": group([
 				...agentGates,
+				"test:evals",
 				"gate:adr-confirmation",
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),
 			"affected:changesets": group(changesetGates),
+			"affected:apps": group(appStaticGates),
 			"affected:docs": group([
 				...docsGates,
 				"gate:instructions",
@@ -531,6 +549,7 @@ export default defineConfig({
 				...serverGates,
 				"gate:adr-confirmation",
 				"gate:api-pagination",
+				"gate:architecture-debt",
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),

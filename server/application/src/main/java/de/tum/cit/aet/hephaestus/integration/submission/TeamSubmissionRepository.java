@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.submission;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,6 +33,18 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
             ORDER BY newest.submitted_at DESC, newest.item_id DESC
             """)
     List<ItemRow> findItems(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
+    /** Which selected versions still belong to standing items of the team and are available now. */
+    @NativeQuery("""
+            SELECT v.id FROM team_item_version v
+            JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+            WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId AND i.removed_at IS NULL
+              AND v.id IN (:versionIds) AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()
+            """)
+    List<UUID> findAvailableVersionIds(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("versionIds") Collection<UUID> versionIds);
 
     /** The kind of the team's standing item; empty for any other id. */
     @NativeQuery("SELECT kind FROM team_item WHERE workspace_id = :workspaceId AND team_id = :teamId"
@@ -121,8 +134,8 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
             @Nullable String title) {}
 
     /**
-     * Inserts the version, which ends at the keep-until or after the retention days, whichever is earlier. Empty when the
-     * keep-until has passed: the course keeps no new work. One statement, so one clock decides both.
+     * Inserts the version, which ends at the keep-until or after the retention days, whichever is earlier. Empty when
+     * the keep-until has passed: the workspace keeps no new work. One statement, so one clock decides both.
      */
     @NativeQuery("""
             INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,

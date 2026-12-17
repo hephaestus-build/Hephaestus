@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.exception.NoticeRequiredException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -169,7 +170,7 @@ class ConsentServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> serviceWithResearch()
                         .setResearchParticipation(42L, new ConsentService.ResearchConsentDTO(VERSION, true, ORG)))
                 .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
+                        NoticeRequiredException.class,
                         exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.PRECONDITION_REQUIRED));
 
         verify(decisionRepository, never()).save(any());
@@ -305,7 +306,7 @@ class ConsentServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> serviceWithResearch()
                         .setResearchParticipation(42L, new ConsentService.ResearchConsentDTO(VERSION, true, ORG)))
                 .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
+                        NoticeRequiredException.class,
                         exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.PRECONDITION_REQUIRED));
 
         verify(decisionRepository, never()).save(any());

@@ -7,9 +7,13 @@ import { ReviewDayTable } from "@/components/practice-trace/ReviewDayTable";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
-import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
+import {
+	UTC_DAY_TITLE,
+	WITHHELD_CONTENT,
+} from "@/components/practice-vocabulary/review-content-state";
+import { formatCalendarDate, formatUtcShortDay } from "@/lib/dates";
 
-import { reviews, withheldReview } from "./fixtures";
+import { reviews, utcDayOf, withheldReview } from "./fixtures";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
 import {
 	REVIEW_SUMMARY_COLUMNS,
@@ -78,7 +82,10 @@ export const TeamReview = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText(WITHHELD_CONTENT.HIDDEN);
 		await expect(canvas.queryByText(/^#1423/u)).toBeNull();
-		canvas.getByRole("link", { name: /^Open review of Team work,/u });
+		// Its time is its UTC day (ADR 0125 decision 14): the date, with no clock time.
+		const day = utcDayOf(completed.createdAt);
+		canvas.getByRole("link", { name: `Open review of Team work, ${formatCalendarDate(day)}` });
+		await expect(canvas.getByTitle(UTC_DAY_TITLE)).toHaveTextContent(formatUtcShortDay(day));
 	},
 });
 

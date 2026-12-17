@@ -49,6 +49,7 @@ const meta = preview.meta({
 		>
 			{(_entry, level) => (
 				<PracticeGroupDetailLevel
+					pending={false}
 					nested={level.nested}
 					path={{ behind: [{ label: "Practice profile", depth: 0 }], onClose: noop }}
 					group={packagingGroup}

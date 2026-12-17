@@ -14,10 +14,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Schema(description = "The developer's Hephaestus conversation in a workspace at one moment")
 public record ConversationDTO(
-        @Schema(
-                description =
-                        "The main conversation; absent until the developer writes to Hephaestus or gets a weekly digest")
-        @Nullable
+        @Schema(description = "The main conversation; absent until the developer writes to Hephaestus") @Nullable
         UUID id,
 
         @Schema(

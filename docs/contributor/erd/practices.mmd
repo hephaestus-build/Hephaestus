@@ -9,6 +9,18 @@ erDiagram
 
     direction LR
 
+    CardCommand {
+        UUID operation_id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID feedback_id FK "NOT NULL"
+        UUID copy_feedback_id FK "NOT NULL"
+        VARCHAR(16) command "NOT NULL"
+        VARCHAR(8) state "NOT NULL"
+        VARCHAR(16) reason
+        TIMESTAMPTZ confirmed_at "NOT NULL"
+        TIMESTAMPTZ settled_at
+    }
+
     CatalogEntry {
         VARCHAR(16) entry_type PK
         VARCHAR(64) slug PK
@@ -37,6 +49,7 @@ erDiagram
         TIMESTAMPTZ delivered_at
         JSONB composition "NOT NULL"
         TEXT provenance
+        BOOLEAN copied_identities_recorded "NOT NULL"
     }
 
     FeedbackBasi {
@@ -47,6 +60,16 @@ erDiagram
         UUID problem_id FK,UK
         BIGINT person_account_id FK "NOT NULL"
         INTEGER ordinal "NOT NULL"
+    }
+
+    FeedbackCopiedIdentity {
+        BIGINT id PK
+        UUID feedback_id FK "NOT NULL"
+        VARCHAR(1024) provider_origin "NOT NULL"
+        VARCHAR(16) provider_type "NOT NULL"
+        VARCHAR(255) subject "NOT NULL"
+        VARCHAR(255) team_id
+        BIGINT workspace_id FK "NOT NULL"
     }
 
     FeedbackCopy {
@@ -150,6 +173,7 @@ erDiagram
         TIMESTAMPTZ updated_at
         VARCHAR(8) state "NOT NULL"
         VARCHAR(16) edited_in "NOT NULL"
+        BOOLEAN work_copy_enabled "NOT NULL"
     }
 
     PracticeAdvice {
@@ -218,6 +242,7 @@ erDiagram
         JSONB catalog_base
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
+        BOOLEAN work_copy_enabled "NOT NULL"
     }
 
     PracticeVersion {
@@ -559,6 +584,13 @@ erDiagram
         SMALLINT schema_version "NOT NULL"
     }
 
+    WorkCopyGeneration {
+        BIGINT workspace_id PK,FK
+        TEXT copy_lane PK
+        BIGINT account_id FK "NOT NULL"
+        INTEGER last_generation "NOT NULL"
+    }
+
     WorkspacePracticeRepository {
         BIGINT workspace_id PK,FK
         VARCHAR(255) directory "NOT NULL"
@@ -588,11 +620,15 @@ erDiagram
     Workspace ||--|| WorkspacePracticeRepository : has
 
     %% One-to-Many relationships
+    Feedback ||--o{ CardCommand : copy_feedback_id
+    Feedback ||--o{ CardCommand : feedback_id
+    Workspace ||--o{ CardCommand : has
     Membership ||--o{ Feedback : references
     Item ||--o{ Feedback : has
     Feedback ||--o{ Feedback : references
     Review ||--o{ Feedback : has
     Workspace ||--o{ Feedback : has
+    Feedback ||--o{ FeedbackCopiedIdentity : has
     ConversationEntry ||--o{ FeedbackCopy : has
     ConversationTurn ||--o{ FeedbackCopy : has
     Feedback ||--o{ FeedbackCopy : has
@@ -680,6 +716,8 @@ erDiagram
     Workspace }o--o{ ReviewBatchTarget : reviewed
     Practice }o--o{ ReviewSetupPractice : reviewed
     ReviewSetup }o--o{ ReviewSetupPractice : reviewed
+    Account }o--o{ WorkCopyGeneration : has
+    Workspace }o--o{ WorkCopyGeneration : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

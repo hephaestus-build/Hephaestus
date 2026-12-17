@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.core.auth.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
@@ -14,13 +16,20 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import de.tum.cit.aet.hephaestus.core.auth.AccountIdentityQueryService;
+import de.tum.cit.aet.hephaestus.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderService;
+import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.auth.spi.IdentityAttributes;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
@@ -40,8 +49,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
 import mockwebserver3.Dispatcher;
@@ -51,18 +62,25 @@ import mockwebserver3.RecordedRequest;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -108,7 +126,28 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private AccountService accountService;
+
+    @Autowired
     private AuthProperties authProperties;
+
+    @Autowired
+    private IdentityAttributes identityAttributes;
+
+    @Autowired
+    private GitProviderRegistry providerRegistry;
+
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private LoginProviderRepository loginProviderRows;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /** The test issuer's realm of each registration: each provider row needs its own issuer. */
     private final Map<String, String> realms = new HashMap<>();
@@ -183,6 +222,23 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldRefuseTheCallbackOfAnotherIssuerBeforeExchangingTheCode() {
+        // RFC 9700 § 4.4.2.2: each issuer has its own callback, even when both share a host.
+        String started = provider("start");
+        String other = provider("other");
+        String subject = "s-" + UUID.randomUUID();
+
+        SignIn refused = signIn(started, null, UnaryOperator.identity(), subject, false, other);
+
+        assertThat(IDP.tokenRequests)
+                .doesNotContain(Objects.requireNonNull(realms.get(started)), Objects.requireNonNull(realms.get(other)));
+        assertThat(refused.location()).contains("/auth/error");
+        assertThat(refused.sessionCookie()).isFalse();
+        assertThat(identitiesOf(started, subject)).isEmpty();
+        assertThat(identitiesOf(other, subject)).isEmpty();
+    }
+
+    @Test
     @SuppressWarnings("JavaUtilDate") // Nimbus claim sets take java.util.Date.
     void shouldRefuseATokenThatFailsAnyCheckAndWriteNoAccount() {
         String registration = provider("refusals");
@@ -200,23 +256,29 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
             assertThat(identitiesOf(registration, refused.subject())).as(reason).isEmpty();
         });
 
-        SignIn forged = signIn(registration, null, UnaryOperator.identity(), "forged-" + UUID.randomUUID(), true);
+        SignIn forged =
+                signIn(registration, null, UnaryOperator.identity(), "forged-" + UUID.randomUUID(), true, registration);
         assertThat(forged.location()).contains("/auth/error");
         assertThat(forged.sessionCookie()).isFalse();
         assertThat(identitiesOf(registration, forged.subject())).isEmpty();
     }
 
     @Test
-    void shouldGrantBootstrapAdminBySubjectButNotByAnAllowListedUsername() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void shouldGrantBootstrapAdminBySubjectButNotByAnAllowListedUsername(CapturedOutput output) {
         // The allow list names the registration id.
         String registration = provider("school", "school");
 
-        String username = signIn(registration, null, claims -> claims.claim("preferred_username", "ada"))
+        String otherSubject = signIn(registration, null, claims -> claims.claim("preferred_username", "ada"))
                 .subject();
+        IdentityRow other = onlyIdentity(registration, otherSubject);
+        assertThat(output.getAll())
+                .contains("auth.bootstrap: new accountId=" + other.accountId())
+                .doesNotContain(otherSubject);
         signIn(registration, null, UnaryOperator.identity(), "admin-subject");
 
         assertThat(roleOf(onlyIdentity(registration, "admin-subject"))).isEqualTo(Account.AppRole.APP_ADMIN);
-        assertThat(roleOf(onlyIdentity(registration, username))).isNotEqualTo(Account.AppRole.APP_ADMIN);
+        assertThat(roleOf(other)).isNotEqualTo(Account.AppRole.APP_ADMIN);
     }
 
     @Test
@@ -235,6 +297,430 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(identity.linkedVia()).isEqualTo("MANUAL");
         assertThat(conflict.location()).contains("/auth/error");
         assertThat(onlyIdentity(registration, subject).accountId()).isEqualTo(owner.getId());
+    }
+
+    @Test
+    void shouldSignInWithoutCapturingAnIdentifierWhenNoClaimIsConfigured() {
+        String registration = provider("no-claim");
+        SignIn login = signIn(
+                registration, null, claims -> claims.claim("uid", "zz00aaa").claim("preferred_username", "zz00aaa"));
+
+        assertThat(login.sessionCookie()).isTrue();
+        assertThat(onlyIdentity(registration, login.subject()).identifier()).isNull();
+    }
+
+    @Test
+    void shouldCaptureAndNormalizeTheConfiguredIdentifierFromTheIdToken() {
+        String registration = providerWithClaim("capture", "uid");
+        SignIn login = signIn(registration, null, claims -> claims.claim("uid", " ZZ00AAA "));
+
+        assertThat(login.sessionCookie()).isTrue();
+        assertThat(onlyIdentity(registration, login.subject()).identifier()).isEqualTo("zz00aaa");
+    }
+
+    @Test
+    void shouldCaptureAWholeNumberAsItsDecimalText() {
+        String registration = providerWithClaim("number", "personnel_number");
+        SignIn login = signIn(registration, null, claims -> claims.claim("personnel_number", 9007199254740993L));
+
+        assertThat(login.sessionCookie()).isTrue();
+        assertThat(onlyIdentity(registration, login.subject()).identifier()).isEqualTo("9007199254740993");
+    }
+
+    @Test
+    void shouldUpdateTheSameIdentityWhenItsIdentifierChangesAtSignIn() {
+        String registration = providerWithClaim("change", "uid");
+        SignIn first = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
+        IdentityRow original = onlyIdentity(registration, first.subject());
+        assertThat(original.identifier()).isEqualTo("zz00aaa");
+
+        SignIn second = signIn(registration, null, claims -> claims.claim("uid", "zz00aab"), first.subject());
+
+        assertThat(second.sessionCookie()).isTrue();
+        IdentityRow current = onlyIdentity(registration, second.subject());
+        assertThat(current.accountId()).isEqualTo(original.accountId());
+        assertThat(current.identifier()).isEqualTo("zz00aab");
+    }
+
+    @Test
+    void shouldClearTheIdentifierWhenTheClaimIsMissingAtTheNextSignIn() {
+        String registration = providerWithClaim("missing-claim", "uid");
+        SignIn first = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
+        assertThat(onlyIdentity(registration, first.subject()).identifier()).isEqualTo("zz00aaa");
+
+        SignIn second =
+                signIn(registration, null, claims -> claims.claim("preferred_username", "zz00aaa"), first.subject());
+
+        assertThat(second.sessionCookie()).isTrue();
+        assertThat(onlyIdentity(registration, second.subject()).identifier()).isNull();
+    }
+
+    @Test
+    void shouldClearAnInvalidIdentifierAndStillSignIn() {
+        String registration = providerWithClaim("invalid-claim", "uid");
+        List<Object> invalidValues = List.of(
+                "",
+                "z".repeat(65),
+                "zz00 aaa",
+                "zz00\u00a0aaa",
+                "zz00\u0001aaa",
+                List.of("zz00aaa"),
+                12.5,
+                123.0,
+                true);
+        for (Object invalid : invalidValues) {
+            SignIn first = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
+            assertThat(onlyIdentity(registration, first.subject()).identifier()).isEqualTo("zz00aaa");
+
+            SignIn second = signIn(registration, null, claims -> claims.claim("uid", invalid), first.subject());
+
+            assertThat(second.sessionCookie()).isTrue();
+            assertThat(onlyIdentity(registration, second.subject()).identifier())
+                    .isNull();
+        }
+    }
+
+    @Test
+    void shouldCapturePreferredUsernameWhenTheOperatorNamesThatClaim() {
+        String registration = providerWithClaim("dex", "preferred_username");
+        SignIn login = signIn(
+                registration, null, claims -> claims.claim("uid", "zz00aab").claim("preferred_username", " ZZ00AAA "));
+
+        assertThat(login.sessionCookie()).isTrue();
+        assertThat(onlyIdentity(registration, login.subject()).identifier()).isEqualTo("zz00aaa");
+    }
+
+    @Test
+    void shouldClearTheIdentifierWhenTheIdentityIsDisconnected() {
+        String registration = providerWithClaim("disconnect-claim", "uid");
+        Account owner = accounts.saveAndFlush(new Account("Disconnecting account"));
+        long ownerId = Objects.requireNonNull(owner.getId());
+        long githubId = providerRegistry.resolveProviderId("GITHUB", "https://github.com");
+        jdbc.update(
+                "INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via) VALUES (?, ?, ?, ?)",
+                ownerId,
+                githubId,
+                "5678",
+                "SIGN_IN");
+        SignIn linked = signIn(registration, owner, claims -> claims.claim("uid", "zz00aaa"));
+        long oidcIdentityId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM identity WHERE account_id = ? AND provider_id <> ?", Long.class, ownerId, githubId));
+        assertThat(onlyIdentity(registration, linked.subject()).identifier()).isEqualTo("zz00aaa");
+
+        accountService.unlinkIdentity(ownerId, oidcIdentityId);
+
+        assertThat(jdbc.queryForObject("SELECT identifier FROM identity WHERE id = ?", String.class, oidcIdentityId))
+                .isNull();
+    }
+
+    @Test
+    void shouldCaptureTheIdentifierOnTheOidcIdentityOnlyWhenTheAccountAlsoHasGitHub() {
+        String registration = providerWithClaim("linked-claim", "uid");
+        Account owner = accounts.saveAndFlush(new Account("Linked account"));
+        long ownerId = Objects.requireNonNull(owner.getId());
+        long githubId = providerRegistry.resolveProviderId("GITHUB", "https://github.com");
+        jdbc.update(
+                "INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via) VALUES (?, ?, ?, ?)",
+                ownerId,
+                githubId,
+                "1234",
+                "SIGN_IN");
+
+        SignIn linked = signIn(registration, owner, claims -> claims.claim("uid", "zz00aaa"));
+
+        assertThat(linked.location()).doesNotContain("/auth/error");
+        IdentityRow oidc = onlyIdentity(registration, linked.subject());
+        assertThat(oidc.accountId()).isEqualTo(ownerId);
+        assertThat(oidc.identifier()).isEqualTo("zz00aaa");
+        assertThat(jdbc.queryForObject(
+                        "SELECT identifier FROM identity WHERE account_id = ? AND provider_id = ?",
+                        String.class,
+                        ownerId,
+                        githubId))
+                .isNull();
+    }
+
+    @Test
+    void shouldReadOnlyTheActiveIdentityOfTheNamedRegistration() {
+        String registration = providerWithClaim("active-claim", "uid");
+        String otherRegistration = providerWithClaim("other-realm", "uid");
+        SignIn login = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
+        IdentityRow identity = onlyIdentity(registration, login.subject());
+
+        assertThat(identityAttributes.identifierOf(identity.accountId(), registration))
+                .contains("zz00aaa");
+        assertThat(identityAttributes.identifierOf(identity.accountId(), otherRegistration))
+                .isEmpty();
+        assertThat(identityAttributes.identifierOf(identity.accountId(), "unknown-provider"))
+                .isEmpty();
+        jdbc.update(
+                "UPDATE identity SET disabled_at = now() WHERE account_id = ? AND provider_id = ?",
+                identity.accountId(),
+                identity.providerId());
+        assertThat(identityAttributes.identifierOf(identity.accountId(), registration))
+                .isEmpty();
+        assertThat(identityAttributes.holdersOf(registration, "zz00aaa", 2)).isEmpty();
+    }
+
+    @Test
+    void shouldReturnBothHoldersWithinTheLimitForOneRegistration() {
+        String registration = providerWithClaim("holders", "uid");
+        String otherRegistration = providerWithClaim("other-holders", "uid");
+        long first = holder(registration);
+        long second = holder(registration);
+        long other = holder(otherRegistration);
+
+        assertThat(identityAttributes.holdersOf(registration, "zz00aaa", 2)).containsExactlyInAnyOrder(first, second);
+        assertThat(identityAttributes.holdersOf(registration, "zz00aaa", 1))
+                .hasSize(1)
+                .allMatch(id -> id == first || id == second);
+        assertThat(identityAttributes.holdersOf(otherRegistration, "zz00aaa", 2))
+                .containsExactly(other);
+    }
+
+    @Test
+    void shouldLetTheOperatorSetChangeAndClearTheIdentifierClaim() {
+        Account admin = administrator();
+        String registration = "admin-claim-" + UUID.randomUUID().toString().substring(0, 8);
+        realms.put(registration, registration);
+
+        web.post()
+                .uri("/admin/login-providers")
+                .headers(headers -> headers.setBearerAuth(sessionOf(admin)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "registrationId",
+                        registration,
+                        "type",
+                        "OIDC",
+                        "baseUrl",
+                        IDP.issuer(registration),
+                        "clientId",
+                        CLIENT_ID,
+                        "clientSecret",
+                        CLIENT_SECRET,
+                        "identifierClaim",
+                        "uid"))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.identifierClaim")
+                .isEqualTo("uid");
+        assertThat(configuredClaim(registration)).isEqualTo("uid");
+
+        for (String invalid : List.of("uid name", "a".repeat(65), "uid/e", "sub", "email", "aud", "nickname")) {
+            patchProvider(admin, registration, Map.of("identifierClaim", invalid))
+                    .expectStatus()
+                    .isEqualTo(422)
+                    .expectBody(Void.class);
+            assertThat(configuredClaim(registration)).isEqualTo("uid");
+        }
+        patchProvider(admin, registration, Map.of("identifierClaim", "Custom.UID:1-2"))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.identifierClaim")
+                .isEqualTo("Custom.UID:1-2");
+        assertThat(configuredClaim(registration)).isEqualTo("Custom.UID:1-2");
+        SignIn login = signIn(registration, null, claims -> claims.claim("Custom.UID:1-2", "zz00aaa"));
+        long account = onlyIdentity(registration, login.subject()).accountId();
+        assertThat(onlyIdentity(registration, login.subject()).identifier()).isEqualTo("zz00aaa");
+
+        patchProvider(admin, registration, Map.of("displayName", "School Login"))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        assertThat(configuredClaim(registration)).isEqualTo("Custom.UID:1-2");
+        assertThat(identityAttributes.identifierOf(account, registration))
+                .as("an edit that keeps the claim keeps the values")
+                .contains("zz00aaa");
+
+        // A value read under the old claim must not answer for the new one before the person signs in again.
+        patchProvider(admin, registration, Map.of("identifierClaim", "other_claim"))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        assertThat(identityAttributes.identifierOf(account, registration)).isEmpty();
+        assertThat(identityAttributes.holdersOf(registration, "zz00aaa", 2)).isEmpty();
+        SignIn again = signIn(registration, null, claims -> claims.claim("other_claim", "zz11bbb"), login.subject());
+        assertThat(onlyIdentity(registration, again.subject()).identifier()).isEqualTo("zz11bbb");
+
+        patchProvider(admin, registration, Map.of("identifierClaim", ""))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.identifierClaim")
+                .doesNotExist();
+        assertThat(configuredClaim(registration)).isNull();
+        assertThat(identityAttributes.identifierOf(account, registration)).isEmpty();
+        assertThat(identityAttributes.holdersOf(registration, "zz11bbb", 2)).isEmpty();
+        SignIn next = signIn(registration, null, claims -> claims.claim("Custom.UID:1-2", "zz00aaa"), login.subject());
+        assertThat(next.sessionCookie()).isTrue();
+        assertThat(onlyIdentity(registration, next.subject()).identifier()).isNull();
+    }
+
+    @Test
+    void shouldEraseTheIdentifierWithItsIdentity() {
+        String registration = providerWithClaim("erase-claim", "uid");
+        SignIn login = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
+        IdentityRow identity = onlyIdentity(registration, login.subject());
+        assertThat(identity.identifier()).isEqualTo("zz00aaa");
+
+        personData.eraseForAccount(identity.accountId());
+
+        assertThat(identitiesOf(registration, login.subject())).isEmpty();
+        assertThat(identityAttributes.holdersOf(registration, "zz00aaa", 2)).isEmpty();
+    }
+
+    @Test
+    void shouldRequireFreshCaptureWhenARegistrationReusesTheIssuerOfADeletedProvider() {
+        String oldRegistration = providerWithClaim("old-registration", "uid");
+        provider("retained-provider");
+        SignIn login = signIn(oldRegistration, null, claims -> claims.claim("uid", "zz00aaa"));
+        IdentityRow identity = onlyIdentity(oldRegistration, login.subject());
+        long accountId = identity.accountId();
+        assertThat(identityAttributes.identifierOf(accountId, oldRegistration)).contains("zz00aaa");
+        assertThat(identityAttributes.storedIdentifiers(accountId))
+                .containsExactly(new IdentityAttributes.StoredIdentifier(oldRegistration, "zz00aaa"));
+
+        String replacement = "replacement-" + UUID.randomUUID().toString().substring(0, 8);
+        String realm = Objects.requireNonNull(realms.get(oldRegistration));
+        var caller = new TransactionTemplate(transactionManager);
+        caller.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        var outsideCaller = new TransactionTemplate(transactionManager);
+        outsideCaller.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+        var providers = mock(GitProviderRegistry.class);
+        when(providers.providerTypeName(identity.providerId())).thenReturn("OIDC");
+        // The issuer lookup is between discovery of the account's provider IDs and the lookup of its current pairs.
+        when(providers.providerServerUrl(identity.providerId())).thenAnswer(invocation -> {
+            outsideCaller.executeWithoutResult(status -> {
+                loginProviders.delete(oldRegistration);
+                loginProviders.create(draft(replacement, realm));
+            });
+            return IDP.issuer(realm);
+        });
+        var lookup = new AccountIdentityQueryService(identities, loginProviderRows, providers);
+        var stored = caller.execute(status -> lookup.storedIdentifiers(accountId));
+        assertThat(stored).isEmpty();
+
+        patchProvider(administrator(), replacement, Map.of("identifierClaim", "uid"))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        assertThat(identityAttributes.identifierOf(accountId, replacement)).isEmpty();
+        assertThat(identityAttributes.holdersOf(replacement, "zz00aaa", 2)).isEmpty();
+
+        signIn(replacement, null, claims -> claims.claim("uid", "zz00aab"), login.subject());
+        assertThat(identityAttributes.storedIdentifiers(accountId))
+                .containsExactly(new IdentityAttributes.StoredIdentifier(replacement, "zz00aab"));
+    }
+
+    @Test
+    void shouldAnswerNothingForARegistrationReplacedAfterTheCallerReadIt() {
+        String oldRegistration = providerWithClaim("raced-registration", "uid");
+        provider("retained-provider");
+        SignIn first = signIn(oldRegistration, null, claims -> claims.claim("uid", "zz00aaa"));
+        IdentityRow identity = onlyIdentity(oldRegistration, first.subject());
+        String realm = Objects.requireNonNull(realms.get(oldRegistration));
+        String replacement = "raced-replacement-" + UUID.randomUUID().toString().substring(0, 8);
+        var transaction = new TransactionTemplate(transactionManager);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        transaction.setReadOnly(true);
+
+        // The caller's READ COMMITTED transaction reads the registration, and the replacement commits before the
+        // identity read, as in a lookup that joins a placement writer's transaction.
+        record Raced(Optional<String> identifier, List<Long> holders) {}
+        Raced raced = Objects.requireNonNull(transaction.execute(status -> {
+            long oldRow = Objects.requireNonNull(loginProviderRows
+                    .findByRegistrationId(oldRegistration)
+                    .orElseThrow()
+                    .getId());
+            CompletableFuture.runAsync(() -> {
+                        loginProviders.delete(oldRegistration);
+                        loginProviders.create(draft(replacement, realm));
+                        realms.put(replacement, realm);
+                        patchProvider(administrator(), replacement, Map.of("identifierClaim", "uid"))
+                                .expectStatus()
+                                .isOk()
+                                .expectBody(Void.class);
+                        signIn(replacement, null, claims -> claims.claim("uid", "zz99new"), first.subject());
+                    })
+                    .join();
+            return new Raced(
+                    identities.findIdentifier(identity.accountId(), identity.providerId(), oldRow),
+                    identities.findIdentifierHolders(identity.providerId(), oldRow, "zz99new", 2));
+        }));
+
+        assertThat(identityAttributes.identifierOf(identity.accountId(), replacement))
+                .contains("zz99new");
+        assertThat(raced.identifier()).isEmpty();
+        assertThat(raced.holders()).isEmpty();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void shouldKeepTheIdentifierOutOfProviderAndAccountViewsAndLogs(CapturedOutput output) {
+        String registration = providerWithClaim("private-claim", "uid");
+        SignIn login = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
+        IdentityRow identity = onlyIdentity(registration, login.subject());
+        assertThat(identity.identifier()).isEqualTo("zz00aaa");
+        Account owner = accounts.findById(identity.accountId()).orElseThrow();
+
+        web.get()
+                .uri("/admin/login-providers")
+                .cookie(authProperties.cookieName(), sessionOf(administrator()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .value(body -> assertThat(body)
+                        .contains(registration, "identifierClaim")
+                        .doesNotContain("zz00aaa"));
+        web.get()
+                .uri("/user/identities")
+                .cookie(authProperties.cookieName(), sessionOf(owner))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .value(body -> assertThat(body).contains(login.subject()).doesNotContain("zz00aaa", "\"identifier\""));
+        assertThat(output.getAll()).doesNotContain("zz00aaa");
+    }
+
+    private long holder(String registration) {
+        SignIn login = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
+        return onlyIdentity(registration, login.subject()).accountId();
+    }
+
+    private Account administrator() {
+        var account = new Account("Login provider administrator");
+        account.setAppRole(Account.AppRole.APP_ADMIN);
+        return accounts.saveAndFlush(account);
+    }
+
+    private WebTestClient.ResponseSpec patchProvider(Account admin, String registration, Map<String, String> patch) {
+        return web.patch()
+                .uri("/admin/login-providers/{registrationId}", registration)
+                .headers(headers -> headers.setBearerAuth(sessionOf(admin)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(patch)
+                .exchange();
+    }
+
+    private @Nullable String configuredClaim(String registration) {
+        return jdbc.queryForObject(
+                "SELECT identifier_claim FROM login_provider WHERE registration_id = ?", String.class, registration);
+    }
+
+    private String providerWithClaim(String label, String claim) {
+        String registration = provider(label);
+        patchProvider(administrator(), registration, Map.of("identifierClaim", claim))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        return registration;
     }
 
     @Test
@@ -257,6 +743,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 IDP.issuer(registration) + "/",
                 CLIENT_ID,
                 CLIENT_SECRET,
+                null,
                 null);
 
         assertThatThrownBy(() -> loginProviders.create(draft)).hasMessageContaining("another issuer");
@@ -282,6 +769,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 IDP.issuer(realm),
                 CLIENT_ID,
                 CLIENT_SECRET,
+                null,
                 null);
     }
 
@@ -294,7 +782,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
             @Nullable Account linking,
             UnaryOperator<JWTClaimsSet.Builder> claims,
             String subject) {
-        return signIn(registration, linking, claims, subject, false);
+        return signIn(registration, linking, claims, subject, false, registration);
     }
 
     /** The whole browser round trip: begin, authorization redirect, the issuer's answer, the callback. */
@@ -304,7 +792,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
             @Nullable Account linking,
             UnaryOperator<JWTClaimsSet.Builder> claims,
             String subject,
-            boolean forged) {
+            boolean forged,
+            String callbackRegistration) {
         MultiValueMap<String, String> jar = new LinkedMultiValueMap<>();
         // A browser sends its session cookie on every request of the flow, the callback included.
         if (linking != null) jar.add(authProperties.cookieName(), sessionOf(linking));
@@ -343,7 +832,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 request.get("code_challenge"), IDP.sign(claims.apply(token).build(), forged));
         // The state is base64url and the code a UUID, so neither needs encoding; the server's address helper encodes
         // what it is given once more.
-        String callback = "/api/login/oauth2/code/" + registration + "?code=" + code + "&state=" + request.get("state");
+        String callback =
+                "/api/login/oauth2/code/" + callbackRegistration + "?code=" + code + "&state=" + request.get("state");
         var answered = web.get()
                 .uri(root(URI.create(callback)))
                 .cookies(cookies -> cookies.addAll(jar))
@@ -369,7 +859,12 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 .value();
     }
 
-    private record IdentityRow(long accountId, long providerId, String teamKey, String linkedVia) {}
+    private record IdentityRow(
+            long accountId,
+            long providerId,
+            String teamKey,
+            String linkedVia,
+            @Nullable String identifier) {}
 
     private IdentityRow onlyIdentity(String registration, String subject) {
         List<IdentityRow> found = identitiesOf(registration, subject);
@@ -380,11 +875,12 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     private List<IdentityRow> identitiesOf(String registration, String subject) {
         return jdbc.query(
                 """
-                SELECT i.account_id,i.provider_id,i.team_key,i.linked_via FROM identity i
+                SELECT i.account_id,i.provider_id,i.team_key,i.linked_via,i.identifier FROM identity i
                 JOIN identity_provider p ON p.id=i.provider_id
                 WHERE p.type='OIDC' AND p.server_url=? AND i.provider_user_key=?
                 """,
-                (rs, row) -> new IdentityRow(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4)),
+                (rs, row) -> new IdentityRow(
+                        rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5)),
                 IDP.issuer(Objects.requireNonNull(realms.get(registration))),
                 subject);
     }
@@ -429,6 +925,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         final RSAKey key = rsa("issuer-key");
         final RSAKey stranger = rsa("stranger-key");
         final Map<String, String[]> codes = new ConcurrentHashMap<>();
+        final Set<String> tokenRequests = ConcurrentHashMap.newKeySet();
         final Set<String> liars = ConcurrentHashMap.newKeySet();
 
         static TestIssuer start() {
@@ -497,6 +994,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 return json(200, new JWKSet(key.toPublicJWK()).toJSONObject());
             }
             if (path.endsWith("/protocol/openid-connect/token") && "POST".equals(request.getMethod())) {
+                tokenRequests.add(realm);
                 return token(request);
             }
             return json(404, Map.of());

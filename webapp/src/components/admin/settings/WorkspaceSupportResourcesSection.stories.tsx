@@ -27,6 +27,10 @@ export const OwnText = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.clear(canvas.getByLabelText(LABEL));
 		await userEvent.type(canvas.getByLabelText(LABEL), "  ");
+		await expect(canvas.getByRole("button", { name: "Save" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Saves the support resources of this workspace.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Save" }));
 		await expect(args.onSave).toHaveBeenCalledWith(null);
 	},
@@ -70,7 +74,9 @@ export const Loading = meta.story({
 });
 
 export const Failed = meta.story({
-	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
+	args: {
+		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
 	},

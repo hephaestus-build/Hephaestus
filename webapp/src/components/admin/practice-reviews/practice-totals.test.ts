@@ -1,56 +1,55 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { practiceReviewOverview } from "./fixtures";
 import { feedbackComposed, practiceTotals, practiceTotalsNotes } from "./practice-totals";
 import { resultSlots, overviewFeedbackSlots, slotsTotal } from "./review-outcomes";
 
+const figure = (count: number) => ({ count, missing: 0 });
+
 function tileFigures() {
 	const results = resultSlots(practiceReviewOverview.results);
-	const count = (key: string) => results.find((slot) => slot.key === key)?.count;
+	const count = (key: string) => figure(results.find((slot) => slot.key === key)?.count ?? -1);
 	return {
-		results: slotsTotal(results),
+		total: slotsTotal(results),
 		notMet: count("notMet"),
 		doesNotApply: count("DOES_NOT_APPLY"),
 		couldNotDetermine: count("COULD_NOT_DETERMINE"),
-		markedIncorrect: practiceReviewOverview.resultsMarkedIncorrect,
-		feedbackDelivered: overviewFeedbackSlots(practiceReviewOverview.feedback).find(
-			(slot) => slot.key === "DELIVERED",
-		)?.count,
+		markedIncorrect: figure(practiceReviewOverview.resultsMarkedIncorrect),
 	};
 }
+
+const deliveredTile = () =>
+	figure(
+		overviewFeedbackSlots(practiceReviewOverview.feedback).find((slot) => slot.key === "DELIVERED")
+			?.count ?? -1,
+	);
 
 describe("practiceTotals", () => {
 	it("pins the totals row to the figures of the tiles", () => {
 		const totals = practiceTotals(practiceReviewOverview, practiceReviewOverview.practices);
-		expect({
-			results: totals.results,
-			notMet: totals.notMet,
-			doesNotApply: totals.doesNotApply,
-			couldNotDetermine: totals.couldNotDetermine,
-			markedIncorrect: totals.markedIncorrect,
-			feedbackDelivered: totals.feedbackDelivered,
-		}).toStrictEqual(tileFigures());
+		expect(totals.results).toStrictEqual(tileFigures());
+		expect(totals.feedback?.delivered).toStrictEqual(deliveredTile());
 		const rows = practiceReviewOverview.practices;
-		expect(rows.reduce((sum, row) => sum + slotsTotal(resultSlots(row.results)), 0)).toBe(
-			totals.results,
+		expect(rows.reduce((sum, row) => sum + slotsTotal(resultSlots(row.results)).count, 0)).toBe(
+			totals.results?.total.count,
 		);
 		expect(rows.reduce((sum, row) => sum + row.resultsMarkedIncorrect, 0)).toBe(
-			totals.markedIncorrect,
+			totals.results?.markedIncorrect.count,
 		);
 	});
 
 	it("counts the feedback composed once, leaving out the pieces replaced by newer ones", () => {
-		expect(feedbackComposed(practiceReviewOverview.feedback)).toBe(24);
+		expect(feedbackComposed(practiceReviewOverview.feedback)).toStrictEqual(figure(21));
 		const totals = practiceTotals(practiceReviewOverview, practiceReviewOverview.practices);
-		expect([totals.feedbackDelivered, totals.feedbackComposed]).toStrictEqual([14, 24]);
+		expect(totals.feedback).toStrictEqual({ delivered: figure(14), composed: figure(21) });
 		expect(
-			practiceReviewOverview.practices.map((row) => feedbackComposed(row.feedback)),
-		).toStrictEqual([12, 8, 2, 3, 0]);
+			practiceReviewOverview.practices.map((row) => feedbackComposed(row.feedback).count),
+		).toStrictEqual([10, 8, 2, 2, 0]);
 	});
 
 	it("says why the delivered rows add up to more than the pieces delivered", () => {
 		const totals = practiceTotals(practiceReviewOverview, practiceReviewOverview.practices);
-		expect([totals.feedbackDeliveredInRows, totals.feedbackDelivered]).toStrictEqual([16, 14]);
+		expect(totals.feedbackDeliveredInRows).toStrictEqual(figure(16));
 		expect(practiceTotalsNotes(totals)).toStrictEqual([
 			"Feedback delivered adds up to 16 across the practices, but 14 pieces were delivered. A piece about several practices counts in the row of each, and a piece about no practice counts in none.",
 		]);
@@ -61,8 +60,8 @@ describe("practiceTotals", () => {
 			(row) => row.practiceSlug !== "thin-controllers",
 		);
 		const totals = practiceTotals(practiceReviewOverview, shown);
-		expect(totals.hidden).toStrictEqual({ practices: 1, results: 33 });
-		expect(totals.results).toBe(tileFigures().results);
+		expect(totals.hidden).toStrictEqual({ practices: 1, results: figure(33) });
+		expect(totals.results?.total).toStrictEqual(tileFigures().total);
 		expect(practiceTotalsNotes(totals)[0]).toBe(
 			"The totals include 1 practice that the filters hide, with 33 observations.",
 		);
@@ -79,5 +78,15 @@ describe("practiceTotals", () => {
 			feedback: { ...practiceReviewOverview.feedback, delivered: 0 },
 		};
 		expect(practiceTotalsNotes(practiceTotals(overview, practices))).toStrictEqual([]);
+	});
+
+	it("gives only a lower bound of what the filters hide when part of it is withheld", () => {
+		const [thinControllers, ...shown] = practiceReviewOverview.practices;
+		assert(thinControllers);
+		const hidden = { ...thinControllers, results: { ...thinControllers.results, notMet: null } };
+		const overview = { ...practiceReviewOverview, practices: [hidden, ...shown] };
+		expect(practiceTotalsNotes(practiceTotals(overview, shown))[0]).toBe(
+			"The totals include 1 practice that the filters hide, with at least 24 observations.",
+		);
 	});
 });

@@ -79,7 +79,7 @@ To leave, select **Leave the example**, or use your browser's Back button.
 
 Hephaestus reviews your pull requests, merge requests, issues, conversations, documents, and the reviews that you write.
 Each review records observations against the practices of your workspace.
-Feedback about a Slack channel thread or an Outline document appears only here and in your conversation with Hephaestus, never in that channel or document.
+[Where feedback appears](./ai-code-review.mdx#where-feedback-appears) shows where feedback about each kind of work goes.
 Feedback about your reviewing stays on your own Practice profile or in your own conversation.
 The profile never compares you with other developers.
 
@@ -87,7 +87,7 @@ Hephaestus writes the observations and the feedback cards, so a standing or a ca
 Each feedback card and the details of each observation say "Written by Hephaestus, an AI system. It can be wrong."
 [What Hephaestus can and cannot do](./ai-code-review.mdx#what-hephaestus-can-and-cannot-do) explains the limits.
 
-Feedback that Hephaestus posts on a pull request, merge request, or issue stays on that work.
+Feedback that Hephaestus posts on a pull request or merge request stays on that work.
 It is not a card.
 [Find the feedback that a comment gave](#find-the-feedback-that-a-comment-gave) shows how to trace it.
 
@@ -99,13 +99,18 @@ Each card describes one problem that recurs in your work on one practice.
 Each practice has at most one open card.
 A newer card for the same practice replaces the open card.
 
-A card has four parts:
+A card has these parts:
 
 - The top names the practice and the work that the problem recurs in, such as *Recurring in three pull requests*.
   **Why this was raised** explains it.
 - **Next step** says what to try.
 - **Work reviewed for this practice** shows your recent reviewed work, oldest to newest.
   It counts how many more clean pieces of work resolve the card.
+- **Copy on the work** is on a card that has a copy for the reviewed work.
+  Feedback about a pull request, a merge request, or a review that you write can get one.
+  A card without a copy does not show this part.
+  The line under it says where the copy stands, with its deadline if it has one.
+  Open it to read the copy and to use its buttons, such as **Withdraw**.
 - The bottom gives the date, your rating, and **Disagree**.
 
 To open the practice, select the card or **Learn more about this practice**.
@@ -228,23 +233,22 @@ Other people who follow the link see no feedback of their own.
 2. Under **Or mark it yourself**, select **I fixed this** or **Does not fit my work**.
 
 The card moves to **Marked by you**.
-After **Does not fit my work**, later reviews of the same work do not send you that point again.
-An answer to private feedback stays private, so a comment on the work can still raise the point.
+After **Does not fit my work**, feedback from later reviews of the same work skips that point.
+This applies to comments on the work, your Practice profile, and conversation.
 To undo your answer, select it again. The card opens again.
 
 ### Disagree with feedback
 
 1. On the card, select **Disagree**.
-2. In **What is wrong in this feedback?**, enter one or two sentences.
+2. Optional: In **What is wrong in this feedback?**, enter a note for yourself.
 3. Select **Send**.
 
-Workspace admins read your sentence, not the card.
-They can mark the observation incorrect or withdraw the card.
-The card stays open until then.
+Only you see your disagreement and its note. Workspace admins do not see it, or that you disagreed.
+The card stays open.
 A disagreement does not change the observation or your standing by itself.
 
-While your disagreement stands, later reviews of the same work do not send you that point again.
-A disagreement with private feedback stays private, so a comment on the work can still raise the point.
+While your disagreement stands, feedback from later reviews of the same work skips that point everywhere you receive feedback.
+A review that already started preparing feedback can still send it once more.
 To take it back, select **Disagree** again.
 
 ### Rate feedback
@@ -254,20 +258,17 @@ To take it back, select **Disagree** again.
 
 A rating says whether the feedback helped you.
 It is separate from a disagreement, so removing your rating does not remove a disagreement.
-While a disagreement stands, its sentence is the only note on the card.
+While a disagreement stands, its note is the only note on the card.
 
 ### Who sees your response
 
-Workspace admins see the sentence of a current disagreement for 30 days, and when you gave it, on the result it is about.
-The card text, a rating without an answer, and your rating notes stay private.
-When you undo an answer, workspace admins stop seeing it, and its history stays.
+Only you see your answers, your ratings and your notes, a disagreement included.
 
-On the feedback screens, workspace admins see that something was not sent.
-Where all of it was held back, that can mean an earlier answer or another decision.
-Sometimes only one note on the work reads **Hephaestus decided not to send it**.
-Then they can tell that you answered **Disagree** or **Not applicable**.
-The screen does not say which.
-A note that was held back while the answer stood stays held back.
+On the feedback screens, workspace admins see that feedback was not sent.
+That can mean an earlier answer, one of your settings or another cause, and the screen does not say which.
+Your answer keeps that point out of later comments on the work, feedback on your Practice profile, and conversations.
+Feedback can still cover other points.
+A comment that was held back while the answer stood stays held back.
 
 ## Request another review
 
@@ -283,10 +284,12 @@ You can also ask in these places:
 - **Request review** on your own open work in [Activity](./activity.mdx#request-a-review) or in the [Chrome extension](./browser-extension.mdx).
 - A comment on a pull request or merge request that contains only `/hephaestus review`. An edited comment does not count. Comment from a GitHub or GitLab account that is connected to your Hephaestus account.
 
-A request follows your [AI choice](./user-settings.mdx#your-ai-choice), the review scope of the workspace, and the access checks of GitHub or GitLab.
+A request follows the review scope of the workspace and the access checks of GitHub or GitLab.
+Hephaestus refuses it if you chose [**No AI**](./user-settings.mdx#your-ai-choice).
 If Hephaestus cannot accept the request, it says why, for example that a review was requested a short time ago.
 If nothing that the practices read changed since the last review, Hephaestus does not review the work again, and its observations stand.
 When a comment request ends without feedback, Hephaestus answers the comment and says why.
+That answer is public, so it does not name an AI choice.
 
 The new review keeps earlier observations in history.
 Of the reviews that can count, the one that Hephaestus recorded last counts, whoever started it.

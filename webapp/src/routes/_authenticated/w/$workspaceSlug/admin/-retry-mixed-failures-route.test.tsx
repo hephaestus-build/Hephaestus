@@ -28,8 +28,8 @@ beforeAll(
  * settled, also when workspace access fails again first and its error takes the place of the other.
  */
 
-function failure(detail: string) {
-	return HttpResponse.json({ status: 503, detail }, { status: 503 });
+function failure(detail: string, status = 503) {
+	return HttpResponse.json({ status, detail }, { status });
 }
 
 function mutableRead(endpoint: string, success: () => Response) {
@@ -44,8 +44,8 @@ function mutableRead(endpoint: string, success: () => Response) {
 		}),
 	);
 	return {
-		fail: (detail: string) => {
-			answer = () => failure(detail);
+		fail: (detail: string, status?: number) => {
+			answer = () => failure(detail, status);
 		},
 		recover: () => {
 			answer = success;
@@ -71,7 +71,6 @@ function workspaceReads() {
 		http.get("*/workspaces/acme/onboarding/settings", () =>
 			HttpResponse.json({
 				enabled: false,
-				aiChoiceRequired: false,
 				requiredConnectionIds: [],
 				revision: 1,
 			}),
@@ -112,9 +111,16 @@ const primary = {
 	teams: { heading: "Team setup", read: "teams", key: getAllTeamsQueryKey(slug) },
 } as const;
 
-it.each(["settings", "members", "teams"] as const)(
-	"%s keeps its Retry pending until every failed read settles",
-	async (page) => {
+const pages = ["settings", "members", "teams"] as const;
+const unavailable = "Workspace list was unavailable.";
+const answers = [
+	{ status: 503, keepsRetry: true, detail: unavailable },
+	{ status: 403, keepsRetry: false, detail: "Access to the workspace list was refused." },
+] as const;
+
+it.each(pages.flatMap((page) => answers.map((answer) => ({ page, ...answer }))))(
+	"$page keeps Retry pending when a $status arrives before the other read settles",
+	async ({ page, status, keepsRetry, detail }) => {
 		onTestFinished(cleanup);
 		const reads = workspaceReads();
 		const { heading, read, key } = primary[page];
@@ -129,7 +135,7 @@ it.each(["settings", "members", "teams"] as const)(
 			expect(client.getQueryState(listWorkspacesQueryKey())?.status).toBe("success"),
 		);
 		await waitFor(() => expect(client.getQueryState(key)?.status).toBe("success"));
-		reads.workspaces.fail("Workspace list was unavailable.");
+		reads.workspaces.fail(unavailable);
 		slow.fail("The other read was unavailable.");
 		await act(async () => {
 			await Promise.all([
@@ -138,7 +144,7 @@ it.each(["settings", "members", "teams"] as const)(
 			]);
 		});
 		const retry = await within(main).findByRole("button", { name: "Retry" });
-		reads.workspaces.fail("The workspace list failed again.");
+		reads.workspaces.fail(detail, status);
 		const release = slow.pause();
 		const expectedReads = slow.count() + 1;
 		try {
@@ -148,12 +154,19 @@ it.each(["settings", "members", "teams"] as const)(
 			await waitFor(() =>
 				expect(client.getQueryState(listWorkspacesQueryKey())?.fetchStatus).toBe("idle"),
 			);
-			expect(client.getQueryState(listWorkspacesQueryKey())?.status).toBe("error");
+			await within(main).findByText(new RegExp(detail, "u"));
 			expect(client.getQueryState(key)?.fetchStatus).toBe("fetching");
+			expect(retry.isConnected).toBe(true);
+			expect(document.activeElement).toBe(retry);
+			expect(within(main).getByRole("button", { name: "Retrying…" })).toBe(retry);
 			expect(retry.getAttribute("aria-disabled")).toBe("true");
 		} finally {
 			release();
 			await waitFor(() => expect(client.getQueryState(key)?.fetchStatus).toBe("idle"));
 		}
+		await waitFor(() =>
+			expect(within(main).queryByRole("button", { name: "Retrying…" })).toBeNull(),
+		);
+		expect(retry.isConnected).toBe(keepsRetry);
 	},
 );

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { GripVertical, Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
+import { Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
 import { cn } from "cn";
@@ -57,11 +57,11 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@/components/ui/empty";
-import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Toggle } from "@/components/ui/toggle";
 import { itemKindNoun, type KnownItemKind } from "@/lib/item-kinds";
-import { feedbackModeSourceOf } from "@/lib/practice-feedback-mode";
+import { feedbackModeSourceOf, postsNothingOnTheWork } from "@/lib/practice-feedback-mode";
 import { hasText } from "@/lib/text";
 
 import { WorkspaceCatalogOriginBadge, canResetToCatalog } from "./WorkspaceCatalogOriginBadge";
@@ -174,6 +174,7 @@ export function WorkspacePracticeCatalog({
 			<QueryErrorAlert
 				error={library.state.error}
 				title="We could not load the catalog"
+				pending={library.state.pending}
 				onRetry={library.state.onRetry}
 			/>
 		);
@@ -206,7 +207,7 @@ export function WorkspacePracticeCatalog({
 					// Arrives rather than appears: the toggle is above it, so a section that simply exists
 					// on the next frame gives no clue where it came from. Short, and off under
 					// `prefers-reduced-motion`, where the arrival is the information and the travel is not.
-					className="rounded-lg border bg-muted/20 p-4 motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in motion-safe:slide-in-from-top-2"
+					className="rounded-lg border bg-muted/20 p-4 motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-enter motion-safe:starting:-translate-y-2 motion-safe:starting:opacity-0"
 				>
 					{catalogContent}
 				</Section>
@@ -281,12 +282,6 @@ export function WorkspacePracticeCatalog({
 						pending={pending.practiceSlugs.has(row.slug)}
 						onDelete={onDeletePractice}
 						onDownload={onDownloadPractice}
-					/>
-				)}
-				renderEntryPreview={(row) => (
-					<PracticeDragPreview
-						practice={row.practice}
-						inheritedFrom={inheritedFromFor(row.practice)}
 					/>
 				)}
 				getEmptyLabel={(groupSlug, total) => {
@@ -378,7 +373,7 @@ function CatalogToolbar({
 				label="Filter by kind of work"
 				options={ITEM_KIND_TOGGLE_OPTIONS}
 				value={focusFilter}
-				onChange={onFocusFilterChange}
+				onChange={(filter) => onFocusFilterChange(filter)}
 			/>
 			<div className="grid gap-2 sm:flex">
 				<Toggle
@@ -458,7 +453,8 @@ function GroupActions({
 						</Button>
 					}
 				/>
-				<DropdownMenuContent align="end">
+				{/* Outside the row: `CatalogMoveActions` says why. */}
+				<DropdownMenuContent align="end" container={document.body}>
 					<DropdownMenuItem disabled={pending} onSelect={onRename}>
 						Rename
 					</DropdownMenuItem>
@@ -537,7 +533,8 @@ function PracticeActions({
 					</Button>
 				}
 			/>
-			<DropdownMenuContent align="end">
+			{/* Outside the row: `CatalogMoveActions` says why. */}
+			<DropdownMenuContent align="end" container={document.body}>
 				{editedInRepository ? (
 					<DropdownMenuGroup>
 						<DropdownMenuLabel id={reasonId}>Edited in the practice repository</DropdownMenuLabel>
@@ -640,6 +637,9 @@ function PracticeRowDetails({
 							key="source"
 							source={feedbackModeSourceOf(practice.feedbackMode, "PRACTICE", inheritedFrom)}
 						/>,
+						...(postsNothingOnTheWork(practice.feedbackMode)
+							? [<span key="work-copy-off">Nothing is posted on the work</span>]
+							: []),
 						...(by === "HEPHAESTUS"
 							? []
 							: [
@@ -658,26 +658,5 @@ function PracticeRowDetails({
 				/>
 			</ItemDescription>
 		</ItemContent>
-	);
-}
-
-function PracticeDragPreview({
-	practice,
-	inheritedFrom,
-}: {
-	practice: Practice;
-	inheritedFrom: string | null;
-}) {
-	return (
-		<Item aria-hidden="true" variant="overlay" size="xs" className="flex-nowrap">
-			<div className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
-				<GripVertical className="size-4" />
-			</div>
-			<PracticeRowDetails
-				practice={practice}
-				inheritedFrom={inheritedFrom}
-				title={<span className="break-words">{currentDefinition(practice).name}</span>}
-			/>
-		</Item>
 	);
 }

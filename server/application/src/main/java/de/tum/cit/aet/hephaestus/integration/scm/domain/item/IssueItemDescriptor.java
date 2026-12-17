@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
@@ -63,7 +63,8 @@ public class IssueItemDescriptor implements ItemDescriptor {
 
     @Override
     public Set<CopyCapability> copyCapabilities() {
-        return Set.of(CopyCapability.SUMMARY);
+        // ADR 0121 decision 3: an issue gets no copy on the work, so it takes no summary and no line note.
+        return Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
     }
 
     @Override
@@ -77,13 +78,10 @@ public class IssueItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String recordSchemaResource() {
-        return "contracts/items/scm/issue.schema.json";
-    }
-
-    @Override
-    public SourceKind recordSource() {
-        return IssueContentSource.CORE;
+    public ItemEvidence evidence() {
+        // Not the comments yet: a GitLab webhook carries no comment count, so they stay partial until a sync, even when
+        // there are none (#6645).
+        return ItemEvidence.record("contracts/items/scm/issue.schema.json", IssueContentSource.CORE);
     }
 
     @Override

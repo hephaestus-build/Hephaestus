@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
@@ -65,6 +66,7 @@ class AgentRunControllerTest extends BaseUnitTest {
     private final AgentRunAuthority authority = mock(AgentRunAuthority.class);
     private final SandboxRunKind review = mock(SandboxRunKind.class);
     private final AgentSandboxes sandboxes = mock(AgentSandboxes.class);
+    private final SourceCarrierSandboxes carriers = mock(SourceCarrierSandboxes.class);
     private MockMvc mvc;
 
     @BeforeEach
@@ -83,7 +85,8 @@ class AgentRunControllerTest extends BaseUnitTest {
         lenient().when(run.getKind()).thenReturn(AgentRunKind.REVIEW);
         lenient().when(run.getAttempt()).thenReturn(1);
         lenient().when(runs.find(new AgentRunRef(RUN, WORKSPACE))).thenReturn(Optional.of(run));
-        mvc = MockMvcBuilders.standaloneSetup(new AgentRunController(runs, sandboxes, transactions, List.of(review)))
+        mvc = MockMvcBuilders.standaloneSetup(
+                        new AgentRunController(runs, sandboxes, transactions, List.of(review), carriers))
                 // The global advice too, whose handler of every exception must not answer a stale claim first.
                 .setControllerAdvice(new GlobalControllerAdvice(), new AgentGatewayErrors())
                 .setCustomArgumentResolvers(new SandboxRunArgumentResolver(runs, authority, Tracer.NOOP))
@@ -176,6 +179,28 @@ class AgentRunControllerTest extends BaseUnitTest {
         mvc.perform(claimed(post("/internal/agent/runs/{runId}/lease", RUN))).andExpect(status().isConflict());
     }
 
+    /**
+     * #5277: a run whose sandbox received a repository's content retires the sandbox when it ends, after the end commits.
+     * A run whose sandbox received none leaves it warm, and an end that the run no longer holds retires nothing.
+     */
+    @Test
+    void shouldRetireTheSandboxAtTheRunsEndOnlyWhenItCarriesASource() throws Exception {
+        when(review.end(run(), SandboxRunKind.Outcome.COMPLETED, null, null)).thenReturn(true, true, false);
+        when(carriers.carries(SANDBOX)).thenReturn(true, false, true);
+
+        for (int end = 0; end < 2; end++)
+            mvc.perform(claimed(post("/internal/agent/runs/{runId}/end", RUN))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"outcome\":\"completed\"}"))
+                    .andExpect(status().isNoContent());
+        mvc.perform(claimed(post("/internal/agent/runs/{runId}/end", RUN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"outcome\":\"completed\"}"))
+                .andExpect(status().isConflict());
+
+        verify(carriers, times(1)).retire(SANDBOX);
+    }
+
     @Test
     void shouldEndTheRunThroughItsKindAndAnswerAStaleEndAsLeaseLost() throws Exception {
         when(review.end(run(), SandboxRunKind.Outcome.HANDED_ON, null, null)).thenReturn(true);
@@ -251,8 +276,12 @@ class AgentRunControllerTest extends BaseUnitTest {
     @Test
     void shouldAnswerARunOfAKindThatNoSandboxDrivesAsNoRoute() throws Exception {
         when(runs.isCurrent(FENCE.run(), 3)).thenReturn(true);
-        var unserved = MockMvcBuilders.standaloneSetup(
-                        new AgentRunController(runs, sandboxes, mock(TransactionTemplate.class), List.of()))
+        var unserved = MockMvcBuilders.standaloneSetup(new AgentRunController(
+                        runs,
+                        sandboxes,
+                        mock(TransactionTemplate.class),
+                        List.of(),
+                        mock(SourceCarrierSandboxes.class)))
                 .setControllerAdvice(new AgentGatewayErrors())
                 .setCustomArgumentResolvers(new SandboxRunArgumentResolver(runs, authority, Tracer.NOOP))
                 .build();

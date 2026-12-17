@@ -115,6 +115,20 @@ public class Account {
     @Column(name = "ai_personal_scope_at")
     private @Nullable Instant aiPersonalScopeAt;
 
+    /**
+     * When the person last saved or declined the first agreement card. {@code null} until then, so the conversation
+     * offers the card once; the person opens it again from Our work.
+     */
+    @Column(name = "first_agreement_answered_at")
+    private @Nullable Instant firstAgreementAnsweredAt;
+
+    /**
+     * The {@code restored_at} of the instance that the person dismissed the restore notice for. A later restore has a
+     * later time, so it shows the notice again.
+     */
+    @Column(name = "restore_notice_dismissed_at")
+    private @Nullable Instant restoreNoticeDismissedAt;
+
     @Column(name = "feedback_delivery_enabled", nullable = false)
     @ColumnDefault("true")
     private boolean feedbackDeliveryEnabled = true;

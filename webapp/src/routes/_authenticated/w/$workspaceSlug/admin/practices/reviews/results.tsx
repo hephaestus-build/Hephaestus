@@ -10,7 +10,6 @@ import { PracticeResultsSummary } from "@/components/admin/practice-reviews/Prac
 import { ResultsListPage } from "@/components/admin/practice-reviews/ResultsListPage";
 import { practiceReviewsHead } from "@/components/admin/practice-reviews/review-levels";
 import {
-	dateWindowQuery,
 	type ResultsSearch,
 	resultsQuery,
 	resultsSearchSchema,
@@ -21,10 +20,9 @@ import { dateRangeLabel } from "@/components/common/DateRangeFacet";
 import { panelState } from "@/components/common/panel-state";
 import { useReviewScopeSources } from "@/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/hooks/use-scope-record-filter";
-import { toDateRange } from "@/lib/date-range-search";
-import { browserTimeZone } from "@/lib/dates";
+import { toDateRange, utcDayWindow } from "@/lib/date-range-search";
 import { useSearchState } from "@/lib/search-params";
-import { pagedListState } from "@/runtime/tanstack-query/infinite-list";
+import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -53,6 +51,7 @@ function ResultsListRoute() {
 		...listOptions,
 		...offsetPageParams,
 	});
+	const pausedNextPage = usePausedNextPage(listOptions.queryKey, resultsQueryResult.fetchStatus);
 	useQueryReadRefusal(listOptions.queryKey, resultsQueryResult.isError, resultsQueryResult.error);
 	const { groups, practices } = useReviewScopeSources(workspaceSlug);
 	const record = useScopeRecordFilter(workspaceSlug, search);
@@ -62,7 +61,7 @@ function ResultsListRoute() {
 		<ResultsListPage
 			search={search}
 			onSearchChange={updateSearch}
-			results={pagedListState(resultsQueryResult, (result) => result.id)}
+			results={pagedListState(resultsQueryResult, (result) => result.id, pausedNextPage)}
 			groups={groups}
 			practices={practices}
 			record={record}
@@ -93,14 +92,13 @@ function PracticeSummaryRead({
 	practiceName: string | undefined;
 	search: ResultsSearch;
 }) {
-	const window = dateWindowQuery(search);
+	const window = utcDayWindow(search);
 	const query = useQuery({
 		...getReviewOverviewOptions({
 			path: { workspaceSlug },
 			query: {
 				...(window.from === undefined ? { allTime: true } : { from: window.from }),
 				to: window.to,
-				zone: browserTimeZone(),
 			},
 		}),
 		placeholderData: keepSameSubject({ workspaceSlug }),

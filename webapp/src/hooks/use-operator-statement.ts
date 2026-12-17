@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { readRetry } from "@/components/common/panel-state";
 
 import { getOperatorStatementOptions } from "@/api/@tanstack/react-query.gen";
 
@@ -17,9 +18,7 @@ export function useOperatorStatement() {
 		state = {
 			status: "error",
 			error: query.error,
-			onRetry: () => {
-				void query.refetch();
-			},
+			...readRetry(query),
 		};
 	}
 	return { state } satisfies OperatorStatementSectionProps;

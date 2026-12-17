@@ -195,7 +195,6 @@ export function commandList({
 				"Practice reviews",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params }),
-				["approval", "feedback awaiting approval"],
 			);
 			page(
 				"practice-setup",
@@ -203,6 +202,20 @@ export function commandList({
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/practices", params }),
 				["practices"],
+			);
+			// The form that Practice setup's own button opens (its detail key, practice-search.ts), so
+			// Search and a browser assistant's open_page reach it too. Nothing is created until the
+			// person presses Create practice.
+			page(
+				"create-practice",
+				"Create practice",
+				"Administration",
+				linkOptions({
+					to: "/w/$workspaceSlug/admin/practices",
+					params,
+					search: { detail: ["practice-new:draft"] },
+				}),
+				["new practice", "add practice", "define a practice"],
 			);
 			page(
 				"review-settings",
@@ -228,6 +241,12 @@ export function commandList({
 				"Team setup",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/teams", params }),
+			);
+			page(
+				"team-projects",
+				"Team projects",
+				"Administration",
+				linkOptions({ to: "/w/$workspaceSlug/admin/team-projects", params }),
 			);
 			if (isOwner) {
 				page(

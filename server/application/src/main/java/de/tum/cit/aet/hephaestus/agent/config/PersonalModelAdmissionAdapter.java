@@ -78,16 +78,17 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
     @Override
     @Transactional
     public PersonalReadiness status(long accountId) {
-        return switch (decide(accountId)) {
-            case PersonalAdmission.Admitted _ -> PersonalReadiness.READY;
-            case PersonalAdmission.Refused refused -> refused.reason();
-        };
+        if (!fence.holdForAccountRecordWrite(accountId)) return PersonalReadiness.PERSON_UNAVAILABLE;
+        return statusWithFenceHeld(accountId);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public PersonalAdmission admit(long accountId) {
-        return decide(accountId);
+        if (!fence.holdForAccountRecordWrite(accountId)) {
+            return new PersonalAdmission.Refused(PersonalReadiness.PERSON_UNAVAILABLE);
+        }
+        return decideWithFenceHeld(accountId);
     }
 
     /** Counted after the grant's transaction commits, so a rolled-back grant counts nothing. */
@@ -112,10 +113,18 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
                 consents.committedConsent(route.accountId()).orElse(null), route.tier());
     }
 
-    private PersonalAdmission decide(long accountId) {
-        if (!fence.holdForAccountRecordWrite(accountId)) {
-            return new PersonalAdmission.Refused(PersonalReadiness.PERSON_UNAVAILABLE);
-        }
+    /**
+     * The caller already holds the fence. Scanning identities again with the account row held could wait on
+     * erasure of a newly linked identity while that erasure waits for the account row.
+     */
+    PersonalReadiness statusWithFenceHeld(long accountId) {
+        return switch (decideWithFenceHeld(accountId)) {
+            case PersonalAdmission.Admitted _ -> PersonalReadiness.READY;
+            case PersonalAdmission.Refused refused -> refused.reason();
+        };
+    }
+
+    private PersonalAdmission decideWithFenceHeld(long accountId) {
         InstanceLlmSettings instance = settings.get();
         return PersonalAdmissionPolicy.admit(
                 accountId,

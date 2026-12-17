@@ -2,7 +2,7 @@ import {
 	ArchiveIcon,
 	BrushCleaningIcon,
 	CircleSlashIcon,
-	UserRoundXIcon,
+	EyeOffIcon,
 	VolumeOffIcon,
 } from "lucide-react";
 import type { ReviewFeedback } from "@/api/types.gen";
@@ -12,7 +12,7 @@ export type WithholdingReason = NonNullable<ReviewFeedback["stopReason"]>;
 export type WithholdingFamily =
 	| "WORK_MOVED_ON"
 	| "POLICY"
-	| "DEVELOPER_CHOICE"
+	| "NOT_SHOWN"
 	| "ADMIN_CORRECTION"
 	| "HOUSEKEEPING";
 
@@ -35,11 +35,11 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		description:
 			"A delivery policy or setting, such as public feedback, the current review scope, approval, feedback limits, feedback mode or silent mode.",
 	},
-	DEVELOPER_CHOICE: {
-		label: "The developer’s choice",
-		icon: UserRoundXIcon,
+	NOT_SHOWN: {
+		label: "Reason not shown",
+		icon: EyeOffIcon,
 		badgeVariant: "outline",
-		description: "The developer opted out, or cannot receive feedback.",
+		description: "It was not sent, and Hephaestus does not show the reason here.",
 	},
 	ADMIN_CORRECTION: {
 		label: "An admin corrected it",
@@ -52,7 +52,7 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		icon: BrushCleaningIcon,
 		badgeVariant: "outline",
 		description:
-			"The pipeline dropped it: a duplicate, an empty body, a conversation that never came, or feedback it could not write or confirm.",
+			"The pipeline dropped it: an empty body, a conversation that never came, or feedback it could not write or confirm.",
 	},
 };
 
@@ -62,7 +62,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	UNCORROBORATED: "HOUSEKEEPING",
 	ITEM_GONE: "WORK_MOVED_ON",
 	ITEM_NOT_VISIBLE: "POLICY",
-	CONSENT_WITHHELD: "POLICY",
+	CONSENT_WITHHELD: "NOT_SHOWN",
 	ITEM_CLOSED: "WORK_MOVED_ON",
 	ITEM_MERGED: "WORK_MOVED_ON",
 	ITEM_STATE_INELIGIBLE: "WORK_MOVED_ON",
@@ -82,17 +82,19 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	OUTSIDE_CURRENT_SCOPE: "POLICY",
 	PUBLIC_SUBJECT_INELIGIBLE: "POLICY",
 	APPROVAL_STALE: "POLICY",
-	NO_AI: "DEVELOPER_CHOICE",
-	DELIVERY_OFF: "DEVELOPER_CHOICE",
-	PERSON_SUPPRESSED: "DEVELOPER_CHOICE",
-	RECIPIENT_UNAVAILABLE: "DEVELOPER_CHOICE",
-	REACTED_DISAGREE: "DEVELOPER_CHOICE",
-	REACTED_NOT_APPLICABLE: "DEVELOPER_CHOICE",
+	APPROVAL_RETIRED: "POLICY",
+	WORK_COPY_OFF: "POLICY",
+	NO_AI: "NOT_SHOWN",
+	DELIVERY_OFF: "NOT_SHOWN",
+	PERSON_SUPPRESSED: "NOT_SHOWN",
+	RECIPIENT_UNAVAILABLE: "NOT_SHOWN",
+	REACTED_DISAGREE: "NOT_SHOWN",
+	REACTED_NOT_APPLICABLE: "NOT_SHOWN",
 	RESULT_MARKED_INCORRECT: "ADMIN_CORRECTION",
-	COMPOSER_WITHHELD: "HOUSEKEEPING",
-	NOT_SENT_AGAIN: "HOUSEKEEPING",
-	NOTHING_NEW: "HOUSEKEEPING",
-	REPEATS_DELIVERED_NOTE: "HOUSEKEEPING",
+	COMPOSER_WITHHELD: "NOT_SHOWN",
+	NOT_SENT_AGAIN: "NOT_SHOWN",
+	NOTHING_NEW: "NOT_SHOWN",
+	REPEATS_DELIVERED_NOTE: "NOT_SHOWN",
 	PUBLIC_HISTORY_CHANGED: "HOUSEKEEPING",
 	PUBLIC_DELIVERY_UNRESOLVED: "HOUSEKEEPING",
 	EMPTY_AFTER_SANITIZE: "HOUSEKEEPING",
@@ -101,7 +103,15 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	NOT_COMPOSED: "HOUSEKEEPING",
 	STEP_LIMIT: "HOUSEKEEPING",
 	DEADLINE_PASSED: "HOUSEKEEPING",
+	RESTORE_HELD: "HOUSEKEEPING",
+	LINEAGE_CLOSED: "HOUSEKEEPING",
 };
+
+/**
+ * The server answers staff with `NOT_SENT_AGAIN` for each reason that shares this sentence, because some of them are
+ * private to a person (ADR 0125). The sentence must be true for every one, so it names no cause.
+ */
+const REASON_NOT_SHOWN = "Not sent. Hephaestus does not show the reason here.";
 
 /**
  * The precise sentence for one reason, shown on the row that has it. Third person throughout:
@@ -114,7 +124,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 		"Hephaestus could not confirm this feedback against its evidence and the current work, so it was not sent.",
 	ITEM_GONE: "The work no longer exists.",
 	ITEM_NOT_VISIBLE: "Hephaestus can no longer see the work.",
-	CONSENT_WITHHELD: "Consent to read the work ended, so nothing more is sent there.",
+	CONSENT_WITHHELD: REASON_NOT_SHOWN,
 	ITEM_CLOSED: "The work was closed before the feedback could be posted.",
 	ITEM_MERGED: "The work was already merged, so a note on it would arrive too late.",
 	ITEM_STATE_INELIGIBLE: "The work was in a state that takes no feedback, such as a draft.",
@@ -130,26 +140,28 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	FEEDBACK_ON_REQUEST:
 		"The practice’s feedback mode is On request, so its feedback is not sent on its own.",
 	WORKSPACE_DISABLED: "Practice feedback is not enabled for this workspace.",
-	WORKSPACE_DELIVERY_PAUSED: "Feedback on the work is paused for this workspace.",
+	WORKSPACE_DELIVERY_PAUSED: "Sending feedback is paused for this workspace.",
 	STALE_ROLLOUT_REVISION:
 		"Review settings changed after this review started, so its feedback was not sent.",
 	OUTSIDE_CURRENT_SCOPE:
 		"The developer, repository, or base branch is no longer in the review scope.",
 	PUBLIC_SUBJECT_INELIGIBLE: "This destination gets only feedback about the author’s own work.",
 	APPROVAL_STALE: "The approved copies no longer match the content or destination being sent.",
-	NO_AI: "The developer has not agreed to practice feedback.",
-	DELIVERY_OFF: "The developer turned this kind of delivery off.",
-	PERSON_SUPPRESSED: "Feedback to this person is turned off in this workspace.",
-	RECIPIENT_UNAVAILABLE: "The developer could not receive feedback.",
-	REACTED_DISAGREE: "The developer disagreed with feedback like this before.",
-	REACTED_NOT_APPLICABLE: "The developer marked feedback like this not applicable before.",
+	APPROVAL_RETIRED:
+		"Approve first ended before this draft was sent, so Hephaestus never posted it. Its results and private feedback stay.",
+	WORK_COPY_OFF: "Posting on the work is off here, so no copy went to the work.",
+	NO_AI: REASON_NOT_SHOWN,
+	DELIVERY_OFF: REASON_NOT_SHOWN,
+	PERSON_SUPPRESSED: REASON_NOT_SHOWN,
+	RECIPIENT_UNAVAILABLE: REASON_NOT_SHOWN,
+	REACTED_DISAGREE: REASON_NOT_SHOWN,
+	REACTED_NOT_APPLICABLE: REASON_NOT_SHOWN,
 	RESULT_MARKED_INCORRECT:
 		"A workspace admin marked an observation behind it as incorrect, so nothing more of it was sent.",
-	COMPOSER_WITHHELD: "The review decided, with a reason, not to put this on the work.",
-	NOT_SENT_AGAIN: "Hephaestus decided not to send it.",
-	NOTHING_NEW: "It said nothing the developer was not already told.",
-	REPEATS_DELIVERED_NOTE:
-		"It read word for word like the note already posted on the same work for the same person.",
+	COMPOSER_WITHHELD: REASON_NOT_SHOWN,
+	NOT_SENT_AGAIN: REASON_NOT_SHOWN,
+	NOTHING_NEW: REASON_NOT_SHOWN,
+	REPEATS_DELIVERED_NOTE: REASON_NOT_SHOWN,
 	PUBLIC_HISTORY_CHANGED:
 		"It could not be shown to account for the other feedback on the same work for the same person.",
 	PUBLIC_DELIVERY_UNRESOLVED:
@@ -162,6 +174,9 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	STEP_LIMIT: "The review reached its correction limit. Copies already posted stay on the work.",
 	DEADLINE_PASSED:
 		"It could not start posting within two hours of the review, so it was never posted.",
+	RESTORE_HELD: "A check after a restore held the copy past its deadline.",
+	LINEAGE_CLOSED:
+		"Its first version is past the retention period, so the edit was not sent. A later review posts new feedback.",
 };
 
 export function withholdingFamily(reason: WithholdingReason): WithholdingFamily {
@@ -183,7 +198,7 @@ function isWithholdingReason(value: string): value is WithholdingReason {
 const WITHHOLDING_FAMILY_REASONS: Record<WithholdingFamily, WithholdingReason[]> = {
 	WORK_MOVED_ON: [],
 	POLICY: [],
-	DEVELOPER_CHOICE: [],
+	NOT_SHOWN: [],
 	ADMIN_CORRECTION: [],
 	HOUSEKEEPING: [],
 };

@@ -5,6 +5,8 @@
 @ApplicationModule(
         displayName = "Mentor",
         allowedDependencies = {
+            // The goal that a check-in follows up and that an answer read, by its id only.
+            "account::spi",
             "core",
             "core::action",
             "core::auth-spi",
@@ -18,6 +20,8 @@
             "core::web",
             // The contact decisions stop every notification while the instance is in silent mode.
             "core::settings-spi",
+            // The team seal takes the team redaction lock before the first guidance entry row it writes.
+            "core::team-redaction",
             // A team review's ending posts its fixed line, and an answer's receipt reads its sources, through the
             // conversation's ports.
             "conversation::spi",

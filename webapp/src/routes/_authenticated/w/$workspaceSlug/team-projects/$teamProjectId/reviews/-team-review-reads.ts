@@ -1,13 +1,26 @@
 import { type UseQueryResult, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import {
+	getTeamDiscussionInfiniteOptions,
 	getWorkspaceOptions,
 	listTeamReviewsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { ReviewComparison, ReviewDetail, ReviewResult, ReviewSummary } from "@/api/types.gen";
-import { type PanelState, panelState } from "@/components/common/panel-state";
+import type {
+	ReviewAnchor,
+	ReviewComparison,
+	ReviewDetail,
+	ReviewResult,
+	ReviewSummary,
+	TeamDiscussion,
+	TeamEntry,
+} from "@/api/types.gen";
+import { type PanelState, panelState, readInFlight } from "@/components/common/panel-state";
 import type { ProjectComparisonState } from "@/components/team-place/ProjectReviewComparison";
-import type { ProjectObservation } from "@/components/team-place/ProjectReviewPage";
+import type {
+	ProjectDiscussionState,
+	ProjectObservation,
+} from "@/components/team-place/ProjectReviewPage";
+import type { TeamCitation, TeamEntryData } from "@/components/team-place/team-place-entries";
 import type { TeamThreadData } from "@/components/team-place/team-threads";
 import type { TeamThreadListState } from "@/components/team-place/TeamThreadList";
 import { problemStatusOf } from "@/lib/problem-detail";
@@ -116,12 +129,106 @@ export function teamReviewListState(history: TeamReviewHistory): TeamThreadListS
 	}
 }
 
+/**
+ * One message of the discussion as the page names it. The wire entry is flat: `kind` says which of `member` and
+ * `mentor` is present. An entry where they disagree has no message that the page can name, so it is skipped. Neither
+ * does a member's message that is not deleted but has no author or no words.
+ */
+export function teamDiscussionEntry(entry: TeamEntry): TeamEntryData | undefined {
+	const { id, createdAt, member, mentor } = entry;
+	if (entry.kind === "MEMBER") {
+		if (member === undefined || mentor !== undefined) {
+			return undefined;
+		}
+		// A deleted message keeps only its place: whatever else the wire carries is never shown.
+		if (member.deleted) {
+			return { kind: "MEMBER", message: { id, createdAt, deleted: true } };
+		}
+		const { author, text, answerState } = member;
+		return author === undefined || text === undefined
+			? undefined
+			: { kind: "MEMBER", message: { id, createdAt, deleted: false, author, text, answerState } };
+	}
+	if (mentor === undefined || member !== undefined) {
+		return undefined;
+	}
+	return { kind: "MENTOR", message: { id, createdAt, kind: entry.kind, ...mentor } };
+}
+
+/** How often the discussion reads again while a question waits for Hephaestus's answer. */
+export const WAITING_QUESTION_REFRESH_MS = 10_000;
+
+/** A question in these pages still waits for its answer, which arrives in the discussion. */
+function waitsForAnswer(pages: readonly TeamDiscussion[] | undefined): boolean {
+	return (pages ?? []).some(({ entries }) =>
+		entries.content.some(({ member }) => member?.answerState === "WAITING"),
+	);
+}
+
+/**
+ * The review's discussion, every page of it, oldest first, and whether a read of it is running. The server redacts what
+ * this reader may not read, so the page maps what arrives and filters nothing by itself. A refetch keeps the cached
+ * messages as `ready`, so `fetching` says that the discussion may still change. A retry that waits for the tab to
+ * regain focus is paused, not fetching, and still counts. `open`: the review has a discussion, so a member can ask in
+ * it. While a question waits, the discussion reads again until its answer is there.
+ */
+export function useTeamDiscussion(
+	workspaceSlug: string,
+	reviewId: string,
+	enabled: boolean,
+): { discussion: ProjectDiscussionState; fetching: boolean; open: boolean } {
+	const path = { workspaceSlug, reviewId };
+	const discussion = useInfiniteQuery({
+		...getTeamDiscussionInfiniteOptions({ path, query: { size: TEAM_REVIEW_PAGE_SIZE } }),
+		enabled,
+		initialPageParam: { path, query: { cursor: undefined } },
+		getNextPageParam: ({ entries }) => nextCursorOf(entries),
+		refetchInterval: (query) =>
+			waitsForAnswer(query.state.data?.pages) ? WAITING_QUESTION_REFRESH_MS : false,
+	});
+	const { hasNextPage, isFetching, isError, fetchNextPage } = discussion;
+	useEveryPage({ hasNextPage: enabled && hasNextPage, isFetching, isError, fetchNextPage });
+
+	return {
+		fetching: enabled && readInFlight(discussion),
+		open: discussion.data?.pages[0]?.threadId !== undefined,
+		discussion: panelState(discussion, (data): ProjectDiscussionState =>
+			hasNextPage
+				? { status: "loading" }
+				: {
+						status: "ready",
+						entries: loadedPages(data).flatMap(({ entries }) =>
+							entries.content.flatMap((entry) => teamDiscussionEntry(entry) ?? []),
+						),
+					},
+		),
+	};
+}
+
+/**
+ * One cited place. The server sends a null label for an element that is not available, and a null snapshot only with
+ * it. A null on either field reads as unavailable, so a place never shows a former label.
+ */
+function citation(observationId: string, anchor: ReviewAnchor): TeamCitation {
+	const { versionId, snapshotId, elementId, label, versionNumber } = anchor;
+	if (label === null || snapshotId === null) {
+		return { observationId, available: false };
+	}
+	return {
+		observationId,
+		available: true,
+		anchor: { versionId, snapshotId, elementId, label, versionSequence: versionNumber },
+	};
+}
+
 export function projectObservation(result: ReviewResult): ProjectObservation {
 	return {
 		id: result.id,
 		practiceName: result.practiceName,
 		summary: result.summary,
+		withheld: result.withheld,
 		problems: result.problems.map(({ id, summary }) => ({ id, summary })),
+		citations: result.anchors.map((anchor) => citation(result.id, anchor)),
 	};
 }
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796878965000-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <columnExists tableName="workspace_onboarding_settings" columnName="ai_choice_required"/>
+        </preConditions>
+        <comment>No workspace requires an AI choice any more. A previous release maps this column, so every role stops for the upgrade: .migration/ai-choice-latch-drop.md.</comment>
+        <!-- The check ties the column to "enabled", and PostgreSQL drops no column that such a check still names. -->
+        <sql>ALTER TABLE workspace_onboarding_settings DROP CONSTRAINT IF EXISTS ck_onboarding_requires_choice</sql>
+        <dropColumn tableName="workspace_onboarding_settings" columnName="ai_choice_required"/>
+        <rollback><stop>Restore the verified pre-upgrade database backup to recover which workspaces required an AI choice.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

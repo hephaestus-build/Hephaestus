@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
@@ -30,11 +31,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.IntConsumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -131,19 +132,20 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         };
         long ws = scenario.workspace().getId();
         long itemId = Objects.requireNonNull(scenario.item().getId());
+        long reader = Objects.requireNonNull(scenario.account().getId());
         var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
 
         var scan = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now());
         scans.result(scanned, scan);
         reviews.accept(2);
-        var fewList = reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100)));
-        var fewTrace = reads.measure(() -> traces.trace(ws, itemId));
+        var fewList = reads.measure(() -> summaries.list(ws, everything, null, reader, PageRequest.of(0, 100)));
+        var fewTrace = reads.measure(() -> traces.trace(ws, itemId, reader));
         reviews.accept(8);
         var onOtherFile = otherFile(scanned);
         var laterScan = scans.scan(onOtherFile, ReviewStatus.COMPLETE, Instant.now());
         scans.result(onOtherFile, laterScan);
-        var manyList = reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100)));
-        var manyTrace = reads.measure(() -> traces.trace(ws, itemId));
+        var manyList = reads.measure(() -> summaries.list(ws, everything, null, reader, PageRequest.of(0, 100)));
+        var manyTrace = reads.measure(() -> traces.trace(ws, itemId, reader));
 
         assertThat(fewList.value().getContent()).hasSize(3);
         assertThat(manyList.value().getContent()).hasSize(12);
@@ -579,6 +581,82 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(0);
     }
 
+    /**
+     * ADR 0125 decision 1: what a person set for themselves is private. The same review, with only its stored reasons
+     * changed from a person's setting to another cause, gives staff the same bytes on every route.
+     */
+    @Test
+    void shouldGiveStaffTheSameAnswersWhetherOrNotAPersonsSettingStoppedTheReview() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var job = data.job(result);
+        jdbc.sql("UPDATE review_job SET status='CANCELLED', run_id=:run WHERE id=:id")
+                .param(
+                        "run",
+                        RuntimeJobTestData.insertRun(
+                                jdbc, result.getWorkspaceId(), result.getReviewId(), "CANCELLED", 1))
+                .param("id", job)
+                .update();
+        var event = UUID.randomUUID();
+        jdbc.sql("INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,reason,"
+                        + "decided_at) VALUES (:id,:ws,:item,'scm.pull_request.updated','v1',now(),'WEBHOOK','WITHHELD',"
+                        + "'NO_ACTIVE_PRACTICE',now())")
+                .param("id", event)
+                .param("ws", result.getWorkspaceId())
+                .param("item", result.getItemId())
+                .update();
+
+        var byAnotherCause = staffAnswers(
+                result, job, event, "ROLE_UNAVAILABLE", "NO_ACTIVE_PRACTICE", "MODEL_UNAVAILABLE", "The model is off.");
+        var byASetting = staffAnswers(
+                result,
+                job,
+                event,
+                "CONSENT_WITHHELD",
+                "MEMBER_AI_DECLINED",
+                "MEMBER_AI_DECLINED",
+                "The AI choice of a person of this review does not allow it.");
+
+        assertThat(byASetting).isEqualTo(byAnotherCause);
+        assertThat(String.join("\n", byASetting))
+                .contains("ROLE_UNAVAILABLE", "NO_ACTIVE_PRACTICE", "No review model was available for this work.");
+    }
+
+    private List<String> staffAnswers(
+            Result result,
+            UUID job,
+            UUID event,
+            String practiceReason,
+            String eventReason,
+            String jobReason,
+            String jobMessage) {
+        jdbc.sql("UPDATE review_practice SET status='WITHHELD', reason=:reason WHERE review_id=:review")
+                .param("reason", practiceReason)
+                .param("review", result.getReviewId())
+                .update();
+        jdbc.sql("UPDATE item_event SET reason=:reason WHERE id=:id")
+                .param("reason", eventReason)
+                .param("id", event)
+                .update();
+        jdbc.sql("UPDATE review_job SET status='CANCELLED', cancellation_reason=:reason, error_message=:message"
+                        + " WHERE id=:id")
+                .param("reason", jobReason)
+                .param("message", jobMessage)
+                .param("id", job)
+                .update();
+        return Stream.of(
+                        "/practices/reviews",
+                        "/practices/reviews/" + result.getReviewId(),
+                        "/practices/reviews/" + result.getReviewId() + "/coverage",
+                        "/practices/items/" + result.getItemId() + "/trace")
+                .map(path -> Objects.requireNonNull(get(path)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String.class)
+                        .returnResult()
+                        .getResponseBody()))
+                .toList();
+    }
+
     @Test
     void shouldListOnlyReviewsWhoseJobIsInTheQueueStateAsTheQueueCountsIt() {
         var at = Instant.parse("2026-10-20T00:00:00Z");
@@ -641,13 +719,18 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(result.getReviewId().toString())
                 .jsonPath("$.content[0].status")
                 .isEqualTo(status.name());
-        var count = status.name().toLowerCase(Locale.ROOT);
         get("/practices/reviews/overview?allTime=true")
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.reviews." + count)
-                .isEqualTo(1);
+                .jsonPath("$.reviews.queued")
+                .isEqualTo(status == ReviewStatus.QUEUED ? 1 : 0)
+                .jsonPath("$.reviews.running")
+                .isEqualTo(status == ReviewStatus.RUNNING ? 1 : 0)
+                .jsonPath("$.reviews.complete")
+                .isEmpty()
+                .jsonPath("$.buckets[0].reviews")
+                .isEmpty();
     }
 
     @Test

@@ -252,7 +252,17 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$[0].id")
                 .isEqualTo(feedbackId.toString())
                 .jsonPath("$[0].unverifiedHistory")
-                .isEqualTo(true);
+                .isEqualTo(true)
+                .jsonPath("$[0].copy.state")
+                .isEqualTo("NONE")
+                .jsonPath("$[0].copy.deadline")
+                .isEmpty();
+        get("/practices/feedback/" + feedbackId + "/card")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.copyState")
+                .isEqualTo("NONE");
         when(source.permits(any(), any())).thenReturn(false);
         get("/practices/reviews/results/" + result.getId())
                 .expectStatus()
@@ -497,6 +507,32 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         assertThat(authorization.permitsHistory(
                         scenario.workspace().getId(), result.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
+    }
+
+    @Test
+    void shouldReadACurrentResultForAiAfterAPersonItQuotesChoosesNoAiOrIsBlockedUntilThatPersonIsErased() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var job = producingJob(result);
+        long workspaceId = scenario.workspace().getId();
+        var quoted = data.member(workspaceId);
+        identity(quoted);
+        var payload = json.createObjectNode().put("dependencies", "COMPLETE");
+        payload.putArray("repositories");
+        payload.putArray("identities")
+                .addObject()
+                .put("providerType", "GITHUB")
+                .put("providerOrigin", "https://github.com")
+                .put("subject", "history-" + quoted.getId());
+        receipt(job, payload.toString());
+        var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+        assertThat(authorization.permits(workspaceId, result.getId(), purpose)).isTrue();
+
+        jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", quoted.getId());
+        assertThat(authorization.permits(workspaceId, result.getId(), purpose)).isTrue();
+        jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", quoted.getId());
+        assertThat(authorization.permits(workspaceId, result.getId(), purpose)).isTrue();
+        jdbc.update("UPDATE account SET status='DELETING' WHERE id=?", quoted.getId());
+        assertThat(authorization.permits(workspaceId, result.getId(), purpose)).isFalse();
     }
 
     @Test

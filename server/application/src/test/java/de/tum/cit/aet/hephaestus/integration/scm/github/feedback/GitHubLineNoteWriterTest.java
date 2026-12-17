@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -44,7 +45,7 @@ import reactor.core.publisher.Mono;
 
 class GitHubLineNoteWriterTest extends BaseUnitTest {
     private static final String COMMIT = "b".repeat(40);
-    private static final String MARKER = "<!-- hephaestus-feedback-copy:summary -->";
+    private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
     private static final FeedbackTarget TARGET =
             ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", COMMIT);
     private final GitHubGraphQlClientProvider provider = mock(GitHubGraphQlClientProvider.class);
@@ -113,7 +114,7 @@ class GitHubLineNoteWriterTest extends BaseUnitTest {
                             "AI-generated",
                             "Answer or disagree",
                             "settings#practice-feedback",
-                            "<!-- hephaestus-feedback-copy:")
+                            "<!-- hephaestus:v1 lane=")
                     .doesNotContain("Feedback for @everyone");
         });
     }
@@ -128,6 +129,10 @@ class GitHubLineNoteWriterTest extends BaseUnitTest {
 
         writer.postPackage(TARGET, publication, (ids, done) -> true);
 
+        assertThat(reviews)
+                .singleElement()
+                .satisfies(review ->
+                        assertThat(review.get("body")).isEqualTo(FeedbackTestMarkers.marker("mention", "package")));
         assertThat(threads)
                 .extracting(thread -> comment(thread).get("body"))
                 .containsExactly(
@@ -314,7 +319,7 @@ class GitHubLineNoteWriterTest extends BaseUnitTest {
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.MOVED);
 
         providerHead = null;
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
         assertThat(writes).isEmpty();
     }
 
@@ -322,14 +327,14 @@ class GitHubLineNoteWriterTest extends BaseUnitTest {
     void shouldNotReadTheHeadWhileTheRateLimitIsCritical() {
         when(provider.isRateLimitCritical(1L)).thenReturn(true);
         providerHead = "c".repeat(40);
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
         verify(provider, never()).forScope(anyLong());
     }
 
     @Test
     void shouldLetTheSendWaitWhenTheHeadReadSpendsTheLastOfTheBudget() {
         when(provider.isRateLimitCritical(1L)).thenReturn(false, true);
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
     }
 
     @Test
@@ -338,7 +343,7 @@ class GitHubLineNoteWriterTest extends BaseUnitTest {
         assertThat(writes).isEmpty();
     }
 
-    private static final String OTHER_MARKER = "<!-- hephaestus-feedback-copy:other-summary -->";
+    private static final String OTHER_MARKER = FeedbackTestMarkers.marker("other-summary", "summary");
 
     /** The package of a later review on the same pull request. */
     private OnWorkPackage otherPublication() {
@@ -366,20 +371,17 @@ class GitHubLineNoteWriterTest extends BaseUnitTest {
     }
 
     private static LineNote note(String key, @Nullable Integer line, String body) {
-        return new LineNote(
-                UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)),
-                new FeedbackAnchor("src/App.java", line, line, CitationSide.NEW),
-                body,
-                key,
-                "<!-- hephaestus-feedback-copy:" + key + " -->");
+        return ScmFeedbackFixtures.workNote(
+                new FeedbackAnchor("src/App.java", line, line, CitationSide.NEW), body, key);
     }
 
     private static String delivered(String text, String key) {
         return text + "\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n"
                 + "<sub>AI-generated feedback. Answer or disagree in [Hephaestus](https://hephaestus.example/w/team/feedback/"
                 + TARGET.item().itemId() + ").</sub>\n"
-                + "<sub>[Why you see this and how to stop it](https://hephaestus.example/settings#practice-feedback)</sub>\n\n"
-                + "<!-- hephaestus-feedback-copy:" + key + " -->\n<!-- hephaestus-diff-note-ck=" + key + " -->";
+                + "<sub>[Why you see this and how to stop"
+                + " it](https://hephaestus.example/settings#practice-feedback)</sub>\n\n"
+                + FeedbackTestMarkers.marker(key, "line-1");
     }
 
     private Map<String, Object> review(String id, String body) {

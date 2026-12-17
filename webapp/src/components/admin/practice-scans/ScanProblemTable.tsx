@@ -132,6 +132,7 @@ function ScanProblemResults({
 				error={state.error}
 				title="We could not load the problems"
 				onRetry={state.onRetry}
+				pending={state.pending}
 			/>
 		);
 	}

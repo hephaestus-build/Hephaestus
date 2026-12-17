@@ -182,12 +182,12 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         long workspace = connection.getWorkspace().getId();
         var expiry = LocalDate.now(ZoneOffset.UTC).plusDays(2);
         var nextExpiry = LocalDate.now(ZoneOffset.UTC).plusDays(90);
-        when(rotation.getTokenInfo(forWorkspace(workspace)))
-                .thenReturn(new GitLabTokenRotationClient.TokenInfo(1, "test", expiry));
+        when(rotation.probe(forWorkspace(workspace)))
+                .thenReturn(new GitLabTokenRotationClient.TokenInfo(1, 93L, expiry));
         when(rotation.rotateToken(forWorkspace(workspace), any()))
                 .thenReturn(new GitLabTokenRotationClient.RotatedToken("rotated-secret", nextExpiry));
-        when(rotation.getTokenInfo(forWorkspace(other.getWorkspace().getId())))
-                .thenReturn(new GitLabTokenRotationClient.TokenInfo(2, "other", null));
+        when(rotation.probe(forWorkspace(other.getWorkspace().getId())))
+                .thenReturn(new GitLabTokenRotationClient.TokenInfo(2, 94L, null));
         new GitLabTokenRotationScheduler(connections, workspaceLookup, webhooks).rotateTokens();
         assertThat(connections
                         .findActiveBearerToken(workspace, IntegrationKind.GITLAB)
@@ -216,9 +216,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldHoldBackRotationAndShowTheTokenAsExpiringWhenSilentModeIsOn() {
         var connection = connection("restore-clone");
         long workspace = connection.getWorkspace().getId();
-        when(rotation.getTokenInfo(forWorkspace(workspace)))
+        when(rotation.probe(forWorkspace(workspace)))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(
-                        1, "test", LocalDate.now(ZoneOffset.UTC).plusDays(2)));
+                        1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(2)));
         jdbc.update("UPDATE instance_settings SET silent_mode_engaged = true WHERE id = 1");
         lifecycle.check(workspace);
         verify(rotation, never()).rotateToken(any(), any());
@@ -237,8 +237,8 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         var connection = connection("expiring");
         long workspace = connection.getWorkspace().getId();
         var expiry = LocalDate.now(ZoneOffset.UTC).plusDays(2);
-        when(rotation.getTokenInfo(forWorkspace(workspace)))
-                .thenReturn(new GitLabTokenRotationClient.TokenInfo(1, "test", expiry));
+        when(rotation.probe(forWorkspace(workspace)))
+                .thenReturn(new GitLabTokenRotationClient.TokenInfo(1, 93L, expiry));
         when(rotation.rotateToken(forWorkspace(workspace), any()))
                 .thenThrow(new WebClientResponseException(403, "Forbidden", null, null, null));
         lifecycle.check(workspace);
@@ -294,7 +294,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldRecordAnInspection401ButNotAMissingProviderResponseAsExpiry(CapturedOutput output) {
         var connection = connection("refused");
         long workspace = connection.getWorkspace().getId();
-        when(rotation.getTokenInfo(forWorkspace(workspace)))
+        when(rotation.probe(forWorkspace(workspace)))
                 .thenThrow(new WebClientResponseException(401, "Unauthorized", null, null, null));
         lifecycle.check(workspace);
         lifecycle.check(workspace);
@@ -304,7 +304,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(changes(connection)).hasSize(1);
         verify(rotation, never()).rotateToken(forWorkspace(workspace), any());
         var other = connection("unavailable");
-        when(rotation.getTokenInfo(forWorkspace(other.getWorkspace().getId())))
+        when(rotation.probe(forWorkspace(other.getWorkspace().getId())))
                 .thenThrow(new WebClientResponseException(503, "Unavailable", null, null, null));
         lifecycle.check(other.getWorkspace().getId());
         assertThat(current(other).getAttentionProblem()).isNull();
@@ -322,7 +322,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         var config = (ConnectionConfig.GitLabConfig) stored.getConfig();
         stored.setConfig(config.withTokenMetadata(new ConnectionConfig.GitLabTokenMetadata(expiry, Instant.now())));
         repository.saveAndFlush(stored);
-        when(rotation.getTokenInfo(forWorkspace(workspace)))
+        when(rotation.probe(forWorkspace(workspace)))
                 .thenThrow(new WebClientResponseException(503, "Unavailable", null, null, null));
         lifecycle.check(workspace);
         lifecycle.check(workspace);
@@ -383,14 +383,14 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 () -> lifecycle.check(connection.getWorkspace().getId()))
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("no active database transaction"));
-        verify(rotation, never()).getTokenInfo(any());
+        verify(rotation, never()).probe(any());
     }
 
     @Test
     void shouldReleaseTheConnectionBeforeHttpAndIgnoreAnAnswerForAReplacedToken() {
         var connection = connection("inspection-old");
         long workspace = connection.getWorkspace().getId();
-        when(rotation.getTokenInfo(forWorkspace(workspace))).thenAnswer(invocation -> {
+        when(rotation.probe(forWorkspace(workspace))).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
             assertThat(((GitLabTokenRotationClient.Credentials) invocation.getArgument(0)).token())
@@ -406,7 +406,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
             connections.rotateBearerToken(
                     workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
             return new GitLabTokenRotationClient.TokenInfo(
-                    1, "test", LocalDate.now(ZoneOffset.UTC).plusDays(90));
+                    1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(90));
         });
         lifecycle.check(workspace);
         assertThat(connections
@@ -424,9 +424,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldNotOverwriteAReplacementThatCommitsDuringRotationHttp() {
         var connection = connection("rotation-old");
         long workspace = connection.getWorkspace().getId();
-        when(rotation.getTokenInfo(forWorkspace(workspace)))
+        when(rotation.probe(forWorkspace(workspace)))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(
-                        1, "test", LocalDate.now(ZoneOffset.UTC).plusDays(1)));
+                        1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(1)));
         when(rotation.rotateToken(forWorkspace(workspace), any())).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
@@ -452,9 +452,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldStoreACompletedRotationDespiteAnUnrelatedWriteDuringThePost() {
         var connection = connection("unrelated-write-old");
         long workspace = connection.getWorkspace().getId();
-        when(rotation.getTokenInfo(forWorkspace(workspace)))
+        when(rotation.probe(forWorkspace(workspace)))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(
-                        1, "test", LocalDate.now(ZoneOffset.UTC).plusDays(1)));
+                        1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(1)));
         when(rotation.rotateToken(forWorkspace(workspace), any())).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
@@ -483,9 +483,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         var connection = connection("resumed-old");
         long workspace = connection.getWorkspace().getId();
         var before = current(connection);
-        when(rotation.getTokenInfo(forWorkspace(workspace)))
+        when(rotation.probe(forWorkspace(workspace)))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(
-                        1, "test", LocalDate.now(ZoneOffset.UTC).plusDays(1)));
+                        1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(1)));
         when(rotation.rotateToken(forWorkspace(workspace), any())).thenAnswer(invocation -> {
             var paused = connections.transition(
                     current(connection),
@@ -535,15 +535,15 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldLockBothInitializationAndScheduledChecksWithoutHoldingATransaction() {
         var connection = connection("leased");
         long workspace = connection.getWorkspace().getId();
-        when(rotation.getTokenInfo(forWorkspace(workspace))).thenAnswer(invocation -> {
+        when(rotation.probe(forWorkspace(workspace))).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
             // The second entry point cannot rotate the same credential while the first request is in flight.
             webhooks.rotateTokenIfNeeded(workspaces.findById(workspace).orElseThrow());
-            return new GitLabTokenRotationClient.TokenInfo(1, "test", null);
+            return new GitLabTokenRotationClient.TokenInfo(1, 93L, null);
         });
         lifecycle.check(workspace);
-        verify(rotation, times(1)).getTokenInfo(forWorkspace(workspace));
+        verify(rotation, times(1)).probe(forWorkspace(workspace));
         verify(rotation, never()).rotateToken(any(), any());
         assertThat(connections.findActiveGitLabConfig(workspace).orElseThrow().tokenMetadata())
                 .isNotNull();
@@ -553,9 +553,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldKeepAnotherServerFromCheckingWhileAStalledHolderIsAboutToRotate() throws Exception {
         var connection = connection("stalled-old");
         long workspace = connection.getWorkspace().getId();
-        when(rotation.getTokenInfo(forWorkspace(workspace)))
+        when(rotation.probe(forWorkspace(workspace)))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(
-                        1, "test", LocalDate.now(ZoneOffset.UTC).plusDays(1)));
+                        1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(1)));
         when(rotation.rotateToken(forWorkspace(workspace), any())).thenAnswer(invocation -> {
             // A long stall outlives any time-based lease on this name. A check on another connection still cannot
             // start.
@@ -569,7 +569,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                     "stalled-rotated", LocalDate.now(ZoneOffset.UTC).plusDays(90));
         });
         lifecycle.check(workspace);
-        verify(rotation, times(1)).getTokenInfo(forWorkspace(workspace));
+        verify(rotation, times(1)).probe(forWorkspace(workspace));
         verify(rotation, times(1)).rotateToken(forWorkspace(workspace), any());
         assertThat(connections
                         .findActiveBearerToken(workspace, IntegrationKind.GITLAB)
@@ -584,9 +584,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldRecordAnUncertainRotationWithoutRetryingOrExposingItsResponse(CapturedOutput output) {
         var connection = connection("uncertain-old");
         long workspace = connection.getWorkspace().getId();
-        when(rotation.getTokenInfo(forWorkspace(workspace)))
+        when(rotation.probe(forWorkspace(workspace)))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(
-                        1, "test", LocalDate.now(ZoneOffset.UTC).plusDays(1)));
+                        1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(1)));
         when(rotation.rotateToken(forWorkspace(workspace), any()))
                 .thenThrow(new IllegalStateException("secret-rotation-response"));
         lifecycle.check(workspace);

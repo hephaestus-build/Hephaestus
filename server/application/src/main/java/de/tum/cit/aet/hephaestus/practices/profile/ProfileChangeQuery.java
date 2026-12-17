@@ -38,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * What changed on one developer's Practice profile in one window, newest first. The Practice profile overview and
- * the weekly digest both read their changes here, so one rule decides what a change is.
+ * a weekly digest written before the digest was retired both read their changes here, so one rule decides what a
+ * change is.
  *
  * <p>Standing, trend, first-result and group changes come from {@link ProfileChangeDetector}. The {@code FEEDBACK_*}
  * changes come from Practice page feedback. A change about a practice that is no longer shown is dropped.

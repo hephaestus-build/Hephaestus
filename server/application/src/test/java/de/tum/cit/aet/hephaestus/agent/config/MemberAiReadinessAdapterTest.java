@@ -31,7 +31,7 @@ class MemberAiReadinessAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         lenient().when(suppression.isAccountSuppressed(ACCOUNT)).thenReturn(false);
-        choose(false, AiChoice.CLOUD);
+        choose(AiChoice.CLOUD);
         lenient()
                 .when(routing.bindingForPeople(
                         WORKSPACE, ModelPurpose.PRACTICE_REVIEW, List.<@Nullable Long>of(ACCOUNT)))
@@ -46,28 +46,28 @@ class MemberAiReadinessAdapterTest extends BaseUnitTest {
     @Test
     void shouldRefuseAsErasedBeforeAnyOtherReasonWhenTheAccountIsSuppressed() {
         lenient().when(suppression.isAccountSuppressed(ACCOUNT)).thenReturn(true);
-        choose(true, AiChoice.NO_AI);
+        choose(AiChoice.NO_AI);
 
         assertThat(adapter.practiceReviewRefusal(WORKSPACE, ACCOUNT)).contains(AiRefusalReason.PERSON_ERASED);
     }
 
     @Test
     void shouldRefuseAsNoAiWhenTheMemberChoseNoAi() {
-        choose(false, AiChoice.NO_AI);
+        choose(AiChoice.NO_AI);
 
         assertThat(adapter.practiceReviewRefusal(WORKSPACE, ACCOUNT)).contains(AiRefusalReason.NO_AI);
     }
 
     @Test
-    void shouldRefuseAsChoiceRequiredWhenTheWorkspaceRequiresAChoiceTheMemberHasNotMade() {
-        choose(true, null);
+    void shouldAdmitTheReviewOfAMemberWithoutAChoice() {
+        choose(null);
 
-        assertThat(adapter.practiceReviewRefusal(WORKSPACE, ACCOUNT)).contains(AiRefusalReason.CHOICE_REQUIRED);
+        assertThat(adapter.practiceReviewRefusal(WORKSPACE, ACCOUNT)).isEmpty();
     }
 
     @Test
     void shouldRefuseAsUnavailableWhenNoReviewModelServesTheMember() {
-        choose(false, null);
+        choose(null);
         lenient()
                 .when(routing.bindingForPeople(
                         WORKSPACE, ModelPurpose.PRACTICE_REVIEW, List.<@Nullable Long>of(ACCOUNT)))
@@ -85,9 +85,7 @@ class MemberAiReadinessAdapterTest extends BaseUnitTest {
         assertThat(adapter.conversationRefusal(WORKSPACE, ACCOUNT)).contains(AiRefusalReason.CHOICE_REQUIRED);
     }
 
-    private void choose(boolean required, @Nullable AiChoice choice) {
-        lenient()
-                .when(preferences.forDeveloper(WORKSPACE, ACCOUNT))
-                .thenReturn(new MemberAiPreferences.Decision(required, choice));
+    private void choose(@Nullable AiChoice choice) {
+        lenient().when(preferences.forDeveloper(ACCOUNT)).thenReturn(new MemberAiPreferences.Decision(choice));
     }
 }

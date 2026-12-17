@@ -155,11 +155,8 @@ export function SilentModeCard({
 						</DialogDescription>
 					</DialogHeader>
 					<Field>
-						<FieldLabel htmlFor="silent-mode-reason">
-							Why are you silencing the instance?
-						</FieldLabel>
+						<FieldLabel>Why are you silencing the instance?</FieldLabel>
 						<Textarea
-							id="silent-mode-reason"
 							value={reason}
 							onChange={(event) => setReason(event.target.value)}
 							placeholder="e.g. Investigating incident #42, bad feedback going out"
@@ -207,13 +204,12 @@ export function SilentModeCard({
 						</Alert>
 					) : null}
 					<form onSubmit={confirmRelease} className="grid gap-4">
-						<Field data-invalid={mismatch}>
-							<FieldLabel htmlFor="silent-mode-release-confirm">
+						<Field invalid={mismatch}>
+							<FieldLabel>
 								Enter <span className="font-mono font-medium">{RELEASE_CONFIRM_WORD}</span> to
 								confirm
 							</FieldLabel>
 							<Input
-								id="silent-mode-release-confirm"
 								value={confirmWord}
 								disabled={pending || releaseDisabled}
 								onChange={(event) => {
@@ -223,11 +219,9 @@ export function SilentModeCard({
 								autoComplete="off"
 								autoCapitalize="off"
 								spellCheck={false}
-								aria-invalid={mismatch}
-								aria-describedby={mismatch ? "silent-mode-release-error" : undefined}
 							/>
 							{mismatch && (
-								<FieldError id="silent-mode-release-error">
+								<FieldError match>
 									That does not match. Enter “{RELEASE_CONFIRM_WORD}” exactly.
 								</FieldError>
 							)}

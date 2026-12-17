@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
@@ -86,9 +86,9 @@ export const Loading = meta.story({
 export const FailedToLoad = meta.story({
 	args: { error: true, providers: [] },
 	play: async ({ args }) => {
-		await expect(await screen.findByRole("alert")).toHaveTextContent(
-			"We could not load the sign-in options",
-		);
+		await expect(
+			await within(await screen.findByRole("dialog")).findByRole("alert"),
+		).toHaveTextContent("We could not load the sign-in options");
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetry).toHaveBeenCalled();
 	},

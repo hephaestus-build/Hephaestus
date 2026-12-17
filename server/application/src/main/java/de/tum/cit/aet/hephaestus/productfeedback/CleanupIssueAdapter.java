@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.UUID;
@@ -37,16 +38,13 @@ class CleanupIssueAdapter implements ActionAdapter {
     }
 
     static ActionRequest request(ObjectMapper mapper, UUID recordId, Instant until) {
-        return new ActionRequest(
+        return ActionRequest.keyedByIdempotency(
                 ActionKind.CLEANUP_ISSUE,
                 null,
                 KEY_PREFIX + recordId,
                 KEY_PREFIX + recordId,
                 mapper.valueToTree(new Payload(recordId)),
-                null,
-                MAX_ATTEMPTS,
-                until,
-                null);
+                new ActionRequest.Options(null, MAX_ATTEMPTS, until, null, RestoreScope.NotNeeded.INSTANCE));
     }
 
     @Override

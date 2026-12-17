@@ -185,9 +185,12 @@ Before the sandbox sends text to be stored or published, it replaces each creden
 A command can still act through the programs of its own sandbox.
 The token limits what the sandbox can do:
 
-- The gateway takes it only from an address in the cluster network.
+- The gateway takes it only from the address of its sandbox's first call. A call from another address takes the sandbox back.
 - It works only for the routes of the runs that its sandbox holds.
 - It stops working when its sandbox ends.
+
+The binding needs the gateway to see each sandbox Pod's own address.
+Do not put source NAT, a proxy or a mesh sidecar between the sandboxes and the gateway.
 
 The server checks the subject, current run epoch, lease, and turn state on every write.
 

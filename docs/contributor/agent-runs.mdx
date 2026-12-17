@@ -10,28 +10,12 @@ Each kind's domain row points to its run and keeps its own lifecycle.
 Review jobs and conversation turns are on runs. Every transition that a caller makes on a run goes through `AgentRuns` in `agent.run`.
 `AgentRunReaper` is the only other writer: it takes back expired leases and ends overdue runs.
 
-## Proactive digests
+## Retired digests
 
-`DIGEST` is proactive conversation work in the `BACKGROUND` band.
+`DIGEST` was proactive conversation work in the `BACKGROUND` band. Hephaestus retired the weekly digest on 2026-12-09.
+No code enqueues a `DIGEST` run now.
+The kind stays in `AgentRunKind` because finished runs, turns and usage rows keep it, and because an erasure still stops a queued run that an earlier server left.
 Its subject is `conversation:<id>`, the same subject as a requested `TURN`.
-The subject's unique lease prevents both from writing to the conversation at the same time.
-Both kinds share the conversation capacity limit, sandbox runner, admission and turn lifecycle.
-Queued digests yield to questions of the same conversation.
-A leased digest keeps its fence until it ends.
-A pull takes the physical sandbox write lock without waiting.
-Other pulls return no work while that claim commits.
-
-`DigestSchedule` selects opted-in accounts on Monday and enqueues one turn per workspace and week.
-The turn has the surface `SYSTEM` and a real `DIGEST` stimulus with its captured fact membership.
-It has no developer question.
-The context source renders that membership under the current evidence permissions.
-
-`DigestAdmission` checks the subscription, membership, delivery window and available facts before work starts, before each model call and at completion.
-Every captured feedback item and profile change must still be eligible, even when other facts remain.
-A refused completion stores no answer and sends no note.
-The digest stays out of the timeline until its turn is `DONE`.
-The answer and notification actions then commit together.
-The outbox owns the Slack or email send.
 
 ## States
 
@@ -175,19 +159,13 @@ A repeated holder end succeeds only for the same epoch and reason.
 ## Clocks
 
 A run has two time limits. Dispatch, gateway wake and claim check both limits. The lease write checks again after it picks a row.
-Live runs use the database clock. During a [replay](./mentoring-evaluation.mdx#internal-evaluation-controls), conversation work deadlines and digest contact cutoffs use the controlled clock. Lease lifetimes use the database clock in both modes.
+Live runs use the database clock. During a [replay](./mentoring-evaluation.mdx#internal-evaluation-controls), conversation work deadlines use the controlled clock. Lease lifetimes use the database clock in both modes.
 
 - The **start window** (`start_within_seconds`) limits how long a run can wait for room after it is due.
-  The reaper checks this window when a run is first in its subject. It checks a digest at any queue position.
+  The reaper checks this window when a run is first in its subject.
   When the window elapses, the reaper ends the run as `NOT_STARTED`.
   A question gets the same window when a requeue makes it due again.
-  Java resolves the Monday contact cutoff in the person's time zone. The digest stimulus stores the cutoff as a UTC instant.
-  A digest stimulus without a valid cutoff instant is neither claimable nor overdue.
-  A new writer also records the relative start window so a rollback to an earlier server can still expire the digest.
   Enqueue latency and retries do not move this cutoff.
-  Erasing a digest stimulus stops its turn and cancels its run in the erasure transaction.
-  The reaper stops queued digests that an earlier server erased without ending the run.
-  A subject claim also cleans up those digests in its own conversation.
 - **Deadline** (`deadline`): it bounds the current claim.
   A live conversation attempt stores its absolute work limit from the turn's database start plus the model timeout.
   The run deadline includes the grace to end the attempt.
@@ -327,6 +305,8 @@ A session's place is its practice's place in the attempt's assignments, which th
 The gateway takes that place from the practice that the session names, and only for a practice of the attempt.
 A review's composition does not wait behind the measurements of a wider review.
 If two workspaces have the same number of granted calls, the workspace whose last grant in that band is older goes first.
+Calls without a workspace count as two workspaces here: the instance calls, and the personal AI calls.
+Thus, personal AI calls in flight do not move a waiting draft back.
 Every physical call joins this queue, including composition.
 
 A background call that waits rises one band for each `hephaestus.agent.capacity.permit-aging`, 30 seconds by default.
@@ -835,8 +815,12 @@ The claim names the zero-replica warm pool of its kind, and it carries two varia
   The image's entrypoint (`sandbox-entry.sh`) removes it from the environment and gives it to the driver on standard input.
 - `HEPHAESTUS_GATEWAY_URL`: the gateway address. The server resolves the gateway Service to its address, because a sandbox has no DNS.
 
-The gateway accepts a sandbox token only on `/internal/agent/**` on the gateway port. It checks the signature, then checks that the sandbox is live and before its shutdown. A token stops at once when its sandbox is taken back.
-The first call makes the sandbox `READY`. A later call that leases no run is no use of the sandbox, so a sandbox that only polls still goes idle.
+The gateway accepts a sandbox token only on `/internal/agent/**` and the model routes on the gateway port.
+It checks the signature, then checks that the sandbox is live and before its shutdown.
+The first call records the address of the connection peer and makes the sandbox `READY`.
+The gateway accepts later calls only from that address. For a call from a different address, it returns `401` and takes the sandbox back.
+A token stops at once when its sandbox is taken back.
+A later call that leases no run is no use of the sandbox, so a sandbox that only polls still goes idle.
 A sandbox token expires at the sandbox's shutdown time, which is at most the life of the key that signs it.
 
 `POST /internal/agent/next` leases the subject's next run to the sandbox with `AgentRuns.claimSubject`: the same rule and order as a claim, within one subject. It holds the sandbox's row in the same transaction, so the reaper cannot take the sandbox back between the check and the lease.

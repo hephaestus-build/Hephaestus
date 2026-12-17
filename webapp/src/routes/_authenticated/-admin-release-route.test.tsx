@@ -112,7 +112,7 @@ describe("instance overview release card", () => {
 		await screen.findByText(/GitHub rate-limited the request/u, {}, ROUTE_RENDER_WAIT);
 		expect(checks).toBe(1);
 		expect(screen.queryByText("Up to date")).toBeNull();
-		expect(screen.getByRole("status").textContent).toBe("Check failed");
+		expect(within(screen.getByRole("main")).getByRole("status").textContent).toBe("Check failed");
 		expect(screen.getByRole("button", { name: "Check now" }).hasAttribute("disabled")).toBe(true);
 	});
 

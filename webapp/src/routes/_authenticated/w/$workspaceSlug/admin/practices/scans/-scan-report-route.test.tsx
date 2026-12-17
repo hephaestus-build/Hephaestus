@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 
+import { getScanQueryKey, getScanReportQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { ScanReport, ScanSummary } from "@/api/types.gen";
 import { SCAN_POLL_MS } from "@/components/admin/practice-scans/scan-display";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
@@ -11,6 +12,7 @@ import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-conten
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
+import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
@@ -80,6 +82,8 @@ function figure(counts: HTMLElement, label: string): string | null | undefined {
 	const term = within(counts).getByText(label, { selector: "dt" });
 	return term.nextElementSibling?.textContent;
 }
+
+const outage = () => HttpResponse.json({ status: 503 }, { status: 503 });
 
 describe("scan report route", () => {
 	afterEach(() => {
@@ -349,6 +353,54 @@ describe("scan report route", () => {
 		const table = await screen.findByRole("table", { name: "Problems in this scan" });
 		await within(table).findByText("Not compared");
 		expect(screen.queryByText("Now met")).toBeNull();
+	});
+
+	it("keeps the report Retry in place until both reads settle", async () => {
+		const scan = wireScan();
+		serveReport({ scan: () => scan });
+		const { queryClient } = renderRouteAtWithRouter(REPORT_URL);
+		await screen.findByRole("heading", { name: "ls1intum/hephaestus" }, ROUTE_RENDER_WAIT);
+
+		const path = { workspaceSlug: "acme", scanId: SCAN_ID };
+		const scanKey = getScanQueryKey({ path });
+		const reportKey = getScanReportQueryKey({ path });
+		const scanUrl = "*/workspaces/:workspaceSlug/practices/scans/:scanId";
+		const reportUrl = `${scanUrl}/report`;
+		server.use(http.get(scanUrl, outage), http.get(reportUrl, outage));
+		await act(async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: scanKey }),
+				queryClient.invalidateQueries({ queryKey: reportKey }),
+			]);
+		});
+
+		const retry = await screen.findByRole("button", { name: "Retry" });
+		const held = deferred<Response>();
+		server.use(
+			http.get(scanUrl, () => HttpResponse.json({ status: 403 }, { status: 403 })),
+			http.get(reportUrl, async () => held.promise),
+		);
+		const user = userEvent.setup();
+		retry.focus();
+		try {
+			await user.keyboard("{Enter}");
+			await waitFor(() => {
+				expect(queryClient.getQueryState(scanKey)?.fetchStatus).toBe("idle");
+				expect(queryClient.getQueryData(scanKey)).toBeUndefined();
+				expect(queryClient.getQueryState(reportKey)?.fetchStatus).toBe("fetching");
+			});
+			expect(retry.isConnected).toBe(true);
+			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			screen.getByRole("heading", { name: "ls1intum/hephaestus" });
+		} finally {
+			held.resolve(HttpResponse.json(wireReport(scan)));
+		}
+
+		await screen.findByText("You do not have access to this scan");
+		expect(retry.isConnected).toBe(false);
+		expect(screen.queryByRole("button", { name: /Retry/u })).toBeNull();
 	});
 
 	it("says it could not load the scan and loads it on retry", async () => {

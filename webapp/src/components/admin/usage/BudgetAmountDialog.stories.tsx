@@ -108,7 +108,7 @@ export const ZeroPausesImmediately = meta.story({
 		await userEvent.type(input, "0");
 		await userEvent.click(dialog.getByRole("button", { name: /save cap/iu }));
 
-		await expect(input).toHaveAttribute("aria-invalid", "false");
+		await expect(input).toBeValid();
 		await expect(dialog.queryByRole("alert")).toBeNull();
 		dialog.getByRole("button", { name: /remove cap/iu });
 		await expect(args.onSubmit).toHaveBeenCalledWith(0);

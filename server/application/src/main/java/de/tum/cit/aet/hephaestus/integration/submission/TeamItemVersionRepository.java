@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.submission;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.integration.submission.dto.TeamVersionDTO;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +37,17 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             nativeQuery = true)
     Optional<String> findStandingItemKind(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
+    /** The kinds of the workspace's standing items among the given ids. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository$ItemKindRow(i.id, i.kind)
+        FROM TeamItem i
+        WHERE i.workspaceId = :workspaceId AND i.id IN :itemIds AND i.removedAt IS NULL
+        """)
+    List<ItemKindRow> findStandingItemKinds(
+            @Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
+
+    record ItemKindRow(Long itemId, String kind) {}
+
     /**
      * The version if it is available now, by the database clock, and belongs to the workspace's standing item of this
      * kind. A team's removal removes its items in the same transaction, so a standing item has a standing team.
@@ -51,6 +64,19 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             @Param("itemId") long itemId,
             @Param("kind") String kind,
             @Param("versionId") UUID versionId);
+
+    /**
+     * The newest version of the workspace's standing item that is available now, as {@link #findAvailableSequence}
+     * reads it.
+     */
+    @Query(
+            value = "SELECT v.id FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId AND i.removed_at IS NULL"
+                    + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()"
+                    + " ORDER BY v.sequence_number DESC LIMIT 1",
+            nativeQuery = true)
+    Optional<UUID> findNewestAvailable(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
     /**
      * Every element of every snapshot of the version, with its snapshot, in line order, while the version is available
@@ -116,6 +142,38 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             @Param("kind") String kind,
             @Param("versionId") UUID versionId);
 
+    /**
+     * The elements of the version's main snapshot among {@code elementIds}, with their text, while the version is
+     * available as {@link #findAvailableElements} reads it. An id that the snapshot does not hold has no row.
+     */
+    @Query(
+            value = "SELECT e.element_id AS \"elementId\", e.kind AS \"kind\", e.label AS \"label\","
+                    + " e.text AS \"text\""
+                    + " FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id"
+                    + " AND s.role = 'MAIN'"
+                    + " JOIN team_element e ON e.snapshot_id = s.id AND e.workspace_id = s.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND v.id = :versionId AND v.item_id = :itemId"
+                    + " AND i.removed_at IS NULL AND e.element_id IN (:elementIds)"
+                    + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()",
+            nativeQuery = true)
+    List<ElementText> findAvailableMainElements(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("versionId") UUID versionId,
+            @Param("elementIds") Collection<String> elementIds);
+
+    interface ElementText {
+        String getElementId();
+
+        String getKind();
+
+        String getLabel();
+
+        String getText();
+    }
+
     interface ElementLines {
         String getSnapshotKey();
 
@@ -172,6 +230,28 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
     }
 
     /**
+     * The accounts that submitted a version, in any state, of each of the workspace's items of {@code kind} among
+     * {@code itemIds}. A version whose submitter was erased names no one.
+     */
+    @Query(
+            value = "SELECT DISTINCT v.item_id AS \"itemId\", v.submitted_by AS \"accountId\""
+                    + " FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND i.kind = :kind AND v.item_id IN (:itemIds)"
+                    + " AND v.submitted_by IS NOT NULL",
+            nativeQuery = true)
+    List<Submitter> findSubmitters(
+            @Param("workspaceId") long workspaceId,
+            @Param("kind") String kind,
+            @Param("itemIds") Collection<Long> itemIds);
+
+    interface Submitter {
+        long getItemId();
+
+        long getAccountId();
+    }
+
+    /**
      * The title of each version of the workspace among {@code versionIds} that is available now, by the database clock,
      * on a team item that is not removed, and that has a title. One statement, so an end that commits beside it is
      * either read or not. A public constant, so the database tier runs this statement itself.
@@ -193,6 +273,27 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
 
         String getTitle();
     }
+
+    /**
+     * The team's versions after a position, newest submission first, in any state. A version is available as
+     * {@link #findAvailableSequence} reads it. Its title is read only then, because a version can expire before the job
+     * that ends it deletes the title.
+     */
+    @NativeQuery("SELECT v.id, v.item_id, v.sequence_number,"
+            + " CASE WHEN a.available THEN NULLIF(v.title, '') END AS title, v.submitted_at, a.available"
+            + " FROM team_item_version v"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " CROSS JOIN LATERAL (SELECT v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()"
+            + " AND i.removed_at IS NULL AS available) a"
+            + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId"
+            + " AND (v.submitted_at, v.id) < (:submittedAt, :versionId)"
+            + " ORDER BY v.submitted_at DESC, v.id DESC LIMIT :limit")
+    List<TeamVersionDTO> findOfTeamBefore(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("submittedAt") Instant submittedAt,
+            @Param("versionId") UUID versionId,
+            @Param("limit") int limit);
 
     /** The number of each version of the workspace among {@code versionIds} in its item, in any state. */
     @Query(
@@ -226,6 +327,26 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
 
         String getSnapshotKey();
     }
+
+    /**
+     * The label of each element of the workspace in {@code snapshotIds} whose id is among {@code elementIds}, while its
+     * version is available now, by the database clock, on a team item that is not removed. The expiry date is read as
+     * well as the state, because it passes without a write and the element rows stay until the job ends the version.
+     * One statement, so an end that commits beside it is either read or not.
+     */
+    @NativeQuery("SELECT e.snapshot_id, e.element_id, e.label FROM team_element e"
+            + " JOIN team_snapshot s ON s.id = e.snapshot_id AND s.workspace_id = e.workspace_id"
+            + " JOIN team_item_version v ON v.id = s.version_id AND v.workspace_id = s.workspace_id"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " WHERE e.workspace_id = :workspaceId AND e.snapshot_id IN (:snapshotIds)"
+            + " AND e.element_id IN (:elementIds)"
+            + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp() AND i.removed_at IS NULL")
+    List<ElementLabel> findAvailableLabels(
+            @Param("workspaceId") long workspaceId,
+            @Param("snapshotIds") Collection<UUID> snapshotIds,
+            @Param("elementIds") Collection<String> elementIds);
+
+    record ElementLabel(UUID snapshotId, String elementId, String label) {}
 
     interface VersionEnd {
         UUID getVersionId();

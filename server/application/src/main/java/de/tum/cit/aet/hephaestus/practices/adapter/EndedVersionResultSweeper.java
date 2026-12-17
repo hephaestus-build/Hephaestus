@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.core.PrivacyJobMetrics.Job;
 import de.tum.cit.aet.hephaestus.core.PrivacyJobMetrics.Outcome;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
@@ -37,11 +38,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Deletes the results of submitted versions that have ended (ADR 0165), with the feedback and advice that rest on them,
- * and clears the staged content and the job output that can quote them: nothing derived from a version outlives it. The
- * review stays.
+ * and clears the staged content, the job output and the trial report that can quote them: nothing derived from a
+ * version outlives it. The review stays.
  *
  * <p>One transaction for each review. It locks the review and the reviews that reuse its results, then the item, then
- * the results, the order that admission takes, so no admission reads a result between the read and the delete. A capture
+ * the results, the order that admission takes, so no admission reads a result between the read and the delete. Before
+ * these locks it takes the workspace's context fence, but only for a review whose results it will erase: a review with
+ * no results, or with an unfinished job, does not hold back the workspace's turns. A capture
  * can still add a reuse until the results are locked, so the job then asks again who uses them. It locks no version,
  * because an end is permanent. A review with an unfinished job waits for a later run.
  *
@@ -66,6 +69,7 @@ class EndedVersionResultSweeper {
     private final EndedVersionRepository reviews;
     private final ResultRepository results;
     private final DerivedResultEraser eraser;
+    private final ConversationContextLocks context;
     private final ItemIndexService items;
     private final SubmittedVersions versions;
     private final ReviewRuntimeQuery runtime;
@@ -81,6 +85,7 @@ class EndedVersionResultSweeper {
             EndedVersionRepository reviews,
             ResultRepository results,
             DerivedResultEraser eraser,
+            ConversationContextLocks context,
             ItemIndexService items,
             SubmittedVersions versions,
             ReviewRuntimeQuery runtime,
@@ -91,6 +96,7 @@ class EndedVersionResultSweeper {
         this.reviews = reviews;
         this.results = results;
         this.eraser = eraser;
+        this.context = context;
         this.items = items;
         this.versions = versions;
         this.runtime = runtime;
@@ -228,6 +234,8 @@ class EndedVersionResultSweeper {
         long workspaceId = review.getWorkspaceId();
         try {
             Integer removed = transaction.execute(status -> {
+                boolean erases = erasesResults(workspaceId, review.getReviewId());
+                if (erases) context.exclude(List.of(workspaceId));
                 var locked = reviews.lockReviewAndReusers(workspaceId, review.getReviewId());
                 if (locked.isEmpty()) return 0;
                 if (locked.stream().anyMatch(id -> unfinished(workspaceId, id))) return null;
@@ -235,6 +243,8 @@ class EndedVersionResultSweeper {
                 var ids = reviews.resultIds(workspaceId, review.getReviewId());
                 int erased = 0;
                 if (!ids.isEmpty()) {
+                    // The read before the locks saw nothing to erase: a later run takes the fence first.
+                    if (!erases) return null;
                     results.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new));
                     // A reuse takes a key share on its result: none commits unseen once the results are locked.
                     if (!locked.containsAll(reviews.reviewsUsingResults(workspaceId, review.getReviewId())))
@@ -245,7 +255,8 @@ class EndedVersionResultSweeper {
                 return erased
                         + reviews.clearStagedContent(
                                 workspaceId, review.getReviewId(), ReviewWithholdings.VERSION_UNAVAILABLE)
-                        + outputs.clearSettled(workspaceId, review.getReviewId());
+                        + outputs.clearSettled(workspaceId, review.getReviewId())
+                        + reviews.clearTrialReport(workspaceId, review.getReviewId());
             });
             if (removed == null) run.incomplete = true;
             else run.removed += removed;
@@ -256,6 +267,14 @@ class EndedVersionResultSweeper {
         } catch (RuntimeException e) {
             failed(review, e, run);
         }
+    }
+
+    /** Read with no lock: whether the review holds results and neither it nor a reuser has an unfinished job. */
+    private boolean erasesResults(long workspaceId, UUID review) {
+        return !reviews.resultIds(workspaceId, review).isEmpty()
+                && !unfinished(workspaceId, review)
+                && reviews.reviewsUsingResults(workspaceId, review).stream()
+                        .noneMatch(reuser -> unfinished(workspaceId, reuser));
     }
 
     /** Whether a job of the review is queued or running, or still waits for settlement. */

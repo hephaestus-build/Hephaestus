@@ -3,6 +3,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ItemRef, ProfileReview, ResultList } from "@/api/types.gen";
+import { Timeline } from "@/components/ui/timeline";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import {
 	detailFeedback,
@@ -68,9 +69,9 @@ const meta = preview.meta({
 	render: (args) => <Answerable {...args} />,
 	decorators: [
 		(Story) => (
-			<ol>
+			<Timeline aria-label="Reviews">
 				<Story />
-			</ol>
+			</Timeline>
 		),
 	],
 });

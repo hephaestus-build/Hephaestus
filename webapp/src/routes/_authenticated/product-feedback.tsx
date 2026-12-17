@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
 import { MessageSquarePlus } from "lucide-react";
+import { readRetry } from "@/components/common/panel-state";
 
 import { listMyProductFeedbackOptions } from "@/api/@tanstack/react-query.gen";
 import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
@@ -43,9 +44,7 @@ function YourProductFeedbackPage() {
 		state = {
 			status: "error",
 			error: reportsQuery.error,
-			onRetry: () => {
-				void reportsQuery.refetch();
-			},
+			...readRetry(reportsQuery),
 		};
 	} else {
 		state = { status: "ready", reports: reportsQuery.data };

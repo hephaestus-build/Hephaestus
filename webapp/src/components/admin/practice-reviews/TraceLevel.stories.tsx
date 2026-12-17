@@ -10,6 +10,7 @@ import { eventLabel, untouchedItemTrace } from "@/components/practice-trace/fixt
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 
+import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { FeedbackLevel } from "./FeedbackLevel";
 import { feedbackDetail, problemDetail, resultDetail, reviewDetail } from "./fixtures";
 import { LINEAGE_FEEDBACK, LINEAGE_REVIEW_ID, wholeReview } from "./lineage-fixtures";
@@ -76,9 +77,6 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 								feedback:
 									richReviewFixture.feedbackById.get(record.id) ?? feedbackDetail(record.id),
 							}}
-							isDeciding={false}
-							onApprove={fn()}
-							onReject={fn()}
 							onChangeWithdrawal={fn(async () => undefined)}
 							isChangingWithdrawal={false}
 							onRetryWithdrawal={fn()}
@@ -133,6 +131,7 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 
 const meta = preview.meta({
 	component: TraceLevel,
+	loaders: [feedbackMarkdownLoader],
 	parameters: {
 		layout: "fullscreen",
 		router: { initialUrl: `/?detail=trace:review:${LINEAGE_REVIEW_ID}` },
@@ -354,7 +353,7 @@ export const Empty = meta.story({
 });
 
 export const LoadError = meta.story({
-	args: { chain: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { chain: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();

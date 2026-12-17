@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { combineReadFailures, panelState, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -13,16 +14,13 @@ import {
 	updateConnectionStatusMutation,
 	updateSlackChannelConsentMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { SlackScopes } from "@/api/types.gen";
+
 import { syncPollInterval } from "@/components/admin/integrations/sync-format";
 import type {
 	WorkspaceSlackChannelsSettingsProps,
 	SlackConsentTarget,
 } from "@/components/admin/integrations/WorkspaceSlackChannelsSettings";
-import type {
-	SlackScopeCheck,
-	WorkspaceSlackConnectionSettingsProps,
-} from "@/components/admin/integrations/WorkspaceSlackConnectionSettings";
+import type { WorkspaceSlackConnectionSettingsProps } from "@/components/admin/integrations/WorkspaceSlackConnectionSettings";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useConnectionSync } from "@/hooks/use-connection-sync";
 import { useSlackConsentHistory } from "@/hooks/use-slack-consent-history";
@@ -64,10 +62,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 		loadError != null &&
 		(!workspaceQuery.isError || workspaceRetained) &&
 		(!catalogQuery.isError || catalogRetained);
-	const retryLoad = () => {
-		void workspaceQuery.refetch();
-		void catalogQuery.refetch();
-	};
+	const loadFailure = combineReadFailures([workspaceQuery, catalogQuery]);
 
 	const sync = useConnectionSync({
 		workspaceSlug,
@@ -76,7 +71,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 		credentialsUnreadableSince: entry?.credentialsUnreadableSince,
 		isConnectionLoading: isLoading,
 		connectionError: loadError,
-		retryConnection: retryLoad,
+		connectionReads: [workspaceQuery, catalogQuery],
 		resourceNoun: "channel",
 		resourceNounPlural: "channels",
 		// Slack sends no message counts: in a quiet channel, a falling count would tell who opted out.
@@ -264,17 +259,20 @@ export function useSlackIntegration(workspaceSlug: string) {
 			return {
 				state: "connected",
 				credentialsUnreadableSince: entry.credentialsUnreadableSince,
-				scopeCheck: slackScopeCheck(slackScopesQuery),
+				scopeCheck: panelState(slackScopesQuery, ({ missingScopes }) => ({
+					status: "ready" as const,
+					missingScopes,
+				})),
 				onReconnect: startSlackOAuth,
-				isReconnecting: connect.isPending,
+				reconnectPending: connect.isPending,
 				onDisconnect: disconnectSlack,
-				isDisconnecting: disconnect.isPending,
+				disconnectPending: disconnect.isPending,
 			};
 		}
 		if (entry?.connectable === false) {
 			return { state: "not-enabled" };
 		}
-		return { state: "disconnected", onConnect: startSlackOAuth, isConnecting: connect.isPending };
+		return { state: "disconnected", onConnect: startSlackOAuth, pending: connect.isPending };
 	}
 
 	return {
@@ -286,7 +284,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 		isLoading,
 		loadError,
 		connectionRetained,
-		retryLoad,
+		loadFailure,
 		syncStatusHeaderProps: sync.syncStatusHeaderProps,
 		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
@@ -297,17 +295,13 @@ export function useSlackIntegration(workspaceSlug: string) {
 			loading: isConnectionActive && slackChannelsQuery.isLoading,
 			isError: isConnectionActive && channelsFailed,
 			error: slackChannelsQuery.error,
-			onRetry: () => {
-				void slackChannelsQuery.refetch();
-			},
+			...readRetry(slackChannelsQuery),
 			refreshFailure:
 				isConnectionActive && channelsRetained
 					? {
 							error: slackChannelsQuery.error,
-							pending: slackChannelsQuery.isFetching,
-							onRetry: () => {
-								void slackChannelsQuery.refetch();
-							},
+
+							...readRetry(slackChannelsQuery),
 						}
 					: undefined,
 			channelCandidates: candidatesQuery.isError ? [] : (candidatesQuery.data ?? []),
@@ -315,10 +309,8 @@ export function useSlackIntegration(workspaceSlug: string) {
 			candidatesFailure: candidatesQuery.isError
 				? {
 						error: candidatesQuery.error,
-						pending: candidatesQuery.isFetching,
-						onRetry: () => {
-							void candidatesQuery.refetch();
-						},
+
+						...readRetry(candidatesQuery),
 					}
 				: undefined,
 			onRegisterChannel: handleRegisterChannel,
@@ -327,19 +319,4 @@ export function useSlackIntegration(workspaceSlug: string) {
 			...history,
 		} satisfies WorkspaceSlackChannelsSettingsProps,
 	};
-}
-
-function slackScopeCheck(query: UseQueryResult<SlackScopes, unknown>): SlackScopeCheck {
-	if (query.isError) {
-		return {
-			state: "failed",
-			onRetry: () => {
-				void query.refetch();
-			},
-			isRetrying: query.isFetching,
-		};
-	}
-	return query.data === undefined
-		? { state: "checking" }
-		: { state: "checked", missingScopes: query.data.missingScopes };
 }

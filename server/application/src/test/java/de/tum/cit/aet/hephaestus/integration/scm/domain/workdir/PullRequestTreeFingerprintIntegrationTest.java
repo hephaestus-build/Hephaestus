@@ -105,7 +105,7 @@ class PullRequestTreeFingerprintIntegrationTest extends BaseIntegrationTest {
                 String captured = SourceFingerprint.git(kind, GitTreeSnapshots.treeIdentity(head, base));
                 var otherHost = mirror("other-host").manager();
                 assertThat(otherHost.isRepositoryCloned(scope.key())).isFalse();
-                assertThat(items.fingerprints(scope.item(), Set.of(kind), null))
+                assertThat(items.read(scope.item(), Set.of(kind), null, null).fingerprints())
                         .as("the server reads what the capture read, from the pull request's commits alone")
                         .containsEntry(kind, captured);
 
@@ -125,7 +125,7 @@ class PullRequestTreeFingerprintIntegrationTest extends BaseIntegrationTest {
                         .call();
                 otherHost.ensureRepository(scope.key(), upstreamPath.toUri().toString(), null);
 
-                assertThat(items.fingerprints(scope.item(), Set.of(kind), null))
+                assertThat(items.read(scope.item(), Set.of(kind), null, null).fingerprints())
                         .as("nothing the practice can read changed")
                         .containsEntry(kind, captured);
                 try (var checkout = Git.open(capture.stagingDir().toFile())) {

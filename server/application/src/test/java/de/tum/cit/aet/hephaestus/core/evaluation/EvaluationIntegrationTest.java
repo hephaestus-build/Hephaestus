@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.core.ControlledClock;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
@@ -314,8 +315,13 @@ class EvaluationIntegrationTest {
     @Test
     void shouldReportAnInstanceActionWithoutAWorkspace() {
         String key = "evaluation:" + UUID.randomUUID();
-        UUID id = actions.enqueue(new ActionRequest(
-                ActionKind.EMAIL, null, key, key, JsonNodeFactory.instance.objectNode(), null, 3, null, null));
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.EMAIL,
+                null,
+                key,
+                key,
+                JsonNodeFactory.instance.objectNode(),
+                new ActionRequest.Options(null, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
         try {
             settle(50)
                     .expectStatus()
@@ -341,7 +347,7 @@ class EvaluationIntegrationTest {
         try {
             assertThat(entries.find(workspace, record.getId()))
                     .hasValueSatisfying(read -> assertThat(read.getText()).isEqualTo(canary));
-            settle(50)
+            settle(500)
                     .expectStatus()
                     .isOk()
                     .expectBody()

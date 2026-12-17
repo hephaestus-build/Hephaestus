@@ -20,13 +20,15 @@ import de.tum.cit.aet.hephaestus.workspace.exception.OwnerRoleFollowsNoProviderE
 import java.time.Clock;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.data.core.PropertyPath;
+import org.springframework.data.core.PropertyReferenceException;
+import org.springframework.data.core.TypeInformation;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -268,6 +270,8 @@ public class MembershipService {
         var workspace = lockForMembershipChange(workspaceId);
         var member = requireMembership(workspaceId, accountId);
         authorizeRoleChange(workspace, accountId, member, null);
+        // An admin's removal also refuses the person's way back through every team project join link that exists now.
+        audit.removedByAdmin(workspaceId, accountId);
         if (member.getLeftAt() != null) {
             audit.confirmDeparture(workspaceId, accountId);
             return;
@@ -350,9 +354,11 @@ public class MembershipService {
                         case "username" ->
                             JpaSort.unsafe(
                                     order.getDirection(), "CASE WHEN " + ERASING + " THEN NULL ELSE u.login END");
+                        case "joinedAt" -> Sort.by(order);
+                        // Every member reads this list, so it sorts by nothing that the list does not show them.
                         default ->
-                            Sort.by(order.withProperty(PropertyPath.from(order.getProperty(), Membership.class)
-                                    .toDotPath()));
+                            throw new PropertyReferenceException(
+                                    order.getProperty(), TypeInformation.of(Membership.class), List.of());
                     });
         }
         var page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort.and(Sort.by("id.accountId")));
@@ -437,7 +443,7 @@ public class MembershipService {
             throw new LastOwnerRemovalException(workspace.getDisplayName());
     }
 
-    private static WorkspaceAuditSnapshots.RoleSnapshot snapshot(Membership member) {
+    static WorkspaceAuditSnapshots.RoleSnapshot snapshot(Membership member) {
         return new WorkspaceAuditSnapshots.RoleSnapshot(
                 member.getRole().name(),
                 member.isHidden(),

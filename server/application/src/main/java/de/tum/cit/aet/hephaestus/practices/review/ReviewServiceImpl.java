@@ -204,8 +204,12 @@ public class ReviewServiceImpl implements ReviewService {
                 planner.plan(request, workspace(request), ref, pinned, currentness).gated().stream()
                         .map(practice -> planner.version(request, practice))
                         .toList()));
+        var submittedVersion = pinned.item().kind().isTeamWork() ? pinned.version() : null;
         return new ReviewSourceReads.UnlockedRead(
-                currentness, kinds, items.fingerprints(pinned.item(), kinds, occasion(request)));
+                currentness,
+                kinds,
+                items.read(pinned.item(), kinds, occasion(request), submittedVersion)
+                        .fingerprints());
     }
 
     static @Nullable UUID occasion(ReviewRequest request) {

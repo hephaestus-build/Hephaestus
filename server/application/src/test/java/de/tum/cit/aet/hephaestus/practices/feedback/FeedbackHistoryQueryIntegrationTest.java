@@ -53,7 +53,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -234,6 +236,43 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     }
 
     @Test
+    void shouldCopyOnlyTheCommunicatedCardsCustodyAndCurrentness() {
+        var kept = negativeResult();
+        var omitted = negativeResult();
+        var shownJob = UUID.randomUUID();
+        var omittedJob = UUID.randomUUID();
+        when(authorize(kept).sourceJobIds()).thenReturn(List.of(shownJob));
+        when(authorize(omitted).sourceJobIds()).thenReturn(List.of(omittedJob));
+        omitted.end(ResultEndReason.REPLACED, AT);
+        results.saveAndFlush(omitted);
+        var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        var mask = JsonNodeFactory.instance.objectNode();
+        mask.putArray(FeedbackDisplayEvidence.OMITTED).add("1");
+        card.setComposition(mask);
+        feedback.saveAndFlush(card);
+        bind(card, kept);
+        basis.saveAndFlush(FeedbackBasis.builder()
+                .id(FeedbackIds.basis(card.getId(), omitted.getId(), null))
+                .workspaceId(workspace.getId())
+                .feedbackId(card.getId())
+                .resultId(omitted.getId())
+                .developerId(developerId)
+                .ordinal(1)
+                .build());
+
+        assertThat(history.forPrivateComposition(workspace.getId(), developerId, routes(kept), 10)
+                        .orElseThrow()
+                        .entries())
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.currentness()).isEqualTo(Currentness.CURRENT);
+                    assertThat(entry.feedback().copyAuthorityComplete()).isTrue();
+                    assertThat(entry.feedback().sourceJobIds()).containsExactly(shownJob);
+                    assertThat(entry.feedback().resultIds()).containsExactly(kept.getId());
+                });
+    }
+
+    @Test
     void shouldWithholdWordsTargetsAndRowsThePrivateHistoryMayNotCarry() {
         var proof = negativeResult();
         authorize(proof);
@@ -336,6 +375,11 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(entry.withdrawn()).isFalse();
     }
 
+    /** The developer's delivered copies on the work of the item, as a review other than any of this test reads them. */
+    private List<FeedbackHistoryEntry> onWork(int limit) {
+        return history.deliveredOnWork(workspace.getId(), itemId, developerId, UUID.randomUUID(), limit);
+    }
+
     private static List<PrivateFeedbackHistory.Route> routes(Result... proofs) {
         return Arrays.stream(proofs)
                 .flatMap(proof -> Stream.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)
@@ -355,9 +399,11 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         + " VALUES (?,?,'MEMBER',now(),false,false,false)",
                 workspace.getId(),
                 otherId);
-        assertThat(history.forItem(workspace.getId(), itemId, otherId, 10))
+        assertThat(history.deliveredOnWork(workspace.getId(), itemId, developerId, UUID.randomUUID(), 10))
                 .extracting(entry -> entry.feedbackId())
                 .containsExactly(publicPiece.getId());
+        assertThat(history.deliveredOnWork(workspace.getId(), itemId, otherId, UUID.randomUUID(), 10))
+                .isEmpty();
         assertThat(history.forDeveloper(workspace.getId(), otherId, AT.minusSeconds(1), 10))
                 .isEmpty();
         assertThat(history.forDeveloper(workspace.getId() + 1, developerId, AT.minusSeconds(1), 10))
@@ -367,19 +413,77 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .containsExactlyInAnyOrder(privatePiece.getId(), publicPiece.getId());
     }
 
+    /**
+     * The public history of the work selects in its query: newer private rows of the same developer and item neither
+     * reach the read nor push an older copy on the work off its page (#5293, ADR 0121 decision 4).
+     */
+    @Test
+    void shouldReadAnOlderCopyOnTheWorkPastMoreNewerPrivateRowsThanItsLimit() {
+        var older = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var undelivered = piece(FeedbackDestination.ON_WORK, FeedbackState.READY, null);
+        var newer = new ArrayList<Feedback>();
+        for (int index = 0; index < 101; index++)
+            newer.add(Feedback.builder()
+                    .id(UUID.randomUUID())
+                    .workspaceId(workspace.getId())
+                    .reviewId(reviewId)
+                    .itemId(itemId)
+                    .developerId(developerId)
+                    .destination(index % 2 == 0 ? FeedbackDestination.PRACTICE_PAGE : FeedbackDestination.CONVERSATION)
+                    .state(FeedbackState.DELIVERED)
+                    .body("Private advice " + index)
+                    .createdAt(AT.plusSeconds(index + 1))
+                    .deliveredAt(AT.plusSeconds(index + 1))
+                    .build());
+        feedback.saveAllAndFlush(newer);
+
+        assertThat(history.deliveredOnWork(workspace.getId(), itemId, developerId, UUID.randomUUID(), 100))
+                .extracting(entry -> entry.feedbackId())
+                .containsExactly(older.getId())
+                .doesNotContain(undelivered.getId());
+    }
+
+    /** A valid ID of another workspace, item or review never widens the read (#5293). */
+    @Test
+    void shouldReadNoCopyOnTheWorkOfAnotherWorkspaceItemOrTheExcludedReview() {
+        var onWork = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var other = createWorkspace(
+                "feedback-tests-other",
+                "Other feedback tests",
+                "feedback-org-other",
+                AccountType.ORG,
+                persistUser("other-owner"));
+        assertThat(ensureAdminMembership(other).getAccountId()).isEqualTo(developerId);
+        long otherItem = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',43,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                Timestamp.from(AT)));
+
+        assertThat(history.deliveredOnWork(other.getId(), itemId, developerId, UUID.randomUUID(), 10))
+                .isEmpty();
+        assertThat(history.deliveredOnWork(workspace.getId(), otherItem, developerId, UUID.randomUUID(), 10))
+                .isEmpty();
+        assertThat(history.deliveredOnWork(workspace.getId(), itemId, developerId, reviewId, 10))
+                .isEmpty();
+        assertThat(onWork(10)).extracting(entry -> entry.feedbackId()).containsExactly(onWork.getId());
+    }
+
     @Test
     void shouldExcludeHiddenSuspendedAndDepartedMembersFromHistory() {
         var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
+        var onWork = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
                 .extracting(entry -> entry.feedbackId())
-                .containsExactly(row.getId());
+                .containsExactlyInAnyOrder(row.getId(), onWork.getId());
+        assertThat(onWork(10)).extracting(entry -> entry.feedbackId()).containsExactly(onWork.getId());
         jdbc.update(
                 "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
                 developerId);
         assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
                 .isEmpty();
-        assertThat(history.forItem(workspace.getId(), itemId, developerId, 10)).isEmpty();
+        assertThat(onWork(10)).isEmpty();
         jdbc.update(
                 "UPDATE membership SET hidden=false WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
@@ -388,21 +492,20 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
             jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", developerId);
             assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
                     .isEmpty();
-            assertThat(history.forItem(workspace.getId(), itemId, developerId, 10))
-                    .isEmpty();
+            assertThat(onWork(10)).isEmpty();
         } finally {
             jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", developerId);
         }
         assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
                 .extracting(entry -> entry.feedbackId())
-                .containsExactly(row.getId());
+                .containsExactlyInAnyOrder(row.getId(), onWork.getId());
         jdbc.update(
                 "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
                 developerId);
         assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
                 .isEmpty();
-        assertThat(history.forItem(workspace.getId(), itemId, developerId, 10)).isEmpty();
+        assertThat(onWork(10)).isEmpty();
     }
 
     @Test
@@ -697,13 +800,13 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .body("Cover the failure case.")
                 .path("src/A.java")
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .writeStartedAt(AT)
                 .postedAt(AT)
                 .externalRef("confirmed-note")
                 .createdAt(AT)
                 .build());
-        var entry = history.forItem(workspace.getId(), itemId, developerId, 1).getFirst();
+        var entry = onWork(1).getFirst();
         assertThat(entry.state()).isEqualTo(FeedbackState.UNCONFIRMED);
         assertThat(entry.body()).isEqualTo("Cover the failure case.");
         var publicHistory = Objects.requireNonNull(entry.publicHistory());
@@ -759,7 +862,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .endLine(position)
                     .side(CitationSide.NEW)
                     .writeKey(copyId.toString())
-                    .writeMarker(FeedbackIds.writeMarker(copyId))
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                     .writeStartedAt(AT)
                     .postedAt(AT)
                     .externalRef("note-" + position)
@@ -788,9 +891,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 mapper.writeValueAsString(new FeedbackCompositionTrace(support, List.of(), null, null)),
                 reviewId);
 
-        var publicHistory = Objects.requireNonNull(history.forItem(workspace.getId(), itemId, developerId, 1)
-                .getFirst()
-                .publicHistory());
+        var publicHistory = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
 
         // Only the practice whose every note is closed: not the one that only the summary carries, nor the mixed one.
         assertThat(publicHistory.path("closedPractices").valueStream().map(JsonNode::asString))
@@ -844,7 +945,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .endLine(position)
                     .side(CitationSide.NEW)
                     .writeKey(copyId.toString())
-                    .writeMarker(FeedbackIds.writeMarker(copyId))
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                     .writeStartedAt(AT)
                     .postedAt(AT)
                     .externalRef("note-" + position)
@@ -865,9 +966,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 mapper.writeValueAsString(new FeedbackCompositionTrace(support, List.of(), null, null)),
                 reviewId);
 
-        var publicHistory = Objects.requireNonNull(history.forItem(workspace.getId(), itemId, developerId, 1)
-                .getFirst()
-                .publicHistory());
+        var publicHistory = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
 
         var cites = new HashMap<String, JsonNode>();
         publicHistory
@@ -920,7 +1019,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .endLine(position)
                     .side(CitationSide.NEW)
                     .writeKey(copyId.toString())
-                    .writeMarker(FeedbackIds.writeMarker(copyId))
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                     .writeStartedAt(AT)
                     .postedAt(AT)
                     .externalRef("note-" + position)
@@ -935,9 +1034,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         argThat(refs -> refs.containsAll(threads) && refs.size() == threads.size())))
                 .thenReturn(Map.of(threads.get(0), true, threads.get(1), false));
 
-        var publicHistory = Objects.requireNonNull(history.forItem(workspace.getId(), itemId, developerId, 1)
-                .getFirst()
-                .publicHistory());
+        var publicHistory = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
 
         var threadStates = new HashMap<String, JsonNode>();
         publicHistory
@@ -1130,7 +1227,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .endLine(1)
                 .side(CitationSide.NEW)
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .writeStartedAt(postedAt)
                 .postedAt(postedAt)
                 .externalRef("note-" + copyId)
@@ -1294,21 +1391,13 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     }
 
     @Test
-    void shouldExposeConfirmedPublicCopyWordsToAPeerWithoutExposingPrivateResultWords() {
+    void shouldExposeConfirmedPublicCopyWordsWithoutReadingPrivateResultWords() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         var proof = result();
         bind(row, proof);
         summary(row, FeedbackCopyState.POSTED);
         authorize(proof);
-        long peerId =
-                Objects.requireNonNull(persistAccount("Public feedback viewer").getId());
-        jdbc.update(
-                "INSERT INTO"
-                        + " membership(workspace_id,account_id,role,joined_at,review_selected,hidden,public_activity_seen)"
-                        + " VALUES (?,?,'MEMBER',now(),false,false,false)",
-                workspace.getId(),
-                peerId);
-        var entry = history.forItem(workspace.getId(), itemId, peerId, 1).getFirst();
+        var entry = onWork(1).getFirst();
         assertThat(entry.body()).isEqualTo(row.getBody());
         assertThat(entry.copyAuthorityComplete()).isTrue();
         assertThat(Objects.requireNonNull(entry.publicHistory())
@@ -1318,13 +1407,10 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         .asString())
                 .isEqualTo(row.getBody());
         verify(permission, never())
-                .find(workspace.getId(), proof.getId(), peerId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+                .find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         when(publicPermission.authorized(any(), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(false);
-        assertThat(history.forItem(workspace.getId(), itemId, peerId, 1)
-                        .getFirst()
-                        .body())
-                .isNull();
+        assertThat(onWork(1).getFirst().body()).isNull();
     }
 
     @Test
@@ -1361,7 +1447,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .build());
     }
 
-    private void authorize(Result proof) {
+    private ResultHistoryEntry authorize(Result proof) {
         var custody = new HistoryCustody(true, false, List.of(), List.of(), List.of());
         when(publicPermission.custody(argThat(row -> row != null && row.id().equals(proof.getId()))))
                 .thenReturn(custody);
@@ -1379,5 +1465,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         when(permission.find(
                         workspace.getId(), proof.getId(), developerId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Optional.of(retained));
+        return retained;
     }
 }

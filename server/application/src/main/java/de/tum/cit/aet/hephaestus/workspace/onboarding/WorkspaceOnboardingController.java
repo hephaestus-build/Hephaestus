@@ -54,9 +54,7 @@ public class WorkspaceOnboardingController {
         return service.dismiss(context, CurrentAccount.requireId());
     }
 
-    // Readable by every workspace admin: the model assignment page previews who the undeclared slot
-    // serves, which depends on whether the choice is required. Changing the settings stays with
-    // owners.
+    // Readable by every workspace admin; changing the settings stays with owners.
     @GetMapping("/settings")
     @RequireAtLeastWorkspaceAdmin
     @Operation(summary = "Get this workspace's member-onboarding settings")

@@ -53,6 +53,10 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     Optional<String> findFeedbackProducer(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    /** The review's status, without loading the review. */
+    @Query(value = "SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId", nativeQuery = true)
+    Optional<String> findStatus(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     /** Pins the first producer: the column is never written again, and the entity never writes it. */
     @Modifying
     @Query(value = """
@@ -93,6 +97,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
                      AND p.status IN ('QUEUED','READY','RUNNING')))))
         """, nativeQuery = true)
     boolean existsNewerReviewTakingOverPractice(long workspaceId, UUID reviewId, long practiceId);
+
+    /** Whether a newer review of the same item, not a trial, has sealed complete or partial (RV3 V6). */
+    @Query(value = """
+        SELECT EXISTS(SELECT 1 FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
+          WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.origin<>'TRIAL' AND r.id<>o.id
+            AND r.ordered_at>o.ordered_at AND r.sealed_at IS NOT NULL AND r.status IN ('COMPLETE','PARTIAL'))
+        """, nativeQuery = true)
+    boolean existsNewerSealedReview(long workspaceId, UUID reviewId);
 
     /** The item's queued event reviews, oldest first: each one a newer occasion can replace before its claim. */
     @Query(value = """
@@ -347,7 +359,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     List<Review> findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(long workspaceId, UUID batchId);
 
-    List<Review> findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(long workspaceId, long itemId);
+    List<Review> findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(long workspaceId, long itemId);
 
     /**
      * The scans of an item with the same setup and the same team as a review, newest first: the candidates for its
@@ -380,9 +392,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Review> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /** Filters on the stored status of a scan, as its row shows it. */
+    /**
+     * Filters on the stored status of a scan, as its row shows it. Newest first by {@link TeamAudience#REVIEW_LISTED_AT}
+     * for a reader of {@code readableTeams}, then by id, which is random: a team scan that the reader may not read
+     * sorts by its UTC day.
+     */
     @Query(
-            value = "SELECT q.* FROM review q WHERE " + SCANS_WHERE + " ORDER BY q.created_at DESC,q.id DESC",
+            value = "SELECT q.* FROM review q WHERE " + SCANS_WHERE + " ORDER BY " + TeamAudience.REVIEW_LISTED_AT
+                    + " DESC,q.id DESC",
             countQuery = "SELECT count(*) FROM review q WHERE " + SCANS_WHERE,
             nativeQuery = true)
     Page<Review> findScans(
@@ -390,7 +407,25 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             @Param("workspaceId") long workspaceId,
             @Param("repositoryItemId") @Nullable Long repositoryItemId,
             @Param("status") @Nullable String status,
+            @Param("readableTeams") String readableTeams,
             Pageable pageable);
+
+    /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */
+    @Query(
+            value =
+                    "SELECT q.id FROM review q WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING')",
+            nativeQuery = true)
+    Set<UUID> findActiveIds(@Param("workspaceId") long workspaceId);
+
+    /** The reviews with jobs to run that the reader may read (ADR 0125 decision 14; ADR 0118 decision 8). */
+    @Query(value = """
+        SELECT q.id FROM review q
+        WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING')
+          AND NOT (q.origin = 'TRIAL' AND q.requested_by_id IS DISTINCT FROM :reader) AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
+    Set<UUID> findReadableActiveIds(
+            @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("reader") long reader);
 
     String SCANS_WHERE = "q.workspace_id=:workspaceId AND q.kind=:kind"
             + " AND (CAST(:repositoryItemId AS bigint) IS NULL OR q.item_id=:repositoryItemId)"

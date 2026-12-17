@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class ReviewJobOutputsAdapter implements ReviewJobOutputs {
     private final ReviewJobRepository jobs;
+    private final ReviewCompositionBasisRepository bases;
 
     @Override
     @Transactional(readOnly = true)
@@ -24,6 +25,6 @@ class ReviewJobOutputsAdapter implements ReviewJobOutputs {
     @Override
     @Transactional
     public int clearSettled(long workspaceId, UUID reviewId) {
-        return jobs.clearSettledOutputs(workspaceId, reviewId);
+        return jobs.clearSettledOutputs(workspaceId, reviewId) + bases.deleteOfSettledJobs(workspaceId, reviewId);
     }
 }

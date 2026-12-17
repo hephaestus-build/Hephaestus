@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.workspace.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspace.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeMode;
@@ -34,6 +33,26 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
     List<ReadRow> findReadRows(long workspaceId, Collection<UUID> feedbackIds);
 
     record ReadRow(UUID feedbackId, UUID resultId, @Nullable UUID problemId, int ordinal) {}
+
+    @Query("""
+        SELECT DISTINCT p.id FROM FeedbackBasis b
+        JOIN Problem p ON p.resultId = b.resultId AND p.workspaceId = b.workspaceId
+            AND (b.problemId IS NULL OR b.problemId = p.id)
+        WHERE b.workspaceId = :workspaceId AND b.feedbackId = :feedbackId
+        """)
+    List<UUID> findProblemIds(long workspaceId, UUID feedbackId);
+
+    /** The problems that a feedback states, in the order of their results: the rows of {@link #findProblemIds}. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository$StatedProblem(p.id, p.summary)
+        FROM Problem p WHERE p.workspaceId = :workspaceId AND EXISTS (
+            SELECT 1 FROM FeedbackBasis b WHERE b.workspaceId = p.workspaceId AND b.feedbackId = :feedbackId
+                AND b.resultId = p.resultId AND (b.problemId IS NULL OR b.problemId = p.id))
+        ORDER BY p.resultId, p.position, p.id
+        """)
+    List<StatedProblem> findStatedProblems(long workspaceId, UUID feedbackId);
+
+    record StatedProblem(UUID id, String summary) {}
 
     List<FeedbackBasis> findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(long workspaceId, UUID feedbackId);
 
@@ -189,33 +208,29 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
     }
 
     /**
-     * The problems that the developer's newest answer to earlier feedback about the same problem key holds back. For
-     * feedback on the work, only an answer to feedback on the work counts: an answer on a private destination stays
-     * private.
+     * The problems whose matching feedback on another review has a Disagree or Not applicable answer as of the cutoff.
      */
     @Query(value = """
-        SELECT DISTINCT fresh.id AS id,answer.resolution AS resolution FROM problem fresh JOIN result current_result ON current_result.id=fresh.result_id AND current_result.workspace_id=fresh.workspace_id
+        SELECT DISTINCT fresh.id FROM problem fresh JOIN result current_result ON current_result.id=fresh.result_id AND current_result.workspace_id=fresh.workspace_id
          JOIN result prior ON prior.workspace_id=current_result.workspace_id AND prior.practice_id=current_result.practice_id
            AND prior.item_id=current_result.item_id AND prior.person_account_id=current_result.person_account_id
          JOIN problem old ON old.result_id=prior.id AND old.workspace_id=prior.workspace_id AND old.key=fresh.key
          JOIN feedback_basis b ON b.result_id=prior.id AND b.workspace_id=prior.workspace_id AND (b.problem_id IS NULL OR b.problem_id=old.id)
          JOIN feedback f ON f.id=b.feedback_id AND f.workspace_id=b.workspace_id AND f.person_account_id=current_result.person_account_id AND f.delivered_at IS NOT NULL
-           AND (f.destination='ON_WORK' OR NOT :onWork)
+           AND f.review_id<>:reviewId
          JOIN LATERAL (SELECT r.resolution FROM feedback_response r WHERE r.feedback_id=f.id AND r.workspace_id=f.workspace_id
+           AND r.created_at<:asOf
            ORDER BY r.created_at DESC,r.id::text DESC LIMIT 1) answer ON true
         WHERE fresh.workspace_id=:workspaceId AND fresh.id IN (:problemIds) AND fresh.key IS NOT NULL
+          AND current_result.person_account_id=:developerId
           AND answer.resolution IN ('DISAGREE','NOT_APPLICABLE')
-        """, nativeQuery = true)
-    List<SuppressedProblem> findSuppressedProblems(
+          AND\s""" + FeedbackDisplayEvidence.COMMUNICATED, nativeQuery = true)
+    List<UUID> findAnsweredProblems(
             @Param("workspaceId") long workspaceId,
+            @Param("developerId") long developerId,
             @Param("problemIds") Collection<UUID> problemIds,
-            @Param("onWork") boolean onWork);
-
-    interface SuppressedProblem {
-        UUID getId();
-
-        FeedbackResolution getResolution();
-    }
+            @Param("asOf") Instant asOf,
+            @Param("reviewId") UUID reviewId);
 
     @WorkspaceAgnostic("Verified account absorption defers both owner-specific person-equality constraints")
     @Modifying

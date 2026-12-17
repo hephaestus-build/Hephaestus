@@ -183,10 +183,9 @@ public class ScmItemService implements ItemSource {
     }
 
     /**
-     * The work as stored now. A pull request without a stored diff base has no version only when {@code
-     * requireVersion} is off; otherwise every missing or malformed Git object refuses as before.
+     * The work as stored now. A pending pull request occasion reads the stored head and material without a diff base.
      */
-    private Observed observe(ItemRef item, boolean requireVersion) {
+    private Observed observe(ItemRef item, boolean includeVersion) {
         PullRequestReview review = null;
         ItemRef workItem = item;
         Issue work;
@@ -232,7 +231,7 @@ public class ScmItemService implements ItemSource {
                 String head = objectId(pull.getHeadRefOid());
                 var linkedVersion = LinkedWorkItemContentSource.currentClosingMaterialVersion(pull);
                 linkedContext = linkedVersion.map(ItemVersion::value).orElse(null);
-                if (!requireVersion && pull.getBaseRefOid() == null) version = null;
+                if (!includeVersion) version = null;
                 else {
                     version = ScmVersion.pullRequest(
                             objectId(pull.getBaseRefOid()), head, pull.getTitle(), pull.getBody());
@@ -278,7 +277,7 @@ public class ScmItemService implements ItemSource {
         if (!ScmWorkCapture.retains(item.kind())) return null;
         Observed observed;
         try {
-            observed = observe(item, false);
+            observed = observe(item, version != null);
         } catch (ItemCaptureException unavailable) {
             // The occasion is still recorded; it keeps only the statement that its work could not be read.
             return ItemEventInput.unretained(ScmRetainedOccasionEvidence.NOT_OBSERVED);
@@ -301,6 +300,8 @@ public class ScmItemService implements ItemSource {
                 .toList();
         Instant observedAt = clock.instant();
         var work = ScmCapturedWork.of(pull, review);
+        // The source must prove the diff base before a pending occasion can keep it.
+        if (version == null) work = work.withBase(null);
         var evidence = new ScmOccasionEvidence(
                 ScmOccasionEvidence.SCHEMA,
                 item.kind().value(),
@@ -475,6 +476,8 @@ public class ScmItemService implements ItemSource {
         else if (workCapture.readsClone(item.kind(), request)) {
             var reviewed = transactions.read(() -> workCapture.reviewedRepository(pinned, request.eventId()));
             preparation.fetch(() -> workCapture.fetch(reviewed));
+            if (request.sources().contains(PullRequestContentSource.DIFF))
+                workCapture.fetchDiffVersion(reviewed, preparation);
         }
         return captureEach(pinned, List.of(request), preparation).getFirst();
     }

@@ -41,7 +41,8 @@ export function WorkspaceFeedbackSendingSettings({
 				</CardTitle>
 				<CardDescription>
 					These settings apply to all comments and feedback from Hephaestus in the workspace. Each
-					practice’s feedback mode still decides whether its feedback waits for approval.
+					practice’s feedback mode and its Post on the work switch still decide whether a copy
+					appears on the work.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -50,16 +51,16 @@ export function WorkspaceFeedbackSendingSettings({
 						<AlertCircle />
 						<AlertTitle>Sending is paused</AlertTitle>
 						<AlertDescription>
-							Reviews and in-app feedback continue, but no comments or feedback leave Hephaestus.
-							Automatic feedback is not queued for later delivery. Pending approvals remain in the
-							review queue, and a workspace owner or admin can decide them after resuming.
+							Reviews continue, but no new feedback goes out: not on the work, not on practice
+							pages, and not in conversations. Feedback delivered before stays readable. When you
+							turn sending back on, feedback withheld during the pause is not sent.
 						</AlertDescription>
 					</Alert>
 				) : null}
 				<Field orientation="horizontal">
 					<FieldContent>
 						<div className="flex flex-wrap items-center gap-2">
-							<FieldLabel htmlFor="policy-delivery-active">Send feedback</FieldLabel>
+							<FieldLabel>Send feedback</FieldLabel>
 							<StatusBadge
 								def={definitionFor(WORKSPACE_DELIVERY_STATUS_DEFS, settings.deliveryStatus)}
 							/>
@@ -70,7 +71,6 @@ export function WorkspaceFeedbackSendingSettings({
 						</FieldDescription>
 					</FieldContent>
 					<Switch
-						id="policy-delivery-active"
 						checked={!paused}
 						disabled={pending}
 						data-agent-confirm="Sends or pauses all feedback from Hephaestus in this workspace."
@@ -83,7 +83,7 @@ export function WorkspaceFeedbackSendingSettings({
 				</Field>
 				<Field orientation="horizontal">
 					<FieldContent>
-						<FieldLabel htmlFor="policy-deliver-merged">Post feedback after merge</FieldLabel>
+						<FieldLabel>Post feedback after merge</FieldLabel>
 						<FieldDescription>
 							When on, feedback can still post on work that is merged or closed. The practice page
 							and the conversation can get their feedback either way.
@@ -97,7 +97,6 @@ export function WorkspaceFeedbackSendingSettings({
 						/>
 					</FieldContent>
 					<Switch
-						id="policy-deliver-merged"
 						checked={settings.deliverToMerged}
 						disabled={pending}
 						data-agent-confirm="Lets feedback post on merged and closed work in this workspace, or stops it."

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.database;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -9,6 +10,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -432,8 +434,11 @@ class DatabaseReaderDatabaseTest {
                     .isEqualTo("30s");
             asReader.queryForObject("SELECT count(*) FROM public.item WHERE kind = '" + canary + "'", Long.class);
         }
-        // log_statement = all for this role: every statement of the reader reaches the server log.
-        assertThat(PostgreSQLTestContainer.getLogs()).contains(canary);
+        // log_statement = all for this role: every statement of the reader reaches the server log. The container's
+        // log stream is read asynchronously, so the line can arrive a moment after the query returns.
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(PostgreSQLTestContainer.getLogs()).contains(canary));
     }
 
     @Test

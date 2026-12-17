@@ -6,12 +6,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.practices.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
@@ -29,7 +31,8 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     final ProductItemQuery items = mock(ProductItemQuery.class);
     final ReviewService reviews = mock(ReviewService.class);
     final ReviewRepository ledger = mock(ReviewRepository.class);
-    final ReviewBatchSubmitter submitter = new ReviewBatchSubmitter(items, reviews, ledger);
+    final ReviewBatchSubmitter submitter =
+            new ReviewBatchSubmitter(items, reviews, ledger, ScanScopesFixtures.repositories());
 
     @Test
     void missingItemIsSkipped() {
@@ -101,6 +104,19 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     void shouldSkipAPermanentRequestConflictWithoutReportingACaptureFailure() {
         assertThat(refusal(ReviewRequestRejected.Reason.REQUEST_CONFLICT))
                 .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped());
+    }
+
+    @Test
+    void shouldSkipOnePersonsWorkWhoseAiChoiceKeepsEveryModelWithoutPausingTheBatch() {
+        assertThat(refusal(ReviewRequestRejected.Reason.MEMBER_AI_DECLINED))
+                .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped());
+    }
+
+    @Test
+    void shouldPauseTheBatchWhenTheWorkspaceHasNoReadyModel() {
+        assertThat(refusal(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE))
+                .isEqualTo(
+                        new ReviewBatchSubmitter.SubmissionOutcome.Paused(ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND));
     }
 
     private ReviewBatchSubmitter.SubmissionOutcome refusal(ReviewRequestRejected.Reason reason) {

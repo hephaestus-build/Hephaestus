@@ -43,7 +43,17 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 });
 
-export const Default = meta.story();
+/** Every state of the sharing choice says who can read the report before Send. */
+async function expectAdminsNamed() {
+	await expect(
+		await screen.findByRole("dialog", { name: "Send feedback" }),
+	).toHaveAccessibleDescription(
+		/Your instance admins can read this report, with your name and email address\./u,
+	);
+}
+
+/** The instance does not file reports to GitHub. */
+export const Default = meta.story({ play: expectAdminsNamed });
 
 /**
  * The panel is not modal: the page behind it keeps working and is not blurred, so the person can
@@ -90,6 +100,10 @@ export const SendsFeedbackWithoutContext = meta.story({
 		await userEvent.type(
 			dialog.getByRole("textbox", { name: "Your feedback" }),
 			"The list jumps when I open it.",
+		);
+		await expect(dialog.getByRole("button", { name: "Send" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Sends your report about Hephaestus to the admins of this instance.",
 		);
 		await userEvent.click(dialog.getByRole("button", { name: "Send" }));
 		await expect(dialog.getByRole("textbox", { name: "Your feedback" })).toHaveValue("");
@@ -147,6 +161,7 @@ export const NoPage = meta.story({ args: { pagePath: undefined } });
 export const FirstReport = meta.story({
 	args: { sharing: { status: "public", remembered: false } },
 	play: async ({ args }) => {
+		await expectAdminsNamed();
 		const dialog = within(await screen.findByRole("dialog"));
 		await userEvent.type(
 			dialog.getByRole("textbox", { name: "Your feedback" }),
@@ -169,13 +184,20 @@ export const RememberedPublic = meta.story({
 		).toBeChecked();
 	},
 });
-export const PrivateRepository = meta.story({ args: { sharing: { status: "private" } } });
-export const SharingLoading = meta.story({ args: { sharing: { status: "loading" } } });
+export const PrivateRepository = meta.story({
+	args: { sharing: { status: "private" } },
+	play: expectAdminsNamed,
+});
+export const SharingLoading = meta.story({
+	args: { sharing: { status: "loading" } },
+	play: expectAdminsNamed,
+});
 
 /** A failed lookup never blocks a report: it stays private, and the toast says so. */
 export const SharingError = meta.story({
 	args: { sharing: { status: "error" } },
 	play: async () => {
+		await expectAdminsNamed();
 		const dialog = within(await screen.findByRole("dialog"));
 		await expect(dialog.getByRole("button", { name: "Send" })).toBeEnabled();
 		await expect(dialog.queryByRole("checkbox")).toBeNull();

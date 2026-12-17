@@ -301,12 +301,20 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 		listProjects.variables !== undefined && isForCurrentGroup(state, listProjects.variables.body)
 			? listProjects.variables
 			: undefined;
+	const [projectRetryError, setProjectRetryError] = useState<typeof listProjects.error>(null);
+	const projectError = listProjects.error ?? (listProjects.isPending ? projectRetryError : null);
 	let projectChoices: ProjectChoices = { status: "loading" };
-	if (projectsRead !== undefined && listProjects.isError) {
+	if (projectsRead !== undefined && projectError !== null) {
 		projectChoices = {
 			status: "error",
-			error: listProjects.error,
-			onRetry: () => listProjects.mutate(projectsRead),
+			error: projectError,
+			pending: listProjects.isPending,
+			onRetry: () => {
+				if (!listProjects.isPending) {
+					setProjectRetryError(projectError);
+					listProjects.mutate(projectsRead, { onSettled: () => setProjectRetryError(null) });
+				}
+			},
 		};
 	} else if (projectsRead !== undefined && listProjects.isSuccess) {
 		projectChoices = {

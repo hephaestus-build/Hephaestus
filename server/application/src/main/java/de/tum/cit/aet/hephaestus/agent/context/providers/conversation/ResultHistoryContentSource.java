@@ -57,7 +57,8 @@ public class ResultHistoryContentSource implements ContentSource {
     /** One listed result's detail, read now for the developer; {@code NOT_FOUND} when it is not theirs to read. */
     @Override
     @Transactional(readOnly = true)
-    public Optional<JsonNode> read(long workspaceId, long accountId, String path) {
+    public Optional<JsonNode> read(
+            long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
         return resultIdOf(path).map(id -> inspect(workspaceId, accountId, id));
     }
 

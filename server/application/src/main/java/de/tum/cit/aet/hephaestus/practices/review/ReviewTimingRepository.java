@@ -6,30 +6,39 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface ReviewTimingRepository extends Repository<Review, UUID> {
+    /** The most reviews that one call of {@link #window} returns. */
+    int WINDOW_PAGE = 1000;
+
+    /**
+     * The reviews whose timings the reader may see. Hidden reviews are left out here, and ended reviews in
+     * {@link ReviewTimingFactsQueryService#window} (ADR 0167).
+     */
     @Query(value = """
-        SELECT id,created_at AS createdAt FROM review WHERE workspace_id=:workspaceId AND origin<>'TRIAL'
-          AND created_at>=:from AND created_at<:to AND (CAST(:afterTime AS timestamptz) IS NULL
-            OR (created_at,id::text)>(CAST(:afterTime AS timestamptz),CAST(:afterId AS text)))
-        ORDER BY created_at,id::text
-        """, nativeQuery = true)
+        SELECT q.id,q.created_at AS createdAt FROM review q WHERE q.workspace_id=:workspaceId AND q.origin<>'TRIAL'
+          AND q.created_at>=:from AND q.created_at<:to AND NOT\s""" + TeamAudience.REVIEW_HIDDEN + """
+
+          AND (CAST(:afterTime AS timestamptz) IS NULL
+            OR (q.created_at,q.id::text)>(CAST(:afterTime AS timestamptz),CAST(:afterId AS text)))
+        ORDER BY q.created_at,q.id::text LIMIT\s""" + WINDOW_PAGE, nativeQuery = true)
     List<CursorRow> window(
             long workspaceId,
             Instant from,
             Instant to,
+            String readableTeams,
             @Nullable Instant afterTime,
-            @Nullable UUID afterId,
-            Pageable page);
+            @Nullable UUID afterId);
 
     @Query(
-            value = "SELECT COUNT(*) FROM feedback f WHERE f.workspace_id=:workspaceId AND f.stop_reason='ITEM_MERGED'"
+            value = "SELECT COUNT(*) AS pieces, COUNT(DISTINCT f.review_id) AS reviews FROM feedback f"
+                    + " WHERE f.workspace_id=:workspaceId AND f.stop_reason='ITEM_MERGED'"
                     + " AND f.created_at>=:from AND f.created_at<:to AND " + TeamAudience.FEEDBACK_READABLE,
             nativeQuery = true)
-    long withheldAfterMerge(long workspaceId, Instant from, Instant to, String readableTeams, String endedReviews);
+    WithheldRow withheldAfterMerge(
+            long workspaceId, Instant from, Instant to, String readableTeams, String endedReviews);
 
     @Query(
             value = """
@@ -54,6 +63,12 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
         """,
             nativeQuery = true)
     List<TimelineRow> timelines(long workspaceId, Collection<UUID> ids, String readableTeams, String endedReviews);
+
+    interface WithheldRow {
+        long getPieces();
+
+        long getReviews();
+    }
 
     interface CursorRow {
         UUID getId();

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review.setup;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
@@ -31,8 +32,6 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class SetupReviewRequests {
-    private static final String REPOSITORY = "scm.repository";
-
     private final ReviewSetupRepository setups;
     private final SubmittedVersions versions;
     private final TeamItems teams;
@@ -40,6 +39,7 @@ public class SetupReviewRequests {
     private final ReviewRequestTransactions transactions;
     private final ReviewService reviews;
     private final JsonMapper json;
+    private final ScanScopes scanScopes;
 
     private record Setup(SetupForRequest setup, List<Long> practiceIds) {}
 
@@ -116,7 +116,7 @@ public class SetupReviewRequests {
             ReviewedItem.RepositoryCommit item,
             @Nullable BigDecimal budgetCapUsd) {
         var setup = read.setup();
-        if (!setup.itemKind().equals(REPOSITORY))
+        if (!scanScopes.contains(setup.itemKind()))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "This review setup does not review a repository.");
         switch (setup.audience()) {

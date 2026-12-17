@@ -82,10 +82,13 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
         assertThat(untouched.getCollaboratorSubjects()).containsExactly("same-native-subject");
         assertThat(untouched.getBodyMarkdown()).isEqualTo("Other team retains its source");
         var erased = documents.findById(firstId).orElseThrow();
+        // The document is the team's: an erasure takes the person's name off it and keeps its words.
+        assertThat(erased.getTitle()).isEqualTo("Shared native subject");
+        assertThat(erased.getBodyMarkdown()).isEqualTo("Other team retains its source");
         switch (storeName) {
             case "outline_document" -> {
                 assertThat(erased.getCreatedBySubject()).isNull();
-                assertThat(erased.getBodyMarkdown()).isNull();
+                assertThat(erased.getCreatedByName()).isNull();
             }
             case "outline_document_editor" ->
                 assertThat(erased.getUpdatedBySubject()).isNull();

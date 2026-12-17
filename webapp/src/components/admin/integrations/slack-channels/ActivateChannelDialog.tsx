@@ -23,7 +23,7 @@ export interface ActivateChannelDialogProps {
 
 /**
  * Deliberate affirmative-consent step (a Dialog, not a Switch): activation posts a public
- * announcement and begins reading new messages, so the three consequences are enumerated
+ * announcement and begins reading the channel, so the three consequences are enumerated
  * before the admin confirms. Also used for the retry flow when a FAILED channel needs a
  * second activation attempt.
  */
@@ -83,8 +83,8 @@ export function ActivateChannelDialog({
 						in the channel so everyone knows Hephaestus is active.
 					</li>
 					<li>
-						<strong>Begin reading new messages</strong> after Slack confirms the announcement. It
-						never reads messages from before that post.
+						<strong>Read the channel’s messages</strong> after Slack confirms the announcement,
+						including recent ones from before it.
 					</li>
 					<li>
 						Let any member <strong>opt out</strong> individually from the app’s Home tab.

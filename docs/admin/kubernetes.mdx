@@ -200,6 +200,8 @@ Also set a request body limit of 25 MiB at the Gateway, if your controller has o
 The server refuses a webhook body over 25 MiB before it reads the body, but it has no such limit on `/api`.
 The route of the chart adds no filter of a specific controller, so set the limit on the Gateway or its controller.
 
+After the install, [check whether your Gateway offers a hybrid key exchange](./threat-model#check-the-key-exchange-of-an-endpoint).
+
 For example, on a k3s cluster that you set up yourself, the bundled Traefik serves the Gateway API when you turn on its Gateway provider.
 Put this `HelmChartConfig` in `/var/lib/rancher/k3s/server/manifests/`, or apply it with `kubectl apply -f`:
 

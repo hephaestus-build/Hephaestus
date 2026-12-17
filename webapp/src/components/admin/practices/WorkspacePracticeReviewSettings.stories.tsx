@@ -14,7 +14,7 @@ const readyBinding: ModelAssignment = {
 	enabled: true,
 	ready: true,
 	instanceModelId: 1,
-	servedTiers: ["IN_HOUSE", "CLOUD"],
+	servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 };
 const model = {
 	status: "ready" as const,
@@ -245,8 +245,8 @@ export const OptionLoadFailure = meta.story({
 		policy: { ...policy, settings: selectedSettings },
 		scope: {
 			...scope,
-			repositories: { status: "error", error: new Error("offline"), onRetry: fn() },
-			people: { status: "error", error: new Error("offline"), onRetry: fn() },
+			repositories: { pending: false, status: "error", error: new Error("offline"), onRetry: fn() },
+			people: { pending: false, status: "error", error: new Error("offline"), onRetry: fn() },
 		},
 	},
 	play: async ({ canvas }) => {
@@ -313,6 +313,12 @@ export const NarrowingAppliesAfterOnePreview = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: "Selected repositories" }));
 		await userEvent.click(canvas.getByRole("radio", { name: "Selected people" }));
+		await expect(canvas.getByRole("radiogroup", { name: "Repositories" })).toBeVisible();
+		await expect(canvas.getByRole("radiogroup", { name: "People" })).toHaveAccessibleDescription(
+			/Only eligible human members can be selected/u,
+		);
+		await expect(canvas.getByRole("button", { name: /^Choose repositories/u })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /^Choose people/u })).toBeVisible();
 		await expect(
 			canvas.getByText(/With no repositories selected, Hephaestus reviews no repository work/u),
 		).toBeVisible();

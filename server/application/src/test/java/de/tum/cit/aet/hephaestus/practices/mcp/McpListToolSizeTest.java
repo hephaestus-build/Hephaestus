@@ -9,17 +9,33 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.Code;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.DispatchHoldEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.Problem;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.QueueBudgetEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.Severity;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPracticeDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewSummaryDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewTimeSharesDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewTimingDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewTimingStageDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.workspace.settings.PracticeDeliveryStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +68,96 @@ class McpListToolSizeTest {
 
         assertThat(McpResultSize.bytes(new ListReviewsTool.Result(reviews, 0, true)))
                 .isLessThan(McpResultSize.BUDGET_BYTES);
+    }
+
+    @Test
+    void shouldFitAFullQueueHeadInTheBudgetWithLongItemReferences() {
+        // A 255-character repository path exercises labels with nested GitLab subgroups.
+        String repository = "group/" + "subgroup/".repeat(17) + "r".repeat(96);
+        String number = "!" + Integer.MAX_VALUE;
+        var item = new ItemRefDTO(
+                Long.toString(Long.MAX_VALUE),
+                "scm.pull_request",
+                null,
+                IntegrationKind.GITLAB,
+                number,
+                "A title that the tool does not send",
+                null,
+                repository,
+                null,
+                null);
+        var rows = IntStream.range(0, 5)
+                .mapToObj(index -> new ReviewQueueItemDTO(
+                        UUID.randomUUID(), UUID.randomUUID(), ReviewJobStatus.QUEUED, true, item, AT, null))
+                .toList();
+        var queue = GetReviewQueueTool.Result.of(new ReviewQueueDTO(
+                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, Long.MAX_VALUE, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17));
+
+        assertThat(queue.head())
+                .hasSize(5)
+                .allSatisfy(row -> assertThat(row.item().label()).isEqualTo(repository + number));
+        assertThat(McpResultSize.bytes(queue)).isLessThan(McpResultSize.BUDGET_BYTES);
+    }
+
+    @Test
+    void shouldFitAllFiveHealthProblemsInTheBudget() {
+        long count = Long.MAX_VALUE;
+        var dispatch = new DispatchHoldEvidenceDTO(count, count, count, count, count);
+        var result = new GetReviewHealthTool.Result(List.of(
+                new Problem(
+                        Code.QUEUE_STALLED,
+                        Severity.CRITICAL,
+                        new QueueStallEvidenceDTO(count, Double.MAX_VALUE, 0, Double.MAX_VALUE, dispatch),
+                        "get_review_queue"),
+                new Problem(
+                        Code.QUEUE_HELD_FOR_BUDGET,
+                        Severity.WARNING,
+                        new QueueBudgetEvidenceDTO(count),
+                        "get_review_queue"),
+                new Problem(
+                        Code.DELIVERY_PAUSED,
+                        Severity.WARNING,
+                        new DeliveryEvidenceDTO(PracticeDeliveryStatus.PAUSED),
+                        "get_review_settings"),
+                new Problem(
+                        Code.FEEDBACK_OFF,
+                        Severity.WARNING,
+                        new FeedbackModeEvidenceDTO(count, count),
+                        "list_practices"),
+                new Problem(
+                        Code.NOTHING_IN_SCOPE,
+                        Severity.WARNING,
+                        new ScopeEvidenceDTO(0, Integer.MAX_VALUE),
+                        "get_review_settings")));
+
+        assertThat(McpResultSize.bytes(result)).isLessThan(McpResultSize.BUDGET_BYTES);
+    }
+
+    @Test
+    void shouldFitTimingInTheBudgetWithEveryStageAndSharePresent() {
+        var stage = new ReviewTimingStageDTO(Long.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE);
+        var shares = new ReviewTimeSharesDTO(1.0 / 6, 1.0 / 6, 1.0 / 6, 1.0 / 6, 1.0 / 6, 1.0 / 6);
+        var timing = GetReviewTimingTool.Result.of(new ReviewTimingDTO(
+                AT.minusSeconds(90 * 86400L),
+                AT,
+                stage,
+                stage,
+                stage,
+                stage,
+                stage,
+                stage,
+                shares,
+                null,
+                stage,
+                shares,
+                null,
+                stage,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE));
+
+        assertThat(McpResultSize.bytes(timing)).isLessThan(McpResultSize.BUDGET_BYTES);
     }
 
     @Test
@@ -112,6 +218,29 @@ class McpListToolSizeTest {
         assertThat(past.hasMore()).isFalse();
     }
 
+    @Test
+    void shouldFitAPageOfDraftsInTheBudgetAndPageThem() {
+        var rows = IntStream.range(0, ListPracticeDraftsTool.PAGE_SIZE + 3)
+                .mapToObj(index -> new ListPracticeDraftsTool.Draft(
+                        SLUG + index,
+                        "A practice name that is as long as the longest catalog name gets",
+                        "ITEM",
+                        "a-group-slug-of-some-length",
+                        12,
+                        "1234567"))
+                .toList();
+
+        var first = ListPracticeDraftsTool.page(rows, 0);
+        var last = ListPracticeDraftsTool.page(rows, 1);
+
+        assertThat(first.drafts()).hasSize(ListPracticeDraftsTool.PAGE_SIZE);
+        assertThat(first.hasMore()).isTrue();
+        assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
+        assertThat(last.drafts()).hasSize(3);
+        assertThat(last.hasMore()).isFalse();
+        assertThat(ListPracticeDraftsTool.page(rows, 7).drafts()).isEmpty();
+    }
+
     private static List<ListPracticesTool.Practice> practiceRows(int count) {
         return IntStream.range(0, count)
                 .mapToObj(index -> new ListPracticesTool.Practice(
@@ -123,7 +252,7 @@ class McpListToolSizeTest {
                         12,
                         "1234567",
                         "HEPHAESTUS",
-                        new ListPracticesTool.FeedbackMode("SHOW", "SHOW", "WORKSPACE_DEFAULT")))
+                        new ListPracticesTool.FeedbackMode("SHOW", "SHOW", "WORKSPACE_DEFAULT", true)))
                 .toList();
     }
 

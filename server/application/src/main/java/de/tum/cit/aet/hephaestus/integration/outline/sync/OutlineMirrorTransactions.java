@@ -90,7 +90,7 @@ public class OutlineMirrorTransactions {
         }
 
         mutator.accept(doc);
-        // Before the row is written: a person under an erasure restriction gets no field and no words back.
+        // Before the row is written: a person under an erasure restriction gets no field back.
         people.admitAuthors(doc);
         String collectionId = doc.getCollectionId();
         if (collectionId != null

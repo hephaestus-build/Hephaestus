@@ -1,9 +1,16 @@
-import { type ComponentProps, Fragment, type ReactNode, useLayoutEffect, useRef } from "react";
+import { Fragment, type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { cn } from "cn";
-import { FOCUS_RING } from "@/components/common/focus";
+import { FOCUS_RING, HIT_AREA_24 } from "@/components/common/focus";
 import { InlineLink } from "@/components/common/InlineLink";
 import { definitionFor, statusToneClass } from "@/components/common/status-def";
+import {
+	Timeline,
+	TimelineItem,
+	TimelineMarker,
+	TimelineTime,
+	TimelineTitle,
+} from "@/components/ui/timeline";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDay, formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
@@ -64,28 +71,17 @@ function JointLine({ kind, side }: { kind: Joint; side: "before" | "after" }) {
 	);
 }
 
-/** One place on the timeline: its marker on the line, and what is said of it under the line. */
-function Place({
-	left,
-	right,
-	marker,
-	children,
-	...props
-}: {
-	left: Joint;
-	right: Joint;
-	marker: ReactNode;
-	children?: ReactNode;
-} & ComponentProps<"li">) {
+/** One place on the line, in an event or in a placeholder: the same width, the same stack. */
+const PLACE = "flex min-w-14 flex-1 flex-col items-center gap-1 text-center";
+
+/** The line through one place: its marker between the joints, which are drawn and never read. */
+function PlaceLine({ left, right, marker }: { left: Joint; right: Joint; marker: ReactNode }) {
 	return (
-		<li className="flex min-w-14 flex-1 flex-col items-center gap-1 text-center" {...props}>
-			<span className="flex h-4 w-full items-center gap-1.5">
-				<JointLine kind={left} side="before" />
-				{marker}
-				<JointLine kind={right} side="after" />
-			</span>
-			{children}
-		</li>
+		<span className="flex h-4 w-full items-center gap-1.5">
+			<JointLine kind={left} side="before" />
+			{marker}
+			<JointLine kind={right} side="after" />
+		</span>
 	);
 }
 
@@ -96,13 +92,14 @@ function Place({
  */
 function EarlierWork() {
 	return (
-		<li data-earlier-work="" className="flex flex-none flex-col items-center">
+		// A list entry that is read but is no event: it takes no tab stop and no arrow key.
+		<div role="listitem" data-earlier-work="" className="flex flex-none flex-col items-center">
 			<span aria-hidden className="flex h-4 w-8 items-center gap-1">
 				<span className="text-xs leading-none text-muted-foreground">…</span>
 				<JointLine kind="plain" side="after" />
 			</span>
 			<span className="sr-only">Earlier work not shown</span>
-		</li>
+		</div>
 	);
 }
 
@@ -114,7 +111,7 @@ function EarlierWork() {
  */
 function FeedbackCreated({ right }: { right: Joint }) {
 	return (
-		<li
+		<div
 			aria-hidden
 			data-feedback-created=""
 			className="flex flex-none flex-col items-center gap-1 text-center"
@@ -129,7 +126,7 @@ function FeedbackCreated({ right }: { right: Joint }) {
 			<span className="w-min px-1 text-xs leading-tight text-muted-foreground">
 				Feedback created
 			</span>
-		</li>
+		</div>
 	);
 }
 
@@ -141,11 +138,12 @@ function FeedbackCreated({ right }: { right: Joint }) {
  * created" parts the evidence from the work since. A clean piece before it is drawn muted, as it
  * does not count towards resolving the feedback. The clean run since the feedback is joined in
  * green, and the pieces still missing to resolve it wait as small hollow dots at the end, the last
- * one marked "resolves", so the line shows what the meter counts. It is an ordered list, and each
- * item reads "#17, 28 August, needed attention"; a piece before the feedback adds "before this
- * feedback". A piece with an observation opens it from its marker, "Open the observation", while
- * its label keeps the link to the work. A narrow screen scrolls the line inside its own box, newest
- * in view.
+ * one marked "resolves", so the line shows what the meter counts. It is a horizontal `Timeline`
+ * with one tab stop and Left and Right between pieces (wrapped in Right to left text), and each
+ * piece is named by its work and described by "28 August, needed attention"; a piece before the
+ * feedback adds "before this feedback". A piece with an observation opens it from its marker,
+ * "Open the observation", while its label keeps the link to the work; both stay in the Tab order. A
+ * narrow screen scrolls the line inside its own box, newest in view until a piece takes focus.
  */
 export function FeedbackWorkTimeline({
 	pieces,
@@ -204,25 +202,14 @@ export function FeedbackWorkTimeline({
 	if (pieces.length === 0) {
 		return null;
 	}
-	const hasFocusableChild = pieces.some(
-		(piece) =>
-			hasText(piece.ref.url) ||
-			(piece.observationId !== undefined && onOpenObservation !== undefined),
-	);
 	return (
-		<div
-			ref={scroller}
-			// When the timeline has no focusable control, it takes focus so the arrow keys can scroll it,
-			// and that Tab stop needs a name of its own (axe scrollable-region-focusable).
-			role={hasFocusableChild ? undefined : "group"}
-			aria-label={hasFocusableChild ? undefined : "Reviewed work timeline"}
-			tabIndex={hasFocusableChild ? undefined : 0}
-			className={cn(
-				"relative z-10 -mx-1 overflow-x-auto px-1 pt-0.5 pb-1",
-				!hasFocusableChild && FOCUS_RING,
-			)}
-		>
-			<ol aria-label="Where it happened" className="flex w-max min-w-full">
+		<div ref={scroller} className="relative z-10 -mx-1 overflow-x-auto px-1 py-1">
+			<Timeline
+				orientation="horizontal"
+				loop={false}
+				aria-label="Where it happened"
+				className="w-max min-w-full"
+			>
 				{earlier > 0 && <EarlierWork />}
 				{pieces.map((piece, index) => {
 					// The outcome's own icon in its own tone, as the profile and the admin pages draw it. Clean
@@ -247,77 +234,82 @@ export function FeedbackWorkTimeline({
 					return (
 						<Fragment key={piece.key}>
 							{hasDivider && index === split && <FeedbackCreated right="plain" />}
-							<Place
-								left={before(index)}
-								right={after(index)}
-								marker={
-									observationId !== undefined && onOpenObservation ? (
-										<Tooltip>
-											<TooltipTrigger
-												render={
-													<button
-														type="button"
-														data-observation-action=""
-														aria-label={`Open the observation on ${piece.ref.label}, ${formatDay(piece.date)}`}
-														onClick={() => onOpenObservation({ observationId, ref: piece.ref })}
-														// The marker keeps its place on the line; the padding only widens what a press hits.
-														className={cn(
-															"-m-1 shrink-0 cursor-pointer rounded-full p-1",
-															FOCUS_RING,
-														)}
-													/>
-												}
-											>
-												{icon}
-											</TooltipTrigger>
-											<TooltipContent>Open the observation</TooltipContent>
-										</Tooltip>
-									) : (
-										icon
-									)
-								}
-							>
+							<TimelineItem className={PLACE}>
+								<PlaceLine
+									left={before(index)}
+									right={after(index)}
+									marker={
+										observationId !== undefined && onOpenObservation ? (
+											// A marker is hidden from assistive technology, so the control sits beside it, not in it.
+											<Tooltip>
+												<TooltipTrigger
+													render={
+														<button
+															type="button"
+															data-observation-action=""
+															aria-label={`Open the observation on ${piece.ref.label}, ${formatDay(piece.date)}`}
+															onClick={() => onOpenObservation({ observationId, ref: piece.ref })}
+															// The marker keeps its place on the line; the padding only widens what a press hits.
+															className={cn(
+																"-m-1 shrink-0 cursor-pointer rounded-full p-1",
+																FOCUS_RING,
+															)}
+														/>
+													}
+												>
+													{icon}
+												</TooltipTrigger>
+												<TooltipContent>Open the observation</TooltipContent>
+											</Tooltip>
+										) : (
+											<TimelineMarker variant="icon">{icon}</TimelineMarker>
+										)
+									}
+								/>
 								<span className="flex flex-col leading-tight">
+									{/* The title is the text inside the link: the link's "(opens in a new tab)" is not part of the event's name. */}
 									<InlineLink
 										href={piece.ref.url ?? undefined}
 										external
-										className="text-xs font-medium whitespace-nowrap"
+										className={cn(
+											"text-xs font-medium whitespace-nowrap",
+											hasText(piece.ref.url) && [HIT_AREA_24, "before:-inset-y-1.5"],
+										)}
 									>
-										{piece.ref.label}
+										<TimelineTitle render={<span />}>{piece.ref.label}</TimelineTitle>
 									</InlineLink>
-									<time
+									<TimelineTime
 										dateTime={piece.date.toISOString()}
-										className="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+										className="whitespace-nowrap tabular-nums"
 									>
 										<span aria-hidden>{formatShortDay(piece.date)}</span>
 										<span className="sr-only">
-											, {formatDay(piece.date)}, {OUTCOME_WORDS[piece.outcome]}
+											{formatDay(piece.date)}, {OUTCOME_WORDS[piece.outcome]}
 											{beforeFeedback && ", before this feedback"}
 										</span>
-									</time>
+									</TimelineTime>
 								</span>
-							</Place>
+							</TimelineItem>
 						</Fragment>
 					);
 				})}
 				{hasDivider && split === pieces.length && <FeedbackCreated right={tail} />}
 				{Array.from({ length: missing }, (_, index) => (
 					// The places the run still has to fill: drawn, not read, as the meter says it.
-					<Place
-						key={`missing ${index}`}
-						aria-hidden
-						left="missing"
-						right={index < missing - 1 ? "missing" : "none"}
-						marker={
-							<span className="size-2.5 shrink-0 rounded-full border border-muted-foreground/50" />
-						}
-					>
+					<div key={`missing ${index}`} aria-hidden className={PLACE}>
+						<PlaceLine
+							left="missing"
+							right={index < missing - 1 ? "missing" : "none"}
+							marker={
+								<span className="size-2.5 shrink-0 rounded-full border border-muted-foreground/50" />
+							}
+						/>
 						{index === missing - 1 && (
 							<span className="text-xs whitespace-nowrap text-muted-foreground">resolves</span>
 						)}
-					</Place>
+					</div>
 				))}
-			</ol>
+			</Timeline>
 		</div>
 	);
 }

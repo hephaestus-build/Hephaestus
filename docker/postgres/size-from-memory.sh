@@ -1,8 +1,9 @@
 #!/bin/sh
 # The entrypoint of the image built by the Dockerfile beside this file. It preloads
 # pg_stat_statements, compresses the full-page images in the write-ahead log with lz4 and, in a
-# container with a memory limit, sizes PostgreSQL from that limit. Then it runs the official
-# entrypoint (docs/admin/sizing.mdx).
+# container with a memory limit, sizes PostgreSQL from that limit. After an image with another glibc it
+# rebuilds the indexes (reindex-after-glibc-change.sh). Then it runs the official entrypoint
+# (docs/admin/sizing.mdx).
 #
 # A streamed answer inserts many small index entries; the first change to a page after a checkpoint
 # writes the whole page to the WAL. lz4 halves those images for a little CPU per image
@@ -55,6 +56,18 @@ if [ "${1:-}" = postgres ]; then
 	logging="-c log_lock_waits=on -c log_temp_files=10MB -c log_autovacuum_min_duration=1s -c log_min_error_statement=panic"
 	# shellcheck disable=SC2086 # $logging and $sizing hold only flags and numbers, so word splitting is safe.
 	set -- postgres -c shared_preload_libraries=pg_stat_statements -c wal_compression=lz4 $logging $sizing "$@"
+	# Before the port opens: an image with another glibc rebuilds the indexes of an existing data directory.
+	if [ "$(id -u)" = 0 ]; then
+		gosu postgres sh -c '. /usr/local/bin/reindex-after-glibc-change.sh' sh "$@" &
+		reindex=$!
+		# tini signals only this shell. A background command ignores INT, so the child gets TERM.
+		trap 'kill -TERM "$reindex" 2>/dev/null; wait "$reindex"; exit 1' INT TERM
+		wait "$reindex"
+		trap - INT TERM
+	else
+		# shellcheck disable=SC1091 # the file beside this one, at its path in the image
+		. /usr/local/bin/reindex-after-glibc-change.sh
+	fi
 fi
 
 exec docker-entrypoint.sh "$@"

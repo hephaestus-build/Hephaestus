@@ -130,7 +130,10 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                         List.of(new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "5622", null)),
                         "repositories",
                         List.of())));
-        derived = delivered(modelFixtures.result(copying, teammate, "Derived result"), DERIVED, AT);
+        var copyingResult = modelFixtures.result(copying, teammate, "Derived result");
+        // Admission records the people that a copying result's receipt names as the result's own copied identities.
+        modelFixtures.copied(copyingResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "5622", null));
+        derived = delivered(copyingResult, DERIVED, AT);
         copy(derived, PIECE);
         response(derived, RESPONSE, AT.plusSeconds(20));
 
@@ -574,10 +577,8 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 exports,
                 accountRepository,
                 assembler,
-                conversations,
-                accountId -> List.of(),
-                feedback,
-                ignored -> null,
+                new ErasableExportSources(
+                        conversations, accountId -> List.of(), feedback, ignored -> null, ignored -> List.of()),
                 mapper,
                 writer,
                 new PrivacyJobMetrics(new SimpleMeterRegistry()),

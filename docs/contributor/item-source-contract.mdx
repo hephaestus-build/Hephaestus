@@ -172,7 +172,9 @@ It is also the only basis and outcome the contract can express.
 A use nobody approved carries no decision, not a recorded refusal.
 Thus, no entry here can read as a controller sign-off.
 The controller's own record remains separate.
-Approval is the gate that runtime configuration cannot waive: a source whose decision is missing or expired is never read, whatever the deployment sets.
+Approval is the gate that runtime configuration cannot waive: a source with no decision for the purpose is never read, whatever the deployment sets.
+
+[Source governance](../admin/dsms/item-source-governance#governance-review) owns how long a decision applies and who reviews it.
 
 Within that boundary, a connected workspace integration and an enabled practice authorize the everyday code sources that the product reads.
 Thus, a default deployment reviews pull requests, issues, and conversations without further configuration.
@@ -193,7 +195,7 @@ Source absence is separate from quality so the folder index does not collapse un
 ### Availability
 
 - `AVAILABLE`: capture facts and logical content state are present.
-- `NOT_COLLECTED`: no unexpired use decision permits the source for this purpose, or collection is
+- `NOT_COLLECTED`: no use decision permits the source for this purpose, or collection is
   switched off for it in this deployment. Never "no practice wanted it".
   Every source that applies to the item kind is staged for every review.
   Relevance is not a reason a source can be missing.
@@ -317,7 +319,11 @@ An anchor holds the version, the snapshot key, the element id, the kind and the 
 A later version that renames the element does not change it.
 
 A cited range outside every element, or across two elements, refuses the candidate (`citation_element_unresolved`).
-A version that ended before admission refuses it too (`source_unavailable`).
+The refusal names the elements that the range crosses, at most three, by id and lines.
+The runner does not decide where an element ends: admission does.
+Before the runner keeps a result, admission checks it, and a range across elements gets the session its one correction.
+
+A version that ended before admission refuses the candidate too (`source_unavailable`).
 Team work has no change basis.
 The model never supplies an anchor: the parser refuses a candidate that carries one.
 
@@ -420,6 +426,8 @@ Run commands from the repository root.
    Update every schema version constant and each schema's `$id` to the new version.
    Use the schema identifier format of the current contract resources.
    Update version-specific references to other schemas if the change introduces them.
+   If the copy still has `expiresAt`, remove it from each decision and from the decisions schema.
+   Then remove the `@JsonIgnoreProperties` annotation from `SourceUseDecision`.
 3. Apply the intended source and governance changes only in the new directory.
    Finalize `catalog.json`, including formatting, before calculating its SHA-256 digest.
    Replace `NEXT_VERSION` below with the new version:

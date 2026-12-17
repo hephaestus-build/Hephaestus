@@ -87,7 +87,7 @@ export const Loading = meta.story({
 /** The picture failed: one quiet sentence and a retry where it would be, and the words stay. */
 export const LoadFailed = meta.story({
 	args: {
-		guidance: { status: "error", error: new Error("Unavailable"), onRetry: fn() },
+		guidance: { status: "error", pending: false, error: new Error("Unavailable"), onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
 		const failure = canvas.getByText(

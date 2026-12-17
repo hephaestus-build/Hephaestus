@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
@@ -22,14 +24,16 @@ import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class GitLabBulkPublicationTest extends BaseUnitTest {
-    private static final String MARKER = "<!-- hephaestus-feedback-copy:summary -->";
+    private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
             new IntegrationRef(IntegrationKind.GITLAB, 1L, null), "group/project!42", "c".repeat(40));
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
@@ -67,7 +71,7 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
                                 "AI-generated",
                                 "Answer or disagree",
                                 "settings#practice-feedback",
-                                "<!-- hephaestus-feedback-copy:"));
+                                "<!-- hephaestus:v1 lane="));
         assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
                 .anySatisfy(note -> assertThat(note.body())
                         .isEqualTo(ScmFeedbackFixtures.formatter()
@@ -181,7 +185,11 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
         assertThat(provider.bulkPublications()).isEqualTo(1);
         assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
                 .hasSize(3)
-                .allSatisfy(note -> assertThat(note.body()).contains("hephaestus-feedback-copy:other-"));
+                .allSatisfy(note -> assertThat(note.body())
+                        .containsAnyOf(
+                                FeedbackTestMarkers.marker("other-summary", "summary"),
+                                FeedbackTestMarkers.marker("other-line", "line-1"),
+                                FeedbackTestMarkers.marker("other-file", "file-1")));
     }
 
     @Test
@@ -198,8 +206,8 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
         provider.failDelete(true);
         writer.postPackage(TARGET, publication(), (ids, done) -> provider.pendingDrafts() < 2);
         provider.failDelete(false);
-        provider.personDraft("See this note:\n" + "<!-- hephaestus-feedback-copy:line -->\n"
-                + ScmFeedbackFormatter.deliveryTag("line") + "\nI disagree with it.");
+        provider.personDraft(
+                "See this note:\n" + FeedbackTestMarkers.marker("line", "line-1") + "\nI disagree with it.");
 
         assertThat(writer.findPosted(TARGET, publication())).isEmpty();
         assertThat(provider.pendingDrafts()).isEqualTo(1);
@@ -268,7 +276,23 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.MOVED);
 
         provider.head(42, null);
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
+    }
+
+    @Test
+    void shouldReportAnotherMergeRequestThatGitLabGaveTheReviewedNumber() {
+        provider.head(42, "c".repeat(40));
+        provider.mergeRequestId(42, 4242);
+
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.REPLACED);
+    }
+
+    @Test
+    void shouldWaitWhenGitLabAnswersTheMergeRequestWithoutItsGlobalId() {
+        provider.head(42, "c".repeat(40));
+        provider.withholdMergeRequestId(42, true);
+
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
     }
 
     @Test
@@ -317,19 +341,80 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
         provider.head(42, "c".repeat(40));
         provider.hideSourceRepository(42);
 
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
     }
 
     @Test
     void shouldNotReadTheHeadWhileTheRateLimitIsCritical() {
         provider.head(42, "c".repeat(40));
         when(provider.provider().isRateLimitCritical(1L)).thenReturn(true);
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
     }
 
     @Test
-    void shouldNeverFallBackToPublicDiscussionsAfterARejectedDiffPosition() {
+    void shouldKeepTheOtherLineInPlaceWhenOneAnchorIsOutsideTheDiff() {
+        var retained = note("retained", new FeedbackAnchor("new.java", null, 21, CitationSide.NEW));
+        var absent = note("absent", new FeedbackAnchor("old.java", 78, 80, CitationSide.OLD));
+        var publication = new OnWorkPackage(null, List.of(absent, retained));
+        var result = writer.postPackage(TARGET, publication, (ids, done) -> true);
+        assertThat(result.receipts())
+                .extracting(CopyReceipt::actualKind)
+                .containsExactly(CopyForm.FILE_NOTE, CopyForm.LINE_NOTE);
+        assertThat(result.receipts().getFirst().disposition()).isEqualTo(CopyDisposition.FELL_BACK);
+        assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
+                .anySatisfy(comment ->
+                        assertThat(comment.body()).contains("/-/blob/" + "a".repeat(40) + "/old.java#L78-80"));
+        assertThat(provider.bulkPublications()).isOne();
+    }
+
+    @Test
+    void shouldStageTheLinkedNoteAfterAnExplicitPositionRefusalAndPublishOnce() {
         provider.rejectPositions(true);
+        var publication = publication();
+        var result = writer.postPackage(TARGET, publication, (ids, done) -> true);
+        assertThat(result.receipts()).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        assertThat(result.receipts())
+                .filteredOn(receipt -> receipt.disposition() == CopyDisposition.FELL_BACK)
+                .singleElement()
+                .satisfies(receipt -> assertThat(receipt.actualKind()).isEqualTo(CopyForm.FILE_NOTE));
+        assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
+                .anySatisfy(
+                        comment -> assertThat(comment.body()).contains("/-/blob/" + "c".repeat(40) + "/new.java#L21"));
+        assertThat(writer.findPosted(TARGET, publication)).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        assertThat(provider.bulkPublications()).isOne();
+        assertThat(provider.pendingDrafts()).isZero();
+    }
+
+    @Test
+    void shouldAdoptOnlyTheExactLinkedDraftAfterItLostItsAnswer() {
+        provider.rejectPositions(true);
+        provider.loseDraftAnswer(2);
+        var publication = publication();
+        var first = writer.postPackage(TARGET, publication, (ids, done) -> true);
+        assertThat(first.receipts()).allMatch(CopyReceipt::unconfirmed);
+        assertThat(provider.pendingDrafts()).isOne();
+        assertThat(provider.bulkPublications()).isZero();
+
+        var retry = writer.postPackage(TARGET, publication, (ids, done) -> true);
+        assertThat(retry.receipts()).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        assertThat(provider.pendingDrafts()).isZero();
+        assertThat(provider.bulkPublications()).isOne();
+        assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42))).hasSize(3);
+    }
+
+    @Test
+    void shouldRespectARevokedFenceBeforeTheAlternativeDraft() {
+        provider.rejectPositions(true);
+        var checks = new AtomicInteger();
+        writer.postPackage(TARGET, publication(), (ids, done) -> checks.incrementAndGet() < 3);
+        assertThat(checks.get()).isEqualTo(3);
+        assertThat(provider.bulkPublications()).isZero();
+        assertThat(provider.pendingDrafts()).isZero();
+    }
+
+    @Test
+    void shouldNotChangePlacementOnRateLimit() {
+        provider.failDraft(1);
         writer.postPackage(TARGET, publication(), (ids, done) -> true);
         assertThat(provider.bulkPublications()).isZero();
         assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42))).isEmpty();
@@ -342,7 +427,7 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
                         ScmFeedbackFixtures.copyId("other-summary"),
                         "A later review summary.",
                         "other-summary",
-                        "<!-- hephaestus-feedback-copy:other-summary -->"),
+                        FeedbackTestMarkers.marker("other-summary", "summary")),
                 List.of(
                         note("other-line", new FeedbackAnchor("new.java", null, 21, CitationSide.NEW)),
                         note("other-file", new FeedbackAnchor("new.java", null, null, CitationSide.NEW))));
@@ -361,14 +446,15 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
     }
 
     private static LineNote note(String key, FeedbackAnchor anchor, String body) {
-        return ScmFeedbackFixtures.line(anchor, body, "<!-- hephaestus-feedback-copy:" + key + " -->", key);
+        return ScmFeedbackFixtures.workNote(anchor, body, key);
     }
 
     private static String delivered(String text, String key) {
         return text + "\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n"
                 + "<sub>AI-generated feedback. Answer or disagree in [Hephaestus](https://hephaestus.example/w/team/feedback/"
                 + TARGET.item().itemId() + ").</sub>\n"
-                + "<sub>[Why you see this and how to stop it](https://hephaestus.example/settings#practice-feedback)</sub>\n\n"
-                + "<!-- hephaestus-feedback-copy:" + key + " -->\n<!-- hephaestus-diff-note-ck=" + key + " -->";
+                + "<sub>[Why you see this and how to stop"
+                + " it](https://hephaestus.example/settings#practice-feedback)</sub>\n\n"
+                + FeedbackTestMarkers.marker(key, "line-1");
     }
 }

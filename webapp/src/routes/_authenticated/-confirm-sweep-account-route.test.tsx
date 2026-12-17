@@ -41,7 +41,8 @@ const CONSENTS_AND_GRANTS = [
 	"Show me on public activity pages",
 	"Public GitHub issues",
 	"Mention my GitHub account (@octocat) on public issues",
-	"Use your new channel messages",
+	"Use your channel messages",
+	"Use my personal context in Slack DMs with Acme Slack",
 	"Let this browser’s assistant use Hephaestus pages",
 ];
 

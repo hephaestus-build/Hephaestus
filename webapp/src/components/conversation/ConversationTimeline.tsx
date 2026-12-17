@@ -22,7 +22,6 @@ import {
 	MessageScrollerProvider,
 	MessageScrollerViewport,
 	useMessageScroller,
-	useMessageScrollerScrollable,
 	useMessageScrollerVisibility,
 } from "@/components/ui/message-scroller";
 import type { PendingMessage } from "@/lib/conversation-entry";
@@ -123,6 +122,11 @@ export interface ConversationTimelineProps {
 	lead?: ReactNode;
 	/** Shown when the scope has no message yet. */
 	empty?: ReactNode;
+	/**
+	 * Below the messages, in the scroll, once they are read: an offer that follows the conversation,
+	 * such as the first agreement card.
+	 */
+	trail?: ReactNode;
 	/**
 	 * Below the messages once they are read. While the first read loads or has failed, a message sent
 	 * then has no page to land in, so it would not show; the skeleton or Retry stands in. A composer
@@ -229,7 +233,7 @@ function JumpTo({
 		// from a query update commit, and run this effect, before that callback, which would undo the
 		// jump.
 		const frame = requestAnimationFrame(() => {
-			scrollToMessage(messageId, { align: "start" });
+			scrollToMessage(messageId);
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [messageId, loaded, firstPageRead, scrollToMessage]);
@@ -309,13 +313,8 @@ function LeaveNote({ turn }: { turn: ConversationTurn | undefined }) {
  * that also places the opening view; counted as growth, it would pull that view to the end.
  */
 function KeepsEndInView({ read, children }: { read: boolean; children: ReactNode }) {
-	const { scrollToEnd } = useMessageScroller();
-	const { end: canScrollToEnd } = useMessageScrollerScrollable();
-	const atEnd = useRef(!canScrollToEnd);
+	const { scrollToEnd, endWasInView } = useMessageScroller();
 	const area = useRef<HTMLDivElement>(null);
-	useEffect(() => {
-		atEnd.current = !canScrollToEnd;
-	}, [canScrollToEnd]);
 	useEffect(() => {
 		const element = area.current;
 		if (!read || element === null) {
@@ -324,14 +323,14 @@ function KeepsEndInView({ read, children }: { read: boolean; children: ReactNode
 		let { height } = element.getBoundingClientRect();
 		const observer = new ResizeObserver(() => {
 			const grown = element.getBoundingClientRect().height;
-			if (grown > height && atEnd.current) {
+			if (grown > height && endWasInView(grown - height)) {
 				scrollToEnd({ behavior: "instant" });
 			}
 			height = grown;
 		});
 		observer.observe(element);
 		return () => observer.disconnect();
-	}, [read, scrollToEnd]);
+	}, [read, scrollToEnd, endWasInView]);
 	return (
 		<div ref={area} className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pb-2">
 			{children}
@@ -469,7 +468,17 @@ function useSettledRows(keys: string[], tail: number): ReadonlySet<string> {
  * The same region announces the final paragraph when the stored answer replaces the stream.
  */
 export function ConversationTimeline(props: ConversationTimelineProps) {
-	const { label, state, developer, lead, empty, livePaused = false, jumpTo, workspaceName } = props;
+	const {
+		label,
+		state,
+		developer,
+		lead,
+		empty,
+		trail,
+		livePaused = false,
+		jumpTo,
+		workspaceName,
+	} = props;
 	const disclosureId = useId();
 	const composer = state.status === "ready" ? props.composer : undefined;
 	const [deleting, setDeleting] = useState<ConversationEntry | null>(null);
@@ -519,7 +528,7 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 	const firstDay = first !== undefined && first.kind !== "live" ? first.day : undefined;
 
 	return (
-		<MessageScrollerProvider defaultScrollPosition="last-anchor" scrollPreviousItemPeek={64}>
+		<MessageScrollerProvider anchorPeek={64}>
 			<div className="flex h-full min-h-0 flex-col">
 				<MessageScroller className="flex-1">
 					<MessageScrollerViewport aria-label={label}>
@@ -569,6 +578,7 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 									);
 								})}
 							</MessageScrollerContent>
+							{state.status === "ready" && trail}
 						</div>
 					</MessageScrollerViewport>
 					<MessageScrollerButton>

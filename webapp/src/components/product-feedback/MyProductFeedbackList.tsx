@@ -48,7 +48,7 @@ import {
 
 export type MyProductFeedbackListState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; reports: MyProductFeedback[] };
 
 export interface MyProductFeedbackListProps {
@@ -75,6 +75,7 @@ export function MyProductFeedbackList({ state, pending, ...actions }: MyProductF
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your reports"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -210,7 +211,7 @@ function MyProductFeedbackRow({
 							size="sm"
 							checked={report.allowPublic}
 							readOnly={busy}
-							aria-describedby={`${id}-allow-public-detail ${id}-message`}
+							aria-describedby={`${id}-message`}
 							data-agent-hidden
 							data-agent-confirm="Allows or stops a public GitHub issue for this report."
 							// The switch shows the saved value, so it refuses the change and asks for it instead.
@@ -220,8 +221,8 @@ function MyProductFeedbackRow({
 							}}
 						/>
 						<FieldContent>
-							<FieldLabel htmlFor={`${id}-allow-public`}>Allow public</FieldLabel>
-							<FieldDescription id={`${id}-allow-public-detail`}>
+							<FieldLabel>Allow public</FieldLabel>
+							<FieldDescription>
 								The maintainers can then publish it as a public issue.
 							</FieldDescription>
 						</FieldContent>

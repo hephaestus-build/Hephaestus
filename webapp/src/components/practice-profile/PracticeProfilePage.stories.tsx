@@ -213,7 +213,7 @@ export const DayOne = meta.story({
 			readiness: {
 				blocker: null,
 				events: ["scm.pull_request.opened", "scm.pull_request.ready"],
-				approvalBeforePosting: true,
+				approvalBeforePosting: false,
 			},
 		},
 	},
@@ -264,6 +264,7 @@ export const LoadFailed = meta.story({
 		feedbackCards: [],
 		state: {
 			status: "error",
+			pending: false,
 			error: new Error("Practice standings are unavailable right now"),
 			onRetry: fn(),
 		},
@@ -286,4 +287,14 @@ export const MobileReflow = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
+});
+
+export const RetryPending = meta.story({
+	args: { state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
 });

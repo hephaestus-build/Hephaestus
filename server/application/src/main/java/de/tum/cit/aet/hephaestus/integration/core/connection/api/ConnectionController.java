@@ -181,20 +181,9 @@ public class ConnectionController {
         TransitionRequest request = TransitionRequest.byAccount(
                 target, eventType, "ADMIN", CurrentAccount.requireId(), correlationId, body.reason());
         Connection updated = target == IntegrationState.UNINSTALLED
-                ? connectionService.disconnect(connection, request, strategyForDisconnect(connection))
+                ? connectionService.disconnect(connection, request, strategies.get(connection.getKind()))
                 : connectionService.transition(connection, request);
         return ResponseEntity.ok(ConnectionSummaryDTO.from(updated));
-    }
-
-    /** Without its strategy nothing can erase the integration's data, so the connection stays as it is. */
-    private ConnectionStrategy strategyForDisconnect(Connection connection) {
-        ConnectionStrategy strategy = strategies.get(connection.getKind());
-        if (strategy == null) {
-            throw new IllegalStateException(
-                    "We could not disconnect this integration because it is turned off on this instance. "
-                            + "Ask your instance operator to turn it on, then disconnect again.");
-        }
-        return strategy;
     }
 
     /**

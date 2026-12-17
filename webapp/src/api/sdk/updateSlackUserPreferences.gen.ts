@@ -3,6 +3,7 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
+import { updateSlackUserPreferencesResponseTransformer } from "../transformers.gen.js";
 import type {
 	UpdateSlackUserPreferencesData,
 	UpdateSlackUserPreferencesErrors,
@@ -24,6 +25,7 @@ export const updateSlackUserPreferences = <ThrowOnError extends boolean = false>
 		UpdateSlackUserPreferencesErrors,
 		ThrowOnError
 	>({
+		responseTransformer: updateSlackUserPreferencesResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

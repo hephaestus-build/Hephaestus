@@ -38,7 +38,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBeans;
 class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Map<String, String> FULL_CONTEXT_ASSIGNMENTS = Map.ofEntries(
-            assignment("core.evaluation.EvaluationDigestIntegrationTest", "evaluation-digest"),
             assignment("core.evaluation.EvaluationDisabledIntegrationTest", "evaluation-disabled"),
             assignment("core.evaluation.EvaluationIntegrationTest", "evaluation-enabled"),
             assignment("agent.job.ReviewJobEventListenerIntegrationTest", "review-enqueue-atomicity"),
@@ -55,12 +54,14 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("core.privacy.PersonOutlineCopiesIntegrationTest", "outline-enabled"),
             assignment("core.privacy.LeftoverOutlineErasureIntegrationTest", "outline-enabled"),
             assignment("conversation.OutlineSourceErasureIntegrationTest", "outline-enabled"),
+            assignment("conversation.TeamQuestionIntegrationTest", "team-question-answers"),
+            assignment("mentor.runtime.TeamQuestionAnswerIntegrationTest", "team-question-answer-turn"),
             assignment("core.privacy.PrivacyJournalOutageIntegrationTest", "privacy-journal-bucket"),
             assignment("core.privacy.PrivacyJournalReplyIntegrationTest", "privacy-journal-bucket"),
             assignment(
                     "core.privacy.PrivacyJournalConfiguredBucketIntegrationTest", "privacy-journal-configured-bucket"),
             assignment("core.privacy.S3PrivacyJournalStoreIntegrationTest", "privacy-journal-bucket"),
-            assignment("agent.conversation.weeklydigest.WeeklyDigestIntegrationTest", "review-evidence-freshness"),
+            assignment("practices.weeklydigest.WeeklyDigestIntegrationTest", "review-evidence-freshness"),
             assignment("agent.practice.live.PracticeScriptLiveLlmTest", "practice-script-live"),
             assignment("practices.review.ReviewEndToEndIntegrationTest", "review-end-to-end"),
             assignment("practices.review.ScanEndToEndFixtures", "scan-end-to-end"),
@@ -70,12 +71,21 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("core.auth.dev.DevLoginIntegrationTest", "dev-login"),
             assignment("core.auth.oauth.OidcSignInIntegrationTest", "oidc-test-issuer"),
             assignment("core.auth.mcp.McpAuthorizationConformanceIntegrationTest", "dev-login"),
+            assignment("project.HostClientSessionIntegrationTest", "dev-login"),
+            assignment("project.HostPairingIntegrationTest", "dev-login"),
+            assignment("project.HostReviewControllerIntegrationTest", "dev-login"),
+            assignment("project.HostPairingRateLimitIntegrationTest", "host-pairing-rate-limits"),
+            assignment("project.HostSessionRotationIntegrationTest", "dev-login"),
+            assignment("project.HostSubmissionControllerIntegrationTest", "dev-login"),
+            assignment("project.HostSubmissionRateLimitIntegrationTest", "host-submission-rate-limits"),
             assignment("core.auth.mcp.McpPasskeyConsentIntegrationTest", "required-passkeys"),
             assignment("core.auth.mcp.McpTokenRestRefusalIntegrationTest", "mcp-audience-overlap"),
+            assignment("practices.mcp.McpInsightToolsIntegrationTest", "dev-login"),
             assignment("practices.mcp.McpPracticeToolsIntegrationTest", "dev-login"),
             assignment("practices.mcp.McpWriteToolsIntegrationTest", "dev-login"),
             assignment("core.auth.webauthn.PasskeyLifecycleIntegrationTest", "required-passkeys"),
             assignment("core.auth.webauthn.TestInstanceAssuranceIntegrationTest", "test-instance-assurance"),
+            assignment("integration.core.consumer.ProviderEventContentionIntegrationTest", "outline-enabled"),
             assignment("integration.core.oauth.SlackOAuthCallbackConflictIntegrationTest", "slack-signed"),
             assignment("integration.core.sync.api.SyncControllerIntegrationTest", "sync-controller-focused"),
             assignment("practices.repository.PracticeRepositorySyncIntegrationTest", "practice-repository-checkout"),
@@ -113,6 +123,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("integration.slack.connect.SlackScopesControllerIntegrationTest", "slack-signed"),
             assignment("integration.slack.item.SlackThreadProjectionIntegrationTest", "slack-ingest"),
             assignment("integration.slack.item.ThreadItemSourceIntegrationTest", "slack-enabled"),
+            assignment("integration.slack.preferences.SlackPersonalContextGrantIntegrationTest", "slack-signed"),
             assignment("integration.slack.webhook.SlackMentorIngressIntegrationTest", "slack-signed"),
             assignment("notification.AccountSecurityEmailIntegrationTest", "email-capture"),
             assignment("notification.RoleChangeEmailIntegrationTest", "email-capture"),
@@ -135,6 +146,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("practices.research.ResearchDisclosureControllerIntegrationTest", "research-disclosure-http"),
             assignment("practices.review.AbstractResultAdmissionIntegrationTest", "review-resultadmission"),
             assignment("practices.result.OwnWithdrawnFeedbackIntegrationTest", "review-evidence"),
+            assignment("practices.review.WorkAcrossWorkspacesIntegrationTest", "review-evidence"),
             assignment("practices.result.MigratedHistoryReadIntegrationTest", "review-migrated-history"),
             assignment("practices.profile.PracticeProfileReadCostIntegrationTest", "review-migrated-history-freshness"),
             assignment("practices.profile.PracticeProfileOverviewIntegrationTest", "review-migrated-history"),
@@ -146,6 +158,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("practices.review.feedbackmode.FeedbackModeReviewIntegrationTest", "review-feedbackmodereview"),
             assignment("practices.scan.ScanReportIntegrationTest", "review-scanreport"),
             assignment("practices.review.TeamContentCanarySweepIntegrationTest", "review-content-canary-sweep"),
+            assignment("practices.review.ReviewContentStateIntegrationTest", "review-detail-version-race"),
             assignment("observability.ScrapeContractIntegrationTest", "scrape-contract"),
             assignment("performance.SignedInApiReadCostIntegrationTest", "signed-in-read-cost"),
             assignment("productfeedback.ProductFeedbackEmailIntegrationTest", "email-capture"),
@@ -158,9 +171,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("testconfig.RealAuthIntegrationTest", "real-auth"));
 
     private static final Map<String, String> FULL_CONTEXT_JUSTIFICATIONS = Map.ofEntries(
-            Map.entry(
-                    "evaluation-digest",
-                    "isolated controlled clock with an agent runtime to exercise digest admission"),
             Map.entry("evaluation-disabled", "default server with a collector to prove evaluation stays off"),
             Map.entry("evaluation-enabled", "isolated server with a controlled clock, durable queues and a collector"),
             Map.entry(
@@ -190,6 +200,18 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "erasure-recovery",
                     "real recovery profile, manifest binding and lifecycle ordering before scheduler and consumer startup"),
             Map.entry(
+                    "team-question-answers",
+                    "real question route, tenancy, locks and erasure with a recording mentor port in place of the"
+                            + " mentor's own"),
+            Map.entry(
+                    "team-question-answer-turn",
+                    "real claim, read, send fence and commit of a team question's answer, with one fixed review route"
+                            + " and a discussion port that hides a chosen result from the members"),
+            Map.entry(
+                    "review-detail-version-race",
+                    "real review detail route with person-data suppression spied to end the submitted version between"
+                            + " the detail's availability read and its attribution check"),
+            Map.entry(
                     "personal-goal-export-race",
                     "real account HTTP and export worker with a pause after assembling the export or reading the goal"),
             Map.entry(
@@ -205,6 +227,15 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "consent-sign-in",
                     "real cookie and installed-client sign-in with the production consent" + " interceptor enabled"),
             Map.entry("dev-login", "dev-login feature-property behavior"),
+            Map.entry(
+                    "host-pairing-rate-limits",
+                    "the auth rate limits on, with a small pairing and code entry budget, which the test profile turns"
+                            + " off for every other class"),
+            Map.entry(
+                    "host-submission-rate-limits",
+                    "the auth rate limits on and dev login, with a small budget for the editor host acts of one"
+                            + " signed-in account; a pairing budget this small would refuse the sign-ins of the"
+                            + " test"),
             Map.entry(
                     "mcp-audience-overlap",
                     "a web-app audience equal to one workspace's MCP resource, to prove that the REST API refuses MCP"
@@ -273,7 +304,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                             + " controlled for exact visibility assertions"),
             Map.entry(
                     "review-evidence-freshness",
-                    "weekly digest visibility with evidence authorization and explicit current source fingerprints"
+                    "retired weekly digest history visibility with evidence authorization and explicit current source fingerprints"
                             + " for synthetic work"),
             Map.entry(
                     "review-migrated-history-freshness",
@@ -356,7 +387,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                             + " controller"));
 
     private static final Set<String> SPRING_BOOT_TESTS = names(
-            "core.evaluation.EvaluationDigestIntegrationTest",
             "core.evaluation.EvaluationIntegrationTest",
             "StartupBudgetIntegrationTest",
             "AgentRuntimeOffIntegrationTest",
@@ -375,7 +405,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> DYNAMIC_PROPERTY_TESTS = names(
             "core.privacy.PrivacyJournalConfiguredBucketIntegrationTest",
-            "core.evaluation.EvaluationDigestIntegrationTest",
             "core.evaluation.EvaluationDisabledIntegrationTest",
             "core.evaluation.EvaluationIntegrationTest",
             "StartupBudgetIntegrationTest",
@@ -404,11 +433,20 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "core.auth.mcp.McpAuthorizationConformanceIntegrationTest",
             "core.auth.mcp.McpPasskeyConsentIntegrationTest",
             "core.auth.mcp.McpTokenRestRefusalIntegrationTest",
+            "project.HostClientSessionIntegrationTest",
+            "project.HostPairingIntegrationTest",
+            "project.HostPairingRateLimitIntegrationTest",
+            "project.HostSessionRotationIntegrationTest",
+            "project.HostReviewControllerIntegrationTest",
+            "project.HostSubmissionControllerIntegrationTest",
+            "project.HostSubmissionRateLimitIntegrationTest",
             "core.privacy.PersonOutlineCopiesIntegrationTest",
             "core.privacy.LeftoverOutlineErasureIntegrationTest",
             "conversation.OutlineSourceErasureIntegrationTest",
+            "practices.mcp.McpInsightToolsIntegrationTest",
             "practices.mcp.McpPracticeToolsIntegrationTest",
             "practices.mcp.McpWriteToolsIntegrationTest",
+            "integration.core.consumer.ProviderEventContentionIntegrationTest",
             "integration.core.oauth.SlackOAuthCallbackConflictIntegrationTest",
             "integration.outline.OutlineFrameworkRegistrationIntegrationTest",
             "integration.outline.collection.OutlineCollectionAdminControllerIntegrationTest",
@@ -423,6 +461,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "integration.slack.connect.SlackScopesControllerIntegrationTest",
             "integration.slack.item.SlackThreadProjectionIntegrationTest",
             "integration.slack.item.ThreadItemSourceIntegrationTest",
+            "integration.slack.preferences.SlackPersonalContextGrantIntegrationTest",
             "integration.slack.webhook.SlackMentorIngressIntegrationTest",
             "notification.AccountSecurityEmailIntegrationTest",
             "notification.RoleChangeEmailIntegrationTest",
@@ -443,7 +482,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
     private static final Set<String> DIRTY_CONTEXT_TESTS = names(
             // Its journal bucket closes with the class, so no later class may reuse its context.
             "core.privacy.PrivacyJournalConfiguredBucketIntegrationTest",
-            "core.evaluation.EvaluationDigestIntegrationTest",
             "core.evaluation.EvaluationDisabledIntegrationTest",
             "core.evaluation.EvaluationIntegrationTest",
             "practices.review.ReviewEndToEndIntegrationTest",
@@ -474,7 +512,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             TestPropertySource.class);
 
     private static final Set<String> MOCKITO_BEAN_TESTS = names(
-            "core.evaluation.EvaluationDigestIntegrationTest",
             "core.privacy.PrivacyJournalOutageIntegrationTest",
             "core.privacy.PrivacyJournalReplyIntegrationTest",
             "core.privacy.S3PrivacyJournalStoreIntegrationTest",
@@ -492,7 +529,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "workspace.ManualRepositoryAuthorityIntegrationTest",
             "workspace.WorkspaceRepositoryCoverageIntegrationTest",
             "agent.adapter.EvidenceDeliveryAuthorizationIntegrationTest",
-            "agent.conversation.weeklydigest.WeeklyDigestIntegrationTest",
+            "practices.weeklydigest.WeeklyDigestIntegrationTest",
             "agent.handler.PublicReviewEligibilityIntegrationTest",
             "practices.result.MigratedHistoryReadIntegrationTest",
             "practices.profile.PracticeProfileReadCostIntegrationTest",
@@ -513,6 +550,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "practices.reviewoutput.ReviewResultListVisibilityIntegrationTest",
             "practices.profile.PracticeProfileReviewIntegrationTest",
             "practices.result.OwnWithdrawnFeedbackIntegrationTest",
+            "practices.review.WorkAcrossWorkspacesIntegrationTest",
             "practices.review.AbstractResultAdmissionIntegrationTest",
             "practices.result.ResultHistoryIntegrationTest",
             "practices.review.RequestedReviewReuseIntegrationTest",

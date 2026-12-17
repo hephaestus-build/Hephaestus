@@ -119,6 +119,7 @@ export const LoadFailed = meta.story({
 	args: {
 		list: {
 			status: "error",
+			pending: false,
 			error: {
 				type: "about:blank",
 				title: "Internal Server Error",

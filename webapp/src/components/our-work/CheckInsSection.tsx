@@ -83,7 +83,7 @@ export type CheckInProblem =
 
 export type CheckInsSectionState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			/** Newest first. */
@@ -128,6 +128,12 @@ const STATE_LABEL: Record<string, string> = {
 	STOPPED: "Stopped",
 };
 
+/**
+ * No release sends a due check-in yet, so the form and each saved check-in say so. Remove it with the
+ * release that sends them.
+ */
+const SENDING_NOT_AVAILABLE = "Hephaestus saves your check-ins. Sending them is not available yet.";
+
 const PROBLEM_TEXT: Record<
 	Exclude<CheckInProblem["kind"], "failed">,
 	{ title: string; text: string }
@@ -164,8 +170,9 @@ export function CheckInsSection({ state }: CheckInsSectionProps) {
 					Check-ins
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					A check-in is a short message from Hephaestus each week, at a time you choose. Only you
-					see it. While Hephaestus is paused in your contact settings, check-ins are skipped.
+					A check-in is a day and time each week that you choose for a short message from
+					Hephaestus. Only you see it. While Hephaestus is paused in your contact settings,
+					check-ins are skipped.
 				</p>
 			</div>
 			{state.status === "loading" && (
@@ -178,6 +185,7 @@ export function CheckInsSection({ state }: CheckInsSectionProps) {
 				<QueryErrorAlert
 					title="We could not load your check-ins"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
@@ -248,7 +256,7 @@ function CheckInRow({
 	const stopped = checkIn.state === "STOPPED";
 	let detail = "Stopped. Add a new check-in to start again.";
 	if (checkIn.state === "PAUSED") {
-		detail = "Paused. Resume it to get the next one.";
+		detail = "Paused. Resume it to make it active again.";
 	} else if (checkIn.nextOccurrenceAt !== undefined) {
 		detail = `Next: ${formatZonedDayTime(checkIn.nextOccurrenceAt, checkIn.timeZone)}`;
 	} else if (!stopped) {
@@ -263,6 +271,7 @@ function CheckInRow({
 					{checkIn.aboutGoal && <Badge variant="muted">About your goal</Badge>}
 				</ItemTitle>
 				{detail !== "" && <ItemDescription>{detail}</ItemDescription>}
+				{editable && <ItemDescription>{SENDING_NOT_AVAILABLE}</ItemDescription>}
 				{editing && (
 					<ScheduleForm
 						id={`${id}-edit`}
@@ -320,8 +329,8 @@ function CheckInRow({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Stop this check-in?</AlertDialogTitle>
 						<AlertDialogDescription>
-							{when}. Hephaestus sends no more of it, and you cannot resume it. To start again, add
-							a new check-in.
+							{when}. Stopping ends this check-in, and you cannot resume it. To start again, add a
+							new check-in.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
@@ -359,15 +368,11 @@ function NewCheckInForm({ id, state }: { id: string; state: Ready }) {
 		>
 			{state.hasGoal && (
 				<Field orientation="horizontal">
-					<Checkbox
-						id={`${id}-goal`}
-						checked={aboutGoal}
-						disabled={creating}
-						onCheckedChange={setAboutGoal}
-					/>
-					<FieldLabel htmlFor={`${id}-goal`}>Follow up on your goal</FieldLabel>
+					<Checkbox checked={aboutGoal} disabled={creating} onCheckedChange={setAboutGoal} />
+					<FieldLabel>Follow up on your goal</FieldLabel>
 				</Field>
 			)}
+			<p className="text-sm text-muted-foreground">{SENDING_NOT_AVAILABLE}</p>
 		</ScheduleForm>
 	);
 }
@@ -419,9 +424,7 @@ function ScheduleForm({
 			<FieldGroup>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-weekday`} id={`${id}-weekday-label`}>
-							Day
-						</FieldLabel>
+						<FieldLabel id={`${id}-weekday-label`}>Day</FieldLabel>
 					</FieldContent>
 					<Select items={weekdays} value={weekday} disabled={disabled} onValueChange={setWeekday}>
 						<SelectTrigger id={`${id}-weekday`} className="w-full @md/field-group:w-56">
@@ -438,10 +441,9 @@ function ScheduleForm({
 				</Field>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-time`}>Time</FieldLabel>
+						<FieldLabel>Time</FieldLabel>
 					</FieldContent>
 					<Input
-						id={`${id}-time`}
 						type="time"
 						required
 						value={localTime}

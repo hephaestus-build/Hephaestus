@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.integration.slack.interactivity;
 import static com.slack.api.model.block.Blocks.section;
 import static com.slack.api.model.block.composition.BlockCompositions.markdownText;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.WeeklyDigestSubscriptions;
 import de.tum.cit.aet.hephaestus.core.event.ContentFree;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -12,7 +11,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationPosts;
-import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackWeeklyDigestPointer;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsentService;
@@ -54,6 +52,13 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackInteractivityHandler {
 
+    /** The {@code action_id} of the turn-off button on Slack notes that the retired weekly digest posted. */
+    static final String RETIRED_WEEKLY_DIGEST_TURN_OFF = "weekly_digest_turn_off";
+
+    /** The answer to a press on that button: the digest has ended, so there is nothing to turn off. */
+    static final String WEEKLY_DIGEST_ENDED = "The weekly digest has ended, so there is nothing to turn off."
+            + " Your feedback stays on each item and on your practice page.";
+
     private static final Logger log = LoggerFactory.getLogger(SlackInteractivityHandler.class);
 
     private final ExecutorService followUpExecutor;
@@ -67,7 +72,6 @@ public class SlackInteractivityHandler {
     private final ApplicationEventPublisher events;
     private final SlackInteractiveReplyAdapter messageService;
     private final SlackConversationService conversationService;
-    private final WeeklyDigestSubscriptions weeklyDigests;
 
     @Autowired
     public SlackInteractivityHandler(
@@ -79,8 +83,7 @@ public class SlackInteractivityHandler {
             PersonDataCopyFence copyFence,
             ApplicationEventPublisher events,
             SlackInteractiveReplyAdapter messageService,
-            SlackConversationService conversationService,
-            WeeklyDigestSubscriptions weeklyDigests) {
+            SlackConversationService conversationService) {
         this(
                 workspaceResolver,
                 identityResolver,
@@ -91,7 +94,6 @@ public class SlackInteractivityHandler {
                 events,
                 messageService,
                 conversationService,
-                weeklyDigests,
                 Executors.newVirtualThreadPerTaskExecutor());
     }
 
@@ -105,7 +107,6 @@ public class SlackInteractivityHandler {
             ApplicationEventPublisher events,
             SlackInteractiveReplyAdapter messageService,
             SlackConversationService conversationService,
-            WeeklyDigestSubscriptions weeklyDigests,
             ExecutorService followUpExecutor) {
         this.workspaceResolver = workspaceResolver;
         this.identityResolver = identityResolver;
@@ -116,7 +117,6 @@ public class SlackInteractivityHandler {
         this.events = events;
         this.messageService = messageService;
         this.conversationService = conversationService;
-        this.weeklyDigests = weeklyDigests;
         this.followUpExecutor = followUpExecutor;
     }
 
@@ -157,8 +157,7 @@ public class SlackInteractivityHandler {
                 case SlackConversationPosts.FEEDBACK_ACTION ->
                     conversationService.handleFeedback(
                             teamId, channelId, slackUserId, action.path("value").asString(""));
-                case SlackWeeklyDigestPointer.TURN_OFF_ACTION ->
-                    turnOffWeeklyDigest(workspaceId, teamId, slackUserId, channelId);
+                case RETIRED_WEEKLY_DIGEST_TURN_OFF -> answerWeeklyDigestEnded(workspaceId, slackUserId, channelId);
                 default -> log.debug("slack.interactivity: unhandled action_id {}", actionId);
             }
         }
@@ -239,17 +238,11 @@ public class SlackInteractivityHandler {
         }
     }
 
-    /**
-     * Turns the weekly digest off for the account of the Slack user who pressed the button, before the ack, then
-     * tells only them.
-     */
-    private void turnOffWeeklyDigest(long workspaceId, String teamId, String slackUserId, String channelId) {
-        Optional<Long> accountId = identityResolver.resolveLinkedAccountId(teamId, slackUserId);
-        if (accountId.isEmpty()) {
-            return;
-        }
-        weeklyDigests.turnOff(accountId.get());
+    /** Tells only the person who pressed an old digest note's turn-off button that the digest has ended. */
+    private void answerWeeklyDigestEnded(long workspaceId, String slackUserId, String channelId) {
         if (channelId.isBlank()) {
+            // Slack cannot post an ephemeral message without a channel.
+            log.debug("slack.interactivity: weekly digest ended answer could not be shown: no channel");
             return;
         }
         followUpExecutor.execute(() -> {
@@ -258,10 +251,10 @@ public class SlackInteractivityHandler {
                         workspaceId,
                         channelId,
                         slackUserId,
-                        List.of(section(s -> s.text(markdownText(SlackWeeklyDigestPointer.TURNED_OFF)))),
-                        SlackWeeklyDigestPointer.TURNED_OFF);
+                        List.of(section(s -> s.text(markdownText(WEEKLY_DIGEST_ENDED)))),
+                        WEEKLY_DIGEST_ENDED);
             } catch (SlackSendException e) {
-                log.debug("slack.interactivity: weekly digest turn-off confirmation failed: {}", e.slackError());
+                log.debug("slack.interactivity: weekly digest ended answer failed: {}", e.slackError());
             }
         });
     }

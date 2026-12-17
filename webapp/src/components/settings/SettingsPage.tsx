@@ -1,5 +1,5 @@
 import { UserRoundCog } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { InlineLink } from "@/components/common/InlineLink";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -18,7 +18,6 @@ import {
 	hasEmailPreferences,
 	type EmailPreferencesSectionProps,
 } from "./EmailPreferencesSection";
-import { HostGrantsSection, type HostGrantsSectionProps } from "./HostGrantsSection";
 import { LeaveWorkspaceSection, type LeaveWorkspaceSectionProps } from "./LeaveWorkspaceSection";
 import { LinkedAccountsSection, type LinkedAccountsSectionProps } from "./LinkedAccountsSection";
 import {
@@ -45,18 +44,14 @@ import {
 	type SlackPreferencesSectionProps,
 } from "./SlackPreferencesSection";
 import { SupportSharesSection, type SupportSharesSectionProps } from "./SupportSharesSection";
-import {
-	hasWeeklyDigest,
-	WeeklyDigestSection,
-	type WeeklyDigestSectionProps,
-} from "./WeeklyDigestSection";
+import { TimeZoneSection, type TimeZoneSectionProps } from "./TimeZoneSection";
 
 export interface SettingsPageProps {
 	back?: ReactNode;
 	passkeys?: ReactNode;
 	emailPreferencesProps: EmailPreferencesSectionProps;
-	weeklyDigestProps: WeeklyDigestSectionProps;
 	practiceFeedbackProps: PracticeFeedbackSectionProps;
+	timeZoneProps: TimeZoneSectionProps;
 	researchProps: ResearchParticipationSectionProps;
 	showResearchSection: boolean;
 	aiChoiceProps: AiChoiceSectionProps;
@@ -69,12 +64,10 @@ export interface SettingsPageProps {
 	slackPreferencesProps: SlackPreferencesSectionProps;
 	showSlackPreferencesSection?: boolean;
 	sessionsProps: SessionsSectionProps;
-	hostGrantsProps: HostGrantsSectionProps;
 	leaveWorkspaceProps: LeaveWorkspaceSectionProps;
 	supportSharesProps: SupportSharesSectionProps;
 	operatorStatementProps: OperatorStatementSectionProps;
 	dangerZoneProps: DangerZoneSectionProps;
-	loading?: boolean;
 	settingsError?: boolean;
 	onRetrySettings?: () => void;
 }
@@ -83,8 +76,8 @@ export function SettingsPage({
 	back,
 	passkeys,
 	emailPreferencesProps,
-	weeklyDigestProps,
 	practiceFeedbackProps,
+	timeZoneProps,
 	researchProps,
 	showResearchSection,
 	aiChoiceProps,
@@ -95,32 +88,16 @@ export function SettingsPage({
 	slackPreferencesProps,
 	showSlackPreferencesSection = true,
 	sessionsProps,
-	hostGrantsProps,
 	leaveWorkspaceProps,
 	supportSharesProps,
 	operatorStatementProps,
 	dangerZoneProps,
-	loading = false,
 	settingsError = false,
 	onRetrySettings,
 }: SettingsPageProps) {
-	const { isLoading: practiceFeedbackLoading = false, ...practiceFeedbackRest } =
-		practiceFeedbackProps;
-	const { isLoading: researchLoading = false, ...researchRest } = researchProps;
 	const { loading: aiChoiceLoading = false, ...aiChoiceRest } = aiChoiceProps;
 	const { loading: linkedLoading = false, ...linkedRest } = linkedAccountsProps;
 	const { loading: slackLoading = false, ...slackRest } = slackPreferencesProps;
-
-	const practiceFeedbackPending = loading || practiceFeedbackLoading;
-
-	// Once shown with its switch, the weekly digest stays for this visit: turning it off where none
-	// is written would otherwise remove the switch the reader just used.
-	const digestState = weeklyDigestProps.state;
-	const [keepWeeklyDigest, setKeepWeeklyDigest] = useState(false);
-	if (digestState.status === "ready" && hasWeeklyDigest(digestState) && !keepWeeklyDigest) {
-		setKeepWeeklyDigest(true);
-	}
-	const showWeeklyDigest = keepWeeklyDigest || hasWeeklyDigest(digestState);
 
 	const destinations = [
 		{ id: "connected-accounts", label: "Connected accounts" },
@@ -169,10 +146,6 @@ export function SettingsPage({
 					)}
 					<Separator />
 					<SessionsSection {...sessionsProps} />
-					<Separator />
-					<div id="connected-editors" className="scroll-mt-20">
-						<HostGrantsSection {...hostGrantsProps} />
-					</div>
 				</div>
 
 				<Separator />
@@ -193,10 +166,14 @@ export function SettingsPage({
 							)}
 						</section>
 					) : (
-						<PracticeFeedbackSection
-							{...practiceFeedbackRest}
-							isLoading={practiceFeedbackPending}
-						/>
+						<PracticeFeedbackSection {...practiceFeedbackProps} />
+					)}
+
+					{!settingsError && (
+						<>
+							<Separator />
+							<TimeZoneSection {...timeZoneProps} />
+						</>
 					)}
 
 					<Separator />
@@ -220,13 +197,6 @@ export function SettingsPage({
 							</>
 						)}
 
-					{showWeeklyDigest && (
-						<>
-							<Separator />
-							<WeeklyDigestSection {...weeklyDigestProps} />
-						</>
-					)}
-
 					{hasEmailPreferences(emailPreferencesProps.state) && (
 						<>
 							<Separator />
@@ -246,7 +216,7 @@ export function SettingsPage({
 					<>
 						<Separator />
 						<div id="research" className="scroll-mt-20">
-							<ResearchParticipationSection {...researchRest} isLoading={researchLoading} />
+							<ResearchParticipationSection {...researchProps} />
 						</div>
 					</>
 				)}

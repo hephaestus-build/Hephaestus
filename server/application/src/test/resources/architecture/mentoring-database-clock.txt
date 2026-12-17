@@ -1,0 +1,9 @@
+# debt: shrink-only
+# Mentoring classes whose SQL reads the database clock (SystemClockArchTest). Most are leases or deadlines of the
+# mentor runtime. Remove a line when its class binds the time from the Clock.
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository

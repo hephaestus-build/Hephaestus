@@ -77,17 +77,14 @@ function renderTable(
 ) {
 	return render(
 		<AdminInstanceLlmUsageTable
-			rows={rows}
+			usage={{ status: "ready", rows }}
+			detail={{ status: "loading" }}
 			month="2026-07"
 			now={new Date("2026-07-10T12:00:00.000Z")}
 			isCurrentMonth
-			loading={false}
-			error={null}
 			view={DEFAULT_VIEW}
 			onViewChange={vi.fn()}
 			expandedWorkspaceSlug={null}
-			isDetailLoading={false}
-			detailError={null}
 			onToggleDetails={vi.fn()}
 			onEditSharedModelBudget={vi.fn()}
 			{...overrides}
@@ -266,7 +263,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 	it("shows daily and run-type breakdowns for the expanded workspace", () => {
 		renderTable([workspace], {
 			expandedWorkspaceSlug: workspace.workspaceSlug,
-			detailReport,
+			detail: { status: "ready", report: detailReport },
 		});
 
 		screen.getByRole("heading", { level: 2, name: "Example Workspace" });
@@ -290,12 +287,15 @@ describe("AdminInstanceLlmUsageTable", () => {
 	it("names the expanded workspace's practice reviews beside its conversation turns", () => {
 		renderTable([workspace], {
 			expandedWorkspaceSlug: workspace.workspaceSlug,
-			detailReport: {
-				...detailReport,
-				byJobType: detailReport.byJobType.flatMap((row) => [
-					{ ...row, jobType: "PRACTICE_REVIEW", events: 23, totalCalls: 46 },
-					row,
-				]),
+			detail: {
+				status: "ready",
+				report: {
+					...detailReport,
+					byJobType: detailReport.byJobType.flatMap((row) => [
+						{ ...row, jobType: "PRACTICE_REVIEW", events: 23, totalCalls: 46 },
+						row,
+					]),
+				},
 			},
 		});
 
@@ -311,7 +311,10 @@ describe("AdminInstanceLlmUsageTable", () => {
 	it("projects a near-cap month in the panel, in the third person the host is reading in", () => {
 		renderTable([workspace], {
 			expandedWorkspaceSlug: workspace.workspaceSlug,
-			detailReport: { ...detailReport, instanceMonthlyBudgetUsd: 50, instanceTotalCostUsd: 42 },
+			detail: {
+				status: "ready",
+				report: { ...detailReport, instanceMonthlyBudgetUsd: 50, instanceTotalCostUsd: 42 },
+			},
 		});
 
 		screen.getByText("Example Workspace has used 84% of its shared-model budget");
@@ -354,19 +357,22 @@ describe("AdminInstanceLlmUsageTable", () => {
 			renderTable([workspace], {
 				fx: eur,
 				expandedWorkspaceSlug: workspace.workspaceSlug,
-				detailReport: {
-					...detailReport,
-					fx: { ...eur, currencyCode: "GBP", ratePerUsd: 0.5 },
-					byDay: [
-						julyFifth,
-						{
-							day: new Date("2026-07-06T00:00:00.000Z"),
-							instanceTotalCostUsd: 4.25,
-							ownProviderTotalCostUsd: 1.75,
-							unpricedEventCount: 0,
-							events: 1,
-						},
-					],
+				detail: {
+					status: "ready",
+					report: {
+						...detailReport,
+						fx: { ...eur, currencyCode: "GBP", ratePerUsd: 0.5 },
+						byDay: [
+							julyFifth,
+							{
+								day: new Date("2026-07-06T00:00:00.000Z"),
+								instanceTotalCostUsd: 4.25,
+								ownProviderTotalCostUsd: 1.75,
+								unpricedEventCount: 0,
+								events: 1,
+							},
+						],
+					},
 				},
 			});
 

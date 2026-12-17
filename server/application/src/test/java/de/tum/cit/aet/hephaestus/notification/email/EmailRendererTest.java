@@ -34,27 +34,6 @@ class EmailRendererTest extends BaseUnitTest {
         assertThat(email.html()).contains(link);
     }
 
-    @Test
-    void shouldLinkTheWeeklyDigestOnTheWorkspaceAddress() {
-        var email = renderer.render(
-                EmailKind.WEEKLY_DIGEST,
-                Map.of(
-                        "workspaceSlug",
-                        "delivery-team",
-                        "workspaceName",
-                        "Delivery team",
-                        "weekDays",
-                        "5–11 October",
-                        "entryId",
-                        "0f8a6c1e-3b0d-4a43-9f43-3bd1d5a0e2c4",
-                        "unsubscribeUrl",
-                        "https://hephaestus.example/unsubscribe"));
-        String link = EmailTestSupport.WEBAPP_URL
-                + "/w/delivery-team/conversation?entry=0f8a6c1e-3b0d-4a43-9f43-3bd1d5a0e2c4";
-        assertThat(email.text()).contains(link);
-        assertThat(email.html()).contains("href=\"" + link + "\"");
-    }
-
     @ParameterizedTest
     @EnumSource(EmailKind.class)
     void shouldRenderSubjectTextAndHtmlForEveryKind(EmailKind kind) {
@@ -96,16 +75,6 @@ class EmailRendererTest extends BaseUnitTest {
                                 "delivery-team",
                                 "description",
                                 "The installation was suspended.");
-                    case WEEKLY_DIGEST ->
-                        Map.of(
-                                "workspaceName",
-                                "Delivery team",
-                                "workspaceSlug",
-                                "delivery-team",
-                                "weekDays",
-                                "5–11 October",
-                                "entryId",
-                                "0f8a6c1e-3b0d-4a43-9f43-3bd1d5a0e2c4");
                 });
         String unsubscribeUrl = EmailTestSupport.WEBAPP_URL + "/unsubscribe?token=opaque-token";
         if (kind.optional()) model.put("unsubscribeUrl", unsubscribeUrl);
@@ -117,7 +86,6 @@ class EmailRendererTest extends BaseUnitTest {
             case PRODUCT_FEEDBACK -> "/admin/feedback";
             case PRODUCT_FEEDBACK_UPDATE -> "/product-feedback";
             case WORKSPACE_ALERT -> "/w/delivery-team/admin/settings";
-            case WEEKLY_DIGEST -> "/w/delivery-team/conversation?entry=0f8a6c1e-3b0d-4a43-9f43-3bd1d5a0e2c4";
         };
         String actionUrl = EmailTestSupport.WEBAPP_URL + actionPath;
         assertThat(rendered.text()).contains(actionUrl);

@@ -3,11 +3,14 @@ package de.tum.cit.aet.hephaestus.practices.review;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.integration.core.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -21,10 +24,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * What a read shows of each review's content (ADR 0167 decision 3; REVIEWS-CONTRACT W1 and W5). A team review is
- * {@code HIDDEN} to a reader outside the team. An admitted reader sees {@code UNAVAILABLE} when the submitted version
- * is unavailable and {@code SHOWN} otherwise. Coverage by file asks the guard itself. The reader is the signed-in
- * account of the request.
+ * Selects what a review read shows (ADR 0167 decision 3). A team review is {@code HIDDEN} to a reader outside the team.
+ * For an admitted reader, the read checks whether the submitted version is unavailable or ended first.
+ * It then checks source attribution. Both checks can give {@code UNAVAILABLE}.
+ * If both checks pass, the content is {@code SHOWN}. Coverage by file checks the audience guard directly.
  */
 @Component
 @ConditionalOnServerRole
@@ -36,6 +39,7 @@ public class ReviewContentStates {
     private final ItemIndexService items;
     private final SubmittedVersions versions;
     private final TeamReaders readers;
+    private final TeamItemAttribution attribution;
 
     /**
      * The state of each review of {@code page} for the reader, keyed by review id. A page with a team review asks the
@@ -52,15 +56,28 @@ public class ReviewContentStates {
                         : Set.of();
         Predicate<Review> admits = content == null ? review -> TeamReaders.readable(review, teams) : content::admits;
         // Recheck the admitted reviews after reading the counts. A version that ended in between can lose its rows.
-        var unavailable = unavailable(workspaceId, page.stream().filter(admits).toList());
+        var admitted = page.stream().filter(admits).toList();
+        var submitted = submitted(admitted);
+        var refs = refs(workspaceId, submitted);
+        var unavailable = new HashSet<>(unavailable(workspaceId, submitted, refs));
+        if (content != null) {
+            for (var review : admitted) {
+                if (content.ended(review)) unavailable.add(review.getId());
+            }
+        }
+        var withheld = withheldByAttribution(workspaceId, refs, unavailable);
         Map<UUID, ReviewContentState> states = new LinkedHashMap<>();
         for (var review : page) {
-            var state = ReviewContentState.HIDDEN;
-            if (admits.test(review))
-                state = unavailable.contains(review.getId()) || (content != null && content.ended(review))
-                        ? ReviewContentState.UNAVAILABLE
-                        : ReviewContentState.SHOWN;
-            states.put(review.getId(), state);
+            var id = review.getId();
+            ReviewContentState state;
+            if (!admits.test(review)) {
+                state = ReviewContentState.HIDDEN;
+            } else if (unavailable.contains(id) || withheld.contains(id)) {
+                state = ReviewContentState.UNAVAILABLE;
+            } else {
+                state = ReviewContentState.SHOWN;
+            }
+            states.put(id, state);
         }
         return states;
     }
@@ -72,24 +89,44 @@ public class ReviewContentStates {
     }
 
     /**
-     * The state of each review of {@code page} on the member routes of its team, keyed by review id. The reader may read
-     * every review of the page, so none is {@code HIDDEN}: a review is {@code SHOWN} until its version ends.
+     * The state of each review on its team's member routes, keyed by review id. The reader may read every review of
+     * the page. A review is {@code SHOWN} while its version is available and the item's source is readable.
      */
     public Map<UUID, ReviewContentState> onMemberRoutes(
             long workspaceId, Collection<Review> page, Map<UUID, SubmittedVersions.Ref> versions) {
         var unavailable = unavailable(workspaceId, submitted(page), versions);
+        var withheldByAttribution = withheldByAttribution(workspaceId, versions, unavailable);
         Map<UUID, ReviewContentState> states = new LinkedHashMap<>();
-        for (var review : page)
-            states.put(
-                    review.getId(),
-                    unavailable.contains(review.getId()) ? ReviewContentState.UNAVAILABLE : ReviewContentState.SHOWN);
+        for (var review : page) {
+            var id = review.getId();
+            boolean withheld = unavailable.contains(id) || withheldByAttribution.contains(id);
+            states.put(id, withheld ? ReviewContentState.UNAVAILABLE : ReviewContentState.SHOWN);
+        }
         return states;
     }
 
+    private Set<UUID> withheldByAttribution(
+            long workspaceId, Map<UUID, SubmittedVersions.Ref> refs, Set<UUID> unavailable) {
+        var attributionRead = attribution.check(
+                workspaceId,
+                refs.entrySet().stream()
+                        .filter(version -> !unavailable.contains(version.getKey()))
+                        .map(version -> version.getValue().teamItemId())
+                        .distinct()
+                        .toList());
+        Set<UUID> withheld = new HashSet<>();
+        refs.forEach((id, ref) -> {
+            if (!unavailable.contains(id) && !attributionRead.allows(workspaceId, ref.teamItemId())) withheld.add(id);
+        });
+        return withheld;
+    }
+
     /**
-     * The reviews of {@code page} whose submitted version no longer reads {@code AVAILABLE}: one read of their items and
-     * one question to the port for the whole page, and none for a page without a review of a submitted version. A
-     * review whose item or version cannot be named is unavailable too: the read never shows content on a doubt.
+     * The reviews of {@code page} whose content no reader may see: the submitted version no longer reads
+     * {@code AVAILABLE}, or a restriction withholds the work's source. The review reads and {@link TeamContent} ask this
+     * one question, so they withhold the same reviews. One read of their items, one question to the port and one
+     * attribution check for the whole page, and none for a page without a review of a submitted version. A review whose
+     * item or version cannot be named is unavailable too: the read never shows content on a doubt.
      */
     public Set<UUID> unavailable(long workspaceId, Collection<Review> page) {
         return unavailableOf(workspaceId, submitted(page));
@@ -100,7 +137,13 @@ public class ReviewContentStates {
      * columns only: a read that checks many reviews hydrates none of them.
      */
     public Set<UUID> unavailableOf(long workspaceId, Collection<SubmittedReview> reviews) {
-        return unavailable(workspaceId, reviews, refs(workspaceId, reviews));
+        var refs = refs(workspaceId, reviews);
+        var ended = unavailable(workspaceId, reviews, refs);
+        var withheld = withheldByAttribution(workspaceId, refs, ended);
+        if (withheld.isEmpty()) return ended;
+        var unavailable = new HashSet<>(ended);
+        unavailable.addAll(withheld);
+        return unavailable;
     }
 
     /**
@@ -151,8 +194,11 @@ public class ReviewContentStates {
     public record SubmittedReview(
             UUID id, long itemId, @Nullable String itemVersion) {}
 
-    /** The reviewed work as a read that does not show the review's content names it: its id and kind only. */
-    public static ItemRefDTO withheld(ItemRefDTO item) {
+    /**
+     * The reviewed work as a read that does not show the review's content names it: its id and kind, and when it was
+     * removed. A {@code HIDDEN} read gets the UTC day of the removal.
+     */
+    public static ItemRefDTO withheld(ItemRefDTO item, boolean hidden) {
         return new ItemRefDTO(
                 item.id(),
                 item.kind(),
@@ -163,6 +209,19 @@ public class ReviewContentStates {
                 null,
                 null,
                 null,
-                item.removedAt());
+                hidden ? dayOrNull(item.removedAt()) : item.removedAt());
+    }
+
+    /**
+     * The UTC day of a time that a {@code HIDDEN} read carries (ADR 0125 decision 14: exact timings are coarsened).
+     * {@link TeamAudience#REVIEW_LISTED_AT} sorts and filters a hidden review by the same value.
+     */
+    public static Instant day(Instant at) {
+        return at.truncatedTo(ChronoUnit.DAYS);
+    }
+
+    /** As {@link #day}, for a time that may be absent. */
+    public static @Nullable Instant dayOrNull(@Nullable Instant at) {
+        return at == null ? null : day(at);
     }
 }

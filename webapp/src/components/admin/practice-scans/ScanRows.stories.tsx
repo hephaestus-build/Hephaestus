@@ -4,7 +4,12 @@ import preview from "#.storybook/preview";
 import { Table, TableHeader, TableRow } from "@/components/ui/table";
 import { withStandardPage } from "@/stories/decorators";
 
-import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
+import { utcDayOf } from "@/components/admin/practice-reviews/fixtures";
+import {
+	UTC_DAY_TITLE,
+	WITHHELD_CONTENT,
+} from "@/components/practice-vocabulary/review-content-state";
+import { formatUtcShortDay } from "@/lib/dates";
 
 import {
 	CANCELLED_SCAN,
@@ -75,6 +80,9 @@ export const TeamScan = meta.story({
 		await expect(within(team).getByText(WITHHELD_CONTENT.HIDDEN)).toBeVisible();
 		await expect(within(team).getAllByRole("cell")[1]).toBeEmptyDOMElement();
 		await expect(within(team).getAllByText("Not counted")).toHaveLength(3);
+		// Its time is its UTC day (ADR 0125 decision 14): the date, not how long ago.
+		const day = utcDayOf(COMPLETE_SCAN.startedAt ?? COMPLETE_SCAN.createdAt);
+		await expect(within(team).getByTitle(UTC_DAY_TITLE)).toHaveTextContent(formatUtcShortDay(day));
 		await expect(within(shown).getAllByRole("cell")[1]).toHaveTextContent("main · 4f2a9c1");
 		await expect(within(shown).queryByText("Not counted")).not.toBeInTheDocument();
 	},

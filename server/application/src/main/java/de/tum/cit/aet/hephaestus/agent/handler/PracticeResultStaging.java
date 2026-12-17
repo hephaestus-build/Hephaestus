@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.agent.handler;
 
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.StaleAttemptException;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasis;
@@ -16,13 +15,13 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.practices.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
-import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore.StagedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
@@ -46,10 +45,9 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeResultStaging {
-    private final ReviewOutputService output;
+    private final ReviewJobOutput output;
     private final PracticeStagingStore staging;
     private final ReviewAssignmentStore membership;
-    private final ReviewFreshness freshness;
     private final ReviewJobAssignments assignments;
     private final EvidenceFileReads reads;
     private final AttemptCopyReceipts receipts;
@@ -122,6 +120,11 @@ public class PracticeResultStaging {
         return new StageResponseDTO(slug, digest);
     }
 
+    /** {@link ReviewOutputService#check}: what a correction of the one submitted result can answer. */
+    public List<ReviewOutputService.Refused> check(ReviewJob job, AdmissionRequestDTO request) {
+        return output.check(job, request);
+    }
+
     /** What staging answers for a request that it does not store: the practice and the digest of the request. */
     public StageResponseDTO unstored(AdmissionRequestDTO request) {
         return new StageResponseDTO(slug(request), digest(request));
@@ -183,12 +186,6 @@ public class PracticeResultStaging {
     @Transactional(propagation = Propagation.MANDATORY)
     public void refuseCopy(ReviewJob job, StagedPractice practice) {
         staging.refuseCopy(job.getWorkspaceId(), job.getId(), job.getAttempt(), practice.assignment());
-    }
-
-    public Currentness currentness(ReviewJob job) {
-        return hasStaged(job)
-                ? freshness.capturedCurrentness(job.getWorkspaceId(), job.getReviewId())
-                : Currentness.CURRENT;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

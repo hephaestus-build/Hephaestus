@@ -37,6 +37,7 @@ export interface AdminLlmConnectionsTableProps {
 	isError: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	mutatingIds: ReadonlySet<number>;
 	selectedId: number | null;
 	onSelect: (connection: LlmConnection) => void;
@@ -82,6 +83,7 @@ export function AdminLlmConnectionsTable({
 	isError,
 	error,
 	onRetry,
+	pending,
 	mutatingIds,
 	selectedId,
 	onSelect,
@@ -101,7 +103,12 @@ export function AdminLlmConnectionsTable({
 
 	if (isError) {
 		return (
-			<QueryErrorAlert error={error} title="We could not load connections" onRetry={onRetry} />
+			<QueryErrorAlert
+				error={error}
+				title="We could not load connections"
+				pending={pending}
+				onRetry={onRetry}
+			/>
 		);
 	}
 

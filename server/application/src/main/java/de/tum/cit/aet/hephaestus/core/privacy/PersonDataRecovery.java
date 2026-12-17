@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -12,7 +14,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,11 +41,12 @@ import tools.jackson.databind.ObjectReader;
 /**
  * Reapplies the privacy facts that a database restore undid, from the operator-held manifest (version 6). Facts replay
  * in {@link RecoveryOrder}: disconnects, then workspace purges, then erased documentation collections, deleted
- * conversation messages and records, withdrawn team work, removed teams and team members, erased Slack channels and
- * Slack messages changed in Slack, then people, and last account blocks, session revocations and consent
- * withdrawals. It runs only in a server with background work off, so no scheduled task, claimer or inbox subscriber
- * writes while it skips the purge's quiescence guards; the {@code erasure-recovery} profile turns background work
- * off, and startup stops if anything turns it on again.
+ * conversation messages and records, withdrawn team work, removed teams and team members, changed default project ends,
+ * erased Slack channels and Slack messages changed in Slack, Slack participants who opted out, removed repositories and
+ * ended memberships, then people, then account blocks, session revocations and consent withdrawals, and last the
+ * research disclosure facts. It runs only in a server with background work off, so no scheduled task, claimer or inbox
+ * subscriber writes while it skips the purge's quiescence guards; the {@code erasure-recovery} profile turns background
+ * work off, and startup stops if anything turns it on again.
  */
 @Component
 @Profile("erasure-recovery")
@@ -58,6 +63,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         MANIFEST_INVALID,
         IDENTITY_INVALID,
         JOURNAL_STEP_MISSING,
+        ID_SEQUENCES,
         ERASURE_INCOMPLETE
     }
 
@@ -68,6 +74,8 @@ final class PersonDataRecovery implements SmartLifecycle {
     private final Environment environment;
     private final PersonDataRequestRepository requests;
     private final RecoverySteps steps;
+    private final RecoveryWorkspaceSteps workspaceSteps;
+    private final RecoveryResearchSteps researchSteps;
     private final RecoveryJournal journal;
     private final RestoredPersonErasures erasures;
     private final String manifestPath;
@@ -80,6 +88,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             Environment environment,
             PersonDataRequestRepository requests,
             RecoverySteps steps,
+            RecoveryWorkspaceSteps workspaceSteps,
+            RecoveryResearchSteps researchSteps,
             RecoveryJournal journal,
             RestoredPersonErasures erasures,
             PersonDataRecoveryProperties properties) {
@@ -89,6 +99,8 @@ final class PersonDataRecovery implements SmartLifecycle {
         this.environment = environment;
         this.requests = requests;
         this.steps = steps;
+        this.workspaceSteps = workspaceSteps;
+        this.researchSteps = researchSteps;
         this.journal = journal;
         this.erasures = erasures;
         this.manifestPath = properties.recoveryManifest();
@@ -105,6 +117,16 @@ final class PersonDataRecovery implements SmartLifecycle {
 
     /** A person who was taken out of a project team. */
     record TeamMemberRemoval(long workspaceId, UUID teamId, long accountId) {}
+
+    /**
+     * A work end that was set, with the keep-until it shortened versions to, or cleared: both are then null. The team
+     * is set for one team project's end, and null for the workspace's end.
+     */
+    record WorkEndChange(
+            long workspaceId,
+            @Nullable UUID teamId,
+            @Nullable LocalDate endsOn,
+            @Nullable Instant keepUntil) {}
 
     /** A conversation message that its developer deleted. */
     record MessageDeletion(long workspaceId, UUID entryId) {}
@@ -159,7 +181,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                 throw new IllegalStateException();
             }
             List<Replay> declared = new ArrayList<>();
-            for (var fact : facts) declared.add(replay(fact, manifest.restorePoint(), strict, now));
+            Map<JournalIdSequence, Long> idMarks = new EnumMap<>(JournalIdSequence.class);
+            for (var fact : facts) {
+                declared.add(replay(fact, manifest.restorePoint(), strict, now));
+                JournalIdSequence.merge(idMarks, fact.idMarks());
+            }
             List<Replay> replays = journal.unapplied(declared);
             reason = FailureReason.JOURNAL_STEP_MISSING;
             if (replays.stream().anyMatch(replay -> !RecoveryOrder.STEPS.contains(replay.kind())))
@@ -173,11 +199,16 @@ final class PersonDataRecovery implements SmartLifecycle {
             Long administrator = manifest.administratorAccountId();
             if (subjects.stream().anyMatch(Subject::needsAdministrator)
                     && (administrator == null || administrator <= 0)) throw new IllegalStateException();
+            reason = FailureReason.ID_SEQUENCES;
+            journal.reserveIds(declared, idMarks);
             reason = FailureReason.ERASURE_INCOMPLETE;
             steps.reapply(replays, manifest.restorePoint());
+            int skippedStops = workspaceSteps.reapply(replays, manifest.restorePoint());
             Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
             steps.reapplyAccountFacts(replays, manifest.restorePoint());
-            journal.recordReplayed(replays);
+            int releasesWithoutDisclosure =
+                    researchSteps.reapply(replays, manifest.restorePoint()).size();
+            journal.recordReplayed(replays, manifest.restorePoint());
             running = true;
             log.atInfo()
                     .addKeyValue("event.name", "person_data.recovery.completed")
@@ -187,9 +218,19 @@ final class PersonDataRecovery implements SmartLifecycle {
                             "person_data.recovery.erasures.waiting_for_administrator",
                             people.waitingForAdministrator().size())
                     .addKeyValue(
+                            "person_data.recovery.erasures.waiting_for_removal",
+                            people.waitingForRemoval().size())
+                    .addKeyValue(
                             "person_data.recovery.erasures.unfinished",
                             people.unfinished().size())
                     .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
+                    .addKeyValue("person_data.recovery.releases.without_disclosure", releasesWithoutDisclosure)
+                    // A stop that a fact of an earlier release cannot restore: an operator stops the project by hand.
+                    .addKeyValue("person_data.recovery.repository_stops.skipped", skippedStops)
+                    // An operator reads the status first: a release that the restore cannot reapply needs a person.
+                    .addKeyValue(
+                            "person_data.recovery.status",
+                            releasesWithoutDisclosure > 0 ? "COMPLETED_WITH_UNKNOWN_RELEASES" : "COMPLETED")
                     .log("Erasure recovery completed");
         } catch (IOException | RuntimeException failure) {
             // Parser and provider exceptions can quote identifying input. Never attach their cause.
@@ -211,7 +252,9 @@ final class PersonDataRecovery implements SmartLifecycle {
         Map<String, Object> refs = PrivacyJournalReferences.parse(Objects.requireNonNull(fact.refs()), strict);
         PrivacyJournalReferences.validate(Objects.requireNonNull(fact.kind()), refs);
         Instant recordedAt = fact.recordedAt();
-        if ((recordedAt != null && recordedAt.isAfter(now))
+        // The last end of a workspace or a team project wins, so its facts need the order that the journal recorded.
+        if ((recordedAt == null && fact.kind() == PrivacyJournalKind.TEAM_WORK_END_CHANGED)
+                || (recordedAt != null && recordedAt.isAfter(now))
                 || refs.values().stream().anyMatch(value -> value instanceof Instant time && time.isAfter(now))) {
             throw new IllegalStateException();
         }
@@ -303,10 +346,12 @@ final class PersonDataRecovery implements SmartLifecycle {
             }
             unlinked.removeIf(identity -> erasures.identityDone(identity, accountId));
             // An identity that another restored account links names a different person: the administrator path would
-            // erase that account. Stop before any step, as main does on the conflict.
+            // erase that account. The resolver also sees equivalent providers and links that were disabled. Stop
+            // before any step, as main does on the conflict.
             for (var identity : unlinked) {
-                @Nullable Long owner = erasures.linkedAccount(identity);
-                if (owner != null && owner != accountId) throw new IllegalArgumentException();
+                if (resolver.accountFor(identity)
+                        .filter(owner -> owner != accountId)
+                        .isPresent()) throw new IllegalArgumentException();
             }
             if (!unlinked.isEmpty())
                 people.add(new Subject(
@@ -320,22 +365,33 @@ final class PersonDataRecovery implements SmartLifecycle {
      * The requests that recovery left with their hold. Two facts can name one person, so the sets count each request
      * once.
      */
-    private record Erasures(Set<UUID> waitingForAdministrator, Set<UUID> unfinished) {
-        static final Erasures NONE = new Erasures(Set.of(), Set.of());
+    private record Erasures(Set<UUID> waitingForAdministrator, Set<UUID> waitingForRemoval, Set<UUID> unfinished) {
+        static final Erasures NONE = new Erasures(Set.of(), Set.of(), Set.of());
 
         Erasures plus(Erasures other) {
-            Set<UUID> waiting = new HashSet<>(waitingForAdministrator);
-            waiting.addAll(other.waitingForAdministrator);
-            Set<UUID> stopped = new HashSet<>(unfinished);
-            stopped.addAll(other.unfinished);
-            return new Erasures(Set.copyOf(waiting), Set.copyOf(stopped));
+            return new Erasures(
+                    union(waitingForAdministrator, other.waitingForAdministrator),
+                    union(waitingForRemoval, other.waitingForRemoval),
+                    union(unfinished, other.unfinished));
+        }
+
+        /** Whether the request still holds the person's identities after recovery, so no second request takes them. */
+        boolean waiting() {
+            return !waitingForAdministrator.isEmpty() || !waitingForRemoval.isEmpty();
+        }
+
+        private static Set<UUID> union(Set<UUID> one, Set<UUID> other) {
+            Set<UUID> both = new HashSet<>(one);
+            both.addAll(other);
+            return Set.copyOf(both);
         }
     }
 
     /**
      * Finishes each erasure that the restored database left unfinished, then erases each person again, before the first
      * read: the admission hold restricts the person's processing, not every read of their data. An erasure that waits
-     * for an administrator to remove a delivered copy does not stop startup, and keeps its hold. A restored erasure that
+     * for an administrator to remove a delivered copy, or for the mentor's retract of a post, does not stop startup, and
+     * keeps its hold. A restored erasure that
      * no fact names and that still does not finish is counted and keeps its hold too.
      */
     private Erasures reapplyPeople(
@@ -371,7 +427,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                 // listed it before that confirmation. Only a fact written before #5824, which had no rebuild, did not.
                 if (request.getState() == PersonDataRequest.State.FAILED
                         && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
-                    service.requestErasure(
+                    resumeInRecovery(
                             id,
                             Objects.requireNonNull(administrator),
                             subject.externalCopiesRemoved(),
@@ -395,15 +451,21 @@ final class PersonDataRecovery implements SmartLifecycle {
         if (request.getState() == PersonDataRequest.State.COMPLETE) return Erasures.NONE;
         if (request.getState() == PersonDataRequest.State.FAILED
                 && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
-            return new Erasures(Set.of(id), Set.of());
+            return new Erasures(Set.of(id), Set.of(), Set.of());
+        // The mentor's retract of a post runs only after start, as an action that recovery kept. The erasure keeps its
+        // hold and finishes once the retract ends. A failed pass clears the wait, so a retry code of an earlier pass
+        // does not stop a request that waits now.
+        if (request.getState() == PersonDataRequest.State.ERASING
+                && request.getWaitingFor() == PersonDataRequest.WaitingFor.MENTOR_RETRACT)
+            return new Erasures(Set.of(), Set.of(id), Set.of());
         // A temporary store failure or a lock timeout leaves a request erasing, and a restart finishes it.
         if (named) throw new IllegalStateException("Erasure recovery has an unfinished request");
-        return new Erasures(Set.of(), Set.of(id));
+        return new Erasures(Set.of(), Set.of(), Set.of(id));
     }
 
     /**
      * Recovery uses the same frozen requests and receipts, including an interrupted request restored from WAL. A request
-     * that waits for an administrator keeps the identities it holds, so no second request starts for them. It can hold
+     * that waits for an administrator or for a removal keeps the identities it holds, so no second request starts for them. It can hold
      * fewer than the fact names, for example after a second erasure added an identity: a new request erases the rest.
      */
     private Erasures reapplyErasure(
@@ -420,18 +482,31 @@ final class PersonDataRecovery implements SmartLifecycle {
         Set<PersonIdentity> held = new HashSet<>();
         for (UUID id : interrupted) {
             // A replayed resolution covers a copy that recovery's rebuild found, as in reapplyPeople.
-            service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
+            resumeInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
             var finished = finish(id, true, resolution, settled);
-            if (!finished.waitingForAdministrator().isEmpty())
-                held.addAll(scope(id).identities());
+            if (finished.waiting()) held.addAll(scope(id).identities());
             outcome = outcome.plus(finished);
         }
         List<PersonIdentity> rest =
                 identities.stream().filter(identity -> !held.contains(identity)).toList();
         if (rest.isEmpty()) return outcome;
         UUID id = service.preview(administratorId, null, rest).request().getId();
-        service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
+        resumeInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
         return outcome.plus(finish(id, true, resolution, settled));
+    }
+
+    /**
+     * Starts or resumes a replayed erasure with the administrator's replayed resolution. A copy whose provider write is
+     * unresolved leaves the erasure admitted and waiting for an administrator with its hold: only a running server can
+     * check the copy's delivery, so it does not stop startup.
+     */
+    private void resumeInRecovery(
+            UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
+        try {
+            service.requestErasureInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
+        } catch (PersonDataCopyUnresolved unresolved) {
+            // The request records the wait, and finish counts it as waiting for an administrator.
+        }
     }
 
     private PersonScope scope(UUID request) {
@@ -449,12 +524,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                         && identity.teamId() != null
                         && identity.teamId().matches("T[A-Z0-9]+");
             case "OUTLINE" -> UUID.fromString(identity.subject()).toString().equals(identity.subject());
-            // An OIDC subject is an opaque string that its issuer chose; it has no workspace key.
-            case "OIDC" ->
-                identity.teamId() == null
+            default ->
+                ("OIDC".equals(identity.providerType()) || PersonSourceNamespace.memberOnly(identity.providerType()))
+                        && identity.teamId() == null
                         && !identity.subject().isBlank()
                         && identity.subject().length() <= 255;
-            default -> false;
         };
         if (!nativeSubject) throw new IllegalArgumentException();
         var providers = resolver.providers().stream()

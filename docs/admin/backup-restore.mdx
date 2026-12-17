@@ -293,10 +293,17 @@ Rehearse a restore on a copy of the instance before you need one.
 
 If you took a final logical archive during a stopped upgrade, follow [Restore the final logical archive](./upgrade#restore-the-final-logical-archive).
 
-A restore also reverses account suspensions, session revocations, recipient consent and deletions after the backup.
+A restore also reverses account suspensions, session revocations, recipient consent, repository removals, membership ends and deletions after the backup.
 Sessions issued after the backup must sign in again. Sessions revoked after it can become valid again.
 PostgreSQL loses the delivery history after the backup. Thus, the server cannot prevent duplicate external writes.
 Scheduled sync cannot recover every event in the gap.
+
+Each person whose account existed before the restore sees one banner in the app that names the recovery point.
+It says that settings, disagreements and mutes changed after that point may be lost.
+The recovery records the restore in `instance_settings.restored_at`.
+Each open browser drops its cached data the next time it checks.
+A tab checks when it becomes visible again, and every 5 minutes while it stays visible.
+An account that you create after the restore sees no banner.
 
 1. Set `server.stopped=true`, remove the sandbox workloads as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes, and pause reconciliation.
    This stops traffic and provider reception.
@@ -337,16 +344,21 @@ Scheduled sync cannot recover every event in the gap.
 8. Upgrade with your site values, the values of step 3 and `server.stopped=false`.
    Verify readiness, authenticated reads and encrypted values.
    If a value cannot be decrypted, keep the signing keys. Diagnose a missing encryption key apart from corrupt signing data.
-9. From the restricted incident record, reapply the account suspensions, session revocations and consent withdrawals after the backup.
+9. Check the manifest of step 7 against the restricted incident record.
+   It must list each account suspension, session revocation, consent withdrawal, repository removal and membership end after the backup.
+   The recovery replays them as version 6 facts. Add a missing fact and run the recovery again.
    Do this before access or delivery resumes.
-   Also replay the course-end changes, as [Replay the course-end changes](./erasure-recovery#replay-the-course-end-changes) describes.
+
+   If the recovery point predates default project end facts, [replay the default project end changes](./erasure-recovery#replay-the-default-project-end-changes).
+   Do this also if the recovery manifest has a gap in its default project end evidence.
    Then remove the limit of step 1 from the public address.
    Recover Hephaestus in numbers before you turn on its page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
    Its page stays off from step 6 until then.
 10. Remove the values of step 3, and upgrade with your site values. Keep silent mode on.
 11. Recover the provider writes and deliveries of the gap, as [Reconcile provider writes after a restore](./reconcile-after-restore) describes.
 12. Follow [Prove silence, then turn off silent mode](./silent-deployment) to the end of its **Check that it worked** section.
-13. Resume each erasure that waits for an administrator because of a Slack reply.
+13. Resume each erasure that waits for an administrator.
+    It waits for a Slack reply, a mentor post, or a feedback copy with an unresolved provider write.
     Do this only after step 12, because a delete during silent mode cannot reach Slack.
     Run this query as in step 5. It lists the erasures that wait.
     Requests that stopped before the backup can also appear.
@@ -358,6 +370,7 @@ Scheduled sync cannot recover every event in the gap.
 
     Open each one at `/admin/person-data?requestId=<id>`, and select **Resume erasure…**.
     A request that lists a copy outside Hephaestus needs [Remove feedback from a provider](./remove-feedback-from-a-provider) first.
+    A request that lists a copy with an unresolved provider write needs [its delivery check](./person-data-requests#a-feedback-copy-has-an-unresolved-provider-write) first.
 14. Resume reconciliation only after its release and apply mode match the recovered deployment.
 
 Restore with the signed release lock of the backup, then upgrade. Do not restore into an older release.

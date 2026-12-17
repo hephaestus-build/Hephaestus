@@ -1,4 +1,4 @@
-import { GripVertical, MoreHorizontal } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
 import {
@@ -23,7 +23,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { itemKindLabel } from "@/lib/item-kinds";
@@ -62,7 +62,6 @@ export interface CatalogTreeProps {
 	pendingGroupSlugs: ReadonlySet<string>;
 	onPracticeStatusChange: (practice: CatalogPractice, offered: boolean) => void;
 	onGroupStatusChange: (group: CatalogGroup, offered: boolean) => void;
-	onExcludePractice: (practice: CatalogPractice) => void;
 	onExcludeGroup: (group: CatalogGroup) => void;
 	onReorderGroups: (orderedSlugs: string[]) => void;
 	onPlacePractice: (practiceSlug: string, groupSlug: string | null, position: number) => void;
@@ -80,7 +79,6 @@ export function CatalogTree({
 	pendingGroupSlugs,
 	onPracticeStatusChange,
 	onGroupStatusChange,
-	onExcludePractice,
 	onExcludeGroup,
 	onReorderGroups,
 	onPlacePractice,
@@ -101,6 +99,7 @@ export function CatalogTree({
 			practice,
 		};
 	});
+	const allPracticeSlugs = new Set(practices.map((practice) => practice.slug));
 	const blockedBuckets = canReorder
 		? new Set<string>()
 		: new Set([...groups.map((group) => group.slug), UNASSIGNED_CATALOG_BUCKET]);
@@ -113,10 +112,11 @@ export function CatalogTree({
 			forceOpenGroupSlugs={forceOpenGroupSlugs}
 			groupReorderDisabled={!canReorder || writePending}
 			disabledGroupSlugs={pendingGroupSlugs}
-			disabledEntrySlugs={pendingPracticeSlugs}
+			// The grips stay in the page while a write runs: a grip that unmounts takes focus with it.
+			disabledEntrySlugs={writePending ? allPracticeSlugs : pendingPracticeSlugs}
 			blockedEntryOrderBuckets={blockedBuckets}
 			blockedMoveDestinationSlugs={blockedBuckets}
-			showEntryReorderHandles={canReorder && !writePending}
+			showEntryReorderHandles={canReorder}
 			onReorderGroups={onReorderGroups}
 			onPlaceEntry={onPlacePractice}
 			renderGroupLeading={(group) => (
@@ -149,10 +149,8 @@ export function CatalogTree({
 					pending={pendingPracticeSlugs.has(entry.slug)}
 					disabled={writePending}
 					onStatusChange={onPracticeStatusChange}
-					onExclude={onExcludePractice}
 				/>
 			)}
-			renderEntryPreview={(entry) => <PracticeDragPreview entry={entry} />}
 			getEmptyLabel={(groupSlug, total) => {
 				if (total > 0) {
 					return "No matching practices";
@@ -214,7 +212,8 @@ function GroupActions({
 						</Button>
 					}
 				/>
-				<DropdownMenuContent align="end">
+				{/* Outside the row: `CatalogMoveActions` says why. */}
+				<DropdownMenuContent align="end" container={document.body}>
 					<DropdownMenuItem render={<DetailStackLink entry={catalogGroupLevel(group.slug)} />}>
 						Edit group
 					</DropdownMenuItem>
@@ -283,7 +282,6 @@ function PracticeActions({
 	pending,
 	disabled,
 	onStatusChange,
-	onExclude,
 }: {
 	entry: TreePractice;
 	groups: readonly CatalogGroup[];
@@ -292,7 +290,6 @@ function PracticeActions({
 	pending: boolean;
 	disabled: boolean;
 	onStatusChange: (practice: CatalogPractice, offered: boolean) => void;
-	onExclude: (practice: CatalogPractice) => void;
 }) {
 	const { practice } = entry;
 	const missingGroup = hasText(entry.missingGroupSlug);
@@ -320,11 +317,7 @@ function PracticeActions({
 				// The switch shows the saved choice, as the group's does.
 				onCheckedChange={(offered, details) => {
 					details.cancel();
-					if (offered) {
-						onStatusChange(practice, true);
-					} else {
-						onExclude(practice);
-					}
+					onStatusChange(practice, offered);
 				}}
 				disabled={disabled || parentUnavailable}
 				aria-busy={pending}
@@ -345,7 +338,8 @@ function PracticeActions({
 						</Button>
 					}
 				/>
-				<DropdownMenuContent align="end">
+				{/* Outside the row: `CatalogMoveActions` says why. */}
+				<DropdownMenuContent align="end" container={document.body}>
 					<DropdownMenuItem
 						render={<DetailStackLink entry={catalogPracticeLevel(practice.slug)} />}
 					>
@@ -401,27 +395,16 @@ function PracticeActions({
 							{includeLabel}
 						</DropdownMenuItem>
 					) : (
-						<DropdownMenuItem variant="destructive" onSelect={() => onExclude(practice)}>
+						<DropdownMenuItem
+							variant="destructive"
+							onSelect={() => onStatusChange(practice, false)}
+						>
 							Exclude from workspaces
 						</DropdownMenuItem>
 					)}
 				</DropdownMenuContent>
 			</DropdownMenu>
 		</>
-	);
-}
-
-function PracticeDragPreview({ entry }: { entry: TreePractice }) {
-	return (
-		<Item aria-hidden="true" variant="overlay" size="xs" className="flex-nowrap">
-			<div className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
-				<GripVertical className="size-4" />
-			</div>
-			<ItemContent className="min-w-0">
-				<ItemTitle className="line-clamp-none break-words">{entry.name}</ItemTitle>
-				<ItemDescription>{itemKindLabel(entry.practice.kind)}</ItemDescription>
-			</ItemContent>
-		</Item>
 	);
 }
 

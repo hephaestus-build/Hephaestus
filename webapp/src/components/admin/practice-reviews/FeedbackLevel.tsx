@@ -37,7 +37,6 @@ import {
 } from "@/components/practice-vocabulary/feedback-copy-defs";
 import {
 	FEEDBACK_DECISION_DEFS,
-	type FeedbackDecisionReason,
 	feedbackDecisionReasonLabel,
 } from "@/components/practice-vocabulary/feedback-decision-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/components/practice-vocabulary/feedback-location-defs";
@@ -69,12 +68,6 @@ import { FeedbackLocationLabel } from "./FeedbackLocationLabel";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
-	type ApprovalQueue,
-	ApproveRejectedFeedback,
-	ProposalDecision,
-	ProposalPackage,
-} from "./ProposalDecision";
-import {
 	ERASED_ACCOUNT,
 	type SheetEvent,
 	SheetHistory,
@@ -100,11 +93,6 @@ export interface FeedbackLevelProps {
 	nested?: boolean;
 	path: LevelPath;
 	feedback: PanelState<{ feedback: FeedbackRecord }>;
-	isDeciding: boolean;
-	onApprove: () => void;
-	onReject: (reason: FeedbackDecisionReason, note?: string) => void;
-	/** Where this feedback sits among all awaiting approval; absent when it awaits none. */
-	queue?: ApprovalQueue;
 	/**
 	 * Withdraws (`true`) or restores (`false`) the feedback, with the admin's note. Settles when the
 	 * server has answered; the form keeps the note until it succeeded.
@@ -144,10 +132,6 @@ export function FeedbackLevel({
 	nested,
 	path,
 	feedback: state,
-	isDeciding,
-	onApprove,
-	onReject,
-	queue,
 	onChangeWithdrawal,
 	isChangingWithdrawal,
 	onRetryWithdrawal,
@@ -202,6 +186,7 @@ export function FeedbackLevel({
 						<QueryErrorAlert
 							error={state.error}
 							title="We could not load this feedback"
+							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
 					) : (
@@ -213,7 +198,6 @@ export function FeedbackLevel({
 	}
 
 	const { feedback: record } = state;
-	const awaitingApproval = record.state === "AWAITING_APPROVAL";
 	// Both recoveries queue the feedback's one send, so while either is asked for, or the withdrawal
 	// changes, the other would only be refused.
 	const recovering = isCheckingDelivery || isRetryingWithdrawal || isChangingWithdrawal;
@@ -231,27 +215,17 @@ export function FeedbackLevel({
 					<SheetSection part="state" foldKey={levelFoldKey("feedback", "state")}>
 						<SheetHistory events={feedbackHistory(record)} now={feedbackNow(record)} />
 					</SheetSection>
-					{/* Rejected feedback is never awaiting approval, so at most one of these footers shows. */}
-					{canApproveAfterAll(record) && (
-						<DrawerFooter>
-							<ApproveRejectedFeedback isDeciding={isDeciding} onApprove={onApprove} />
-						</DrawerFooter>
-					)}
-					{awaitingApproval ? (
-						<ProposalPackage feedback={record} />
-					) : (
-						<SheetSection
-							part="details"
-							title="What it says"
-							foldKey={levelFoldKey("feedback", "says")}
-						>
-							{record.copies.length > 0 ? (
-								<ReviewPackage feedback={record} />
-							) : (
-								<FeedbackBody feedback={record} />
-							)}
-						</SheetSection>
-					)}
+					<SheetSection
+						part="details"
+						title="What it says"
+						foldKey={levelFoldKey("feedback", "says")}
+					>
+						{record.copies.length > 0 ? (
+							<ReviewPackage feedback={record} />
+						) : (
+							<FeedbackBody feedback={record} />
+						)}
+					</SheetSection>
 					{record.basis.length > 0 && (
 						<Section
 							level={3}
@@ -280,54 +254,29 @@ export function FeedbackLevel({
 					/>
 				</SectionStack>
 			</DrawerBody>
-			{awaitingApproval ? (
-				// The decision is the footer like every sheet's actions, so it stays in reach while the
-				// package above it is read; approving it unread is what the expanded package designs out.
-				<DrawerFooter className="sm:flex-wrap sm:items-center">
-					<p className="text-xs text-muted-foreground sm:mr-auto">
-						Approval authorizes every copy above. Feedback checks still run before anything is
-						posted.
-					</p>
-					<div
-						role="group"
-						aria-label="Decide on this feedback"
-						className="flex flex-wrap items-center justify-end gap-2"
-					>
-						<ProposalDecision
-							canApprove={record.copies.length > 0}
-							isDeciding={isDeciding}
-							onApprove={onApprove}
-							onReject={onReject}
-							queue={queue}
-						/>
-					</div>
+			{canChangeWithdrawal(record) && (
+				<DrawerFooter>
+					{deliveryCheck(record) === "available" && (
+						<Button variant="outline" disabled={recovering} onClick={onCheckDelivery}>
+							<SearchCheckIcon aria-hidden />
+							Check delivery
+						</Button>
+					)}
+					{withdrawalCorrection(record) === "retryable" && (
+						<Button variant="outline" disabled={recovering} onClick={onRetryWithdrawal}>
+							<RotateCcwIcon aria-hidden />
+							Retry withdrawal
+						</Button>
+					)}
+					<CorrectionReasonPopover
+						copy={withdrawalCopy(record)}
+						icon={record.withdrawn ? Undo2Icon : EyeOffIcon}
+						destructive={!record.withdrawn}
+						name="feedback-withdrawal-reason"
+						disabled={isChangingWithdrawal}
+						onSubmit={async (note) => onChangeWithdrawal(!record.withdrawn, note)}
+					/>
 				</DrawerFooter>
-			) : (
-				!canApproveAfterAll(record) &&
-				canChangeWithdrawal(record) && (
-					<DrawerFooter>
-						{deliveryCheck(record) === "available" && (
-							<Button variant="outline" disabled={recovering} onClick={onCheckDelivery}>
-								<SearchCheckIcon aria-hidden />
-								Check delivery
-							</Button>
-						)}
-						{withdrawalCorrection(record) === "retryable" && (
-							<Button variant="outline" disabled={recovering} onClick={onRetryWithdrawal}>
-								<RotateCcwIcon aria-hidden />
-								Retry withdrawal
-							</Button>
-						)}
-						<CorrectionReasonPopover
-							copy={withdrawalCopy(record)}
-							icon={record.withdrawn ? Undo2Icon : EyeOffIcon}
-							destructive={!record.withdrawn}
-							name="feedback-withdrawal-reason"
-							disabled={isChangingWithdrawal}
-							onSubmit={async (note) => onChangeWithdrawal(!record.withdrawn, note)}
-						/>
-					</DrawerFooter>
-				)
 			)}
 		</>
 	);
@@ -609,6 +558,8 @@ function sendEvent(
 	// instead be making its first write, and the record does not say which.
 	const checking = send.action === "POST" && check === "checking";
 	const writing = checking && send.state === "SENDING";
+	const waitingForCheck =
+		send.action === "RETRACT" && send.state === "PENDING" && check === "available";
 	let title: string;
 	let action = FEEDBACK_SEND_ACTION_LABELS[send.action];
 	if (writing) {
@@ -620,6 +571,8 @@ function sendEvent(
 				? "Waiting to check"
 				: definitionFor(FEEDBACK_SEND_STATE_DEFS, send.state).label;
 		action = "Read the work for the unconfirmed comment";
+	} else if (waitingForCheck) {
+		title = "Waiting for delivery check";
 	} else if (!done) {
 		title = definitionFor(FEEDBACK_SEND_STATE_DEFS, send.state).label;
 	} else if (
@@ -651,7 +604,7 @@ function sendEvent(
 				{send.state === "UNCERTAIN" && (
 					<span className="block">{FEEDBACK_SEND_STATE_DEFS.UNCERTAIN.description}</span>
 				)}
-				{!done && (
+				{!done && !waitingForCheck && (
 					<span className="block">
 						Next attempt <ReviewDayTime at={send.nextAttemptAt} className="tabular-nums" />
 					</span>
@@ -721,7 +674,7 @@ function feedbackNow(feedback: FeedbackRecord): ReactNode {
 	}
 	switch (feedback.state) {
 		case "AWAITING_APPROVAL": {
-			return "It waits for a workspace admin to approve or reject it.";
+			return "It waited for a workspace admin to approve it. Approve first has ended, so nothing decides it now.";
 		}
 		case "READY": {
 			return readyLine(feedback);
@@ -848,20 +801,6 @@ function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
 		}
 	}
 	return facts;
-}
-
-/**
- * Rejected feedback that an approval would post. Not one with no digest to approve, which the server
- * refuses, nor one whose copies were all withheld since, which would post nothing.
- */
-function canApproveAfterAll(feedback: FeedbackRecord): boolean {
-	return (
-		feedback.state === "REJECTED" &&
-		!feedback.withdrawn &&
-		feedback.destination === "ON_WORK" &&
-		hasText(feedback.contentDigest) &&
-		feedback.copies.some((copy) => copy.state === "PLANNED")
-	);
 }
 
 function canChangeWithdrawal(feedback: FeedbackRecord): boolean {

@@ -60,6 +60,12 @@ const meta = preview.meta({
 /** No export asked for yet. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		// In the page before the request, so a screen reader announces each step of the export.
+		await expect(canvas.getByRole("status")).toBeEmptyDOMElement();
+		await expect(canvas.getByRole("button", { name: "Request export" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Starts an export of your personal data, which you can then download.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Request export" }));
 		await expect(args.dataExport.onRequest).toHaveBeenCalledOnce();
 	},
@@ -69,8 +75,8 @@ export const Default = meta.story({
 export const RequestingExport = meta.story({
 	args: { dataExport: exportIn("requesting") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Requesting export…")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Request export" })).toHaveAttribute(
+		await expect(canvas.getByRole("status")).toHaveTextContent("Requesting export…");
+		await expect(canvas.getByRole("button", { name: "Requesting…" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
@@ -82,6 +88,10 @@ export const PreparingExport = meta.story({
 	args: { dataExport: exportIn("preparing") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/preparing your export/iu)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Preparing…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 
@@ -97,7 +107,7 @@ export const ExportReady = meta.story({
 export const Downloading = meta.story({
 	args: { dataExport: exportIn("ready", true) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Download" })).toHaveAttribute(
+		await expect(canvas.getByRole("button", { name: "Downloading…" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
@@ -125,6 +135,10 @@ export const ExportFailed = meta.story({
 /** Deletion waits for the exact confirmation phrase. */
 export const ConfirmDeletion = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		// Deleting an account has no reverse, so page tools never see it (ADR 0170 decision 4).
+		await expect(canvas.getByRole("button", { name: "Delete account" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const confirm = dialog.getByRole("button", { name: "Delete account" });

@@ -99,10 +99,11 @@ public class ReviewComposeSandboxKind implements SandboxRunKind {
         var fence = lease.fence();
         return claims.claimLeased(fence)
                 .map(started -> {
+                    claims.startCompositionWindow(lease);
                     gateway.save(
                             new SandboxRun(sandbox, fence, lease.kind(), lease.attempt()),
                             started.job(),
-                            new ReviewCompositionClaim.Decision(Instant.now(), started.withholdOnly(), false));
+                            new ReviewCompositionClaim.Decision(Instant.now(), started.withholdOnly(), false, null));
                     return true;
                 })
                 .orElse(false);
@@ -114,7 +115,8 @@ public class ReviewComposeSandboxKind implements SandboxRunKind {
         var ref = new AgentRunRef(fence.runId(), fence.workspaceId());
         // Every request of the sandbox authenticates here, so it reads the claim, never the job's whole capture.
         return gateway.find(run)
-                .filter(claimed -> claimed.decision().withholdOnly() == null)
+                .filter(claimed -> claimed.decision().withholdOnly() == null
+                        && !claimed.decision().withheld())
                 .map(claimed -> new ProxyAttempt(
                         ProxyAttempt.Caller.REVIEW,
                         claimed.jobId(),
@@ -133,14 +135,16 @@ public class ReviewComposeSandboxKind implements SandboxRunKind {
         return JsonNodeFactory.instance.objectNode();
     }
 
+    public record Prepared(ResultAdmissionService.Composing composing, ReviewCompositionClaim.Decision decision) {}
+
     /**
      * The run's job, with its inputs held: restored from what its admission retained, or staged empty when they were
      * erased or are gone. The first call of a claim that composes nothing withholds what is open, with the claim's
-     * cause or the inputs' loss, so the loop's next session finds nothing open.
+     * cause or the inputs' loss. The claim keeps the close result for each gateway replica.
      *
      * @throws StaleRunException when the run no longer holds its lease
      */
-    public ResultAdmissionService.Composing prepare(SandboxRun run) {
+    public Prepared prepare(SandboxRun run) {
         var fence = run.fence();
         ResultAdmissionService.Composing composing;
         try {
@@ -152,10 +156,11 @@ public class ReviewComposeSandboxKind implements SandboxRunKind {
         var decision = gateway.require(run, job);
         var identity = composing.identity();
         var cause = decision.withholdOnly();
-        if (cause != null) {
+        if (decision.withheld() || cause != null) {
             custody.hold(identity, () -> continuation.stageWithoutInputs(job).staged());
-            if (!decision.withheld()) gateway.withholdOnce(run, job, () -> closing.withholdOpen(job, identity, cause));
-            return composing;
+            if (!decision.withheld() && cause != null)
+                decision = gateway.withholdOnce(run, job, () -> closing.withholdOpen(job, identity, cause));
+            return new Prepared(composing, decision);
         }
         try {
             custody.hold(identity, () -> {
@@ -168,9 +173,9 @@ public class ReviewComposeSandboxKind implements SandboxRunKind {
         } catch (ReviewCompositionContinuation.InputsUnavailableException unavailable) {
             var stop = unavailable.erased() ? CompositionStop.INPUTS_ERASED : CompositionStop.INPUTS_GONE;
             custody.hold(identity, () -> continuation.stageWithoutInputs(job).staged());
-            if (!decision.withheld()) gateway.withholdOnce(run, job, () -> closing.withholdOpen(job, identity, stop));
+            decision = gateway.withholdOnce(run, job, () -> closing.withholdOpen(job, identity, stop));
         }
-        return composing;
+        return new Prepared(composing, decision);
     }
 
     @Override
@@ -193,22 +198,22 @@ public class ReviewComposeSandboxKind implements SandboxRunKind {
         MDC.put(StructuredLogKeys.JOB_ID, jobId.toString());
         try {
             var decision = gateway.find(run, composing.job());
-            boolean held = switch (outcome) {
-                case COMPLETED -> terminal.completeComposed(jobId, fence);
-                case HANDED_ON ->
-                    outages.handOnComposition(
+            boolean unrecorded = composing.job().compositionUnrecorded();
+            boolean complete = unrecorded || outcome == Outcome.COMPLETED;
+            boolean held = complete
+                    ? terminal.completeComposed(jobId, fence)
+                    : outages.handOnComposition(
                             composing.job(),
                             fence,
                             CompositionStop.PROVIDER.name().equals(cause));
-            };
             custody.release(composing.identity());
             if (held && decision.isPresent())
                 stages.record(
                         ReviewStageTelemetry.Stage.COMPOSITION,
                         Duration.between(decision.get().started(), Instant.now()),
-                        outcome == Outcome.COMPLETED
-                                ? ReviewStageTelemetry.Outcome.OK
-                                : ReviewStageTelemetry.Outcome.HANDED_ON);
+                        unrecorded
+                                ? ReviewStageTelemetry.Outcome.FAILED
+                                : complete ? ReviewStageTelemetry.Outcome.OK : ReviewStageTelemetry.Outcome.HANDED_ON);
             return held;
         } finally {
             if (previous == null) MDC.clear();

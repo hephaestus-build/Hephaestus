@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { KeyRound, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -176,9 +177,7 @@ function AdminLoginProvidersPage() {
 				loading={listQuery.isLoading}
 				isError={listQuery.isError}
 				error={listQuery.error}
-				onRetry={() => {
-					void listQuery.refetch();
-				}}
+				{...readRetry(listQuery)}
 				mutatingIds={mutatingIds}
 				onEdit={openEdit}
 				onToggleEnabled={handleToggleEnabled}

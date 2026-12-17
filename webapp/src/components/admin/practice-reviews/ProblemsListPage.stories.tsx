@@ -111,6 +111,7 @@ export const LoadFailed = meta.story({
 	args: {
 		problems: {
 			status: "error",
+			pending: false,
 			error: { status: 500, detail: "The problem index is unavailable." },
 			onRetry: fn(),
 		},

@@ -104,6 +104,7 @@ export function WorkspaceGroupAdoptionPanel({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the current group definition"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				)}

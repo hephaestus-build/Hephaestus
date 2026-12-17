@@ -41,6 +41,8 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ last_used_at "NOT NULL"
         TIMESTAMPTZ shutdown_at "NOT NULL"
+        BOOLEAN carries_source "NOT NULL"
+        VARCHAR(45) address
     }
 
     AttemptPublicKey {

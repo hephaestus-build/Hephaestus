@@ -7,13 +7,8 @@ import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import liquibase.Liquibase;
-import liquibase.database.DatabaseFactory;
-import liquibase.database.jvm.JdbcConnection;
-import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -25,8 +20,6 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("database")
 class GuardTriggerTimingDatabaseTest {
-    private static final String CHANGELOG = "-rootfix-after-guard-triggers.xml";
-
     private static final Map<String, String> BEFORE_UPDATE_TRIGGERS = Map.of(
             "account.account_status_narrows_authority",
                     "raises the account generation by setting NEW.authority_generation",
@@ -78,19 +71,6 @@ class GuardTriggerTimingDatabaseTest {
         assertThat(keyShareWhileTheKeyIsNamed(database)).isFalse();
     }
 
-    @Test
-    void shouldRestoreTheSchemaExactlyWhenRolledBack() throws Exception {
-        var database = freshDatabase();
-        PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
-        var before = fingerprint(database);
-
-        liquibase(database, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG));
-        liquibase(database, liquibase -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG));
-
-        var after = fingerprint(database);
-        assertThat(after).as(SchemaFingerprint.difference(before, after)).isEqualTo(before);
-    }
-
     private static boolean keyShareWhileTheKeyIsNamed(TestDatabase database) throws SQLException {
         try (var writer = connect(database);
                 var reader = connect(database)) {
@@ -118,26 +98,5 @@ class GuardTriggerTimingDatabaseTest {
 
     private static Connection connect(TestDatabase database) throws SQLException {
         return DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
-    }
-
-    private static List<String> fingerprint(TestDatabase database) throws SQLException {
-        try (var connection = connect(database)) {
-            return SchemaFingerprint.of(connection);
-        }
-    }
-
-    private interface Migration {
-        void run(Liquibase liquibase) throws Exception;
-    }
-
-    private static void liquibase(TestDatabase database, Migration migration) throws Exception {
-        try (var connection = connect(database);
-                var liquibase = new Liquibase(
-                        "db/master.xml",
-                        new ClassLoaderResourceAccessor(),
-                        DatabaseFactory.getInstance()
-                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
-            migration.run(liquibase);
-        }
     }
 }

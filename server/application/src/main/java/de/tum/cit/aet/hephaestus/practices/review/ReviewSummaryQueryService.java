@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewScriptQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -86,32 +87,31 @@ public class ReviewSummaryQueryService {
      * The review, if the reader reads its content. A team review that the guard does not let the reader read reads as
      * unknown, as one of another workspace.
      */
-    public Review requireShown(long ws, UUID id) {
+    public Review requireShown(long ws, UUID id, long accountId) {
         var review = require(ws, id);
-        if (!pageReferences.shows(ws, review)) throw new EntityNotFoundException("Review", id.toString());
+        if (review.isTrialOfAnother(accountId) || !pageReferences.shows(ws, review))
+            throw new EntityNotFoundException("Review", id.toString());
         return review;
-    }
-
-    public Page<ReviewSummaryDTO> list(long workspaceId, ReviewFilterParams filter, Pageable page) {
-        return list(workspaceId, filter, null, page);
     }
 
     /**
      * The reviews that {@code filter} selects, newest first unless it sorts otherwise.
      *
      * @param setupId the review setup whose history to list (ADR 0167 decision 4), or null for every review
+     * @param trialRequesterId the reader, whose own trials alone the page lists
      */
     public Page<ReviewSummaryDTO> list(
-            long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, Pageable page) {
-        var found = reviews.search(
-                workspaceId, filter, setupId, pageReferences.teamContentForFilter(workspaceId, filter), page);
+            long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, Pageable page) {
+        // The readable teams decide which rows sort and filter by their UTC day, and what a practice
+        // filter reads.
+        var content = pageReferences.teamContent(workspaceId);
+        var found = reviews.search(workspaceId, filter, setupId, trialRequesterId, content, page);
         var summaries = summaries(workspaceId, found.getContent());
         return found.map(review -> Objects.requireNonNull(summaries.get(review.getId())));
     }
 
-    public long count(long workspaceId, ReviewFilterParams filter) {
-        return reviews.countMatching(
-                workspaceId, filter, null, pageReferences.teamContentForFilter(workspaceId, filter));
+    public long count(long workspaceId, ReviewFilterParams filter, long accountId) {
+        return reviews.countMatching(workspaceId, filter, accountId, pageReferences.teamContent(workspaceId));
     }
 
     public ReviewRefDTO ref(Review review) {
@@ -160,7 +160,7 @@ public class ReviewSummaryQueryService {
     /**
      * Each team review's summary on its team's member routes (ADR 0167 decision 3), for a reader whom the content
      * audience guard admitted to every review of {@code page}. A review shows the version it read and that version's
-     * title until the version ends; then it reads {@code UNAVAILABLE}.
+     * title while the version is available and the source is not suppressed.
      */
     public Map<UUID, ReviewSummaryDTO> memberSummaries(long ws, List<Review> page) {
         return summaries(ws, page, true);
@@ -193,6 +193,9 @@ public class ReviewSummaryQueryService {
                     ? later
                     : Objects.requireNonNull(view.states().get(review.getId()));
             boolean shown = state == ReviewContentState.SHOWN;
+            // A hidden review's times are its UTC days, and it names no batch, whose other reviews show their own
+            // times (ADR 0125 decision 14).
+            boolean hidden = state == ReviewContentState.HIDDEN;
             var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
             if (view != null) item = view.titled(review.getId(), item);
             var feedback =
@@ -205,16 +208,16 @@ public class ReviewSummaryQueryService {
                             review.getId(),
                             state,
                             review.getKind(),
-                            shown ? item : ReviewContentStates.withheld(item),
+                            shown ? item : ReviewContentStates.withheld(item, hidden),
                             shown ? review.getItemVersion() : null,
                             review.getOrigin(),
                             review.getStatus(),
-                            review.getCreatedAt(),
-                            review.getCompletedAt(),
-                            review.getSealedAt(),
+                            hidden ? ReviewContentStates.day(review.getCreatedAt()) : review.getCreatedAt(),
+                            hidden ? ReviewContentStates.dayOrNull(review.getCompletedAt()) : review.getCompletedAt(),
+                            hidden ? ReviewContentStates.dayOrNull(review.getSealedAt()) : review.getSealedAt(),
                             shown ? event : null,
-                            review.getBatchId(),
-                            review.getOrderedAt(),
+                            hidden ? null : review.getBatchId(),
+                            hidden ? ReviewContentStates.day(review.getOrderedAt()) : review.getOrderedAt(),
                             review.getStopReason(),
                             shown ? practices : List.of(),
                             shown ? reads.resultCounts(review.getId(), null) : null,
@@ -225,7 +228,9 @@ public class ReviewSummaryQueryService {
                             Math.toIntExact(jobs.getOrDefault(ReviewJobStatus.QUEUED, 0L)
                                     + jobs.getOrDefault(ReviewJobStatus.RUNNING, 0L)),
                             model,
-                            reads.progress.get(review.getId()),
+                            // How far the run got counts the review's practices: no count of content that is not
+                            // available.
+                            state == ReviewContentState.UNAVAILABLE ? null : reads.progress.get(review.getId()),
                             Optional.ofNullable(review.getSetupId())
                                     .map(reads.setups::get)
                                     .orElse(null),
@@ -412,21 +417,32 @@ public class ReviewSummaryQueryService {
     }
 
     public ReviewDetailDTO detail(long ws, UUID id) {
-        return detail(ws, id, summary(require(ws, id)));
+        return detail(ws, require(ws, id), false);
+    }
+
+    public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
+        var review = require(ws, id);
+        if (review.isTrialOfAnother(accountId)) throw new EntityNotFoundException("Review", id.toString());
+        return detail(ws, review, false);
     }
 
     /** The detail of a team review on its team's member routes, as {@link #memberSummaries} reads it. */
     public ReviewDetailDTO memberDetail(long ws, Review review) {
-        return detail(
-                ws,
-                review.getId(),
-                Objects.requireNonNull(memberSummaries(ws, List.of(review)).get(review.getId())));
+        return detail(ws, review, true);
     }
 
-    private ReviewDetailDTO detail(long ws, UUID id, ReviewSummaryDTO s) {
+    private ReviewDetailDTO detail(long ws, Review review, boolean member) {
+        var id = review.getId();
+        // A job's error text can quote the reviewed work. Load it before the summary checks attribution.
         var snapshot = runtime.runtime(ws, id).orElse(null);
-        // A job's error text can quote the reviewed work.
+        var s = Objects.requireNonNull(summaries(ws, List.of(review), member).get(id));
+        // The version can end after the summary read it, while a restriction lifts before the attribution check. An
+        // ended version stays ended, so the summary read again projects every field, the snapshot's error text too, as
+        // unavailable.
+        if (s.contentState() == ReviewContentState.SHOWN && !pageReferences.available(ws, review))
+            s = Objects.requireNonNull(summaries(ws, List.of(review), member).get(id));
         boolean shown = s.contentState() == ReviewContentState.SHOWN;
+        boolean hidden = s.contentState() == ReviewContentState.HIDDEN;
         var runtimeDTO = snapshot == null
                 ? null
                 : new ReviewRuntimeDTO(snapshot.jobs().stream()
@@ -435,9 +451,9 @@ public class ReviewSummaryQueryService {
                                 j.status(),
                                 j.attempt(),
                                 j.processingStatus(),
-                                j.availableAt(),
-                                j.startedAt(),
-                                j.completedAt(),
+                                hidden ? ReviewContentStates.day(j.availableAt()) : j.availableAt(),
+                                hidden ? ReviewContentStates.dayOrNull(j.startedAt()) : j.startedAt(),
+                                hidden ? ReviewContentStates.dayOrNull(j.completedAt()) : j.completedAt(),
                                 j.exitCode(),
                                 shown ? j.errorMessage() : null,
                                 j.traceId()))
@@ -519,7 +535,7 @@ public class ReviewSummaryQueryService {
                                     : a.getPracticeVersionId().toString(),
                             v == null ? null : v.getNumber(),
                             a.getStatus(),
-                            a.getReason(),
+                            ReviewWithholdings.shownToStaff(a.getReason()),
                             itemCounts,
                             reads.resultCounts(review.getId(), a.getPracticeId()),
                             scriptRows.stream()

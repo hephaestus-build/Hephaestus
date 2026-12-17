@@ -63,14 +63,8 @@ class FeedbackThreadSteps {
     public @Nullable Plan plan(long workspaceId, FeedbackThreadResolver.Payload ask) {
         var row = resolutions.lockById(ask.resolutionId(), workspaceId).orElse(null);
         if (row == null || !row.current(ask.generation())) return null;
-        var copy = copies.findById(row.getCopyId())
-                .filter(found -> found.getWorkspaceId() == workspaceId)
-                .orElse(null);
-        if (copy == null
-                || copy.getState() != FeedbackCopyState.POSTED
-                || copy.getExternalRef() == null
-                || !row.getThreadRef().equals(copy.getThreadRef()))
-            return stopped(row, ask, FeedbackThreadStopReason.GONE);
+        var copy = boundCopy(row);
+        if (copy == null) return stopped(row, ask, FeedbackThreadStopReason.GONE);
         var refusal = refusal(row, copy);
         if (refusal != null) return stopped(row, ask, refusal);
         var owner = feedback.findByIdAndWorkspaceId(copy.getFeedbackId(), workspaceId)
@@ -78,6 +72,38 @@ class FeedbackThreadSteps {
         if (owner == null) return stopped(row, ask, FeedbackThreadStopReason.GONE);
         if (!permitted(workspaceId, owner, standing(workspaceId, owner, copy)))
             return stopped(row, ask, FeedbackThreadStopReason.NOT_PERMITTED);
+        return copyPlan(row, owner, copy);
+    }
+
+    /** Reads a check's work and note without changing the ask. */
+    @Transactional(readOnly = true)
+    public @Nullable Plan checkPlan(long workspaceId, FeedbackThreadResolver.Payload ask) {
+        var row = resolutions
+                .findByIdAndWorkspaceId(ask.resolutionId(), workspaceId)
+                .orElse(null);
+        if (row == null || !row.current(ask.generation())) return null;
+        var copy = boundCopy(row);
+        if (copy == null) return null;
+        return feedback.findByIdAndWorkspaceId(copy.getFeedbackId(), workspaceId)
+                .map(owner -> copyPlan(row, owner, copy))
+                .orElse(null);
+    }
+
+    /** A restore check can confirm the requested state without a new write. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void confirmed(long workspaceId, FeedbackThreadResolver.Payload ask) {
+        resolutions.lockById(ask.resolutionId(), workspaceId).ifPresent(row -> confirm(row, ask));
+    }
+
+    private @Nullable FeedbackCopy boundCopy(FeedbackThreadResolution row) {
+        return copies.findByIdAndWorkspaceId(row.getCopyId(), row.getWorkspaceId())
+                .filter(copy -> copy.getState() == FeedbackCopyState.POSTED
+                        && copy.getExternalRef() != null
+                        && row.getThreadRef().equals(copy.getThreadRef()))
+                .orElse(null);
+    }
+
+    private static Plan copyPlan(FeedbackThreadResolution row, Feedback owner, FeedbackCopy copy) {
         return new Plan(
                 owner,
                 new CopyReceipt(
@@ -139,10 +165,7 @@ class FeedbackThreadSteps {
         var row = resolutions.lockById(ask.resolutionId(), workspaceId).orElse(null);
         return switch (change.outcome()) {
             case DONE -> {
-                if (row != null && row.current(ask.generation())) {
-                    row.done(ask.generation(), clock.instant());
-                    meters.record(row.isResolved(), null);
-                }
+                if (row != null) confirm(row, ask);
                 yield new ActionResult.Done(null);
             }
             case GONE -> {
@@ -176,6 +199,13 @@ class FeedbackThreadSteps {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void stop(long workspaceId, FeedbackThreadResolver.Payload ask, FeedbackThreadStopReason reason) {
         resolutions.lockById(ask.resolutionId(), workspaceId).ifPresent(row -> stopped(row, ask, reason));
+    }
+
+    private void confirm(FeedbackThreadResolution row, FeedbackThreadResolver.Payload ask) {
+        if (row.current(ask.generation())) {
+            row.done(ask.generation(), clock.instant());
+            meters.record(row.isResolved(), null);
+        }
     }
 
     /** Why the thread must not change now: a person took it over, or its feedback was withdrawn or marked incorrect. */

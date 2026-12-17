@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.common;
 
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
+import java.time.Duration;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -39,25 +41,12 @@ public class GitHubGraphQlSyncCoordinator {
 
     @Nullable
     public ClassificationResult classifyGraphQlErrors(@Nullable ClientGraphQlResponse response) {
-        ClassificationResult classification = exceptionClassifier.classifyGraphQlResponse(response);
-        if (classification != null) {
-            return classification;
-        }
+        return exceptionClassifier.classifyGraphQlResponse(response);
+    }
 
-        GitHubGraphQlErrorUtils.TransientError transientError = GitHubGraphQlErrorUtils.detectTransientError(response);
-        if (transientError == null) {
-            return null;
-        }
-
-        return switch (transientError.type()) {
-            case RATE_LIMIT ->
-                ClassificationResult.rateLimited(
-                        transientError.getRecommendedWait(), "GraphQL rate limit: " + transientError.message());
-            case TIMEOUT, SERVER_ERROR ->
-                ClassificationResult.of(Category.RETRYABLE, "GraphQL transient error: " + transientError.message());
-            case RESOURCE_LIMIT ->
-                ClassificationResult.of(Category.CLIENT_ERROR, "GraphQL resource limit: " + transientError.message());
-        };
+    public static boolean canWaitForThrottle(ClassificationResult classification) {
+        return classification.suggestedWait() != null
+                && classification.suggestedWait().compareTo(Duration.ofMillis(MAX_RATE_LIMIT_WAIT_MS)) <= 0;
     }
 
     /**
@@ -105,8 +94,9 @@ public class GitHubGraphQlSyncCoordinator {
                 yield false;
             }
             case RATE_LIMITED -> {
-                if (retryAttempt < maxRetryAttempts && classification.suggestedWait() != null) {
-                    long waitMs = Math.min(classification.suggestedWait().toMillis(), MAX_RATE_LIMIT_WAIT_MS);
+                if (retryAttempt < maxRetryAttempts && canWaitForThrottle(classification)) {
+                    long waitMs = Objects.requireNonNull(classification.suggestedWait())
+                            .toMillis();
                     log.warn(
                             "Rate limited during {}, waiting: {}={}, waitMs={}", phase, scopeLabel, scopeValue, waitMs);
                     try {

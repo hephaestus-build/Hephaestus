@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
+import { combineReadFailures } from "@/components/common/panel-state";
 
 import {
 	adminListPersonDataProvidersOptions,
@@ -97,13 +98,7 @@ function PersonDataRoute() {
 			},
 		});
 	};
-	const retry = () => {
-		preview.reset();
-		void providers.refetch();
-		if (requestId !== undefined) {
-			void request.refetch();
-		}
-	};
+	const failure = combineReadFailures([providers, requestId === undefined ? undefined : request]);
 	let pendingAction: "deliver" | "erase" | undefined;
 	if (deliver.isPending) {
 		pendingAction = "deliver";
@@ -114,7 +109,17 @@ function PersonDataRoute() {
 	const loadError: unknown = providers.error ?? request.error ?? preview.error;
 	let state: InstancePersonDataPageState;
 	if (loadError !== null) {
-		state = { status: "error", error: loadError, onRetry: retry };
+		state = {
+			status: "error",
+			error: loadError,
+			pending: failure?.pending ?? false,
+			onRetry: () => {
+				if (preview.isError) {
+					preview.reset();
+				}
+				failure?.onRetry();
+			},
+		};
 	} else if (
 		providers.isPending ||
 		preview.isPending ||

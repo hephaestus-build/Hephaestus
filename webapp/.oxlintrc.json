@@ -9,7 +9,8 @@
 	"env": { "browser": true, "es2022": true },
 	"settings": {
 		"react": { "version": "19.2" },
-		"jsx-a11y": { "components": { "Label": "label", "FieldLabel": "label" } }
+		// FieldLabel associates through UI SDK context, which the JSX rule cannot see.
+		"jsx-a11y": { "components": { "Label": "label" } }
 	},
 
 	"ignorePatterns": [
@@ -25,7 +26,8 @@
 
 	"rules": {
 		// -- Design system ---------------------------------------------------------------------------
-		// No `settings.shadcn`: `components.json` names the theme CSS and the registry path.
+		// No `settings.shadcn`: the linter reads the theme from `src/styles.css`, the stylesheet that
+		// imports Tailwind, and finds the primitives at its default `@/components/ui`.
 		// `shadcn/require-static-classes` stays off: it cannot resolve an imported vocabulary map or a
 		// CVA result without duplicating their owners.
 		"shadcn/no-unknown-classes": "error",
@@ -89,7 +91,7 @@
 					{ "pattern": "^Card$", "allow": ["layout", "effects", "outline-none"] },
 					// A box the caller fills: its padding and gap are the caller's.
 					{
-						"pattern": "^(AlertDescription|CardContent|CardHeader|CardFooter|DialogBody|DialogHeader|DrawerBody|DrawerHeader|FieldGroup|HoverCardContent|ItemActions|ItemContent|ItemGroup|Message|MessageFooter|MessageHeader|MessageScrollerContent|PaginationContent|PopoverContent|SidebarGroup|Tabs|TabsList|ToggleGroup)$",
+						"pattern": "^(AlertDescription|CardContent|CardHeader|CardFooter|DialogBody|DialogHeader|DrawerBody|DrawerHeader|FieldGroup|HoverCardContent|ItemActions|ItemContent|ItemGroup|Message|MessageFooter|MessageHeader|MessageScrollerContent|PaginationList|PopoverContent|SidebarGroup|Tabs|TabsList|TimelineItem|ToggleGroup)$",
 						"allow": ["layout", "spacing"]
 					},
 					// A layout root — a grid, a flex column, a bare trigger — has nothing to restyle;
@@ -101,7 +103,7 @@
 					// A text slot: its type, tone, and the padding or gap around what it holds follow the
 					// text around it.
 					{
-						"pattern": "^(AccordionContent|ButtonGroupText|CardTitle|DialogTitle|DrawerTitle|DropdownMenuLabel|FieldDescription|FieldLegend|ItemDescription|ItemTitle|Label|PopoverTitle|TableCell|TableHead)$",
+						"pattern": "^(AccordionContent|ButtonGroupText|CardTitle|DialogTitle|DrawerTitle|DropdownMenuLabel|FieldDescription|FieldLegend|ItemDescription|ItemTitle|Label|PopoverTitle|TableCell|TableHead|TimelineTime|TimelineTitle)$",
 						"allow": ["layout", "typography", "color", "spacing"]
 					},
 					// A label that wraps its control takes that control's surface, dimming and easing, and
@@ -215,7 +217,9 @@
 		// Each states in its own `meta.docs.description` what it asks.
 		"hephaestus/new-tab-link-says-so": "error",
 		"hephaestus/no-context-provider": "error",
+		"hephaestus/no-flat-query-props": "error",
 		"hephaestus/no-manual-query-key": "error",
+		"hephaestus/destructive-is-a-button": "error",
 		"hephaestus/no-unsafe-definition-lookup": "error",
 		"hephaestus/no-spinner-in-button": "error",
 		"hephaestus/confirm-keeps-focus": "error"
@@ -286,6 +290,11 @@
 			"rules": { "shadcn/no-raw-colors": ["error", { "scanAllStrings": true }] }
 		},
 		{
+			// The primitive defines the destructive look; only its callers are held to `<Button>`.
+			"files": ["src/components/ui/**"],
+			"rules": { "hephaestus/destructive-is-a-button": "off" }
+		},
+		{
 			// `@/` maps to `src/`, so nothing here can spell a sibling any other way. This is a
 			// self-contained tool, not part of the app tree.
 			"files": ["tools/**"],
@@ -298,7 +307,7 @@
 			"rules": { "import/no-relative-parent-imports": "off" }
 		},
 		{
-			// The three entries below restate the `sonner` entry for their own trees, and the entry after them
+			// The three entries below restate the toast entry for their own trees, and the entry after them
 			// exempts the two adapters.
 			"files": ["src/**"],
 			"excludeFiles": ["src/lib/**", "src/components/**"],
@@ -314,9 +323,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -327,6 +336,27 @@
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
 								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
+							},
+							{
+								"group": [
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
+							},
+							{
+								"group": ["@ui-sdk/react/*", "!@ui-sdk/react/primitive"],
+								"message": "A product component renders UI SDK through `@/components/ui/`, so a fix there reaches it. Add a missing part to `ui/` first. `@ui-sdk/react/primitive` and `@ui-sdk/core` stay open for `definePrimitive` (DESIGN.md § Layers)."
 							}
 						]
 					}
@@ -347,9 +377,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -360,6 +390,23 @@
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
 								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
+							},
+							{
+								"group": [
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
 							{
 								"group": ["@/components/**"],
@@ -390,15 +437,32 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
 								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
+							},
+							{
+								"group": [
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
 							{
 								"group": ["@/components/**"],
@@ -429,9 +493,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -442,6 +506,23 @@
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
 								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
+							},
+							{
+								"group": [
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
 							{
 								"group": ["@/routes/**"],
@@ -472,9 +553,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -487,6 +568,27 @@
 								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
 							},
 							{
+								"group": [
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
+							},
+							{
+								"group": ["@ui-sdk/react/*", "!@ui-sdk/react/primitive"],
+								"message": "A product component renders UI SDK through `@/components/ui/`, so a fix there reaches it. Add a missing part to `ui/` first. `@ui-sdk/react/primitive` and `@ui-sdk/core` stay open for `definePrimitive` (DESIGN.md § Layers)."
+							},
+							{
 								"group": ["@/routes/**"],
 								"message": "A component cannot import a route; routes compose components."
 							}
@@ -496,9 +598,69 @@
 			}
 		},
 		{
-			// The two adapters over sonner, and the only files that may import it. Each imports nothing else
-			// that the entries above restrict.
-			"files": ["src/lib/toast.ts", "src/components/ui/sonner.tsx"],
+			// The product parts that `ui/` cannot render yet, each named in DESIGN.md § Layers. Shrink-only:
+			// a file leaves this list when its part lands in `ui/`.
+			"files": [
+				"src/components/onboarding/AiChoiceCards.tsx",
+				"src/components/onboarding/WorkspaceOnboardingPage.tsx",
+				"src/components/settings/AiChoiceSection.tsx",
+				"src/components/product-feedback/ProductFeedbackDialog.tsx"
+			],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"paths": [
+							{
+								"name": "react",
+								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
+								"allowTypeImports": true,
+								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "@ui-sdk/react/toast",
+								"allowTypeImports": true,
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
+							}
+						],
+						"patterns": [
+							{
+								"group": ["@ui-sdk/*/agent"],
+								"message": "Only `src/lib/page-tools/` creates the agent bridge, with the one `allow` (ADR 0170 decision 1). Import from there."
+							},
+							{
+								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
+								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
+							},
+							{
+								"group": [
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
+							},
+							{
+								"group": ["@/routes/**"],
+								"message": "A component cannot import a route; routes compose components."
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			// Only the toast facade and host may import the SDK toast parts.
+			"files": ["src/lib/toast.ts", "src/components/ui/ToastHost.tsx"],
 			"rules": { "no-restricted-imports": "off" }
 		},
 		{
@@ -546,9 +708,16 @@
 			"rules": { "unicorn/filename-case": "off" }
 		},
 		{
+			"files": ["src/**"],
+			// Access decisions only: a test that sets up a reader's role decides nothing.
+			"excludeFiles": ["src/lib/workspace-roles.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],
+			"rules": { "hephaestus/no-inline-workspace-role": "error" }
+		},
+		{
 			// Options replace rather than merge, so the test files restate the `src/**` globals.
 			"files": ["src/**/*.test.ts", "src/**/*.test.tsx"],
 			"rules": {
+				"hephaestus/no-fetch-mock": "error",
 				"no-restricted-globals": [
 					"error",
 					{

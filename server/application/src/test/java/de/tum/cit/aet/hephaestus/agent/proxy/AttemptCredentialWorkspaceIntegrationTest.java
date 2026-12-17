@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
@@ -184,7 +185,8 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                 beans.getBean(ResultAdmissionService.class),
                 mock(AttemptCaptureFailures.class),
                 mock(AttemptServerErrors.class),
-                beans.getBean(AgentRunAuthority.class));
+                beans.getBean(AgentRunAuthority.class),
+                beans.getBean(ResultCorrections.class));
         var application = new SpringApplication(GatewayApplication.class, LlmProxySecurityConfig.class);
         application.addInitializers(context -> {
             var factory = context.getBeanFactory();
@@ -396,7 +398,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                 attempt.workspaceId(), attempt.pending().scenario().item().getId());
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(SOURCE, fingerprint), null))
                 .when(productItems)
-                .read(eq(item), anySet(), any());
+                .read(eq(item), anySet(), any(), any());
     }
 
     /** A leased {@code review_compose} run of the subject in the workspace. */

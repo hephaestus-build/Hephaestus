@@ -66,6 +66,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -168,7 +170,8 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 host -> "10.43.0.12",
                 new SimpleMeterRegistry());
         var review = new FencedReview(runs);
-        var controller = new AgentRunController(runs, sandboxes, transactions, List.of(review));
+        var controller = new AgentRunController(
+                runs, sandboxes, transactions, List.of(review), mock(SourceCarrierSandboxes.class));
         var application = new SpringApplication(
                 GatewayApplication.class,
                 Class.forName("de.tum.cit.aet.hephaestus.agent.proxy.LlmProxySecurityConfig"),
@@ -260,7 +263,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     private int call(String method, Sandbox caller, UUID run, int epoch, String route, String body, String type)
             throws Exception {
         var request = HttpRequest.newBuilder(
-                        URI.create("http://localhost:" + gatewayPort + "/internal/agent/runs/" + run + "/" + route))
+                        URI.create("http://127.0.0.1:" + gatewayPort + "/internal/agent/runs/" + run + "/" + route))
                 .header("Authorization", "Bearer " + caller.token())
                 .header(SandboxRunArgumentResolver.RUN_HEADER, run.toString())
                 .header(SandboxRunArgumentResolver.EPOCH_HEADER, Integer.toString(epoch))
@@ -272,7 +275,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
 
     private int model(Sandbox caller, UUID run, int epoch) throws Exception {
         var request = HttpRequest.newBuilder(
-                        URI.create("http://localhost:" + gatewayPort + "/internal/llm/chat/completions"))
+                        URI.create("http://127.0.0.1:" + gatewayPort + "/internal/llm/chat/completions"))
                 .header("Authorization", "Bearer " + caller.token())
                 .header(SandboxRunArgumentResolver.RUN_HEADER, run.toString())
                 .header(SandboxRunArgumentResolver.EPOCH_HEADER, Integer.toString(epoch))
@@ -334,9 +337,12 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(404);
 
         assertThat(state(lease)).isEqualTo(AgentRunState.LEASED);
-        assertThat(sandboxes.authenticate(
-                        new AttemptTokenVerifier(AttemptKeyFixtures.keyring(KEY), new SimpleMeterRegistry())
-                                .verifySandbox(other.token())))
+        assertThat(sandboxes
+                        .authenticate(
+                                new AttemptTokenVerifier(AttemptKeyFixtures.keyring(KEY), new SimpleMeterRegistry())
+                                        .verifySandbox(other.token()),
+                                "127.0.0.1")
+                        .sandbox())
                 .isPresent();
     }
 
@@ -368,9 +374,12 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
         // A live sandbox of another workspace with the same subject key: only the workspace tells the two apart.
         var intruder = sandbox(otherWorkspace, owner.live().subjectKey());
         // The intruder authenticates: its 404s come from the run's workspace, not from a refused token.
-        assertThat(sandboxes.authenticate(
-                        new AttemptTokenVerifier(AttemptKeyFixtures.keyring(KEY), new SimpleMeterRegistry())
-                                .verifySandbox(intruder.token())))
+        assertThat(sandboxes
+                        .authenticate(
+                                new AttemptTokenVerifier(AttemptKeyFixtures.keyring(KEY), new SimpleMeterRegistry())
+                                        .verifySandbox(intruder.token()),
+                                "127.0.0.1")
+                        .sandbox())
                 .isPresent();
         var leasedUntil = runs.find(new AgentRunRef(lease.runId(), workspace))
                 .orElseThrow()
@@ -437,13 +446,34 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
         assertThat(renew(sandbox, lease.runId(), lease.epoch())).isEqualTo(401);
         assertThat(model(sandbox, lease.runId(), lease.epoch())).isEqualTo(401);
         assertThat(end(sandbox, lease.runId(), lease.epoch(), "completed")).isEqualTo(401);
-        var next = HttpRequest.newBuilder(URI.create("http://localhost:" + gatewayPort + "/internal/agent/next"))
+        var next = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + gatewayPort + "/internal/agent/next"))
                 .header("Authorization", "Bearer " + sandbox.token())
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
         assertThat(http.send(next, HttpResponse.BodyHandlers.discarding()).statusCode())
                 .isEqualTo(401);
         assertThat(state(lease)).isEqualTo(AgentRunState.QUEUED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseAnotherAddressAndTakeBackItsSandbox(boolean modelRoute) throws Exception {
+        var sandbox = sandbox();
+        var lease = leased(sandbox);
+        var token = new AttemptTokenVerifier(AttemptKeyFixtures.keyring(KEY), new SimpleMeterRegistry())
+                .verifySandbox(sandbox.token());
+        String boundAddress = "10.42.0.7";
+        assertThat(sandboxes.authenticate(token, boundAddress).sandbox()).contains(sandbox.live());
+
+        int status = modelRoute
+                ? model(sandbox, lease.runId(), lease.epoch())
+                : renew(sandbox, lease.runId(), lease.epoch());
+
+        assertThat(status).isEqualTo(401);
+        var revoked = repository.findById(sandbox.live().id()).orElseThrow();
+        assertThat(revoked.getState()).isEqualTo(AgentSandboxState.DELETING);
+        assertThat(revoked.getAddress()).isEqualTo(boundAddress);
+        assertThat(sandboxes.authenticate(token, boundAddress).sandbox()).isEmpty();
     }
 
     /** The server side of a review run as the kinds write it: every end goes through the run's fence. */

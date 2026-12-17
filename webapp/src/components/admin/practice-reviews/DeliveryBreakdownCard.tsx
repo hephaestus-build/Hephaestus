@@ -2,8 +2,7 @@ import { SplitIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
-import type { ReasonCount, ReviewFeedbackCounts } from "@/api/types.gen";
-import { STALE } from "@/components/activity/activity-tones";
+import type { ReasonCount, ReviewOverviewFeedbackCounts } from "@/api/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { InfoLines, InfoTip } from "@/components/common/InfoTip";
 import { InlineLink } from "@/components/common/InlineLink";
@@ -13,6 +12,13 @@ import { statusToneClass } from "@/components/common/status-def";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import {
+	exactCount,
+	REVIEW_FIGURE_WITHHELD,
+	shownFigure,
+	shownSum,
+	sumText,
+} from "@/lib/small-counts";
 
 import { CardTitleLink } from "./CardTitleLink";
 import {
@@ -24,9 +30,13 @@ import {
 import { OVERVIEW_TYPE } from "./overview-type-scale";
 import { type AttentionTone, percentText, shareOf } from "./review-attention";
 import { PROBLEM_THRESHOLDS } from "./review-attention-thresholds";
-import { type OutcomeScope, scopeSearch } from "./review-outcomes";
+import {
+	type AttentionGroup,
+	type AttentionRange,
+	type OutcomeScope,
+	scopeSearch,
+} from "./review-outcomes";
 import type { OverviewRegionState, ReviewCountState } from "./review-states";
-import type { AttentionGroup, AttentionRange } from "./ReviewAttention";
 import { ReviewListLink } from "./ReviewListLink";
 
 export type DeliveredByLocationState = PanelState<{
@@ -46,7 +56,7 @@ export interface DeliveryBreakdownCardProps {
 	scope: OutcomeScope;
 	/** The range on screen by name: "in the last 30 days". */
 	range: AttentionRange;
-	/** The overview of the range, whose feedback counts hold the rejected and the withheld. */
+	/** The overview of the range, which controls which feedback counts can be shown. */
 	overview: OverviewRegionState;
 	delivered: DeliveredByLocationState;
 	withheld: WithheldByReasonState;
@@ -63,6 +73,8 @@ export function DeliveryBreakdownCard({
 	withheld,
 	failedDeliveries,
 }: DeliveryBreakdownCardProps) {
+	const feedback =
+		overview.status === "ready" && !overview.stale ? overview.overview.feedback : undefined;
 	return (
 		<Card size="sm" className="w-full" role="region" aria-label="Delivered and withheld">
 			<CardHeader>
@@ -82,25 +94,40 @@ export function DeliveryBreakdownCard({
 			{/* Two short tables side by side from a medium width, then the failure figure as the
 			    card's foot, at the bottom of the card whatever the tile beside it holds. */}
 			<CardContent className="@container flex flex-1 flex-col gap-4">
-				<div className="grid grid-cols-1 gap-x-6 gap-y-4 @md:grid-cols-2">
-					<BreakdownTable
-						caption="Delivered"
-						countTotal={({ byLocation }) => byLocation.reduce((sum, row) => sum + row.count, 0)}
-						what="delivered feedback by where it appeared"
-						state={delivered}
-						empty={`Nothing delivered ${range.during}`}
-						rows={(counts) => deliveredByLocation(counts, scope)}
-						workspaceSlug={workspaceSlug}
-					/>
-					<BreakdownTable
-						caption="Withheld by reason"
-						what="withheld feedback by reason"
-						state={withheldState(withheld, overview)}
-						empty={`Nothing withheld ${range.during}`}
-						rows={({ reasons, feedback }) => withheldByReason(reasons, feedback, scope)}
-						workspaceSlug={workspaceSlug}
-					/>
-				</div>
+				{feedback === null ? (
+					<p className={OVERVIEW_TYPE.empty}>The feedback breakdown is not shown for this range.</p>
+				) : (
+					<div className="grid grid-cols-1 gap-x-6 gap-y-4 @md:grid-cols-2">
+						<BreakdownTable
+							caption="Delivered"
+							countTotal={({ byLocation }) => byLocation.reduce((sum, row) => sum + row.count, 0)}
+							what="delivered feedback by where it appeared"
+							state={breakdownState(delivered, feedback?.delivered)}
+							empty={`Nothing delivered ${range.during}`}
+							rows={(counts) =>
+								deliveredByLocation(
+									{
+										...counts,
+										partlyDelivered:
+											feedback?.failed === null || feedback?.unconfirmed === null
+												? null
+												: counts.partlyDelivered,
+									},
+									scope,
+								)
+							}
+							workspaceSlug={workspaceSlug}
+						/>
+						<BreakdownTable
+							caption="Withheld by reason"
+							what="withheld feedback by reason"
+							state={withheldState(withheld, feedback)}
+							empty={`Nothing withheld ${range.during}`}
+							rows={({ reasons, rejected }) => withheldByReason(reasons, { rejected }, scope)}
+							workspaceSlug={workspaceSlug}
+						/>
+					</div>
+				)}
 				<div
 					role="group"
 					aria-label="Failures"
@@ -143,26 +170,34 @@ const BREAKDOWN_INFO = [
 
 interface WithheldCounts {
 	reasons: ReasonCount[];
-	feedback: Pick<ReviewFeedbackCounts, "rejected">;
+	rejected: ReviewOverviewFeedbackCounts["rejected"];
 }
 
-/** The reasons read and the overview's own count of the rejected, as one state. */
+/** The queries are keyed by range. A placeholder belongs to the previous range. */
+function breakdownState<T>(
+	breakdown: PanelState<{ counts: T; stale: boolean }>,
+	count: number | null | undefined,
+): BreakdownState<T> {
+	if (count === null) {
+		return { status: "withheld" };
+	}
+	if (count === undefined || (breakdown.status === "ready" && breakdown.stale)) {
+		return { status: "loading" };
+	}
+	return breakdown;
+}
+
 function withheldState(
 	withheld: WithheldByReasonState,
-	overview: OverviewRegionState,
-): PanelState<{ counts: WithheldCounts; stale: boolean }> {
-	if (withheld.status !== "ready") {
-		return withheld;
-	}
-	if (overview.status !== "ready") {
-		return overview;
-	}
-	return {
-		status: "ready",
-		counts: { reasons: withheld.counts, feedback: overview.overview.feedback },
-		stale: withheld.stale || overview.stale,
-	};
+	feedback: ReviewOverviewFeedbackCounts | undefined,
+): BreakdownState<WithheldCounts> {
+	const state = breakdownState(withheld, feedback?.withheld);
+	return state.status === "ready"
+		? { status: "ready", counts: { reasons: state.counts, rejected: feedback?.rejected ?? null } }
+		: state;
 }
+
+type BreakdownState<T> = PanelState<{ counts: T }> | { status: "withheld" };
 
 function BreakdownTable<T>({
 	caption,
@@ -175,19 +210,22 @@ function BreakdownTable<T>({
 }: {
 	caption: string;
 	what: string;
-	state: PanelState<{ counts: T; stale: boolean }>;
+	state: BreakdownState<T>;
 	empty: string;
 	rows: (counts: T) => BreakdownRow[];
 	countTotal?: (counts: T) => number;
 	workspaceSlug: string;
 }) {
-	let body: ReactNode;
+	let body: ReactNode = null;
 	let total: ReactNode = null;
-	if (state.status === "error") {
+	if (state.status === "withheld") {
+		total = REVIEW_FIGURE_WITHHELD;
+	} else if (state.status === "error") {
 		body = (
 			<QueryErrorAlert
 				error={state.error}
 				title={`We could not load ${what}`}
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -201,16 +239,13 @@ function BreakdownTable<T>({
 		);
 	} else {
 		const shown = rows(state.counts);
-		total = countTotal?.(state.counts) ?? shown.reduce((sum, row) => sum + row.count, 0);
+		total =
+			countTotal?.(state.counts) ?? sumText(shownSum(shown.map((row) => shownFigure(row.count))));
 		body =
 			shown.length === 0 ? (
 				<p className={OVERVIEW_TYPE.empty}>{empty}</p>
 			) : (
-				<Table
-					aria-label={caption}
-					aria-busy={state.stale || undefined}
-					className={cn("table-fixed", state.stale && STALE)}
-				>
+				<Table aria-label={caption} className="table-fixed">
 					<TableBody>
 						{shown.map((row) => (
 							<BreakdownTableRow key={row.key} row={row} workspaceSlug={workspaceSlug} />
@@ -242,7 +277,7 @@ function BreakdownTableRow({ row, workspaceSlug }: { row: BreakdownRow; workspac
 					) : (
 						<InlineLink
 							className="truncate text-current after:absolute after:inset-0"
-							aria-label={`${row.count}, ${row.def.label}`}
+							aria-label={`${sumText(row.count === null ? null : shownFigure(row.count))}, ${row.def.label}`}
 							render={<ReviewListLink workspaceSlug={workspaceSlug} destination={row.target} />}
 						>
 							{row.def.label}
@@ -250,8 +285,13 @@ function BreakdownTableRow({ row, workspaceSlug }: { row: BreakdownRow; workspac
 					)}
 				</span>
 			</TableHead>
-			<TableCell className={cn("w-16 px-0 py-0.5 text-right", OVERVIEW_TYPE.value)}>
-				{row.count}
+			<TableCell
+				className={cn(
+					"px-0 py-0.5 text-right",
+					row.count === null ? OVERVIEW_TYPE.meta : cn("w-16", OVERVIEW_TYPE.value),
+				)}
+			>
+				{row.count ?? REVIEW_FIGURE_WITHHELD}
 			</TableCell>
 		</TableRow>
 	);
@@ -289,6 +329,7 @@ function RateLine({
 					error={state.error}
 					title={`We could not load ${rate.what}`}
 					onRetry={state.onRetry}
+					pending={state.pending}
 				/>
 			</div>
 		);
@@ -301,7 +342,8 @@ function RateLine({
 			</div>
 		);
 	}
-	const share = of === undefined ? undefined : shareOf(state.total, of);
+	const failed = exactCount(state.total);
+	const share = of === undefined || failed === undefined ? undefined : shareOf(failed, of);
 	const tone: AttentionTone = share === undefined ? "secondary" : rate.tone(share);
 	return (
 		<div
@@ -311,14 +353,20 @@ function RateLine({
 		>
 			<p data-rate className={cn("min-w-0", OVERVIEW_TYPE.label)}>
 				{rate.term}
-				{state.total > 0 && (
+				{failed === undefined && (
+					<>
+						<DotSeparator inline />
+						{REVIEW_FIGURE_WITHHELD}
+					</>
+				)}
+				{failed !== undefined && failed > 0 && (
 					<>
 						<DotSeparator inline />
 						<InlineLink
 							tone="count"
 							render={<ReviewListLink workspaceSlug={workspaceSlug} destination={list} />}
 						>
-							{rate.link(state.total, of)}
+							{rate.link(failed, of)}
 						</InlineLink>
 					</>
 				)}
@@ -330,7 +378,7 @@ function RateLine({
 					tone !== "secondary" && statusToneClass(tone),
 				)}
 			>
-				{share === undefined ? state.total : percentText(share)}
+				{share === undefined ? failed : percentText(share)}
 			</p>
 		</div>
 	);

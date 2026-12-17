@@ -57,7 +57,6 @@ function mark(
 
 const markedIncorrect: ReviewResultDetail = {
 	...reviewResultDetail,
-	disagreements: [],
 	markedIncorrectAt: hoursBefore(2),
 	marks: [
 		mark({
@@ -78,7 +77,6 @@ const markedIncorrect: ReviewResultDetail = {
 
 const markedAccepted: ReviewResultDetail = {
 	...reviewResultDetail,
-	disagreements: [],
 	acceptedAt: daysBefore(1),
 	marks: [
 		mark({
@@ -278,25 +276,11 @@ export const Reflow = meta.story({
 	},
 });
 
-export const Disagreed = meta.story({
-	args: {
-		result: ready({
-			...reviewResultDetail,
-			disagreements: [
-				{
-					feedbackId: "dddddddd-2222-2222-2222-222222222222",
-					destination: "PRACTICE_PAGE",
-					comment: "The retry is the caller's job here; this service only reports the failure.",
-					respondedAt: hoursBefore(3),
-				},
-			],
-		}),
-	},
+/** A delivered, then withdrawn piece keeps its receipt, flagged. A developer's answer never shows here (ADR 0164). */
+export const WithdrawnFeedback = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getAllByText("Disagreed");
-		panel.getByText("The developer disagreed with feedback on the practice page");
-		panel.getByText("The retry is the caller's job here; this service only reports the failure.");
+		await expect(panel.queryByText(/disagree/iu)).toBeNull();
 		await expect(panel.queryByRole("alert")).toBeNull();
 		await expect(
 			reviewResultDetail.feedback.map((entry) => `/?detail=feedback:${entry.id}`),
@@ -398,6 +382,30 @@ export const EvidenceHidden = meta.story({
 	},
 });
 
+// A readable result whose evidence a person's erasure withheld: no claim that nothing was quoted.
+export const EvidenceWithheld = meta.story({
+	args: {
+		result: ready({
+			...reviewResultDetail,
+			outcome: "MET",
+			severity: null,
+			summary: "Erased text",
+			explanation: null,
+			evidence: null,
+			example: null,
+			problems: [],
+			evidenceHidden: false,
+			evidenceVersion: 0,
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("The evidence of this observation was withheld.")).toBeVisible();
+		await expect(panel.queryByText(/Nothing was quoted/u)).toBeNull();
+		await expect(panel.queryByText("The evidence of this observation is hidden.")).toBeNull();
+	},
+});
+
 export const MarkIncorrect = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, userEvent }) => {
@@ -420,7 +428,7 @@ export const MarkIncorrect = meta.story({
 	},
 });
 
-const unmarked: ReviewResultDetail = { ...reviewResultDetail, disagreements: [], marks: [] };
+const unmarked: ReviewResultDetail = { ...reviewResultDetail, marks: [] };
 const markByKeyboard = fn<ResultLevelProps["onMark"]>(async () => undefined);
 
 /**
@@ -621,6 +629,7 @@ export const LoadFailed = meta.story({
 	args: {
 		result: {
 			status: "error",
+			pending: false,
 			error: { status: 500 },
 			onRetry: fn(),
 		},
@@ -670,7 +679,7 @@ export const DoesNotApplyByPathCheck = meta.story({
 });
 
 // Source denial must not imply that no evidence was captured.
-export const TextUnavailable = meta.story({
+export const WithheldObservation = meta.story({
 	args: {
 		result: ready({
 			...reviewResultDetail,
@@ -684,11 +693,35 @@ export const TextUnavailable = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(
-			panel.getByRole("heading", { name: "Observation text unavailable", level: 2 }),
+			panel.getByRole("heading", {
+				name: "This observation is withheld because its sources may not be used here.",
+				level: 2,
+			}),
 		).toBeVisible();
 		await expect(panel.getByText(RESULT_WORDS_UNAVAILABLE)).toBeVisible();
 		await expect(panel.queryByText(/Nothing was quoted/u)).not.toBeInTheDocument();
 		panel.getByText(reviewResultDetail.practiceName);
+	},
+});
+
+export const ObservationWithoutSummary = meta.story({
+	args: {
+		result: ready({
+			...reviewResultDetail,
+			outcome: "MET",
+			severity: null,
+			summary: null,
+			explanation: null,
+			evidenceHidden: false,
+			evidenceVersion: 0,
+			problems: [],
+		}),
+	},
+	play: async () => {
+		await settledDrawerPanel();
+		await expect(
+			screen.getByRole("heading", { name: "This observation has no summary.", level: 2 }),
+		).toBeVisible();
 	},
 });
 

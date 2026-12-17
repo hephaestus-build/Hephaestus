@@ -40,6 +40,7 @@ function Chrome() {
 				environmentName="test"
 				isProduction
 				session="signed-in"
+				sessionRetryPending={false}
 				workspaceSlug={active.chromeWorkspaceSlug}
 				name="Test developer"
 				onLogin={vi.fn()}

@@ -9,27 +9,17 @@ erDiagram
 
     direction LR
 
-    HostGrant {
-        UUID id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID team_id FK "NOT NULL"
-        BIGINT account_id FK "NOT NULL"
-        VARCHAR(16) host_kind "NOT NULL"
-        VARCHAR(64) token_hash UK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        TIMESTAMPTZ revoked_at
-    }
-
     HostPairing {
         UUID id PK
         VARCHAR(64) code_hash UK "NOT NULL"
         VARCHAR(128) code_challenge "NOT NULL"
-        VARCHAR(16) host_kind "NOT NULL"
         VARCHAR(16) status "NOT NULL"
         BIGINT approved_account_id FK
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ expires_at "NOT NULL"
+        VARCHAR(26) code_choices "NOT NULL"
+        VARCHAR(32) client_kind "NOT NULL"
+        VARCHAR(64) device_label "NOT NULL"
     }
 
     ProjectTeam {
@@ -46,6 +36,7 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         VARCHAR(43) token UK "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
     }
 
     ProjectTeamMember {
@@ -54,6 +45,17 @@ erDiagram
         UUID team_id FK,UK "NOT NULL"
         BIGINT account_id FK,UK "NOT NULL"
         TIMESTAMPTZ joined_at "NOT NULL"
+    }
+
+    ProjectTeamPlacement {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK "NOT NULL"
+        VARCHAR(64) provider_registration_id FK,UK "NOT NULL"
+        VARCHAR(64) identifier UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ applied_at
+        BIGINT applied_account_id FK
     }
 
     ProjectTeamRepository {
@@ -79,7 +81,16 @@ erDiagram
         TIMESTAMPTZ decided_at "NOT NULL"
     }
 
+    TeamJoinBlock {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id "NOT NULL"
+        UUID team_id FK
+        TIMESTAMPTZ blocked_at "NOT NULL"
+    }
+
     Account["Account · Core"]
+    LoginProvider["LoginProvider · Core"]
     Membership["Membership · Workspace (Tenancy)"]
     Workspace["Workspace · Workspace (Tenancy)"]
 
@@ -89,15 +100,19 @@ erDiagram
     TeamDecision ||--|| TeamDecision : references
 
     %% One-to-Many relationships
-    ProjectTeamMember ||--o{ HostGrant : has
-    ProjectTeam ||--o{ HostGrant : has
     Account ||--o{ HostPairing : has
     Workspace ||--o{ ProjectTeam : has
     Membership ||--o{ ProjectTeamMember : belongs_to
     ProjectTeam ||--o{ ProjectTeamMember : belongs_to
+    Account ||--o{ ProjectTeamPlacement : has
+    LoginProvider ||--o{ ProjectTeamPlacement : references
+    ProjectTeam ||--o{ ProjectTeamPlacement : has
+    Workspace ||--o{ ProjectTeamPlacement : has
     ProjectTeam ||--o{ ProjectTeamRepository : has
     Account ||--o{ TeamDecision : references
     ProjectTeam ||--o{ TeamDecision : has
+    ProjectTeam ||--o{ TeamJoinBlock : has
+    Workspace ||--o{ TeamJoinBlock : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -106,5 +121,6 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class LoginProvider referenceEntity
     class Membership referenceEntity
     class Workspace referenceEntity

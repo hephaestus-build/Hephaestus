@@ -1,5 +1,6 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import { resolveReviewContextOptions } from "@/api/@tanstack/react-query.gen";
@@ -236,9 +237,7 @@ function accountOf(
 		return {
 			status: "error",
 			error: membership.error,
-			onRetry: () => {
-				void membership.refetch();
-			},
+			...readRetry(membership),
 		};
 	}
 	if (login !== undefined) {

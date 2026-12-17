@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationReceiptAnswers;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationReceiptsDue;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.handler.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRunRows;
@@ -121,9 +120,6 @@ class FeedbackRecipientRowSecurityIntegrationTest {
 
     @Autowired
     OwnerScope owners;
-
-    @Autowired
-    DigestAdmission digests;
 
     @Autowired
     LlmUsageEventRepository usage;
@@ -245,7 +241,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
             }
         };
 
-        new ConversationTurnCompletion(turns, digests, claims, redactedAfterTheRead, usage, meters, clock, events)
+        new ConversationTurnCompletion(turns, claims, redactedAfterTheRead, usage, meters, clock, events)
                 .settle(receiptsDue(ada));
 
         assertThat(receipt(ada)).isEqualTo("WRITE_STARTED -");

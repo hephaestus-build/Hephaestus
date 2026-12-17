@@ -5,16 +5,24 @@ import path from "node:path";
 
 import { build } from "vite";
 
+import manifest from "./manifest.json" with { type: "json" };
+
 const root = import.meta.dirname;
 const dist = path.join(root, "dist");
 // Figma's main-thread sandbox runs ES2017 reliably; the panel is a browser frame, held to the same target for one rule.
 const target = "es2017";
+const { allowedDomains, devAllowedDomains } = manifest.networkAccess;
+const origin = process.env.HEPHAESTUS_PLUGIN_ORIGIN ?? allowedDomains[0];
+if (origin === undefined || ![...allowedDomains, ...devAllowedDomains].includes(origin)) {
+	throw new Error("HEPHAESTUS_PLUGIN_ORIGIN must match a domain in the plugin manifest.");
+}
 
 async function bundle(entry: string, name: string): Promise<string> {
 	const result = await build({
 		configFile: false,
 		root,
 		logLevel: "warn",
+		define: { HEPHAESTUS_PLUGIN_ORIGIN: JSON.stringify(origin) },
 		build: {
 			write: false,
 			target,
@@ -34,7 +42,12 @@ async function bundle(entry: string, name: string): Promise<string> {
 }
 
 const scriptTag = '<script type="module" src="./ui.ts"></script>';
-const template = await readFile(path.join(root, "src", "ui.html"), "utf8");
+const mark = await readFile(path.join(root, "../webapp/brand/hephaestus-mark.svg"), "base64");
+const layer = await readFile(new URL(import.meta.resolve("@ui-sdk/core/layer.css")), "utf8");
+const html = await readFile(path.join(root, "src", "ui.html"), "utf8");
+const template = html
+	.replace("hephaestus-mark.svg", `data:image/svg+xml;base64,${mark}`)
+	.replace("@layer ui-sdk;", () => layer);
 if (!template.includes(scriptTag)) {
 	throw new Error(`src/ui.html must load its script with ${scriptTag}.`);
 }

@@ -21,7 +21,7 @@ This table lists where Hephaestus reads work, and the Chrome extension.
 | [Outline](#connect-outline) | Reading of selected collections | Today, if your instance operator turned it on |
 | [Chrome extension](./browser-extension) | Your practice review beside the work | Today, if your instance allows it |
 
-FigJam: pilot in preparation. Not available yet.
+FigJam: pilot in preparation.
 
 Workspace admins see their connections under **Administration → Integrations**.
 
@@ -42,7 +42,11 @@ Each member decides if Hephaestus uses their messages in monitored channels, as 
 The workspace connection does not change the AI choice of a member.
 
 An Outline connection mirrors the collections that you choose.
-Hephaestus reads them and never writes to Outline, so it posts no feedback there.
+Hephaestus reads them and posts no feedback in Outline.
+It writes to Outline only to manage its own webhook subscription.
+It tries to add the subscription when you connect, and it can replace it while the connection is active.
+When you disconnect, it asks Outline to remove the subscription.
+
 Feedback about a document goes to the Practice profile of its author, and to their conversation with Hephaestus.
 Members can connect their Outline account in [User settings](./user-settings#connected-accounts), so that Hephaestus knows which documents they wrote.
 
@@ -66,14 +70,18 @@ Finish the connection in the same browser where you started it.
 
 Hephaestus posts a visible announcement in the channel.
 While Slack confirms the announcement, the channel shows **Activating**, and Hephaestus reads no messages.
-When Slack confirms it, the channel shows **Monitoring**, and Hephaestus reads only the messages after the announcement.
-It never reads older messages.
+When Slack confirms it, the channel shows **Monitoring**.
+Hephaestus then reads the channel's messages, including earlier ones within the [message retention period](../admin/data-retention.mdx).
+
+It reads earlier messages in the background, within Slack's request limits.
+It leaves out the messages of people who are no longer in the channel.
+In a busy channel, it can miss the oldest messages and replies in older threads.
+Practice reviews then treat the affected threads as incomplete.
 
 If Slack cannot confirm the announcement, the channel shows **Activation failed**.
 Check that Slack is still connected and that the Hephaestus app is still in the channel, then select **Retry activation**.
 A retry first looks for the earlier announcement, so it does not post a second one.
 If the retry still fails, check that the app can read the channel history, or remove the channel and add it again.
-Messages from the time that monitoring was off stay unread.
 
 You can remove a channel while it activates.
 An announcement that Slack is already posting can still appear, but monitoring stays off.
@@ -82,7 +90,9 @@ Hephaestus posts no practice feedback in monitored channels or their threads.
 Feedback about a channel thread goes to the Practice profile of its author, and to their conversation with Hephaestus.
 
 In the actions menu of a channel, **Pause** stops reading and **Resume** starts again.
+Messages from the pause stay unread.
 **Remove and erase…** removes the channel and erases the messages that Hephaestus stored from it.
+If you add and activate the channel again, Hephaestus reads its earlier messages again.
 
 ## Reconnect Slack
 
@@ -137,7 +147,7 @@ Reconnecting does not restore it, and starts a new first sync.
 
 | Integration | Hephaestus erases | Hephaestus removes at the provider |
 | --- | --- | --- |
-| GitHub | The repository mirror and the work synced from it | The GitHub App installation. For a token-managed workspace, revoke the token in GitHub yourself. |
+| GitHub | The repository mirror and the work synced from it | The GitHub App installation. This happens when GitHub is disconnected through the API, or when an owner deletes the workspace. For a token-managed workspace, revoke the token in GitHub yourself. |
 | GitLab | The repository mirror and the work synced from it | The group webhook, or the webhook of each project. Revoke the access token in GitLab yourself. |
 | Slack | Stored messages, threads, channels and their consent records. Every question from Slack and its answer. | The bot token, if no other Hephaestus workspace uses the same Slack workspace |
 | Outline | Mirrored documents, collections and document events | The webhook subscription. Revoke the API key in Outline yourself. |

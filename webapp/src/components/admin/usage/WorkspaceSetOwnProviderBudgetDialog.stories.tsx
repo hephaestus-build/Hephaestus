@@ -38,7 +38,9 @@ export const ServerRejectionSitsAtTheField = meta.story({
 	args: { serverError: "Monthly cap must not exceed 99999999.99." },
 	play: async () => {
 		const dialog = await capDialog();
-		await expect(dialog.getByRole("alert")).toHaveTextContent(/must not exceed/iu);
+		const field = dialog.getByRole("spinbutton", { name: /monthly cap/iu });
+		await expect(field).toHaveAttribute("aria-invalid", "true");
+		await expect(field).toHaveAccessibleDescription(/must not exceed/iu);
 	},
 });
 

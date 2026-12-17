@@ -132,6 +132,7 @@ const allStatuses: SyncJob[] = [
  */
 const meta = preview.meta({
 	component: WorkspaceSyncJobsTable,
+	args: { pending: false },
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 });
@@ -146,7 +147,21 @@ export const FollowedRun = meta.story({
 });
 
 /** Every status the wire can report, including the queued/no-duration and warning edges. */
-export const AllStatuses = meta.story({ args: { jobs: allStatuses } });
+export const AllStatuses = meta.story({
+	args: { jobs: allStatuses },
+	play: async ({ canvas }) => {
+		for (const label of [
+			"Pending",
+			"Running",
+			"Succeeded",
+			"Succeeded with warnings",
+			"Failed",
+			"Canceled",
+		]) {
+			await expect(canvas.getByText(label)).toBeVisible();
+		}
+	},
+});
 
 /** Type and trigger are one phrase, not two columns — the second repeated one word down every row. */
 export const TypeCarriesTrigger = meta.story({

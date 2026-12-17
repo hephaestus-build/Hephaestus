@@ -36,7 +36,7 @@ import { SupportShareContent } from "./SupportShareContent";
 
 export type SupportSharePreviewState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; preview: SupportSharePreview };
 
 export interface SupportShareDialogProps {
@@ -99,7 +99,7 @@ export function SupportShareDialog({
 						<FieldGroup>
 							<Field orientation="horizontal">
 								<FieldContent>
-									<FieldLabel htmlFor={`${id}-text`}>Include the messages</FieldLabel>
+									<FieldLabel>Include the messages</FieldLabel>
 									<FieldDescription>
 										Off: the admin sees only how Hephaestus ran this question, with no words. On:
 										they also read your question and the answer. An answer can quote work that the
@@ -144,6 +144,7 @@ export function SupportShareDialog({
 									<QueryErrorAlert
 										error={preview.error}
 										title="We could not show the preview"
+										pending={preview.pending}
 										onRetry={preview.onRetry}
 									/>
 								)}
@@ -160,9 +161,7 @@ export function SupportShareDialog({
 								<FieldGroup>
 									<Field orientation="responsive">
 										<FieldContent>
-											<FieldLabel id={`${id}-recipient-label`} htmlFor={`${id}-recipient`}>
-												Who reads it
-											</FieldLabel>
+											<FieldLabel id={`${id}-recipient-label`}>Who reads it</FieldLabel>
 											<FieldDescription>
 												One instance admin. Nobody else can read it.
 											</FieldDescription>

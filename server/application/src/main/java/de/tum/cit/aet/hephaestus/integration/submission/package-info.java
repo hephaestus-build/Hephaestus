@@ -12,11 +12,14 @@
             "core::person-data",
             "core::runtime",
             "core::security",
+            "core::web",
             // The team item source captures submitted versions as review evidence (ADR 0165).
             "evidence",
             "evidence::capture",
             "integration.core::items",
             "integration.core::spi",
+            // The team mentor reads the decisions on team items through its own port.
+            "mentor::spi",
             "project::spi",
             "workspace::authorization",
             "workspace::context",

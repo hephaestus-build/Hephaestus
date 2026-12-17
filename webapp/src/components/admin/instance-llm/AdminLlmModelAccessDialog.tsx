@@ -27,6 +27,7 @@ export interface AdminLlmModelAccessDialogProps {
 	isLoadingWorkspaces?: boolean;
 	workspacesError?: unknown;
 	onRetryWorkspaces?: () => void;
+	workspacesRetryPending: boolean;
 	pending: boolean;
 	onSave: (body: UpdateLlmModelSharingRequest) => void;
 }
@@ -74,6 +75,7 @@ function AdminLlmModelAccessDialogContent({
 	isLoadingWorkspaces = false,
 	workspacesError,
 	onRetryWorkspaces,
+	workspacesRetryPending,
 	pending,
 	onSave,
 	onCancel,
@@ -121,6 +123,7 @@ function AdminLlmModelAccessDialogContent({
 								<QueryErrorAlert
 									error={workspacesError}
 									title="We could not load workspaces"
+									pending={workspacesRetryPending}
 									onRetry={onRetryWorkspaces}
 								/>
 								<p className="text-xs text-muted-foreground">

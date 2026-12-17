@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.practices.scan;
 import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.integration.core.spi.StoredRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.report.FrozenScanReport;
@@ -52,11 +54,18 @@ public class ScanQueryService {
     private final ReviewContentStates contentStates;
     private final StoredRepositoryVisibility storedVisibility;
     private final RepositoryVisibilityConfirmations confirmations;
+    private final TeamReaders readers;
+    private final ScanScopes scanScopes;
 
     public Page<ScanSummaryDTO> list(
             long workspaceId, @Nullable Long repositoryItemId, @Nullable ReviewStatus status, Pageable pageable) {
         var page = reviews.findScans(
-                ReviewKind.SCAN.name(), workspaceId, repositoryItemId, status == null ? null : status.name(), pageable);
+                ReviewKind.SCAN.name(),
+                workspaceId,
+                repositoryItemId,
+                status == null ? null : status.name(),
+                TeamReaders.parameter(readers.readableTeams(workspaceId)),
+                pageable);
         if (page.isEmpty()) return page.map(this::summary);
         var refs = references.items(
                 workspaceId, page.stream().map(Review::getItemId).distinct().toList());
@@ -97,7 +106,7 @@ public class ScanQueryService {
 
     /**
      * A reader whom the guard does not let read the team reads a team scan's metadata only (ADR 0167 decision 3), and
-     * not who asked for it.
+     * not who asked for it. Its times are UTC days (ADR 0125 decision 14).
      */
     private ScanSummaryDTO summary(
             Review review,
@@ -106,20 +115,21 @@ public class ScanQueryService {
             @Nullable AccountRefDTO account,
             FrozenScanReport frozen,
             ScanCountsDTO counts) {
+        var startedAt = review.getChecks().path("startedAt").isString()
+                ? Instant.parse(review.getChecks().path("startedAt").asString())
+                : null;
         return new ScanSummaryDTO(
                 review.getId(),
                 shown ? ReviewContentState.SHOWN : ReviewContentState.HIDDEN,
-                shown ? repository : ReviewContentStates.withheld(repository),
+                shown ? repository : ReviewContentStates.withheld(repository, true),
                 shown ? review.getChecks().path("ref").asString() : null,
                 shown ? Objects.requireNonNull(review.getItemVersion()) : null,
                 review.getOrigin(),
                 review.getStatus(),
                 shown ? account : null,
-                review.getCreatedAt(),
-                review.getChecks().path("startedAt").isString()
-                        ? Instant.parse(review.getChecks().path("startedAt").asString())
-                        : null,
-                review.getCompletedAt(),
+                shown ? review.getCreatedAt() : ReviewContentStates.day(review.getCreatedAt()),
+                shown ? startedAt : ReviewContentStates.dayOrNull(startedAt),
+                shown ? review.getCompletedAt() : ReviewContentStates.dayOrNull(review.getCompletedAt()),
                 frozen.practices().size(),
                 shown ? counts : null,
                 shown ? frozen.baselineScanId() : null,
@@ -206,7 +216,7 @@ public class ScanQueryService {
         var item = references
                 .referenced(review.getWorkspaceId(), List.of(review.getItemId()))
                 .get(review.getItemId());
-        Long repository = item == null || !item.ref().kind().value().equals("scm.repository")
+        Long repository = item == null || !scanScopes.contains(item.ref().kind())
                 ? null
                 : item.ref().sourceId();
         var stored =

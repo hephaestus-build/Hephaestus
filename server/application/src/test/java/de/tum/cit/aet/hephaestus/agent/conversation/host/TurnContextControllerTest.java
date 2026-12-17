@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
@@ -57,6 +59,7 @@ class TurnContextControllerTest extends BaseUnitTest {
 
     private final PersonDataCopyFence copies = mock(PersonDataCopyFence.class);
     private final ConversationTurns turns = mock(ConversationTurns.class);
+    private final ConversationTurnContexts contexts = mock(ConversationTurnContexts.class);
     private final ConversationTurnAccess rows = mock(ConversationTurnAccess.class);
     private final SandboxRun run = mock(SandboxRun.class);
     private final AtomicBoolean held = new AtomicBoolean();
@@ -91,6 +94,10 @@ class TurnContextControllerTest extends BaseUnitTest {
             Function<TurnAttempt, Object> proposal = invocation.getArgument(2);
             return proposal.apply(attempt);
         });
+        when(turns.write(eq(run), eq(false), anyBoolean(), any())).thenAnswer(invocation -> {
+            Function<TurnAttempt, Object> proposal = invocation.getArgument(3);
+            return proposal.apply(attempt);
+        });
         when(turns.workDeadline(run)).thenReturn(NOW.plusSeconds(300));
         when(rows.countContextLoad(anyLong(), any(), anyInt(), any(), anyInt())).thenReturn(true);
         var beans = new DefaultListableBeanFactory();
@@ -120,6 +127,11 @@ class TurnContextControllerTest extends BaseUnitTest {
                     @Override
                     public String path() {
                         return "repos/fixture";
+                    }
+
+                    @Override
+                    public long repositoryId() {
+                        return 1L;
                     }
 
                     @Override
@@ -156,8 +168,7 @@ class TurnContextControllerTest extends BaseUnitTest {
                 copies,
                 layout,
                 mock(AgentRunAuthority.class));
-        controller = new TurnContextController(
-                mock(ConversationTurnContexts.class), turns, loads, mock(AgentRunAuthority.class));
+        controller = new TurnContextController(contexts, turns, loads, mock(AgentRunAuthority.class));
     }
 
     @AfterEach
@@ -182,6 +193,10 @@ class TurnContextControllerTest extends BaseUnitTest {
         assertThat(response.isCommitted()).isTrue();
         assertThat(source).doesNotExist();
         assertThat(held).isFalse();
+        // #5277: the last handoff before the archive streams binds the loaded repository at its commit, and marks the
+        // sandbox, which then serves no later run.
+        verify(turns).write(eq(run), eq(false), eq(true), any());
+        verify(contexts).bindLoad(attempt, 1L, "abcdef1");
     }
 
     @Test

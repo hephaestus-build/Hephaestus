@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.feedback;
 
 import static de.tum.cit.aet.hephaestus.integration.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGateway;
@@ -87,7 +88,8 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     public LiveHead liveHead(FeedbackTarget target) {
         long workspace = target.item().workspaceId();
         String reviewed = commitOid(target);
-        if (reviewed == null || gitHubProvider.isRateLimitCritical(workspace)) return LiveHead.UNKNOWN;
+        if (reviewed == null) return LiveHead.READ_FAILED;
+        if (gitHubProvider.isRateLimitCritical(workspace)) return LiveHead.RATE_LIMITED;
         try {
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
             String head = execute(
@@ -96,12 +98,12 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                             Map.of("owner", pr.owner(), "name", pr.name(), "number", pr.number()))
                     .field("repository.pullRequest.headRefOid")
                     .getValue();
-            if (head == null || head.isBlank()) return LiveHead.UNKNOWN;
+            if (head == null || head.isBlank()) return LiveHead.READ_FAILED;
             if (!head.equalsIgnoreCase(reviewed)) return LiveHead.MOVED;
             // The package needs the rest of the budget: a read that spent it lets the send wait, not fail.
-            return gitHubProvider.isRateLimitCritical(workspace) ? LiveHead.UNKNOWN : LiveHead.CURRENT;
+            return gitHubProvider.isRateLimitCritical(workspace) ? LiveHead.RATE_LIMITED : LiveHead.CURRENT;
         } catch (RuntimeException unknown) {
-            return LiveHead.UNKNOWN;
+            return LiveHead.READ_FAILED;
         }
     }
 
@@ -117,9 +119,8 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             var footer = formatter.footer(target.item());
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
             var copies = indexCopies(workspace, pr, publication.notes(), commitOid(target));
-            String body = publication.summary() == null
-                    ? publication.notes().getFirst().writeMarker()
-                    : footer.summary(publication.summary());
+            String body =
+                    publication.summary() == null ? packageMarker(publication) : footer.summary(publication.summary());
             var reviews = reviewLookup(
                     workspace,
                     pr,
@@ -384,12 +385,14 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         return Boolean.FALSE.equals(pageInfo.get("hasNextPage"));
     }
 
-    /** The marker that the package's review carries: its summary's, or its first note's when it has no summary. */
+    /** A review with no summary still needs an identity for its private draft. */
     private static String packageMarker(OnWorkPackage publication) {
         var summary = publication.summary();
-        return summary == null
-                ? publication.notes().getFirst().writeMarker()
-                : Objects.requireNonNull(summary.writeMarker(), "A package summary has a marker");
+        if (summary != null) return Objects.requireNonNull(summary.writeMarker(), "A package summary has a marker");
+        var marker = DeliveryKeys.workMarkerOf(publication.notes().getFirst().writeMarker())
+                .orElseThrow();
+        return DeliveryKeys.workMarker(
+                Objects.requireNonNull(marker.lane()), Objects.requireNonNull(marker.gen()), marker.key(), "package");
     }
 
     private static Set<String> noteMarkers(OnWorkPackage publication) {
@@ -530,11 +533,10 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     private String postedBody(Footer footer, LineNote item) {
-        String body = footer.appendLineNotePrompt(PostedText.of(item.body()))
+        return footer.appendLineNotePrompt(PostedText.of(item.body()))
                 + "\n"
                 + ScmFeedbackFormatter.provenanceLine(item.provenance())
                 + item.writeMarker();
-        return body + "\n" + ScmFeedbackFormatter.deliveryTag(item.writeKey());
     }
 
     private record Copy(

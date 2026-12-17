@@ -39,6 +39,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		statusState: { status: "ready" },
 		workspaceSlug: "demo",
 		entry: {
 			kind: "GITHUB",
@@ -136,27 +137,34 @@ export const NeverSynced = meta.story({
 	},
 });
 
+const retryStatus = fn();
 export const StatusError = meta.story({
 	args: {
 		status: undefined,
-		isStatusError: true,
-		statusError: { status: 503, detail: "The GitHub API is unavailable." },
-		onRetryStatus: fn(),
+		statusState: {
+			status: "error",
+			error: { status: 503, detail: "The GitHub API is unavailable." },
+			onRetry: retryStatus,
+			pending: false,
+		},
 	},
-	play: async ({ args, canvas }) => {
+	play: async ({ canvas }) => {
 		canvas.getByText(/could not load sync status/iu);
 		canvas.getByText(/github api is unavailable/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
-		await expect(args.onRetryStatus).toHaveBeenCalledTimes(1);
+		await expect(retryStatus).toHaveBeenCalledTimes(1);
 	},
 });
 
 export const StatusErrorForbidden = meta.story({
 	args: {
 		status: undefined,
-		isStatusError: true,
-		statusError: { status: 403, detail: "You are not an admin of this workspace." },
-		onRetryStatus: fn(),
+		statusState: {
+			status: "error",
+			error: { status: 403, detail: "You are not an admin of this workspace." },
+			onRetry: fn(),
+			pending: false,
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/not an admin of this workspace/iu);
@@ -284,7 +292,9 @@ export const NotEnabled = meta.story({
 	},
 });
 
-export const Loading = meta.story({ args: { status: undefined, isStatusLoading: true } });
+export const Loading = meta.story({
+	args: { status: undefined, statusState: { status: "loading" } },
+});
 
 export const StoppingReconciliation = meta.story({
 	args: { status: { ...status, activeJob: { ...runningJob, cancelRequested: true } } },

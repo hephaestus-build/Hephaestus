@@ -8,20 +8,24 @@ export interface ResearchParticipationSectionProps {
 	organization: string;
 	participateInResearch: boolean;
 	onToggleResearch: (checked: boolean) => void;
-	isLoading?: boolean;
+	loading?: boolean;
+	pending?: boolean;
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	retryPending: boolean;
 }
 
 export function ResearchParticipationSection({
 	organization,
 	participateInResearch,
 	onToggleResearch,
-	isLoading = false,
+	loading = false,
+	pending = false,
 	isError = false,
 	error,
 	onRetry,
+	retryPending,
 }: ResearchParticipationSectionProps) {
 	return (
 		<section className="space-y-4" aria-labelledby="research-heading">
@@ -38,6 +42,7 @@ export function ResearchParticipationSection({
 				<QueryErrorAlert
 					title="We could not load your research choice"
 					error={error}
+					pending={retryPending}
 					onRetry={onRetry}
 				/>
 			) : (
@@ -46,9 +51,7 @@ export function ResearchParticipationSection({
 					<ResearchDetails organization={organization} />
 					<Field orientation="horizontal">
 						<FieldContent>
-							<FieldLabel htmlFor="research-participation">
-								Allow research use of my data
-							</FieldLabel>
+							<FieldLabel>Allow research use of my data</FieldLabel>
 							<FieldDescription>
 								Turn this off to withdraw. Hephaestus records your answer with the date and the
 								version of the text you saw.
@@ -62,8 +65,9 @@ export function ResearchParticipationSection({
 								details.cancel();
 								onToggleResearch(checked);
 							}}
-							disabled={isLoading}
-							aria-busy={isLoading}
+							disabled={loading}
+							pending={pending}
+							aria-busy={loading || pending}
 							aria-describedby="research-summary"
 							data-agent-hidden
 							data-agent-confirm="Gives or withdraws your consent to research use of your data."

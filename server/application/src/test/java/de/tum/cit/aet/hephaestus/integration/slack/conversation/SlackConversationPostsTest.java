@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.core.ModelLinks;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackKind;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -26,19 +28,23 @@ class SlackConversationPostsTest extends BaseUnitTest {
 
     @Test
     void shouldRecognizeAPostByItsMetadataWhenTheHistoryReturnsIt() {
-        UUID entryId = UUID.randomUUID();
+        String key = "slack:v1:" + "a".repeat(40);
+        var payload = new SlackPayload(SlackKind.ANSWER, key, List.of("1700000000.000001"), null);
         Message tagged = new Message();
-        tagged.setMetadata(SlackConversationPosts.metadata(entryId));
+        tagged.setMetadata(SlackConversationPosts.metadata(payload));
         Message other = new Message();
-        other.setMetadata(new Message.Metadata(
-                "heph_entry", Map.of("entry_id", UUID.randomUUID().toString())));
+        other.setMetadata(new Message.Metadata("another-app", Map.of("key", key)));
 
         Message untagged = new Message();
         untagged.setBotId("B1");
 
-        assertThat(SlackConversationPosts.isPostOf(tagged, entryId)).isTrue();
-        assertThat(SlackConversationPosts.isPostOf(other, entryId)).isFalse();
-        assertThat(SlackConversationPosts.isPostOf(untagged, entryId)).isFalse();
+        assertThat(tagged.getMetadata().getEventType()).isEqualTo("hephaestus_delivery");
+        assertThat(tagged.getMetadata().getEventPayload())
+                .containsExactlyInAnyOrderEntriesOf(
+                        Map.of("v", 1, "kind", "answer", "key", key, "covers", payload.covers()));
+        assertThat(SlackConversationPosts.payload(tagged)).contains(payload);
+        assertThat(SlackConversationPosts.payload(other)).isEmpty();
+        assertThat(SlackConversationPosts.payload(untagged)).isEmpty();
     }
 
     @Test

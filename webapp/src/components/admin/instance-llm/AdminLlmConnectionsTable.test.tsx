@@ -29,6 +29,7 @@ function renderTable(
 ) {
 	render(
 		<AdminLlmConnectionsTable
+			pending={false}
 			connections={[connection]}
 			modelCounts={modelCounts}
 			loading={false}
@@ -49,6 +50,7 @@ describe("AdminLlmConnectionsTable", () => {
 		const onSelect = vi.fn<AdminLlmConnectionsTableProps["onSelect"]>();
 		render(
 			<AdminLlmConnectionsTable
+				pending={false}
 				connections={[connection]}
 				modelCounts={{ 1: 2 }}
 				loading={false}
@@ -108,6 +110,7 @@ describe("AdminLlmConnectionsTable", () => {
 	it("blocks turning off a connection until its affected models are known", async () => {
 		render(
 			<AdminLlmConnectionsTable
+				pending={false}
 				connections={[connection]}
 				modelCounts={{}}
 				modelCountsAvailable={false}

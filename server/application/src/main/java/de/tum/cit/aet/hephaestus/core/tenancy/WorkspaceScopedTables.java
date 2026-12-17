@@ -61,7 +61,8 @@ public class WorkspaceScopedTables {
             // account-scoped like issued_jwt
             "client_session",
             "client_sign_in_handoff",
-            // An editor host's pairing request precedes any workspace (ADR 0166); only its team grant is scoped
+            // An editor host's pairing request precedes any workspace (ADR 0166). Approved, it names only the account:
+            // the session it opens is a client session, which covers every team of the account.
             "host_pairing",
             // Passkey credentials, challenges, and recovery hashes belong to an account across workspaces.
             "passkey_credential",
@@ -72,12 +73,14 @@ public class WorkspaceScopedTables {
             "account_export",
             // Account-owned personal goal. Its access boundary is the PostgreSQL owner policy.
             "personal_goal",
-            // A person's agreed check-ins and their occurrences: account-owned, with no workspace.
+            // A person's agreed check-ins: account-owned, with no workspace.
             "mentor_check_in",
-            "mentor_check_in_occurrence",
-            // A person's places and their messages: account-owned under row-level security; the purge erases them.
+            // A person's places and messages: account-owned under row-level security; the purge erases the places,
+            // and their messages go with them.
             "mentor_message",
             "mentor_place",
+            // A person's contact settings: account-owned, with no workspace.
+            "mentor_contact_settings",
             // The personal mentor's intake rows: account-owned under row-level security.
             "mentor_attempt",
             "mentor_attempt_basis",
@@ -93,6 +96,7 @@ public class WorkspaceScopedTables {
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
             "person_data_reply_deletion",
+            "person_data_external_removal",
             // Restricted recovery facts outlive the workspace or account they identify.
             "privacy_journal",
             "privacy_journal_backup_horizon",
@@ -233,11 +237,13 @@ public class WorkspaceScopedTables {
         Map<String, Set<String>> ownedCollectionKeys = new HashMap<>();
         metamodel.forEachCollectionDescriptor(collection -> {
             addIfScoped(tables, collection.getTableName());
-            // Only a workspace-owned parent pins its collection to one workspace: a user or a provider mirror row is
-            // shared, so its collections span workspaces.
+            // A mirror parent can scope its own mirror collections only. A shared user or repository
+            // cannot scope workspace rows that refer to it.
             String owner = normalize(
                     collection.getOwnerEntityPersister().getMappedTableDetails().getTableName());
-            if (!GLOBAL_TABLES.contains(owner) && !MIRROR_TABLES.contains(owner)) {
+            if (!GLOBAL_TABLES.contains(owner)
+                    && (!MIRROR_TABLES.contains(owner)
+                            || MIRROR_TABLES.contains(normalize(collection.getTableName())))) {
                 var key = collection.getAttributeMapping().getKeyDescriptor();
                 recordCollectionKey(collectionKeys, key);
                 // Hibernate clears a collection by its key only from the owning side.
@@ -335,7 +341,7 @@ public class WorkspaceScopedTables {
 
     /**
      * True iff a single {@code column = ?} pins {@code tableName} to rows its caller already held: the column is the
-     * table's whole primary key, or the key by which a workspace-owned parent loads ({@code write} false) or clears
+     * table's whole primary key, or the key by which a parent in the same scope loads ({@code write} false) or clears
      * ({@code write} true) a mapped collection. Any other foreign key, such as the one a derived
      * {@code findByDeveloperId} reads, is not a key here.
      */

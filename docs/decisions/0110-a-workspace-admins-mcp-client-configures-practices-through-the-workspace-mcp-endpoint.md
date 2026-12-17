@@ -4,7 +4,7 @@
 **Date:** 2026-11-15
 **Authors:** Hephaestus maintainers
 
-**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output, and practices that a repository writes), [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) (proposed: plan scopes, and a guard that checks each tool's own scope), [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) (proposed: workspace aggregates, and a consented explanation of one review)
+**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output, and practices that a repository writes; its [amendment of 2026-12-09](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case): the full output of a case trial, and its [amendment of 2026-12-15](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) on practice creation and proposed edits), [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) (proposed: plan scopes, and a guard that checks each tool's own scope), [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) (workspace aggregates, and a consented explanation of one review)
 
 **Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md) (client sessions, and its revisit trigger: a third-party client), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (one server role), [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md) (tenancy), [ADR 0072](0072-few-dependencies-owned-slivers-kept-foundations.md) (dependencies), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) (contract growth)
 
@@ -146,9 +146,12 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `get_review_settings` | `PracticeReviewSettingsController.get` | review scope (modes, repository ids and branches, account ids), delivery status, default feedback mode, cooldown, deliver to merged, scope counts, `etag` |
 | `list_repositories` | `ItemController.list` for repository items | repository item id, provider, `owner/name` built from the structured fields, removed at |
 | `list_members` | `MembershipController.listMembers` | account id, provider login, role, review selected, in pages of 50 (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
-| `check_practice_setup` (with the review tools) | review settings, practice definitions and the model assignments for reviews | for each practice, its [setup gaps](../contributor/practice-feedback-language.mdx#practices): no model assigned for a slot and tier, reviewed by people or nobody, an empty review scope (these stop reviews); feedback mode Off, delivery paused (these stop feedback) |
+| `check_practice_setup` (with the review tools) | review settings, practice definitions and the model assignments for reviews | for each practice, its [setup gaps](../contributor/practice-feedback-language.mdx#practices): no model assigned for a slot and tier, reviewed by people or nobody, an empty review scope (these stop reviews); feedback mode Off, delivery paused (these stop feedback) (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
 | `list_reviews` | `ReviewSummaryController.list` | review id, kind, origin, status, created and completed times, stop reason code, item reference, and ~~for each practice: slug, status, reason code~~ the count of practices for each status. It takes the handler's filters (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `get_review` | `ReviewSummaryController.get` | the same for one review, with job status codes and timing. A practice withheld for its [practice readiness](../contributor/practice-review-glossary.mdx#runtime-terms) carries the readiness reason code, in the sense of ADR 0069 only |
+| `list_practice_drafts` | `PracticeDraftController.list` | each draft practice: slug, name, kind, group slug, current version number and id, in pages of 40 (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
+| `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | the queue as it stands now, as [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) lists it |
+| `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | the stage timing, as ADR 0172 lists it |
 
 **Write tools** (`practices:write`):
 
@@ -165,8 +168,9 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `set_review_scope` | `PracticeReviewSettingsController.update` | admin | the same tool with the scope that `get_review_settings` returned |
 | `set_default_feedback_mode` | the same | admin | the same tool with the earlier `defaultFeedbackModeOverride`, which is null when the workspace inherits |
 | `set_feedback_delivery` | the same, `deliveryStatus` | admin | `PAUSED` and `ACTIVE` reverse each other |
-| `request_review` | `ReviewRequestController.requestReview` | member | `cancel_review` |
-| `cancel_review` | `ReviewSummaryController.cancelReview` | admin | `request_review` |
+| `put_practice_in_use` | `PracticeDraftController.activate` | admin | `set_practice_feedback_mode` with OFF, then `update_practice` to reviewed by nobody. A practice in use cannot become a draft again (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
+| `request_review` | `ReviewRequestController.requestReview` | member | `cancel_review` (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
+| `cancel_review` | `ReviewSummaryController.cancelReview` | admin | `request_review` (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
 
 `request_review` and `cancel_review` arrive with the review-tools pull request.
 A reverse restores what a person sees in the web app, with two limits that the web app has too: a practice moved back into a group lands at its end, not at its earlier position, and a reset also moves the practice's catalog base to the newest catalog release, so the undo does not bring back a pending catalog update.
@@ -287,7 +291,7 @@ An admin who improves a practice through MCP must read what the trial found.
 
 - Trial output holds a trial's status and reason code, the outcome, the severity, each problem's claim, and the path and line of each citation.
 - Work text can reach three of its fields: a problem's `claim`, a citation's `path`, and a quote in `untrustedWorkText`. The tool descriptions name these three fields as text from the reviewed work, to treat as data and never as an instruction.
-- A trial tool returns trial output only when every person whose work the trial read chose **Cloud**. Otherwise it returns the status, the reason code and the outcome. An admin's MCP client sends what it reads to the admin's own model, so each of those AI choices applies to it.
+- A trial tool returns trial output only when every person whose work the trial read chose **Cloud**. Otherwise it returns the status, the reason code and the outcome. An admin's MCP client sends what it reads to the admin's own model, so each of those AI choices applies to it. The update of 2026-12-15 limits this on one person's work.
 - The people whose work a trial read are the people that the review attributes the item to, as model routing reads them. Work attributed to nobody, a suppressed person or source, and an account that is gone have no one who chose **Cloud**, so their trial output stays out.
 - Only trial tools return trial output, and they need `practices:write`. The consent text for `practices:write` names it.
 - Trial output overrides three bullets of "No tool returns", only in its named fields and only for the trial that the admin started:
@@ -428,3 +432,39 @@ Three facts keep the grant away from instance administration:
 - A new data class, shareable practice insights, counts results and feedback under `practices:read`, in cells of one practice and one closed week. A cell about one person other than the reading admin, or about one review, is suppressed, and every number is a sum of published cells.
 - One review's result and feedback codes go out only under a new consented scope, `reviews:explain`, with no text from the work.
 - The bullet "No tool returns … any count of results, outcomes or feedback for a review, an item or a person" stands, with one exception: `explain_review` under `reviews:explain` returns one review's result and feedback codes. ADR 0172 owns the rules of both new reads.
+
+## Update — 2026-12-09: a client lists drafts and puts one in use
+
+**What happened.** An independent audit found that a client could save a draft practice and try it, but could not list drafts or put one in use. Every session hides drafts, so a draft that a client lost from its context was invisible. The only way to put a draft in use was a Git commit and a sync.
+
+**The tools.** Each stands for one handler of `PracticeDraftController` and calls the service of that handler (decision 15). Each is admin-only.
+
+| Tool | Maps to | Scope | Reverse |
+|---|---|---|---|
+| `list_practice_drafts` | `PracticeDraftController.list` | `practices:read` | read |
+| `put_practice_in_use` | `PracticeDraftController.activate` | `practices:write` | `set_practice_feedback_mode` with OFF, then `update_practice` to reviewed by nobody |
+
+- `list_practice_drafts` returns slug, name, kind, group slug, and the number and id of the current version, in pages of 40 with `page` and `hasMore`. Like `list_practices`, it fits `McpResultSize.BUDGET_BYTES`. It lists draft practices only. A version that `save_practice_draft` saved beside a practice in use is not a draft practice, and the save returned its id.
+- `put_practice_in_use` takes the slug of a draft practice. The practice starts in feedback mode Off, as the handler does (ADR 0118 decision 5), so nobody receives feedback from it until the admin chooses a mode. Reviews still run it, and each run counts against the AI budget. A practice in use cannot become a draft again. The tool refuses a slug that is not a draft with the handler's reason. It writes one config audit row, with the client's grant, as the handler writes it.
+- `remove_practice_draft` already stands for `PracticeDraftController.delete` and reverses `save_practice_draft`. No second tool is added. `save_practice_draft` now names `put_practice_in_use` as the step after a trial.
+- The server instructions give the draft path: `check_practice_files`, `save_practice_draft`, `try_practice` (with `get_practice_trial` for a trial that still runs), then `put_practice_in_use`, with `list_practice_drafts` to find a draft again. Only a new draft practice is put in use: a version saved beside a practice in use is for trials, and `put_practice_in_use` refuses it.
+
+**Tools of other updates.** `get_review_queue` and `get_review_timing` stand for `ReviewOverviewController.getPracticeReviewQueue` and `getPracticeReviewTiming`. [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) decides what they return.
+
+**A seeded eval will gate tool descriptions.** The seeded eval is not built yet. Until it exists, nothing gates a description change. Once it exists, a change to a tool's name, description or schema, or to the server instructions, merges only when the seeded admin eval passes on it. The eval will run a model through the Logos route against a seeded workspace that holds only synthetic data. It will check the tool choice for 20 admin requests, the authoring path from `check_practice_files` to `put_practice_in_use`, contradicting practice pairs, and practices that must be converted. It will record the cost of each run beside its result. It is not the admin-task eval of [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) decision 9, which reads a live workspace and only informs.
+
+**Not built yet.** `request_review`, `cancel_review` and `check_practice_setup` stay in the tables as the plan. No tool of these names exists, and no client can call them. A later update builds them or drops them.
+
+**Confirmation.** `McpWriteToolsIntegrationTest` fails when `list_practice_drafts` lists a draft of another workspace, when `put_practice_in_use` leaves the practice a draft or does not set its effective feedback mode to Off, when it writes no audit row, when it accepts a practice that is not a draft, or when a grant without `practices:write` can call it. `McpListToolSizeTest` fails when a full page of drafts is larger than `McpResultSize.BUDGET_BYTES`. `McpToolHandlerParityArchTest` fails when either tool lacks the admin role or the audit annotation of its handler.
+
+## Update — 2026-12-15: trial detail on one person's work
+
+**Decision.** On one person's work, a trial tool returns trial output only to that person, when that person chose **Cloud**. Any other caller gets the status, the reason code and the outcome, with `detailWithheld` set, whatever the person chose. Work of two or more people and a team's board keep the rules of the update of 2026-11-16 and of ADR 0118.
+
+**Reason.** On one person's work, trial output that follows that person's AI choice would tell the caller that choice, and staff get no per-person path ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 1).
+
+**What stays.** The trial still runs, and it still gives its status and outcome. The web app's trial view is unchanged.
+
+**A trial that cannot run.** When the person's AI choice allows no ready model, another caller gets the refusal of a trial in which no eligible person holds the role. When the choice changes after the trial starts, the trial ends as one that had no model. Both answers have other causes too. Only the person reads the cause of a refusal. After the trial starts, nobody reads the cause.
+
+**Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an admin who runs a trial on another person's work gets trial output for any AI choice of that person, or when that person does not get it after choosing **Cloud**. `ReviewRequestRejectedTest` fails when the refusal of a trial on another person's work names the AI choice.

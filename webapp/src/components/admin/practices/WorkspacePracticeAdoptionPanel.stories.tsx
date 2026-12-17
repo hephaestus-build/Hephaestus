@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import storybookPreview from "#.storybook/preview";
 
 import { definitionOf, mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
@@ -20,7 +20,9 @@ const preview: PracticeAdoptionPreview = {
 	kind: "scm.pull_request",
 	availability: "AVAILABLE",
 	etag: '"adoption-plan"',
-	initialFeedbackMode: "APPROVE_FIRST",
+	inheritedFeedbackMode: "AUTOMATIC",
+	inheritedFeedbackModeSource: "WORKSPACE",
+	inheritedWorkCopyEnabled: false,
 	offeredDigest: "sha256:describe-what-and-why",
 	group: {
 		slug: "review-ready-work",
@@ -80,7 +82,8 @@ export const Available = meta.story({
 	play: async ({ args }) => {
 		const adopt = await screen.findByRole("button", { name: "Add practice" });
 		await expectSettledVisible(adopt);
-		await expect(screen.getByText("Approve first")).toBeVisible();
+		await expect(screen.getByText("Automatic")).toBeVisible();
+		await expect(screen.getByText("Follows the workspace default")).toBeVisible();
 		await expect(screen.getByText("Create “Review-ready work”")).toBeVisible();
 		await userEvent.click(adopt);
 		await expect(args.onAdopt).toHaveBeenCalledOnce();
@@ -116,8 +119,9 @@ export const NameUnavailable = meta.story({
 	args: { state: ready({ preview: { ...preview, availability: "SLUG_CONFLICT" } }) },
 	play: async () => {
 		// Words, colour and icon all come from one registry entry, so the alert and the chip agree.
+		const panel = within(await settledDrawerPanel());
 		await expectSettledVisible(
-			await screen.findByText("Another workspace practice already uses this identifier."),
+			panel.getByText("Another workspace practice already uses this identifier."),
 		);
 		await expect(screen.getAllByText("Name in use")).toHaveLength(2);
 		await expect(screen.queryByRole("button", { name: "Add practice" })).not.toBeInTheDocument();
@@ -145,7 +149,9 @@ export const UnassignedAndOff = meta.story({
 		state: ready({
 			preview: {
 				...preview,
-				initialFeedbackMode: "OFF",
+				inheritedFeedbackMode: "OFF",
+				inheritedFeedbackModeSource: "WORKSPACE",
+				inheritedWorkCopyEnabled: false,
 				group: { disposition: "UNASSIGNED" },
 			},
 		}),
@@ -168,7 +174,7 @@ export const Loading = meta.story({
 		// It is `aria-hidden`, so the proof is the DOM, not a role.
 		const panel = await settledDrawerPanel();
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
-		await expect(screen.queryByRole("status")).not.toBeInTheDocument();
+		await expect(within(panel).queryByRole("status")).not.toBeInTheDocument();
 		await expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
 			"Loading catalog practice",
 		);
@@ -177,7 +183,7 @@ export const Loading = meta.story({
 
 export const FailedToLoad = meta.story({
 	args: {
-		state: { status: "error", error: new Error("offline"), onRetry: fn() },
+		state: { status: "error", pending: false, error: new Error("offline"), onRetry: fn() },
 	},
 	play: async ({ args }) => {
 		const retry = await screen.findByRole("button", { name: "Retry" });

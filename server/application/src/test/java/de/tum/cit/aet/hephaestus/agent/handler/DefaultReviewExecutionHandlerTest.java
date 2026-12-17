@@ -7,16 +7,20 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.context.AppliesWhenEvaluator;
+import de.tum.cit.aet.hephaestus.agent.context.CaptureConsentRefusedException;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.context.WorkspaceContextBuilder;
@@ -40,8 +44,11 @@ import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.SourceReadinessReason;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
@@ -49,6 +56,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScanItemVersions;
 import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCapturedApplicability;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestItemDescriptor;
@@ -81,6 +89,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -257,6 +266,219 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         verify(members, never()).capture(anyLong(), any(), any(), anyInt(), any());
         verify(context, never()).prepare(any(), any());
         verifyNoInteractions(catalog);
+    }
+
+    /** A person's refusal is a decision about the work's readers, so it is a withholding, never a failure. */
+    @Test
+    void shouldWithholdThePracticeThatReadsTheSourceAContributorHasNotAllowed() {
+        var job = prepare(true);
+        var original = RuntimeReviewTestData.assignment(5L, null);
+        refuseCapture(new SourceKind("docs.document.core"));
+        storeEndsWithheldPractices(job);
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNull();
+            assertThat(prepared.automatedReviewReadinessReport()).isNull();
+        }
+
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(original.practice().practiceId());
+            assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+            assertThat(decision.facts().path("practiceSlug").asString()).isEqualTo(original.practiceSlug());
+        });
+        verify(files).abortPersonCapture(job);
+        verify(files, never()).prepare(any(), any(), any());
+    }
+
+    /** One person's refusal covers the sources that hold their work, so a practice that reads others is reviewed. */
+    @Test
+    void shouldReviewThePracticesThatDoNotReadTheRefusedSource() {
+        var job = RuntimeReviewTestData.job();
+        var diff = reading(61L, "read-the-diff", "scm.pull-request.diff");
+        var comments = reading(62L, "read-the-comments", "scm.pull-request.comments");
+        when(assignments.load(job)).thenReturn(List.of(diff, comments));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, diff));
+        var strict = strictHandler(job, PULL_REQUEST);
+        refuseSource(PullRequestContentSource.DIFF);
+        storeEndsWithheldPractices(job);
+
+        try (var prepared = strict.prepareInputs(job)) {
+            assertThat(Objects.requireNonNull(prepared.automatedReviewReadinessReport())
+                            .decisions())
+                    .singleElement()
+                    .satisfies(decision -> {
+                        assertThat(decision.practiceSlug()).isEqualTo(comments.practiceSlug());
+                        assertThat(decision.ready()).isTrue();
+                    });
+            // The comments practice was captured again without the refused source.
+            assertThat(Objects.requireNonNull(prepared.folderIndex()).sources())
+                    .extracting(capture -> capture.kind().value())
+                    .containsExactlyInAnyOrder("scm.pull-request.comments", "scm.pull-request.core");
+        }
+
+        var decisions = allRecordedDecisions(job);
+        assertThat(decisions).hasSize(2);
+        assertThat(decisions)
+                .filteredOn(decision -> decision.practiceId() == 61L)
+                .singleElement()
+                .satisfies(decision -> {
+                    assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+                    assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+                });
+        assertThat(decisions)
+                .filteredOn(decision -> decision.practiceId() == 62L)
+                .singleElement()
+                .satisfies(decision -> {
+                    assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.READY);
+                    assertThat(decision.reason()).isNull();
+                });
+        verify(files, times(2)).beginPersonCapture(job);
+        verify(files, times(1)).abortPersonCapture(job);
+        verify(catalog).inject(any(), eq(List.of(comments)), eq(Map.of()));
+    }
+
+    /** A practice that reads several sources is withheld whole when any one is refused. */
+    @Test
+    void shouldWithholdAPracticeWhoseReadsIncludeTheRefusedSourceAmongOthers() {
+        var job = RuntimeReviewTestData.job();
+        var both = practice(
+                RuntimeReviewTestData.assignment(5L, null),
+                PULL_REQUEST,
+                63L,
+                "read-both",
+                new PracticeReads(
+                        "3.1.0",
+                        List.of(
+                                read("scm.pull-request.core", ReadNeed.REQUIRED),
+                                read("scm.pull-request.comments", ReadNeed.OPTIONAL),
+                                read("scm.pull-request.diff", ReadNeed.OPTIONAL))));
+        when(assignments.load(job)).thenReturn(List.of(both));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, both));
+        var strict = strictHandler(job, PULL_REQUEST);
+        refuseSource(PullRequestContentSource.DIFF);
+        storeEndsWithheldPractices(job);
+
+        try (var prepared = strict.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNull();
+        }
+
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(63L);
+            assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+        });
+        verify(catalog, never()).inject(any(), any(), any());
+    }
+
+    /** A named refusal that reaches the handler inside another exception still withholds the practice that reads it. */
+    @Test
+    void shouldFindANamedConsentRefusalWrappedInAnotherException() {
+        var job = prepare(true);
+        var original = RuntimeReviewTestData.assignment(5L, null);
+        var refusal = new ItemCaptureException(
+                ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld permission to process this work");
+        doThrow(new IllegalStateException(
+                        "The capture failed",
+                        new CaptureConsentRefusedException(new SourceKind("docs.document.core"), refusal)))
+                .when(context)
+                .prepare(any(), any());
+        storeEndsWithheldPractices(job);
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNull();
+        }
+
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(original.practice().practiceId());
+            assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+        });
+        verify(files).abortPersonCapture(job);
+    }
+
+    /** A refusal that names no source cannot show which practices it covers, so the attempt fails, withholding none. */
+    @Test
+    void shouldFailOnAConsentRefusalThatNamesNoSource() {
+        var job = prepare(true);
+        doThrow(new IllegalStateException(
+                        "The capture failed",
+                        new ItemCaptureException(
+                                ItemCaptureCode.CONSENT_WITHHELD,
+                                "A contributor has withheld permission to process this work")))
+                .when(context)
+                .prepare(any(), any());
+        storeEndsWithheldPractices(job);
+
+        assertThatThrownBy(() -> handler.prepareInputs(job)).isInstanceOf(IllegalStateException.class);
+
+        verify(members, never()).capture(anyLong(), any(), any(), anyInt(), any());
+        verify(files).abortPersonCapture(job);
+    }
+
+    /** A refusal that no open practice reads would repeat on every pass, so it ends the attempt as a failure. */
+    @Test
+    void shouldFailWhenNoOpenPracticeReadsTheRefusedSource() {
+        var job = prepare(true);
+        refuseCapture(PullRequestContentSource.DIFF);
+
+        assertThatThrownBy(() -> handler.prepareInputs(job)).isInstanceOf(CaptureConsentRefusedException.class);
+
+        verify(members, never()).capture(anyLong(), any(), any(), anyInt(), any());
+        verify(files).abortPersonCapture(job);
+    }
+
+    /** The item itself cannot be read when its channel or a participant has not allowed it, so no practice runs. */
+    @Test
+    void shouldWithholdEveryOpenPracticeWhenThePinnedItemIsRefusedForConsent() {
+        var job = prepare(true);
+        var original = RuntimeReviewTestData.assignment(5L, null);
+        doThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "A participant's consent is not active"))
+                .when(source)
+                .pin(any(), any());
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNull();
+            assertThat(prepared.automatedReviewReadinessReport()).isNull();
+        }
+
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(original.practice().practiceId());
+            assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+        });
+        verify(files, never()).beginPersonCapture(job);
+        verify(context, never()).prepare(any(), any());
+    }
+
+    /** A pin that failed for any other reason still ends the attempt as a preparation failure. */
+    @Test
+    void shouldNotWithholdWhenThePinFailedForAnyOtherReason() {
+        var job = prepare(true);
+        doThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread is no longer stored"))
+                .when(source)
+                .pin(any(), any());
+
+        assertThatThrownBy(() -> handler.prepareInputs(job)).isInstanceOf(ItemCaptureException.class);
+
+        verify(members, never()).capture(anyLong(), any(), any(), anyInt(), any());
+    }
+
+    /** A capture that failed for any other reason still ends the attempt as a preparation failure. */
+    @Test
+    void shouldNotWithholdWhenTheCaptureFailedForAnyOtherReason() {
+        var job = prepare(true);
+        doThrow(new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "The capture failed"))
+                .when(context)
+                .prepare(any(), any());
+
+        assertThatThrownBy(() -> handler.prepareInputs(job))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+
+        verify(members, never()).capture(anyLong(), any(), any(), anyInt(), any());
+        verify(files).abortPersonCapture(job);
     }
 
     /**
@@ -919,6 +1141,63 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
                 new ReadyPracticeInputs(catalog, new PracticeScriptInputs(mapper), history, mapper));
+    }
+
+    /** A practice on the pull request that reads its core record and, optionally, one more source. */
+    private static ReviewAssignmentSnapshot reading(long practiceId, String slug, String source) {
+        return practice(
+                RuntimeReviewTestData.assignment(5L, null),
+                PULL_REQUEST,
+                practiceId,
+                slug,
+                new PracticeReads(
+                        "3.1.0",
+                        List.of(read("scm.pull-request.core", ReadNeed.REQUIRED), read(source, ReadNeed.OPTIONAL))));
+    }
+
+    /** The item's source refuses {@code refused} for a person's consent and captures every other source. */
+    private void refuseSource(SourceKind refused) {
+        doAnswer(call -> {
+                    CaptureRequest request = call.getArgument(1);
+                    if (request.sources().contains(refused)) {
+                        throw new ItemCaptureException(
+                                ItemCaptureCode.CONSENT_WITHHELD,
+                                "A contributor has withheld permission to process this work");
+                    }
+                    return CaptureContribution.empty();
+                })
+                .when(source)
+                .capture(any(), any());
+    }
+
+    /** The capture boundary reports that {@code refused} stopped for a person's consent. */
+    private void refuseCapture(SourceKind refused) {
+        var refusal = new ItemCaptureException(
+                ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld permission to process this work");
+        doThrow(new CaptureConsentRefusedException(refused, refusal))
+                .when(context)
+                .prepare(any(), any());
+    }
+
+    /** The store ends a practice once capture records it withheld, so a later pass reads only the open ones. */
+    private void storeEndsWithheldPractices(ReviewJob job) {
+        var ended = new HashSet<Long>();
+        when(members.endedPractices(1L, job.getReviewId(), job.getId())).thenAnswer(call -> Set.copyOf(ended));
+        when(members.capture(eq(1L), eq(job.getReviewId()), eq(job.getId()), anyInt(), any()))
+                .thenAnswer(call -> {
+                    List<ReviewCaptureDecision> decisions = call.getArgument(4);
+                    decisions.stream()
+                            .filter(decision -> decision.status() == ReviewPracticeStatus.WITHHELD)
+                            .forEach(decision -> ended.add(decision.practiceId()));
+                    return Set.<Long>of();
+                });
+    }
+
+    private List<ReviewCaptureDecision> allRecordedDecisions(ReviewJob job) {
+        ArgumentCaptor<List<ReviewCaptureDecision>> decisions = ArgumentCaptor.captor();
+        verify(members, atLeastOnce())
+                .capture(eq(1L), eq(job.getReviewId()), eq(job.getId()), eq(job.getAttempt()), decisions.capture());
+        return decisions.getAllValues().stream().flatMap(List::stream).toList();
     }
 
     private List<ReviewCaptureDecision> recordedDecisions(ReviewJob job) {

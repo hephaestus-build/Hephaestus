@@ -128,7 +128,7 @@ describe("ContactSettingsSection", () => {
 		const onRetry = vi.fn();
 		render(
 			<ContactSettingsSection
-				state={{ status: "error", error: new Error("Network down"), onRetry }}
+				state={{ pending: false, status: "error", error: new Error("Network down"), onRetry }}
 			/>,
 		);
 

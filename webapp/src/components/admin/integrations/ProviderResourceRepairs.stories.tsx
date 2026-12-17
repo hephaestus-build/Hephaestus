@@ -44,6 +44,7 @@ export const Loading = meta.story({
 export const Error = meta.story({
 	args: {
 		state: {
+			pending: false,
 			status: "error",
 			error: { status: 503, detail: "The server is unavailable." },
 			onRetry: fn(),

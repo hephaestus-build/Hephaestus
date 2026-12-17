@@ -155,8 +155,7 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
      * persistence context already holds.
      */
     @Query("""
-        SELECT a.status AS status, a.aiChoice AS aiChoice, a.feedbackDeliveryEnabled AS feedbackDeliveryEnabled,
-            a.aiPersonalScopeAt AS aiPersonalScopeAt
+        SELECT a.status AS status, a.aiChoice AS aiChoice, a.aiPersonalScopeAt AS aiPersonalScopeAt
         FROM Account a WHERE a.id = :id
         """)
     Optional<ConsentRow> findCommittedConsent(@Param("id") long id);
@@ -166,8 +165,6 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
         @Nullable
         AiChoice getAiChoice();
-
-        boolean getFeedbackDeliveryEnabled();
 
         @Nullable
         Instant getAiPersonalScopeAt();
@@ -214,6 +211,10 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
             value = "SELECT id AS \"id\", status AS \"status\" FROM account WHERE id IN (:ids) ORDER BY id FOR SHARE",
             nativeQuery = true)
     List<AccountStatusRow> lockStatusesForShare(@Param("ids") Collection<Long> ids);
+
+    /** As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. */
+    @Query(value = "SELECT status FROM account WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)
+    Optional<String> tryLockStatusForShare(@Param("id") long id);
 
     /** Share-locks the account for a token issuance; whether it may be issued one. */
     default boolean lockForIssuance(Long id) {

@@ -299,7 +299,7 @@ export const EditedInRepositoryNeverMoves = meta.story({
 export const InheritedFeedbackMode = meta.story({
 	args: {
 		state: ready({
-			practice: { ...practice, feedbackMode: inheritedFeedbackMode("APPROVE_FIRST", "GROUP") },
+			practice: { ...practice, feedbackMode: inheritedFeedbackMode("ON_REQUEST", "GROUP") },
 		}),
 	},
 	play: async () => {
@@ -321,14 +321,14 @@ export const Loading = meta.story({
 		// It is `aria-hidden`, so the proof is the DOM, not a role.
 		const panel = await settledDrawerPanel();
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
-		await expect(screen.queryByRole("status")).not.toBeInTheDocument();
+		await expect(within(panel).queryByRole("status")).not.toBeInTheDocument();
 		// The drawer is named by what is loading while its title's shape stands in.
 		await expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Loading practice");
 	},
 });
 
 export const FailedToLoad = meta.story({
-	args: { state: { status: "error", error: new Error("offline"), onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: new Error("offline"), onRetry: fn() } },
 	play: async ({ args }) => {
 		const retry = await screen.findByRole("button", { name: "Retry" });
 		await expectSettledVisible(retry);

@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -97,11 +98,20 @@ public class ConversationTurns {
      * here. A read that can take longer, such as the turn's context, uses {@link #read}.
      */
     public <T> T write(SandboxRun run, boolean ending, Function<TurnAttempt, T> proposal) {
+        return write(run, ending, false, proposal);
+    }
+
+    /**
+     * As {@link #write(SandboxRun, boolean, Function)}; with {@code carriesSource}, the handoff sends a repository's
+     * content after it commits, so it marks the sandbox, which then serves no later run ({@link
+     * AgentSandboxes#hold}).
+     */
+    <T> T write(SandboxRun run, boolean ending, boolean carriesSource, Function<TurnAttempt, T> proposal) {
         return Objects.requireNonNull(transactions.execute(status -> {
             if (!run.kind().conversation() || run.sandbox().kind() != AgentSandboxKind.CONVERSATION)
                 throw new StaleRunException(run.fence());
             beforeWrite(run.sandbox());
-            if (!sandboxes.hold(run.sandbox())) throw new StaleRunException(run.fence());
+            if (!sandboxes.hold(run.sandbox(), carriesSource)) throw new StaleRunException(run.fence());
             if (turns.lockByRun(run.fence().workspaceId(), run.fence().runId()).isEmpty())
                 throw new StaleRunException(run.fence());
             runs.requireCurrent(run.fence());
@@ -120,13 +130,21 @@ public class ConversationTurns {
      * erasure overtook is answered.
      */
     public <T> T read(SandboxRun run, Function<TurnAttempt, T> reader) {
-        return read(run, reader, (turn, value) -> {});
+        return read(run, reader, (turn, value) -> {}, value -> false);
     }
 
-    <T> T read(SandboxRun run, Function<TurnAttempt, T> reader, BiConsumer<TurnAttempt, T> admit) {
+    /**
+     * As {@link #read(SandboxRun, Function)}, with {@code admit} in the second check. When {@code carriesSource} holds
+     * for the value, the second check marks the sandbox ({@link #write(SandboxRun, boolean, boolean, Function)}).
+     */
+    <T> T read(
+            SandboxRun run,
+            Function<TurnAttempt, T> reader,
+            BiConsumer<TurnAttempt, T> admit,
+            Predicate<T> carriesSource) {
         TurnAttempt turn = write(run, false, held -> held);
         T value = reader.apply(turn);
-        write(run, false, held -> {
+        write(run, false, carriesSource.test(value), held -> {
             if (attemptOf(run).startedAt() == null) throw new StaleRunException(run.fence());
             admit.accept(held, value);
             return held;

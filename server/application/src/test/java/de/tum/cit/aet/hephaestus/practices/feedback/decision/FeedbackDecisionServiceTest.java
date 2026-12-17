@@ -14,9 +14,11 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.integration.core.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
@@ -27,6 +29,8 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.practices.feedback.WorkCopyGenerationRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckFacts;
@@ -49,6 +53,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -59,6 +64,8 @@ class FeedbackDecisionServiceTest {
     final FeedbackDecisionRepository decisions = mock(FeedbackDecisionRepository.class);
     final FeedbackBasisRepository basis = mock(FeedbackBasisRepository.class);
     final FeedbackCopyRepository copies = mock(FeedbackCopyRepository.class);
+    final WorkDeliveryTarget deliveryTargets = mock(WorkDeliveryTarget.class);
+    final WorkCopyGenerationRepository generations = mock(WorkCopyGenerationRepository.class);
     final AgentActions actions = mock(AgentActions.class);
     final FeedbackGate gate = mock(FeedbackGate.class);
     final PersonDataWriteFence privacy = mock(PersonDataWriteFence.class);
@@ -81,7 +88,12 @@ class FeedbackDecisionServiceTest {
                     new ObjectMapper(),
                     copies,
                     mock(FeedbackVisibilityService.class),
-                    mock(ConfigAuditPort.class)),
+                    mock(ConfigAuditPort.class),
+                    Optional.empty(),
+                    deliveryTargets,
+                    basis,
+                    generations,
+                    new StaticListableBeanFactory().getBeanProvider(CardCommandSettlement.class)),
             publication);
     Feedback row;
 
@@ -89,10 +101,13 @@ class FeedbackDecisionServiceTest {
     void setup() {
         when(privacy.holdForAccountWrite(anyLong())).thenReturn(true);
         when(digests.current(1, id)).thenReturn(digest());
+        when(deliveryTargets.find(1, 44)).thenReturn(Optional.of("github:123#31"));
+        when(generations.next(anyLong(), anyLong(), any())).thenReturn(1);
         row = Feedback.builder()
                 .id(id)
                 .workspaceId(1)
                 .reviewId(UUID.randomUUID())
+                .itemId(44L)
                 .developerId(2)
                 .destination(FeedbackDestination.ON_WORK)
                 .state(FeedbackState.AWAITING_APPROVAL)
@@ -139,7 +154,8 @@ class FeedbackDecisionServiceTest {
         assertThat(decision.getFeedbackId()).isEqualTo(id);
         var capture = ArgumentCaptor.forClass(ActionRequest.class);
         verify(actions).enqueue(capture.capture());
-        assertThat(capture.getValue().idempotencyKey()).isEqualTo("feedback:" + id + ":1:POST");
+        String lane = DeliveryKeys.copyLane(1, "github:123#31", 2, "package");
+        assertThat(capture.getValue().idempotencyKey()).isEqualTo("feedback:" + id + ":" + lane + ":w1:POST");
     }
 
     @Test
@@ -148,6 +164,7 @@ class FeedbackDecisionServiceTest {
                 .id(id)
                 .workspaceId(1)
                 .reviewId(row.getReviewId())
+                .itemId(44L)
                 .developerId(2)
                 .destination(FeedbackDestination.ON_WORK)
                 .state(FeedbackState.REJECTED)
@@ -162,7 +179,8 @@ class FeedbackDecisionServiceTest {
         verify(feedback).updateDelivery(1, id, FeedbackState.READY, null, null);
         var capture = ArgumentCaptor.forClass(ActionRequest.class);
         verify(actions).enqueue(capture.capture());
-        assertThat(capture.getValue().idempotencyKey()).isEqualTo("feedback:" + id + ":1:POST");
+        String lane = DeliveryKeys.copyLane(1, "github:123#31", 2, "package");
+        assertThat(capture.getValue().idempotencyKey()).isEqualTo("feedback:" + id + ":" + lane + ":w1:POST");
     }
 
     @Test
@@ -239,7 +257,7 @@ class FeedbackDecisionServiceTest {
 
     @Test
     void shouldKeepAnUnsettledPostAheadOfCorrection() {
-        when(actions.newestInLane(1L, "feedback:" + id))
+        when(actions.newestWithKeyPrefix(1L, "feedback:" + id + ":"))
                 .thenReturn(Optional.of(new LaneAction(
                         UUID.randomUUID(),
                         ActionKind.DELIVER_FEEDBACK,
@@ -248,6 +266,7 @@ class FeedbackDecisionServiceTest {
                         1,
                         true,
                         now,
+                        null,
                         null,
                         now,
                         now)));

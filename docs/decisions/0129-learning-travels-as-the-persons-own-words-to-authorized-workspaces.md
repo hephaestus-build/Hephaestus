@@ -107,9 +107,10 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 ## Amendment of 2026-12-05: disclose processing at use, and what stays when access ends
 
-**Status of this amendment:** Accepted (Felix, 12-05 call) for AM-1 and C3. The decision 12 item stays proposed with [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md).
+**Status of this amendment:** Accepted (Felix, 12-05 call) for AM-1 and C3.
+Decision 12 is accepted with [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md). That is a coordinator decision of 2026-12-08.
 
-**Decision 12 (proposed).** Hephaestus asks about a change at the point of use, as [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#decision) (proposed) R3 defines.
+**Decision 12.** Hephaestus asks about a change at the point of use, as [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#decision) R3 defines for the personal scope.
 Each AI result has a receipt from the events in the call ledger, as R9 defines.
 It shows the purpose, processor organization and jurisdiction, model, payer, retention terms, audience and context used.
 

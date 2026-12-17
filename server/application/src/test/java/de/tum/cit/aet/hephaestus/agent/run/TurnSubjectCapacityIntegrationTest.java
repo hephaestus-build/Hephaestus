@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.agent.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
-import de.tum.cit.aet.hephaestus.conversation.ErasedDigestTurns;
 import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -85,8 +84,7 @@ class TurnSubjectCapacityIntegrationTest extends BaseIntegrationTest {
                         capacity.modelOutageWindow()),
                 new SimpleMeterRegistry(),
                 beans.getBean(AuthorityGenerations.class),
-                beans.getBean(AgentRunTiming.class),
-                beans.getBean(ErasedDigestTurns.class));
+                beans.getBean(AgentRunTiming.class));
     }
 
     @ParameterizedTest
@@ -120,12 +118,15 @@ class TurnSubjectCapacityIntegrationTest extends BaseIntegrationTest {
     private AgentSandboxes.LiveSandbox sandbox(String subject) {
         var requested = sandboxes.ensure(workspace, subject, AgentSandboxKind.CONVERSATION);
         return sandboxes
-                .authenticate(new SandboxJwt(
-                        requested.id(),
-                        workspace,
-                        subject,
-                        "test",
-                        Instant.now().plusSeconds(300)))
+                .authenticate(
+                        new SandboxJwt(
+                                requested.id(),
+                                workspace,
+                                subject,
+                                "test",
+                                Instant.now().plusSeconds(300)),
+                        "127.0.0.1")
+                .sandbox()
                 .orElseThrow();
     }
 

@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
@@ -124,7 +124,7 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
                 .param("state", posted ? "POSTED" : "WRITE_STARTED")
                 .param("at", Timestamp.from(result.getRecordedAt()))
                 .param("key", id.toString())
-                .param("marker", FeedbackIds.writeMarker(id))
+                .param("marker", FeedbackTestMarkers.copyMarker(id))
                 .param("ref", posted ? "comment-" + position : null)
                 .param("url", posted ? "https://example.test/comment/" + position : null)
                 .param("posted", posted ? Timestamp.from(result.getRecordedAt()) : null)

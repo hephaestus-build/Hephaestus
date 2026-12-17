@@ -41,7 +41,9 @@ export function ReviewOnEditor({
 			<FieldSet
 				id={reviewOnFieldId("events")}
 				data-invalid={invalid || undefined}
-				aria-describedby={eventsErrorId}
+				render={
+					eventsErrorId === undefined ? undefined : <fieldset aria-describedby={eventsErrorId} />
+				}
 				// Focusable only programmatically: a form-level error sends focus here so the author lands on
 				// the strip it names, but the group stays out of the tab order.
 				tabIndex={-1}
@@ -104,7 +106,9 @@ export function ReviewOnEditor({
 				<FieldSet
 					id={reviewOnFieldId("state")}
 					disabled={disabled}
-					aria-describedby={stateErrorId}
+					render={
+						stateErrorId === undefined ? undefined : <fieldset aria-describedby={stateErrorId} />
+					}
 					data-invalid={stateErrorId !== undefined || undefined}
 					tabIndex={-1}
 				>
@@ -149,7 +153,7 @@ export function ReviewOnEditor({
 													onChange(normalizeReviewOn({ ...reviewOn, state }));
 												}}
 											/>
-											<FieldLabel htmlFor={controlId}>{option.label}</FieldLabel>
+											<FieldLabel>{option.label}</FieldLabel>
 										</Field>
 									);
 								})}
@@ -195,7 +199,7 @@ function EventNode({
 					"before:absolute before:top-5 before:right-1/2 before:-left-1/2 before:mr-4 before:ml-4 before:h-px before:bg-border first:before:hidden",
 				// `FOCUS_RING` keys on the focused element itself; here the focus is on the hidden checkbox
 				// inside, so the label spells the same ring with `has-[:focus-visible]`.
-				"rounded-md has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-ring",
+				"rounded-md has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-focus-halo has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-ring",
 				disabled ? "cursor-not-allowed" : "cursor-pointer",
 			)}
 		>

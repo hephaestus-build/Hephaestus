@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
@@ -28,6 +29,8 @@ import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCa
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.Serial;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -91,6 +94,7 @@ class ProxyCallLedger {
     private final ObjectMapper mapper;
     private final MeterRegistry meterRegistry;
     private final TransactionTemplate ownTransaction;
+    private final MentorCallSources mentorCalls;
 
     ProxyCallLedger(
             LlmAdmissionService admission,
@@ -102,7 +106,9 @@ class ProxyCallLedger {
             ProxyBudgetGate budgetGate,
             ObjectMapper mapper,
             MeterRegistry meterRegistry,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            MentorCallSources mentorCalls) {
+        this.mentorCalls = mentorCalls;
         this.admission = admission;
         this.drafts = drafts;
         this.recorder = recorder;
@@ -141,6 +147,7 @@ class ProxyCallLedger {
 
         if (attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT) return draftCall(routing, bound);
         if (attempt.sourceType() == UsageSourceType.PROBE) return probeCall(routing, bound, upstreamModel);
+        if (attempt.sourceType() == UsageSourceType.MENTOR_ATTEMPT) return mentorCall(routing, bound, upstreamModel);
         long workspaceId = Objects.requireNonNull(routing.workspaceId(), "a billed call has a workspace");
         UUID runId = Objects.requireNonNull(attempt.runId(), "a billed call has a run");
         UUID call;
@@ -276,6 +283,69 @@ class ProxyCallLedger {
         if (routing.workspaceId() != null) budgetGate.spent(routing.workspaceId());
         return call;
     }
+
+    /**
+     * A mentor attempt's call has no run whose end could settle its row. So the row carries its own recovery deadline,
+     * the call's work deadline: a replica that stops during the call leaves the row to the ledger's recovery, which
+     * settles it unverifiable at its bound. The row opens only while its bound fits under the workspace's cap, and only
+     * under the copy fence and the owner's write fence ({@link MentorCallSources#holdForCall}): an erasure that admitted
+     * first refuses it, and one that admits later selects it through its review.
+     *
+     * @throws ClaimLost when the lease no longer holds the attempt, or the owner's writes are refused
+     */
+    private UUID mentorCall(ProxyRouting routing, Bound bound, String upstreamModel) {
+        long workspaceId = Objects.requireNonNull(routing.workspaceId(), "a mentor call has a workspace");
+        Instant until = Objects.requireNonNull(routing.workDeadline(), "a mentor call has a work deadline");
+        UUID call = Objects.requireNonNull(ownTransaction.execute(status -> {
+            var attempt = routing.attempt();
+            if (!mentorCalls.holdForCall(attempt.sourceId(), attempt.number()))
+                throw new ClaimLost(new IllegalStateException("The mentor attempt's call is no longer admitted"));
+            // The review the attempt answers: a person's erasure selects the row through it (AgentPersonDataCatalog).
+            var source = mentorCalls
+                    .source(attempt.sourceId(), attempt.number())
+                    .orElseThrow(() -> new ClaimLost(new IllegalStateException("The mentor attempt's lease ended")));
+            @Nullable
+            UUID review = switch (source) {
+                case MentorCallSources.Source.Personal personal -> personal.reviewId();
+                case MentorCallSources.Source.Team team -> team.reviewId();
+                case MentorCallSources.Source.WorkPlace place -> place.reviewId();
+            };
+            var charge = admission.admitRoute(new LlmModelResolver.ConnectionRef(
+                    routing.connectionScope(), routing.connectionId(), routing.modelId(), workspaceId));
+            if (!charge.model().equals(upstreamModel))
+                throw new LlmModelUnavailableException("The mentor's model changed before the call started");
+            var cost = costBound(charge.price(), bound);
+            if (cost == null) throw new BudgetHeld();
+            if (budgetGate.refusesHold(routing, cost)) {
+                // The mentor ends its request on BUDGET: a hold that only the open calls refuse waits for them.
+                throw new BudgetHeld(
+                        budgetGate.refusesOnceSettled(routing, cost) ? ProxyRefusal.BUDGET : ProxyRefusal.BUDGET_HELD);
+            }
+            return recorder.open(new OpenCall(
+                    workspaceId,
+                    null,
+                    null,
+                    UsageSourceType.MENTOR_ATTEMPT.name(),
+                    UsageSourceType.MENTOR_ATTEMPT,
+                    attempt.sourceId(),
+                    attempt.number(),
+                    review,
+                    ModelKind.CHAT,
+                    null,
+                    charge.model(),
+                    charge.price(),
+                    cost,
+                    null,
+                    recorder.recoveryDeadline(
+                            Duration.between(Instant.now(), until).plus(MENTOR_SETTLE_GRACE)),
+                    routing.connectionScope() == UsageFundingSource.INSTANCE ? routing.modelId() : null));
+        }));
+        budgetGate.spent(workspaceId);
+        return call;
+    }
+
+    /** How long after its work deadline an open mentor call's row waits before recovery settles it. */
+    static final Duration MENTOR_SETTLE_GRACE = Duration.ofMinutes(2);
 
     /** The most that the call can cost at its frozen price. */
     static @Nullable BigDecimal costBound(LlmPriceSnapshot price, Bound bound) {

@@ -5,7 +5,7 @@
 **Authors:** Felix T.J. Dietrich
 **Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-review-validation-precedes-feedback-on-the-work) (accepted, Felix 12-05 call).
 
-**Amended by:** [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) for the cutover steps. [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) for shared Slack channels.
+**Amended by:** [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) for the cutover steps, and its [amendment of 2026-12-14](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-14-the-mentor-is-the-only-producer) for the practice-page copy of decision 11 and for issue reviews. [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) for shared Slack channels.
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) decisions 2, 11 and 12. [ADR 0079](0079-one-agent-system.md) § Interactive and proactive work and its update of 2026-11-09 on the review run kinds.
 
@@ -203,6 +203,7 @@ Decision 3 keeps issue feedback private. The legacy issue summary differs from t
    A Problem decision applies to that Problem. A whole-Result decision covers the Problems in its stated scope.
    If policy permits Problem-level validation, a validated Problem with a sealed basis can proceed while the Result waits.
    A hold on an individual Problem continues to apply. A hold on the whole Result holds each of its Problems, validated or not.
+   For a `TEAM` review, the admin must be a current member of the team ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3), item 3).
    A changed version requires a new decision. When the server uses a prior decision, it checks that the person who decided can still validate that item.
    The Results view and a supported host use the same record and command.
    A host validates only with an explicit validate capability. [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) decision 4 grants no such capability today.
@@ -260,3 +261,47 @@ The checks cover these six cases.
 - Stale evidence causes withholding.
 - If no workspace admin validates, eligibility waits. The work copy is withheld when its window expires.
 - Revoked audience or policy stops the write at the fence.
+
+## Update — 2026-12-09: issue reviews no longer post a public summary
+
+This update resolves the difference that the amendment of 2026-12-06 names. The other sections stay.
+
+LEGACY no longer composes feedback for an issue (`scm.issue`).
+A review of an issue stores only its sealed observations, like a review of any item kind that no producer composes for.
+Hephaestus posts no summary on a GitHub or GitLab issue, as decision 3 requires.
+The Mentor will produce private feedback for an issue.
+A summary that Hephaestus already posted on an issue stays on the provider.
+Staff can still edit, retract, restore and erase it.
+
+## Update — 2026-12-10: issue reviews keep their private feedback
+
+This update replaces three statements of the update of 2026-12-09.
+The other sentences of that update stay.
+
+- LEGACY no longer composes feedback for an issue.
+- A review of an issue stores only its sealed observations.
+- The Mentor will produce private feedback for an issue.
+
+LEGACY composes the feedback of an issue review (`scm.issue`) again, as it does for a Slack thread or an Outline document.
+An issue review gets feedback on the practice page and in conversation.
+LEGACY owns this feedback. The seal never gives an issue review to the Mentor.
+
+No release contained the update of 2026-12-09, so no release shipped the gap.
+An issue review that sealed while that update ran on `main` or staging keeps its `OBSERVATIONS` pin.
+A new review request creates a new review, and its seal pins LEGACY.
+
+Decision 3 still holds. Hephaestus posts no copy on an issue.
+The issue declares no summary and no line note, so it supports no copy on the work.
+Thus, the composition request of an issue review contains no destination on the work.
+Preparation withholds a draft on the work for an issue with `RECIPIENT_UNAVAILABLE`.
+
+## Update — 2026-12-09: Approve first ended at the cutover (C8)
+
+Item 4 of the amendment of 2026-12-06 took effect in one migration, with no compatibility mode.
+
+- A former Approve first scope is now Automatic with its work copy off. It keeps its Results, its practice page feedback and its conversations. Its work copies stay off until an admin turns them on.
+- The setting is `work_copy_enabled` on the workspace default, the practice group and the practice. A false value drops only the destination on the work. A practice or a group can only narrow the workspace.
+- A draft that was awaiting approval and had no started write closed with the stop reason `APPROVAL_RETIRED`. It was never posted. Its Results and private feedback stay.
+- A copy with a started write keeps its receipt, readback and correction. Past approval decisions stay as history.
+- The delivery gate records `WORK_COPY_OFF` when the work copy is off.
+- The value `APPROVE_FIRST` stays in the stored enums until the clean-up (D1).

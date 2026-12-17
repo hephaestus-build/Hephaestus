@@ -112,6 +112,7 @@ class LlmProxySecurityConfig {
         RequestMatcher reviewCalls = new OrRequestMatcher(
                 paths.matcher(HttpMethod.POST, "/internal/llm/admit-results"),
                 paths.matcher(HttpMethod.POST, "/internal/llm/stage-result"),
+                paths.matcher(HttpMethod.POST, "/internal/llm/check-result"),
                 paths.matcher(HttpMethod.POST, "/internal/llm/start-practice"));
         RequestMatcher modelCalls = new OrRequestMatcher(models, reviewCalls);
         RequestMatcher runtimeReads = new OrRequestMatcher(

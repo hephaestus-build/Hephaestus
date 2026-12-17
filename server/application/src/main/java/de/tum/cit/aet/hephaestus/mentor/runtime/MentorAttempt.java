@@ -51,7 +51,10 @@ import org.jspecify.annotations.Nullable;
             @Index(name = "idx_mentor_attempt_due", columnList = "account_id, work_class, state, due_at"),
             @Index(name = "idx_mentor_attempt_request", columnList = "account_id, request_id, owner_kind"),
             @Index(name = "idx_mentor_attempt_team_request", columnList = "team_id, workspace_id, request_id"),
-            @Index(name = "idx_mentor_attempt_team_due", columnList = "team_id, work_class, state, due_at")
+            @Index(name = "idx_mentor_attempt_team_due", columnList = "team_id, work_class, state, due_at"),
+            @Index(
+                    name = "idx_mentor_attempt_work_place_request",
+                    columnList = "work_place_id, workspace_id, request_id")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -59,13 +62,24 @@ public class MentorAttempt {
     /** How many claims an attempt gets: a lease that lapses this often ends the attempt. */
     public static final int MAX_CLAIMS = 3;
 
+    /**
+     * How long a claim leaves a queued attempt whose input is not final, such as a sealed review whose job still runs,
+     * before it looks again: one tick of the review runner. The wait takes no lease and spends no claim.
+     */
+    public static final Duration INPUT_RECHECK = Duration.ofSeconds(15);
+
     /** The work budget of a question's attempt; the request's own deadline caps it. */
     public static final Duration INTERACTIVE_BUDGET = Duration.ofMinutes(10);
+
+    /** A duration as the seconds that the attempt queries bind, for their interval arithmetic. */
+    static double seconds(Duration duration) {
+        return duration.toMillis() / 1000.0;
+    }
 
     @Id
     private UUID id;
 
-    /** The request's account, copied at insert. Only a team's review attempt has none. */
+    /** The request's account, copied at insert. Only a team's or a work place's review attempt has none. */
     private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
@@ -75,6 +89,9 @@ public class MentorAttempt {
 
     /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
     private @Nullable UUID teamId;
+
+    /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
+    private @Nullable Long workPlaceId;
 
     /** The team's workspace, which a team's row always names. */
     private @Nullable Long workspaceId;
@@ -184,6 +201,14 @@ public class MentorAttempt {
         BASIS_CHANGED,
         CONSENT_CHANGED,
         TEMPORARY,
-        NOT_ADMITTED
+        NOT_ADMITTED,
+        /** The workspace's budget or the call bound refused the model call. */
+        LIMIT_REACHED,
+        /** The provider refused the model call with a final client error, such as a revoked key. */
+        PROVIDER_REFUSED,
+        /** Another Slack post already answers the request's source, so the attempt posts nothing. */
+        ALREADY_ANSWERED,
+        /** The sealed review failed or was cancelled, so there is nothing final to decide. */
+        REVIEW_NOT_COMPLETED
     }
 }

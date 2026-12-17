@@ -16,6 +16,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConnectionLoginErasure {
     private final ConnectionRepository connections;
 
+    /** Whether every one of these ids is a GitHub or GitLab connection of the workspace. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean allScm(long workspaceId, Collection<Long> connectionIds) {
+        return connections.countScmConnections(workspaceId, connectionIds.toArray(Long[]::new)) == connectionIds.size();
+    }
+
+    /** Whether the workspace has, or had, a GitLab group connection: its namespace is a group's, not a person's. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean belongsToGitLabGroup(long workspaceId) {
+        return connections.hasGitLabGroupConnection(workspaceId);
+    }
+
     /** The display names of these connections of the workspace. */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<String> names(long workspaceId, Collection<Long> connectionIds) {

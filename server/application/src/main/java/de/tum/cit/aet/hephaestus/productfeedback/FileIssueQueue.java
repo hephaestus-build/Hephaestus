@@ -55,8 +55,8 @@ class FileIssueQueue {
                         >= ACCOUNT_DAILY_DRAFTS;
     }
 
-    void enqueue(FileIssueAdapter.Payload payload, @Nullable Long accountId) {
-        actions.enqueue(FileIssueAdapter.request(mapper, payload, accountId));
+    void enqueue(FileIssueAdapter.Payload payload, @Nullable Long accountId, Instant reportCreatedAt) {
+        actions.enqueue(FileIssueAdapter.request(mapper, payload, accountId, reportCreatedAt));
     }
 
     /** Queues the scrub of one erased report's issue, due after {@code delay}; it gives up at {@code until}. */
@@ -65,7 +65,7 @@ class FileIssueQueue {
     }
 
     /** Queues a {@code /publish} command, in the report's lane, after its filing. */
-    void publish(UUID feedbackId, Instant requestedAt, @Nullable Long accountId) {
-        actions.enqueue(PublishReportAdapter.request(mapper, feedbackId, requestedAt, accountId));
+    void publish(UUID feedbackId, Instant requestedAt, @Nullable Long accountId, Instant reportCreatedAt) {
+        actions.enqueue(PublishReportAdapter.request(mapper, feedbackId, requestedAt, accountId, reportCreatedAt));
     }
 }

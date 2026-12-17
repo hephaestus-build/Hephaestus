@@ -137,7 +137,8 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
         assertThat(results.findOutsideTeamReviews(ws, item))
                 .extracting(Result::getId)
                 .containsExactly(ofNoTeam.getId());
-        assertThat(traces.reviewsForItem(ws, item))
+        assertThat(traces.reviewsForItem(
+                        ws, item, Objects.requireNonNull(scm.account().getId())))
                 .extracting(Review::getId)
                 .contains(ofNoTeam.getReviewId())
                 .doesNotContain(ofTeam.getReviewId());

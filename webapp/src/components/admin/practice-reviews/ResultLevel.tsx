@@ -26,8 +26,8 @@ import {
 	withdrawalMark,
 } from "@/components/practice-vocabulary/delivery-state-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import {
-	DISAGREEMENT_DEFS,
 	REMOVE_MARK_ACTION,
 	RESULT_MARK_ACTIONS,
 	RESULT_MARK_DEFS,
@@ -49,7 +49,7 @@ import {
 	SheetStatusLine,
 	SheetTechnical,
 } from "./RecordSheet";
-import { RESULT_WORDS_UNAVAILABLE, resultSummary } from "./result-words";
+import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
 import { citationLocation, ResultEvidence } from "./ResultEvidence";
 import { feedbackLevel, problemLevel } from "./review-levels";
 import { ResultOutcome } from "./ReviewBadges";
@@ -58,6 +58,7 @@ import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 
 const HIDDEN_EVIDENCE = "The evidence of this observation is hidden.";
+const WITHHELD_EVIDENCE = "The evidence of this observation was withheld.";
 
 const RESULT_END_SENTENCES: Record<NonNullable<ReviewResultDetail["endReason"]>, string> = {
 	REPLACED: "A later review of the same work replaced it.",
@@ -89,9 +90,6 @@ function resultFlag(result: ReviewResultDetail): ReactNode {
 	if (activeMark(result, "INCORRECT") !== undefined) {
 		return <StatusBadge def={RESULT_MARK_DEFS.INCORRECT} />;
 	}
-	if (result.disagreements.length > 0) {
-		return <StatusBadge def={DISAGREEMENT_DEFS.DISAGREED} />;
-	}
 	const currentness = currentnessCopy(result);
 	if (currentness !== undefined) {
 		return <Badge variant={currentness.badgeVariant}>{currentness.badge}</Badge>;
@@ -99,7 +97,7 @@ function resultFlag(result: ReviewResultDetail): ReactNode {
 	return undefined;
 }
 
-// Developer ratings and private notes stay private; disagreements answer this result and appear in full.
+// A developer's answers to feedback, a disagreement included, stay theirs (ADR 0164).
 export function ResultLevel({
 	nested,
 	path,
@@ -124,7 +122,10 @@ export function ResultLevel({
 					/>
 				)
 			}
-			title={result === undefined ? undefined : resultSummary(result)}
+			title={
+				result &&
+				observationSummaryText({ summary: result.summary, withheld: result.evidenceHidden })
+			}
 			description={result && <ReviewItemLink item={result.item} />}
 		/>
 	);
@@ -138,6 +139,7 @@ export function ResultLevel({
 						<QueryErrorAlert
 							error={state.error}
 							title="We could not load this observation"
+							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
 					) : (
@@ -150,7 +152,6 @@ export function ResultLevel({
 
 	const { result: record } = state;
 	const { problems } = record;
-	const citations = record.evidence?.citations ?? [];
 	const openQuestions = record.evidence?.openQuestions ?? [];
 	const incorrect = activeMark(record, "INCORRECT");
 	const accepted = activeMark(record, "ACCEPTED");
@@ -232,22 +233,11 @@ export function ResultLevel({
 							{/* A not met result's passages are its problems'. Its own section stands only when it
 						    cites something of its own, or when nothing else on the sheet would say that
 						    nothing was quoted. Hidden evidence is neither: the server sends none of it. A
-						    Does not apply proven by its Applies when check quotes nothing: its explanation is
-						    its reason, so no section says that nothing was quoted. */}
-							{record.evidenceHidden ? (
-								<Section level={4} size="sm" title="Evidence">
-									<p className="text-sm text-muted-foreground">
-										{record.summary === null ? RESULT_WORDS_UNAVAILABLE : HIDDEN_EVIDENCE}
-									</p>
-								</Section>
-							) : (
-								(citations.length > 0 ||
-									(problems.length === 0 && !record.evidence?.inapplicability)) && (
-									<Section level={4} size="sm" title="Evidence">
-										<ResultEvidence citations={citations} headingLevel={5} />
-									</Section>
-								)
-							)}
+						    readable result without evidence had it withheld, such as by a person's erasure,
+						    which is not a claim that nothing was quoted. A Does not apply proven by its
+						    Applies when check quotes nothing: its explanation is its reason, so no section
+						    says that nothing was quoted. */}
+							<EvidenceSection result={record} />
 							{/* Only what the record holds: none listed is no claim that none was written. */}
 							{record.feedback.length > 0 && (
 								<Section level={4} size="sm" title="Feedback">
@@ -303,6 +293,37 @@ export function ResultLevel({
 	);
 }
 
+function EvidenceSection({ result }: { result: ReviewResultDetail }): ReactNode {
+	if (result.evidenceHidden) {
+		return (
+			<Section level={4} size="sm" title="Evidence">
+				<p className="text-sm text-muted-foreground">
+					{result.summary === null ? RESULT_WORDS_UNAVAILABLE : HIDDEN_EVIDENCE}
+				</p>
+			</Section>
+		);
+	}
+	if (result.evidence === null) {
+		if (result.problems.length > 0) {
+			return null;
+		}
+		return (
+			<Section level={4} size="sm" title="Evidence">
+				<p className="text-sm text-muted-foreground">{WITHHELD_EVIDENCE}</p>
+			</Section>
+		);
+	}
+	const { citations, inapplicability } = result.evidence;
+	if (citations.length === 0 && (result.problems.length > 0 || inapplicability)) {
+		return null;
+	}
+	return (
+		<Section level={4} size="sm" title="Evidence">
+			<ResultEvidence citations={citations} headingLevel={5} />
+		</Section>
+	);
+}
+
 /**
  * The feedback written from this result: where each went and how far it got. Each opens its own
  * sheet in this one's place, where its full delivery story and any reason it stopped are; Back
@@ -345,25 +366,7 @@ function actorName(account: ResultMark["createdBy"]): string {
 }
 
 export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
-	const DisagreedIcon = DISAGREEMENT_DEFS.DISAGREED.icon;
 	const events: SheetEvent[] = [{ key: "recorded", at: result.recordedAt, title: "Recorded" }];
-	for (const disagreement of result.disagreements) {
-		const destination = definitionFor(
-			FEEDBACK_DESTINATION_DEFS,
-			disagreement.destination,
-		).label.toLowerCase();
-		events.push({
-			key: `disagreed-${disagreement.feedbackId}`,
-			at: disagreement.respondedAt,
-			icon: <DisagreedIcon aria-hidden className="size-3.5 text-warning" />,
-			title: `The developer disagreed with feedback ${destination}`,
-			detail: (
-				<blockquote className="mt-1 border-l-2 pl-3 break-words whitespace-pre-wrap text-foreground">
-					{disagreement.comment}
-				</blockquote>
-			),
-		});
-	}
 	for (const mark of result.marks) {
 		events.push({
 			key: mark.id,
@@ -396,9 +399,6 @@ export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
 function resultNow(result: ReviewResultDetail): ReactNode {
 	if (activeMark(result, "INCORRECT") !== undefined) {
 		return RESULT_MARK_DEFS.INCORRECT.description;
-	}
-	if (result.disagreements.length > 0) {
-		return DISAGREEMENT_DEFS.DISAGREED.description;
 	}
 	return currentnessCopy(result)?.description;
 }

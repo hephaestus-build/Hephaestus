@@ -4,23 +4,16 @@ import de.tum.cit.aet.hephaestus.core.LoggingUtils;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.Locale;
 import java.util.Set;
 import org.hibernate.cfg.AvailableSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * Wires SQL-layer tenancy: the {@link WorkspaceStatementInspector} is registered with
- * Hibernate via {@link HibernatePropertiesCustomizer}, and the {@link TenancyViolationReporter}
- * encapsulates the "log vs throw vs off" decision plus Micrometer reporting.
- */
+/** Registers the workspace inspector with Hibernate and counts each refusal. */
 @Configuration
-@EnableConfigurationProperties(TenancyEnforcementProperties.class)
 public class TenancyConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(TenancyConfiguration.class);
@@ -35,7 +28,7 @@ public class TenancyConfiguration {
 
     @Bean
     TenancyViolationReporter tenancyViolationReporter(MeterRegistry registry) {
-        return (sql, unguardedTables, mode) -> {
+        return (sql, unguardedTables) -> {
             Set<String> labels = unguardedTables.isEmpty() ? Set.of("unknown") : unguardedTables;
             for (String table : labels) {
                 registry.counter(
@@ -45,29 +38,21 @@ public class TenancyConfiguration {
                                 "table",
                                 table,
                                 "mode",
-                                mode.name().toLowerCase(Locale.ROOT))
+                                "throw")
                         .increment();
             }
             log.warn(
-                    "Tenancy violation ({}): {}. SQL: {}",
-                    mode.name().toLowerCase(Locale.ROOT),
+                    "Tenancy violation (throw): {}. SQL: {}",
                     TenancyViolationException.reason(unguardedTables),
                     LoggingUtils.truncate(sql, 200));
-            if (mode == TenancyEnforcement.THROW) {
-                throw new TenancyViolationException(unguardedTables);
-            }
+            throw new TenancyViolationException(unguardedTables);
         };
     }
 
     @Bean
     WorkspaceStatementInspector workspaceStatementInspector(
-            WorkspaceScopedTables scopedTables,
-            TenancyEnforcementProperties properties,
-            TenancyViolationReporter reporter,
-            Counter tenancyParseFailureCounter) {
-        log.info("Workspace tenancy enforcement mode: {}", properties.enforcement());
-        return new WorkspaceStatementInspector(
-                scopedTables, properties.enforcement(), reporter, tenancyParseFailureCounter);
+            WorkspaceScopedTables scopedTables, TenancyViolationReporter reporter, Counter tenancyParseFailureCounter) {
+        return new WorkspaceStatementInspector(scopedTables, reporter, tenancyParseFailureCounter);
     }
 
     @Bean

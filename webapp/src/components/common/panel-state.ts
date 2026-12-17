@@ -8,7 +8,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
  */
 export type PanelState<TReady> =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void; pending?: boolean }
+	| { status: "error"; error: unknown; onRetry: () => void; pending: boolean }
 	| ({ status: "ready" } & TReady);
 
 /** One query's state, with `settled` shaping its data into the ready branch. */
@@ -24,6 +24,7 @@ export function panelState<TData, TSettled>(
  * in every state — empty lists while loading, so a page can draw its skeletons in their shape.
  */
 export type LoadState = PanelState<object>;
+type PanelFailure = Extract<LoadState, { status: "error" }>;
 
 /** The slice of a TanStack query result the state reads, so a hook hands the result in as it is. */
 interface QueryLike {
@@ -57,20 +58,24 @@ export function failedReadInFlight(query: {
 
 /** A query that has not settled: failed, with its retry, or still loading. */
 function unsettled(query: QueryLike): PanelState<never> {
-	if (!query.isError) {
-		return { status: "loading" };
-	}
-	const pending = readInFlight(query);
+	return query.isError ? failedReadState(query) : { status: "loading" };
+}
+
+/** The action and pending state for a query's failed read. */
+export function readRetry(query: Pick<QueryLike, "isError" | "fetchStatus" | "refetch">) {
+	const pending = failedReadInFlight(query);
 	return {
-		status: "error",
-		error: query.error,
-		pending: pending || undefined,
+		pending,
 		onRetry: () => {
-			if (!pending) {
+			if (query.isError && !pending) {
 				void query.refetch({ cancelRefetch: false });
 			}
 		},
 	};
+}
+
+function failedReadState(query: QueryLike): PanelFailure {
+	return { status: "error", error: query.error, ...readRetry(query) };
 }
 
 /**
@@ -79,38 +84,70 @@ function unsettled(query: QueryLike): PanelState<never> {
  */
 export function combinePanelStates(states: readonly LoadState[]): LoadState {
 	const failed = states.flatMap((state) => (state.status === "error" ? [state] : []));
-	const [first] = failed;
-	if (first) {
-		const pending = failed.some((state) => state.pending === true);
-		return {
-			status: "error",
-			error: first.error,
-			pending: pending || undefined,
-			onRetry: () => {
-				if (pending) {
-					return;
-				}
-				for (const state of failed) {
-					state.onRetry();
-				}
-			},
-		};
+	return (
+		combineFailures(failed) ??
+		(states.some((state) => state.status === "loading")
+			? { status: "loading" }
+			: { status: "ready" })
+	);
+}
+
+/** One Retry for the failed reads. Some panels give an access refusal priority over other errors. */
+export function combineReadFailures(
+	reads: readonly (QueryLike | undefined)[],
+	preferError?: (error: unknown) => boolean,
+) {
+	const failed = reads.filter((read): read is QueryLike => read?.isError === true);
+	const failure = combineFailures(failed.map(failedReadState), preferError);
+	if (failure === undefined) {
+		return;
 	}
-	return states.some((state) => state.status === "loading")
-		? { status: "loading" }
-		: { status: "ready" };
+	return {
+		...failure,
+		waitForRetry: async () => {
+			if (!failure.pending) {
+				await Promise.allSettled(
+					failed.map(async (read) => read.refetch({ cancelRefetch: false })),
+				);
+			}
+		},
+	};
+}
+
+function combineFailures(
+	failed: readonly PanelFailure[],
+	preferError?: (error: unknown) => boolean,
+): PanelFailure | undefined {
+	const shown = failed.find((state) => preferError?.(state.error) === true) ?? failed[0];
+	if (shown === undefined) {
+		return;
+	}
+	const pending = failed.some((state) => state.pending);
+	return {
+		status: "error",
+		error: shown.error,
+		pending,
+		onRetry: () => {
+			if (pending) {
+				return;
+			}
+			for (const state of failed) {
+				state.onRetry();
+			}
+		},
+	};
 }
 
 /**
- * The state as the three props a region that renders through every branch takes — a page whose
- * header and tabs stand while the body loads — so the route derives them once.
+ * The props for a region whose header and tabs stay in place while the body loads.
  */
 export function loadProps(state: LoadState): {
 	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 } {
 	return state.status === "error"
-		? { loading: false, error: state.error, onRetry: state.onRetry }
-		: { loading: state.status === "loading" };
+		? { loading: false, error: state.error, onRetry: state.onRetry, pending: state.pending }
+		: { loading: state.status === "loading", pending: false };
 }

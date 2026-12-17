@@ -24,6 +24,7 @@ import {
 	devSummary,
 	drillLayer,
 	forwardedPort,
+	gatewayApi,
 	heldChecks,
 	trustSteps,
 	mergeSecret,
@@ -49,6 +50,12 @@ import {
 	SLACK_API_BASE_ENV,
 	slackFakeChecks,
 	evidenceChecks,
+	journeyEnv,
+	imageIds,
+	liveChecks,
+	livePass,
+	sameImageChecks,
+	readLiveKey,
 } from "./kubernetes-cluster.ts";
 import { asArray, asRecord, isRecord } from "./lib/json.ts";
 import {
@@ -1386,6 +1393,11 @@ await test("the team proof's row 9 allows Slack reads and fails on any other cal
 		undefined,
 	);
 	assert.equal(
+		slackWriteChecks([slackCall("conversations.history"), slackCall("conversations.members")])[0]
+			?.failure,
+		undefined,
+	);
+	assert.equal(
 		slackWriteChecks([slackCall("users.info"), slackCall("chat.postMessage")])[0]?.failure,
 		"chat.postMessage",
 	);
@@ -1427,4 +1439,225 @@ await test("the team proof starts the journey only when every evidence path answ
 	assert.match(sql?.failure ?? "", /read-only/u);
 	assert.match(scrape?.failure ?? "", /Prometheus/u);
 	assert.match(logs?.failure ?? "", /no Pod log/u);
+});
+
+const live = {
+	"live-journey": "./run-journey",
+	"live-base-url": "https://gateway.example/v1",
+	"live-key-file": "key",
+	"live-model": "openai/gpt-oss-120b",
+};
+
+await test("the team proof runs LIVE passes only with all four live options", () => {
+	assert.equal(livePass({}), undefined);
+	const expected = {
+		journey: "./run-journey",
+		passes: 1,
+		baseUrl: "https://gateway.example/v1",
+		keyFile: path.resolve("key"),
+		model: "openai/gpt-oss-120b",
+	};
+	assert.deepEqual(livePass(live), expected);
+	assert.deepEqual(livePass({ ...live, "live-passes": "3" }), { ...expected, passes: 3 });
+	for (const option of Object.keys(live)) {
+		assert.throws(
+			() => livePass({ ...live, [option]: undefined }),
+			/--live-journey, --live-base-url, --live-key-file and --live-model together/u,
+			option,
+		);
+	}
+	assert.throws(() => livePass({ "live-passes": "3" }), /together/u);
+	for (const passes of ["0", "-1", "1.5", "21", "three"]) {
+		assert.throws(() => livePass({ ...live, "live-passes": passes }), /1\.\.20/u, passes);
+	}
+	assert.throws(
+		() => livePass({ ...live, "live-base-url": "http://gateway.example/v1" }),
+		/https/u,
+	);
+	assert.throws(() => livePass({ ...live, "live-model": "a model; rm" }), /model id/u);
+});
+
+// Windows reports every file as mode 0666, and the team proof runs only on Linux and macOS hosts.
+const posixModes = process.platform === "win32" ? "Windows has no POSIX file modes" : false;
+
+await test(
+	"the team proof reads the live key only from a file that its owner alone can read",
+	{ skip: posixModes },
+	async () => {
+		const directory = mkdtempSync(path.join(tmpdir(), "heph-live-key-"));
+		const key = "sk-team-proof-test-0123456789";
+		try {
+			const file = path.join(directory, "key");
+			writeFileSync(file, `${key}\n`, { mode: 0o600 });
+			assert.equal(await readLiveKey(file), key);
+			const shared = path.join(directory, "shared");
+			writeFileSync(shared, key, { mode: 0o640 });
+			await assert.rejects(readLiveKey(shared), (error: Error) => {
+				assert.match(error.message, /0600/u);
+				assert.doesNotMatch(error.message, new RegExp(key, "u"));
+				return true;
+			});
+			const two = path.join(directory, "two");
+			writeFileSync(two, `${key}\n${key}\n`, { mode: 0o600 });
+			await assert.rejects(readLiveKey(two), (error: Error) => {
+				assert.match(error.message, /one key on one line/u);
+				assert.doesNotMatch(error.message, new RegExp(key, "u"));
+				return true;
+			});
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	},
+);
+
+await test("every journey reads its model at TEAM_PROOF_MODEL: the replay fake in REPLAY, the forwarder in LIVE", () => {
+	const shared = { TEAM_PROOF_API: "http://127.0.0.1:1/api", TEAM_PROOF_WORKSPACE: "lf-proof" };
+	assert.deepEqual(journeyEnv(shared, "http://127.0.0.1:2"), {
+		...shared,
+		TEAM_PROOF_PASS: "REPLAY",
+		TEAM_PROOF_MODEL: "http://127.0.0.1:2",
+	});
+	assert.deepEqual(journeyEnv(shared, "http://127.0.0.1:3", 2), {
+		...shared,
+		TEAM_PROOF_PASS: "LIVE",
+		TEAM_PROOF_PASS_INDEX: "2",
+		TEAM_PROOF_MODEL: "http://127.0.0.1:3",
+	});
+});
+
+const liveRecord = (
+	call: number,
+	refused: string | null,
+	status: number | null = refused === null ? 200 : 403,
+) => ({
+	call,
+	sha256: "0",
+	body: "{}",
+	headers: {},
+	refused,
+	status,
+});
+
+await test("a LIVE pass fails on no model call, a refused call, a non-2xx answer or a Slack write", () => {
+	const calls = [liveRecord(1, null), liveRecord(2, null)];
+	assert.deepEqual(
+		liveChecks(calls, [slackCall("users.info")]).map(({ failure }) => failure),
+		[undefined, undefined, undefined, undefined],
+	);
+	assert.match(liveChecks([], [])[0]?.failure ?? "", /no model call/u);
+	assert.equal(
+		liveChecks([liveRecord(1, null), liveRecord(2, "the gateway refused the key (401)")], [])[1]
+			?.failure,
+		"call 2: the gateway refused the key (401)",
+	);
+	assert.equal(
+		liveChecks([liveRecord(1, null, 429), liveRecord(2, null, null), liveRecord(3, null)], [])[2]
+			?.failure,
+		"call 1: 429, call 2: no answer",
+	);
+	assert.equal(liveChecks(calls, [slackCall("chat.postMessage")])[3]?.failure, "chat.postMessage");
+});
+
+await test("every pass of the team proof must run the first pass's images", () => {
+	const first = imageIds(
+		"heph-server-a\tdocker.io/server@sha256:aa\nheph-postgresql-0\tdocker.io/pg@sha256:bb docker.io/init@sha256:cc\npending\t\n",
+	);
+	assert.deepEqual(first, [
+		"docker.io/init@sha256:cc",
+		"docker.io/pg@sha256:bb",
+		"docker.io/server@sha256:aa",
+	]);
+	// Other Pod names, the same images: a fresh release.
+	const again = imageIds(
+		"heph-server-b\tdocker.io/server@sha256:aa\nheph-postgresql-0\tdocker.io/init@sha256:cc docker.io/pg@sha256:bb\n",
+	);
+	assert.equal(sameImageChecks(first, again)[0]?.failure, undefined);
+	const other = imageIds(
+		"heph-server-b\tdocker.io/server@sha256:ff\nheph-postgresql-0\tdocker.io/pg@sha256:bb docker.io/init@sha256:cc\n",
+	);
+	assert.equal(
+		sameImageChecks(first, other)[0]?.failure,
+		"-docker.io/server@sha256:aa, +docker.io/server@sha256:ff",
+	);
+});
+
+/**
+ * A kubectl stand-in for the Gateway API definitions. `k3s` says whether the API server reports a k3s
+ * version; the definitions become Established after `pending` failed waits. It records each call.
+ */
+function gatewayKubectl(
+	k3s: boolean,
+	pending: number,
+): { calls: () => string[]; restore: () => void } {
+	const directory = mkdtempSync(path.join(tmpdir(), "fake-kubectl-"));
+	const log = path.join(directory, "calls");
+	const script = path.join(directory, "kubectl.mjs");
+	writeFileSync(log, "");
+	writeFileSync(
+		script,
+		`import { appendFileSync, readFileSync } from "node:fs";
+const call = process.argv.slice(2).join(" ");
+appendFileSync(${JSON.stringify(log)}, call + "\\n");
+if (call === "get --raw /version") {
+	process.stdout.write(${JSON.stringify(JSON.stringify({ gitVersion: k3s ? "v1.37.3+k3s1" : "v1.37.3" }))});
+	process.exit(0);
+}
+if (call.startsWith("wait ")) {
+	const waits = readFileSync(${JSON.stringify(log)}, "utf8").split("\\n").filter((line) => line.startsWith("wait ")).length;
+	process.exit(waits > ${pending} ? 0 : 1);
+}
+if (call === "get crd -o name") {
+	process.stdout.write("customresourcedefinition.apiextensions.k8s.io/httproutes.gateway.networking.k8s.io\\n");
+	process.exit(0);
+}
+process.exit(1);
+`,
+	);
+	const restore = useKubectl([process.execPath, script]);
+	return {
+		calls: () =>
+			readFileSync(log, "utf8")
+				.split("\n")
+				.filter((line) => line !== ""),
+		restore: () => {
+			restore();
+			rmSync(directory, { recursive: true, force: true });
+		},
+	};
+}
+
+await test("on k3s the Gateway API definitions wait for k3s's own chart and nothing is applied", async () => {
+	const fake = gatewayKubectl(true, 2);
+	try {
+		await gatewayApi(tmpdir(), 0);
+		const calls = fake.calls();
+		assert.equal(
+			calls.filter((call) => call.startsWith("wait --for=condition=Established")).length,
+			3,
+		);
+		assert.ok(!calls.some((call) => call.startsWith("apply")), calls.join("\n"));
+		assert.ok(!calls.includes("get crd -o name"), calls.join("\n"));
+	} finally {
+		fake.restore();
+	}
+});
+
+await test("k3s's chart that never establishes the definitions stops the install with its name", async () => {
+	const fake = gatewayKubectl(true, 100);
+	try {
+		await assert.rejects(gatewayApi(tmpdir(), 0), /gateway-api-crd/u);
+		assert.ok(!fake.calls().some((call) => call.startsWith("apply")));
+	} finally {
+		fake.restore();
+	}
+});
+
+await test("on a cluster other than k3s, definitions that it already has stay as they are", async () => {
+	const fake = gatewayKubectl(false, 0);
+	try {
+		await gatewayApi(tmpdir(), 0);
+		assert.deepEqual(fake.calls(), ["get --raw /version", "get crd -o name"]);
+	} finally {
+		fake.restore();
+	}
 });

@@ -78,6 +78,15 @@ record ResearchDataset(
     @JsonInclude(JsonInclude.Include.ALWAYS)
     record Window(String from, String to) {}
 
+    /**
+     * Totals of the whole dataset, the only figures that the receipt and the audit carry. None of them splits the
+     * participants into groups. {@code participants} is at least {@link ResearchProperties#minPeople()} (ADR 0141
+     * decision 2). The other totals can come from fewer people: one person's excluded feedback row makes
+     * {@code feedbackExcludedIncompleteBasis} 1. Their cell rule of ADR 0125 decision 14 is not enforced yet (#6211),
+     * and a person whose only row is excluded is counted without the locked grant re-check (#6212).
+     * The file's rows for each participant are the research carve-out of ADR 0125 decision 13, which the floor of ADR
+     * 0141 covers.
+     */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     record Counts(int participants, int results, int problems, int feedback, int feedbackExcludedIncompleteBasis) {}
 

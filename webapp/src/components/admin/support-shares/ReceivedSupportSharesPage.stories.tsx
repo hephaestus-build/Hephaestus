@@ -69,7 +69,7 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { list: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { list: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the support shares")).toBeVisible();
 	},
@@ -77,7 +77,7 @@ export const LoadFailed = meta.story({
 
 /** A share revoked or expired a moment ago answers as not found. */
 export const ReadFailed = meta.story({
-	args: { reading: { status: "error", error: { status: 404 }, onRetry: fn() } },
+	args: { reading: { pending: false, status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not read this share")).toBeVisible();
 	},

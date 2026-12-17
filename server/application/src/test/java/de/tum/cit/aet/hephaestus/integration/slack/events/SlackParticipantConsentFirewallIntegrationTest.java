@@ -38,7 +38,9 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.integration.slack.identity.SlackRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -97,6 +99,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     private ConversationFeedbackErasure conversationFeedbackErasure;
 
     @Autowired
+    private ConversationContextFence contextFence;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
@@ -122,6 +127,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     private PersonDataWriteFence personWriteFence;
+
+    @Autowired
+    private SlackWorkspaceContentEraser contentEraser;
 
     private SlackWorkspaceResolver workspaceResolver;
     private SlackRosterIdentityResolver identityResolver;
@@ -177,7 +185,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         conversationFeedbackErasure,
                         messages,
                         mock(ConversationEntryService.class),
-                        mock(ConversationContextFence.class),
+                        contextFence,
                         event -> {},
                         (kind, refs) -> {}),
                 /* conversationIngestEnabled */ true,
@@ -241,7 +249,10 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         conversationFeedbackErasure,
                         mock(AgentActions.class),
                         mock(ConnectionService.class),
-                        mock(GitProviderRegistry.class)),
+                        mock(GitProviderRegistry.class),
+                        contextFence,
+                        event -> {},
+                        subjects),
                 personWriteFence,
                 subjects);
         var withdrawal = CompletableFuture.runAsync(() -> tx.executeWithoutResult(
@@ -325,14 +336,35 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
         // Opt back in (ingestion_opted_out → false), then a fresh message from the same author is now stored.
         participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, false, Instant.now());
-        ingestService.ingestChannelMessage(TEAM, CHANNEL, "300.1", null, OPTED_OUT_USER, "after opting back in");
+        String later = SlackTs.ofInstant(Instant.now().plusSeconds(1));
+        ingestService.ingestChannelMessage(TEAM, CHANNEL, later, null, OPTED_OUT_USER, "after opting back in");
+        // A later history read offers the message from before the choice again.
+        ingestService.ingestChannelMessage(TEAM, CHANNEL, "100.1", null, OPTED_OUT_USER, "while opted out");
 
-        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "300.1"))
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, later))
                 .as("after opting back in, the author's ingest is allowed again")
                 .isTrue();
-        // The message sent while opted out stays absent (no retroactive ingest).
+        // The message sent while opted out stays absent, also after a history read.
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
                 .isFalse();
+    }
+
+    @Test
+    void shouldStillRefuseAnOptedOutAuthorWhenSlackWasDisconnected() {
+        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, true, Instant.now());
+        participantConsentRepository.decide(workspaceId, ALLOWED_USER, false, Instant.now());
+
+        contentEraser.eraseWorkspace(workspaceId);
+
+        assertThat(new SlackParticipantConsentGate(participantConsentRepository)
+                        .ingestionAllowed(workspaceId, OPTED_OUT_USER))
+                .isFalse();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM slack_participant_consent WHERE workspace_id=? AND slack_user_id=?",
+                        Long.class,
+                        workspaceId,
+                        ALLOWED_USER))
+                .isEqualTo(1);
     }
 
     @Test
@@ -345,10 +377,12 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         UUID suppressionId = databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), OPTED_OUT_USER, TEAM);
         participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, false, Instant.now());
 
-        ingestService.ingestChannelMessage(TEAM, CHANNEL, "100.1", null, OPTED_OUT_USER, "must stay absent");
+        // Sent after the opt-in, so only the erasure control can refuse it.
+        String later = SlackTs.ofInstant(Instant.now().plusSeconds(1));
+        ingestService.ingestChannelMessage(TEAM, CHANNEL, later, null, OPTED_OUT_USER, "must stay absent");
         ingestService.ingestChannelMessage(TEAM, CHANNEL, "200.1", null, ALLOWED_USER, "unrelated person");
 
-        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, later))
                 .isFalse();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "200.1"))
                 .isTrue();

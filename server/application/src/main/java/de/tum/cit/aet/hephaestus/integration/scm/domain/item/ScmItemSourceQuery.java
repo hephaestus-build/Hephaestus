@@ -15,11 +15,18 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
             nativeQuery = true)
     List<WorkspaceItem> deletedItems(@Param("kind") String kind, @Param("sourceId") long sourceId);
 
-    @Query(value = """
-        SELECT p.id AS sourceId,p.repository_id AS repositoryId FROM pull_request_closing_issue link
-        JOIN issue p ON p.id=link.pull_request_id WHERE link.issue_id=:issueId AND p.deleted_at IS NULL
-        """, nativeQuery = true)
-    List<LinkedWork> closingPullRequests(@Param("issueId") long issueId);
+    @Query("""
+        SELECT p.id AS sourceId, p.repository.id AS repositoryId
+        FROM PullRequest p JOIN p.closingIssues i
+        JOIN RepositoryToMonitor pm ON pm.nameWithOwner = p.repository.nameWithOwner
+            AND monitor_covers_repository(pm.workspace.id, pm.nativeId, p.repository.nativeId, p.repository.provider.id) = true
+        JOIN RepositoryToMonitor im ON im.nameWithOwner = i.repository.nameWithOwner
+            AND monitor_covers_repository(im.workspace.id, im.nativeId, i.repository.nativeId, i.repository.provider.id) = true
+        WHERE pm.workspace.id = :workspaceId AND im.workspace.id = :workspaceId
+          AND i.id = :issueId AND p.deletedAt IS NULL AND i.deletedAt IS NULL
+        ORDER BY p.repository.id, p.id
+        """)
+    List<LinkedWork> closingPullRequests(@Param("workspaceId") long workspaceId, @Param("issueId") long issueId);
 
     @Query(
             value = "SELECT workspace_id FROM repository_to_monitor WHERE name_with_owner=:name ORDER BY workspace_id",

@@ -305,7 +305,9 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             try {
                 return Instant.parse(dateStr);
             } catch (DateTimeParseException e2) {
-                log.warn("Could not parse date: value={}", dateStr);
+                // The GitLab server writes this value with no length bound. A cut copy could split a credential so
+                // that the log mask misses it, so the record gives the length only.
+                log.warn("Could not parse milestone due date: length={}", dateStr.length());
                 return null;
             }
         }

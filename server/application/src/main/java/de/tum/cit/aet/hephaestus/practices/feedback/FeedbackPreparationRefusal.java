@@ -21,6 +21,7 @@ class FeedbackPreparationRefusal extends ResponseStatusException {
     enum Reason {
         NOT_SEALED,
         RECIPIENT_UNAVAILABLE,
-        OTHER_CONTENT
+        OTHER_CONTENT,
+        SUPERSEDED
     }
 }

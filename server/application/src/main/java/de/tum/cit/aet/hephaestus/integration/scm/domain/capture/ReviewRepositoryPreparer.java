@@ -36,6 +36,10 @@ public class ReviewRepositoryPreparer {
     /** One authorization per piece of work and connection in a snapshot read: every source of a capture asks again. */
     private final SnapshotMemo<AccessKey, Access> accesses = new SnapshotMemo<>(Access.class);
 
+    public boolean isEnabled() {
+        return git.isEnabled();
+    }
+
     /** The reviewed repository of pinned work, authorized for the workspace: what {@link #fetch} syncs. */
     public record Remote(RepositoryKey key, String cloneUrl, ScmTokenSource source, ScmCapturedWork work) {}
 

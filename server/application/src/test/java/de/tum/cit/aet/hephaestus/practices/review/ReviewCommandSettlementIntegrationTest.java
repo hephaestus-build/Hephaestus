@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.integration.core.events.ReviewCommand;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
@@ -133,7 +132,11 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         when(models.models(eq(event.workspaceId()), anyList()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
 
-        assertRefused(target, "no AI model is available for practice review.");
+        assertRefused(
+                target,
+                "an AI review is not available for this "
+                        + (kind == IntegrationKind.GITHUB ? "pull request" : "merge request")
+                        + " now.");
     }
 
     private void assertRefused(ReplyTarget target, String reason) {
@@ -145,7 +148,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                         .startsWith("Hephaestus did not start a review: " + reason)
                         .doesNotContain("private test detail"));
         assertThat(publicationStatus(publication)).isEmpty();
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         target.event().workspaceId(), target.event().itemId()))
                 .isEmpty();
     }
@@ -179,8 +182,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         String repository = workspace.getAccountLogin() + "/work";
         String discussion = "gid://gitlab/Discussion/" + Long.toHexString(item);
         String address = isGitHub ? repository + "#1" : "gid://gitlab/MergeRequest/" + item + " " + discussion;
-        var event = new BotCommandReceivedEvent(
-                kind, workspace.getId(), item, ReviewCommand.TEXT, providerId, author, item, address);
+        var event = new BotCommandReceivedEvent(kind, workspace.getId(), item, providerId, author, item, address);
         return isGitHub
                 ? new ReplyTarget(event, github.threads(), ScriptedGitHub.pullRequest(repository, 1))
                 : new ReplyTarget(event, gitlab.threads(), discussion);

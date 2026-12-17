@@ -67,8 +67,8 @@ export function PracticeIntro({ practice, guidance, labelAs = "h2" }: PracticeIn
 			{settled?.status === "error" && (
 				<p className="text-sm text-muted-foreground">
 					We could not load the picture and guide for this practice.{" "}
-					<Button variant="link" size="inline" onClick={settled.onRetry}>
-						Try again
+					<Button variant="link" size="inline" pending={settled.pending} onClick={settled.onRetry}>
+						{settled.pending ? "Retrying…" : "Try again"}
 					</Button>
 				</p>
 			)}

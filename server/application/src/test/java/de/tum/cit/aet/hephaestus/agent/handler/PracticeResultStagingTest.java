@@ -20,15 +20,14 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.practices.review.admission.RuntimeNonResultDTO;
+import de.tum.cit.aet.hephaestus.practices.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -47,7 +46,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
     private static final String SLUG = "clear-names";
 
     private final JsonMapper mapper = new JsonMapper();
-    private final ReviewOutputService output = mock(ReviewOutputService.class);
+    private final ReviewJobOutput output = mock(ReviewJobOutput.class);
     private final PracticeStagingStore store = mock(PracticeStagingStore.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
@@ -58,7 +57,6 @@ class PracticeResultStagingTest extends BaseUnitTest {
             output,
             store,
             mock(ReviewAssignmentStore.class),
-            mock(ReviewFreshness.class),
             assignments,
             reads,
             receipts,

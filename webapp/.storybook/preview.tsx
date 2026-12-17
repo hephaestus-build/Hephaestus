@@ -20,11 +20,12 @@ import { flushSync } from "react-dom";
 import { clearAllMocks, configure, type MockInstance, sb, spyOn } from "storybook/test";
 
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { Toaster } from "@/components/ui/sonner";
+import { ToastHost } from "@/components/ui/ToastHost";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { handlers } from "@/mocks/handlers";
 import { ThemeProvider } from "@/runtime/theme/ThemeContext";
 import { ANIMATION_TIME_ATTRIBUTE } from "@/stories/animation-time";
+import { setChangeSourceInput } from "@/stories/change-source-input";
 import { nextFrame } from "@/test/async";
 
 import "@/styles.css";
@@ -128,16 +129,10 @@ function storyHistoryEntries(router: unknown): string[] {
 		: [initialUrl];
 }
 
-/**
- * `__root.tsx` mounts one of these for the whole app, so a story without it has no error channel at
- * all: `toast.error` resolves, renders nowhere, and a play function asserting the failure path has
- * nothing to find. Mounted here rather than per story, because the surfaces that raise a toast are
- * spread across the app and the ones that forget to mount it are exactly the ones that need it.
- */
-const withToaster: Decorator = (Story) => (
+const withToastHost: Decorator = (Story) => (
 	<>
 		<Story />
-		<Toaster />
+		<ToastHost />
 	</>
 );
 
@@ -312,7 +307,15 @@ export default definePreview({
 	// A story test plays at the width that Chromatic snapshots, 1440 px, unless the story names another
 	// viewport. Before each story the test resizes the page to this global, or to 1200 px without it.
 	initialGlobals: { viewport: { value: "desktop", isRotated: false } },
-	beforeAll: commitEachEvent,
+	beforeAll: async () => {
+		commitEachEvent();
+		// The story tests send real browser input, which UI SDK reports as keyboard or mouse. Storybook's
+		// own events are synthetic, which it reports as programmatic.
+		if (import.meta.env.MODE === "test") {
+			const { userEvent } = await import("vitest/browser");
+			setChangeSourceInput(userEvent);
+		}
+	},
 	mount: mountSettled,
 	beforeEach: beforeEachStory,
 	afterEach: afterEachStory,
@@ -381,22 +384,18 @@ export default definePreview({
 	loaders: [
 		mswLoader,
 		routerLoader,
-		// The app loads the Markdown renderers on first use. Loading them before each story renders its
-		// Markdown in the same pass as the rest of it, so a play function can read it at once. The
-		// modules load dynamically so they stay out of the preview runtime chunk and its size budget.
+		// Load Markdown before the first render so plays can read it at once. The dynamic import
+		// keeps the renderer out of the preview runtime chunk and its size budget.
 		async () => {
-			const [{ loadMarkdownRenderer }, { loadFeedbackMarkdown }] = await Promise.all([
-				import("@/components/common/UntrustedMarkdown"),
-				import("@/components/admin/practice-reviews/FeedbackBody"),
-			]);
-			await Promise.all([loadMarkdownRenderer(), loadFeedbackMarkdown()]);
+			const { loadMarkdownRenderer } = await import("@/components/common/UntrustedMarkdown");
+			await loadMarkdownRenderer();
 			return {};
 		},
 	],
 	decorators: [
 		withQueryClient,
 		withRouter,
-		withToaster,
+		withToastHost,
 		withThemeByClassName({
 			themes: {
 				light: "light",

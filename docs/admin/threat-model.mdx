@@ -195,17 +195,67 @@ Workspace authorization is the primary boundary. SQL inspection is a defect dete
 | ID and threat                                   | Enforced control                                                                                                                                                 | Enforcement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Verification                                                                                                                                                                                                                                                                                                                                                                                               | Residual risk                                                                                                                                                                                                                                                        |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | TN-1: object-ID substitution or role escalation | Workspace-scoped authorization checks tenant access. No staff route returns a person's private content. The one exception is a support share, which the person addresses to one instance admin and can revoke. | `WorkspaceSecurityExpressions`, `SupportShareService`. See [support shares](./instance-admin#support-shares) | `CrossTenantIsolationIntegrationTest`, `StaffRoutesReturnNoPrivateContentTest`, `SupportShareIntegrationTest` | Instance-admin elevation gives workspace-admin access, never a person's private pages. An operator with database access can still read stored data. |
-| TN-2 — query accidentally omits tenant scope    | With enforcement set to `throw`, reject unknown statement forms, failed analyses, and statements that reference workspace-scoped tables without a recognized tenancy shape. | [ADR 0004](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0004-sql-layer-tenancy-via-statement-inspector.md), [`TenancyConfiguration`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/core/tenancy/TenancyConfiguration.java), [`WorkspaceStatementInspector`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/core/tenancy/WorkspaceStatementInspector.java) | [`WorkspaceStatementInspectorTest`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/test/java/de/tum/cit/aet/hephaestus/core/tenancy/WorkspaceStatementInspectorTest.java), [`WorkspaceScopedTablesTest`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/test/java/de/tum/cit/aet/hephaestus/core/tenancy/WorkspaceScopedTablesTest.java) | Inserts of bound values, accepted primary-key shapes, and explicit bypasses can pass. On workspace-owned tables, the inspector checks for the word `workspace_id` without proving predicate binding. Object authorization and tenant-bound repository methods remain required. |
+| TN-2 — query accidentally omits tenant scope    | The server rejects unknown statement forms, failed analyses, and statements that reference workspace-scoped tables without a recognized tenancy shape. | [ADR 0084](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0084-every-statement-on-workspace-data-binds-its-workspace.md), [`TenancyConfiguration`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/core/tenancy/TenancyConfiguration.java), [`WorkspaceStatementInspector`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/core/tenancy/WorkspaceStatementInspector.java) | [`WorkspaceStatementInspectorTest`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/test/java/de/tum/cit/aet/hephaestus/core/tenancy/WorkspaceStatementInspectorTest.java), [`WorkspaceScopedTablesTest`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/test/java/de/tum/cit/aet/hephaestus/core/tenancy/WorkspaceScopedTablesTest.java) | Inserts of bound values, mapped keys, provider lookups, and explicit bypasses can pass. On workspace-owned tables, the inspector checks for the word `workspace_id` without proving predicate binding. Object authorization and tenant-bound repository methods remain required. |
 | TN-3 — unnecessary cross-workspace bypass       | Require an explicit `@WorkspaceAgnostic` on the method of reviewed instance-wide work. A marker on a type opens no bypass.                                         | [`@WorkspaceAgnostic`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/core/WorkspaceAgnostic.java), [`WorkspaceAgnosticAspect`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/core/tenancy/WorkspaceAgnosticAspect.java)                                                                                                                                                             | [`TenancyBypassTest`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/test/java/de/tum/cit/aet/hephaestus/core/tenancy/TenancyBypassTest.java), [`MultiTenancyArchitectureTest`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/MultiTenancyArchitectureTest.java)                       | The annotation grants a deliberate bypass. Review its call path and query whenever it is added or changed.                                                                                                                                                           |
 | TN-4 — SQL injection or a compromised role process takes over the database | The server and the server log in as `hephaestus_app`. It reads and writes rows only: it owns no object, and it is not a superuser, creates no role and does not bypass row-level security. Only the migration Job logs in as the schema owner, and no Hephaestus process logs in as the administrator. | [Database roles](./helm-chart#database-roles), [`database-roles.sql`](https://github.com/hephaestus-build/Hephaestus/blob/main/deploy/chart/hephaestus/files/database-roles.sql) | [`DatabaseRolesDatabaseTest`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/test/java/de/tum/cit/aet/hephaestus/core/database/DatabaseRolesDatabaseTest.java). The integration tier runs the application as `hephaestus_app`. | The application role reads and writes every row of every workspace, so workspace isolation still depends on TN-1 to TN-3. |
 
 `log` allows a detected violation to execute and `off` disables inspection. Neither is a production setting. Database backups and direct SQL access bypass application authorization and need separate access control and encryption.
+
+## Post-quantum key exchange
+
+An attacker can record encrypted traffic and keep it until a quantum computer can break its key exchange.
+A hybrid key exchange adds ML-KEM to a classical key exchange.
+A recording stays secret while one of the two stays unbroken.
+
+The hybrid group that Hephaestus connections use is `X25519MLKEM768`.
+It needs TLS 1.3, and both ends must offer it.
+If one end does not offer it, the connection uses a classical key exchange.
+
+| Connection | Key exchange |
+| --- | --- |
+| Clients to a one-host installation | Hybrid for a client that offers it. Traefik, the Gateway of the platform, accepts it. |
+| Clients to your own Gateway | Your Gateway decides. [Check it](#check-the-key-exchange-of-an-endpoint). |
+| Server to providers, model endpoints, SMTP relay and S3 erasure journal, over TLS | The server's Java runtime offers hybrid. The other end decides. |
+| Server, chart Jobs and the metrics exporter to the bundled PostgreSQL | Hybrid. |
+| Server to an external PostgreSQL | Classical until you [turn on hybrid on your PostgreSQL server](./external-database#hybrid-key-exchange). |
+| PostgreSQL and the backup Jobs to the S3 backup repository | PostgreSQL and the Jobs offer hybrid. The endpoint decides. |
+| Backup Jobs to PostgreSQL through pgBackRest | Classical. |
+| Sandboxes to the server | No TLS. This traffic stays inside the cluster. |
+
+pgBackRest sets the group `prime256v1` on its own TLS server, so `ssl_groups` of PostgreSQL does not change it.
+This traffic stays inside the cluster.
+
+### Signatures and certificates stay classical
+
+A recording is the reason to change the key exchange early.
+A signature does not hide data, so a recording gives an attacker nothing to decrypt later.
+An attacker can forge a classical signature only after such a quantum computer exists.
+
+These parts use classical signatures:
+
+- TLS certificates. Public certificate authorities issue no post-quantum certificates.
+- Session tokens, sign-in with a provider, and passkeys. Providers and authenticators choose most of these algorithms.
+- Release signatures and attestations. The signing services of the release offer no post-quantum signatures.
+- Provenance records in feedback comments use Ed25519.
+
+### Check the key exchange of an endpoint
+
+Use OpenSSL 3.5 or later.
+Replace `<host>` with the host name of the endpoint:
+
+```bash
+openssl s_client -connect <host>:443 -groups X25519MLKEM768 -brief </dev/null
+```
+
+A hybrid endpoint prints `Negotiated TLS1.3 group: X25519MLKEM768`.
+An endpoint without the group ends the handshake with an error.
 
 ## References and maintenance
 
 - Threat modeling: [OWASP](https://owasp.org/www-community/Threat_Modeling) and [NIST SP 800-154](https://csrc.nist.gov/pubs/sp/800/154/ipd)
 - AI systems: [NIST AI Risk Management Framework](https://www.nist.gov/itl/ai-risk-management-framework) and [OWASP Top 10 for LLM Applications](https://owasp.org/www-project-top-10-for-large-language-model-applications/)
 - Webhooks: [GitHub](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) and [Slack](https://docs.slack.dev/authentication/verifying-requests-from-slack/)
+- Post-quantum key exchange: [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) (ML-KEM) and [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024) (hybrid groups for TLS)
 - Network boundaries: [OWASP SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html) and [Docker security guidance](https://docs.docker.com/engine/security/)
 
 Update this page whenever a depicted flow, attacker assumption, boundary control, enforcement setting, or residual risk changes.

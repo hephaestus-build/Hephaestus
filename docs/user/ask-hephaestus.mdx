@@ -24,7 +24,7 @@ These conditions apply in each workspace:
 
 - **Ask Hephaestus is not set up in this workspace yet.** A workspace admin needs to set up a conversation model.
 - **Ask Hephaestus is off for you.** You chose **No AI**. Select **Change your AI choice** to let Hephaestus answer again.
-- **Choose which AI may handle your work.** This workspace needs your AI choice first.
+- **Choose which AI may answer your questions.** Hephaestus answers after you choose. Select **Make your AI choice**.
 - **Ask Hephaestus is not set up for your AI choice yet.** No workspace conversation model meets your choice.
 
 For the last condition, a workspace admin can add a model, or you can change your choice.
@@ -37,7 +37,6 @@ In the other cases above, Hephaestus replies in Slack with the same reason inste
 You have one conversation with Hephaestus in each workspace.
 The **Ask Hephaestus** page and the Ask Hephaestus panel on other pages show all of it.
 Your Slack direct message with Hephaestus shows only the messages that you wrote in Slack and Hephaestus's answers to them.
-It also shows the notes of your weekly digest.
 
 Hephaestus can look back through the conversation, so you can return to an earlier topic at any time.
 To keep a side topic apart, [reply in a thread](#reply-in-a-thread).
@@ -94,7 +93,7 @@ In the app, you can also stop an answer that Hephaestus is writing in Slack.
 
 A thread keeps a side topic next to the conversation.
 Each message in the conversation can have one thread.
-This includes your messages, Hephaestus's answers, and weekly digests.
+This includes your messages, Hephaestus's answers, and the weekly digests that Hephaestus wrote before it retired them.
 
 1. Under a message, select **Reply in thread**.
 2. Enter your reply.
@@ -139,6 +138,20 @@ You cannot reply in that thread.
 
 Hephaestus does not read your emoji reactions in Slack.
 Use **Helpful** and **Not helpful** to rate an answer.
+
+## Choices after a helpful answer
+
+After you mark an answer **Helpful** for the first time, Hephaestus shows **What Hephaestus can do next** under the conversation.
+It lists only the choices that fit now, such as a **Weekly reflection**.
+Each choice starts unticked, and nothing starts until you save.
+
+- To agree to some choices, tick them and select **Save**.
+  Hephaestus saves all of them at once, or none of them if the save fails.
+  Saving these choices never adds a weekly reflection while one is running.
+- To decline them all, select **Not now**.
+
+Either way, the conversation does not show the choices again.
+To see them again, open [Our work](./our-work) and select **Show choices**.
 
 ## Ask Hephaestus on other pages
 
@@ -264,59 +277,7 @@ Monitoring starts only after Hephaestus posts a visible announcement.
 
 Hephaestus messages you in Slack only when you wrote to it in Slack.
 Questions you ask in the app get their answers only in the app.
-The only other notification is the [weekly digest](#weekly-digest), if you turn it on.
-
-## Weekly digest
-
-The weekly digest is a message in your conversation that lists what happened in your week.
-Hephaestus writes a recap from the feedback and changes that you can see.
-It does not rank you, score your week, or treat a quiet week as a failure.
-It is off until you turn it on.
-One switch covers each workspace where Hephaestus can answer you.
-
-To turn it on:
-
-1. Open **User settings**.
-2. Under **Weekly digest**, turn on **Weekly digest**.
-3. Under **Time zone**, check your time zone, and select another if needed.
-
-If you have not set a time zone, Hephaestus uses your browser’s time zone when you turn the digest on.
-
-Each Monday at 09:00 in your time zone, Hephaestus adds a digest of the week before to your conversation.
-If the digest cannot be written at 09:00, it can still arrive until 21:00 that Monday.
-A workspace gets a digest only if something happened there.
-Quiet weeks send nothing.
-Turning the digest off also stops a queued recap from being published.
-
-A digest lists:
-
-- **Feedback that reached you** that week, on your work or in your conversation. Each piece links to where it appeared.
-- **What changed** on your Practice profile.
-- How many pieces of feedback from that week wait unread on your Practice profile.
-
-Feedback on your Practice profile is not in the list, because it reaches you only when you open it there.
-A piece of that feedback leaves the count when you read it there.
-If nothing is left to show, the digest says *There is no feedback or profile change to show here now.*
-
-If a workspace admin withdrew feedback, the digest says so.
-Feedback that newer feedback replaced is marked.
-Reading the digest does not mark feedback as read.
-
-When a digest is ready, you get a short note in Slack.
-If you have not connected your Slack account, the note arrives by email instead.
-If Hephaestus cannot reach you in Slack or by email, the digest is only in your conversation.
-Both notes say *Your weekly digest is ready* and link to the digest with **Open in Hephaestus**.
-Notes contain no feedback, counts, or practice names.
-
-To go through the digest with Hephaestus, reply in its thread.
-In the app, select **Reply in thread** on the digest.
-In Slack, reply in the thread of the note.
-
-To turn the weekly digest off, use any of these:
-
-- In **User settings**, turn off **Weekly digest**.
-- In the Slack note, select **Turn off weekly digest**, then **Turn off**.
-- In the email, use the link to turn off the weekly digest.
+It sends no other notification.
 
 ## What Hephaestus can use as context
 
@@ -325,7 +286,7 @@ What it can use depends on how your workspace is set up.
 Check the current status on GitHub or GitLab before you act on an answer.
 
 - **Recent work.** Your recent pull requests, merge requests, and issues, and how much you reviewed. For open work, it also sees the latest check result, reviews, and comments, as Hephaestus last recorded them.
-- **Recent feedback.** Feedback that reached you on your work or your Practice profile. It does not see feedback that waits for approval, or feedback that was rejected, withdrawn, withheld, or replaced.
+- **Recent feedback.** Feedback that reached you on your work or your Practice profile. It does not see feedback that was rejected, withdrawn, withheld, or replaced.
 - **Recent observations.** A sample of practice review observations about your work from about the last 90 days.
 - **Code.** The repositories that your workspace monitors, with their history. Hephaestus only reads its own copy, which can lag behind your latest push. It cannot run, build, test, or change your code.
 - **Other context.** Review requests and issues assigned to you, the page you asked from, and your workspace's practices. Also allowed Slack channel messages and selected Outline documents.

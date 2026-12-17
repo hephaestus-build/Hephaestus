@@ -96,17 +96,10 @@ const BLOCKERS: Record<Exclude<Blocker, "PERSON_ERASED">, BlockerCopy> = {
 			"You chose No AI, so no practice review runs on your work. Feedback you already have stays here.",
 		aiChoice: "Change your AI choice",
 	},
-	CHOICE_REQUIRED: {
-		title: "Choose your AI to get reviews",
-		description: (name) =>
-			`${name} reviews your work only after you choose which AI may handle it.`,
-		aiChoice: "Choose your AI",
-	},
 	NO_MODEL: {
-		title: "Practice reviews are not set up for your AI choice yet",
+		title: "Practice reviews are not set up here yet",
 		description: (name) =>
-			`${name} has no review model that fits your choice. You get no reviews here until a workspace admin adds one. Your choice still counts.`,
-		aiChoice: "Your AI choice",
+			`${name} has no review model ready for your work. You get no reviews here until a workspace admin adds one.`,
 		adminFix: { page: "setupSummary", label: "setup summary" },
 	},
 	NO_PRACTICE: {
@@ -158,30 +151,6 @@ function firstReviewSentences(review: ProfileReviewRef): string {
 const NO_REVIEW_TITLE = "No review of your work yet";
 
 /**
- * What {@link ProfileFirstRun} says, as one sentence for a place that needs the words alone: the same
- * order of states and the same titles, so the two cannot disagree.
- */
-export function firstRunWords({
-	workspaceName,
-	readiness,
-	activeReview,
-	reviewed,
-}: Pick<ProfileFirstRunProps, "workspaceName" | "readiness" | "activeReview" | "reviewed">):
-	| string
-	| undefined {
-	const { blocker } = readiness;
-	if (activeReview !== undefined && !reviewed) {
-		const progress = reviewProgressWords(activeReview.progress);
-		const title = `${FIRST_REVIEW_TITLE[firstReviewState(activeReview)]}.`;
-		return progress === undefined ? title : `${title} ${progress}.`;
-	}
-	if (blocker !== null && blocker !== "PERSON_ERASED") {
-		return `${BLOCKERS[blocker].title}. ${BLOCKERS[blocker].description(workspaceName)}`;
-	}
-	return !reviewed && blocker === null ? `${NO_REVIEW_TITLE}.` : undefined;
-}
-
-/**
  * What the first-run state says, apart from where it shows: on the Practice profile's empty feedback
  * list and in the review row of Get started. `stage` says whether a review
  * is under way, cannot start, or waits for the reader's work; `blocker` names the reason a review
@@ -194,7 +163,7 @@ export interface FirstRunContent {
 	title: string;
 	description: ReactNode;
 	action?: ReactElement;
-	/** The facts under the description: what starts a review, and who approves its feedback. */
+	/** The facts under the description: what starts a review, and where its result appears. */
 	notes?: ReactNode;
 }
 
@@ -216,10 +185,6 @@ export function firstRunContent(
 	}: ProfileFirstRunProps,
 	provider: ReturnType<typeof useWorkProvider>,
 ): FirstRunContent | undefined {
-	const approval = readiness.approvalBeforePosting
-		? `In ${workspaceName}, a workspace admin approves feedback before it is posted on your work.`
-		: undefined;
-
 	const { blocker } = readiness;
 	// A review under way is real, so it speaks before any reason a future review would not start.
 	if (activeReview !== undefined && !reviewed) {
@@ -242,7 +207,6 @@ export function firstRunContent(
 					finishes.
 				</>
 			),
-			notes: approval === undefined ? undefined : <p>{approval}</p>,
 		};
 	}
 
@@ -262,11 +226,7 @@ export function firstRunContent(
 					? `${copy.description(workspaceName)} ${copy.askAdmin}`
 					: copy.description(workspaceName),
 			action: blockerAction(blocker, copy, { aiChoiceLink, requestReviewLink }),
-			notes: blockedNotes(
-				// A review that someone asks for here can still end in feedback that waits for approval.
-				blocker === "ON_REQUEST_ONLY" ? approval : undefined,
-				adminLink,
-			),
+			notes: blockedNotes(adminLink),
 		};
 	}
 
@@ -303,7 +263,6 @@ export function firstRunContent(
 						beside the title of your Practice profile. When reviews find the same problem in two
 						pieces of your work, a feedback card appears there.
 					</p>
-					{approval !== undefined && <p>{approval}</p>}
 				</>
 			),
 		};
@@ -313,19 +272,11 @@ export function firstRunContent(
 }
 
 /** What a blocked first run adds under its description, or nothing. */
-function blockedNotes(
-	approval: string | undefined,
-	adminLink: ReactElement | undefined,
-): ReactElement | undefined {
-	if (approval === undefined && adminLink === undefined) {
+function blockedNotes(adminLink: ReactElement | undefined): ReactElement | undefined {
+	if (adminLink === undefined) {
 		return;
 	}
-	return (
-		<>
-			{approval !== undefined && <p>{approval}</p>}
-			{adminLink !== undefined && <p>You can change this in the {adminLink}.</p>}
-		</>
-	);
+	return <p>You can change this in the {adminLink}.</p>;
 }
 
 /** The first-run state as the empty feedback list shows it. */

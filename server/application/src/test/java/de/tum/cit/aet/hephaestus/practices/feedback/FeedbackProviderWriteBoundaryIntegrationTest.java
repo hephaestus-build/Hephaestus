@@ -12,10 +12,10 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.util.ArrayList;
 import java.util.Random;
 import java.util.UUID;
@@ -25,7 +25,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag("integration")
 class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
@@ -107,21 +106,31 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
         assertThat(provider.restored).hasSize(1);
     }
 
+    /**
+     * A deletion that meets the person's own feedback while its provider write is in flight is admitted and waits for
+     * an administrator. It erases nothing, so the receipt is recorded after the write.
+     */
     @Test
-    void shouldRefuseAnErasureDuringTheProviderCallAndRecordTheReceiptAfter() {
+    void shouldAdmitAnErasureDuringTheProviderCallAndRecordTheReceiptAfter() {
         prepare(false);
-        var refusals = new ArrayList<String>();
+        var outcomes = new ArrayList<String>();
         provider.duringWrite = () -> {
             try {
                 personData.eraseForAccount(developerId);
-            } catch (ResponseStatusException refused) {
-                refusals.add(refused.getStatusCode().value() + " " + refused.getReason());
+                outcomes.add("completed");
+            } catch (RuntimeException stopped) {
+                outcomes.add(stopped.getClass().getSimpleName() + " " + stopped.getMessage());
             }
         };
         sender.send(workspace.getId(), feedbackId);
-        assertThat(refusals).singleElement().asString().startsWith("409 ").contains("unresolved provider write");
+        assertThat(outcomes).containsExactly("IllegalStateException Account erasure has not completed");
+        assertThat(jdbc.queryForMap(
+                        "SELECT state,failure_code FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?",
+                        Long.toString(developerId)))
+                .containsEntry("state", "FAILED")
+                .containsEntry("failure_code", "EXTERNAL_COPIES_REQUIRE_REMOVAL");
         assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id = ?", String.class, developerId))
-                .isEqualTo("ACTIVE");
+                .isEqualTo("DELETING");
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(children().getFirst().getExternalRef()).isNotNull();
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
@@ -185,7 +194,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
         assertThat(copy(noteId).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
         assertThat(provider.physical.get(summaryId)).isEqualTo(piece.getBody());
         // The send that ended after the withdrawal queued the correction of the copy it had just restored.
-        ActionTestSupport.due(jdbc, "feedback:" + piece.getId());
+        ActionTestSupport.due(jdbc, executionLane(piece.getId()));
         sender.send(workspace.getId(), piece.getId());
         assertThat(provider.corrected).containsExactly(summaryId, summaryId);
         assertThat(copy(summaryId).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
@@ -208,7 +217,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
                 .endLine(note ? 12 : null)
                 .side(note ? CitationSide.OLD : null)
                 .writeKey(id.toString())
-                .writeMarker(FeedbackIds.writeMarker(id))
+                .writeMarker(FeedbackTestMarkers.copyMarker(id))
                 .writeStartedAt(AT)
                 .externalRef(id.toString())
                 .postedAt(AT)

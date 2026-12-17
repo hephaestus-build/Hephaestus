@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRecovery.Replay;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,10 +33,59 @@ class RecoveryOrderTest {
     }
 
     @Test
-    void shouldGiveNoStepToAKindThatMainCannotReplayYet() {
+    void shouldReplayTheRemainingKindsInTheirStepOrder() {
         assertThat(RecoveryOrder.STEPS)
-                .doesNotContain(PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN, PrivacyJournalKind.REPOSITORY_REMOVED)
+                .containsSubsequence(
+                        PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
+                        PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,
+                        PrivacyJournalKind.REPOSITORY_REMOVED,
+                        PrivacyJournalKind.PERSON_ERASED,
+                        PrivacyJournalKind.CONSENT_WITHDRAWN,
+                        PrivacyJournalKind.RESEARCH_REMOVAL_OWED,
+                        PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED,
+                        PrivacyJournalKind.RESEARCH_MAPPING_ERASED)
                 .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void shouldReadEachWorkEndChangeInRecordingOrderAfterThePurges() {
+        var earlier = Instant.parse("2026-11-24T12:00:00Z");
+        var set = new Replay(
+                UUID.fromString("00000000-0000-4000-8000-000000000007"),
+                PrivacyJournalKind.TEAM_WORK_END_CHANGED,
+                Map.of(
+                        "workspaceId",
+                        3L,
+                        "endScope",
+                        "WORKSPACE",
+                        "cleared",
+                        false,
+                        "endsOnDay",
+                        LocalDate.of(2027, 2, 28).toEpochDay(),
+                        "keepUntilDay",
+                        LocalDate.of(2027, 8, 29).toEpochDay()),
+                earlier);
+        var clear = new Replay(
+                UUID.fromString("00000000-0000-4000-8000-000000000008"),
+                PrivacyJournalKind.TEAM_WORK_END_CHANGED,
+                Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", true),
+                earlier.minusSeconds(1));
+        UUID team = UUID.fromString("2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92");
+        var project = new Replay(
+                UUID.fromString("00000000-0000-4000-8000-000000000009"),
+                PrivacyJournalKind.TEAM_WORK_END_CHANGED,
+                Map.of("workspaceId", 3L, "endScope", "TEAM_PROJECT", "teamId", team, "cleared", true),
+                earlier.minusSeconds(2));
+
+        assertThat(RecoveryOrder.workEndChanges(RecoveryOrder.sorted(List.of(set, clear, project))))
+                .containsExactly(
+                        new PersonDataRecovery.WorkEndChange(3L, team, null, null),
+                        new PersonDataRecovery.WorkEndChange(3L, null, null, null),
+                        new PersonDataRecovery.WorkEndChange(
+                                3L, null, LocalDate.of(2027, 2, 28), Instant.parse("2027-08-29T00:00:00Z")));
+        assertThat(RecoveryOrder.STEPS.indexOf(PrivacyJournalKind.TEAM_WORK_END_CHANGED))
+                .as("a purged workspace keeps no default project end")
+                .isGreaterThan(RecoveryOrder.STEPS.indexOf(PrivacyJournalKind.WORKSPACE_PURGED));
     }
 
     private static Replay replay(String entryId, PrivacyJournalKind kind, @Nullable Instant recordedAt) {

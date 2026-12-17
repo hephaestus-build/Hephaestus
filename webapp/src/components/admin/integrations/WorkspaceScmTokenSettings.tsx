@@ -120,8 +120,8 @@ export function WorkspaceScmTokenSettings({
 						void handleSave();
 					}}
 				>
-					<Field>
-						<FieldLabel htmlFor={id}>New personal access token</FieldLabel>
+					<Field invalid={error != null}>
+						<FieldLabel>New personal access token</FieldLabel>
 						<Input
 							id={id}
 							type="password"
@@ -130,14 +130,13 @@ export function WorkspaceScmTokenSettings({
 							onChange={(event) => setToken(event.target.value)}
 							disabled={pending}
 							required
-							aria-describedby={`${id}-description${error == null ? "" : ` ${id}-error`}`}
 						/>
-						<FieldDescription id={`${id}-description`}>
+						<FieldDescription>
 							Use a token that can reach the same repositories and has the permissions that your
 							integration needs. Hephaestus never shows the current token.
 						</FieldDescription>
 						{error != null && (
-							<FieldError id={`${id}-error`}>
+							<FieldError match>
 								{problemDetailOf(
 									error,
 									reconnect

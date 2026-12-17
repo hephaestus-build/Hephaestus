@@ -102,52 +102,67 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
 
     /**
      * A merged request retains its diff head. For unmerged work, also check the source branch because GitLab
-     * refreshes the diff asynchronously after a push.
+     * refreshes the diff asynchronously after a push. The package is written to the request's number, so the number
+     * must still name the reviewed request: GitLab can give a deleted request's number to a new one.
      */
     @Override
     public LiveHead liveHead(FeedbackTarget target) {
         long workspace = target.item().workspaceId();
-        if (gitLabProvider.isRateLimitCritical(workspace)) return LiveHead.UNKNOWN;
+        if (gitLabProvider.isRateLimitCritical(workspace)) return LiveHead.RATE_LIMITED;
         try {
             String reviewed = ScmVersion.reviewedHead(target.version());
-            if (reviewed == null) return LiveHead.UNKNOWN;
+            if (reviewed == null) return LiveHead.READ_FAILED;
             var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
-            var head = readLiveHead(workspace, mr, reviewed, false);
+            var reviewedRequest = "gid://gitlab/MergeRequest/" + targets.nativeId(target, kind());
+            var head = readLiveHead(workspace, mr, reviewedRequest, reviewed, false);
+            if (head == LiveHead.REPLACED)
+                log.info(
+                        "GitLab holds another merge request at the reviewed number: workspaceId={}, itemId={}",
+                        workspace,
+                        target.item().itemId());
             // The package needs the rest of the budget: a read that spent it lets the send wait, not fail.
-            return head == LiveHead.CURRENT && gitLabProvider.isRateLimitCritical(workspace) ? LiveHead.UNKNOWN : head;
+            return head == LiveHead.CURRENT && gitLabProvider.isRateLimitCritical(workspace)
+                    ? LiveHead.RATE_LIMITED
+                    : head;
         } catch (RuntimeException unknown) {
-            return LiveHead.UNKNOWN;
+            return LiveHead.READ_FAILED;
         }
     }
 
-    private LiveHead readLiveHead(long workspace, MrCoordinates mr, String reviewed, boolean checkSourceBranch) {
-        if (checkSourceBranch && gitLabProvider.isRateLimitCritical(workspace)) return LiveHead.UNKNOWN;
+    private LiveHead readLiveHead(
+            long workspace, MrCoordinates mr, String reviewedRequest, String reviewed, boolean checkSourceBranch) {
+        if (checkSourceBranch && gitLabProvider.isRateLimitCritical(workspace)) return LiveHead.RATE_LIMITED;
         var request = mergeRequestHead(workspace, mr, checkSourceBranch);
-        if (request == null) return LiveHead.UNKNOWN;
+        if (request == null) return LiveHead.READ_FAILED;
+        // Without an ID nothing proves which request the number names: the send waits for a read that does.
+        String id = request.field("project.mergeRequest.id").getValue();
+        if (id == null || id.isBlank()) return LiveHead.READ_FAILED;
+        if (!id.equals(reviewedRequest)) return LiveHead.REPLACED;
         String diffHead = request.field("project.mergeRequest.diffHeadSha").getValue();
-        if (diffHead == null || diffHead.isBlank()) return LiveHead.UNKNOWN;
+        if (diffHead == null || diffHead.isBlank()) return LiveHead.READ_FAILED;
         if (!diffHead.equalsIgnoreCase(reviewed)) return LiveHead.MOVED;
         String state = request.field("project.mergeRequest.state").getValue();
-        if (state == null) return LiveHead.UNKNOWN;
+        if (state == null) return LiveHead.READ_FAILED;
         if ("merged".equals(state)) return LiveHead.CURRENT;
         if (checkSourceBranch) {
             Boolean exists =
                     request.field("project.mergeRequest.sourceBranchExists").getValue();
             return "opened".equals(state) && Boolean.FALSE.equals(exists)
                     ? LiveHead.SOURCE_BRANCH_MISSING
-                    : LiveHead.UNKNOWN;
+                    : LiveHead.READ_FAILED;
         }
 
         String branch = request.field("project.mergeRequest.sourceBranch").getValue();
         String source =
                 request.field("project.mergeRequest.sourceProject.fullPath").getValue();
-        if (branch == null || source == null) return readLiveHead(workspace, mr, reviewed, true);
+        if (branch == null || source == null) return readLiveHead(workspace, mr, reviewedRequest, reviewed, true);
         // The full branch ref: a tag of the same name could still point at the reviewed commit.
         var ref =
                 graphQl(workspace, "GetFeedbackBranchHead", Map.of("fullPath", source, "ref", "refs/heads/" + branch));
-        if (ref == null) return LiveHead.UNKNOWN;
+        if (ref == null) return LiveHead.READ_FAILED;
         String branchHead = ref.field("project.repository.commit.sha").getValue();
-        if (branchHead == null || branchHead.isBlank()) return readLiveHead(workspace, mr, reviewed, true);
+        if (branchHead == null || branchHead.isBlank())
+            return readLiveHead(workspace, mr, reviewedRequest, reviewed, true);
         return branchHead.equalsIgnoreCase(reviewed) ? LiveHead.CURRENT : LiveHead.MOVED;
     }
 
@@ -197,25 +212,28 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                             ? diffVersions.read(workspace, mr, target.version())
                             : null;
             var expected = new LinkedHashMap<String, Map<String, Object>>();
+            var alternatives = new HashMap<String, Map<String, Object>>();
             for (var note : publication.notes()) {
+                if (note.anchor().endLine() != null
+                        && (version == null || note.anchor().side() == null)) return publication.notSent();
                 var position = version == null ? null : GitLabDiffPositions.build(version, note.anchor());
-                if (note.anchor().endLine() != null && position == null) return publication.notSent();
                 String anchorVersion = note.anchor().side() == CitationSide.OLD
                         ? target.version().baseVersion()
                         : revision;
                 if (anchorVersion == null) return publication.notSent();
-                var fields = new LinkedHashMap<String, Object>();
-                fields.put(
-                        "note",
-                        position == null
-                                ? locationBody(footer, project, anchorVersion, note.anchor(), note)
-                                : lineBody(footer, note));
-                if (position != null) fields.put("position", position.request());
-                expected.put(note.writeKey(), fields);
+                var linked = Map.<String, Object>of(
+                        "note", locationBody(footer, project, anchorVersion, note.anchor(), note));
+                if (position == null) {
+                    expected.put(note.writeKey(), linked);
+                } else {
+                    expected.put(
+                            note.writeKey(), Map.of("note", lineBody(footer, note), "position", position.request()));
+                    alternatives.put(note.writeKey(), linked);
+                }
             }
             String api = GitLabDiffVersionReader.mergeRequestApi(tokenService.resolveServerUrl(workspace), mr);
             var staging = Staging.of(api, publication);
-            var pending = ownDrafts(workspace, api, scan.author(), expected);
+            var pending = ownDrafts(workspace, api, scan.author(), expected, alternatives);
             egressGuard.requireDeliveryAllowed("gitlab.publish-feedback-package");
             // A refused fence started nothing: the copies stay as they were.
             if (!fence.beforeCreate(publication.copyIds(), List.of())) return CopyWriteResult.of(List.of());
@@ -229,6 +247,17 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                         HttpMethod.POST,
                         http.authorized(workspace, URI.create(api + "/draft_notes")),
                         entry.getValue());
+                var linked = alternatives.get(entry.getKey());
+                if (linked != null && created.refusedPosition()) {
+                    if (gitLabProvider.isRateLimitCritical(workspace)) return publication.attempted();
+                    if (!fence.beforeCreate(List.of(), List.of())) return discarded(workspace, staging, publication);
+                    entry.setValue(linked);
+                    created = http.exchange(
+                            workspace,
+                            HttpMethod.POST,
+                            http.authorized(workspace, URI.create(api + "/draft_notes")),
+                            linked);
+                }
                 int status = created.status();
                 // Only a client error proves GitLab refused the draft. A server error or a timeout, such as a proxy's
                 // 504, can answer while GitLab still saves it: that draft is settled by a later readback.
@@ -236,7 +265,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 if (status < 200 || status >= 300) return publication.attempted();
             }
             // Bulk publish includes every draft of this token. Refuse drafts outside this exact checked package.
-            if (ownDrafts(workspace, api, scan.author(), expected).size() != expected.size())
+            if (ownDrafts(workspace, api, scan.author(), expected, Map.of()).size() != expected.size())
                 return publication.attempted();
             egressGuard.requireDeliveryAllowed("gitlab.submit-feedback-package");
             if (!fence.beforeNotify()) return discarded(workspace, staging, publication);
@@ -272,12 +301,25 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     /** Reads all this token's drafts, adopting only exact bodies and positions from this package. */
-    private Set<String> ownDrafts(long workspace, String api, long author, Map<String, Map<String, Object>> expected) {
+    private Set<String> ownDrafts(
+            long workspace,
+            String api,
+            long author,
+            Map<String, Map<String, Object>> expected,
+            Map<String, Map<String, Object>> alternatives) {
         var found = new HashSet<String>();
         for (var draft : drafts(workspace, api)) {
             String body = draft.path("note").asString("");
             String key = ScmFeedbackFormatter.lastDeliveryKey(body);
             var fields = key == null ? null : expected.get(key);
+            // A lost response can leave the linked draft in place. The final check accepts only the chosen form.
+            var linked = key == null ? null : alternatives.get(key);
+            if (linked != null
+                    && linked.get("note") instanceof String text
+                    && ScmFeedbackFormatter.sameCopy(body, text)) {
+                fields = linked;
+                expected.put(Objects.requireNonNull(key), linked);
+            }
             if (fields == null
                     || !(fields.get("note") instanceof String note)
                     || !ScmFeedbackFormatter.sameCopy(body, note)
@@ -314,8 +356,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     /**
-     * Deletes the token's drafts of this package: a draft whose closing markers are one of its notes' write marker and
-     * delivery tag. GitLab lists and deletes only the token's own drafts; one that a person wrote is left alone.
+     * Deletes the token's drafts that end with one of this package's note markers. GitLab lists and deletes only the
+     * token's own drafts, so a draft by another author stays in place.
      */
     private boolean discard(long workspace, Staging staging) {
         if (staging.markers().isEmpty()) return true;
@@ -327,7 +369,6 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 String marker = staging.markers().get(key);
                 if (marker != null
                         && ScmFeedbackFormatter.carries(body, marker)
-                        && ScmFeedbackFormatter.carries(body, ScmFeedbackFormatter.deliveryTag(key))
                         && draft.path("id").isIntegralNumber()
                         && !delete(workspace, staging.api(), draft.path("id").longValue())) return false;
             }
@@ -535,15 +576,13 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
 
     // A range copy names its placement; a body without it is an end-line copy, as written before ranges.
     private String lineBody(Footer footer, LineNote item) {
-        if (!GitLabDiscussionNotes.ranged(item.anchor())) return postedBody(footer, item);
+        if (!item.anchor().ranged()) return postedBody(footer, item);
         return footer.appendLineNotePrompt(PostedText.of(item.body()))
                 + "\n"
                 + ScmFeedbackFormatter.provenanceLine(item.provenance())
-                + item.writeMarker()
-                + "\n"
                 + RANGE_PLACEMENT
                 + "\n"
-                + ScmFeedbackFormatter.deliveryTag(item.writeKey());
+                + item.writeMarker();
     }
 
     // Only GitLab's record of both ends verifies a placed range; a range it does not hold proves nothing delivered.
@@ -571,10 +610,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     private String postedBody(Footer footer, LineNote item) {
-        String body = footer.appendLineNotePrompt(PostedText.of(item.body()));
-        body = body + "\n" + ScmFeedbackFormatter.provenanceLine(item.provenance()) + item.writeMarker();
-        String key = item.writeKey();
-        return body + "\n" + ScmFeedbackFormatter.deliveryTag(key);
+        return footer.appendLineNotePrompt(PostedText.of(item.body()))
+                + "\n"
+                + ScmFeedbackFormatter.provenanceLine(item.provenance())
+                + item.writeMarker();
     }
 
     // File names stay inside the encoded URL; link text contains only line coordinates.
@@ -606,8 +645,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             @Nullable CopyForm copyForm,
             boolean rangePending) {
         CopyReceipt preserved(LineNote item) {
-            return new CopyReceipt(
-                    item.copyId(), CopyDisposition.PRESERVED_EXISTING, noteId, url, null, copyForm, discussionId);
+            var disposition = copyForm == CopyForm.FILE_NOTE && item.anchor().endLine() != null
+                    ? CopyDisposition.FELL_BACK
+                    : CopyDisposition.PRESERVED_EXISTING;
+            return new CopyReceipt(item.copyId(), disposition, noteId, url, null, copyForm, discussionId);
         }
 
         Copy confirmed(boolean range) {

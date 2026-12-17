@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796851322796-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="person_data_request" columnName="selections_json"/>
+            <columnExists tableName="person_data_request" columnName="counts_json"/>
+            <columnExists tableName="person_data_request" columnName="completed_json"/>
+        </preConditions>
+        <comment>An erasure keeps the title and body of an Outline document that the person edited or collaborated on: the document is the team's work. The outline_document_content store goes. A person-data request keys its selections, counts and receipts by store, and a server fails a request that names a store it does not know, so each request loses that key. A changed selection of an open erasure expires the ready account exports that it can affect, as a resume does. Stopped upgrade only.</comment>
+        <sql splitStatements="false"><![CDATA[
+UPDATE person_data_request SET selections_json = (CAST(selections_json AS jsonb) - 'outline_document_content')::text WHERE selections_json IS NOT NULL AND jsonb_exists(CAST(selections_json AS jsonb), 'outline_document_content');
+UPDATE person_data_request SET counts_json = (CAST(counts_json AS jsonb) - 'outline_document_content')::text WHERE jsonb_exists(CAST(counts_json AS jsonb), 'outline_document_content');
+UPDATE person_data_request SET completed_json = (CAST(completed_json AS jsonb) - 'outline_document_content')::text WHERE jsonb_exists(CAST(completed_json AS jsonb), 'outline_document_content');
+        ]]></sql>
+        <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

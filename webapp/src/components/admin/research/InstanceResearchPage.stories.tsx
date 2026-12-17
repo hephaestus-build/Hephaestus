@@ -1,5 +1,6 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { problemType } from "@/lib/problem-detail";
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { daysAfter, daysBefore } from "@/stories/story-clock";
@@ -137,6 +138,30 @@ export const ReleaseFailed = meta.story({
 	},
 });
 
+/** The server refused the export because the window has too few participants. Nothing was recorded. */
+export const ReleaseRefusedTooFewParticipants = meta.story({
+	args: {
+		release: {
+			pending: false,
+			completed: 0,
+			onRelease: fn(),
+			error: {
+				type: problemType("research-too-few-participants"),
+				status: 422,
+				title: "We could not export the dataset",
+				detail:
+					"After every filter, it would have fewer than 20 participants. A research dataset needs at least 20 participants, so nothing was exported.",
+				minPeople: 20,
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not export the dataset")).toBeVisible();
+		await expect(canvas.getByText(/needs at least 20 participants/u)).toBeVisible();
+		await expect(canvas.queryByText(/Check open datasets before you export again/u)).toBeNull();
+	},
+});
+
 export const LoadingQuestion = meta.story({
 	args: { program: { status: "loading" } },
 });
@@ -178,7 +203,12 @@ export const LoadingPasskeyStatus = meta.story({
 /** A failed status read keeps the export: the server still checks the request itself. */
 export const PasskeyStatusFailed = meta.story({
 	args: {
-		passkey: { status: "error", error: { status: 503, title: "Unavailable" }, onRetry: fn() },
+		passkey: {
+			pending: false,
+			status: "error",
+			error: { status: 503, title: "Unavailable" },
+			onRetry: fn(),
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your passkey status")).toBeVisible();

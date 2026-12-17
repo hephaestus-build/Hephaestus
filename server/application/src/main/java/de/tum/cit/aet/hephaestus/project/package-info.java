@@ -7,15 +7,18 @@
         allowedDependencies = {
             "core",
             "core::auth-dto",
+            "core::auth-ratelimit",
             "core::auth-reference",
             "core::auth-spi",
             "core::config-audit-spi",
             "core::current-account",
             "core::exception",
+            "core::installed-client-kinds",
             "core::person-data",
             "core::runtime",
             "core::web",
             "integration.core::spi",
+            "practices::spi",
             "workspace::authorization",
             "workspace::context",
             "workspace::spi"

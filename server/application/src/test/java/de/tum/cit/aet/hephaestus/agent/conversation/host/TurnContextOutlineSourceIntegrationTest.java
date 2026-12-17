@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
@@ -14,7 +13,6 @@ import de.tum.cit.aet.hephaestus.agent.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
@@ -323,7 +321,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private TurnSandboxRunKind kind(ConversationTurnContexts contexts) {
         return new TurnSandboxRunKind(
-                ConversationTurnStarts.admitting(beans, meters, mock(DigestAdmission.class)),
+                ConversationTurnStarts.admitting(beans, meters),
                 beans.getBean(TurnRunsAdapter.class),
                 runs,
                 held,
@@ -371,12 +369,15 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         var ensured =
                 sandboxes.ensure(workspace.getId(), TurnRunsAdapter.subject(in.getId()), AgentSandboxKind.CONVERSATION);
         var sandbox = sandboxes
-                .authenticate(new SandboxJwt(
-                        ensured.id(),
-                        workspace.getId(),
-                        ensured.subjectKey(),
-                        "test",
-                        Instant.now().plusSeconds(300)))
+                .authenticate(
+                        new SandboxJwt(
+                                ensured.id(),
+                                workspace.getId(),
+                                ensured.subjectKey(),
+                                "test",
+                                Instant.now().plusSeconds(300)),
+                        "127.0.0.1")
+                .sandbox()
                 .orElseThrow();
         var lease = sandboxes
                 .lease(

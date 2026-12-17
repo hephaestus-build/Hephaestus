@@ -15,6 +15,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		projects: [
 			{
 				repositoryItemId: "4101",

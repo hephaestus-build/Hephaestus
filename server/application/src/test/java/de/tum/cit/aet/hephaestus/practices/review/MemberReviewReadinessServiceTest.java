@@ -177,15 +177,6 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReportChoiceRequiredWhenTheMemberHasNotChosen() {
-        lenient()
-                .when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT))
-                .thenReturn(Optional.of(AiRefusalReason.CHOICE_REQUIRED));
-
-        assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.CHOICE_REQUIRED);
-    }
-
-    @Test
     void shouldReportNoModelBeforeNoPracticeWhenNoModelServesTheMember() {
         stored.clear();
         lenient()
@@ -247,11 +238,11 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReportApprovalWhenTheWorkspaceNeverChoseAFeedbackMode() {
+    void shouldReportNoApprovalWhenTheWorkspaceNeverChoseAFeedbackMode() {
         lenient().when(defaults.rawDefaultFeedbackMode(WORKSPACE)).thenReturn(null);
 
         assertThat(service.readiness(WORKSPACE, ACCOUNT).approvalBeforePosting())
-                .isTrue();
+                .isFalse();
     }
 
     private @Nullable ReviewReadinessBlocker blocker() {

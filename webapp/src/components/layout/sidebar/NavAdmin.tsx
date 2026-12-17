@@ -13,6 +13,7 @@ import {
 	ScrollText,
 	Settings2,
 	Network,
+	Users,
 	Workflow,
 } from "lucide-react";
 
@@ -24,7 +25,6 @@ import {
 	SidebarGroup,
 	SidebarGroupLabel,
 	SidebarMenu,
-	SidebarMenuBadge,
 	SidebarMenuButton,
 	SidebarMenuItem,
 	SidebarMenuSubButton,
@@ -36,8 +36,6 @@ export interface NavAdminProps {
 	isOwner?: boolean;
 	integrationKinds: readonly IntegrationCatalogEntry["kind"][];
 	scmProviderType?: "GITHUB" | "GITLAB";
-	/** Feedback awaiting an admin's approval, shown beside Practice reviews; nothing while unknown. */
-	awaitingApproval?: number;
 }
 
 export function NavAdmin({
@@ -45,7 +43,6 @@ export function NavAdmin({
 	integrationKinds,
 	isOwner = false,
 	scmProviderType = "GITHUB",
-	awaitingApproval,
 }: NavAdminProps) {
 	const matchRoute = useMatchRoute();
 
@@ -54,6 +51,9 @@ export function NavAdmin({
 	);
 	const onMembers = Boolean(matchRoute({ to: "/w/$workspaceSlug/admin/members", fuzzy: true }));
 	const onTeams = Boolean(matchRoute({ to: "/w/$workspaceSlug/admin/teams", fuzzy: true }));
+	const onTeamProjects = Boolean(
+		matchRoute({ to: "/w/$workspaceSlug/admin/team-projects", fuzzy: true }),
+	);
 	const onReview = Boolean(
 		matchRoute({ to: "/w/$workspaceSlug/admin/practices/review", fuzzy: true }),
 	);
@@ -86,13 +86,6 @@ export function NavAdmin({
 	const ScmIcon = scmProviderType === "GITLAB" ? GitLabIcon : GitHubIcon;
 	const scmLabel = scmProviderType === "GITLAB" ? "GitLab" : "GitHub";
 	const scmKind = scmProviderType === "GITLAB" ? "GITLAB" : "GITHUB";
-	const awaiting =
-		awaitingApproval !== undefined && awaitingApproval > 0
-			? {
-					count: awaitingApproval,
-					phrase: `${awaitingApproval} ${awaitingApproval === 1 ? "piece" : "pieces"} of feedback awaiting approval`,
-				}
-			: undefined;
 
 	return (
 		<SidebarGroup>
@@ -102,7 +95,6 @@ export function NavAdmin({
 					label="Practices"
 					icon={<ClipboardCheck />}
 					active={onSection}
-					badge={awaiting}
 					// The section opens on what the reviews need from the admin; setup is the occasional visit.
 					landingLink={
 						<Link
@@ -125,18 +117,8 @@ export function NavAdmin({
 							}
 						>
 							<Workflow />
-							<span>
-								Practice reviews
-								{awaiting && <span className="sr-only"> ({awaiting.phrase})</span>}
-							</span>
+							<span>Practice reviews</span>
 						</SidebarMenuSubButton>
-						{awaiting && (
-							// The link names the count for a screen reader; this is its picture. The badge
-							// aligns itself only beside a menu button, not a sub-button, so it is placed here.
-							<SidebarMenuBadge aria-hidden className="top-1">
-								{awaiting.count}
-							</SidebarMenuBadge>
-						)}
 					</SidebarMenuSubItem>
 					<SidebarMenuSubItem>
 						<SidebarMenuSubButton
@@ -199,6 +181,16 @@ export function NavAdmin({
 					>
 						<Network />
 						<span>Team setup</span>
+					</SidebarMenuButton>
+				</SidebarMenuItem>
+				<SidebarMenuItem>
+					<SidebarMenuButton
+						tooltip="Team projects"
+						isActive={onTeamProjects}
+						render={<Link to="/w/$workspaceSlug/admin/team-projects" params={{ workspaceSlug }} />}
+					>
+						<Users />
+						<span>Team projects</span>
 					</SidebarMenuButton>
 				</SidebarMenuItem>
 				{isOwner && (

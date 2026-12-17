@@ -167,11 +167,11 @@ export const Submitting = meta.story({
 
 export const SubmitFailed = meta.story({
 	render: (args) => <AfterSubmit {...args} outcome={{ status: "error" }} />,
-	play: async () => {
+	play: async ({ canvas }) => {
 		await acceptTerms();
 		await answer(/keep my data out of research/u);
 		await userEvent.click(screen.getByRole("button", { name: "Save and continue" }));
-		await expect(screen.getByRole("alert")).toHaveTextContent(/were not saved/iu);
+		await expect(canvas.getByRole("alert")).toHaveTextContent(/were not saved/iu);
 		await expect(screen.getByRole("button", { name: "Save and continue" })).toBeEnabled();
 	},
 });
@@ -179,7 +179,7 @@ export const SubmitFailed = meta.story({
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
 export const FailedToLoad = meta.story({
-	args: { state: { status: "error", error: new Error("offline"), onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: new Error("offline"), onRetry: fn() } },
 	play: async () => {
 		await expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(screen.queryByRole("checkbox")).toBeNull();

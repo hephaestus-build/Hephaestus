@@ -36,6 +36,7 @@ export interface HeaderProps {
 	isProduction: boolean;
 	/** Unavailable means that the server cannot say who is signed in, so the header offers no sign-in. */
 	session: Session;
+	sessionRetryPending: boolean;
 	name?: string;
 	username?: string;
 	avatarUrl?: string;
@@ -67,6 +68,7 @@ export default function Header({
 	environmentName,
 	isProduction,
 	session,
+	sessionRetryPending,
 	name,
 	username,
 	workspaceSlug,
@@ -271,9 +273,13 @@ export default function Header({
 						) : null}
 					</p>
 					{session === "unavailable" && (
-						<Button variant="outline" size="sm" onClick={onRetrySession}>
-							<span className="sm:hidden">Retry</span>
-							<span className="max-sm:hidden">Try again</span>
+						<Button
+							variant="outline"
+							size="sm"
+							pending={sessionRetryPending}
+							onClick={onRetrySession}
+						>
+							{sessionRetryPending ? "Reconnecting…" : "Reconnect"}
 						</Button>
 					)}
 				</div>

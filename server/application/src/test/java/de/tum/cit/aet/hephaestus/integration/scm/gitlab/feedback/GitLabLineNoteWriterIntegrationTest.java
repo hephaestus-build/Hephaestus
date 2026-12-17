@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
@@ -62,6 +63,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var guard = mock(OutboundEgressGuard.class);
         var targets = mock(ScmFeedbackTargetResolver.class);
         when(targets.subject(target, IntegrationKind.GITLAB)).thenReturn("group/project!42");
+        when(targets.nativeId(target, IntegrationKind.GITLAB)).thenReturn(42L);
         var gitlab = new ScriptedGitLabNotes(guard, targets);
         gitlab.rejectPositions(scenario == MergeRequestCase.REJECTED_POSITION);
         gitlab.head(42, head);
@@ -104,11 +106,10 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         when(resolution.resolve(any())).thenReturn(target);
         when(resolution.resolveExisting(any())).thenReturn(target);
         var corrector =
-                new PostedCopyCorrector(copies, visibility, List.of(gitlab.channel()), List.of(writer), transactions);
+                new PostedCopyCorrector(copies, visibility, List.of(gitlab.channel()), List.of(writer), corrections);
         sender = sender(new FeedbackSendService(
                 transactions,
                 resolution,
-                List.of(gitlab.channel()),
                 List.of(writer),
                 corrector,
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
@@ -132,10 +133,13 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
             return;
         }
         if (scenario == MergeRequestCase.REJECTED_POSITION) {
-            assertThat(current().getState()).isNotEqualTo(FeedbackState.DELIVERED);
+            assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+            assertThat(children().get(1).getKind()).isEqualTo(FeedbackCopyKind.FILE_NOTE);
             assertThat(gitlab.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
-                    .isEmpty();
-            assertThat(gitlab.bulkPublications()).isZero();
+                    .hasSize(2)
+                    .anySatisfy(
+                            comment -> assertThat(comment.body()).contains("/-/blob/" + base + "/src/A.java#L10-12"));
+            assertThat(gitlab.bulkPublications()).isOne();
             return;
         }
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
@@ -144,13 +148,15 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(copy.getKind()).isEqualTo(FeedbackCopyKind.LINE_NOTE);
         assertThat(copy.getWriteStartedAt()).isNotNull();
         assertThat(reads.get()).isEqualTo(2);
+        String writeMarker = Objects.requireNonNull(copy.getWriteMarker());
+        var marker = DeliveryKeys.workMarkerOf(writeMarker).orElseThrow();
         var note = new LineNote(
                 copy.getId(),
                 new FeedbackAnchor(
                         Objects.requireNonNull(copy.getPath()), copy.getStartLine(), copy.getEndLine(), copy.getSide()),
                 Objects.requireNonNull(copy.getBody()),
-                Objects.requireNonNull(copy.getWriteKey()),
-                Objects.requireNonNull(copy.getWriteMarker()));
+                marker.key() + ":" + marker.part(),
+                writeMarker);
         assertThat(writer.findPosted(target, new OnWorkPackage(null, List.of(note))))
                 .singleElement()
                 .satisfies(receipt -> {

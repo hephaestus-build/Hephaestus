@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { BrainCircuit, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { DocLink } from "@/components/common/DocLink";
+import { readRetry } from "@/components/common/panel-state";
 import { toolChoiceTestState } from "@/lib/llm-tool-choice-test";
 import { toast } from "@/lib/toast";
 
@@ -164,6 +165,7 @@ function AdminLlmPage() {
 	);
 
 	const workspacesQuery = useQuery(adminListWorkspacesOptions());
+	const workspacesRetry = readRetry(workspacesQuery);
 	const workspaceOptions = (workspacesQuery.data ?? []).map((w) => ({
 		id: w.id,
 		displayName: w.displayName,
@@ -362,9 +364,7 @@ function AdminLlmPage() {
 				<QueryErrorAlert
 					error={modelsQuery.error}
 					title="We could not load models"
-					onRetry={() => {
-						void modelsQuery.refetch();
-					}}
+					{...readRetry(modelsQuery)}
 				/>
 			);
 		} else {
@@ -420,9 +420,7 @@ function AdminLlmPage() {
 				loading={connectionsQuery.isLoading}
 				isError={connectionsQuery.isError}
 				error={connectionsQuery.error}
-				onRetry={() => {
-					void connectionsQuery.refetch();
-				}}
+				{...readRetry(connectionsQuery)}
 				mutatingIds={mutatingConnectionIds}
 				addDisabled={createConnection.isPending}
 				selectedId={selectedConnection?.id ?? null}
@@ -453,9 +451,7 @@ function AdminLlmPage() {
 				<QueryErrorAlert
 					error={settingsQuery.error}
 					title="We could not load AI settings"
-					onRetry={() => {
-						void settingsQuery.refetch();
-					}}
+					{...readRetry(settingsQuery)}
 				/>
 			) : (
 				<InstanceLlmSettingsCard
@@ -557,9 +553,8 @@ function AdminLlmPage() {
 				workspaceOptions={workspaceOptions}
 				isLoadingWorkspaces={workspacesQuery.isLoading}
 				workspacesError={workspacesQuery.error}
-				onRetryWorkspaces={() => {
-					void workspacesQuery.refetch();
-				}}
+				workspacesRetryPending={workspacesRetry.pending}
+				onRetryWorkspaces={workspacesRetry.onRetry}
 				pending={accessDialog !== null && mutatingModelIds.has(accessDialog.model.id)}
 				onSave={(body) => {
 					if (accessDialog !== null) {

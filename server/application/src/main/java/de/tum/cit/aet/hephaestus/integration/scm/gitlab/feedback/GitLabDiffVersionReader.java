@@ -5,7 +5,11 @@ import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabMr
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenService;
@@ -27,7 +31,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
-class GitLabDiffVersionReader {
+class GitLabDiffVersionReader implements ScmDiffVersionSource {
     private static final Logger log = LoggerFactory.getLogger(GitLabDiffVersionReader.class);
     private static final int PAGE_SIZE = 100;
     private static final int MAX_PAGES = 50;
@@ -41,10 +45,52 @@ class GitLabDiffVersionReader {
                 .build();
     }
 
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public Version capture(long workspaceId, String projectPath, int number, String base, String head) {
+        try {
+            var mr = new GitLabMrResolver.MrCoordinates(projectPath, number);
+            return find(workspaceId, mr, versionsUrl(workspaceId, mr), base, head);
+        } catch (FeedbackDeliveryException e) {
+            throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "GitLab diff version unavailable", e);
+        }
+    }
+
     // Only the reviewed version can prove a line unpositionable; any other answer stops before a write.
     GitLabDiffPositions.Version read(long workspaceId, GitLabMrResolver.MrCoordinates mr, ItemVersion pinned) {
-        String head = ScmVersion.reviewedHead(pinned);
-        String root = mergeRequestApi(tokens.resolveServerUrl(workspaceId), mr) + "/versions";
+        String root = versionsUrl(workspaceId, mr);
+        var version = find(
+                workspaceId, mr, root, Objects.requireNonNull(pinned.baseVersion()), ScmVersion.reviewedHead(pinned));
+        try {
+            var detail = get(workspaceId, root + "/" + version.id())
+                    .bodyToMono(GitLabDiffPositions.Version.class)
+                    .block(GRAPHQL_TIMEOUT);
+            var diffs = detail == null ? null : detail.diffs();
+            if (detail == null
+                    || detail.id() != version.id()
+                    || !version.head().equals(detail.head())
+                    || !version.base().equals(detail.base())
+                    || !Objects.equals(version.start(), detail.start())
+                    || diffs == null
+                    || diffs.stream().anyMatch(Objects::isNull))
+                throw new FeedbackDeliveryException("A GitLab diff version was not read completely");
+            return detail;
+        } catch (FeedbackDeliveryException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new FeedbackDeliveryException("GitLab diff version could not be read", e);
+        }
+    }
+
+    private String versionsUrl(long workspaceId, GitLabMrResolver.MrCoordinates mr) {
+        return mergeRequestApi(tokens.resolveServerUrl(workspaceId), mr) + "/versions";
+    }
+
+    private Version find(long workspaceId, GitLabMrResolver.MrCoordinates mr, String root, String base, String head) {
         try {
             for (int page = 1; page <= MAX_PAGES; page++) {
                 var versions = get(workspaceId, root + "?per_page=" + PAGE_SIZE + "&page=" + page)
@@ -53,22 +99,11 @@ class GitLabDiffVersionReader {
                 if (versions == null) throw new FeedbackDeliveryException("GitLab diff versions returned no answer");
                 for (var version : versions) {
                     if (version == null) throw new FeedbackDeliveryException("A GitLab diff version was not read");
-                    if (!head.equals(version.head()) || !Objects.equals(pinned.baseVersion(), version.base())) continue;
+                    if (!head.equals(version.head()) || !base.equals(version.base())) continue;
                     if (version.id() <= 0) throw new FeedbackDeliveryException("A GitLab diff version has no id");
-                    var detail = get(workspaceId, root + "/" + version.id())
-                            .bodyToMono(GitLabDiffPositions.Version.class)
-                            .block(GRAPHQL_TIMEOUT);
-                    var diffs = detail == null ? null : detail.diffs();
-                    if (detail == null
-                            || detail.id() != version.id()
-                            || !head.equals(detail.head())
-                            || !Objects.equals(pinned.baseVersion(), detail.base())
-                            || !Objects.equals(version.start(), detail.start())
-                            || !GitLabDiffPositions.validSha(detail.start())
-                            || diffs == null
-                            || diffs.stream().anyMatch(Objects::isNull))
-                        throw new FeedbackDeliveryException("A GitLab diff version was not read completely");
-                    return detail;
+                    if (!GitLabDiffPositions.validSha(version.start()))
+                        throw new FeedbackDeliveryException("A GitLab diff version has no valid start SHA");
+                    return new Version(version.id(), base, Objects.requireNonNull(version.start()), head);
                 }
                 if (versions.size() < PAGE_SIZE) {
                     log.warn(

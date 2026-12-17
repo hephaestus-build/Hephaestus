@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -220,16 +221,13 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID enqueue(String lane) {
-        return actions.enqueue(new ActionRequest(
+        return actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.FILE_ISSUE,
                 null,
                 lane,
                 lane + ":" + UUID.randomUUID(),
                 JsonNodeFactory.instance.objectNode(),
-                null,
-                3,
-                null,
-                null));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()))));
     }
 
     private @Nullable String state(UUID id) {

@@ -16,8 +16,8 @@ import {
 	type ContextEnvironment,
 	resultPage,
 	resolveContext,
+	SharedWorkReads,
 	workFeedback,
-	WorkspaceDirectory,
 } from "~/background/context";
 import { toRpcError, WorkerError } from "~/background/errors";
 import { discoverInstance } from "~/background/instance";
@@ -28,6 +28,7 @@ import {
 	grantedPatterns,
 	reconcileProviderScript,
 	siteAccessEntries,
+	workspaceSites,
 } from "~/background/site-access";
 import {
 	chromeIntentStore,
@@ -67,8 +68,6 @@ function broadcast(event: RpcEvent): void {
 	};
 	void send();
 }
-
-const directory = new WorkspaceDirectory();
 
 export const session = new SessionStore({
 	storage: chromeSessionStorage,
@@ -225,6 +224,9 @@ async function requireInstance(): Promise<InstanceConfig> {
 	return instance;
 }
 
+/** The one place a `work` read in flight is shared across this worker's requests. */
+const workReads = new SharedWorkReads();
+
 /**
  * Everything an authenticated command needs, from one session snapshot: the instance is the issuer
  * of the stored credentials, so an instance read and a credential read can never be paired from two
@@ -249,7 +251,7 @@ async function environment(): Promise<ContextEnvironment<AuthenticatedApi>> {
 			}
 			return url;
 		},
-		directory,
+		reads: workReads,
 		now: () => new Date(),
 	};
 }
@@ -453,7 +455,7 @@ const handlers: { [K in keyof RpcResponses]: Handler<K> } = {
 
 	async "list-site-access"() {
 		const env = await environment();
-		const sites = await directory.sites(env.api);
+		const sites = await workspaceSites(env.api);
 		return siteAccessEntries(sites, await grantedPatterns());
 	},
 

@@ -15,6 +15,7 @@ public enum ReviewRequestReason {
     PRACTICES_DISABLED,
     NO_ACTIVE_PRACTICE,
     REVIEW_MODEL_UNBOUND,
+    /** The person declined AI, made no choice, or chose a tier that no ready model is within. */
     MEMBER_AI_DECLINED,
     PERSON_DATA_ERASED,
     FEEDBACK_MODE_OFF,
@@ -33,6 +34,11 @@ public enum ReviewRequestReason {
     LEGACY_REVIEW_UNBOUND,
     /** The occasion kept no usable record of the work as it was; the current work is never reviewed in its place. */
     OCCASION_EVIDENCE_UNAVAILABLE,
+    /**
+     * The occasion kept its record, and the evidence that it pins is larger than a review holds. It says nothing about
+     * the work. A newer version of the item opens a new occasion.
+     */
+    EVIDENCE_TOO_LARGE,
     /** The occasion waits in its item's quiet window, which a newer occasion of the item extends up to the cap. */
     QUIET_WINDOW,
     /**

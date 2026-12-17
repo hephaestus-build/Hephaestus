@@ -246,7 +246,7 @@ Enforced by:
 - `ResultAdmissionIntegrationTest#shouldCallAStalePracticeReplacedWhileANewerOpenReviewCanStillMeasureIt`
 - `ResultAdmissionIntegrationTest#shouldCallAStalePracticeSourcesMovedWhenTheNewerReviewWithheldIt`
 - `ResultAdmissionIntegrationTest#shouldAskOnceForAFollowUpThatReadsTheReviewsOwnOccasionWhenReviewsEndOwingPractices`
-- `ResultAdmissionServiceTest#shouldStopTheOpenPracticesAsNotRunAndSealWhenTheRetryFindsTheSourcesStale`
+- `ReviewEndToEndIntegrationTest#shouldAdmitTheStagedPracticeWhenAPushMovesTheVersionBeforeTheContinuation`
 - `ReviewJobCompletionServiceTest#shouldCarryEveryPracticeOfARunThatTimedOutBeforeItMeasuredOne`
 
 ## Update — 2026-11-21: a push measures only practices whose feedback reaches someone
@@ -579,3 +579,8 @@ It keeps the rules for evidence, admission and the seal.
 
 **Planned check.** Seal a Result for one practice when evidence capture fails for another.
 The review records both outcomes. An internal review starts no delivery.
+
+## Update — 2026-12-06: two migration tests go with the upgrade floor
+
+`ProblemLineageIdentityMigrationTest` and `ProblemIdentityMigrationTest` were removed with the upgrade floor of 1.0.0-rc.26.
+They covered only the conversion of rows from before their change sets. No other decision or confirmation changes.

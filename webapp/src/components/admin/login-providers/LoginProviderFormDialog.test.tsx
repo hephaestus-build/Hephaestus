@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -33,6 +33,74 @@ const outlineProvider: LoginProviderView = {
 };
 
 describe("LoginProviderFormDialog", () => {
+	it("describes invalid fields and clears their errors when corrected", async () => {
+		const onCreate = vi.fn();
+		render(
+			<LoginProviderFormDialog
+				open
+				onOpenChange={vi.fn()}
+				editing={null}
+				pending={false}
+				onCreate={onCreate}
+				onUpdate={vi.fn()}
+			/>,
+		);
+
+		const registrationId = screen.getByRole("textbox", { name: "Registration ID" });
+		const baseUrl = screen.getByRole("textbox", { name: "Instance base URL" });
+		fireEvent.change(registrationId, { target: { value: "GitLab Acme" } });
+		fireEvent.change(baseUrl, { target: { value: "http://gitlab.example.com" } });
+		fireEvent.change(screen.getByLabelText("Client ID"), { target: { value: "client" } });
+		fireEvent.change(screen.getByLabelText("Client secret"), { target: { value: "secret" } });
+		fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
+
+		await waitFor(() => {
+			expect(registrationId.getAttribute("aria-invalid")).toBe("true");
+			expect(
+				screen.getByRole("textbox", {
+					name: "Registration ID",
+					description:
+						/The stable ID in the OAuth callback path.*Use lowercase letters, digits, and hyphens\. Start with a letter\./u,
+				}),
+			).toBe(registrationId);
+			expect(baseUrl.getAttribute("aria-invalid")).toBe("true");
+			expect(
+				screen.getByRole("textbox", {
+					name: "Instance base URL",
+					description: /Enter an HTTPS URL\./u,
+				}),
+			).toBe(baseUrl);
+		});
+		expect(document.activeElement).toBe(registrationId);
+		expect(onCreate).not.toHaveBeenCalled();
+
+		fireEvent.change(registrationId, { target: { value: " gitlab-acme " } });
+		await waitFor(() => {
+			expect(registrationId.getAttribute("aria-invalid")).toBeNull();
+			expect(
+				screen.queryByRole("textbox", {
+					name: "Registration ID",
+					description: /Start with a letter/u,
+				}),
+			).toBeNull();
+		});
+		expect(baseUrl.getAttribute("aria-invalid")).toBe("true");
+
+		fireEvent.change(baseUrl, { target: { value: "https://gitlab.example.com" } });
+		fireEvent.change(screen.getByLabelText("Display name"), { target: { value: " Acme " } });
+		fireEvent.change(screen.getByLabelText("Scopes"), { target: { value: " read_user " } });
+		fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
+		expect(onCreate).toHaveBeenCalledWith({
+			registrationId: "gitlab-acme",
+			type: "GITLAB",
+			displayName: "Acme",
+			baseUrl: "https://gitlab.example.com",
+			clientId: "client",
+			clientSecret: "secret",
+			scopes: "read_user",
+		});
+	});
+
 	it("edits Slack identity providers without requiring a base URL", () => {
 		const onUpdate = vi.fn<ComponentProps<typeof LoginProviderFormDialog>["onUpdate"]>();
 		render(
@@ -110,6 +178,73 @@ describe("LoginProviderFormDialog", () => {
 			clientSecret: "outline-secret",
 			scopes: "read",
 		});
+	});
+
+	it("edits and clears the optional OpenID Connect identifier claim", async () => {
+		const onUpdate = vi.fn<ComponentProps<typeof LoginProviderFormDialog>["onUpdate"]>();
+		const provider: LoginProviderView = {
+			...outlineProvider,
+			type: "OIDC",
+			registrationId: "school",
+			baseUrl: "https://login.school.test/realms/students",
+			scopes: "openid profile email",
+			identifierClaim: "uid",
+		};
+		render(
+			<LoginProviderFormDialog
+				open
+				onOpenChange={vi.fn()}
+				editing={provider}
+				pending={false}
+				onCreate={vi.fn()}
+				onUpdate={onUpdate}
+			/>,
+		);
+
+		const claim = screen.getByRole<HTMLInputElement>("textbox", { name: "Identifier claim" });
+		const save = screen.getByRole("button", { name: "Save changes" });
+		expect(claim.value).toBe("uid");
+
+		fireEvent.change(claim, { target: { value: "invalid claim" } });
+		fireEvent.click(save);
+		await waitFor(() => expect(claim.getAttribute("aria-invalid")).toBe("true"));
+		expect(onUpdate).not.toHaveBeenCalled();
+
+		fireEvent.change(claim, { target: { value: "preferred_username" } });
+		fireEvent.click(save);
+		expect(onUpdate).toHaveBeenLastCalledWith(
+			"school",
+			expect.objectContaining({ identifierClaim: "preferred_username" }),
+		);
+
+		fireEvent.change(claim, { target: { value: "" } });
+		fireEvent.click(save);
+		expect(onUpdate).toHaveBeenLastCalledWith(
+			"school",
+			expect.objectContaining({ identifierClaim: "" }),
+		);
+	});
+
+	it("sends no identifier claim for an OpenID Connect edit that leaves it unchanged", () => {
+		const onUpdate = vi.fn<ComponentProps<typeof LoginProviderFormDialog>["onUpdate"]>();
+		render(
+			<LoginProviderFormDialog
+				open
+				onOpenChange={vi.fn()}
+				editing={{
+					...outlineProvider,
+					type: "OIDC",
+					registrationId: "school",
+					identifierClaim: "uid",
+				}}
+				pending={false}
+				onCreate={vi.fn()}
+				onUpdate={onUpdate}
+			/>,
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		expect(onUpdate.mock.calls[0]?.[1]).not.toHaveProperty("identifierClaim");
 	});
 
 	it("tells the admin Outline is connect-only and which redirect URI to register in Outline", () => {

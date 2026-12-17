@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Check, ExternalLink, X } from "lucide-react";
 
 import type { GitHubInstallationRequest } from "@/api/types.gen";
-import { QueryErrorAlert, type QueryErrorAlertProps } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { GitHubIcon } from "@/components/icons/brand";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +22,7 @@ export interface AdminGitHubInstallationsTableProps {
 	installations: GitHubInstallationRequest[];
 	loading: boolean;
 	/** The list could not be read: a refusal, or a first read that failed. No installation is listed. */
-	loadFailure?: Pick<QueryErrorAlertProps, "error" | "onRetry" | "pending">;
+	loadFailure?: ReadRetry & { error: unknown };
 	/** Reading the list again failed; the installations last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	/** Installations with a decision on its way to the server. Their actions wait for it. */

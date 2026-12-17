@@ -484,7 +484,7 @@ class LlmProxyService {
         if (accounting.refuseForBudget(routing)) {
             return refusal(
                     spendingRefusal,
-                    ProxyRefusal.BUDGET,
+                    accounting.budgetRefusal(routing),
                     ProxyAccounting.budgetReachedMessage(routing.connectionScope()));
         }
 
@@ -556,7 +556,7 @@ class LlmProxyService {
             if (accounting.refuseForBudget(routing)) {
                 return refusal(
                         spendingRefusal,
-                        ProxyRefusal.BUDGET,
+                        accounting.budgetRefusal(routing),
                         ProxyAccounting.budgetReachedMessage(routing.connectionScope()));
             }
             LlmConnectionHealth.Permit permit = health.acquire(routing.connectionScope(), routing.connectionId());
@@ -582,7 +582,9 @@ class LlmProxyService {
                     transports,
                     routing.conversationTurn()
                             ? handoff -> routingService.sendConversationRequest(routing, handoff)
-                            : null,
+                            : attempt.sourceType() == UsageSourceType.MENTOR_ATTEMPT
+                                    ? handoff -> routingService.sendMentorRequest(routing, handoff)
+                                    : null,
                     headers -> callPermits.learning().served(poolPermit, headers, instanceCredential));
             ProxyStreamUsageTap tap = new ProxyStreamUsageTap(objectMapper, protocol);
             tap.onFirstContent(waited -> callPermits.learning().firstToken(poolPermit, waited, instanceCredential));
@@ -1030,7 +1032,12 @@ class LlmProxyService {
                     // No cap on a stream's body: it would cut a conversation answer that keeps writing, and the
                     // exchange's
                     // limit bounds every call.
-                    var responseParts = ProxyStreamingUtils.parts(upstream, null, body);
+                    // The refusal reason that a caller reads comes from this gateway's own checks.
+                    var responseParts = ProxyStreamingUtils.parts(upstream, null, body)
+                            .doOnNext(part -> {
+                                if (part instanceof ProxyStreamingUtils.Head head)
+                                    head.headers().remove(REFUSAL_HEADER);
+                            });
                     LlmApiProtocol reviewProtocol = exchange.reviewProtocol();
                     if (reviewProtocol != null
                             && bounds != null

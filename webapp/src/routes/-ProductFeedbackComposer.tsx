@@ -47,7 +47,7 @@ export default function ProductFeedbackComposer({
 				duration: 10_000,
 				action: {
 					label: "View",
-					onClick: () => {
+					onAction: () => {
 						void navigate({ to: "/product-feedback", search: { chromeWorkspace: workspaceSlug } });
 					},
 				},
@@ -57,7 +57,7 @@ export default function ProductFeedbackComposer({
 			if (!openRef.current) {
 				toast.error("We could not confirm receipt", {
 					description: message,
-					action: { label: "Open draft", onClick: () => onViewChange("open") },
+					action: { label: "Open draft", onAction: () => onViewChange("open") },
 				});
 			}
 		},

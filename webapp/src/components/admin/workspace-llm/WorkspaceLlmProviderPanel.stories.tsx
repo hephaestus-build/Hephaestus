@@ -152,7 +152,12 @@ export const Loading = meta.story({
 
 export const LoadFailed = meta.story({
 	args: {
-		state: { status: "error", error: { status: 503, title: "Unavailable" }, onRetry: fn() },
+		state: {
+			status: "error",
+			pending: false,
+			error: { status: 503, title: "Unavailable" },
+			onRetry: fn(),
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your AI providers")).toBeVisible();

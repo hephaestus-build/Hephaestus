@@ -375,7 +375,6 @@ class ReviewsContractTest {
                 created(ReviewOrigin.REQUEST),
                 null,
                 null,
-                null,
                 created(ReviewOrigin.REQUEST).plusSeconds(600));
         Map<String, ReviewComparisonDTO> comparisons = new LinkedHashMap<>();
         comparisons.put(
@@ -503,7 +502,7 @@ class ReviewsContractTest {
      */
     private static ReviewCase notShown(ReviewCase shown, ReviewContentState state) {
         var s = shown.summary();
-        var item = ReviewContentStates.withheld(s.item());
+        var item = ReviewContentStates.withheld(s.item(), state == ReviewContentState.HIDDEN);
         var coverage = state == ReviewContentState.HIDDEN ? s.coverage() : List.<ReviewCoverageDTO>of();
         var summary = new ReviewSummaryDTO(
                 s.id(),

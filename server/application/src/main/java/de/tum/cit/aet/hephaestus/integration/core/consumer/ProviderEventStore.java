@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +36,7 @@ public class ProviderEventStore {
     private final ObjectMapper mapper;
     private final ProviderEventNotifications notifications;
     private final PersonDataCopyFence copyFence;
+    private final IntegrationMessageDispatcher dispatcher;
 
     private @Nullable EvaluationObservations evaluation;
 
@@ -47,7 +49,10 @@ public class ProviderEventStore {
             ProviderEventRepository events,
             ObjectMapper mapper,
             ProviderEventNotifications notifications,
-            PersonDataCopyFence copyFence) {
+            PersonDataCopyFence copyFence,
+            // Handlers can themselves enqueue events through this store.
+            @Lazy IntegrationMessageDispatcher dispatcher) {
+        this.dispatcher = dispatcher;
         this.events = events;
         this.mapper = mapper;
         this.notifications = notifications;
@@ -117,7 +122,9 @@ public class ProviderEventStore {
     @Transactional
     @WorkspaceAgnostic("The claim offers the queued events of every workspace and of the installation")
     public Optional<Claimed> claim(Duration lease) {
-        return events.claim(lease.toSeconds())
+        var providers = dispatcher.claimableProviders();
+        if (providers.isEmpty()) return Optional.empty();
+        return events.claim(lease.toSeconds(), providers)
                 .map(row -> new Claimed(
                         row.getId(),
                         row.getWorkspaceId(),

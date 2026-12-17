@@ -23,7 +23,7 @@ import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export type InstancePublicUsageState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			allowed: boolean;
@@ -80,6 +80,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the Hephaestus in numbers setting"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				)}
@@ -101,7 +102,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 						</AlertRegion>
 						<Field orientation="horizontal">
 							<FieldContent>
-								<FieldLabel htmlFor={id}>Publish Hephaestus in numbers</FieldLabel>
+								<FieldLabel>Publish Hephaestus in numbers</FieldLabel>
 								<FieldDescription>
 									{state.allowed
 										? "On. Anyone can read the released half-years."

@@ -13,11 +13,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,14 +42,17 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                     workspaceId,
                     from,
                     to,
+                    content.teamsParameter(),
                     after == null ? null : after.getCreatedAt(),
-                    after == null ? null : after.getId(),
-                    PageRequest.of(0, PAGE_SIZE));
+                    after == null ? null : after.getId());
             output.addAll(timelines(
                     workspaceId,
-                    rows.stream().map(ReviewTimingRepository.CursorRow::getId).toList(),
+                    rows.stream()
+                            .map(ReviewTimingRepository.CursorRow::getId)
+                            .filter(id -> !content.ended(id))
+                            .toList(),
                     content));
-            if (rows.size() < PAGE_SIZE) return List.copyOf(output);
+            if (rows.size() < ReviewTimingRepository.WINDOW_PAGE) return List.copyOf(output);
             after = rows.getLast();
         }
     }
@@ -58,26 +61,42 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     public ReviewTimingFacts facts(long workspaceId, List<UUID> reviewIds, Instant from, Instant to) {
         if (!from.isBefore(to)) throw new InvalidInputException("Use a nonempty timing range.");
         double asked = 0;
+        var askedReviews = new HashSet<UUID>();
         double finishedAsked = 0;
-        long afterMerge = 0;
-        long startedByMerge = 0;
+        var finishedAskedReviews = new HashSet<UUID>();
+        var afterMerge = new HashSet<UUID>();
+        var startedByMerge = new HashSet<UUID>();
         var content = teamContent.read(workspaceId);
         for (var fact : timelines(workspaceId, reviewIds, content)) {
             var delay = asked(fact);
             if (delay != null) {
-                if (fact.firstAutomaticPostedAt() != null) asked += delay;
-                if (fact.finished()) finishedAsked += delay;
+                if (fact.firstAutomaticPostedAt() != null) {
+                    asked += delay;
+                    if (delay > 0) askedReviews.add(fact.reviewId());
+                }
+                if (fact.finished()) {
+                    finishedAsked += delay;
+                    if (delay > 0) finishedAskedReviews.add(fact.reviewId());
+                }
             }
             var completed = fact.completedAt();
             var merged = fact.mergedAt();
             if (fact.finished() && completed != null && merged != null && merged.isBefore(completed)) {
-                afterMerge++;
-                if (fact.startedByMerge()) startedByMerge++;
+                afterMerge.add(fact.reviewId());
+                if (fact.startedByMerge()) startedByMerge.add(fact.reviewId());
             }
         }
-        long withheld = repository.withheldAfterMerge(
+        var withheld = repository.withheldAfterMerge(
                 workspaceId, from, to, content.teamsParameter(), content.endedReviewsParameter());
-        return new ReviewTimingFacts(asked, finishedAsked, afterMerge, startedByMerge, withheld);
+        return new ReviewTimingFacts(
+                asked,
+                askedReviews,
+                finishedAsked,
+                finishedAskedReviews,
+                afterMerge,
+                startedByMerge,
+                withheld.getPieces(),
+                withheld.getReviews());
     }
 
     @Override

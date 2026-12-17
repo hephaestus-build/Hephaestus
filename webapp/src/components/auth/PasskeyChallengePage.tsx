@@ -3,6 +3,7 @@ import { FingerprintIcon, KeyRoundIcon } from "lucide-react";
 
 import { StepMarker } from "@/components/auth/StepMarker";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { InlineLink } from "@/components/common/InlineLink";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -85,7 +86,7 @@ function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePag
 						<AlertDescription>{state.message}</AlertDescription>
 					</Alert>
 					<div className="flex flex-col gap-2">
-						<Button onClick={state.onRetry}>Try again</Button>
+						<Button onClick={state.onRetry}>Retry</Button>
 						{notNow}
 					</div>
 				</CardContent>
@@ -169,9 +170,9 @@ function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePag
 							<p className="mt-2">
 								Use another device that has one of your passkeys, or start recovery with a recovery
 								code.{" "}
-								<Link to="/settings" hash="passkeys" className="text-foreground underline">
+								<InlineLink render={<Link to="/settings" hash="passkeys" />} className="underline">
 									Open passkey settings
-								</Link>
+								</InlineLink>
 							</p>
 						</details>
 					)}

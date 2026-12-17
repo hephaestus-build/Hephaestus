@@ -188,6 +188,8 @@ Admission reads that this text exists, not that it is true: a reader sees it on 
 ## Admission and composition
 
 Candidates use the strict shape in the [script runner](../practice-script-runner.mdx).
+The agent supplies the capture manifest (`evidence.capture.JobFolderIndex`) and reads from the current attempt.
+The Practices module checks the candidates and citations at [result admission](../practice-review-pipeline.mdx#admit-results).
 The server allocates result and problem IDs during atomic admission.
 Its response includes those identities, verified citations and public eligibility.
 A composer cannot invent problem references or substitute failed candidate fragments.

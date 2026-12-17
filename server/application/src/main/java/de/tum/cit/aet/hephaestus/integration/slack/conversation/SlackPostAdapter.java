@@ -16,10 +16,11 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackKind;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
@@ -44,7 +45,6 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 class SlackPostAdapter implements ActionAdapter {
     private final ObjectProvider<SlackMessageService> slack;
-    private final ObjectProvider<SlackWeeklyDigestPointer> digests;
     private final ConversationSlackReplies replies;
     private final ConversationSlackMessages messages;
     private final ConversationTurnCompletion completion;
@@ -80,8 +80,15 @@ class SlackPostAdapter implements ActionAdapter {
         var payload = replies.payload(body);
         var turnId = payload.turnId();
         if (turnId != null) {
-            return messages.admitReply(
-                    Objects.requireNonNull(workspaceId), payload.entryId(), turnId, this::requireWriteAllowed);
+            var route = payload.reply();
+            return route != null
+                    && messages.admitReply(
+                            Objects.requireNonNull(workspaceId),
+                            payload.entryId(),
+                            turnId,
+                            route.team(),
+                            route.channel(),
+                            this::requireWriteAllowed);
         }
         requireWriteAllowed();
         return true;
@@ -95,25 +102,26 @@ class SlackPostAdapter implements ActionAdapter {
     public ActionResult execute(ActionAttempt attempt) {
         if (slack.getIfAvailable() == null) return unavailable(attempt, ActionStopReason.NOT_CONFIGURED);
         var payload = replies.payload(attempt.payload());
-        if (payload.turnId() == null) {
-            var notes = digests.getIfAvailable();
-            return notes == null
-                    ? unavailable(attempt, ActionStopReason.NOT_CONFIGURED)
-                    : notes.attempt(attempt, payload);
-        }
+        // A post without a turn is a retired weekly digest note: it is never sent. A write that already started may
+        // have reached Slack, so it ends as uncertain.
+        if (payload.turnId() == null)
+            return attempt.writeStarted()
+                    ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
+                    : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         long workspace = Objects.requireNonNull(attempt.workspaceId());
+        var route = payload.reply();
+        if (route == null) return unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
+        var destination = new Destination(route.channel(), route.threadTs(), route.sourceTs(), null);
+        if (attempt.writeStarted()) return readReply(attempt, workspace, payload.entryId(), destination);
         var found = messages.slackTurn(workspace, payload.turnId());
         if (found.isEmpty()) return unavailable(attempt, ActionStopReason.WITHDRAWN);
         var turn = found.get();
-        String questionTs = turn.questionSlackTs();
-        // A write that started went to the DM recorded before it: a relink since moves only later replies.
-        var destination = new Destination(
-                attempt.writeStarted() ? turn.postedChannelId() : turn.channelId(),
-                turn.threadTs(),
-                questionTs == null ? SlackTs.ofInstant(turn.question().getCreatedAt()) : questionTs,
-                null);
-        if (attempt.writeStarted()) return readReply(attempt, workspace, payload.entryId(), destination);
-        if (turn.question().isRedacted()) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        // The coverage timestamps belong to the post's Slack conversation.
+        if (!route.team().equals(turn.teamId())
+                || !route.channel().equals(turn.channelId())
+                || !Objects.equals(route.threadTs(), turn.threadTs()))
+            return unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
+        if (turn.questionRedacted()) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         if (!turn.turn().getStatus().isTerminal()) return new ActionResult.Defer(Duration.ofSeconds(1));
         if (turn.turn().getStatus() == ConversationTurn.Status.STOPPED)
             return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
@@ -124,6 +132,8 @@ class SlackPostAdapter implements ActionAdapter {
         if (done && reply.text().isBlank() && (turn.answerRedacted() || reply.withheld()))
             return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         boolean answered = done && !reply.text().isBlank();
+        if (answered != (route.kind() == SlackKind.ANSWER))
+            return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         String text = answered
                 ? reply.text()
                 : SlackConversationPosts.failedReply(turn.turn().getError());
@@ -148,14 +158,15 @@ class SlackPostAdapter implements ActionAdapter {
                         : "");
         // In the transaction that admits the send, so that only the attempt that sends records where its reply went: a
         // person's erasure names the reply by it wherever the conversation moves.
-        String team = turn.teamId();
         List<UUID> read = turn.messages().stream().map(ConversationEntryDTO::id).toList();
         BooleanSupplier recorded = () -> {
             if (!messages.stillShown(workspace, read)) return false;
-            if (team != null) messages.recordDestination(workspace, payload.entryId(), team, destination.channelId());
+            messages.recordDestination(workspace, payload.entryId(), route.team(), route.channel());
             return true;
         };
-        return post(attempt, payload.entryId(), new Post(destination, blocks, fallback), recorded);
+        var delivery = new SlackPayload(
+                route.kind(), attempt.deliveryKey(), answered ? List.of(route.sourceTs()) : List.of(), null);
+        return post(attempt, delivery, new Post(destination, blocks, fallback), recorded);
     }
 
     private ActionResult readReply(ActionAttempt attempt, long workspace, UUID questionId, Destination destination) {
@@ -164,7 +175,11 @@ class SlackPostAdapter implements ActionAdapter {
             return unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         var found = readback(
-                client, workspace, destination, message -> SlackConversationPosts.isPostOf(message, questionId), 1);
+                client,
+                workspace,
+                destination,
+                message -> SlackConversationPosts.isPostOf(message, attempt.deliveryKey()),
+                1);
         if (found != null) return found;
         // Only complete history proves absence. A new attempt can send only after fresh admission.
         return messages.hasQuestion(workspace, questionId)
@@ -172,28 +187,36 @@ class SlackPostAdapter implements ActionAdapter {
                 : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
     }
 
-    ActionResult post(ActionAttempt attempt, UUID marker, Post post, BooleanSupplier admittedProof) {
+    private ActionResult post(ActionAttempt attempt, SlackPayload delivery, Post post, BooleanSupplier admittedProof) {
         return post(
                 attempt,
                 post,
-                SlackConversationPosts.metadata(marker),
-                message -> SlackConversationPosts.isPostOf(message, marker),
+                SlackConversationPosts.metadata(delivery),
+                message -> SlackConversationPosts.isPostOf(message, delivery.key()),
                 false,
                 1,
                 admittedProof);
     }
 
-    ActionResult postNotice(ActionAttempt attempt, Post post) {
-        return postNotice(attempt, attempt.id(), post, false, 1);
-    }
-
-    ActionResult postNotice(ActionAttempt attempt, UUID marker, Post post, boolean readBeforeWrite, int readbackPages) {
+    /**
+     * Posts a notice once under its action's delivery key.
+     *
+     * @param earlierKeys the keys of earlier actions that can have posted the same notice; when there are any, the
+     *     history is read for them before a write
+     */
+    ActionResult postNotice(ActionAttempt attempt, Post post, Set<String> earlierKeys, int readbackPages) {
+        String key = attempt.deliveryKey();
+        // A notice carries its action's delivery key: a notify key, or the channel key of the consent announcement.
+        if (!key.startsWith("notify:v1:") && !key.startsWith("channel:v1:"))
+            return unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
         return post(
                 attempt,
                 post,
-                SlackConversationPosts.noticeMetadata(marker),
-                message -> SlackConversationPosts.isNoticeOf(message, marker),
-                readBeforeWrite,
+                SlackConversationPosts.noticeMetadata(key),
+                message -> SlackConversationPosts.isNoticeOf(message, key)
+                        || earlierKeys.stream()
+                                .anyMatch(earlier -> SlackConversationPosts.isNoticeOf(message, earlier)),
+                !earlierKeys.isEmpty(),
                 readbackPages,
                 () -> true);
     }
@@ -258,6 +281,7 @@ class SlackPostAdapter implements ActionAdapter {
                     destination.oldestTs(),
                     matches,
                     readbackPages);
+            if (found.ts().size() > 1) return new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
             if (!found.ts().isEmpty())
                 return done(new Receipt(destination.channelId(), found.ts().getFirst(), destination.recipient()));
             return found.more() ? new ActionResult.Reread(ConversationSlackReplies.REREAD) : null;
@@ -297,14 +321,6 @@ class SlackPostAdapter implements ActionAdapter {
         Receipt receipt = ended.state() == ActionState.DONE && ended.readbackRef() != null
                 ? mapper.readValue(ended.readbackRef(), Receipt.class)
                 : null;
-        if (ended.idempotencyKey().startsWith("slack_digest:")) {
-            if (receipt != null) {
-                var notes = digests.getIfAvailable();
-                if (notes != null && notes.confirmed(workspace, entry, receipt))
-                    messages.link(workspace, entry, receipt.ts());
-            }
-            return;
-        }
         messages.turnForQuestion(workspace, entry).ifPresent(turn -> {
             if (turn.getStatus() != ConversationTurn.Status.DONE) return;
             if (receipt != null) {

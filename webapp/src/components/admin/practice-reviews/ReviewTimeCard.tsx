@@ -9,6 +9,7 @@ import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { durationText } from "@/lib/dates";
+import { exactCount, SMALLEST_COUNT, sumText } from "@/lib/small-counts";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
@@ -51,7 +52,7 @@ export interface ReviewTimeCardProps {
  * unsplit Run of older reviews where the range has some, each as wide as its share of the reviews'
  * total time, with a legend of that share of the median, so the parts add up to it. Then how many
  * reviews of the range finished, opening them. Where no time to a comment on the work was measured, as in a
- * course whose feedback goes to the practice pages or waits for approval, the part says so and
+ * course whose feedback goes to the practice pages or posts nothing on the work, the part says so and
  * measures to the end of the review instead. A missing time is not a missing event: comments may
  * still have been delivered, and reviews may still have finished. What each figure means is in the
  * (i) beside the caption.
@@ -69,6 +70,7 @@ export function ReviewTimeCard({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load the review time"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -116,20 +118,33 @@ export function ReviewTimeCard({
  */
 function timeInfo(timing: ReviewTiming | undefined) {
 	const typical = timing === undefined ? undefined : typicalReview(timing);
+	let median =
+		"of whole reviews, from what started each to its first comment posted on the work. The median excludes comments that an admin approved.";
+	if (typical?.until === "end") {
+		median =
+			timing?.total.count === null
+				? `of whole reviews, from what started each to the end of the review. Time to a comment would reveal timing from fewer than ${SMALLEST_COUNT} reviews.`
+				: "of whole reviews, from what started each to the end of the review, as no time to a comment posted on the work was measured.";
+	}
 	// A stage only some ranges have, the unsplit run of older reviews, is explained where it shows.
 	const shown = new Set(typical?.stages.map((stage) => stage.def.key));
 	return [
 		{
 			term: "Median",
-			text:
-				typical?.until === "end"
-					? "of whole reviews, from what started each to the end of the review, as no time to a comment posted without waiting for approval was measured."
-					: "of whole reviews, from what started each to its first comment posted on the work without waiting for approval.",
+			text: median,
 		},
 		{
 			term: "Stages",
 			text: "split that median by each stage's share of the total time of the reviews measured. They add up to the median, but are not each stage's own median.",
 		},
+		...(typical?.until === "comment" && timing?.finishedSharesUnavailable === "WITHHELD"
+			? [
+					{
+						term: "Review completion",
+						text: `The breakdown to review completion includes a group with fewer than ${SMALLEST_COUNT} reviews.`,
+					},
+				]
+			: []),
 		...REVIEW_STAGES.filter((stage) => stage.optional !== true || shown.has(stage.key)).map(
 			(stage) => ({ term: stage.label, text: stage.text }),
 		),
@@ -197,15 +212,34 @@ function StageBar({ typical }: { typical: TypicalReview }) {
 	);
 }
 
+const SHARES_UNAVAILABLE_TEXT = {
+	WITHHELD: `The stage breakdown includes a group with fewer than ${SMALLEST_COUNT} reviews.`,
+	RETRIED: "The stage times are unavailable because reviews were retried.",
+	NO_MEASURED_TIME: "There is no measured stage time to split.",
+} satisfies Record<NonNullable<ReviewTiming["totalSharesUnavailable"]>, string>;
+
 function TimeFigures({ timing, during }: { timing: ReviewTiming; during: string }) {
 	const typical = typicalReview(timing);
 	if (typical === undefined) {
-		return <p className={OVERVIEW_TYPE.empty}>No measured review time {during}.</p>;
+		const withheld = timing.total.count === null || timing.finished.count === null;
+		return (
+			<p className={OVERVIEW_TYPE.empty}>
+				{withheld
+					? "Review time is not shown for this range."
+					: `No measured review time ${during}.`}
+			</p>
+		);
 	}
+	const sharesUnavailable =
+		typical.until === "comment" ? timing.totalSharesUnavailable : timing.finishedSharesUnavailable;
 	return (
 		<div className="flex flex-col gap-3">
 			{typical.until === "end" && (
-				<p className={OVERVIEW_TYPE.empty}>No measured time to a comment on the work {during}.</p>
+				<p className={OVERVIEW_TYPE.empty}>
+					{timing.total.count === null
+						? "Time to a comment on the work is not shown for this range."
+						: `No measured time to a comment on the work ${during}.`}
+				</p>
 			)}
 			<p className="flex flex-wrap items-baseline gap-x-1.5">
 				<span className={OVERVIEW_TYPE.hero}>{durationText(typical.timing.medianSeconds)}</span>
@@ -216,6 +250,11 @@ function TimeFigures({ timing, during }: { timing: ReviewTiming; during: string 
 				</span>
 			</p>
 			<StageBar typical={typical} />
+			{typical.stages.length === 0 && (
+				<p className={OVERVIEW_TYPE.empty}>
+					{SHARES_UNAVAILABLE_TEXT[sharesUnavailable ?? "NO_MEASURED_TIME"]}
+				</p>
+			)}
 		</div>
 	);
 }
@@ -247,9 +286,10 @@ function finishedFigure(workspaceSlug: string, { state, list }: FinishedInRange)
 	} else if (state.status === "loading") {
 		value = <Skeleton className="h-5 w-8" />;
 	} else {
-		value = state.total;
+		value = sumText(state.total);
 	}
-	const counted = state.status === "ready" && state.total > 0;
+	const counted =
+		state.status === "ready" && (exactCount(state.total) ?? state.total?.count ?? 0) > 0;
 	return {
 		key: "finished",
 		term: state.status === "error" ? "finished: not loaded" : "finished",

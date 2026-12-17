@@ -47,6 +47,7 @@ interface LoginProvidersTableProps {
 	error?: unknown;
 	/** Refetch the provider list after a failure. */
 	onRetry?: () => void;
+	pending: boolean;
 	mutatingIds: ReadonlySet<string>;
 	onEdit: (provider: LoginProviderView) => void;
 	onToggleEnabled: (provider: LoginProviderView, enabled: boolean) => void;
@@ -68,6 +69,7 @@ export function LoginProvidersTable({
 	isError,
 	error,
 	onRetry,
+	pending,
 	mutatingIds,
 	onEdit,
 	onToggleEnabled,
@@ -95,6 +97,7 @@ export function LoginProvidersTable({
 			<QueryErrorAlert
 				error={error}
 				title="We could not load login providers"
+				pending={pending}
 				onRetry={onRetry}
 				retryRef={keepFocusOnPage}
 			/>

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { readRetry } from "@/components/common/panel-state";
 
 import {
 	completeFirstLoginConsentMutation,
@@ -52,7 +53,8 @@ function ConsentRoute() {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const { logout } = useAuth();
-	const { data, isError, error, refetch } = useQuery(getConsentStatusOptions({}));
+	const statusQuery = useQuery(getConsentStatusOptions({}));
+	const { data, isError, error } = statusQuery;
 	const mutation = useMutation({
 		...completeFirstLoginConsentMutation(),
 		onError: () => {
@@ -77,9 +79,7 @@ function ConsentRoute() {
 				state={{
 					status: "error",
 					error,
-					onRetry: () => {
-						void refetch();
-					},
+					...readRetry(statusQuery),
 				}}
 				onSignOut={() => {
 					void logout();

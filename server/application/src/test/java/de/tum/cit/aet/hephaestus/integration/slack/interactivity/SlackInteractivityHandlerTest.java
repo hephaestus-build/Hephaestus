@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.slack.interactivity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -11,7 +12,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.WeeklyDigestSubscriptions;
 import de.tum.cit.aet.hephaestus.core.exception.JournalPendingException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationPosts;
-import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackWeeklyDigestPointer;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackWorkspaceResolver;
@@ -51,7 +50,6 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
 
     private static final long WORKSPACE_ID = 42L;
     private static final long RATER_ID = 7L;
-    private static final long ACCOUNT_ID = 11L;
     private static final String TEAM = "T1";
     private static final String USER = "U1";
     private static final String CHANNEL = "D9";
@@ -89,9 +87,6 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     @Mock
     private SlackConversationService conversationService;
 
-    @Mock
-    private WeeklyDigestSubscriptions weeklyDigests;
-
     private SlackInteractivityHandler handler;
 
     @BeforeEach
@@ -106,7 +101,6 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
                 events,
                 messageService,
                 conversationService,
-                weeklyDigests,
                 directExecutor());
     }
 
@@ -140,8 +134,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
                 SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_OUT,
                 SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_IN,
                 SlackConsentBlocks.ACTION_PARTICIPANT_OPT_OUT,
-                SlackConversationPosts.FEEDBACK_ACTION,
-                SlackWeeklyDigestPointer.TURN_OFF_ACTION
+                SlackConversationPosts.FEEDBACK_ACTION
             })
     void shouldWriteNothingWhenTheSignedTeamNamesNoWorkspace(String action) {
         when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.empty());
@@ -156,8 +149,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
                 copyFence,
                 events,
                 messageService,
-                conversationService,
-                weeklyDigests);
+                conversationService);
     }
 
     @ParameterizedTest
@@ -289,24 +281,26 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldTurnTheWeeklyDigestOffAndSayItOnlyToThemWhenTheDeveloperPressesTurnOff() {
-        when(identityResolver.resolveLinkedAccountId(TEAM, USER)).thenReturn(Optional.of(ACCOUNT_ID));
+    void shouldSayOnlyToThemThatTheDigestEndedWhenTheyPressAnOldDigestNotesTurnOff() {
+        handleBlockActions(blockActions(SlackInteractivityHandler.RETIRED_WEEKLY_DIGEST_TURN_OFF, ""));
 
-        handleBlockActions(blockActions(SlackWeeklyDigestPointer.TURN_OFF_ACTION, ""));
-
-        verify(weeklyDigests).turnOff(ACCOUNT_ID);
         verify(messageService)
                 .sendEphemeralForWorkspace(
-                        eq(WORKSPACE_ID), eq(CHANNEL), eq(USER), anyList(), eq(SlackWeeklyDigestPointer.TURNED_OFF));
+                        eq(WORKSPACE_ID),
+                        eq(CHANNEL),
+                        eq(USER),
+                        anyList(),
+                        eq(SlackInteractivityHandler.WEEKLY_DIGEST_ENDED));
     }
 
     @Test
-    void shouldTurnNothingOffWhenTheSlackUserHasNoAccount() {
-        when(identityResolver.resolveLinkedAccountId(TEAM, USER)).thenReturn(Optional.empty());
+    void shouldSendNothingAndNotThrowWhenAnOldDigestNotesTurnOffHasNoChannel() {
+        ObjectNode payload = blockActions(SlackInteractivityHandler.RETIRED_WEEKLY_DIGEST_TURN_OFF, "");
+        ((ObjectNode) payload.get("channel")).put("id", "");
 
-        handleBlockActions(blockActions(SlackWeeklyDigestPointer.TURN_OFF_ACTION, ""));
+        assertThatCode(() -> handleBlockActions(payload)).doesNotThrowAnyException();
 
-        verifyNoInteractions(weeklyDigests, messageService);
+        verifyNoInteractions(messageService);
     }
 
     @Test

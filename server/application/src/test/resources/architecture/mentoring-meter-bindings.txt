@@ -1,0 +1,22 @@
+# debt: shrink-only
+# Meter accesses outside constructors. Bind the counter at construction and increment it without new labels.
+
+# Owner: mentor.adapter.LocalMentorAuthorization
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.counter(io.micrometer.core.instrument.MeterRegistry, de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, java.lang.String)> calls method <io.micrometer.core.instrument.Counter$Builder.description(java.lang.String)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.counter(io.micrometer.core.instrument.MeterRegistry, de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, java.lang.String)> calls method <io.micrometer.core.instrument.Counter$Builder.register(io.micrometer.core.instrument.MeterRegistry)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.counter(io.micrometer.core.instrument.MeterRegistry, de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, java.lang.String)> calls method <io.micrometer.core.instrument.Counter$Builder.tag(java.lang.String, java.lang.String)> x2
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.counter(io.micrometer.core.instrument.MeterRegistry, de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, java.lang.String)> calls method <io.micrometer.core.instrument.Counter.builder(java.lang.String)> x1
+
+# Owner: mentor.runtime.MentorEffects
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffects$1.afterCommit()> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1
+
+# Owner: mentor.runtime.MentorReviewPass
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.accounts()> calls method <io.micrometer.core.instrument.Counter.increment(double)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.accounts()> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.failed(java.lang.String)> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.registerFailures()> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.workPlaces()> calls method <io.micrometer.core.instrument.Counter.increment(double)> x1 | A work place's ended reviews count as not run, as an account's do.
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.workPlaces()> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1 | A work place's ended reviews count as not run, as an account's do.
+
+# Owner: mentor.runtime.MentorReviewRunner
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.settled(de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome)> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1

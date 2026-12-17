@@ -22,10 +22,11 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
      *   <li>any {@code bash} call.
      * </ul>
      *
-     * Of one opened file, the model saw every source in it.
+     * Of one opened file, the model saw every source in it. A fetch or a load is the attempt's own call, so its row always
+     * counts.
      */
     String READ_FILE = """
-            EXISTS (
+            (b.via <> 'ARCHIVE' OR EXISTS (
                 SELECT 1 FROM conversation_entry c
                 CROSS JOIN LATERAL jsonb_array_elements(
                     CASE WHEN jsonb_typeof(c.payload -> 'message' -> 'content') = 'array'
@@ -35,7 +36,7 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
                   AND (k.block ->> 'name' = 'bash'
                        OR (k.block ->> 'name' = 'read'
                            AND (NULLIF(k.block -> 'arguments' ->> 'path', '') IS NULL
-                                OR strpos(k.block -> 'arguments' ->> 'path', b.file) > 0))))
+                                OR strpos(k.block -> 'arguments' ->> 'path', b.file) > 0)))))
             """;
 
     /** Binds these sources of one archive file to the basis. A row that the basis already holds stays. */
@@ -54,9 +55,43 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
             @Param("file") String file,
             @Param("ids") Long[] ids);
 
+    /** Binds the sources of one fetched document to the basis. A row that the basis already holds stays. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            INSERT INTO basis_source_edge (workspace_id, basis_id, turn_id, source_kind, source_id, via, file)
+            SELECT DISTINCT :workspaceId, :basisId, :turnId, :kind, s.id, 'FETCH', ''
+            FROM unnest(CAST(:ids AS bigint[])) AS s(id)
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
+    int bindFetch(
+            @Param("workspaceId") long workspaceId,
+            @Param("basisId") UUID basisId,
+            @Param("turnId") UUID turnId,
+            @Param("kind") String kind,
+            @Param("ids") Long[] ids);
+
+    /**
+     * Binds a loaded source to the basis at its revision. A row that the basis already holds stays, so a second load of
+     * the source keeps the revision of the first.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            INSERT INTO basis_source_edge
+                (workspace_id, basis_id, turn_id, source_kind, source_id, via, file, source_revision)
+            VALUES (:workspaceId, :basisId, :turnId, :kind, :id, 'LOAD', '', :revision)
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
+    int bindLoad(
+            @Param("workspaceId") long workspaceId,
+            @Param("basisId") UUID basisId,
+            @Param("turnId") UUID turnId,
+            @Param("kind") String kind,
+            @Param("id") long id,
+            @Param("revision") String revision);
+
     /**
      * The entries whose attempt read one of these sources, erased ones too: every entry of a basis that holds a row of
-     * one of them, when the attempt opened the row's archive file ({@link #READ_FILE}).
+     * one of them, when the attempt fetched or loaded it, or opened the row's archive file ({@link #READ_FILE}).
      */
     @Query(value = """
             SELECT DISTINCT e.id FROM basis_source_edge b

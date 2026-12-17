@@ -5,7 +5,12 @@ import preview from "#.storybook/preview";
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import type { ScanReport, ScanSummary } from "@/api/types.gen";
-import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
+import { utcDayOf } from "@/components/admin/practice-reviews/fixtures";
+import {
+	UTC_DAY_TITLE,
+	WITHHELD_CONTENT,
+} from "@/components/practice-vocabulary/review-content-state";
+import { formatCalendarDate } from "@/lib/dates";
 import {
 	expectPendingKeepsFocus,
 	openConfirmByKeyboard,
@@ -521,8 +526,8 @@ export const Expired = meta.story({
 			...COMPLETE_REPORT,
 			availability: { ...COMPLETE_REPORT.availability, expired: true, expiredProofPairs: 4 },
 		}),
-		problems: { status: "error", error: { status: 410 }, onRetry: fn() },
-		files: { status: "error", error: { status: 410 }, onRetry: fn() },
+		problems: { status: "error", pending: false, error: { status: 410 }, onRetry: fn() },
+		files: { status: "error", pending: false, error: { status: 410 }, onRetry: fn() },
 	},
 	render: (args) => (
 		<ApplyAlertUpdate>
@@ -591,7 +596,7 @@ export const Loading = meta.story({
 });
 
 export const Error = meta.story({
-	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByText("We could not load this scan")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
@@ -602,7 +607,7 @@ export const Error = meta.story({
 });
 
 export const NotFound = meta.story({
-	args: { state: { status: "error", error: { status: 404 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not find this scan")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
@@ -640,6 +645,10 @@ export const TeamScan = meta.story({
 		await expect(canvas.getByText(WITHHELD_CONTENT.HIDDEN)).toBeVisible();
 		await expect(canvas.getByText(/practice and file pairs finished/u)).toBeVisible();
 		await expect(canvas.getByText("Started by Requested")).toBeVisible();
+		// Its time is its UTC day (ADR 0125 decision 14).
+		await expect(canvas.getByTitle(UTC_DAY_TITLE)).toHaveTextContent(
+			formatCalendarDate(utcDayOf(COMPLETE_SCAN.startedAt ?? COMPLETE_SCAN.createdAt)),
+		);
 		await expect(canvas.queryByText(/Ada Lovelace/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByText("main")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/4f2a9c1/u)).not.toBeInTheDocument();

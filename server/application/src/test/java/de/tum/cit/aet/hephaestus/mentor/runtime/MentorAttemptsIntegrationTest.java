@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -63,6 +64,8 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -173,6 +176,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private long account;
     /** What the authorization port answers for a stored stamp; false is a revoke. */
     private volatile boolean authorized = true;
+    /** Whether the personal grant that the stamp names has ended, while every other guard holds. */
+    private volatile boolean grantEnded;
     /** Whether intake's capture admits the asker; false refuses an edit. */
     private volatile boolean capturing = true;
 
@@ -196,7 +201,14 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         personalAdmission = mock(PersonalModelAdmission.class);
         when(personalAdmission.admit(anyLong())).thenAnswer(call -> personalDecision);
         when(personalAdmission.authorizeResult(any())).thenAnswer(call -> resultAuthority);
-        intake = new MentorIntake(rows, fence, owners, authorization, mock(MentorEffects.class));
+        intake = new MentorIntake(
+                rows,
+                fence,
+                owners,
+                authorization,
+                mock(MentorEffects.class),
+                mock(MentorTeamAttempts.class),
+                Clock.systemUTC());
         attempts = wiring(authorization, store(), List.of());
     }
 
@@ -474,6 +486,27 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * Follow-up 7: a question's attempt, and the attempt that answers its edit, end their work by the request's deadline.
+     * A held lease therefore never sees an expired request, which the commit relies on. The review intake's attempt
+     * takes the request's deadline itself ({@code MentorReviewIntakeIntegrationTest}).
+     */
+    @Test
+    void shouldQueueEveryAttemptOfAQuestionWithinItsRequestsDeadline() {
+        String message = message();
+        UUID request = ask(message);
+        admit(IngressKind.MESSAGE_EDITED, "d" + message, message, "1700000009.000100");
+
+        assertThat(owner.queryForList(
+                        "SELECT a.deadline <= r.deadline FROM mentor_attempt a JOIN mentor_request r ON r.id = a.request_id"
+                                + " WHERE a.request_id = ?",
+                        Boolean.class,
+                        request))
+                .as("the question's attempt and the edit's")
+                .hasSize(2)
+                .containsOnly(true);
+    }
+
+    /**
      * A delete that intake never admitted, because its retries ran out while the request was held, still refuses: the
      * Slack store's tombstone is read before each dispatch.
      */
@@ -561,6 +594,18 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
         assertThat(current(credential(lease))).isFalse();
         assertThat(renew(lease, LEASE)).isFalse();
+    }
+
+    @Test
+    void shouldRefuseSlackDispatchWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        AttemptCredential credential = credential(lease);
+        assertThat(current(credential)).isTrue();
+
+        MentorAttemptLeaseWait.assertRefused(owner, lease.attemptId(), "Slack dispatch", () -> current(credential));
     }
 
     /** A personal credential holds only for its own claim while the lease runs: a lapse, a reclaim and a Stop end it. */
@@ -850,6 +895,53 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         lapse(lease);
         assertThat(renew(lease, LEASE)).isFalse();
+        assertThat(requestState(request)).isEqualTo("RUNNING");
+    }
+
+    @Test
+    void shouldRefuseRenewalWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        assertThat(renew(lease, LEASE)).isTrue();
+
+        MentorAttemptLeaseWait.assertRefused(owner, lease.attemptId(), "renewal", () -> renew(lease, LEASE));
+    }
+
+    /**
+     * A renew-shaped write extends the last claim's lapsed lease and commits after the control pass read the lapse
+     * without a lock. The pass reads the request's rule again under the request lock, so the extended lease runs on.
+     */
+    @Test
+    void shouldKeepALeaseThatWasExtendedWhileTheControlPassReadItsLapse() throws Exception {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+
+        var controlled = MentorAttemptLeaseWait.controlAfterExtension(owner, request, lease.attemptId(), seen -> {
+            var pass = new MentorAttempts(
+                    MentorAttemptLeaseWait.watched(MentorAttemptRepository.class, attemptRows, seen),
+                    copies,
+                    fence,
+                    owners,
+                    authorization,
+                    store(),
+                    List.of());
+            return Objects.requireNonNull(new TransactionTemplate(transactions)
+                    .execute(status -> pass.control(account, MentorRequest.Kind.MESSAGE, 10)));
+        });
+
+        assertThat(controlled.seen().candidates(MentorAttemptRepository.Overdue.class))
+                .as("the pass read the lapse without a lock")
+                .extracting(MentorAttemptRepository.Overdue::getRequest, MentorAttemptRepository.Overdue::getReason)
+                .containsExactly(tuple(request, "ATTEMPTS_EXHAUSTED"));
+        assertThat(controlled.seen().rechecks())
+                .as("the pass read the rule again under the request lock")
+                .isOne();
+        assertThat(controlled.settled()).isZero();
+        assertThat(attempt(request)).containsEntry("state", "LEASED");
+        assertThat(owner.queryForObject(
+                        "SELECT leased_until FROM mentor_attempt WHERE id = ?", Timestamp.class, lease.attemptId()))
+                .as("the extended lease")
+                .isEqualTo(controlled.extendedUntil());
         assertThat(requestState(request)).isEqualTo("RUNNING");
     }
 
@@ -1153,6 +1245,27 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new CommitResult.Settled(
                         MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
         assertThat(requestState(request)).isEqualTo("FAILED");
+    }
+
+    /** An ended personal grant is no refusal: the fence lets the attempt call on, and its default answer commits. */
+    @Test
+    void shouldPassTheFenceAndCommitTheAnswerWhenThePersonalGrantEnded() {
+        container = "C" + binding;
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        grantEnded = true;
+
+        assertThat(current(credential(lease))).isTrue();
+        var result = commit(
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
+                lease,
+                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+
+        assertThat(result)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(requestState(request)).isEqualTo("ANSWERED");
     }
 
     /** B1: a busy erasure fence inside the basis check rolls the whole commit back; the holder commits again later. */
@@ -1658,7 +1771,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     private MentorAuthorization.Recheck recheck() {
-        return authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE;
+        if (!authorized) return MentorAuthorization.Recheck.STALE;
+        return grantEnded ? MentorAuthorization.Recheck.GRANT_ENDED : MentorAuthorization.Recheck.CURRENT;
     }
 
     private boolean current(AttemptCredential credential) {

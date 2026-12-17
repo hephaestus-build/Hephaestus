@@ -1,6 +1,8 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { expectNoPageOverflow, expectReachableControls } from "@/stories/reflow";
+
 import { LATER_REVIEW_THREAD, REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD } from "./fixtures";
 import { TeamThreadList } from "./TeamThreadList";
 
@@ -57,7 +59,9 @@ export const Loading = meta.story({
 });
 
 export const Error = meta.story({
-	args: { state: { status: "error", error: new globalThis.Error("Network error") } },
+	args: {
+		state: { pending: false, status: "error", error: new globalThis.Error("Network error") },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Reviews could not load")).toBeVisible();
 	},
@@ -67,5 +71,18 @@ export const Empty = meta.story({
 	args: { state: { status: "ready", threads: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No reviews yet" })).toBeVisible();
+	},
+});
+
+export const Reflow = meta.story({
+	...Default.input,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		await expectReachableControls([
+			canvas.getByRole("link", { name: "Journey map, version 1" }),
+			canvas.getByRole("link", { name: "Journey map, version 2" }),
+		]);
 	},
 });

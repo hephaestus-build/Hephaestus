@@ -37,6 +37,7 @@ interface RecentAuthActivityCardProps {
 	/** Set when the log could not be read, so the empty state never doubles as "nothing happened". */
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 }
 
 export function RecentAuthActivityCard({
@@ -44,12 +45,18 @@ export function RecentAuthActivityCard({
 	loading = false,
 	error,
 	onRetry,
+	pending,
 }: RecentAuthActivityCardProps) {
 	const failed = error != null;
 	let body: ReactNode;
 	if (failed) {
 		body = (
-			<QueryErrorAlert error={error} title="We could not load recent activity" onRetry={onRetry} />
+			<QueryErrorAlert
+				error={error}
+				title="We could not load recent activity"
+				pending={pending}
+				onRetry={onRetry}
+			/>
 		);
 	} else if (loading) {
 		body = (

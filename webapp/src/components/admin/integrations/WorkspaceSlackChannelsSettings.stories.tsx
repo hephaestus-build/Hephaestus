@@ -18,6 +18,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		hasSlackConnection: true,
 		loading: false,
 		channels: [],
@@ -25,7 +26,7 @@ const meta = preview.meta({
 		onRegisterChannel: fn(),
 		onUpdateConsent: fn(),
 		onRemoveChannel: fn(),
-		consentHistory: { loading: false, onRetry: fn() },
+		consentHistory: { pending: false, loading: false, onRetry: fn() },
 		onHistoryOpenChange: fn(),
 	},
 });
@@ -271,7 +272,8 @@ export const RevokeTypeToConfirm = meta.story({
 export const Loading = meta.story({
 	args: { loading: true, channels: [] },
 	play: async ({ canvas }) => {
-		canvas.getByText(/messages in monitored channels and uses AI to write practice feedback/iu);
+		canvas.getByText(/and uses AI to write practice feedback/iu);
+		canvas.getByText("recent ones from before activation");
 	},
 });
 

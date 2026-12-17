@@ -20,7 +20,6 @@ export interface TimeZoneComboboxProps {
 	zones: readonly string[];
 	disabled?: boolean;
 	savesOnChange?: boolean;
-	"aria-describedby"?: string;
 	onChange: (timeZone: string) => void;
 }
 
@@ -31,7 +30,6 @@ export function TimeZoneCombobox({
 	zones,
 	disabled = false,
 	savesOnChange = false,
-	"aria-describedby": describedBy,
 	onChange,
 }: TimeZoneComboboxProps) {
 	return (
@@ -50,11 +48,7 @@ export function TimeZoneCombobox({
 			itemToStringLabel={(zone) => zone}
 			itemToSearchText={(zone) => zone.replaceAll("_", " ")}
 		>
-			<ComboboxTrigger
-				id={id}
-				aria-describedby={describedBy}
-				className="w-full justify-between font-normal @md/field-group:w-56"
-			>
+			<ComboboxTrigger id={id} className="w-full justify-between font-normal @md/field-group:w-56">
 				<span className="truncate">{value}</span>
 				<ComboboxIcon>
 					<ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" />
@@ -63,7 +57,10 @@ export function TimeZoneCombobox({
 			<ComboboxContent align="start" className="min-w-72" aria-label="Time zones">
 				<ComboboxSearchInput placeholder="Search time zones…" aria-label="Search time zones" />
 				<ComboboxEmpty>No time zones found.</ComboboxEmpty>
-				<ComboboxList aria-label="Time zones">
+				<span id={`${id}-list-label`} className="sr-only">
+					Time zones
+				</span>
+				<ComboboxList aria-labelledby={`${id}-list-label`}>
 					{(zone: string) => (
 						<ComboboxItem key={zone} value={zone}>
 							<span className="truncate">{zone}</span>

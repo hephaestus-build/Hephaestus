@@ -40,6 +40,7 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private final ScriptedCommentThreads threads = new ScriptedCommentThreads(COMMENT_ID);
     private final Map<String, PendingReview> reviews = new ConcurrentHashMap<>();
     private final Map<String, String> heads = new ConcurrentHashMap<>();
+    private final Map<String, Long> restoreRepositories = new ConcurrentHashMap<>();
 
     private record PendingReview(String parent, String id, String body, String commit, AtomicBoolean submitted) {
         Map<String, Object> fields() {
@@ -74,6 +75,10 @@ public final class ScriptedGitHub implements ExchangeFunction {
     public void head(String nameWithOwner, int number, @Nullable String sha) {
         if (sha == null) heads.remove(pullRequest(nameWithOwner, number));
         else heads.put(pullRequest(nameWithOwner, number), sha);
+    }
+
+    public void restoreRepository(String nameWithOwner, long repositoryId) {
+        restoreRepositories.put(nameWithOwner, repositoryId);
     }
 
     /** The node id GitHub gives a pull request, and the thread its comments are kept under. */
@@ -112,6 +117,7 @@ public final class ScriptedGitHub implements ExchangeFunction {
 
     private Object answer(String operation, JsonNode variables) {
         return switch (operation) {
+            case "WorkDeliveryMarkerPage" -> restorePage(variables);
             case "GetPullRequestNodeId" ->
                 data(Map.of(
                         "repository",
@@ -188,26 +194,29 @@ public final class ScriptedGitHub implements ExchangeFunction {
                     threads.publish(review.parent(), review.id(), review.body());
                 yield data(Map.of("submitPullRequestReview", Map.of("pullRequestReview", review.fields())));
             }
-            case "GetPullRequestCommentsNewest" ->
-                data(Map.of(
-                        "repository",
-                        Map.of("pullRequest", comments(pullRequest(path(variables), number(variables))))));
             default -> Map.of("errors", List.of(Map.of("message", "Unscripted GitHub document " + operation)));
         };
     }
 
-    /** Every scripted comment was written through the application, so the viewer wrote it. */
-    private Map<String, Object> comments(String thread) {
-        return Map.of(
+    private Object restorePage(JsonNode variables) {
+        String path = path(variables);
+        Long repositoryId = restoreRepositories.get(path);
+        if (repositoryId == null) return Map.of("errors", List.of(Map.of("message", "Unscripted GitHub restore read")));
+        var comments = threads.on(pullRequest(path, number(variables))).stream()
+                .map(note -> Map.of("id", note.id(), "body", note.body(), "viewerDidAuthor", true))
+                .toList();
+        var pageInfo = Map.of("hasNextPage", false);
+        var empty = Map.of("nodes", List.of(), "pageInfo", pageInfo);
+        var target = Map.of(
+                "__typename",
+                "PullRequest",
                 "comments",
-                Map.of(
-                        "nodes",
-                        threads.on(thread).stream()
-                                .map(comment ->
-                                        Map.of("id", comment.id(), "body", comment.body(), "viewerDidAuthor", true))
-                                .toList(),
-                        "pageInfo",
-                        Map.of("hasPreviousPage", false)));
+                Map.of("nodes", comments, "pageInfo", pageInfo),
+                "reviews",
+                empty,
+                "reviewThreads",
+                empty);
+        return data(Map.of("repository", Map.of("databaseId", repositoryId, "target", target)));
     }
 
     private static Map<String, Object> data(Map<String, Object> fields) {

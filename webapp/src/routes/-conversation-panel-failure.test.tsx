@@ -26,8 +26,7 @@ vi.mock("./-ConversationView", () => ({
 }));
 
 /**
- * The toast that holds this text: the page under it has a Retry of its own. Sonner removes a
- * dismissed toast a few frames late, so the toast must still be there well after those frames.
+ * The toast must still be there after its exit transition would have finished.
  */
 async function toastSaying(text: string): Promise<HTMLElement> {
 	await screen.findByText(text, undefined, ROUTE_RENDER_WAIT);
@@ -35,9 +34,9 @@ async function toastSaying(text: string): Promise<HTMLElement> {
 	// oxlint-disable-next-line no-restricted-globals -- the toast must outlive the frames in which a dismissed toast would leave
 	setTimeout(elapsed.resolve, 500);
 	await elapsed.promise;
-	const toast = screen.getByText(text).closest<HTMLElement>("[data-sonner-toast]");
+	const toast = screen.getByText(text).closest<HTMLElement>("[data-slot=toast]");
 	assert(toast !== null, `"${text}" is not in a toast.`);
-	expect(toast.dataset.removed).not.toBe("true");
+	expect(toast.dataset.endingStyle).toBeUndefined();
 	return toast;
 }
 

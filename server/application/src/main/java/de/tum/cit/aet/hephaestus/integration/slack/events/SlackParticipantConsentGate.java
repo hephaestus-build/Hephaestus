@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.slack.events;
 
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsent;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -28,15 +30,23 @@ public class SlackParticipantConsentGate {
     }
 
     /**
+     * The write gate of one message. A person who allowed their messages again lets in only what they send after that
+     * choice: a history read must not bring back what they sent, or had deleted, while they refused.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean admitIngestionWrite(long workspaceId, String slackUserId, String messageTs) {
+        participantConsentRepository.lockDecision(workspaceId, slackUserId);
+        return allowsIngestion(workspaceId, slackUserId)
+                && participantConsentRepository
+                        .findById(new SlackParticipantConsent.Id(workspaceId, slackUserId))
+                        .map(choice -> SlackTs.isAfter(messageTs, choice.getDecidedAt()))
+                        .orElse(true);
+    }
+
+    /**
      * @return {@code true} iff this Slack user is allowed to be ingested in this workspace — i.e. has NOT opted out.
      *     An absent consent row means no opt-out; a permanent person-erasure control still denies ingestion.
      */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean admitIngestionWrite(long workspaceId, String slackUserId) {
-        participantConsentRepository.lockDecision(workspaceId, slackUserId);
-        return allowsIngestion(workspaceId, slackUserId);
-    }
-
     @Transactional(readOnly = true)
     public boolean ingestionAllowed(long workspaceId, String slackUserId) {
         return allowsIngestion(workspaceId, slackUserId);

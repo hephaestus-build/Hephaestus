@@ -8,7 +8,7 @@
 
 **Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md#update--2026-11-27-a-personal-goal-belongs-to-the-account) for account-owned goals. The [amendment of 2026-12-05](#amendment-of-2026-12-05-a-person-can-ask-with-no-workspace) (accepted, Felix 12-05 call) adds a personal conversation with no workspace.
 
-**Amended by (proposed):** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) applies R1–R4 to the member's AI choice in decision 6.
+**Amended by:** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) applies R1–R4 to the member's AI choice in decision 6.
 
 **Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-one-mentoring-history-and-each-turn-has-one-work-context) (accepted, Felix 12-05 call) keeps one mentoring history and gives each turn one work context. It uses relevant sources automatically and states what deleting removes.
 
@@ -205,7 +205,7 @@ This amendment keeps one history and fixes which sources each turn reads, so tha
 5. **Earlier conversations stay available.** A turn can reuse an earlier conversation when it is clearly relevant, and cites it. A passing remark never becomes a durable profile fact.
 6. **What deleting removes.** Deleting a message, a thread or a conversation erases its entries and the conversation copies derived from them.
    - It does not delete a Practice Review, a Result, a Problem or Feedback.
-   - These records keep their own owner and retention (ADR 0180 decision 9, accepted at the 12-05 call).
+   - These records keep their own owner and retention ([ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) decision 9).
 
 **Confirmation of this amendment** (added by its implementing issues):
 
@@ -227,3 +227,7 @@ This amendment keeps one history and fixes which sources each turn reads, so tha
 ## Sources
 
 - PostgreSQL 18, [NOTIFY](https://www.postgresql.org/docs/18/sql-notify.html). A payload "must be shorter than 8000 bytes", and events are "not delivered until and unless the transaction is committed". This keeps the frames and the commit order of decision 14.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The weekly digest no longer exists. A conversation shows the digests that it already holds as read-only history, and no code writes a new one. The rules of this decision for the conversation and its answers stand.

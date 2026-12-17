@@ -14,6 +14,7 @@ public record ResultSourceCapture(
         ReviewKind reviewKind,
         ReviewOrigin reviewOrigin,
         @Nullable UUID eventId,
+        @Nullable String submittedVersion,
         @Nullable JsonNode practiceDecision,
         @Nullable JsonNode itemDetail) {
     /** The occasion that this capture read, which every comparison with the current work reads too. */

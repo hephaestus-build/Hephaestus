@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JavaType;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverter;
 import io.swagger.v3.core.converter.ModelConverterContext;
+import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import io.swagger.v3.oas.models.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -26,8 +27,9 @@ import org.springframework.stereotype.Component;
 
 // swagger-core inspects declaration annotations; JSpecify nullness is a type-use annotation.
 // Only explicit @NonNull marks a property required; primitives use @Schema(requiredMode = REQUIRED).
-// JsonInclude.ALWAYS records require every key, including nullable values. In any other record a @Nullable
-// component is never required, whatever its @Schema says.
+// JsonInclude.ALWAYS records require every key, including nullable values, except a component whose @Schema says
+// NOT_REQUIRED: a request can leave that key out. In any other record a @Nullable component is never required,
+// whatever its @Schema says.
 @Component
 public class JSpecifyRequiredModelConverter implements ModelConverter {
 
@@ -54,7 +56,8 @@ public class JSpecifyRequiredModelConverter implements ModelConverter {
             JsonInclude inclusion = raw.getAnnotation(JsonInclude.class);
             boolean alwaysPresent = inclusion != null && inclusion.value() == JsonInclude.Include.ALWAYS;
             for (RecordComponent rc : raw.getRecordComponents()) {
-                if (alwaysPresent || isNonNull(rc.getAnnotatedType())) {
+                boolean optionalKey = alwaysPresent && declaredNotRequired(rc);
+                if ((alwaysPresent && !optionalKey) || isNonNull(rc.getAnnotatedType())) {
                     markRequired(model, rc.getName());
                 }
                 boolean nullable = rc.getAnnotatedType().isAnnotationPresent(Nullable.class);
@@ -75,6 +78,14 @@ public class JSpecifyRequiredModelConverter implements ModelConverter {
             }
         }
         return resolved;
+    }
+
+    /** Whether the component's own {@code @Schema} says that its key can be left out. */
+    private static boolean declaredNotRequired(RecordComponent component) {
+        return Stream.of(
+                        component.getAnnotation(io.swagger.v3.oas.annotations.media.Schema.class),
+                        component.getAccessor().getAnnotation(io.swagger.v3.oas.annotations.media.Schema.class))
+                .anyMatch(schema -> schema != null && schema.requiredMode() == RequiredMode.NOT_REQUIRED);
     }
 
     /** Whether request validation refuses the component when it is missing, whatever its nullness. */

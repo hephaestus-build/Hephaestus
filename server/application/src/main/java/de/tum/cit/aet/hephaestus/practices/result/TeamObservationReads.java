@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.result;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
@@ -25,9 +26,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The observations of a team review that a member reads by reference in their own conversation (Ask privately). The
- * version must be available, which also needs its item and its team to stand, the content audience guard must admit
- * the reader for each observation, and no active erasure may have frozen it.
+ * Reads observations from team reviews by reference for Ask privately.
+ * The version must be available, and the item and team must stand.
+ * The content audience guard must admit the reader, and no active erasure may have frozen the observation.
+ * The caller checks source attribution before this load and again before rendering the observations.
  */
 @Service
 @ConditionalOnServerRole
@@ -40,26 +42,28 @@ public class TeamObservationReads {
     private final SubmittedVersions versions;
     private final ContentAudienceGuard audience;
     private final PersonProcessingSuppression suppression;
+    private final TeamItemAttribution attribution;
 
     @Transactional(readOnly = true)
     public Map<UUID, TeamObservation> read(
-            long workspaceId,
-            long accountId,
-            UUID teamId,
-            long teamItemId,
-            UUID versionId,
-            Collection<UUID> resultIds) {
-        if (resultIds.isEmpty()) return Map.of();
-        var version = new SubmittedVersions.Ref(teamItemId, versionId);
+            long workspaceId, long accountId, UUID teamId, SubmittedVersions.Ref version, Collection<UUID> resultIds) {
+        if (resultIds.isEmpty()
+                || !attribution
+                        .check(workspaceId, List.of(version.teamItemId()))
+                        .allows(workspaceId, version.teamItemId())) return Map.of();
         if (versions.states(workspaceId, List.of(version)).get(version) != SubmittedVersions.State.AVAILABLE)
             return Map.of();
         var readable = new HashSet<>(audience.readableObservations(workspaceId, resultIds, accountId));
         // An active erasure deletes a frozen result in a later step than the rows that name its people (#5223).
         readable.removeAll(suppression.suppressedResults(readable));
         if (readable.isEmpty()) return Map.of();
-        var candidates = results.findOfTeamVersion(workspaceId, teamId, versionId.toString(), readable).stream()
-                .filter(Result::isAdmissibleProof)
-                .toList();
+        var candidates =
+                results
+                        .findOfTeamVersion(
+                                workspaceId, teamId, version.versionId().toString(), readable)
+                        .stream()
+                        .filter(Result::isAdmissibleProof)
+                        .toList();
         if (candidates.isEmpty()) return Map.of();
         // The item index owns which team item a reviewed item stands for.
         var reviewed = items.findAll(
@@ -70,7 +74,7 @@ public class TeamObservationReads {
                     var item = reviewed.get(row.getItemId());
                     return item != null
                             && item.kind().isTeamWork()
-                            && Long.valueOf(teamItemId).equals(item.sourceId());
+                            && Long.valueOf(version.teamItemId()).equals(item.sourceId());
                 })
                 .toList();
         if (rows.isEmpty()) return Map.of();

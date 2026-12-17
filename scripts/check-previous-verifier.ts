@@ -16,6 +16,7 @@ import { asArray, asRecord, asString, readJsonFile } from "./lib/json.ts";
 import { output } from "./lib/process.ts";
 import { releaseRepository } from "./lib/release-identities.ts";
 import { compareVersions, parseVersion } from "./lib/release-version.ts";
+import { upgradeFloor } from "./lib/upgrade-floor.ts";
 import { listReleases } from "./plan-release.ts";
 import { chartRepository } from "./release-chart.ts";
 import {
@@ -34,31 +35,23 @@ interface Published {
 }
 
 /**
- * Tooling below this release compares a fixed chart image list and refuses every chart with another
- * image set. A host on it is below the upgrade floor, so its verifier proves nothing about a later release.
+ * The verifiers to run: the nearest release below this one, and the latest stable one, or the upgrade
+ * floor before a stable one exists. A host on a stable release never ran the candidates after it, and
+ * one verifier accepting says nothing of another. A host below the upgrade floor must upgrade to the
+ * floor first, so its tooling never verifies a later release.
  */
-const OLDEST_VERIFIER = "v1.0.0-rc.5";
-
-/**
- * The verifiers to run: the nearest release below this one, and the latest stable one, or the oldest
- * verifier before a stable one exists. A host on a stable release never ran the candidates after it,
- * and one verifier accepting says nothing of another.
- */
-type Version = NonNullable<ReturnType<typeof versionOf>>;
-
-const isReachable = (verifier: Version, target: Version): boolean => {
-	const oldest = versionOf(OLDEST_VERIFIER);
-	return (
-		oldest === undefined ||
-		compareVersions(target, oldest) <= 0 ||
-		compareVersions(verifier, oldest) >= 0
-	);
-};
-
-export function verifiersOf(releases: readonly Published[], release: string): string[] {
+export function verifiersOf(
+	releases: readonly Published[],
+	release: string,
+	floor = upgradeFloor().release,
+): string[] {
 	const target = versionOf(release);
+	const oldest = versionOf(floor);
 	if (target === undefined) {
 		throw new Error(`${release} is not a release tag`);
+	}
+	if (oldest === undefined) {
+		throw new Error(`The upgrade floor ${floor} is not a release tag`);
 	}
 	const below = releases
 		.filter((candidate) => !candidate.isDraft && candidate.isImmutable === true)
@@ -67,13 +60,17 @@ export function verifiersOf(releases: readonly Published[], release: string): st
 			return version === undefined ? [] : [{ ...candidate, version }];
 		})
 		.filter(({ version }) => compareVersions(version, target) < 0)
-		.filter(({ version }) => isReachable(version, target))
+		// A release up to the floor still has its own older verifiers.
+		.filter(
+			({ version }) =>
+				compareVersions(target, oldest) <= 0 || compareVersions(version, oldest) >= 0,
+		)
 		.toSorted((a, b) => compareVersions(b.version, a.version));
 	const nearest = below[0]?.tag;
-	// Until a stable release exists, the hosts that the manual step moved stay on the oldest verifier.
+	// Until a stable release exists, a host can stay on the upgrade floor.
 	const anchor =
 		below.find((candidate) => !candidate.isPrerelease)?.tag ??
-		below.find((candidate) => candidate.tag === OLDEST_VERIFIER)?.tag;
+		below.find((candidate) => candidate.tag === floor)?.tag;
 	return [...new Set([nearest, anchor].filter((tag) => tag !== undefined))];
 }
 

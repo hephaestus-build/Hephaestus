@@ -70,6 +70,9 @@ import type {
 	AdminDeliverPersonDataData,
 	AdminDeliverPersonDataErrors,
 	AdminDeliverPersonDataResponses,
+	AdminEraseNamespaceData,
+	AdminEraseNamespaceErrors,
+	AdminEraseNamespaceResponses,
 	AdminErasePersonDataData,
 	AdminErasePersonDataErrors,
 	AdminErasePersonDataResponses,
@@ -202,12 +205,21 @@ import type {
 	AllowMyProductFeedbackPublicData,
 	AllowMyProductFeedbackPublicErrors,
 	AllowMyProductFeedbackPublicResponses,
+	AnswerFirstAgreementData,
+	AnswerFirstAgreementErrors,
+	AnswerFirstAgreementResponses,
 	AnswerPublicActivityOnboardingData,
 	AnswerPublicActivityOnboardingErrors,
 	AnswerPublicActivityOnboardingResponses,
+	ApproveHostPairingData,
+	ApproveHostPairingErrors,
+	ApproveHostPairingResponses,
 	ApproveMcpConsentRequestData,
 	ApproveMcpConsentRequestErrors,
 	ApproveMcpConsentRequestResponses,
+	AskTeamQuestionData,
+	AskTeamQuestionErrors,
+	AskTeamQuestionResponses,
 	AssignMemberRoleData,
 	AssignMemberRoleErrors,
 	AssignMemberRoleResponses,
@@ -247,6 +259,9 @@ import type {
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
+	ClearTeamProjectWorkEndData,
+	ClearTeamProjectWorkEndErrors,
+	ClearTeamProjectWorkEndResponses,
 	ClearTeamWorkRetentionData,
 	ClearTeamWorkRetentionErrors,
 	ClearTeamWorkRetentionResponses,
@@ -259,6 +274,9 @@ import type {
 	CompleteFirstLoginConsentData,
 	CompleteFirstLoginConsentErrors,
 	CompleteFirstLoginConsentResponses,
+	ConfirmPersonalAiScopeData,
+	ConfirmPersonalAiScopeErrors,
+	ConfirmPersonalAiScopeResponses,
 	ConfirmProductFeedbackCleanupData,
 	ConfirmProductFeedbackCleanupErrors,
 	ConfirmProductFeedbackCleanupResponses,
@@ -283,6 +301,9 @@ import type {
 	CreateFeedbackDecisionData,
 	CreateFeedbackDecisionErrors,
 	CreateFeedbackDecisionResponses,
+	CreateHostPairingData,
+	CreateHostPairingErrors,
+	CreateHostPairingResponses,
 	CreatePasskeyRecoveryCodesData,
 	CreatePasskeyRecoveryCodesErrors,
 	CreatePasskeyRecoveryCodesResponses,
@@ -340,12 +361,12 @@ import type {
 	DeleteReviewScheduleData,
 	DeleteReviewScheduleErrors,
 	DeleteReviewScheduleResponses,
-	DisconnectHostGrantData,
-	DisconnectHostGrantErrors,
-	DisconnectHostGrantResponses,
 	DismissMemberOnboardingData,
 	DismissMemberOnboardingErrors,
 	DismissMemberOnboardingResponses,
+	DismissRestoreNoticeData,
+	DismissRestoreNoticeErrors,
+	DismissRestoreNoticeResponses,
 	DownloadDataExportData,
 	DownloadDataExportErrors,
 	DownloadDataExportResponses,
@@ -400,6 +421,9 @@ import type {
 	GetAllTeamsData,
 	GetAllTeamsErrors,
 	GetAllTeamsResponses,
+	GetCardCommandData,
+	GetCardCommandErrors,
+	GetCardCommandResponses,
 	GetCatalogGroupData,
 	GetCatalogGroupErrors,
 	GetCatalogGroupResponses,
@@ -433,12 +457,27 @@ import type {
 	GetEmailStatusData,
 	GetEmailStatusErrors,
 	GetEmailStatusResponses,
+	GetFeedbackCardData,
+	GetFeedbackCardErrors,
+	GetFeedbackCardResponses,
 	GetFeedbackModeRollupData,
 	GetFeedbackModeRollupErrors,
 	GetFeedbackModeRollupResponses,
+	GetFirstAgreementData,
+	GetFirstAgreementErrors,
+	GetFirstAgreementResponses,
 	GetGitLabRepositorySelectionData,
 	GetGitLabRepositorySelectionErrors,
 	GetGitLabRepositorySelectionResponses,
+	GetHostPairingData,
+	GetHostPairingErrors,
+	GetHostPairingResponses,
+	GetHostReviewData,
+	GetHostReviewErrors,
+	GetHostReviewResponses,
+	GetHostTeamData,
+	GetHostTeamErrors,
+	GetHostTeamResponses,
 	GetInstanceCatalogData,
 	GetInstanceCatalogErrors,
 	GetInstanceCatalogResponses,
@@ -535,6 +574,9 @@ import type {
 	GetPasskeyVerificationOptionsData,
 	GetPasskeyVerificationOptionsErrors,
 	GetPasskeyVerificationOptionsResponses,
+	GetPersonalAiReadinessData,
+	GetPersonalAiReadinessErrors,
+	GetPersonalAiReadinessResponses,
 	GetPersonalGoalData,
 	GetPersonalGoalErrors,
 	GetPersonalGoalResponses,
@@ -610,6 +652,9 @@ import type {
 	GetRepositoriesToMonitorData,
 	GetRepositoriesToMonitorErrors,
 	GetRepositoriesToMonitorResponses,
+	GetRestoreNoticeData,
+	GetRestoreNoticeErrors,
+	GetRestoreNoticeResponses,
 	GetReviewData,
 	GetReviewErrors,
 	GetReviewFeedbackData,
@@ -618,6 +663,9 @@ import type {
 	GetReviewFileCoverageData,
 	GetReviewFileCoverageErrors,
 	GetReviewFileCoverageResponses,
+	GetReviewHealthData,
+	GetReviewHealthErrors,
+	GetReviewHealthResponses,
 	GetReviewLineageData,
 	GetReviewLineageErrors,
 	GetReviewLineageResponses,
@@ -655,12 +703,18 @@ import type {
 	GetStoppedGitLabProjectsData,
 	GetStoppedGitLabProjectsErrors,
 	GetStoppedGitLabProjectsResponses,
+	GetTeamDiscussionData,
+	GetTeamDiscussionErrors,
+	GetTeamDiscussionResponses,
 	GetTeamProjectData,
 	GetTeamProjectErrors,
 	GetTeamProjectJoinLinkData,
 	GetTeamProjectJoinLinkErrors,
 	GetTeamProjectJoinLinkResponses,
 	GetTeamProjectResponses,
+	GetTeamProjectWorkEndData,
+	GetTeamProjectWorkEndErrors,
+	GetTeamProjectWorkEndResponses,
 	GetTeamReviewData,
 	GetTeamReviewErrors,
 	GetTeamReviewFileCoverageData,
@@ -697,6 +751,9 @@ import type {
 	GitLabPreflightData,
 	GitLabPreflightErrors,
 	GitLabPreflightResponses,
+	GrantSlackPersonalContextData,
+	GrantSlackPersonalContextErrors,
+	GrantSlackPersonalContextResponses,
 	InitiateData,
 	InitiateErrors,
 	InitiateResponses,
@@ -753,9 +810,9 @@ import type {
 	ListHiddenContributorsData,
 	ListHiddenContributorsErrors,
 	ListHiddenContributorsResponses,
-	ListHostGrantsData,
-	ListHostGrantsErrors,
-	ListHostGrantsResponses,
+	ListHostTeamsData,
+	ListHostTeamsErrors,
+	ListHostTeamsResponses,
 	ListIdentityProvidersData,
 	ListIdentityProvidersErrors,
 	ListIdentityProvidersResponses,
@@ -813,6 +870,9 @@ import type {
 	ListPracticeGroupsData,
 	ListPracticeGroupsErrors,
 	ListPracticeGroupsResponses,
+	ListPracticeProposalsData,
+	ListPracticeProposalsErrors,
+	ListPracticeProposalsResponses,
 	ListPracticeReleasesData,
 	ListPracticeReleasesErrors,
 	ListPracticeReleasesResponses,
@@ -880,6 +940,9 @@ import type {
 	ListSlackChannelsData,
 	ListSlackChannelsErrors,
 	ListSlackChannelsResponses,
+	ListTeamDecisionsData,
+	ListTeamDecisionsErrors,
+	ListTeamDecisionsResponses,
 	ListTeamProjectsData,
 	ListTeamProjectsErrors,
 	ListTeamProjectsResponses,
@@ -889,6 +952,9 @@ import type {
 	ListTeamReviewsData,
 	ListTeamReviewsErrors,
 	ListTeamReviewsResponses,
+	ListTeamVersionsData,
+	ListTeamVersionsErrors,
+	ListTeamVersionsResponses,
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
@@ -900,6 +966,9 @@ import type {
 	LogoutClientSessionResponses,
 	LogoutData,
 	LogoutErrors,
+	LogoutHostSessionData,
+	LogoutHostSessionErrors,
+	LogoutHostSessionResponses,
 	LogoutResponses,
 	MakeMyProductFeedbackPrivateData,
 	MakeMyProductFeedbackPrivateErrors,
@@ -919,6 +988,9 @@ import type {
 	PreviewGroupAdoptionData,
 	PreviewGroupAdoptionErrors,
 	PreviewGroupAdoptionResponses,
+	PreviewHostSubmissionData,
+	PreviewHostSubmissionErrors,
+	PreviewHostSubmissionResponses,
 	PreviewPracticeAdoptionData,
 	PreviewPracticeAdoptionErrors,
 	PreviewPracticeAdoptionResponses,
@@ -946,15 +1018,27 @@ import type {
 	RecordResearchRemovalsData,
 	RecordResearchRemovalsErrors,
 	RecordResearchRemovalsResponses,
+	RecordTeamDecisionData,
+	RecordTeamDecisionErrors,
+	RecordTeamDecisionResponses,
 	RecoverPasskeysData,
 	RecoverPasskeysErrors,
 	RecoverPasskeysResponses,
+	RedeemHostPairingData,
+	RedeemHostPairingErrors,
+	RedeemHostPairingResponses,
 	RefreshClientSessionData,
 	RefreshClientSessionErrors,
 	RefreshClientSessionResponses,
 	RefreshData,
 	RefreshErrors,
+	RefreshHostSessionData,
+	RefreshHostSessionErrors,
+	RefreshHostSessionResponses,
 	RefreshResponses,
+	RefuseHostPairingData,
+	RefuseHostPairingErrors,
+	RefuseHostPairingResponses,
 	RefuseMcpConsentRequestData,
 	RefuseMcpConsentRequestErrors,
 	RefuseMcpConsentRequestResponses,
@@ -1030,6 +1114,9 @@ import type {
 	RequestDataExportData,
 	RequestDataExportErrors,
 	RequestDataExportResponses,
+	RequestHostReviewData,
+	RequestHostReviewErrors,
+	RequestHostReviewResponses,
 	RequestReviewData,
 	RequestReviewErrors,
 	RequestReviewResponses,
@@ -1054,15 +1141,15 @@ import type {
 	ResolveReviewContextData,
 	ResolveReviewContextErrors,
 	ResolveReviewContextResponses,
+	ResolveWorkAcrossWorkspacesData,
+	ResolveWorkAcrossWorkspacesErrors,
+	ResolveWorkAcrossWorkspacesResponses,
 	RetryFeedbackData,
 	RetryFeedbackErrors,
 	RetryFeedbackResponses,
 	RetryProductFeedbackFilingData,
 	RetryProductFeedbackFilingErrors,
 	RetryProductFeedbackFilingResponses,
-	RevokeHostGrantData,
-	RevokeHostGrantErrors,
-	RevokeHostGrantResponses,
 	RevokeMcpClientGrantData,
 	RevokeMcpClientGrantErrors,
 	RevokeMcpClientGrantResponses,
@@ -1072,6 +1159,9 @@ import type {
 	RevokeSessionData,
 	RevokeSessionErrors,
 	RevokeSessionResponses,
+	RevokeSlackPersonalContextData,
+	RevokeSlackPersonalContextErrors,
+	RevokeSlackPersonalContextResponses,
 	RevokeSupportShareData,
 	RevokeSupportShareErrors,
 	RevokeSupportShareResponses,
@@ -1084,6 +1174,9 @@ import type {
 	SavePracticeDraftData,
 	SavePracticeDraftErrors,
 	SavePracticeDraftResponses,
+	SendCardCommandData,
+	SendCardCommandErrors,
+	SendCardCommandResponses,
 	SetCatalogGroupStatusData,
 	SetCatalogGroupStatusErrors,
 	SetCatalogGroupStatusResponses,
@@ -1108,6 +1201,9 @@ import type {
 	SetReviewScheduleEnabledData,
 	SetReviewScheduleEnabledErrors,
 	SetReviewScheduleEnabledResponses,
+	SetTeamProjectWorkEndData,
+	SetTeamProjectWorkEndErrors,
+	SetTeamProjectWorkEndResponses,
 	SetTeamWorkRetentionData,
 	SetTeamWorkRetentionErrors,
 	SetTeamWorkRetentionResponses,
@@ -1120,6 +1216,9 @@ import type {
 	SubmitConversationTurnData,
 	SubmitConversationTurnErrors,
 	SubmitConversationTurnResponses,
+	SubmitHostVersionData,
+	SubmitHostVersionErrors,
+	SubmitHostVersionResponses,
 	SubmitInstanceProductFeedbackData,
 	SubmitInstanceProductFeedbackErrors,
 	SubmitInstanceProductFeedbackResponses,
@@ -1261,9 +1360,15 @@ import type {
 	VerifyPasskeyData,
 	VerifyPasskeyErrors,
 	VerifyPasskeyResponses,
+	WithdrawPersonalAiScopeData,
+	WithdrawPersonalAiScopeErrors,
+	WithdrawPersonalAiScopeResponses,
 	WithdrawPublicUsageData,
 	WithdrawPublicUsageErrors,
 	WithdrawPublicUsageResponses,
+	WithdrawTeamQuestionData,
+	WithdrawTeamQuestionErrors,
+	WithdrawTeamQuestionResponses,
 	WithdrawTeamReviewSetupData,
 	WithdrawTeamReviewSetupErrors,
 	WithdrawTeamReviewSetupResponses,
@@ -2363,6 +2468,32 @@ export const adminUpdateLoginProvider = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/login-providers/{registrationId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Erase a purged personal workspace's provider login that an earlier erasure left
+ */
+export const adminEraseNamespace = <ThrowOnError extends boolean = false>(
+	options: Options<AdminEraseNamespaceData, ThrowOnError>,
+): RequestResult<AdminEraseNamespaceResponses, AdminEraseNamespaceErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		AdminEraseNamespaceResponses,
+		AdminEraseNamespaceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/person-data/erased-namespaces",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -3959,26 +4090,106 @@ export const claimGitHubInstallation = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Disconnect this host
+ * Ask a member to pair this host
  *
- * Ends the team grant that the request carries. Every later request with it is refused.
+ * Answers a request that lives 5 minutes and the code the host shows. The host opens the pairing page of Hephaestus with the request id, never the code. There the member picks that code among three.
  */
-export const disconnectHostGrant = <ThrowOnError extends boolean = false>(
-	options?: Options<DisconnectHostGrantData, ThrowOnError>,
-): RequestResult<DisconnectHostGrantResponses, DisconnectHostGrantErrors, ThrowOnError> =>
-	(options?.client ?? client).delete<
-		DisconnectHostGrantResponses,
-		DisconnectHostGrantErrors,
+export const createHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<CreateHostPairingData, ThrowOnError>,
+): RequestResult<CreateHostPairingResponses, CreateHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		CreateHostPairingResponses,
+		CreateHostPairingErrors,
 		ThrowOnError
 	>({
+		url: "/host/pairings",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Redeem an approved pairing for a host session
+ *
+ * Redeems the request once. The session covers every team of the member who approved it. With the right verifier, ask again after 5 seconds while approval is pending or the account is changing.
+ */
+export const redeemHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<RedeemHostPairingData, ThrowOnError>,
+): RequestResult<RedeemHostPairingResponses, RedeemHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RedeemHostPairingResponses,
+		RedeemHostPairingErrors,
+		ThrowOnError
+	>({
+		url: "/host/pairings/{pairingId}/session",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * End the host session its refresh secret belongs to
+ *
+ * Takes the current secret or one that a refresh replaced. A secret of another kind of client and an unknown secret end nothing, and answer the same.
+ */
+export const logoutHostSession = <ThrowOnError extends boolean = false>(
+	options: Options<LogoutHostSessionData, ThrowOnError>,
+): RequestResult<LogoutHostSessionResponses, LogoutHostSessionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		LogoutHostSessionResponses,
+		LogoutHostSessionErrors,
+		ThrowOnError
+	>({
+		url: "/host/session/logout",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Rotate the host session's access token and refresh secret
+ *
+ * The session ends 30 days after its last refresh and 90 days after pairing. A refresh secret that an earlier refresh replaced ends the session, except the one that the last refresh replaced, for 60 seconds: that answers a new access token and no refresh secret, and the secret does not rotate. The host then keeps the newest secret that it has stored.
+ */
+export const refreshHostSession = <ThrowOnError extends boolean = false>(
+	options: Options<RefreshHostSessionData, ThrowOnError>,
+): RequestResult<RefreshHostSessionResponses, RefreshHostSessionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RefreshHostSessionResponses,
+		RefreshHostSessionErrors,
+		ThrowOnError
+	>({
+		url: "/host/session/refresh",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List the team projects this session may act for
+ *
+ * The teams of the session's account that are not removed, in active workspaces with the team mentor on where the account is still a member, in name order: each team that the team's own read answers.
+ */
+export const listHostTeams = <ThrowOnError extends boolean = false>(
+	options?: Options<ListHostTeamsData, ThrowOnError>,
+): RequestResult<ListHostTeamsResponses, ListHostTeamsErrors, ThrowOnError> =>
+	(options?.client ?? client).get<ListHostTeamsResponses, ListHostTeamsErrors, ThrowOnError>({
 		security: [
 			{
-				key: "hostGrant",
+				key: "hostSession",
 				scheme: "bearer",
 				type: "http",
 			},
 		],
-		url: "/host/grant",
+		url: "/host/teams",
 		...options,
 	});
 
@@ -4469,6 +4680,58 @@ export const getPublicActivityPersonWork = <ThrowOnError extends boolean = false
 	>({ url: "/public/workspaces/{slug}/activity/people/{login}/work", ...options });
 
 /**
+ * Join a team project through its join link
+ *
+ * The caller becomes a member of the team now, and a member of its workspace when they are not one yet. Joining again changes nothing and answers the same team membership.
+ */
+export const joinTeamProject = <ThrowOnError extends boolean = false>(
+	options: Options<JoinTeamProjectData, ThrowOnError>,
+): RequestResult<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError> =>
+	(options.client ?? client).post<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/team-project-joins/{workspaceSlug}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * See the team project that a join link leads to
+ *
+ * Answers the team's name, its workspace and what joining it means for the caller. It joins nothing and changes nothing.
+ */
+export const previewTeamProjectJoin = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewTeamProjectJoinData, ThrowOnError>,
+): RequestResult<PreviewTeamProjectJoinResponses, PreviewTeamProjectJoinErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewTeamProjectJoinResponses,
+		PreviewTeamProjectJoinErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/team-project-joins/{workspaceSlug}/preview",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Delete the current account (GDPR Art. 17)
  */
 export const deleteCurrentUser = <ThrowOnError extends boolean = false>(
@@ -4779,12 +5042,16 @@ export const getUserFeatures = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List your connected editor hosts
+ * Read whether you answered the choices
  */
-export const listHostGrants = <ThrowOnError extends boolean = false>(
-	options?: Options<ListHostGrantsData, ThrowOnError>,
-): RequestResult<ListHostGrantsResponses, ListHostGrantsErrors, ThrowOnError> =>
-	(options?.client ?? client).get<ListHostGrantsResponses, ListHostGrantsErrors, ThrowOnError>({
+export const getFirstAgreement = <ThrowOnError extends boolean = false>(
+	options?: Options<GetFirstAgreementData, ThrowOnError>,
+): RequestResult<GetFirstAgreementResponses, GetFirstAgreementErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		GetFirstAgreementResponses,
+		GetFirstAgreementErrors,
+		ThrowOnError
+	>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -4792,17 +5059,23 @@ export const listHostGrants = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/host-grants",
+		url: "/user/first-agreement",
 		...options,
 	});
 
 /**
- * Disconnect an editor host from your account
+ * Save or decline the choices
+ *
+ * Writes every accepted item and the answer in one transaction. The conversation then stops offering the choices.
  */
-export const revokeHostGrant = <ThrowOnError extends boolean = false>(
-	options: Options<RevokeHostGrantData, ThrowOnError>,
-): RequestResult<RevokeHostGrantResponses, RevokeHostGrantErrors, ThrowOnError> =>
-	(options.client ?? client).delete<RevokeHostGrantResponses, RevokeHostGrantErrors, ThrowOnError>({
+export const answerFirstAgreement = <ThrowOnError extends boolean = false>(
+	options: Options<AnswerFirstAgreementData, ThrowOnError>,
+): RequestResult<AnswerFirstAgreementResponses, AnswerFirstAgreementErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		AnswerFirstAgreementResponses,
+		AnswerFirstAgreementErrors,
+		ThrowOnError
+	>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -4810,8 +5083,88 @@ export const revokeHostGrant = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/host-grants/{grantId}",
+		url: "/user/first-agreement",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read an editor's pending pairing request
+ *
+ * Answers the host kind and label, when the request was made and the three codes to pick from. A read spends no attempt.
+ */
+export const getHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostPairingData, ThrowOnError>,
+): RequestResult<GetHostPairingResponses, GetHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetHostPairingResponses, GetHostPairingErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/host-pairings/{pairingId}",
+		...options,
+	});
+
+/**
+ * Approve an editor's pairing request by picking its code
+ *
+ * The editor can then redeem the request once for a session of the caller's account. A wrong pick ends the request and counts against the caller's attempt limit.
+ */
+export const approveHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<ApproveHostPairingData, ThrowOnError>,
+): RequestResult<ApproveHostPairingResponses, ApproveHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ApproveHostPairingResponses,
+		ApproveHostPairingErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/host-pairings/{pairingId}/approval",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Refuse an editor's pairing request
+ *
+ * Deletes the pending request, so the editor gets no grant. It needs no code and spends no attempt.
+ */
+export const refuseHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<RefuseHostPairingData, ThrowOnError>,
+): RequestResult<RefuseHostPairingResponses, RefuseHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RefuseHostPairingResponses,
+		RefuseHostPairingErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/host-pairings/{pairingId}/refusal",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -5165,6 +5518,78 @@ export const downloadPersonDataDelivery = <ThrowOnError extends boolean = false>
 	});
 
 /**
+ * Get whether you can start a personal AI conversation
+ */
+export const getPersonalAiReadiness = <ThrowOnError extends boolean = false>(
+	options?: Options<GetPersonalAiReadinessData, ThrowOnError>,
+): RequestResult<GetPersonalAiReadinessResponses, GetPersonalAiReadinessErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		GetPersonalAiReadinessResponses,
+		GetPersonalAiReadinessErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/personal-ai",
+		...options,
+	});
+
+/**
+ * Withdraw the confirmation that your AI choice covers personal AI conversations
+ */
+export const withdrawPersonalAiScope = <ThrowOnError extends boolean = false>(
+	options?: Options<WithdrawPersonalAiScopeData, ThrowOnError>,
+): RequestResult<WithdrawPersonalAiScopeResponses, WithdrawPersonalAiScopeErrors, ThrowOnError> =>
+	(options?.client ?? client).delete<
+		WithdrawPersonalAiScopeResponses,
+		WithdrawPersonalAiScopeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/personal-ai/scope",
+		...options,
+	});
+
+/**
+ * Confirm that your AI choice also covers personal AI conversations
+ *
+ * Confirms the AI choice that you saw. Records nothing when you chose no AI. A confirmed scope stays as it is. A new AI choice clears it.
+ */
+export const confirmPersonalAiScope = <ThrowOnError extends boolean = false>(
+	options: Options<ConfirmPersonalAiScopeData, ThrowOnError>,
+): RequestResult<ConfirmPersonalAiScopeResponses, ConfirmPersonalAiScopeErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		ConfirmPersonalAiScopeResponses,
+		ConfirmPersonalAiScopeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/personal-ai/scope",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Forget your personal goal
  */
 export const forgetPersonalGoal = <ThrowOnError extends boolean = false>(
@@ -5327,6 +5752,52 @@ export const answerPublicActivityOnboarding = <ThrowOnError extends boolean = fa
 			},
 		],
 		url: "/user/public-activity/workspaces/{slug}/onboarding",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read the notice of the last restore
+ */
+export const getRestoreNotice = <ThrowOnError extends boolean = false>(
+	options?: Options<GetRestoreNoticeData, ThrowOnError>,
+): RequestResult<GetRestoreNoticeResponses, GetRestoreNoticeErrors, ThrowOnError> =>
+	(options?.client ?? client).get<GetRestoreNoticeResponses, GetRestoreNoticeErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/restore-notice",
+		...options,
+	});
+
+/**
+ * Dismiss the notice of the last restore
+ *
+ * Hides the notice on every device. A restoredAt of an older restore changes nothing.
+ */
+export const dismissRestoreNotice = <ThrowOnError extends boolean = false>(
+	options: Options<DismissRestoreNoticeData, ThrowOnError>,
+): RequestResult<DismissRestoreNoticeResponses, DismissRestoreNoticeErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		DismissRestoreNoticeResponses,
+		DismissRestoreNoticeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/restore-notice",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -5506,6 +5977,34 @@ export const revokeSupportShare = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/support-shares/{shareId}",
+		...options,
+	});
+
+/**
+ * Find a piece of work in every workspace of the caller
+ *
+ * Reads the address only: nothing is fetched from it. The answer lists, by workspace name, each active workspace of the caller that monitors the work, with the review context and the trace of the caller's latest own review, as that workspace's own routes return them. A workspace that could not be asked is listed as unavailable. A suspended workspace, a workspace that the caller has left, a personal space and a workspace without a GitHub or GitLab connection are never listed. Feedback and results come from the workspace's own routes.
+ */
+export const resolveWorkAcrossWorkspaces = <ThrowOnError extends boolean = false>(
+	options: Options<ResolveWorkAcrossWorkspacesData, ThrowOnError>,
+): RequestResult<
+	ResolveWorkAcrossWorkspacesResponses,
+	ResolveWorkAcrossWorkspacesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ResolveWorkAcrossWorkspacesResponses,
+		ResolveWorkAcrossWorkspacesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/work",
 		...options,
 	});
 
@@ -6045,7 +6544,7 @@ export const getTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 /**
  * Make a team project's join link
  *
- * Any current member of the workspace who has the link can join the team. A team has one link; a repeated call answers it unchanged. To replace a link, revoke it and make a new one.
+ * A signed-in person who has the link can join the team, and becomes a member of the workspace if they are not one. Where the workspace's members come from a provider roster sync, only current members can join. A team has one link, which stops working 30 days after it was made. A repeated call answers a working link unchanged and replaces an expired one. To end a link sooner, revoke it.
  */
 export const createTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 	options: Options<CreateTeamProjectJoinLinkData, ThrowOnError>,
@@ -6143,9 +6642,9 @@ export const withdrawTeamReviewSetup = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Offer a team project one practice as its review setup
+ * Offer a team project a set of practices as its review setup
  *
- * Each offer is a new setup and replaces the team's last one. A review that already started keeps the setup it started with.
+ * Offer a set of practices that review the same kind of team work. Each new offer replaces the team's last setup. A review that already started keeps its setup.
  */
 export const offerTeamReviewSetup = <ThrowOnError extends boolean = false>(
 	options: Options<OfferTeamReviewSetupData, ThrowOnError>,
@@ -6171,7 +6670,81 @@ export const offerTeamReviewSetup = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Clear the course end
+ * Clear the end of a team project's work
+ *
+ * A version submitted from now on ends at the default project end's keep-until or 365 days after its submission, whichever is earlier. Without a default project end, it ends 365 days after its submission. Stored ends stay as they are.
+ */
+export const clearTeamProjectWorkEnd = <ThrowOnError extends boolean = false>(
+	options: Options<ClearTeamProjectWorkEndData, ThrowOnError>,
+): RequestResult<ClearTeamProjectWorkEndResponses, ClearTeamProjectWorkEndErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		ClearTeamProjectWorkEndResponses,
+		ClearTeamProjectWorkEndErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end",
+		...options,
+	});
+
+/**
+ * Read how long a team project's work is kept
+ */
+export const getTeamProjectWorkEnd = <ThrowOnError extends boolean = false>(
+	options: Options<GetTeamProjectWorkEndData, ThrowOnError>,
+): RequestResult<GetTeamProjectWorkEndResponses, GetTeamProjectWorkEndErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetTeamProjectWorkEndResponses,
+		GetTeamProjectWorkEndErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end",
+		...options,
+	});
+
+/**
+ * Set the end of a team project's work
+ *
+ * A version submitted from now on ends at the earlier of the keep-untils of this end and of the workspace's default project end, or 365 days after its submission if that is earlier. A stored version of the project that ends after this end's keep-until moves to it. A stored end never moves later. After the keep period was shortened, this can shorten a stored version although the end date moved later. Other team projects keep their stored ends.
+ */
+export const setTeamProjectWorkEnd = <ThrowOnError extends boolean = false>(
+	options: Options<SetTeamProjectWorkEndData, ThrowOnError>,
+): RequestResult<SetTeamProjectWorkEndResponses, SetTeamProjectWorkEndErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetTeamProjectWorkEndResponses,
+		SetTeamProjectWorkEndErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Clear the default project end
  *
  * Later submissions end 365 days after they are submitted. Stored ends stay as they are.
  */
@@ -6217,9 +6790,9 @@ export const getTeamWorkRetention = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Set the course end
+ * Set the default project end
  *
- * Each submitted version ends at the start of the day after the course end plus the keep period, or 365 days after its submission if that is earlier. A stored end only moves earlier: a later course end applies to later submissions only.
+ * Each submitted version ends at the start of the day after the default project end plus the keep period, or 365 days after its submission if that is earlier. A stored end only moves earlier: a later default project end applies to later submissions only.
  */
 export const setTeamWorkRetention = <ThrowOnError extends boolean = false>(
 	options: Options<SetTeamWorkRetentionData, ThrowOnError>,
@@ -6860,6 +7433,130 @@ export const updateFeatures = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/features",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read one team project of this session, with its items
+ *
+ * Each item has its newest version and its latest review that the member may read. Answers like an unknown team when the session's account is not a current member of the team and of its workspace, the team is removed, or the path names another slug than the current one of the team's workspace.
+ */
+export const getHostTeam = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostTeamData, ThrowOnError>,
+): RequestResult<GetHostTeamResponses, GetHostTeamErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetHostTeamResponses, GetHostTeamErrors, ThrowOnError>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamId}",
+		...options,
+	});
+
+/**
+ * Preview work captured in an editor
+ *
+ * Reads the draft as a submission would and stores nothing.
+ */
+export const previewHostSubmission = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewHostSubmissionData, ThrowOnError>,
+): RequestResult<PreviewHostSubmissionResponses, PreviewHostSubmissionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewHostSubmissionResponses,
+		PreviewHostSubmissionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Ask for the review of your team project's version
+ *
+ * Asks for the review of a version that the team project submitted, under the review setup that staff offered the team now. Each version has one review for each setup and set of practice versions: a repeat, or another member's request, returns that review. A refusal answers as it does on the team's review page.
+ */
+export const requestHostReview = <ThrowOnError extends boolean = false>(
+	options: Options<RequestHostReviewData, ThrowOnError>,
+): RequestResult<RequestHostReviewResponses, RequestHostReviewErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RequestHostReviewResponses,
+		RequestHostReviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read a review of your team project
+ *
+ * The review and its newest observations, under the same guard as the team's review page.
+ */
+export const getHostReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostReviewData, ThrowOnError>,
+): RequestResult<GetHostReviewResponses, GetHostReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetHostReviewResponses, GetHostReviewErrors, ThrowOnError>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews/{reviewId}",
+		...options,
+	});
+
+/**
+ * Submit a version of work captured in an editor
+ *
+ * Stores the draft as a version of the team project's item. The same requestKey with the same draft answers the version it stored, with created false. The same requestKey with another draft is refused (request-key-reused).
+ */
+export const submitHostVersion = <ThrowOnError extends boolean = false>(
+	options: Options<SubmitHostVersionData, ThrowOnError>,
+): RequestResult<SubmitHostVersionResponses, SubmitHostVersionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		SubmitHostVersionResponses,
+		SubmitHostVersionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -7980,6 +8677,28 @@ export const listPracticeDrafts = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Review draft practices and proposed definitions
+ */
+export const listPracticeProposals = <ThrowOnError extends boolean = false>(
+	options: Options<ListPracticeProposalsData, ThrowOnError>,
+): RequestResult<ListPracticeProposalsResponses, ListPracticeProposalsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListPracticeProposalsResponses,
+		ListPracticeProposalsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-drafts/proposals",
+		...options,
+	});
+
+/**
  * Delete a draft practice and its trials
  */
 export const deletePracticeDraft = <ThrowOnError extends boolean = false>(
@@ -8628,6 +9347,68 @@ export const getOwnPracticePageFeedback = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page",
+		...options,
+	});
+
+/**
+ * Read the copy on the work of your practice feedback
+ *
+ * Reads the state of the copy from stored rows. Reading it does not mark the feedback read.
+ */
+export const getFeedbackCard = <ThrowOnError extends boolean = false>(
+	options: Options<GetFeedbackCardData, ThrowOnError>,
+): RequestResult<GetFeedbackCardResponses, GetFeedbackCardErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetFeedbackCardResponses, GetFeedbackCardErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card",
+		...options,
+	});
+
+/**
+ * Confirm a command on the copy on the work of your practice feedback
+ *
+ * Takes effect only if the card still has the revision that you checked. The same operation ID again returns the stored command.
+ */
+export const sendCardCommand = <ThrowOnError extends boolean = false>(
+	options: Options<SendCardCommandData, ThrowOnError>,
+): RequestResult<SendCardCommandResponses, SendCardCommandErrors, ThrowOnError> =>
+	(options.client ?? client).post<SendCardCommandResponses, SendCardCommandErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read a command that you confirmed on the card
+ */
+export const getCardCommand = <ThrowOnError extends boolean = false>(
+	options: Options<GetCardCommandData, ThrowOnError>,
+): RequestResult<GetCardCommandResponses, GetCardCommandErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetCardCommandResponses, GetCardCommandErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands/{operationId}",
 		...options,
 	});
 
@@ -9448,6 +10229,24 @@ export const retryFeedback = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Show current practice review health problems
+ */
+export const getReviewHealth = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewHealthData, ThrowOnError>,
+): RequestResult<GetReviewHealthResponses, GetReviewHealthErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewHealthResponses, GetReviewHealthErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/health",
+		...options,
+	});
+
+/**
  * Trace an item, review, result, problem or feedback
  */
 export const getReviewLineage = <ThrowOnError extends boolean = false>(
@@ -9468,7 +10267,7 @@ export const getReviewLineage = <ThrowOnError extends boolean = false>(
 /**
  * Count practice reviews, results and feedback in a time range
  *
- * In total, over time and by practice. Reviews count by when they were created, results by when they were recorded and feedback by when it was created, as the review, result and feedback lists filter them. The range is split into days, weeks or months, by its length, in the given time zone.
+ * In total, over time and by practice. Reviews count by when they were created, a team review that the reader cannot read by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it. Queued and running counts are exact. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewOverview = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewOverviewData, ThrowOnError>,
@@ -9678,7 +10477,7 @@ export const getReviewTabCounts = <ThrowOnError extends boolean = false>(
 /**
  * Measure how long each stage of the practice reviews in a time range took
  *
- * The median and 90th percentile of each stage, over the reviews created in the range as the overview counts them, and the reviews that need a look. Queue waits and budget holds are counted as they stand now, whenever the review was requested.
+ * The median and 90th percentile of each stage, over the reviews created in the range, and the reviews that need a look. A team review that the reader cannot read is left out, as its stage times are exact. A stage measured on 1 to 4 reviews is null. Queue waits and budget holds are counted as they stand now, whenever the review was requested. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewTiming = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewTimingData, ThrowOnError>,
@@ -10534,6 +11333,76 @@ export const compareTeamReview = <ThrowOnError extends boolean = false>(
 	);
 
 /**
+ * Read the discussion of a team review
+ *
+ * The messages of the review's discussion, oldest first, from the first message that the cursor names. A review without a discussion has no thread id and no message. A message of Hephaestus that rests on something this reader may not read, or that is gone, is STALE and shows no content. Reading records nothing.
+ */
+export const getTeamDiscussion = <ThrowOnError extends boolean = false>(
+	options: Options<GetTeamDiscussionData, ThrowOnError>,
+): RequestResult<GetTeamDiscussionResponses, GetTeamDiscussionErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetTeamDiscussionResponses, GetTeamDiscussionErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion",
+			...options,
+		},
+	);
+
+/**
+ * Ask Hephaestus about a team review
+ *
+ * Stores a question in the review's discussion under your name, where every current member of the team reads it. Hephaestus answers later in the same discussion. The same request key and text again answer with the stored question.
+ */
+export const askTeamQuestion = <ThrowOnError extends boolean = false>(
+	options: Options<AskTeamQuestionData, ThrowOnError>,
+): RequestResult<AskTeamQuestionResponses, AskTeamQuestionErrors, ThrowOnError> =>
+	(options.client ?? client).post<AskTeamQuestionResponses, AskTeamQuestionErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Take back your question about a team review
+ *
+ * Removes your question's text and your name from the discussion for good, and Hephaestus's answer to it loses its content. The empty message keeps its place.
+ */
+export const withdrawTeamQuestion = <ThrowOnError extends boolean = false>(
+	options: Options<WithdrawTeamQuestionData, ThrowOnError>,
+): RequestResult<WithdrawTeamQuestionResponses, WithdrawTeamQuestionErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		WithdrawTeamQuestionResponses,
+		WithdrawTeamQuestionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions/{messageId}",
+		...options,
+	});
+
+/**
  * List the observations of a review of your team project
  *
  * Newest first.
@@ -10683,6 +11552,62 @@ export const listSlackChannelConsentEvents = <ThrowOnError extends boolean = fal
 		],
 		url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events",
 		...options,
+	});
+
+/**
+ * Stop using your personal context in this workspace's Slack direct messages
+ */
+export const revokeSlackPersonalContext = <ThrowOnError extends boolean = false>(
+	options: Options<RevokeSlackPersonalContextData, ThrowOnError>,
+): RequestResult<
+	RevokeSlackPersonalContextResponses,
+	RevokeSlackPersonalContextErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		RevokeSlackPersonalContextResponses,
+		RevokeSlackPersonalContextErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/me/personal-context",
+		...options,
+	});
+
+/**
+ * Use your personal context in this workspace's Slack direct messages
+ */
+export const grantSlackPersonalContext = <ThrowOnError extends boolean = false>(
+	options: Options<GrantSlackPersonalContextData, ThrowOnError>,
+): RequestResult<
+	GrantSlackPersonalContextResponses,
+	GrantSlackPersonalContextErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		GrantSlackPersonalContextResponses,
+		GrantSlackPersonalContextErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/me/personal-context",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -10886,58 +11811,6 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * See the team project that a join link leads to
- *
- * Answers the team's name and what joining it means. It joins nothing and changes nothing for the team. An instance admin's elevation is audited, as on every workspace route.
- */
-export const previewTeamProjectJoin = <ThrowOnError extends boolean = false>(
-	options: Options<PreviewTeamProjectJoinData, ThrowOnError>,
-): RequestResult<PreviewTeamProjectJoinResponses, PreviewTeamProjectJoinErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PreviewTeamProjectJoinResponses,
-		PreviewTeamProjectJoinErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/team-projects/join-preview",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Join a team project through its join link
- *
- * The caller becomes a member of the team now. Joining again changes nothing and answers the same membership.
- */
-export const joinTeamProject = <ThrowOnError extends boolean = false>(
-	options: Options<JoinTeamProjectData, ThrowOnError>,
-): RequestResult<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError> =>
-	(options.client ?? client).post<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/team-projects/joins",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * List your team projects
  *
  * The team projects that you are a current member of, by name. A workspace admin also gets only their own.
@@ -11003,6 +11876,56 @@ export const leaveTeamProject = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
 		...options,
+	});
+
+/**
+ * List your team's decisions
+ *
+ * The current decision about each problem, newest first. With a problem id, only the decision about that problem. A decision whose problem you cannot read now has no problem. Reading records nothing.
+ */
+export const listTeamDecisions = <ThrowOnError extends boolean = false>(
+	options: Options<ListTeamDecisionsData, ThrowOnError>,
+): RequestResult<ListTeamDecisionsResponses, ListTeamDecisionsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListTeamDecisionsResponses, ListTeamDecisionsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
+			...options,
+		},
+	);
+
+/**
+ * Record your team's decision about a problem
+ *
+ * Records a decision in your own words. A later decision about the same problem names the current one, which it replaces. The earlier decision stays in the team's record.
+ */
+export const recordTeamDecision = <ThrowOnError extends boolean = false>(
+	options: Options<RecordTeamDecisionData, ThrowOnError>,
+): RequestResult<RecordTeamDecisionResponses, RecordTeamDecisionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RecordTeamDecisionResponses,
+		RecordTeamDecisionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -11082,9 +12005,29 @@ export const getTeamReviewFileCoverage = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List the versions of your team's work
+ *
+ * Every version that the team submitted, newest first. A version that has ended stays in the list without its title.
+ */
+export const listTeamVersions = <ThrowOnError extends boolean = false>(
+	options: Options<ListTeamVersionsData, ThrowOnError>,
+): RequestResult<ListTeamVersionsResponses, ListTeamVersionsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListTeamVersionsResponses, ListTeamVersionsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions",
+		...options,
+	});
+
+/**
  * Withdraw a version of your team's work
  *
- * Deletes the content of the version and what rests on it. This cannot be undone: submit the work again. A version that has already ended stays as it is.
+ * Deletes the content of the version at once. A cleanup that runs every hour deletes its review results and the feedback that rests on them. The team's decisions stay. This cannot be undone: submit the work again. A version that has already ended stays as it is.
  */
 export const withdrawTeamVersion = <ThrowOnError extends boolean = false>(
 	options: Options<WithdrawTeamVersionData, ThrowOnError>,

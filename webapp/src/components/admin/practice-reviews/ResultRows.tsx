@@ -7,6 +7,7 @@ import { useNow } from "@/components/common/use-now";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { ReviewItemCell } from "@/components/practice-trace/ReviewDayTable";
 import { ClaimCurrentnessBadge } from "@/components/practice-vocabulary/ClaimCurrentness";
+import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import { OUTCOME_DEFS, problemCount } from "@/components/practice-vocabulary/outcome-defs";
 import { PracticeTableRow } from "@/components/practice-vocabulary/PracticeTable";
 import {
@@ -21,9 +22,7 @@ import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
 import { TableCell } from "@/components/ui/table";
 import { formatDayTime } from "@/lib/dates";
 
-import { resultSummary } from "./result-words";
-
-import { RecordResults, type RecordResultsWords } from "./RecordResults";
+import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
 import { resultLevel } from "./review-levels";
 import { ResultOriginNote, resultOutcomeDef } from "./ReviewBadges";
@@ -32,10 +31,7 @@ import { useTracked } from "./use-tracked";
 
 /** See `FeedbackResultsState`: a filtered empty state has to carry the way out of itself. */
 export type ResultRowsState =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
-	| { status: "empty"; filtered: false }
-	| { status: "empty"; filtered: true; onClearFilters: () => void }
+	| Exclude<RecordResultsStatus, { status: "ready" }>
 	| { status: "ready"; results: ReviewResult[] };
 
 export interface ResultRowsProps {
@@ -170,7 +166,7 @@ export function ResultRow({ result, withDay = false }: ResultRowProps) {
 	const today = new Date(useNow());
 	const tracked = useTracked({ kind: "result", id: result.id });
 	const severity = costlySeverity(result);
-	const summary = resultSummary({ summary: result.summary ?? undefined });
+	const summary = observationSummaryText(result);
 	return (
 		<PracticeTableRow
 			link={{

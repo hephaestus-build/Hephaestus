@@ -91,6 +91,122 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         assertThat(independent.getStatus()).isEqualTo(200);
     }
 
+    // B3: an editor host has no credential when it asks to pair, so its budget is the client address's
+    @Test
+    void shouldLimitHostPairingRequestsByClientAddress() throws Exception {
+        var limited = filter(props());
+        var request = new MockHttpServletRequest("POST", "/api/host/pairings");
+        request.setRemoteAddr("192.0.2.1");
+        for (int i = 0; i < 2; i++) {
+            var allowed = new MockHttpServletResponse();
+            limited.doFilter(request, allowed, mock(FilterChain.class));
+            assertThat(allowed.getStatus()).isEqualTo(200);
+        }
+        var blocked = new MockHttpServletResponse();
+        limited.doFilter(request, blocked, mock(FilterChain.class));
+
+        assertThat(blocked.getStatus()).isEqualTo(429);
+        assertThat(blocked.getHeader("Retry-After")).isNotBlank();
+        assertThat(store).containsOnlyKeys("host-pairing:ip:192.0.2.1");
+        request.setRemoteAddr("192.0.2.2");
+        var independent = new MockHttpServletResponse();
+        limited.doFilter(request, independent, mock(FilterChain.class));
+        assertThat(independent.getStatus()).isEqualTo(200);
+    }
+
+    // B3: one IPv6 client holds its whole /64, so its addresses share one budget; an IPv4 address keeps its own
+    @Test
+    void shouldKeyAnIpv6PairingClientByItsNetwork() throws Exception {
+        var limited = filter(props());
+        for (String address : List.of("2001:db8:1:2::1", "2001:db8:1:2:ffff::9")) {
+            var request = new MockHttpServletRequest("POST", "/api/host/pairings");
+            request.setRemoteAddr(address);
+            limited.doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
+        }
+        var other = new MockHttpServletRequest("POST", "/api/host/pairings");
+        other.setRemoteAddr("2001:db8:1:3::1");
+        limited.doFilter(other, new MockHttpServletResponse(), mock(FilterChain.class));
+
+        assertThat(store)
+                .containsOnlyKeys("host-pairing:ip:20010db800010002::/64", "host-pairing:ip:20010db800010003::/64");
+        assertThat(AuthRateLimitFilter.network("192.0.2.1")).isEqualTo("192.0.2.1");
+    }
+
+    // D13: a host's redemption, refresh and logout have their own budget, keyed like the pairing request
+    @ParameterizedTest
+    @CsvSource({
+        "/api/host/pairings/7c9e6679-7425-40de-944b-e07fc1f90ae7/session",
+        "/api/host/session/refresh",
+        "/api/host/session/logout"
+    })
+    void shouldKeyTheHostSessionDoorsByNetworkInTheirOwnBucket(String path) throws Exception {
+        var limited = filter(props());
+        var request = new MockHttpServletRequest("POST", path);
+        request.setRemoteAddr("2001:db8:1:2::1");
+
+        limited.doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
+
+        assertThat(store).containsOnlyKeys("host-session:ip:20010db800010002::/64");
+    }
+
+    // P5: the request page, the approval and the refusal share one budget per account
+    @ParameterizedTest
+    @CsvSource({
+        "GET, /api/user/host-pairings/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "HEAD, /api/user/host-pairings/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "POST, /api/user/host-pairings/7c9e6679-7425-40de-944b-e07fc1f90ae7/refusal",
+        "POST, /api/user/host-pairings/7c9e6679-7425-40de-944b-e07fc1f90ae7/approval"
+    })
+    void shouldLimitThePairingPageByAccount(String method, String path) throws Exception {
+        authenticateAs(ACCOUNT_CANARY);
+        var request = new MockHttpServletRequest(method, path);
+
+        filter(props()).doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
+
+        assertThat(store).containsOnlyKeys("host-code-entry:acct:" + ACCOUNT_CANARY);
+    }
+
+    // Spring answers HEAD with the handler of GET, so a HEAD costs the same reads.
+    @ParameterizedTest
+    @CsvSource({
+        "GET, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "GET, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
+        "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"
+    })
+    void shouldLimitTheReadsOfAnEditorHostByAccount(String method, String path) throws Exception {
+        authenticateAs(ACCOUNT_CANARY);
+
+        filter(props())
+                .doFilter(
+                        new MockHttpServletRequest(method, path),
+                        new MockHttpServletResponse(),
+                        mock(FilterChain.class));
+
+        assertThat(store).containsOnlyKeys("host-review-read:acct:" + ACCOUNT_CANARY);
+    }
+
+    // Both pairing limits refuse while the bucket store cannot answer, unlike the sign-in limits
+    @ParameterizedTest
+    @CsvSource({
+        "POST, /api/host/pairings",
+        "GET, /api/user/host-pairings/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "HEAD, /api/user/host-pairings/7c9e6679-7425-40de-944b-e07fc1f90ae7"
+    })
+    void shouldRefuseAPairingRequestWhenTheStoreFails(String method, String path) throws Exception {
+        BucketResolver failing = (key, config) -> {
+            throw new IllegalStateException("store down");
+        };
+        var limited = new AuthRateLimitFilter(props(), failing, objectMapper, metrics);
+        FilterChain chain = mock(FilterChain.class);
+        var response = new MockHttpServletResponse();
+
+        limited.doFilter(new MockHttpServletRequest(method, path), response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(503);
+        verify(chain, never()).doFilter(any(), any());
+    }
+
     @Test
     void shouldUseTheConfiguredAnonymousPublicBudgetForGetAndHead() throws Exception {
         var defaults = props();
@@ -108,7 +224,12 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 defaults.mcpCall(),
                 new AuthRateLimitProperties.Limit(1, Duration.ofHours(1)),
                 defaults.publicUsage(),
-                defaults.browserReports());
+                defaults.browserReports(),
+                defaults.hostPairing(),
+                defaults.hostCodeEntry(),
+                defaults.hostSession(),
+                defaults.hostSubmission(),
+                defaults.hostReviewRead());
         var limited = filter(configured);
         limited.doFilter(
                 new MockHttpServletRequest("GET", "/api/public/workspaces/alpha/activity"),
@@ -179,6 +300,11 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 new AuthRateLimitProperties.Limit(120, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)));
     }
 
@@ -226,6 +352,11 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/refresh");
         MockHttpServletResponse response = new MockHttpServletResponse();

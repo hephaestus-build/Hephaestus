@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796511337900-1" author="hephaestus">
+        <comment>The proxy learns whose mentor attempt a call bills only while the attempt's lease still runs by the database clock, as every other mentor lease read requires. A lease that lapsed and was not yet reclaimed no longer answers. The function keeps its signature and changes no table.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+    RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT a.owner_kind, a.account_id, a.team_id, r.workspace_id, r.review_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+            AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED' AND a.leased_until > statement_timestamp()
+    $$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+    RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT a.owner_kind, a.account_id, a.team_id, r.workspace_id, r.review_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+            AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED'
+    $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796511337900-2" author="hephaestus">
+        <comment>The mentor's review runner takes the accounts that have a review attempt to claim now, the one whose request ends first leading, across accounts, so a busy pass cannot leave the oldest sealed reviews to expire. An account whose attempt holds a live lease, or which already runs background work, is left out, so it takes no runner slot. Row-level security shows mentor rows only to their owner, so only a definer function can list them. It returns account ids only and changes no table.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.mentor_review_due(lim integer, max_claims integer) RETURNS SETOF bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT r.account_id FROM public.mentor_request r
+        JOIN public.mentor_attempt a ON a.account_id = r.account_id AND a.request_id = r.id
+            AND a.owner_kind = 'PERSONAL'
+        WHERE r.owner_kind = 'PERSONAL' AND r.kind = 'REVIEW' AND r.state IN ('OPEN', 'RUNNING')
+            AND r.version = a.request_version AND r.deadline > statement_timestamp()
+            AND a.work_class = 'BACKGROUND' AND a.deadline > statement_timestamp()
+            AND ((a.state = 'QUEUED' AND a.due_at <= statement_timestamp())
+                OR (a.state = 'LEASED' AND a.leased_until <= statement_timestamp() AND a.claims < $2))
+            AND NOT EXISTS (
+                SELECT 1 FROM public.mentor_attempt b
+                WHERE b.account_id = r.account_id AND b.owner_kind = 'PERSONAL' AND b.work_class = 'BACKGROUND'
+                    AND b.state = 'LEASED' AND b.leased_until > statement_timestamp())
+        GROUP BY r.account_id
+        ORDER BY min(r.deadline), r.account_id
+        LIMIT $1
+    $$;
+ALTER FUNCTION public.mentor_review_due(integer, integer) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_review_due(integer, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_review_due(integer, integer) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql>DROP FUNCTION public.mentor_review_due(integer, integer)</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

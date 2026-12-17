@@ -13,7 +13,7 @@ The **Decided in** column names the proposed ADR that owns each rule.
 [Mentoring framework](./mentoring-framework.mdx) gives the whole design and the reasons.
 
 :::note
-This page describes an accepted design. The current release has the weekly digest and the conversation, but not the rest.
+This page describes an accepted design. The current release has the conversation, but not the rest.
 :::
 
 ## The constraint
@@ -141,14 +141,11 @@ The pre-check finds one review that waits on Sam, so the check-in goes on.
 A fixed-text notice names that review. When Sam opens it, Hephaestus answers in an interactive turn. It carries **Less often** and **Stop this check-in**.
 In a week where nothing waits on Sam, the pre-check skips the week, and no model runs.
 
-### The weekly reflection and the weekly digest
+### The weekly reflection
 
-The [weekly digest](./practice-feedback-language.mdx#conversation) exists. It links to feedback that already reached the developer.
 The weekly reflection is a check-in that the person agrees to, at a time that they choose.
 It sends only when it has something useful to say.
-
-For a person who turns the reflection on, it replaces the digest and carries the digest's links.
-Everyone else keeps the digest. Turning the reflection off restores the digest, if it was on.
+Hephaestus retired the weekly digest on 2026-12-09, before check-ins send. Once they do, the weekly reflection is the only weekly contact, and only the person turns it on.
 
 ## Goals
 
@@ -158,19 +155,43 @@ Everyone else keeps the digest. Turning the reflection off restores the digest, 
 | G2 | The person can link a lesson to a goal, or remove the link. | ADR 0132 |
 | G3 | "Bring me one useful next step about this goal" turns on the goal follow-up for that goal, in that workspace. | ADR 0133 |
 | G4 | A goal follow-up comes at most once a day for each goal, and only in waking hours. | ADR 0133 |
-| G5 | A goal can carry its own help preference. It overrides the computed help mode. | ADR 0130 |
-| G6 | A goal can travel with the person to another workspace, by transfer on a card. | ADR 0129 |
+| G5 | A goal can carry its own help preference. It applies to help on that goal, and a direct request in a turn still wins. | ADR 0130, ADR 0173 |
+| G6 | A goal belongs to the account, so it needs no transfer to another workspace. A turn reads it only through the typed read. | ADR 0157 |
 | G7 | A goal follow-up is a check-in, so K10 applies to it. | ADR 0149 |
+| G8 | A dated goal follow-up with no later work in view still comes. Its notice stays neutral. The turn that the person opens can ask, and an answer is a self-report. | ADR 0173 |
+| G9 | A goal meets a workspace through that workspace's practices. Hephaestus matches them on request and stores no match. | ADR 0173 |
 
 ### Growth and fading
 
 Growth counts pieces of work, from sealed observations. Only Met and Not met count.
 An import never counts in a total, and a self-report never does either ([assessment records](./practice-review-glossary.mdx#assessment-records)).
-In software engineering, help fades after three independent reviewed pieces of work that meet the practice (ADR 0130, proposed in #4863).
+In software engineering, help fades after three reviewed pieces of later work that meet the practice (ADR 0130, ADR 0173).
+Fading counts only later work with no help from Hephaestus recorded before its review ([ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md)).
 Help on request never fades.
 
+A person whose later work is out of view can still change help with a goal's own help preference (G5) or the help style.
+
 When a practice holds, Hephaestus offers once, with the evidence, to step back.
-The person decides. An acceptance changes the help mode, with **Undo**, and a direct request for more help always wins. It names the change in the work, never the person: "Your last three pull requests each say how to verify them."
+The person decides. An acceptance sets the help mode of that practice to stepped back, with **Undo**, and a direct request for more help always wins. It names the change in the work, never the person: "Your last three pull requests each say how to verify them."
+
+## Forms of support
+
+An observation does not decide what Hephaestus does. Support takes one of six forms, and Hephaestus picks the smallest form that can help.
+The person's preferences narrow the choice: the help mode, a goal's own help preference and the help style. A direct request in the turn wins.
+
+| Form | When it fits | Why it helps |
+| --- | --- | --- |
+| A grounded explanation | The person does not see the gap between their work and the criterion | Feedback helps when the learner sees the standard, their own work and how to close the gap ([Sadler 1989](https://doi.org/10.1007/BF00117714)) |
+| A contrasting example | The criterion is abstract, and a second example makes quality visible | Exemplars build the judgement of quality ([Tai et al. 2018](https://doi.org/10.1007/s10734-017-0220-3)) |
+| An experiment | A choice of strategy is open, and the next work can test it | Learners explore and reflect on real tasks, and help fades as they do ([Collins, Brown and Holum 1991](https://www.aft.org/ae/winter1991/collins_brown_holum)) |
+| A question | The person can judge the work | It asks the person to use their own judgement first ([Tai et al. 2018](https://doi.org/10.1007/s10734-017-0220-3)) |
+| A handoff to a person | A person is the better help, such as for a course rule, a conflict or a career choice | Development comes from a network of people ([Higgins and Kram 2001](https://doi.org/10.5465/amr.2001.4378023)). ADR 0157 decision 12 owns **Prepare a question**. |
+| Silence | Nothing helps now, the outcome is Does not apply, or help stepped back | Help that fades leaves the work to the person ([Collins, Brown and Holum 1991](https://www.aft.org/ae/winter1991/collins_brown_holum)) |
+
+- Each form names the work and the practice, never the person.
+- An experiment and a question leave the decision to the person or the team. Hephaestus never records it.
+- A team gets the same forms in its team place. No form names one member.
+- These forms add to the normal review and to answers on request. They add no required step.
 
 ## Help settings and the help mode
 
@@ -180,10 +201,11 @@ The [product vocabulary](./practice-feedback-language.mdx#mentoring-planned) def
 | --- | --- |
 | Help settings | The person, in words or in Settings |
 | Help style | The person |
-| Help mode | The person, when they accept the offer that growth starts |
-| Help mode override: a goal's own help preference | The person, on the goal |
+| Help mode: the default or stepped back | The person, when they accept the step-back offer. **Undo** and the offer to go back reverse it. |
+| A goal's own help preference | The person, on the goal |
 
-The UI shows the help mode in words, such as "I give a hint first", never as a level.
+The help mode is not a ladder, and growth never sets it. In each turn, Hephaestus picks the form of support within these preferences (ADR 0173).
+The UI shows each preference in words, never as a level.
 
 ## Explanations, disagreement and referral
 
@@ -257,7 +279,7 @@ Each hard case has fixed behavior and a scenario test.
 | --- | --- | --- |
 | X1 | Shows a score, rank, streak, badge, level or points in practice feedback or in any assessment of a person. Activity's member-visible parts follow the provider's reader rules. | ADR 0124, ADR 0125 |
 | X2 | Tells anyone about a person, not even whether they use Hephaestus. | ADR 0125 |
-| X3 | Writes text that the person submits as their own work. A course workspace can turn on a runtime check. | ADR 0124 |
+| X3 | Writes text that the person submits as their own work. A workspace can turn on a runtime check. | ADR 0124 |
 | X4 | Claims a feeling, infers an emotion, or stores one. | ADR 0124 |
 | X5 | Sends re-engagement messages, such as "You have not talked to me in a while". | ADR 0124 |
 | X6 | Reads silence as dislike, or pauses a check-in on its own. | ADR 0133, ADR 0139 |

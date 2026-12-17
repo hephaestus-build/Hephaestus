@@ -1,6 +1,7 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Building2, Gauge, Users } from "lucide-react";
+import { readRetry } from "@/components/common/panel-state";
 
 import {
 	adminGetConfigurationReadinessOptions,
@@ -47,10 +48,8 @@ function lastRead<TData>(query: UseQueryResult<TData, unknown>): {
 			data: query.data,
 			refreshFailure: {
 				error: query.error,
-				pending: query.isFetching,
-				onRetry: () => {
-					void query.refetch();
-				},
+
+				...readRetry(query),
 			},
 		};
 	}
@@ -82,9 +81,7 @@ function AdminOverviewPage() {
 	const memberships = workspaces.reduce((sum, ws) => sum + (ws.memberCount ?? 0), 0);
 	const leavesSomeOut = workspaces.some((ws) => ws.memberCount === undefined);
 
-	const retryRelease = () => {
-		void releaseQuery.refetch();
-	};
+	const retryRelease = readRetry(releaseQuery);
 	const release = lastRead(releaseQuery);
 	let releaseState: InstanceReleaseCardState;
 	if (release.data !== undefined) {
@@ -100,12 +97,10 @@ function AdminOverviewPage() {
 	} else if (releaseQuery.isPending) {
 		releaseState = { status: "loading" };
 	} else {
-		releaseState = { status: "error", error: releaseQuery.error, onRetry: retryRelease };
+		releaseState = { status: "error", error: releaseQuery.error, ...retryRelease };
 	}
 
-	const retryReadiness = () => {
-		void readinessQuery.refetch();
-	};
+	const retryReadiness = readRetry(readinessQuery);
 	const readiness = lastRead(readinessQuery);
 	let readinessState: InstanceConfigurationReadinessCardState;
 	if (readiness.data !== undefined) {
@@ -116,7 +111,7 @@ function AdminOverviewPage() {
 	} else if (readinessQuery.isPending) {
 		readinessState = { status: "loading" };
 	} else {
-		readinessState = { status: "error", error: readinessQuery.error, onRetry: retryReadiness };
+		readinessState = { status: "error", error: readinessQuery.error, ...retryReadiness };
 	}
 
 	return (
@@ -166,9 +161,7 @@ function AdminOverviewPage() {
 				events={eventsQuery.data?.content ?? []}
 				loading={eventsQuery.isLoading}
 				error={eventsQuery.isError ? eventsQuery.error : undefined}
-				onRetry={() => {
-					void eventsQuery.refetch();
-				}}
+				{...readRetry(eventsQuery)}
 			/>
 		</PageLayout>
 	);

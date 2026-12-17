@@ -70,7 +70,7 @@ describe("CheckInsSection", () => {
 		active.getByText("Next: Monday, 7 December 2026 at 09:00");
 		const paused = row("Every Thursday at 16:30 (America/New_York)");
 		paused.getByText("Paused");
-		paused.getByText("Paused. Resume it to get the next one.");
+		paused.getByText("Paused. Resume it to make it active again.");
 	});
 
 	it("pauses an active check-in and resumes a paused one", async () => {
@@ -99,6 +99,16 @@ describe("CheckInsSection", () => {
 		dialog = await screen.findByRole("alertdialog", { name: "Stop this check-in?" });
 		await userEvent.click(within(dialog).getByRole("button", { name: "Stop check-in" }));
 		expect(state.onChangeState.mock.calls).toStrictEqual([[ACTIVE, "STOPPED"]]);
+	});
+
+	it("says on the form and on each active or paused check-in that it is saved, not sent yet", () => {
+		render(<CheckInsSection state={ready({ checkIns: [ACTIVE, PAUSED, STOPPED] })} />);
+
+		const line = "Hephaestus saves your check-ins. Sending them is not available yet.";
+		row("Every Monday at 09:00 (Europe/Berlin)").getByText(line);
+		row("Every Thursday at 16:30 (America/New_York)").getByText(line);
+		expect(row("Every Friday at 11:00 (Europe/Berlin)").queryByText(line)).toBeNull();
+		within(screen.getByRole("form", { name: "New check-in" })).getByText(line);
 	});
 
 	it("offers no change to a stopped check-in", () => {
@@ -201,7 +211,9 @@ describe("CheckInsSection", () => {
 	it("offers Retry when the check-ins cannot load", async () => {
 		const onRetry = vi.fn();
 		render(
-			<CheckInsSection state={{ status: "error", error: new Error("Network down"), onRetry }} />,
+			<CheckInsSection
+				state={{ pending: false, status: "error", error: new Error("Network down"), onRetry }}
+			/>,
 		);
 
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));

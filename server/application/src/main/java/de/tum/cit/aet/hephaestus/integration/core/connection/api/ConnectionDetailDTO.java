@@ -47,6 +47,7 @@ public record ConnectionDetailDTO(
         @Nullable Instant credentialsUnreadableSince,
         @Nullable LocalDate tokenExpiresAt,
         @Nullable Instant tokenExpiryCheckedAt,
+        ConnectionConfig.@Nullable WebhookFailure webhookFailure,
         @Nullable Problem attentionProblem) {
     /**
      * Private config keys which must never cross the free-form API boundary — matched
@@ -59,14 +60,15 @@ public record ConnectionDetailDTO(
      * reflects over every {@code ConnectionConfig} subtype and fails if a
      * new secret-shaped component is added without being listed here.
      */
-    public static final Set<String> SENSITIVE_CONFIG_KEYS = Set.of("tokenmetadata", "bottokenfingerprint");
+    public static final Set<String> SENSITIVE_CONFIG_KEYS =
+            Set.of("tokenmetadata", "bottokenfingerprint", "webhookfailure");
 
     @SuppressWarnings("unchecked")
     public static ConnectionDetailDTO from(Connection c, ObjectMapper mapper) {
         Map<String, Object> configMap =
                 c.getConfig() == null ? null : redactSensitive(mapper.convertValue(c.getConfig(), Map.class));
-        var tokenMetadata =
-                c.getConfig() instanceof ConnectionConfig.GitLabConfig gitlab ? gitlab.tokenMetadata() : null;
+        var gitlab = c.getConfig() instanceof ConnectionConfig.GitLabConfig config ? config : null;
+        var tokenMetadata = gitlab == null ? null : gitlab.tokenMetadata();
         return new ConnectionDetailDTO(
                 c.getId(),
                 c.getKind(),
@@ -79,6 +81,7 @@ public record ConnectionDetailDTO(
                 c.credentialsUnreadableSince(),
                 tokenMetadata == null ? null : tokenMetadata.expiresAt(),
                 tokenMetadata == null ? null : tokenMetadata.checkedAt(),
+                gitlab == null ? null : gitlab.webhookFailure(),
                 c.getAttentionProblem());
     }
 

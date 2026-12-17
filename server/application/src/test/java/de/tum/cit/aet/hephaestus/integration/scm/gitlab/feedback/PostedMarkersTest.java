@@ -4,9 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.integration.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.UUID;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -17,20 +16,13 @@ class PostedMarkersTest extends BaseUnitTest {
 
     @Test
     void theMarkersKeepTheirExactText() {
-        UUID copy = UUID.fromString("00000000-0000-0000-0000-000000000001");
-
-        assertThat(FeedbackIds.writeMarker(copy))
-                .isEqualTo("<!-- hephaestus-feedback-copy:00000000-0000-0000-0000-000000000001 -->");
-        assertThat(ScmFeedbackFormatter.deliveryTag("key:1_a-b"))
-                .isEqualTo("<!-- hephaestus-diff-note-ck=key:1_a-b -->");
         assertThat(GitLabLineNoteWriter.RANGE_PLACEMENT).isEqualTo("<!-- hephaestus-gitlab-placement=line-range -->");
     }
 
     @Test
     void capturedCommentsStayRecognizedByThePrefixOfEveryMarker() {
         assertThat(WorkspaceScmProjection.HEPHAESTUS_MARKER).isEqualTo("<!-- hephaestus");
-        assertThat(FeedbackIds.writeMarker(UUID.randomUUID())).startsWith(WorkspaceScmProjection.HEPHAESTUS_MARKER);
-        assertThat(ScmFeedbackFormatter.deliveryTag("key")).startsWith(WorkspaceScmProjection.HEPHAESTUS_MARKER);
+        assertThat(FeedbackTestMarkers.marker("note", "line-1")).startsWith(WorkspaceScmProjection.HEPHAESTUS_MARKER);
         assertThat(GitLabLineNoteWriter.RANGE_PLACEMENT).startsWith(WorkspaceScmProjection.HEPHAESTUS_MARKER);
     }
 

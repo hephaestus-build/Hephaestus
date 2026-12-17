@@ -509,6 +509,25 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
     }
 
+    /**
+     * An effect that ended or is gone, such as an answer that a Stop withdrew, ends its action instead of abandoning it
+     * with the lane held: withdrawn before a write, unconfirmed once a write may have reached Slack.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEndTheActionOfAnEffectThatEndedInsteadOfAbandoningIt(boolean writeStarted) {
+        when(proof.getIfAvailable()).thenReturn(runtime);
+        when(runtime.observationTarget(REF)).thenReturn(Optional.empty());
+
+        var result = adapter().execute(attempt(writeStarted));
+
+        assertThat(result)
+                .isEqualTo(
+                        writeStarted
+                                ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
+                                : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN, ProofRefusal.STOPPED));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldClaimNoCodeWhenTheConnectionIsGone(boolean writeStarted) {
@@ -763,7 +782,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                         ActionState.CANCELLED,
                         ActionStopReason.EXPIRED,
                         null,
-                        null));
+                        null,
+                        false));
 
         verify(runtime).settleAction(id, new EffectOutcome.Expired());
     }
@@ -783,7 +803,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 ActionState.DONE,
                 ActionStopReason.COMPLETED,
                 "101.000001",
-                null);
+                null,
+                false);
 
         assertThatIllegalStateException().isThrownBy(() -> adapter().ended(ended));
     }
@@ -1013,6 +1034,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 7L,
                 ActionKind.MENTOR_EFFECT,
                 KEY,
+                "v0:key",
                 mapper.valueToTree(new MentorSlackEffectAdapter.Payload(REF.effectId())),
                 1,
                 3L,

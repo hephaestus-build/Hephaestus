@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -90,12 +91,12 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 .practiceVersionId(expected.getPracticeVersionId())
                 .build();
         currentResultOnNewWork(samePracticeMet, AT.plusSeconds(101), 101);
-        assertThat(support.select(workspace.getId(), developerId, expected.getPracticeId(), AT.plusSeconds(102))
+        assertThat(support.select(workspace.getId(), developerId, expected.getPracticeId(), AT.plusSeconds(102), null)
                         .evidence())
                 .extracting(Result::getId)
                 .containsExactly(expected.getId());
         assertThatThrownBy(() -> support.select(
-                        workspace.getId() + 1, developerId, expected.getPracticeId(), AT.plusSeconds(102)))
+                        workspace.getId() + 1, developerId, expected.getPracticeId(), AT.plusSeconds(102), null))
                 .isInstanceOf(NoSuchElementException.class);
     }
 
@@ -103,10 +104,19 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
     void shouldUseTheSuppliedTimeForThePracticeSupportLookback() {
         var expected = negativeResult();
         assertThat(support.select(
-                                workspace.getId(), developerId, expected.getPracticeId(), AT.plus(Duration.ofDays(90)))
+                                workspace.getId(),
+                                developerId,
+                                expected.getPracticeId(),
+                                AT.plus(Duration.ofDays(90)),
+                                null)
                         .evidence())
                 .isEmpty();
-        assertThat(support.select(workspace.getId(), developerId, expected.getPracticeId(), AT.plus(Duration.ofDays(1)))
+        assertThat(support.select(
+                                workspace.getId(),
+                                developerId,
+                                expected.getPracticeId(),
+                                AT.plus(Duration.ofDays(1)),
+                                null)
                         .evidence())
                 .extracting(Result::getId)
                 .containsExactly(expected.getId());
@@ -184,7 +194,7 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 .position(0)
                 .state(FeedbackCopyState.POSTED)
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .writeStartedAt(AT)
                 .postedAt(AT)
                 .externalRef("copy-" + copyId)

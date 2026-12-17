@@ -11,8 +11,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * The course end of a workspace, which ends the time its project teams' submitted work is kept. It names no person.
- * Nothing in a workspace without a row has a course end.
+ * The default project end of a workspace, which ends the time its project teams' submitted work is kept. It names no
+ * person. Nothing in a workspace without a row has a default project end.
  */
 @Entity
 @Table(name = "team_work_retention")
@@ -24,8 +24,8 @@ public class TeamWorkRetention {
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
-    @Column(name = "course_ends_on", nullable = false)
-    private LocalDate courseEndsOn;
+    @Column(name = "default_project_ends_on", nullable = false)
+    private LocalDate defaultProjectEndsOn;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;

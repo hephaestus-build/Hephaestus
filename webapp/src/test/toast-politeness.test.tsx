@@ -1,24 +1,31 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+
+import { ToastHost } from "@/components/ui/ToastHost";
 import { toast } from "@/lib/toast";
 
-import { Toaster } from "@/components/ui/sonner";
+describe("toast announcements", () => {
+	it.each([
+		{ tone: "error", role: "alert", priority: "assertive" },
+		{ tone: "warning", role: "status", priority: "polite" },
+		{ tone: "info", role: "status", priority: "polite" },
+		{ tone: "success", role: "status", priority: "polite" },
+	] as const)("announces $tone with $priority priority", async ({ tone, role, priority }) => {
+		render(<ToastHost />);
+		const live = screen.getByRole(role);
+		expect(live.getAttribute("aria-live")).toBe(priority);
+		expect(live.textContent).toBe("");
 
-/**
- * A tripwire on the dependency, not on our own code: sonner hardcodes `aria-live="polite"` on its
- * container and exposes no per-toast politeness, so an error toast cannot interrupt
- * (emilkowalski/sonner#765). This fails when upstream lands that, which is the cue to route
- * `toast.error` to an assertive region.
- */
-describe("sonner toast politeness", () => {
-	it("announces an error toast politely, because there is no per-toast role to set", async () => {
-		render(<Toaster />);
-		toast.error("We could not delete the model");
+		act(() => {
+			toast[tone]("Practice settings changed", { description: "In workspace Acme." });
+		});
 
-		await screen.findByText("We could not delete the model");
-		const region = document.querySelector("section[aria-live]");
-		expect(region?.getAttribute("aria-live")).toBe("polite");
-
-		expect(screen.queryByRole("alert")).toBeNull();
+		const notifications = within(screen.getByRole("region", { name: "Notifications" }));
+		notifications.getByText("Practice settings changed");
+		expect(notifications.queryByRole(role)).toBeNull();
+		await waitFor(() => {
+			expect(screen.getByRole(role)).toBe(live);
+			expect(live.textContent).toBe("Practice settings changed. In workspace Acme.");
+		});
 	});
 });

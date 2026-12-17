@@ -15,6 +15,7 @@ import type {
 	PracticeAdoptionPreview,
 } from "@/components/admin/practices/catalog-adoption";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { commandList } from "@/lib/commands/command-list";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import {
@@ -44,7 +45,9 @@ const preview: Wire<PracticeAdoptionPreview> = {
 	kind: "scm.pull_request",
 	availability: "AVAILABLE",
 	etag: '"reviewed-plan"',
-	initialFeedbackMode: "APPROVE_FIRST",
+	inheritedFeedbackMode: "AUTOMATIC",
+	inheritedFeedbackModeSource: "WORKSPACE",
+	inheritedWorkCopyEnabled: false,
 	offeredDigest: "sha256:describe-what-and-why",
 	group: {
 		slug: "review-ready-work",
@@ -53,6 +56,23 @@ const preview: Wire<PracticeAdoptionPreview> = {
 	},
 	definition,
 };
+
+/** The link of the admin's Create practice command, as Search and `open_page` follow it. */
+function createPracticeLink() {
+	const command = commandList({
+		workspaces: [{ displayName: "Acme", workspaceSlug: "acme" }],
+		activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+		isAdmin: true,
+		isOwner: false,
+		isAppAdmin: false,
+		showConversation: false,
+		returnTo: "/w/acme/admin/practices",
+	}).find((candidate) => candidate.id === "create-practice");
+	if (command?.kind !== "page") {
+		throw new Error("An admin has a Create practice page command");
+	}
+	return command.link;
+}
 
 function summary(
 	slug: string,
@@ -390,6 +410,20 @@ describe("catalog adoption over practice setup", () => {
 			() => expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([]),
 			ROUTE_RENDER_WAIT,
 		);
+	});
+
+	it("opens the empty form from the Create practice command that Search and open_page offer", async () => {
+		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices");
+		await act(async () => {
+			await router.navigate(createPracticeLink());
+		});
+
+		await expect(
+			screen.findByRole("textbox", { name: /Name/u }, ROUTE_RENDER_WAIT),
+		).resolves.toHaveProperty("value", "");
+		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
+			"practice-new:draft",
+		]);
 	});
 
 	it("creates a practice from the editor level and lands back on the tree", async () => {

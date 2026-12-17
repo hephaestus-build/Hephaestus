@@ -19,6 +19,9 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const shares = within(canvas.getByRole("list", { name: "Your support shares" }));
 		await expect(shares.getAllByRole("listitem")).toHaveLength(3);
+		for (const label of ["Active", "Expired", "Revoked"]) {
+			await expect(shares.getByText(label)).toBeVisible();
+		}
 		await expect(shares.getByText(/Read 2 times/u)).toBeVisible();
 		await expect(shares.getAllByRole("button", { name: "Revoke" })).toHaveLength(1);
 		await userEvent.click(shares.getByRole("button", { name: "Revoke" }));
@@ -42,7 +45,7 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your support shares")).toBeVisible();
 	},

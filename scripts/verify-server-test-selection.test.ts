@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assertCoverage, testIdentities } from "./verify-server-test-selection.ts";
+import {
+	assertArchitectureInReview,
+	assertCoverage,
+	testIdentities,
+} from "./verify-server-test-selection.ts";
 
 void test("reads skipped discovery identities including parameterized cases", () => {
 	assert.deepEqual(
@@ -38,6 +42,19 @@ void test("requires every integration shard to own a non-empty, disjoint part of
 	assert.throws(() => assertCoverage(integration, omitted, true), /omitted/u);
 	const overlapping = [providers, runtimeAndStartup, new Set(["Application#c", "Provider#a"])];
 	assert.throws(() => assertCoverage(integration, overlapping, true), /overlap/u);
+});
+
+void test("a complete partition still fails when a runtime architecture check misses review", () => {
+	const check = "de.tum.cit.aet.hephaestus.architecture.ExampleTest#assertContract";
+	const other = "de.tum.cit.aet.hephaestus.other.ExampleTest#assertContract";
+	const integration = new Set([check, other]);
+	const review = new Set([other]);
+	assertCoverage(integration, [review, new Set([check])], true);
+	assert.throws(
+		() => assertArchitectureInReview(integration, review),
+		/ExampleTest#assertContract/u,
+	);
+	assertArchitectureInReview(integration, new Set([check]));
 });
 
 void test("rejects executed tests as inventory evidence", () => {

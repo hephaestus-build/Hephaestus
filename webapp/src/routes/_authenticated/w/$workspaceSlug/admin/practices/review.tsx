@@ -59,6 +59,7 @@ import {
 	WorkspacePracticeReviewSettings,
 	type PracticeReviewWorkspaceUpdate,
 } from "@/components/admin/practices/WorkspacePracticeReviewSettings";
+import { combineReadFailures, readRetry } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useBulkReviewerChange } from "@/hooks/use-bulk-reviewer-change";
 import { usePracticeFeedbackModeMutations } from "@/hooks/use-practice-feedback-mode-mutations";
@@ -72,7 +73,8 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import { pagedListState } from "@/runtime/tanstack-query/infinite-list";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -127,7 +129,7 @@ function ReviewRoute() {
 					<ReviewReadinessAction
 						readiness={readiness}
 						workspaceSlug={workspaceSlug}
-						isOwner={role === "OWNER"}
+						isOwner={hasMinimumWorkspaceRole(role, "OWNER")}
 						onReviewSettings
 					/>
 				)
@@ -181,33 +183,23 @@ function FeedbackModeSection({
 			<QueryErrorAlert
 				error={settingsQuery.error}
 				title="We could not load the review settings"
-				onRetry={() => {
-					void settingsQuery.refetch();
-				}}
+				{...readRetry(settingsQuery)}
 			/>
 		) : (
 			<FeedbackModeSkeleton />
 		);
 	}
 
-	const treeQueries = [rollupQuery, groupsQuery, practicesQuery];
+	const treeFailure = combineReadFailures([rollupQuery, groupsQuery, practicesQuery]);
 	let tree: FeedbackModeTreeState;
-	if (rollupQuery.data && groupsQuery.data && practicesQuery.data) {
+	if (treeFailure !== undefined) {
+		tree = treeFailure;
+	} else if (rollupQuery.data && groupsQuery.data && practicesQuery.data) {
 		tree = {
 			status: "ready",
 			rollup: rollupQuery.data,
 			groups: groupsQuery.data,
 			practices: practicesQuery.data,
-		};
-	} else if (treeQueries.some((query) => query.isError)) {
-		tree = {
-			status: "error",
-			error: treeQueries.find((query) => query.isError)?.error,
-			onRetry: () => {
-				for (const query of treeQueries) {
-					void query.refetch();
-				}
-			},
 		};
 	} else {
 		tree = { status: "loading" };
@@ -235,6 +227,9 @@ function FeedbackModeSection({
 					body: { reset: ["DEFAULT_FEEDBACK_MODE"] },
 				})
 			}
+			onSetWorkspaceWorkCopy={(workCopyEnabled) =>
+				updateSettings.mutate({ path: { workspaceSlug }, body: { workCopyEnabled } })
+			}
 			onSetSending={(update) => updateSettings.mutate({ path: { workspaceSlug }, body: update })}
 			onClearDeliverToMerged={() =>
 				updateSettings.mutate({
@@ -245,25 +240,38 @@ function FeedbackModeSection({
 			onSetGroupFeedbackMode={(groupSlug, feedbackMode) =>
 				feedbackModes.setGroupFeedbackMode.mutate({
 					path: { workspaceSlug, groupSlug },
-					body: { feedbackMode },
+					body: { feedbackMode, workCopyEnabled: null },
 				})
 			}
 			onClearGroupFeedbackMode={(groupSlug) =>
 				feedbackModes.setGroupFeedbackMode.mutate({
 					path: { workspaceSlug, groupSlug },
-					body: { feedbackMode: null },
+					// Clearing the mode clears the choice with it, so a later mode starts from on.
+					body: { feedbackMode: null, workCopyEnabled: true },
+				})
+			}
+			onSetGroupWorkCopy={(group, workCopyEnabled) =>
+				feedbackModes.setGroupFeedbackMode.mutate({
+					path: { workspaceSlug, groupSlug: group.slug },
+					body: { feedbackMode: group.feedbackMode.effective, workCopyEnabled },
 				})
 			}
 			onSetPracticeFeedbackMode={(practiceSlug, feedbackMode) =>
 				feedbackModes.setPracticeFeedbackMode.mutate({
 					path: { workspaceSlug, practiceSlug },
-					body: { feedbackMode },
+					body: { feedbackMode, workCopyEnabled: null },
 				})
 			}
 			onClearPracticeFeedbackMode={(practiceSlug) =>
 				feedbackModes.setPracticeFeedbackMode.mutate({
 					path: { workspaceSlug, practiceSlug },
-					body: { feedbackMode: null },
+					body: { feedbackMode: null, workCopyEnabled: true },
+				})
+			}
+			onSetPracticeWorkCopy={(practice, workCopyEnabled) =>
+				feedbackModes.setPracticeFeedbackMode.mutate({
+					path: { workspaceSlug, practiceSlug: practice.slug },
+					body: { feedbackMode: practice.feedbackMode.effective, workCopyEnabled },
 				})
 			}
 			onBulkSetFeedbackMode={(practiceSlugs, feedbackMode) => {
@@ -401,10 +409,17 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 		},
 	});
 
-	const isLoading = reviewSettingsQuery.isPending || workspaceQuery.isPending;
-	const error = reviewSettingsQuery.error ?? workspaceQuery.error;
+	const failure = combineReadFailures([reviewSettingsQuery, workspaceQuery]);
 
-	const repositoryRows = pagedListState(repositoriesQuery, (repository) => repository.id);
+	const pausedNextPage = usePausedNextPage(
+		repositoriesOptions.queryKey,
+		repositoriesQuery.fetchStatus,
+	);
+	const repositoryRows = pagedListState(
+		repositoriesQuery,
+		(repository) => repository.id,
+		pausedNextPage,
+	);
 	let repositoryOptions: RepositoryScopeOptions;
 	if (repositoryRows.status === "ready") {
 		const { status, rows, total, ...more } = repositoryRows;
@@ -430,9 +445,7 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 		peopleOptions = {
 			status: "error",
 			error: membersQuery.error,
-			onRetry: () => {
-				void membersQuery.refetch();
-			},
+			...readRetry(membersQuery),
 		};
 	} else if (membersQuery.isPending || membersQuery.hasNextPage) {
 		peopleOptions = { status: "loading" };
@@ -451,19 +464,10 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 	}
 
 	let reviewSettings: ReactNode;
-	if (isLoading) {
+	if (failure !== undefined) {
+		reviewSettings = <QueryErrorAlert title="We could not load the review settings" {...failure} />;
+	} else if (!reviewSettingsQuery.data || !workspaceQuery.data) {
 		reviewSettings = <ReviewSettingsSkeleton />;
-	} else if (error || !reviewSettingsQuery.data || !workspaceQuery.data) {
-		reviewSettings = (
-			<QueryErrorAlert
-				error={error}
-				title="We could not load the review settings"
-				onRetry={() => {
-					void reviewSettingsQuery.refetch();
-					void workspaceQuery.refetch();
-				}}
-			/>
-		);
 	} else {
 		reviewSettings = (
 			<WorkspacePracticeReviewSettings
@@ -472,9 +476,7 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 					settingsReviewModel.status === "error"
 						? {
 								...settingsReviewModel,
-								onRetry: () => {
-									void bindingsQuery.refetch();
-								},
+								...readRetry(bindingsQuery),
 							}
 						: settingsReviewModel
 				}
@@ -617,9 +619,7 @@ function PastWorkSection({ workspaceSlug }: { workspaceSlug: string }) {
 				totalBatches={batchesQuery.data?.totalElements ?? 0}
 				loading={batchesQuery.isLoading}
 				isError={batchesQuery.isError}
-				onRetry={() => {
-					void batchesQuery.refetch();
-				}}
+				{...readRetry(batchesQuery)}
 				isEstimating={estimate.isPending}
 				onEstimate={(request: CreateReviewBatchRequest) =>
 					estimate.mutate({ path: { workspaceSlug }, body: request })

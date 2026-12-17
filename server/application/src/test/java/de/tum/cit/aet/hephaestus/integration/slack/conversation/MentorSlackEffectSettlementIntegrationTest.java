@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
@@ -50,6 +52,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -126,7 +129,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 ? RenderProjection.Answer.of(UUID.randomUUID(), "Add a test for the retry path.", true)
                 : new RenderProjection.FixedText(kind);
         var allowed = new Proof.Allowed(intent, render);
-        UUID action = actions.enqueue(new ActionRequest(
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
                 WORKSPACE,
                 key,
@@ -134,10 +137,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance
                         .objectNode()
                         .put("effectId", ref.effectId().toString()),
-                null,
-                3,
-                null,
-                null));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
 
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))
@@ -175,6 +175,37 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         verify(bound).readPost(anyString(), anyInt());
     }
 
+    /**
+     * A Stop withdrew the answer after its action was enqueued. The runtime has no target for it, so the action ends at
+     * once as withdrawn, and the person's shared lane is free for their next answer without waiting out a lease.
+     */
+    @Test
+    void shouldEndTheActionOfAWithdrawnAnswerAtOnceAsWithdrawn() {
+        workspace();
+        var ref = new EffectRef(UUID.randomUUID());
+        String key = "test-effect:" + ref.effectId();
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.MENTOR_EFFECT,
+                WORKSPACE,
+                "test-lane:" + ref.effectId(),
+                key,
+                JsonNodeFactory.instance
+                        .objectNode()
+                        .put("effectId", ref.effectId().toString()),
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
+        MentorEffectProof runtime = mock();
+        when(runtime.observationTarget(ref)).thenReturn(Optional.empty());
+        SlackMessageService.BoundRoute bound = mock();
+
+        assertThat(executor(runtime, bound).runNow(action)).isPresent();
+
+        assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_action WHERE id = ?", action))
+                .containsEntry("state", "CANCELLED")
+                .containsEntry("stop_reason", "WITHDRAWN");
+        verify(runtime).settleAction(action, new EffectOutcome.Refused("STOPPED"));
+        verifyNoInteractions(bound);
+    }
+
     private enum Removal {
         DELETED,
         ABSENT,
@@ -210,7 +241,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                         "original-marker",
                         removal == Removal.UNCONFIRMED ? null : ts,
                         RetractReason.QUESTION_DELETED));
-        UUID action = actions.enqueue(new ActionRequest(
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
                 WORKSPACE,
                 key,
@@ -218,10 +249,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance
                         .objectNode()
                         .put("effectId", ref.effectId().toString()),
-                null,
-                3,
-                null,
-                null));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
 
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))

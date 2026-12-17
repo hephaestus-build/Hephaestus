@@ -19,6 +19,10 @@ import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.Kind;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackKind;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
@@ -61,7 +65,6 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         var posts = new SlackPostAdapter(
                 beans.getBeanProvider(SlackMessageService.class),
-                beans.getBeanProvider(SlackWeeklyDigestPointer.class),
                 mock(ConversationSlackReplies.class),
                 mock(ConversationSlackMessages.class),
                 mock(ConversationTurnCompletion.class),
@@ -81,12 +84,21 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
         return message;
     }
 
+    private static Message.Metadata noticeMetadata() {
+        return new Message.Metadata("hephaestus_delivery", Map.of("v", 1, "kind", "notify", "key", deliveryKey()));
+    }
+
+    private static String deliveryKey() {
+        return DeliveryKeys.key(Kind.NOTIFY, WORKSPACE, "slack:T1:D9:100.1", CHANNEL);
+    }
+
     private ActionAttempt attempt(boolean started, boolean fence) {
         return new ActionAttempt(
                 ACTION,
                 WORKSPACE,
                 ActionKind.SLACK_NOTICE,
                 "slack_notice:42:T1:D9:100.1",
+                deliveryKey(),
                 mapper.valueToTree(new SlackNotice(CHANNEL, null, "100.1", "Not available", false)),
                 started ? 2 : 1,
                 started ? 2L : 1L,
@@ -108,15 +120,11 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                 .postAdmitted(
                         eq(WORKSPACE),
                         eq(new SlackMessageService.Outgoing(
-                                CHANNEL,
-                                null,
-                                List.of(),
-                                "Not available",
-                                SlackConversationPosts.noticeMetadata(ACTION))),
+                                CHANNEL, null, List.of(), "Not available", noticeMetadata())),
                         any());
-        var notice = message(SlackConversationPosts.noticeMetadata(ACTION));
-        assertThat(SlackConversationPosts.isNoticeOf(notice, ACTION)).isTrue();
-        assertThat(SlackConversationPosts.isPostOf(notice, ACTION)).isFalse();
+        var notice = message(noticeMetadata());
+        assertThat(SlackConversationPosts.payload(notice))
+                .hasValueSatisfying(payload -> assertThat(payload.covers()).isEmpty());
     }
 
     @Test
@@ -129,8 +137,9 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
         when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), eq(1)))
                 .thenAnswer(invocation -> {
                     Predicate<Message> match = invocation.getArgument(4);
-                    var answer = message(SlackConversationPosts.metadata(ACTION));
-                    var notice = message(SlackConversationPosts.noticeMetadata(ACTION));
+                    var answer = message(SlackConversationPosts.metadata(
+                            new SlackPayload(SlackKind.ANSWER, deliveryKey(), List.of("100.1"), null)));
+                    var notice = message(noticeMetadata());
                     assertThat(match.test(answer)).isFalse();
                     assertThat(match.test(notice)).isTrue();
                     return new SlackMessageService.Matches(List.of("101.0"), false);

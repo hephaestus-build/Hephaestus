@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
-import { isMap, isScalar, isSeq, visit } from "yaml";
+import { isMap, isScalar, isSeq, visit, type YAMLMap } from "yaml";
 import {
 	assertNeeds,
 	bashRunsRunnerSteps,
@@ -17,6 +17,7 @@ import {
 	job,
 	limitMinutes,
 	namedStep,
+	needsOf,
 	packagesLoadedBy,
 	parseDocument,
 	pathFilter,
@@ -35,6 +36,11 @@ import { isSet } from "./lib/env.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
 import { commandsOf, loadTasks } from "./lib/task-graph.ts";
+
+/** A YAML mapping as a plain object, so a test compares a whole permission set. */
+function mapping(value: unknown): unknown {
+	return isMap(value) ? value.toJSON() : value;
+}
 
 // Check scripts that are local tools, not verdicts: `check:ports` reports the ports of a developer's
 // stack, `check:push` is the pre-push hook, which runs checks that CI also runs, `check-install`
@@ -140,8 +146,16 @@ void describe("ci-contract: tooling", () => {
 				"scripts",
 			),
 		).map((command) => asString(command, "docs script"));
+		// A script can also launch a check by its file name, as lib/image-scan.ts runs the policy evaluator.
+		const scriptFiles = await posixGlob("scripts/**/*.ts");
+		const launchers = await readSources(scriptFiles.filter((file) => !file.endsWith(".test.ts")));
+		const launched = (script: string) =>
+			[...launchers].some(
+				([file, source]) => file !== script && source.includes(`"${path.basename(script)}"`),
+			);
 		const ran = (script: string) =>
-			[commands, ...steps, ...docsScripts].some((command) => command.includes(script));
+			[commands, ...steps, ...docsScripts].some((command) => command.includes(script)) ||
+			launched(script);
 		const checks = await posixGlob("scripts/check-*.ts");
 		// A module without a command line is a library: the scripts that import it run it.
 		const scripts = checks.filter(
@@ -157,6 +171,17 @@ void describe("ci-contract: tooling", () => {
 			assert.ok(scripts.includes(script), `${script} is listed as a local tool but does not exist`);
 			assert.ok(!ran(script), `${script} runs in CI or quality, so it is not only a local tool`);
 		}
+	});
+
+	void test("the tooling suite runs every test under scripts", async () => {
+		const tasks = await loadTasks();
+		const inputs = commandsOf(tasks["test:tooling"]).flatMap((command) => command.split(/\s+/u));
+		const tests = await posixGlob("scripts/**/*.test.ts");
+		assert.deepEqual(
+			tests.filter((file) => !inputs.some((input) => path.posix.matchesGlob(file, input))),
+			[],
+			"test:tooling misses these test files",
+		);
 	});
 
 	void test("required tooling CI renders docs after its checks", async () => {
@@ -372,37 +397,58 @@ void describe("ci-contract: tooling", () => {
 		assert.equal(workflow.getIn(["jobs", "webapp-stories", "runs-on"]), "ubuntu-24.04");
 	});
 
-	void test("builds Storybook once and gives its TurboSnap stats to Chromatic", async () => {
-		const storybook = job(
+	void test("the gate builds Storybook, and only the visual review publishes it, comments and posts its status", async () => {
+		const quality = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+		const stories = job(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 			"webapp-stories",
 		);
-		assert.equal((storybook.match(/vp run --filter webapp build-storybook/gu) ?? []).length, 1);
-		assert.match(storybook, /test -s webapp\/storybook-static\/preview-stats\.json/u);
-		assert.match(storybook, /storybookBuildDir: storybook-static/u);
-		assert.match(storybook, /onlyChanged: true/u);
-		assert.doesNotMatch(storybook, /surge/u);
-		assert.match(storybook, /render-preview-comment\.ts webapp\/storybook-static/u);
-		assert.match(
-			storybook,
-			/CHROMATIC_STORYBOOK_URL: \$\{\{ steps\.chromatic\.outputs\.storybookUrl \}\}/u,
-		);
-		assert.match(storybook, /github\.event\.pull_request\.base\.sha/u);
-		assert.match(
-			storybook,
-			/PREVIEW_COMMENT_PATH: \$\{\{ runner\.temp \}\}\/storybook-preview\.json/u,
-		);
-		assert.match(
-			storybook,
-			/name: Create Storybook status check\s+(?:#[^\n]*\s+)*if: github\.event_name == 'pull_request' && success\(\)/u,
-		);
-		assert.match(storybook, /target_url: process\.env\.CHROMATIC_BUILD_URL/u);
-	});
+		// The story tests run from source, so this build is the gate's only proof that Storybook builds.
+		assert.equal((stories.match(/vp run --filter webapp build-storybook/gu) ?? []).length, 1);
+		assert.match(stories, /test -s webapp\/storybook-static\/preview-stats\.json/u);
+		assert.deepEqual(mapping(quality.getIn(["jobs", "webapp-stories", "permissions"])), {
+			contents: "read",
+			checks: "write",
+		});
+		assert.doesNotMatch(stories, /CHROMATIC|chromaui|createCommitStatus|preview-comment/u);
+		assert.equal(quality.getIn(["on", "workflow_call", "secrets"]), undefined);
 
-	void test("the Storybook preview publishes its links with the continuation-aware publisher", async () => {
-		const source = await readFile(".github/workflows/ci-quality-gates.yml", "utf8");
+		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+		assert.equal(
+			orchestrator.getIn(["jobs", "Visual-review", "uses"]),
+			"./.github/workflows/ci-visual-review.yml",
+		);
+		assert.ok(!needsOf(orchestrator, "all-ci-passed").includes("Visual-review"));
+		assert.equal(orchestrator.getIn(["jobs", "Quality", "secrets"]), undefined);
+		assert.deepEqual(mapping(orchestrator.getIn(["jobs", "Quality", "permissions"])), {
+			checks: "write",
+			contents: "read",
+			packages: "read",
+		});
+
+		const source = await readFile(".github/workflows/ci-visual-review.yml", "utf8");
+		const review = parseDocument(source);
+		assert.deepEqual(mapping(review.getIn(["jobs", "visual-review", "permissions"])), {
+			contents: "read",
+			"pull-requests": "write",
+			statuses: "write",
+		});
+		assert.match(source, /git worktree add "\$BASE_DIR" HEAD\^1/u);
+		assert.match(source, /"\$RUNNER_TEMP\/storybook-preview\.json" "\$REPORT" "\$HEAD_SHA"/u);
 		assert.match(source, /scripts\/publish-preview-comments\.ts/u);
 		assert.ok(source.includes("path: process.env.PREVIEW_COMMENT_PATH"));
+		assert.match(source, /const \{ previewStatus, readVisualReview \} = await import/u);
+		assert.match(source, /exitOnceUploaded: true/u);
+		// The CLI refuses snapshot options such as junitReport beside exitOnceUploaded.
+		assert.deepEqual(
+			Object.keys(
+				asRecord(
+					JSON.parse(await readFile("webapp/chromatic.config.json", "utf8")),
+					"Chromatic config",
+				),
+			).toSorted(),
+			["projectId", "storybookBaseDir", "zip"],
+		);
 	});
 
 	void test("separates pre-merge validation from post-merge artifact production", async () => {
@@ -814,7 +860,83 @@ void test("unchanged quality legs are skipped before runner allocation", async (
 	}
 });
 
-void test("a change to the task graph or the hooks selects every quality leg", async () => {
+// A folder owner merges changes to these folders without a maintainer's approval (ci-cd.mdx § Merge
+// policy).
+const OWNER_MERGED_CODE =
+	/(?:^|[\s"'=])(?:\.\/)?(?:ios|android|evals)(?:[/\s"';]|$)|@hephaestus\/evals\b/mu;
+
+/** Whether a step of the job, or a task that it runs, names a folder that its owner merges. */
+function runsOwnerMergedCode(definition: YAMLMap, tasks: Record<string, unknown>): boolean {
+	const named: string[] = [];
+	visit(definition, {
+		Pair(_key, pair) {
+			// A display name, a condition and a path filter run nothing.
+			return isScalar(pair.key) && ["name", "if", "filters"].includes(String(pair.key.value))
+				? visit.SKIP
+				: undefined;
+		},
+		Scalar(position, scalar) {
+			if (position !== "key") {
+				named.push(String(scalar.value));
+			}
+		},
+	});
+	const invoked = invokedTasks(definition).filter((name) => name in tasks);
+	const commands = [...taskClosure(tasks, invoked)].flatMap((name) => commandsOf(tasks[name]));
+	return [...named, ...commands].some((value) => OWNER_MERGED_CODE.test(value));
+}
+
+// A run on `main` publishes caches that later runs restore, and the release is built from its commit.
+void test("code that a folder owner merges runs only for a pull request and a merge group", async () => {
+	const tasks = await loadTasks();
+	const guarded: string[] = [];
+	for (const [file, source] of await workflowSources()) {
+		const jobs = parseDocument(source).get("jobs");
+		for (const { key, value } of isMap(jobs) ? jobs.items : []) {
+			if (!isMap(value) || !runsOwnerMergedCode(value, tasks)) {
+				continue;
+			}
+			const label = `${file}#${String(key)}`;
+			guarded.push(label);
+			const condition = asString(value.get("if"), `${label} needs an event guard`);
+			const inputs: Record<string, string> = {};
+			for (const match of condition.matchAll(/inputs\.(?<name>\w+)/gu)) {
+				const name = asString(match.groups?.name, `${label} input`);
+				inputs[name] = name === "should_skip" ? "false" : "true";
+			}
+			for (const [event, expected] of [
+				["pull_request", "true"],
+				["merge_group", "true"],
+				["push", "false"],
+				["schedule", "false"],
+				["workflow_dispatch", "false"],
+				["release", "false"],
+			] as const) {
+				assert.equal(
+					expandExpressions(`\${{ ${condition} }}`, { github: { event_name: event }, inputs }),
+					expected,
+					`${label} on ${event}`,
+				);
+			}
+			visit(value, {
+				Pair(_key, pair) {
+					const name = isScalar(pair.key) ? String(pair.key.value) : "";
+					assert.ok(name !== "cache-write" && name !== "cache-to", `${label} writes a cache`);
+					if (name === "uses" && isScalar(pair.value)) {
+						assert.doesNotMatch(
+							String(pair.value.value),
+							/^actions\/cache(?:\/save)?@/u,
+							`${label} writes a cache`,
+						);
+					}
+				},
+			});
+		}
+	}
+	assert.ok(guarded.includes(".github/workflows/ci-quality-gates.yml#evals"), guarded.join(", "));
+});
+
+void test("the quality configuration filter covers the task graph, hooks and build JDK", async () => {
 	const orchestrator = await readFile(".github/workflows/cicd.yml", "utf8");
 	const filter = pathFilter(orchestrator, "quality-config");
 	for (const entry of [
@@ -839,7 +961,7 @@ void test("a change to the task graph or the hooks selects every quality leg", a
 	}
 });
 
-void test("toolchain cache producers cover Linux and Windows without repeating quality gates", async () => {
+void test("toolchain cache producers cover Linux x64, Linux arm64 and Windows without repeating quality gates", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/cache-toolchain.yml", "utf8"));
 	const triggers = workflow.get("on");
 	assert.ok(isMap(triggers));
@@ -865,7 +987,7 @@ void test("toolchain cache producers cover Linux and Windows without repeating q
 	assert.equal(install.has("if"), false);
 	const platforms = install.getIn(["strategy", "matrix", "os"]);
 	assert.ok(isSeq(platforms));
-	assert.deepEqual(platforms.toJSON(), ["ubuntu-latest", "windows-latest"]);
+	assert.deepEqual(platforms.toJSON(), ["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest"]);
 	assert.equal(install.getIn(["strategy", "fail-fast"]), false);
 	const steps = install.get("steps");
 	assert.ok(isSeq(steps));

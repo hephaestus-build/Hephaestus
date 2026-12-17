@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796281310505-1" author="hephaestus">
+        <comment>A mentor effect can remove one of the mentor's earlier posts: a retract names the effect that it removes and why, and belongs to that effect's owner and request. An effect that a retract still names cannot be deleted alone. A person's erasure reads how each removal ended by effect ids only. No data moves.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.mentor_effect
+    ADD COLUMN retracts_effect_id UUID,
+    ADD COLUMN retract_reason VARCHAR(16);
+-- A retract has its original's request: none when the original is a notice.
+ALTER TABLE public.mentor_effect DROP CONSTRAINT ck_mentor_effect_request;
+ALTER TABLE public.mentor_effect ADD CONSTRAINT ck_mentor_effect_request CHECK (
+    (kind = 'RETRACT' OR (request_id IS NULL) = (kind IN ('RETENTION_NOTICE', 'UNPROMPTED_NOTICE')))
+    AND (request_version IS NULL) = (request_id IS NULL)
+    AND (delivery_generation IS NULL) = (request_id IS NULL));
+ALTER TABLE public.mentor_effect ADD CONSTRAINT ck_mentor_effect_retract CHECK (
+    (retracts_effect_id IS NOT NULL) = (kind = 'RETRACT') AND (retract_reason IS NOT NULL) = (kind = 'RETRACT'));
+ALTER TABLE public.mentor_effect ADD CONSTRAINT ck_mentor_effect_retract_reason
+    CHECK (retract_reason IN ('QUESTION_DELETED', 'ERASURE'));
+-- A foreign key ignores row-level security, so the reference names its original's owner. With no cascade, the
+-- database refuses to delete an original while its retract stays: every eraser deletes both in one statement.
+ALTER TABLE public.mentor_effect ADD CONSTRAINT uk_mentor_effect_owner_id UNIQUE (account_id, owner_kind, id);
+ALTER TABLE public.mentor_effect ADD CONSTRAINT uk_mentor_effect_team_id UNIQUE (team_id, workspace_id, id);
+ALTER TABLE public.mentor_effect ADD CONSTRAINT sfk_mentor_effect_original
+    FOREIGN KEY (account_id, owner_kind, retracts_effect_id) REFERENCES public.mentor_effect (account_id, owner_kind, id);
+ALTER TABLE public.mentor_effect ADD CONSTRAINT sfk_mentor_effect_original_team
+    FOREIGN KEY (team_id, workspace_id, retracts_effect_id) REFERENCES public.mentor_effect (team_id, workspace_id, id);
+CREATE INDEX idx_mentor_effect_original ON public.mentor_effect (account_id, owner_kind, retracts_effect_id);
+CREATE INDEX idx_mentor_effect_team_original ON public.mentor_effect (team_id, workspace_id, retracts_effect_id);
+
+-- How each removal ended, by original effect id: the erasure's next pass reads it for the person's own posts and for
+-- those of the questions that they asked a team, which the person's binding cannot read. Ids, codes and times only.
+CREATE FUNCTION public.mentor_retract_states(originals uuid[])
+    RETURNS TABLE (original_id uuid, original_outcome text, provider_ref text, route_team_id text,
+        route_channel_id text, route_source_ts text, route_outbound_parent text, retract_outcome text,
+        retract_refusal text, retract_deadline timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT o.id, o.outcome, o.outcome_provider_ref, o.route_team_id, o.route_channel_id, o.route_source_ts,
+               o.route_outbound_parent, r.outcome, r.outcome_reason, r.deadline
+          FROM public.mentor_effect o
+          LEFT JOIN public.mentor_effect r
+            ON r.retracts_effect_id = o.id AND r.retract_reason = 'ERASURE' AND r.owner_kind = o.owner_kind
+         WHERE o.id = ANY ($1) AND o.transport = 'SLACK'
+    $$;
+ALTER FUNCTION public.mentor_retract_states(uuid[]) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_retract_states(uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_retract_states(uuid[]) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP FUNCTION public.mentor_retract_states(uuid[]);
+DELETE FROM public.mentor_effect WHERE kind = 'RETRACT';
+DROP INDEX public.idx_mentor_effect_team_original;
+DROP INDEX public.idx_mentor_effect_original;
+ALTER TABLE public.mentor_effect DROP CONSTRAINT sfk_mentor_effect_original_team;
+ALTER TABLE public.mentor_effect DROP CONSTRAINT sfk_mentor_effect_original;
+ALTER TABLE public.mentor_effect DROP CONSTRAINT uk_mentor_effect_team_id;
+ALTER TABLE public.mentor_effect DROP CONSTRAINT uk_mentor_effect_owner_id;
+ALTER TABLE public.mentor_effect DROP CONSTRAINT ck_mentor_effect_retract_reason;
+ALTER TABLE public.mentor_effect DROP CONSTRAINT ck_mentor_effect_retract;
+ALTER TABLE public.mentor_effect DROP CONSTRAINT ck_mentor_effect_request;
+ALTER TABLE public.mentor_effect ADD CONSTRAINT ck_mentor_effect_request CHECK (
+    (request_id IS NULL) = (kind IN ('RETENTION_NOTICE', 'UNPROMPTED_NOTICE'))
+    AND (request_version IS NULL) = (request_id IS NULL)
+    AND (delivery_generation IS NULL) = (request_id IS NULL));
+ALTER TABLE public.mentor_effect DROP COLUMN retract_reason, DROP COLUMN retracts_effect_id;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

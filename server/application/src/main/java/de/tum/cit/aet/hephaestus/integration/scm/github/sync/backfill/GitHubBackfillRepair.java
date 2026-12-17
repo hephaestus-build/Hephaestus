@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.integration.core.spi.BackfillRestartProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -64,12 +65,12 @@ public class GitHubBackfillRepair {
         try {
             var name = GitHubRepositoryNameParser.parse(repo.getNameWithOwner());
             if (name.isEmpty()) return target;
-            var response = clients.forScope(target.scopeId())
-                    .documentName("GetRepositoryPullRequestLatestUpdate")
-                    .variable("owner", name.get().owner())
-                    .variable("name", name.get().name())
-                    .execute()
-                    .block(properties.graphqlTimeout());
+            var response = ScmGraphQlRead.execute(
+                    clients.forScope(target.scopeId())
+                            .documentName("GetRepositoryPullRequestLatestUpdate")
+                            .variable("owner", name.get().owner())
+                            .variable("name", name.get().name()),
+                    properties.graphqlTimeout());
             if (response == null || !response.isValid()) {
                 if (manual) throw new IllegalStateException("Provider coverage check returned no valid response");
                 return target;

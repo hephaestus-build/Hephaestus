@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.agent.adapter.AgentPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.core.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -13,8 +14,10 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -56,6 +59,9 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private PlatformTransactionManager transactionManager;
 
+    @Autowired
+    private LlmUsageRecorder recorder;
+
     @Test
     void shouldSumOneMonthOfThePersonalPurseForItsSharedCapAndForEachAccount() {
         YearMonth month = YearMonth.of(2031, 3);
@@ -87,6 +93,36 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     /**
+     * The gauge counts this month's calls of unknown cost by source. Rows of this month would refuse other tests'
+     * personal calls, so the rows and both reads share one transaction that rolls back.
+     */
+    @Test
+    void shouldCountThisMonthsCallsOfUnknownCostBySource() {
+        long ada = accountId(persistUser("purse-gauge"));
+        var meters = new SimpleMeterRegistry();
+        var sampler = new UnknownCostSampler(ledger, meters);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            sampler.sample();
+            double personalBefore = unknownCostCalls(meters, "personal_conversation");
+            double probesBefore = unknownCostCalls(meters, "probe");
+            Instant now = Instant.now();
+            personal(ada, "ENDED", "UNPRICED", null, null, now);
+            personal(ada, "OPEN", "UNPRICED", null, "0.50", now);
+            personal(ada, "ENDED", "UNPRICED", null, null, now.minus(Duration.ofDays(40)));
+            jdbc.update("INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,"
+                    + "funding_source,settle_after,call_state,initial_pricing_state,pricing_state,"
+                    + "occurred_at,started_at) VALUES (gen_random_uuid(),'PROBE','PROBE',gen_random_uuid(),0,"
+                    + "'CHAT','INSTANCE',now(),'ENDED','UNPRICED','UNPRICED',now(),now())");
+
+            sampler.sample();
+
+            assertThat(unknownCostCalls(meters, "personal_conversation")).isEqualTo(personalBefore + 1);
+            assertThat(unknownCostCalls(meters, "probe")).isEqualTo(probesBefore + 1);
+            status.setRollbackOnly();
+        });
+    }
+
+    /**
      * A personal call that never returned settles after its deadline and keeps counting at its bound, so the purse never
      * reads it as an unknown cost. A call within its deadline stays open.
      */
@@ -105,10 +141,37 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(column(abandoned, "pricing_state")).isEqualTo("UNPRICED");
         assertThat(column(abandoned, "cost_usd")).isNull();
         assertThat(column(abandoned, "measurement_verification")).isEqualTo("UNVERIFIABLE");
+        assertThat(column(abandoned, "unreported_calls")).isEqualTo("1");
         assertThat(column(running, "call_state")).isEqualTo("OPEN");
         var spend = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
         assertThat(spend.getUnknown()).isFalse();
         assertThat(spend.getAccount()).isEqualByComparingTo("0.50");
+    }
+
+    /** A late measurement of a settled personal call replaces its bound with the cost at its frozen rates. */
+    @Test
+    void shouldReplaceTheBoundOfASettledPersonalCallWithItsLateMeasurement() {
+        YearMonth month = YearMonth.of(2025, 7);
+        long ada = accountId(persistUser("purse-late"));
+        UUID abandoned = personal(ada, "OPEN", "PRICED", "0", "0.50", at(month, 2));
+        jdbc.update(
+                "UPDATE llm_usage_event SET applied_per_1m_input_usd = 1, applied_per_1m_output_usd = 1,"
+                        + " applied_per_1m_cache_read_usd = 1, applied_per_1m_cache_write_usd = 1 WHERE id = ?",
+                abandoned);
+        var transactions = new TransactionTemplate(transactionManager);
+        transactions.executeWithoutResult(tx -> ledger.settleAbandonedInstanceCalls());
+        assertThat(column(abandoned, "call_state")).isEqualTo("SETTLED");
+
+        Boolean measured = transactions.execute(tx ->
+                recorder.complete(abandoned, null, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0)));
+
+        assertThat(measured).isTrue();
+        assertThat(column(abandoned, "call_state")).isEqualTo("ENDED");
+        assertThat(column(abandoned, "pricing_state")).isEqualTo("PRICED");
+        assertThat(column(abandoned, "unreported_calls")).isEqualTo("0");
+        var spend = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
+        assertThat(spend.getUnknown()).isFalse();
+        assertThat(spend.getAccount()).isEqualByComparingTo("1.10");
     }
 
     @Test
@@ -353,6 +416,13 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 Timestamp.from(occurredAt),
                 Timestamp.from(occurredAt));
         return id;
+    }
+
+    private static double unknownCostCalls(SimpleMeterRegistry meters, String source) {
+        return meters.get(AgentMetrics.LLM_USAGE_UNKNOWN_COST_CALLS)
+                .tag("source", source)
+                .gauge()
+                .value();
     }
 
     private boolean exists(UUID id) {

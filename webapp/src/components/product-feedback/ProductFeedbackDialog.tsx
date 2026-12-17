@@ -61,10 +61,13 @@ export type ProductFeedbackSharingChoice =
  */
 export type ProductFeedbackComposerView = "open" | "minimized" | "closed";
 
-/** Where a report goes, said before Send, from what the instance does with it. */
+/** True whatever the instance shares: the server saves each report for its admins before anything else. */
+const ADMINS_READ = "Your instance admins can read this report, with your name and email address.";
+
+/** Where else a report goes, said before Send, from what the instance does with it. */
 function destinationCopy(sharing: ProductFeedbackSharingChoice): string {
 	if (sharing.status === "off") {
-		return "This report is saved for your instance admins, with your name and email address. They can later send it to GitHub as a private issue, without your name. An AI model then drafts that issue.";
+		return "They can later send it to GitHub as a private issue, without your name. An AI model then drafts that issue.";
 	}
 	if (sharing.status === "private") {
 		return "An AI model drafts a private GitHub issue for the Hephaestus maintainers. Your name and email address stay on this instance.";
@@ -72,7 +75,7 @@ function destinationCopy(sharing: ProductFeedbackSharingChoice): string {
 	if (sharing.status === "public") {
 		return "An AI model drafts a GitHub issue for the Hephaestus maintainers. It stays private unless you select the public option below.";
 	}
-	return "Your report stays private. Instance admins can read it. An AI model may draft a private GitHub issue for the Hephaestus maintainers.";
+	return "It stays private. An AI model may draft a private GitHub issue for the Hephaestus maintainers.";
 }
 
 export interface ProductFeedbackDialogProps {
@@ -262,11 +265,11 @@ export function ProductFeedbackDialog({
 						</div>
 						<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
 							<DialogDescription className="text-muted-foreground">
-								{destinationCopy(sharing)}
+								{ADMINS_READ} {destinationCopy(sharing)}
 							</DialogDescription>
 							<FieldSet disabled={pending} className="gap-6">
-								<Field data-invalid={messageInvalid || undefined}>
-									<FieldLabel htmlFor={`${id}-message`}>Your feedback</FieldLabel>
+								<Field invalid={messageInvalid}>
+									<FieldLabel>Your feedback</FieldLabel>
 									<Textarea
 										ref={messageField}
 										id={`${id}-message`}
@@ -276,8 +279,6 @@ export function ProductFeedbackDialog({
 										value={message}
 										maxLength={MESSAGE_MAX_LENGTH}
 										className="min-h-32"
-										aria-invalid={messageInvalid || undefined}
-										aria-describedby={`${id}-hint${messageInvalid ? ` ${id}-message-error` : ""}`}
 										placeholder="What happened, or what would you change?"
 										onChange={(event) => {
 											const next = event.target.value;
@@ -287,7 +288,7 @@ export function ProductFeedbackDialog({
 											setMessage(next);
 										}}
 									/>
-									<FieldDescription id={`${id}-hint`}>
+									<FieldDescription>
 										Leave out passwords and other people’s personal details.
 										{attachedPage !== undefined &&
 											" Hephaestus includes the page where you started this report and the app version."}
@@ -299,32 +300,25 @@ export function ProductFeedbackDialog({
 										{remaining <= COUNTER_THRESHOLD && `${formatNumber(remaining)} characters left`}
 									</span>
 									{messageInvalid && (
-										<FieldError id={`${id}-message-error`}>
-											Write your feedback before sending.
-										</FieldError>
+										<FieldError match>Write your feedback before sending.</FieldError>
 									)}
 								</Field>
 								{sharing.status === "loading" && <SharingSkeleton />}
 								{sharing.status === "public" && (
 									<Field orientation="horizontal">
-										<Checkbox
-											id={`${id}-share`}
-											checked={share}
-											onCheckedChange={setShareChoice}
-											aria-describedby={`${id}-share-detail`}
-										/>
+										<Checkbox checked={share} onCheckedChange={setShareChoice} />
 										<FieldContent>
-											<FieldLabel htmlFor={`${id}-share`}>{SHARING_COPY.label}</FieldLabel>
-											<FieldDescription id={`${id}-share-detail`}>
-												{SHARING_COPY.detail}
-											</FieldDescription>
+											<FieldLabel>{SHARING_COPY.label}</FieldLabel>
+											<FieldDescription>{SHARING_COPY.detail}</FieldDescription>
 										</FieldContent>
 									</Field>
 								)}
 							</FieldSet>
 							{hasText(error) && (
 								<div className="flex flex-col items-start gap-2">
-									<FieldError>{error}</FieldError>
+									<div role="alert" className="text-sm font-normal text-destructive">
+										{error}
+									</div>
 									{reportsLink}
 								</div>
 							)}
@@ -334,6 +328,7 @@ export function ProductFeedbackDialog({
 								pending={pending}
 								type="submit"
 								aria-keyshortcuts={shortcutAria(SEND_SHORTCUT)}
+								data-agent-confirm="Sends your report about Hephaestus to the admins of this instance."
 							>
 								{pending ? "Sending…" : "Send"}
 								{!pending && (

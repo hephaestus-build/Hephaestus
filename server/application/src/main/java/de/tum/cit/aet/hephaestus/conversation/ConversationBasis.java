@@ -9,6 +9,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,8 +42,10 @@ import org.springframework.transaction.annotation.Transactional;
  * attempt that ends later stores nothing ({@link #lostSource}), and the sandboxes of the accounts still reading are
  * revoked ({@link ConversationContextChanges}).
  *
- * <p>Document fetches, {@code load_context} and the archive's repository files are not bound yet: their copies still
- * follow the copying tool results ({@link ConversationEntryRepository#COPIES_PERSON_DATA}).
+ * <p>The handoff that answers a document fetch binds the repositories whose words the document holds, and the last
+ * handoff of a {@code load_context} binds the loaded repository with its commit ({@link #bindFetch}, {@link #bindLoad}). Nothing erases
+ * them on a repository's removal yet. The archive's repository files are not bound yet. Until both are, their copies
+ * still follow the copying tool results ({@link ConversationEntryRepository#COPIES_PERSON_DATA}).
  */
 @Component
 @RequiredArgsConstructor
@@ -101,15 +104,8 @@ public class ConversationBasis {
                 .map(Source::id)
                 .collect(Collectors.toSet());
         if (!read.isEmpty() && !outlineDocuments.live(workspaceId, read).containsAll(read)) return false;
-        ConversationTurn turn = turns.findByIdAndWorkspaceId(turnId, workspaceId)
-                .orElseThrow(() -> new IllegalStateException("Conversation turn " + turnId + " is gone"));
-        UUID attemptBasis = turn.getBasisId();
+        UUID attemptBasis = sharedAttemptBasis(workspaceId, turnId);
         if (attemptBasis == null) return true;
-        UUID root = conversations
-                .findByIdAndWorkspaceId(turn.getConversationId(), workspaceId)
-                .orElseThrow()
-                .rootId();
-        var _ = conversations.shareByIdAndWorkspaceId(root, workspaceId).orElseThrow();
         sources.stream()
                 .collect(Collectors.groupingBy(
                         source -> new ArchiveFile(source.kind(), fileName(source.file())),
@@ -122,6 +118,43 @@ public class ConversationBasis {
                         group.file(),
                         ids.toArray(Long[]::new)));
         return true;
+    }
+
+    /**
+     * Binds the sources of one fetched document to the turn's current attempt, under the shared lock of its tree. The
+     * caller is the handoff that answers the fetch: it shares the workspace's context fence and holds the sandbox and
+     * the turn.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void bindFetch(long workspaceId, UUID turnId, BasisSourceEdge.SourceKind kind, Collection<Long> sourceIds) {
+        if (sourceIds.isEmpty()) return;
+        UUID attemptBasis = sharedAttemptBasis(workspaceId, turnId);
+        if (attemptBasis == null) return;
+        sourceEdges.bindFetch(
+                workspaceId, attemptBasis, turnId, kind.name(), new TreeSet<>(sourceIds).toArray(Long[]::new));
+    }
+
+    /** Binds a loaded source at its revision, as {@link #bindFetch} does, in the last handoff before the load streams. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void bindLoad(
+            long workspaceId, UUID turnId, BasisSourceEdge.SourceKind kind, long sourceId, String revision) {
+        UUID attemptBasis = sharedAttemptBasis(workspaceId, turnId);
+        if (attemptBasis == null) return;
+        sourceEdges.bindLoad(workspaceId, attemptBasis, turnId, kind.name(), sourceId, revision);
+    }
+
+    /** The basis of the turn's current attempt, read under a shared lock of its tree; null before an attempt starts. */
+    private @Nullable UUID sharedAttemptBasis(long workspaceId, UUID turnId) {
+        ConversationTurn turn = turns.findByIdAndWorkspaceId(turnId, workspaceId)
+                .orElseThrow(() -> new IllegalStateException("Conversation turn " + turnId + " is gone"));
+        UUID attemptBasis = turn.getBasisId();
+        if (attemptBasis == null) return null;
+        UUID root = conversations
+                .findByIdAndWorkspaceId(turn.getConversationId(), workspaceId)
+                .orElseThrow()
+                .rootId();
+        var _ = conversations.shareByIdAndWorkspaceId(root, workspaceId).orElseThrow();
+        return attemptBasis;
     }
 
     private record ArchiveFile(BasisSourceEdge.SourceKind kind, String file) {}

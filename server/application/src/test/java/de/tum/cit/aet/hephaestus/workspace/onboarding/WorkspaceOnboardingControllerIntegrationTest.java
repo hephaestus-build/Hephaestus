@@ -12,20 +12,37 @@ import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.integration.core.item.Item;
+import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
+import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeRepository;
+import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -61,6 +78,27 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     @Autowired
     private WorkspaceModelAssignmentRepository bindings;
 
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private ReviewScopeRepositoryRepository reviewTargets;
+
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private ItemRepository items;
+
+    @Autowired
+    private ConnectionRepository sourceConnections;
+
+    @Autowired
+    private ConnectionService sourceConnectionService;
+
     private Workspace workspace(String slug, User member) {
         var workspace = createWorkspace(slug, "Engineering", slug, AccountType.ORG, persistUser("owner-" + slug));
         ensureOwnerMembership(workspace);
@@ -80,6 +118,167 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .expectBody(WorkspaceOnboardingDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private Workspace workspaceWithReaderRole(String slug, Membership.WorkspaceRole role) {
+        var workspace = createWorkspace(slug, "Engineering", slug, AccountType.ORG, persistUser("owner-" + slug));
+        ensureMembership(workspace, persistUser("testuser"), role);
+        return workspace;
+    }
+
+    private WebTestClient.ResponseSpec readOnboarding(Workspace workspace) {
+        return client.get()
+                .uri("/workspaces/{slug}/onboarding/me", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .exchange();
+    }
+
+    @Test
+    void shouldReportSetupOpenWhenWorkspaceHasNoActiveSourceControl() {
+        var workspace = workspaceWithReaderRole("onboarding-empty", Membership.WorkspaceRole.ADMIN);
+        workspace.setAdminPasskeyRequired(true);
+        workspaces.saveAndFlush(workspace);
+
+        readOnboarding(workspace)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.needsSetup")
+                .isEqualTo(false)
+                .jsonPath("$.workspaceSetupOpen")
+                .isEqualTo(true);
+    }
+
+    @Test
+    void shouldReportSetupOpenWhenActiveProviderHasNoMonitoredRepository() {
+        var workspace = workspaceWithReaderRole("onboarding-gitlab", Membership.WorkspaceRole.ADMIN);
+        connectActivitySource(workspace, ensureGitLabProvider());
+
+        readOnboarding(workspace)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workspaceSetupOpen")
+                .isEqualTo(true);
+    }
+
+    @Test
+    void shouldFollowSelectedRepositoryScopeWhenMonitoringAlreadyExists() {
+        var workspace = workspaceWithReaderRole("onboarding-selected", Membership.WorkspaceRole.ADMIN);
+        var provider = ensureGitHubProvider();
+        connectActivitySource(workspace, provider);
+        workspace.getReviewSettings().setReviewScopeRepositories(ReviewScopeMode.SELECTED);
+        workspaces.saveAndFlush(workspace);
+        var repository = new Repository();
+        var now = Instant.now();
+        repository.setNativeId(workspace.getId());
+        repository.setProvider(provider);
+        repository.setName("example");
+        repository.setNameWithOwner(workspace.getAccountLogin() + "/example");
+        repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
+        repository.setPushedAt(now);
+        repository.setCreatedAt(now);
+        repository.setUpdatedAt(now);
+        repository.setVisibility(Repository.Visibility.PUBLIC);
+        repository = repositories.saveAndFlush(repository);
+        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        var item = new Item();
+        item.setWorkspaceId(workspace.getId());
+        item.setKind(ScmItemEvents.REPOSITORY);
+        item.setSourceId(repository.getId());
+        item.setCreatedAt(now);
+        items.saveAndFlush(item);
+
+        readOnboarding(workspace)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workspaceSetupOpen")
+                .isEqualTo(true);
+
+        reviewTargets.saveAndFlush(new ReviewScopeRepository(workspace.getId(), monitor.getId(), List.of("main")));
+
+        readOnboarding(workspace)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workspaceSetupOpen")
+                .isEqualTo(false);
+    }
+
+    @Test
+    void shouldReportSetupOpenWhenTheConnectionIsSuspendedAndItsRepositoriesRemain() {
+        var workspace = workspaceWithReaderRole("onboarding-suspended", Membership.WorkspaceRole.ADMIN);
+        connectActivitySource(workspace, ensureGitHubProvider());
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, workspace.getAccountLogin() + "/example", workspace.getId()));
+        readOnboarding(workspace)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workspaceSetupOpen")
+                .isEqualTo(false);
+
+        var connection = sourceConnections
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
+        sourceConnectionService.transition(
+                connection,
+                new ConnectionService.TransitionRequest(
+                        IntegrationState.SUSPENDED,
+                        "TEST_SUSPENDED",
+                        "SYSTEM",
+                        "activity-fixture",
+                        UUID.randomUUID().toString(),
+                        "Source suspended"));
+
+        // A suspended connection keeps its monitored repositories, so only the connection decides here.
+        assertThat(sourceConnections.findActive(workspace.getId(), IntegrationKind.GITHUB))
+                .isEmpty();
+        assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);
+        readOnboarding(workspace)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workspaceSetupOpen")
+                .isEqualTo(true);
+    }
+
+    @Test
+    void shouldOmitWorkspaceSetupWhenReaderIsMember() {
+        var workspace = workspaceWithReaderRole("onboarding-member", Membership.WorkspaceRole.MEMBER);
+
+        readOnboarding(workspace)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workspaceSetupOpen")
+                .doesNotHaveJsonPath();
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenWorkspaceAdminReadsAnotherWorkspace() {
+        workspaceWithReaderRole("onboarding-admin-owns", Membership.WorkspaceRole.ADMIN);
+        var other = createWorkspace(
+                "onboarding-other", "Other", "onboarding-other", AccountType.ORG, persistUser("unrelated-owner"));
+
+        readOnboarding(other).expectStatus().isNotFound().expectBody(Void.class);
+    }
+
+    @Test
+    void shouldReportSetupClosedWhenActiveProviderHasARepositoryInScope() {
+        var workspace = workspaceWithReaderRole("onboarding-complete", Membership.WorkspaceRole.OWNER);
+        connectActivitySource(workspace, ensureGitHubProvider());
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, workspace.getAccountLogin() + "/example", workspace.getId()));
+
+        readOnboarding(workspace)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workspaceSetupOpen")
+                .isEqualTo(false);
     }
 
     @Test
@@ -103,12 +302,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .get()
                 .extracting(Membership::getOnboardingSeenRevision)
                 .isNull();
-        assertThat(preferences.forDeveloper(first.getId(), accountId(user)).permitsAi())
-                .isFalse();
-        assertThat(preferences.forDeveloper(second.getId(), accountId(user)).permitsAi())
-                .isFalse();
-        // A developer no account resolves to has not answered; the choice is optional here.
-        assertThat(preferences.forDeveloper(first.getId(), null).permitsAi()).isTrue();
+        assertThat(preferences.forDeveloper(accountId(user)).permitsAi()).isFalse();
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(first.getId(), accountId(user)))
                 .isPresent();
 
@@ -144,8 +338,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .expectBody()
                 .jsonPath("$.aiChoice")
                 .isEqualTo("IN_HOUSE_ONLY");
-        assertThat(preferences.forDeveloper(second.getId(), accountId(user)).permitsAi())
-                .isTrue();
+        assertThat(preferences.forDeveloper(accountId(user)).permitsAi()).isTrue();
     }
 
     @Test
@@ -178,7 +371,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .uri("/workspaces/{slug}/onboarding/settings", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(MEMBER))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new WorkspaceOnboardingSettingsDTO(true, false, 0, List.of()))
+                .bodyValue(new WorkspaceOnboardingSettingsDTO(true, 0, List.of()))
                 .exchange()
                 .expectStatus()
                 .isForbidden()
@@ -210,7 +403,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .uri("/workspaces/{slug}/onboarding/settings", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(MEMBER))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new WorkspaceOnboardingSettingsDTO(true, false, 0, List.of()))
+                .bodyValue(new WorkspaceOnboardingSettingsDTO(true, 0, List.of()))
                 .exchange()
                 .expectStatus()
                 .isForbidden()
@@ -218,23 +411,14 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldEnforceExplicitChoicesAfterSetupIsEnabledAndAfterItIsHidden() {
+    void shouldStoreEnablingAndHidingTheSetupPage() {
         var user = persistUser("testuser");
         var workspace = workspace("onboarding-policy", user);
-        var policy = Objects.requireNonNull(client.put()
-                .uri("/workspaces/{slug}/onboarding/settings", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(OWNER))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new WorkspaceOnboardingSettingsDTO(true, false, 0, List.of()))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(WorkspaceOnboardingSettingsDTO.class)
-                .returnResult()
-                .getResponseBody());
-        assertThat(policy.aiChoiceRequired()).isTrue();
-        assertThat(preferences.forDeveloper(workspace.getId(), accountId(user)).permitsAi())
-                .isFalse();
+        var policy = configure(workspace, new WorkspaceOnboardingSettingsDTO(true, 0, List.of()));
+        assertThat(settings.findByWorkspaceId(workspace.getId()))
+                .get()
+                .extracting(WorkspaceOnboardingSettings::isEnabled)
+                .isEqualTo(true);
         client.get()
                 .uri("/workspaces/{slug}/onboarding/me", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(MEMBER))
@@ -243,20 +427,14 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .isOk()
                 .expectBody()
                 .jsonPath("$.needsSetup")
-                .isEqualTo(true)
-                .jsonPath("$.aiChoiceRequired")
                 .isEqualTo(true);
-        client.put()
-                .uri("/workspaces/{slug}/onboarding/settings", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(OWNER))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new WorkspaceOnboardingSettingsDTO(false, false, policy.revision(), List.of()))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-        assertThat(preferences.forDeveloper(workspace.getId(), accountId(user)).permitsAi())
-                .isFalse();
+
+        configure(workspace, new WorkspaceOnboardingSettingsDTO(false, policy.revision(), List.of()));
+
+        assertThat(settings.findByWorkspaceId(workspace.getId()))
+                .get()
+                .extracting(WorkspaceOnboardingSettings::isEnabled)
+                .isEqualTo(false);
         client.get()
                 .uri("/workspaces/{slug}/onboarding/settings", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(OWNER))
@@ -265,19 +443,27 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .isOk()
                 .expectBody()
                 .jsonPath("$.enabled")
-                .isEqualTo(false)
-                .jsonPath("$.aiChoiceRequired")
-                .isEqualTo(true);
+                .isEqualTo(false);
+    }
+
+    private WorkspaceOnboardingSettingsDTO configure(Workspace workspace, WorkspaceOnboardingSettingsDTO change) {
+        return Objects.requireNonNull(client.put()
+                .uri("/workspaces/{slug}/onboarding/settings", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(OWNER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(change)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(WorkspaceOnboardingSettingsDTO.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     @Test
-    void shouldPreserveLegacyAiPermissionsWhenDismissingWithoutAnEnabledSetupPage() {
+    void shouldNotShowSetupWhenAMemberDismissesAPageThatIsOff() {
         var user = persistUser("testuser");
-        var workspace = workspace("onboarding-legacy-dismiss", user);
-        assertThat(preferences.forDeveloper(workspace.getId(), accountId(user)).permitsAi())
-                .isTrue();
-        assertThat(preferences.forDeveloper(workspace.getId(), null).permitsAi())
-                .isTrue();
+        var workspace = workspace("onboarding-off-dismiss", user);
 
         client.put()
                 .uri("/workspaces/{slug}/onboarding/me/dismissal", workspace.getWorkspaceSlug())
@@ -286,17 +472,13 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.aiChoiceRequired")
-                .isEqualTo(false)
                 .jsonPath("$.needsSetup")
                 .isEqualTo(false);
 
         assertThat(members.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(user)))
-                .isPresent();
-        assertThat(preferences.forDeveloper(workspace.getId(), accountId(user)).permitsAi())
-                .isTrue();
-        assertThat(preferences.forDeveloper(workspace.getId(), null).permitsAi())
-                .isTrue();
+                .get()
+                .extracting(Membership::getOnboardingSeenRevision)
+                .isNull();
     }
 
     @Test
@@ -306,7 +488,6 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
         var policy = new WorkspaceOnboardingSettings();
         policy.setWorkspace(workspace);
         policy.setEnabled(true);
-        policy.setAiChoiceRequired(true);
         settings.saveAndFlush(policy);
         client.put()
                 .uri("/workspaces/{slug}/onboarding/me/dismissal", workspace.getWorkspaceSlug())
@@ -326,8 +507,6 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .get()
                 .extracting(Account::getAiChoice)
                 .isNull();
-        assertThat(preferences.forDeveloper(workspace.getId(), accountId(user)).permitsAi())
-                .isFalse();
     }
 
     private WorkspaceOnboardingDTO state(String slug) {
@@ -358,22 +537,19 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @ParameterizedTest
-    @EnumSource(DataHandlingTier.class)
-    void shouldFollowBindingAndModelAvailabilityInEverySupportedTier(DataHandlingTier tier) {
+    @EnumSource(
+            value = DataHandlingTier.class,
+            names = {"IN_HOUSE", "CLOUD"})
+    void shouldFollowBindingAndModelAvailabilityInEveryChosenTier(DataHandlingTier tier) {
         var workspace = workspace(
                 "onboarding-ask-states-" + tier.name().toLowerCase(Locale.ROOT).replace('_', '-'),
                 persistUser("testuser"));
         var binding = bindConversation(workspace, tier);
-        var initial = switch (tier) {
-            case IN_HOUSE -> choose(workspace.getWorkspaceSlug(), "IN_HOUSE_ONLY");
-            case CLOUD -> choose(workspace.getWorkspaceSlug(), "CLOUD");
-            case UNDECLARED -> state(workspace.getWorkspaceSlug());
-        };
+        assertThat(state(workspace.getWorkspaceSlug()).conversationRefusal())
+                .isEqualTo(AiRefusalReason.CHOICE_REQUIRED);
+        var initial =
+                choose(workspace.getWorkspaceSlug(), tier == DataHandlingTier.IN_HOUSE ? "IN_HOUSE_ONLY" : "CLOUD");
         assertThat(initial.conversationRefusal()).isNull();
-        if (tier == DataHandlingTier.UNDECLARED) {
-            assertThat(initial.aiChoice()).isNull();
-            assertThat(initial.aiOptions()).noneMatch(WorkspaceOnboardingDTO.WorkspaceAiOptionDTO::conversationReady);
-        }
 
         binding.setEnabled(false);
         bindings.saveAndFlush(binding);
@@ -398,16 +574,11 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldKeepRequiredChoiceAndNoAiRefusalsWithAnAvailableUndeclaredBinding() {
-        var workspace = workspace("onboarding-ask-required", persistUser("testuser"));
+    void shouldNotAskForAChoiceWhenTheOnlyConversationModelHasNoDeclaredTier() {
+        var workspace = workspace("onboarding-ask-undeclared", persistUser("testuser"));
         bindConversation(workspace, DataHandlingTier.UNDECLARED);
-        var policy = new WorkspaceOnboardingSettings();
-        policy.setWorkspace(workspace);
-        policy.setAiChoiceRequired(true);
-        settings.saveAndFlush(policy);
 
-        assertThat(state(workspace.getWorkspaceSlug()).conversationRefusal())
-                .isEqualTo(AiRefusalReason.CHOICE_REQUIRED);
+        assertThat(state(workspace.getWorkspaceSlug()).conversationRefusal()).isEqualTo(AiRefusalReason.UNAVAILABLE);
         assertThat(choose(workspace.getWorkspaceSlug(), "NO_AI").conversationRefusal())
                 .isEqualTo(AiRefusalReason.NO_AI);
         assertThat(choose(workspace.getWorkspaceSlug(), "CLOUD").conversationRefusal())
@@ -439,17 +610,5 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
 
         assertThat(choose(workspace.getWorkspaceSlug(), "IN_HOUSE_ONLY").conversationRefusal())
                 .isEqualTo(AiRefusalReason.UNAVAILABLE);
-    }
-
-    @Test
-    void shouldReportThatHephaestusAnswersAMemberWithoutAChoiceFromTheUndeclaredModel() {
-        var workspace = workspace("onboarding-ask-undeclared", persistUser("testuser"));
-        bindConversation(workspace, DataHandlingTier.UNDECLARED);
-
-        WorkspaceOnboardingDTO onboarding = state(workspace.getWorkspaceSlug());
-
-        assertThat(onboarding.aiChoice()).isNull();
-        assertThat(onboarding.aiOptions()).noneMatch(WorkspaceOnboardingDTO.WorkspaceAiOptionDTO::conversationReady);
-        assertThat(onboarding.conversationRefusal()).isNull();
     }
 }

@@ -50,6 +50,7 @@ export interface OutlineCollectionsSectionProps {
 	/** The collection-list query's error, if it failed — surfaced with a retry instead of the empty state. */
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** Reading the collections again failed; the collections last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	/** Register a collection for mirroring (lands ENABLED + PENDING). Resolves on success,
@@ -129,6 +130,7 @@ export function OutlineCollectionsSection({
 	loading,
 	error,
 	onRetry,
+	pending,
 	refreshFailure,
 	onRegisterCollection,
 	onUpdateCollectionState,
@@ -156,6 +158,7 @@ export function OutlineCollectionsSection({
 			<QueryErrorAlert
 				error={error}
 				title="We could not load the mirrored collections"
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);

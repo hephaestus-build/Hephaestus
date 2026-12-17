@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
 import static de.tum.cit.aet.hephaestus.practices.result.ResultTestFixtures.facts;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
@@ -162,6 +163,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmItemService sources;
+
+    @Autowired
+    private ScmItemSourceQuery sourceQuery;
 
     @Autowired
     private WorkspaceContextBuilder contexts;
@@ -573,33 +577,56 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isFalse();
         }
         assertThat(reviewSnapshot.state()).containsEntry("baseBranch", "main");
-        var historyAuthor = users.saveAndFlush(TestUserFactory.createUser(
+        // A past committer who is no subject of this pull request does not stop its tree capture, whether they chose
+        // No AI or were erased.
+        var refusing = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "history-" + UUID.randomUUID(),
                 fixture.provider()));
-        var historicalCommit = new Commit();
-        historicalCommit.setSha("e".repeat(40));
-        historicalCommit.setMessage("Earlier repository work");
-        historicalCommit.setAuthoredAt(Instant.now());
-        historicalCommit.setCommittedAt(Instant.now());
-        historicalCommit.setRepository(fixture.repository());
-        historicalCommit.setAuthor(historyAuthor);
-        commits.saveAndFlush(historicalCommit);
-        UUID restriction = databaseTestUtils.erase(
-                Objects.requireNonNull(fixture.provider().getId()), Long.toString(historyAuthor.getNativeId()), "");
+        var refusingIdentity = new Identity();
+        refusingIdentity.setAccount(resultData.member(holder.workspaceId()));
+        refusingIdentity.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
+        refusingIdentity.setProviderUserKey(String.valueOf(refusing.getNativeId()));
+        identityRows.saveAndFlush(refusingIdentity);
+        jdbc.update(
+                "UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?",
+                refusingIdentity.getAccount().getId());
+        var erased = users.saveAndFlush(TestUserFactory.createUser(
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "erased-" + UUID.randomUUID(),
+                fixture.provider()));
+        var historicalCommits = new ArrayList<Commit>();
+        for (var past : List.of(refusing, erased)) {
+            var historicalCommit = new Commit();
+            historicalCommit.setSha((Objects.equals(past.getId(), refusing.getId()) ? "e" : "d").repeat(40));
+            historicalCommit.setMessage("Earlier repository work");
+            historicalCommit.setAuthoredAt(Instant.now());
+            historicalCommit.setCommittedAt(Instant.now());
+            historicalCommit.setRepository(fixture.repository());
+            historicalCommit.setAuthor(past);
+            historicalCommits.add(commits.saveAndFlush(historicalCommit));
+        }
+        var treeRequest = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.1.0", 3);
+        assertThatCode(() -> sources.capture(pullSnapshot, treeRequest)).doesNotThrowAnyException();
+        // The control: the same person's commit on the pull request makes them a subject, and the capture refuses.
+        Long refusingCommit = historicalCommits.getFirst().getId();
+        jdbc.update(
+                "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)",
+                refusingCommit,
+                pull.getId());
         try {
-            assertThatThrownBy(() -> sources.capture(
-                            pullSnapshot,
-                            new CaptureRequest(
-                                    UUID.randomUUID(),
-                                    UUID.randomUUID(),
-                                    1,
-                                    Set.of(RepositoryTreeContentSource.KIND),
-                                    "3.1.0",
-                                    3)))
+            assertThatThrownBy(() -> sources.capture(pullSnapshot, treeRequest))
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
                             failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+        } finally {
+            jdbc.update("DELETE FROM commit_pull_request WHERE commit_id=?", refusingCommit);
+        }
+        UUID restriction = databaseTestUtils.erase(
+                Objects.requireNonNull(fixture.provider().getId()), Long.toString(erased.getNativeId()), "");
+        try {
+            assertThatCode(() -> sources.capture(pullSnapshot, treeRequest)).doesNotThrowAnyException();
         } finally {
             jdbc.update("DELETE FROM identity_restriction WHERE id=?", restriction);
         }
@@ -755,7 +782,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldKeepTheItemWithoutAnEventUntilItsProviderVersionCanBeProved(IdentityProviderType type) {
+    void shouldKeepTheItemAndWithholdTheOccasionUntilItsProviderVersionCanBeProved(IdentityProviderType type) {
         var fixture = fixture(type);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
@@ -788,12 +815,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 null));
         var item = writer.upsert(new ItemRegistration(
                 fixture.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
+        // Without a version or a fence, a later read cannot prove it describes this work, so the occasion is withheld.
         assertThat(jdbc.queryForList(
-                        "SELECT item_version FROM item_event WHERE workspace_id=? AND item_id=?",
+                        "SELECT state || '|' || reason FROM item_event WHERE workspace_id=? AND item_id=?"
+                                + " AND item_version IS NULL",
                         String.class,
                         item.workspaceId(),
                         item.itemId()))
-                .isEmpty();
+                .containsExactly("WITHHELD|OCCASION_EVIDENCE_UNAVAILABLE");
         assertThat(jdbc.queryForList(
                         "SELECT (removed_at IS NULL)::text FROM item WHERE workspace_id=? AND id=?",
                         String.class,
@@ -812,12 +841,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         }));
         transactions.executeWithoutResult(status -> publisher.publishEvent(event));
         assertThat(jdbc.queryForList(
-                        "SELECT name || '|' || item_version || '|' || found_by FROM item_event WHERE workspace_id=?"
-                                + " AND item_id=?",
+                        "SELECT name || '|' || COALESCE(item_version, 'none') || '|' || found_by FROM item_event"
+                                + " WHERE workspace_id=? AND item_id=?",
                         String.class,
                         item.workspaceId(),
                         item.itemId()))
-                .containsExactly("scm.pull_request.opened|" + captured.value() + "|SYNC");
+                .containsExactlyInAnyOrder(
+                        "scm.pull_request.opened|none|SYNC", "scm.pull_request.opened|" + captured.value() + "|SYNC");
     }
 
     @Autowired
@@ -1832,6 +1862,54 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 item.itemId());
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldRecordLinkedIssueUpdatesOnlyWhereBothRepositoriesAreMonitored(IdentityProviderType type) {
+        var issueOwner = fixture(type);
+        var pullOwner = fixture(type);
+        var issue = progressIssue(issueOwner, 21, null);
+        var pull = recordedPullRequest(pullOwner);
+        var first = connectedWorkspace(type, issueOwner.provider().getServerUrl(), "first-" + UUID.randomUUID());
+        var second = connectedWorkspace(type, issueOwner.provider().getServerUrl(), "second-" + UUID.randomUUID());
+        for (var workspace : List.of(first, second)) {
+            for (var repository : List.of(issueOwner.repository(), pullOwner.repository())) {
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                        workspace, repository.getNameWithOwner(), repository.getNativeId()));
+            }
+        }
+        transactions.executeWithoutResult(ignored -> {
+            var linked = issues.findById(issue.getId()).orElseThrow();
+            var parent = pulls.findById(Objects.requireNonNull(pull.sourceId())).orElseThrow();
+            parent.replaceClosingIssues(Set.of(linked));
+            pulls.saveAndFlush(parent);
+            publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
+                    ScmEventPayload.IssueData.from(linked), Set.of("title"), progressContext(issueOwner, type)));
+        });
+
+        assertThat(sourceQuery.closingPullRequests(issueOwner.workspace().getId(), issue.getId()))
+                .isEmpty();
+        assertThat(sourceQuery.closingPullRequests(pullOwner.workspace().getId(), issue.getId()))
+                .isEmpty();
+        assertThat(jdbc.queryForList(
+                        """
+                        SELECT e.workspace_id FROM item_event e
+                        JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
+                        WHERE i.kind=? AND i.source_id=? AND e.name=?
+                        """,
+                        Long.class,
+                        ScmItemEvents.PULL_REQUEST.value(),
+                        pull.sourceId(),
+                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED.value()))
+                .containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(writer.findSource(
+                        issueOwner.workspace().getId(),
+                        ScmItemEvents.PULL_REQUEST.value(),
+                        Objects.requireNonNull(pull.sourceId())))
+                .isEmpty();
+    }
+
     private ProgressFixture progressFixture(IdentityProviderType type, int number) {
         var fixture = fixture(type);
         var parent = progressIssue(fixture, number, null);
@@ -1958,7 +2036,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(removed.removedAt()).isNotNull();
         // A practice start then names why it cannot read the removed work's sources.
         assertThat(productItems
-                        .read(item, Set.of(LinkedWorkItemContentSource.KIND), null)
+                        .read(item, Set.of(LinkedWorkItemContentSource.KIND), null, null)
                         .unreadReason())
                 .isEqualTo("ITEM_NOT_VISIBLE");
 
@@ -2090,7 +2168,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(captured);
             var facts = mapper.createObjectNode();
             facts.set(ReviewCaptureDecision.SOURCE_FINGERPRINTS, mapper.valueToTree(captured));
-            var unchanged = freshness.check(pullRef.workspaceId(), pullRef.itemId(), occasion, facts);
+            var unchanged = freshness.check(pullRef.workspaceId(), pullRef.itemId(), occasion, null, facts);
             assertThat(unchanged.currentness()).isEqualTo(Currentness.CURRENT);
             assertThat(unchanged.changed()).isEmpty();
 
@@ -2105,7 +2183,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     pull.getId(),
                     Timestamp.from(Instant.parse("2026-10-01T12:00:00Z")),
                     fixture.author().getId());
-            var changed = freshness.check(pullRef.workspaceId(), pullRef.itemId(), occasion, facts);
+            var changed = freshness.check(pullRef.workspaceId(), pullRef.itemId(), occasion, null, facts);
             assertThat(changed.currentness()).isEqualTo(Currentness.STALE);
             assertThat(changed.changed()).containsExactly(GeneralReviewCommentContentSource.KIND.value());
         }

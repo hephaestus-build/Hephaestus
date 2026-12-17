@@ -1,5 +1,5 @@
 import { Landmark } from "lucide-react";
-import { type SubmitEvent, useId, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 
 import type { OperatorStatementSettings, UpdateOperatorStatementRequest } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -22,7 +22,7 @@ import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export type InstanceOperatorStatementState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			statement: OperatorStatementSettings;
@@ -60,6 +60,7 @@ export function InstanceOperatorStatementCard({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load who runs this server"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				)}
@@ -100,7 +101,6 @@ function StatementForm({
 	pending: boolean;
 	onSave: (statement: UpdateOperatorStatementRequest) => void;
 }) {
-	const id = useId();
 	const [name, setName] = useState(statement.name ?? "");
 	const [statementUrl, setStatementUrl] = useState(statement.statementUrl ?? "");
 	const [notEmployer, setNotEmployer] = useState(statement.notEmployer);
@@ -125,28 +125,24 @@ function StatementForm({
 	return (
 		<form onSubmit={submit} noValidate>
 			<FieldGroup>
-				<Field data-invalid={submitted && nameMissing}>
-					<FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
+				<Field invalid={submitted && nameMissing}>
+					<FieldLabel>Name</FieldLabel>
 					<Input
-						id={`${id}-name`}
 						value={name}
 						maxLength={200}
 						autoComplete="organization"
-						aria-invalid={submitted && nameMissing}
-						aria-describedby={submitted && nameMissing ? `${id}-name-error` : undefined}
 						onChange={(event) => setName(event.target.value)}
 					/>
 					<FieldDescription>The organization or person who runs this server.</FieldDescription>
 					{submitted && nameMissing && (
-						<FieldError id={`${id}-name-error`}>
+						<FieldError match>
 							Enter a name before you declare that it is not the employer.
 						</FieldError>
 					)}
 				</Field>
 				<Field>
-					<FieldLabel htmlFor={`${id}-url`}>Statement address</FieldLabel>
+					<FieldLabel>Statement address</FieldLabel>
 					<Input
-						id={`${id}-url`}
 						type="url"
 						inputMode="url"
 						value={statementUrl}
@@ -160,24 +156,17 @@ function StatementForm({
 				</Field>
 				<Field orientation="horizontal">
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-not-employer`}>
-							Not the employer of the people who use this server
-						</FieldLabel>
+						<FieldLabel>Not the employer of the people who use this server</FieldLabel>
 						<FieldDescription>
 							Turn this on only when it is true. People then read “Your employer sees nothing about
 							you.”
 						</FieldDescription>
 					</FieldContent>
-					<Switch
-						id={`${id}-not-employer`}
-						checked={notEmployer}
-						onCheckedChange={(next) => setNotEmployer(next)}
-					/>
+					<Switch checked={notEmployer} onCheckedChange={(next) => setNotEmployer(next)} />
 				</Field>
 				<Field>
-					<FieldLabel htmlFor={`${id}-support`}>Where to find help</FieldLabel>
+					<FieldLabel>Where to find help</FieldLabel>
 					<Textarea
-						id={`${id}-support`}
 						value={supportResources}
 						maxLength={4000}
 						rows={4}

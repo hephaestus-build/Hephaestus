@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import de.tum.cit.aet.hephaestus.agent.catalog.EgressPolicy;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
+import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
@@ -15,12 +15,13 @@ import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,14 +33,14 @@ class ProxyRequestPolicy {
     private final ProductFeedbackDraftCalls drafts;
     private final LlmModelResolver resolver;
     private final EgressPolicy egress;
-    private final DigestAdmission digests;
     private final ReviewJobRepository jobs;
     private final ConversationTurnAccess turns;
     private final ReviewMemberAiPolicy reviews;
     private final MemberAiRoutingAdapter routing;
     private final TeamAiReviewCheck teamAi;
     private final ReviewJobLifecycleService lifecycle;
-    private final ObjectProvider<MentorCallSources> mentorCalls;
+    private final MentorCallSources mentorCalls;
+    private final MentorReviewRouteAdapter teamRoutes;
 
     void validateTarget(String baseUrl) {
         egress.validate(baseUrl);
@@ -77,19 +78,39 @@ class ProxyRequestPolicy {
     }
 
     /**
-     * A mentor attempt's call. Team work that no team AI rule permits is refused as a review's is, whatever else holds.
-     * No mentor call is admitted yet: the attempt's dispatch fence and route admission come with its first caller.
+     * A mentor attempt's call, while its lease holds at the call's epoch. Team work that no team AI rule permits is
+     * refused as a review's is, whatever else holds. A person's review call is sent on the workspace that the review
+     * belongs to, on a model that the person's own AI choice permits there. A work place's
+     * call is sent on the review's workspace, on a model with a declared data-handling tier and no member's choice. A
+     * team's call is sent on the review's workspace, on the model that its review routes to. The attempt's dispatch
+     * fence decides again around the send.
      */
-    private ProxyRefusal mentorRefusal(ProxyRouting request) {
-        @Nullable MentorCallSources sources = mentorCalls.getIfAvailable();
+    private @Nullable ProxyRefusal mentorRefusal(ProxyRouting request) {
         var attempt = request.attempt();
-        var source = sources == null
-                ? null
-                : sources.source(attempt.sourceId(), attempt.number()).orElse(null);
-        if (source instanceof MentorCallSources.Source.Team team
-                && Objects.equals(request.workspaceId(), team.workspaceId())
-                && !teamAi.permits(team.workspaceId(), team.reviewId())) return ProxyRefusal.TEAM_AI_NOT_PERMITTED;
-        return ProxyRefusal.AI_CHOICE;
+        var source = mentorCalls.source(attempt.sourceId(), attempt.number()).orElse(null);
+        Long workspaceId = request.workspaceId();
+        return switch (source) {
+            case null -> ProxyRefusal.AI_CHOICE;
+            case MentorCallSources.Source.Team team -> {
+                if (!Objects.equals(workspaceId, team.workspaceId())) yield ProxyRefusal.AI_CHOICE;
+                if (!teamAi.permits(team.workspaceId(), team.reviewId())) yield ProxyRefusal.TEAM_AI_NOT_PERMITTED;
+                var scope = new ReviewScope.Team(team.workspaceId(), team.teamId());
+                yield teamRoutes.routesTeam(scope, model(request)) ? null : ProxyRefusal.AI_CHOICE;
+            }
+            // A work place has no member to ask: only the workspace's own review models serve it.
+            case MentorCallSources.Source.WorkPlace place -> {
+                if (workspaceId == null || !workspaceId.equals(place.workspaceId())) yield ProxyRefusal.AI_CHOICE;
+                if (!teamAi.permits(workspaceId, place.reviewId())) yield ProxyRefusal.TEAM_AI_NOT_PERMITTED;
+                yield routing.allows(workspaceId, null, model(request)) ? null : ProxyRefusal.AI_CHOICE;
+            }
+            case MentorCallSources.Source.Personal personal -> {
+                UUID review = personal.reviewId();
+                if (workspaceId == null || review == null || !workspaceId.equals(personal.workspaceId()))
+                    yield ProxyRefusal.AI_CHOICE;
+                if (!teamAi.permits(workspaceId, review)) yield ProxyRefusal.TEAM_AI_NOT_PERMITTED;
+                yield routing.allows(workspaceId, personal.accountId(), model(request)) ? null : ProxyRefusal.AI_CHOICE;
+            }
+        };
     }
 
     private @Nullable ProxyRefusal reviewRefusal(long workspaceId, ProxyRouting request) {
@@ -130,8 +151,7 @@ class ProxyRequestPolicy {
             case MENTOR_ATTEMPT -> false;
             case CONVERSATION_TURN ->
                 turns.findAccountId(workspaceId, attempt.sourceId())
-                        .filter(account -> !digests.refuses(workspaceId, attempt.sourceId())
-                                && routing.allows(workspaceId, account, model))
+                        .filter(account -> routing.allows(workspaceId, account, model))
                         .isPresent();
             // Past ledger rows only: no call bills a practice script source.
             case PRACTICE_SCRIPT_DECISION, PRACTICE_SCRIPT_EMBEDDING, PRACTICE_SCRIPT_RERANKING -> false;

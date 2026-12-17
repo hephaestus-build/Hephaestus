@@ -3,11 +3,14 @@ package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -38,10 +41,13 @@ public class SlackNoticeActions {
                 workspaceId,
                 "slack_dm:" + workspaceId + ":" + notice.channelId(),
                 key,
+                notice.deliveryKey(workspaceId, teamId),
                 mapper.valueToTree(notice),
                 accountId,
                 3,
                 Instant.now().plus(Duration.ofDays(1)),
-                recipient));
+                recipient,
+                new RestoreScope.SourceTime(
+                        Objects.requireNonNullElse(SlackTs.toInstant(notice.messageTs()), Instant.EPOCH))));
     }
 }

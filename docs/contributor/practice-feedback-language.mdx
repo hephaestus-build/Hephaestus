@@ -19,33 +19,38 @@ Use item only in contributor documentation, code and API contracts.
 
 This section owns the product's message.
 It is the canonical source of public messaging, and the [public surfaces](./documentation-guide.mdx#public-surfaces) table lists where the message appears.
-The message starts with the tagline, the category line, the description and the hero line.
-The lead, the three steps, the guarantees and the audience lines complete it.
+The message starts with the headline, the tagline, the lead and the scope line.
+The category line and the description serve short places.
+The three steps, the guarantees and the audience lines complete it.
 Every public surface uses them, shortened to fit its space.
 
 | Name | Text |
 | --- | --- |
+| **Headline** | Your personal AI mentor. |
 | **Tagline** | Get better at the work you already do. |
+| **Lead** | Hephaestus reads your pull requests and issues, and it can tell you what matters, why, and what to try next. |
+| **Scope line** | Open source, from the Technical University of Munich. Works with GitHub and GitLab today. Short label: Open source · from TUM |
 | **Category line** | An open-source AI mentor for learning through real project work |
 | **Description** | An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues. |
-| **Hero line** | Start with software engineering: get feedback on pull requests and issues, see what it is based on, and decide what to try next. |
+| **Practice, first use** | A practice is a way of working that your team agrees on, such as writing an issue someone can act on or testing a change. |
 
 **Naming rule**
 
-Describe the product in one order: the category line, then one benefit that software engineers get today.
+In short places and page paragraphs, describe the product in one order: the category line, then one benefit that software engineers get today.
 Software engineering is the first supported use case, and public copy claims no other.
 
 - In the site description, share previews, an about text and other short places, use the **Description**.
 - In a page paragraph, write: Hephaestus is an open-source AI mentor for learning through real project work.
   Then write: It gives evidence-backed feedback on pull requests and issues.
-- On the README, the docs home and the app's landing page, the hero line gives the benefit.
-  Put it before audiences and features.
+- On the README, the docs home and the landing page, start with the headline. The lead opens with the tagline.
+  The scope line, or its short label, stands above the headline or after the lead.
+- Define *practice* on first use on every first-contact surface.
 - A browser title can be shorter. So can a place that cannot hold the description.
 - A page description describes its page.
 - Wording about developers is audience copy. Never use it to define the product.
 - The [intended purpose](/admin/intended-purpose) is a narrower statement of permitted use, not a product description.
 
-**Lead**
+**Paragraph lead** (About and docs overview pages)
 
 > Developers grow by doing real work and getting feedback from people who know the craft: senior developers, reviewers, teachers and team leads.
 > Hephaestus gives you feedback alongside them, on the practices your team chose, such as writing clear issues or testing a change.
@@ -54,7 +59,7 @@ Software engineering is the first supported use case, and public copy claims no 
 
 **How it works**
 
-1. **It reads your work.** It reads pull requests, merge requests, issues and reviews from connected repositories. It can also use selected Outline collections and new messages in Slack channels after it announces monitoring.
+1. **It reads your work.** It reads pull requests, merge requests, issues and reviews from connected repositories. It can also use selected Outline collections and messages in Slack channels where it has announced monitoring.
 2. **It gives feedback on your team's practices.** When a review finds a problem it can point to in your work, it can suggest a next step. Feedback can appear on your work, on your Practice profile, or in a conversation.
 3. **It helps you take the next step.** Ask Hephaestus why, ask for an example, or disagree. Your Practice profile shows recurring feedback and what is going well.
 
@@ -77,7 +82,7 @@ These are the guarantees:
 | --- | --- | --- |
 | Developers | Get feedback on your own work, see what is going well, and ask why. | Ask your team for its Hephaestus address, sign in there, then follow Getting started. |
 | Team leads and mentors | Choose the practices your team values. Hephaestus adds feedback on everyday work alongside the guidance you give. | Ask your workspace admin to add the practices and turn on practice reviews. |
-| Educators | Use a workspace for a course or a project team. A workspace admin chooses the practices you teach and can approve comments before they post. | Set up your workspace. |
+| Educators | Use a workspace for a course or a project team. A workspace admin chooses the practices you teach and decides whether feedback also posts on the work. | Set up your workspace. |
 | Researchers | Hephaestus is the research platform for a study at TUM of whether and how AI-generated feedback improves how developers apply engineering practices. | Run a research program. Participants choose separately whether to allow research use of their data. |
 | Admins and self-hosters | Install the signed Helm chart on one Linux host or an existing Kubernetes cluster. | Follow First steps to set up sign-in, connect a repository, and assign a review model. |
 
@@ -86,13 +91,20 @@ Do not write that an instance admin cannot download your data.
 An instance admin can export the security log, a scan report and, for people who allowed research use, a research dataset.
 The [user guide](/user/privacy) describes the access controls in the current release.
 
-Display text keeps the full stop of the tagline.
+Display text keeps the full stop of the headline.
 A browser title drops it.
 
-Public copy says what Hephaestus is and does, in positive form.
-It states a limit only where a reader needs it to decide or act.
-It makes no roadmap promise and no outcome claim.
-One exception names a pilot, with its real state and no date: **FigJam: pilot in preparation. Not available yet.**
+**Copy rules**
+
+Public copy follows these rules:
+
+- Say what Hephaestus is and does. Write no negations.
+- Never say what Hephaestus is not.
+- Compare Hephaestus with no other tool or product.
+- Promise only what the current release does: no roadmap promise and no outcome claim.
+- State a limit only where a reader needs it to decide or act. Write it in positive form, such as "AI writes the feedback and can make mistakes."
+
+One line names a pilot, with its real state and no date: **FigJam: pilot in preparation.**
 This line appears only on [Integrations](/user/integrations#what-connects-to-a-workspace).
 
 Change that line when the state changes. Remove it when the pilot ends.
@@ -113,10 +125,12 @@ Product text does not claim what only a person can do: sponsor, advocate, protec
 It claims no outcome that research has not established.
 Do not write that Hephaestus is proven to improve practice, that it makes people learn faster, or give a learning gain.
 Do not write "your mentor", "has your back", or "cares about you".
-Hephaestus adds to reviewers and human mentors. It does not replace them.
+The one exception is the product headline, "Your personal AI mentor."
+Hephaestus adds to reviewers and human mentors.
 
 Every first-contact surface says that Hephaestus is software and can be wrong ([ADR 0124](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md), Consequences).
-"Never a performance instrument" ([ADR 0125](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0125-hephaestus-is-never-a-performance-instrument.md)) is part of the category, and product text states it.
+"Never a performance instrument" ([ADR 0125](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0125-hephaestus-is-never-a-performance-instrument.md)) is part of the category.
+Product text states it in positive form: feedback serves the person whose work it describes.
 State only the access rules of the current release, as [Privacy](/user/privacy#who-can-see-what) gives them.
 
 ## Writing feedback
@@ -167,7 +181,35 @@ Use these names only on a page that says that they are gone.
 [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md) owns that decision.
 Use Position when Workspace activity sorts a count.
 
-The [review glossary](./practice-review-glossary.mdx) defines these review terms.
+### Words for one setting
+
+A product term holds in every setting that Hephaestus serves:
+
+- A university course
+- A company engineering team
+- An open-source project
+- A bootcamp or an apprenticeship
+- A research group
+- One person in a personal space
+
+Test each new term against all six before it ships. A word that fits only one setting appears only as an example, such as “a workspace for a course or a project team”.
+Accepted decision records and released records keep their words. This table maps them.
+
+| Instead of | Write |
+| --- | --- |
+| course end | **project end** on a team project, and **default project end** on the workspace |
+| course rule (for team AI) | **team AI rule** |
+| course owner | **workspace owner** |
+| staff (as a role) | **workspace owners and admins**, and **instance admins** where they apply too |
+| tutor, instructor or teacher (as a role) | a **member** of the team, or the person who sets something up |
+| student | **member**, or **the person** |
+| course workspace | **workspace** |
+| graded work | **Fixed wording** |
+
+### Review terms
+
+The [review glossary](./practice-review-glossary.mdx#review-terms) defines **health problem** for review operation and workspace configuration.
+It also defines the terms in this table.
 This table records only their retired names.
 
 | Term | Owning definition | Avoid for this concept |
@@ -333,7 +375,7 @@ Hephaestus never sends an open question as feedback.
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
 | **Decision** | An admin action on feedback: approve, reject, withdraw or restore. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
-| **Disagreement** | A response that says the feedback is wrong and gives a reason. | dispute, disputed |
+| **Disagreement** | A response that says the feedback is wrong. It can carry a note. Only the developer reads it. | dispute, disputed |
 | **Withdrawn** | Feedback that an admin removed from the developer's practice page because its words were wrong. | deleted, retracted, invalidated |
 
 ### Destinations
@@ -359,7 +401,7 @@ Unknown visibility never permits an automatic repeat write.
 A decision to withdraw feedback does not change its observations.
 Restore reverses the withdrawal if the feedback remains eligible.
 A disagreement does not change an observation or a standing by itself.
-An admin can inspect it and mark an observation incorrect.
+No staff surface shows it, its note or its existence (ADR 0164, amendment of 2026-12-05).
 Removing a usefulness answer does not remove the developer's disagreement.
 
 ## People and product surfaces
@@ -372,7 +414,8 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Identity** | A provider login linked to an account. |  |
 | **Review setup** | Proposed (ADR 0165, ADR 0167): a named choice of practices for one kind of work and one audience. Each review keeps a copy of the setup that it used. | review template, rubric |
 | **Team project** | Proposed (ADR 0165): members of one workspace and the work they share. Its current members can read that work's reviews. A provider team is a different thing. |  |
-| **Team project join link** | A link that staff make for one team project. A current member of the workspace who has it joins that team by their own act. It is not the workspace join link that gives a workspace membership. | team invite, team code |
+| **Team project join link** | A link that a workspace admin makes for one team project. It stops working 30 days after it was made. A signed-in person who has it joins that team by their own act. A person who is not a member of the workspace becomes one, with the member role. This does not apply where the workspace's members come from a GitHub or GitLab member list. An admin's removal of a person from the workspace refuses their join through every link that existed at the removal. A removal from one team refuses only that team's older link. | team invite, team code |
+| **Team placement** | Planned: a workspace admin's entry that places one person in one team project before the person joins. It names a login provider and the identifier that this provider gives the person, such as a university ID. When the person signs in with that provider, Hephaestus adds them to the team once. Assign means to choose a model, so this is not an assignment. | team assignment, roster entry |
 | **Project review page** | Proposed (ADR 0167): the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. The current members of the team project can see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
 | **Team board** | Proposed (ADR 0165): a FigJam board or a Figma design that a team project submits. A review reads the submitted version as Hephaestus stored it. | team.board |
 | **Team model** | An Apollon class diagram that a team project submits. Hephaestus stores it as a submitted version. | team.model |
@@ -413,6 +456,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Product feedback** | An idea, bug report or feedback about Hephaestus itself. The member action is **Send feedback**, and their history is **Your reports**. Instance administrators configure its destinations. It is never practice feedback. | Feedback (alone), user feedback |
 | **Instance admin** | A person with the admin role for the instance. The place where an instance admin works is **Instance administration**. | Instance admin (for the place) |
 | **Workspace admin** | A person with the admin role in one workspace. |  |
+| **Workspace owner** | A person with the owner role in one workspace. |  |
 | **Instance operator** | The person or team that runs the deployment. |  |
 | **Workspace creation policy** | Who creates workspaces: instance admins only (`ADMIN_ONLY`, the default), or every signed-in user (`SELF_SERVICE`). A GitHub App installation follows it too. | creation mode |
 | **Adopt** | What an instance admin does to a GitHub App installation that waits under `ADMIN_ONLY`: Hephaestus creates its workspace, with the admin as the owner. The other decision is **Decline**, which an admin can follow with Adopt later. | approve (in controls), accept, claim |
@@ -435,7 +479,7 @@ Use the research word only when you quote or cite the research.
 | Contribution | Work, or item in contributor docs. **Contributions** on Workspace activity is a separate count. |
 | Assessment | Observation and its outcome |
 | Delivery strategy: in-context, in-app, in-chat | Destination: On the work, On the practice page, In conversation |
-| Mentor approves feedback | A workspace admin approves feedback in the Approve first feedback mode |
+| Mentor approves feedback | A workspace admin approves feedback in the Approve first feedback mode, which ended at the cutover (C8) |
 | Reply: agree, disagree, question, usefulness | Response (resolution and usefulness), Disagreement, or a question in the conversation |
 | Feedback on software engineering practices | Practice feedback |
 | Mentoring (the functions of a mentor) | Only coaching through feedback is an AI mentor's function. See [What the category claims](#what-the-category-claims). |
@@ -451,8 +495,8 @@ A destination matches a delivery strategy only by the place where feedback appea
 | --- | --- | --- |
 | **Conversation** | The exchange of messages between an account and Hephaestus in a workspace. The app shows all of it. A Slack direct message shows the part that the developer asked in Slack. | chat, session, chat history |
 | **Thread** | A conversation that starts at one top-level message of the conversation. It is one level deep. Each message has at most one. A thread started in Slack also appears in Slack. UI and user docs say thread. | fork, branch, sub-chat |
-| **Message** (conversation) | One contribution to a conversation. It can be a question, an answer, or a weekly digest. It never counts feedback. | chat message, entry (in UI), turn (in UI) |
-| **Weekly digest** | A message that Hephaestus writes into a developer's conversation at most once a week, when the developer turned it on. It links to feedback that reached the developer and says what changed on the Practice profile. It is not a destination and delivers no feedback. | summary, report, newsletter, recap |
+| **Message** (conversation) | One contribution to a conversation. It can be a question or an answer. Older conversations can also hold a retired weekly digest. It never counts feedback. | chat message, entry (in UI), turn (in UI) |
+| **Weekly digest** | A message that Hephaestus wrote into a developer's conversation at most once a week, until it retired the digest on 2026-12-09. Older conversations keep the digests as history. It was not a destination and delivered no feedback. | summary, report, newsletter, recap |
 | **What Hephaestus used** | The list under an answer of what it cited, what it read and what it could not check. The server renders it from rows and counts sources without naming a repository or a path. **Shaped by** follows with the typed read of ADR 0157. | sources, citations, context, reasoning |
 | **Support share** | One question of a person's conversation, with Hephaestus's answers and the state of the turn. The person shares it with one instance admin for 7 days. The person sees an exact preview, can revoke the share, and sees each read. The share copies no text, so a deleted message leaves it. UI and user docs say **Share with support** and **Support shares**. | support snapshot, support access, view as user, impersonation |
 
@@ -482,10 +526,12 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Private check outcome** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | private observation, rehearsal result | ADR 0124 |
 | **Self-report** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | self-assessment, claim | ADR 0124 |
 | **Piece of work** | One item, counted once for a person and a practice, however often it is reviewed. Mirrors of one item are one piece of work. Growth counts pieces of work. | contribution, submission | ADR 0130 |
+| **Later work** | A piece of work that is not the item of the earlier feedback. The provider created it after the review behind that feedback sealed. A new version of the same item is a same-work repair. Only later work supports a claim that a practice was applied. | new work, transfer task, unaided work | ADR 0173 |
 | **Check-in** | An agreed contact with a scope: what it is about, where it appears, when it fires and how it stops | reminder | ADR 0133 |
 | **Pause until …** | The person's dated pause of the contact that Hephaestus starts. **Resume** ends it. [Mentoring behaviour](./mentoring-behaviour.mdx#controls-the-person-has) owns its effect on each kind of contact. | snooze, do not disturb | ADR 0139 |
-| **Weekly reflection** | A check-in that names one change in the week's work and asks one question. For a person who turns it on, it replaces the weekly digest. | recap, weekly summary | ADR 0133 |
+| **Weekly reflection** | A check-in that names one change in the week's work and asks one question. The weekly digest ended before it ships, so it replaces nothing. | recap, weekly summary | ADR 0133 |
 | **Goal** | A personal record of what the person wants to get better at, in their own words | objective, target | ADR 0132 |
+| **First agreement** | The choices that the conversation offers once, after the person's first **Helpful** answer, such as a weekly reflection. Only the choices that fit show, each unticked. One save writes every ticked choice and the answer together. **Not now** declines them all. **Our work** opens them again. The UI says **What Hephaestus can do next** and **Choices from Hephaestus**. | onboarding wizard, setup card, first agreement card (in UI text) | ADR 0157 |
 | **Goal follow-up** | A check-in that brings one useful next step about a named goal, at most once a day | goal reminder | ADR 0133 |
 | **Personal record** | A goal, lesson, preference or context of the account owner | memory (for the record), note | ADR 0132 |
 | **Noted record** | A personal record that Hephaestus wrote from the person's own messages. It stays in its workspace and is never evidence. | inferred memory, profile fact | ADR 0132 |
@@ -495,7 +541,7 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Take along** | The person's confirmed act that transfers a person-authored record to their personal space | Keep and take along, export | ADR 0129 |
 | **Help settings** | How the person likes help: answer length, command first, language, form of address and help style. They apply in every workspace. | preferences (alone), persona | ADR 0132 |
 | **Help style** | **Give me a hint first** or **Just tell me** |  | ADR 0132 |
-| **Help mode** | What Hephaestus does now on one practice: explain, hint, ask first, or step back. The UI shows it in words. | level, tier | ADR 0130 |
+| **Help mode** | The person's choice for help on one practice: the default, where Hephaestus picks the form of support in each turn, or stepped back. Only the person's act sets it. The UI shows it in words. | level, tier, ladder | ADR 0130, ADR 0173 |
 | **Our work** | The private page of the person's relationship with Hephaestus, organized around goals: the goals, the check-ins and where help stepped back. Only the account reads it, and its name makes no record readable to the workspace. | mentor page, dashboard | ADR 0121 |
 | **History** | The section of the person's Activity page that lists, by day, what Hephaestus said, suggested, placed or notified, each with its reason and **Why**. Only the person reads it. | log, audit log, activity feed | — |
 | **Who runs this server** | The Settings entry that names the instance operator and links its statement | data controller (in UI) | ADR 0125 |
@@ -510,33 +556,37 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 ### Member onboarding and AI choices
 
 An account's AI choice applies in every workspace.
+It covers personal scope: the person's own questions to Hephaestus, and reviews in a personal workspace.
+A practice review in a team workspace uses the workspace's model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
 A connected identity does not grant membership or permission for AI processing.
 [AI models and spending](/user/ai-models#data-handling-and-ai-choices) describes model tiers and their enforcement.
 
 | Choice | Meaning |
 | --- | --- |
-| In-house | Allow new AI requests only to models declared In-house. |
-| Cloud | Also allow new AI requests to models declared Cloud. |
-| No AI | Refuse new AI requests and feedback delivery about the developer. |
+| In-house | In personal scope, allow new AI requests only to models declared In-house. |
+| Cloud | In personal scope, also allow new AI requests to models declared Cloud. |
+| No AI | Refuse new AI requests and feedback delivery about the developer, in every workspace. |
 
 No AI does not stop source sync, storage or authorized reads.
 It does not retract a request already sent to a model.
-A required choice that is missing is a policy refusal, not missing evidence.
-The server checks the applicable choices of every person whose work it reads.
+The server records a refusal due to No AI as a policy decision.
+The server checks erasure and the applicable AI choice for the people whose work it reviews.
+In a review, No AI covers the person's own work and the feedback about them ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
+
 An unanswered choice is not explicit consent.
-Where a choice is optional, the existing unchosen-model policy still applies.
+An account without a choice gets no processing in personal scope.
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
 | **Member onboarding** | The first-visit setup for a person who already belongs to a workspace. |  |
 | **Get started** | The list of a member's setup steps, such as the AI choice and the first practice review. It also lists ways to learn, such as the example of feedback. On a wide window, a button in the sidebar opens it. On a narrow window, a line at the top of the page leads to it. A step is done only when the server's facts say so. It goes when every step is done. | onboarding checklist, setup wizard, getting started guide |
 | **Cannot start yet** | A Get started step that waits for a step above it. | blocked, locked |
-| **AI choice** | The account-wide ceiling on where new AI requests may process the person's work. |  |
+| **AI choice** | The account-wide ceiling on where new AI requests in personal scope may process the person's data. No AI also stops team reviews about them. |  |
 | **Operated by** | The admin declaration of who operates a model: Your organization or A provider. |  |
 | **In-house** | A model declared as operated by the member's organization. |  |
 | **Cloud** | A model declared as operated by a provider. |  |
 | **Not declared** | A model with no declaration of who operates it. |  |
-| **Not set up here yet** | The selected AI ceiling has no ready model in this workspace. |  |
+| **Not set up here yet** | No ready model in this workspace can serve the request. |  |
 | **Unavailable right now** | The needed account integration does not work. |  |
 
 Member onboarding is not a request for access or research consent.
@@ -546,9 +596,9 @@ A model declaration does not verify location, retention or use for model trainin
 A model brand is a display choice, not evidence of its operator.
 
 A missing brand has no logo.
-Not declared models cannot serve either explicit AI ceiling.
-They can serve only someone who has not chosen, where a choice is optional.
-The admin row is Members who have not chosen.
+No AI ceiling allows a Not declared model.
+It serves only a team workspace's practice reviews, when no In-house or Cloud model is ready.
+The admin row is Not declared.
 A workspace can change its models without changing the member's choice.
 Keep a choice visible when its model or integration is unavailable.
 

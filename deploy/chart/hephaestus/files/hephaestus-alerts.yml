@@ -213,6 +213,18 @@ groups:
         annotations:
           summary: More than 10 % of a provider's events kept waiting over 5 minutes for 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A held context fence makes the workspace's answers retry their writes and model calls for about two minutes.
+      # A hold past half that window can fail answers, and the erasure that held it needs batching.
+      - alert: HephaestusConversationContextHeldLong
+        expr: >-
+          sum(increase(conversation_context_fence_hold_seconds_count{job="hephaestus"}[10m]))
+          - sum(increase(conversation_context_fence_hold_seconds_bucket{job="hephaestus",le="60.0"}[10m]))
+          > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: An erasure held a workspace's conversation context for over 60 seconds, so its answers may fail
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusWebhookPublishFailing
         expr: sum(increase(webhook_publish_total{job="hephaestus",outcome="failure"}[10m])) > 0
         for: 10m
@@ -228,6 +240,13 @@ groups:
           severity: warning
         annotations:
           summary: The webhook receiver refuses deliveries because large ones fill its memory
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusGitLabWebhookDeliveryFailed
+        expr: sum(increase(gitlab_webhook_delivery_failures_total{job="hephaestus"}[30m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: GitLab reports a failed webhook delivery
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusWebhookRedeliveryNotRunning
         expr: >-
@@ -312,8 +331,12 @@ groups:
         annotations:
           summary: Personal AI calls kept being refused because the server sent no valid cost bound
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # Every server reports the same count. The gauge keeps its last value while its sampler fails, so the refusals
+      # that the block causes also fire the alert.
       - alert: HephaestusPersonalSpendUnknown
-        expr: sum(increase(llm_personal_grants_total{job="hephaestus",result="unknown_spend"}[10m])) > 0
+        expr: >-
+          max(llm_usage_unknown_cost_calls{job="hephaestus",source="personal_conversation"}) > 0
+          or sum(increase(llm_personal_grants_total{job="hephaestus",result="unknown_spend"}[10m])) > 0
         labels:
           severity: warning
         annotations:
@@ -427,12 +450,54 @@ groups:
         annotations:
           summary: At least three workspace MCP tool calls failed with a server error in one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusWorkLookupFailing
+        expr: sum by (part) (increase(practice_work_lookup_failures_total{job="hephaestus"}[1h])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "At least three reads of a pull request or issue across workspaces failed in one hour ({{ $labels.part }})"
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusClientSessionRotationGraceHigh
+        expr: sum by (client_kind) (increase(auth_client_session_rotation_grace_total{job="hephaestus"}[1h])) >= 30
+        labels:
+          severity: warning
+        annotations:
+          summary: An editor host used the grace of its refresh rotation at least 30 times in one hour
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorAuthorityBusy
         expr: sum by (guard) (increase(mentor_authority_busy_total{job="hephaestus",outcome="busy"}[15m])) >= 10
         labels:
           severity: warning
         annotations:
           summary: A writer held one mentor authority guard through every read at least ten times in 15 minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusMentorReviewPassFailing
+        expr: sum by (step) (increase(mentor_review_pass_failures_total{job="hephaestus"}[15m])) >= 10
+        labels:
+          severity: warning
+        annotations:
+          summary: One step of the mentor's review pass failed at least ten times in 15 minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusMentorReviewCallsRefused
+        expr: sum by (refusal) (increase(mentor_review_call_refused_total{job="hephaestus",refusal=~"limits_changed|provider_refused|not_admitted|review_unavailable"}[15m])) >= 5
+        labels:
+          severity: warning
+        annotations:
+          summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusMentorAnswerTextMissing
+        expr: sum(increase(mentor_effect_answer_missing_total{job="hephaestus"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The mentor refused an answer post because its committed answer text was missing
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusMentorTeamPostsSilent
+        expr: sum(increase(mentor_review_team_post_total{job="hephaestus",outcome="ANSWER_INVALID"}[1h])) >= 2
+        labels:
+          severity: warning
+        annotations:
+          summary: The mentor's check refused every reply of at least two team posts in one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewSandboxFailing
         expr: sum(increase(agent_job_infra_retry_requeued_total{job="hephaestus",cause="sandbox"}[1h])) >= 3
@@ -535,12 +600,22 @@ groups:
           summary: Person erasure keeps waiting for a later pass
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonErasureStuck
-        # The bounded retry of a reply delete ends 24 h after its first attempt; an hour more is a stuck wait.
+        # A reply delete's bounded retry ends 24 h after its first attempt, and a mentor post removal's wait 24 h after
+        # its enqueue; an hour more is a stuck wait.
         expr: max(person_data_erasure_waiting_oldest_seconds{job="hephaestus"}) > 90000
         labels:
           severity: warning
         annotations:
-          summary: A person erasure has waited for Slack longer than the delete retry allows
+          summary: A person erasure has waited for Slack longer than its removal bound allows
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusCopyFenceStuck
+        # A copy or an erasure waits for the other side for seconds; ten minutes is a wait that does not end.
+        expr: max(person_data_copy_fence_waiting_oldest_seconds{job="hephaestus"}) > 600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: A request for the person data copy fence has waited more than ten minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusSlackCredentialKeyMissing
         expr: max(person_data_slack_reply_deletes_blocked{job="hephaestus",code="credential_key_missing"}) > 0
@@ -642,6 +717,14 @@ groups:
         annotations:
           summary: A sandbox could still reach the Kubernetes API 10 seconds after it started, so its network policy does not hold
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The first call from another address takes the sandbox back, so one such call is enough to alert.
+      - alert: HephaestusSandboxTokenForeignAddress
+        expr: sum(increase(agent_sandbox_revoked_total{job="hephaestus",reason="foreign_address"}[15m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: A sandbox token arrived from another address than its sandbox's, and the server took the sandbox back
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A pass runs every 30 seconds and on each erasure; held copies and failed cleanup keep the last success stale.
       - alert: HephaestusEvidenceReconcileStalled
         expr: time() - evidence_reconcile_last_success_seconds{job="hephaestus"} > 600
@@ -724,7 +807,14 @@ groups:
         annotations:
           summary: An outbox action has waited for more than 15 minutes since it became due
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # The outbox gauges keep their last values while the sampler fails, so the alert above sees an old backlog.
+      - alert: HephaestusRestoreBarrierHeld
+        expr: max(restore_check_oldest_pending_seconds{job="hephaestus"}) > 21600
+        labels:
+          severity: warning
+        annotations:
+          summary: A restore check has been pending for more than six hours
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The outbox gauges keep their last values while the sampler fails, so the alerts above can see an old backlog.
       - alert: HephaestusOutboxUnsampled
         expr: sum(increase(action_backlog_sampler_failures_total{job="hephaestus"}[15m])) > 10
         labels:
@@ -1155,6 +1245,23 @@ groups:
         annotations:
           summary: Readback could not tell whether feedback reached the work on {{ $labels.provider }}
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusWorkCopyLaneBlocked
+        expr: max(action_work_copy_oldest_blocked_seconds{job="hephaestus"}) > 21600
+        labels:
+          severity: warning
+        annotations:
+          summary: A due copy on the work waits for proof of a write that ended more than six hours ago
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A command that a person confirmed on the card of their feedback, and that did not take effect. Three in one
+      # hour point at the send it queued, not at one person.
+      - alert: HephaestusCardCommandsRefused
+        expr: >-
+          sum by (command) (increase(practice_card_commands_total{job="hephaestus",outcome="refused"}[1h])) > 2
+        labels:
+          severity: warning
+        annotations:
+          summary: Three or more {{ $labels.command }} commands on feedback cards were refused in one hour
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A thread that Hephaestus asked to resolve or reopen, where no attempt confirmed the change. The provider's state
       # is unknown: a write can apply and lose its answer, so read the thread on the provider. A series that first
       # appears above zero counts too.
@@ -1220,6 +1327,19 @@ groups:
           severity: warning
         annotations:
           summary: A copy on the work was withheld because its first write did not start within two hours of its review
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A guardrail refusal returns its reason and the composer writes the copy again once, so some refusals are normal.
+      # When most checks refuse for an hour, the composer cannot write a copy that passes.
+      - alert: HephaestusCopyGuardrailRefusing
+        expr: >-
+          sum(increase(practice_copy_guardrail_checks_total{job="hephaestus",outcome!="passed"}[1h]))
+            > 0.5 * sum(increase(practice_copy_guardrail_checks_total{job="hephaestus"}[1h]))
+          and sum(increase(practice_copy_guardrail_checks_total{job="hephaestus"}[1h])) >= 10
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: The guardrails refused most copies on the work of the last hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
   # The exporter target itself. When its Pod cannot be created, discovery drops the target and no up series
   # remains, so the rules below stay silent. The chart renders this group only with postgresql.metrics.enabled,

@@ -13,20 +13,38 @@ const ready: WorkspaceSetupFacts = {
 	repositories: { status: "synced", repositories: 1 },
 	practiceReviews: { status: "on", automatic: true, onRequest: false },
 	practices: { status: "known", chosen: 3 },
-	reviewModel: { status: "known", unserved: [], memberTiers: 2 },
+	reviewModel: { status: "known", serves: true },
 	feedbackMode: {
 		status: "known",
-		approveFirst: 0,
 		onRequest: 0,
 		automatic: 3,
+		automaticWorkCopyOff: 0,
 		off: 0,
-		defaultMode: "APPROVE_FIRST",
+		defaultMode: "AUTOMATIC",
+		defaultModeChosen: true,
+		defaultWorkCopyEnabled: true,
 	},
 	firstReview: { status: "none" },
 };
 
 const statusOf = (facts: WorkspaceSetupFacts) =>
 	Object.fromEntries(workspaceSetupRows(facts).map((row) => [row.id, row.status]));
+
+// Every Automatic practice has its copy off; the workspace switch varies.
+const automaticAllOffRow = (defaultWorkCopyEnabled: boolean) =>
+	workspaceSetupRows({
+		...ready,
+		feedbackMode: {
+			status: "known",
+			onRequest: 0,
+			automatic: 0,
+			automaticWorkCopyOff: 3,
+			off: 0,
+			defaultMode: "AUTOMATIC",
+			defaultModeChosen: true,
+			defaultWorkCopyEnabled,
+		},
+	}).find((candidate) => candidate.id === "feedbackMode");
 
 describe("workspace setup summary", () => {
 	it("marks every row done once members can get reviews, except the first review still to do", () => {
@@ -52,11 +70,7 @@ describe("workspace setup summary", () => {
 			{ practiceReviews: { status: "on", automatic: false, onRequest: false } },
 		],
 		["practices", "to-do", { practices: { status: "known", chosen: 0 } }],
-		[
-			"reviewModel",
-			"to-do",
-			{ reviewModel: { status: "known", unserved: ["IN_HOUSE", "CLOUD"], memberTiers: 2 } },
-		],
+		["reviewModel", "to-do", { reviewModel: { status: "known", serves: false } }],
 	] satisfies [keyof WorkspaceSetupFacts, string, Partial<WorkspaceSetupFacts>][])(
 		"leaves %s open as %s while members cannot get reviews",
 		(id, status, change) => {
@@ -68,12 +82,8 @@ describe("workspace setup summary", () => {
 		const partial: WorkspaceSetupFacts = {
 			...ready,
 			practiceReviews: { status: "on", automatic: false, onRequest: true },
-			reviewModel: { status: "known", unserved: ["CLOUD"], memberTiers: 2 },
 		};
-		expect(statusOf(partial)).toMatchObject({
-			practiceReviews: "incomplete",
-			reviewModel: "incomplete",
-		});
+		expect(statusOf(partial)).toMatchObject({ practiceReviews: "incomplete" });
 	});
 
 	it("never reads an unknown fact as set up", () => {
@@ -99,30 +109,117 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
+				automaticWorkCopyOff: 0,
 				off: 0,
-				defaultMode: "APPROVE_FIRST",
+				defaultMode: "AUTOMATIC",
+				defaultModeChosen: true,
+				defaultWorkCopyEnabled: true,
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
-		expect(row?.summary).toMatch(/^Approve first\. /u);
+		expect(row?.summary).toMatch(/^Automatic\. /u);
 		expect(row?.status).toBe("done");
 	});
 
-	it("marks feedback off for every practice as incomplete", () => {
+	it("marks the step done once a default mode is chosen, and says whether copies post on the work", () => {
+		expect(automaticAllOffRow(false)?.status).toBe("done");
+		expect(automaticAllOffRow(false)?.summary).toMatch(
+			/Copies on the work are off, so nothing is posted there\.$/u,
+		);
+		// A group or practice turned the copy off for every Automatic practice, under a workspace that has it on.
+		expect(automaticAllOffRow(true)?.summary).toMatch(
+			/Copies on the work are off, so nothing is posted there\.$/u,
+		);
+	});
+
+	it("says for how many Automatic practices copies post on the work", () => {
 		const row = workspaceSetupRows({
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
+				onRequest: 0,
+				automatic: 2,
+				automaticWorkCopyOff: 1,
+				off: 0,
+				defaultMode: "AUTOMATIC",
+				defaultModeChosen: true,
+				defaultWorkCopyEnabled: true,
+			},
+		}).find((candidate) => candidate.id === "feedbackMode");
+		expect(row?.summary).toMatch(/Copies on the work are on for 2 of 3 Automatic practices\.$/u);
+	});
+
+	it("says nothing about copies on the work when no practice is Automatic", () => {
+		const row = workspaceSetupRows({
+			...ready,
+			feedbackMode: {
+				status: "known",
+				onRequest: 3,
+				automatic: 0,
+				automaticWorkCopyOff: 0,
+				off: 0,
+				defaultMode: "ON_REQUEST",
+				defaultModeChosen: true,
+				defaultWorkCopyEnabled: true,
+			},
+		}).find((candidate) => candidate.id === "feedbackMode");
+		expect(row?.status).toBe("done");
+		expect(row?.summary).not.toMatch(/Copies on the work/u);
+	});
+
+	it("leaves the step incomplete while no default mode is chosen", () => {
+		const row = workspaceSetupRows({
+			...ready,
+			feedbackMode: {
+				status: "known",
 				onRequest: 0,
 				automatic: 0,
-				off: 3,
-				defaultMode: "OFF",
+				automaticWorkCopyOff: 0,
+				off: 0,
+				defaultMode: "AUTOMATIC",
+				defaultModeChosen: false,
+				defaultWorkCopyEnabled: false,
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
 		expect(row?.status).toBe("incomplete");
+		expect(row?.summary).toMatch(/nothing is posted on the work\.$/u);
+	});
+
+	it("counts Automatic with and without the work copy as one mode", () => {
+		const row = workspaceSetupRows({
+			...ready,
+			feedbackMode: {
+				status: "known",
+				onRequest: 0,
+				automatic: 2,
+				automaticWorkCopyOff: 1,
+				off: 1,
+				defaultMode: "AUTOMATIC",
+				defaultModeChosen: true,
+				defaultWorkCopyEnabled: true,
+			},
+		}).find((candidate) => candidate.id === "feedbackMode");
+		expect(row?.summary).toBe(
+			"Automatic for 3 practices and off for 1 practice. Copies on the work are on for 2 of 3 Automatic practices.",
+		);
+	});
+
+	it("marks feedback off for every practice as done, since an admin chose it", () => {
+		const row = workspaceSetupRows({
+			...ready,
+			feedbackMode: {
+				status: "known",
+				onRequest: 0,
+				automatic: 0,
+				automaticWorkCopyOff: 0,
+				off: 3,
+				defaultMode: "OFF",
+				defaultModeChosen: true,
+				defaultWorkCopyEnabled: true,
+			},
+		}).find((candidate) => candidate.id === "feedbackMode");
+		expect(row?.status).toBe("done");
 	});
 });
 

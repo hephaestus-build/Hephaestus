@@ -35,6 +35,7 @@ export interface CollectionCandidates {
 	/** The read failed. */
 	error?: unknown;
 	onRetry: () => void;
+	pending: boolean;
 }
 
 export interface AddCollectionDialogProps {
@@ -131,6 +132,7 @@ export function AddCollectionDialog({
 						loading={candidates.loading}
 						error={candidates.error}
 						onRetry={candidates.onRetry}
+						pending={candidates.pending}
 						selectedIds={selectedIds}
 						onSelectedIdsChange={setSelectedIds}
 						disabled={submitting}
@@ -168,6 +170,7 @@ interface CollectionPickerProps {
 	loading: boolean;
 	error: unknown;
 	onRetry: () => void;
+	pending: boolean;
 	selectedIds: readonly string[];
 	onSelectedIdsChange: (ids: readonly string[]) => void;
 	disabled: boolean;
@@ -178,6 +181,7 @@ function CollectionPicker({
 	loading,
 	error,
 	onRetry,
+	pending,
 	selectedIds,
 	onSelectedIdsChange,
 	disabled,
@@ -194,7 +198,14 @@ function CollectionPicker({
 		);
 	}
 	if (error !== undefined) {
-		return <QueryErrorAlert error={error} title="We could not reach Outline" onRetry={onRetry} />;
+		return (
+			<QueryErrorAlert
+				error={error}
+				title="We could not reach Outline"
+				pending={pending}
+				onRetry={onRetry}
+			/>
+		);
 	}
 	if (candidates.length === 0) {
 		return (

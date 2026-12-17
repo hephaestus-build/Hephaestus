@@ -37,9 +37,11 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Chooses the producer of a sealed item review once, and pins it on the review (ADR 0160). Every later seal of the
  * review takes the pin. The mentor produces only for a pull or merge request whose practices are all about its author,
- * and only when that author qualifies; another such review goes to its work place. Every other review stays LEGACY.
- * The author qualifies with a linked, active account that made an explicit AI choice and keeps practice feedback
- * delivery on, a current, visible membership, and a write fence that admits them.
+ * and only when that author qualifies; another such review goes to its work place, whose mentor inbox gets the review's
+ * one reference (ADR 0160, amendment of 2026-12-08). Every other review stays LEGACY.
+ * The author qualifies with a linked, active account that made an explicit AI choice, a current, visible membership,
+ * and a write fence that admits them. Comments on the work do not count: the feedback gate applies them to the mentor's
+ * copy on the work.
  *
  * <p>Team work never takes a producer of ADR 0160 (ADR 0165). The team mentor produces only for a requested review for
  * the work's own team, in a workspace with the team mentor on whose course rule permits team work to reach a model (ADR
@@ -267,8 +269,8 @@ public class FeedbackProducerSelection {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        if (authors.isEmpty()) return workPlace(FeedbackProducerReason.NO_LINKED_AUTHOR);
-        if (authors.size() > 1) return workPlace(FeedbackProducerReason.SEVERAL_AUTHORS);
+        if (authors.isEmpty()) return workPlace(job, review, admissionDigest, FeedbackProducerReason.NO_LINKED_AUTHOR);
+        if (authors.size() > 1) return workPlace(job, review, admissionDigest, FeedbackProducerReason.SEVERAL_AUTHORS);
         var outcome = intake.admit(new MentorReviewIntake.SealedReview(
                 job.getWorkspaceId(),
                 job.getReviewId(),
@@ -279,8 +281,34 @@ public class FeedbackProducerSelection {
         return switch (outcome) {
             case MentorReviewIntake.Outcome.Admitted ignored ->
                 new Choice(FeedbackProducer.MENTOR, FeedbackProducerReason.OWNER_BOUND);
-            case MentorReviewIntake.Outcome.Refused refused -> workPlace(reason(refused.reason()));
+            // The review has an event for another owner already, so the work place's would mismatch too.
+            case MentorReviewIntake.Outcome.Refused(MentorReviewIntake.Refusal refusal)
+            when refusal == MentorReviewIntake.Refusal.EVENT_MISMATCH ->
+                new Choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.EVENT_MISMATCH);
+            case MentorReviewIntake.Outcome.Refused refused ->
+                workPlace(job, review, admissionDigest, reason(refused.reason()));
         };
+    }
+
+    /**
+     * The work place produces, and only through the mentor's decision on the reference that this writes to its inbox. A
+     * refused reference records its reason on the job instead of the route's, and nothing reaches the work: no
+     * composition starts without a reference.
+     */
+    private Choice workPlace(
+            ReviewJob job, ReviewSnapshot review, String admissionDigest, FeedbackProducerReason reason) {
+        var admitted = intake.admitWorkPlace(new MentorReviewIntake.SealedWorkPlaceReview(
+                job.getWorkspaceId(),
+                job.getReviewId(),
+                job.getId(),
+                review.item().itemId(),
+                admissionDigest,
+                Instant.now()));
+        return new Choice(
+                FeedbackProducer.WORK_PLACE,
+                admitted instanceof MentorReviewIntake.WorkPlaceAdmission.Admitted
+                        ? reason
+                        : FeedbackProducerReason.EVENT_MISMATCH);
     }
 
     private static FeedbackProducerReason reason(MentorReviewIntake.Refusal refusal) {
@@ -299,9 +327,5 @@ public class FeedbackProducerSelection {
 
     private static Choice observations(FeedbackProducerReason reason) {
         return new Choice(FeedbackProducer.OBSERVATIONS, reason);
-    }
-
-    private static Choice workPlace(FeedbackProducerReason reason) {
-        return new Choice(FeedbackProducer.WORK_PLACE, reason);
     }
 }

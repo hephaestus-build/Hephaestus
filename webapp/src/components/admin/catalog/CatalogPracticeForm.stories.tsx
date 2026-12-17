@@ -293,6 +293,7 @@ export const RefreshFailed = meta.story({
 			<QueryErrorAlert
 				error={{ status: 503 }}
 				title="We could not refresh the practice editor"
+				pending={false}
 				onRetry={fn()}
 			/>
 		),

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { readRetry } from "@/components/common/panel-state";
 
 import { listScansOptions } from "@/api/@tanstack/react-query.gen";
 import { isActiveScan, SCAN_POLL_MS } from "@/components/admin/practice-scans/scan-display";
@@ -43,9 +44,7 @@ export function useScanList(
 		return {
 			status: "error",
 			error: query.error,
-			onRetry: () => {
-				void query.refetch();
-			},
+			...readRetry(query),
 		};
 	}
 	if (query.data !== undefined) {
@@ -58,10 +57,8 @@ export function useScanList(
 			refreshFailure: retained
 				? {
 						error: query.error,
-						pending: query.isFetching,
-						onRetry: () => {
-							void query.refetch();
-						},
+
+						...readRetry(query),
 					}
 				: undefined,
 		};

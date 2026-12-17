@@ -1,14 +1,21 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
+import de.tum.cit.aet.hephaestus.core.SlackMessageTime;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.Kind;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -21,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** One completed Slack reply or digest note, keyed by its ledger entry and owned by the outbox. */
+/** One completed Slack reply, keyed by its ledger entry and owned by the outbox. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -40,11 +47,17 @@ public class ConversationSlackReplies {
     /**
      * What an action posts.
      *
-     * @param turnId the turn whose reply it is; {@code null} for a weekly digest's note
+     * @param turnId the turn whose reply it is; {@code null} on a note of the retired weekly digest
+     * @param reply where the reply goes; {@code null} on a note of the retired weekly digest
      */
-    public record Payload(UUID entryId, @Nullable UUID turnId) {}
+    public record Payload(
+            UUID entryId, @Nullable UUID turnId, @Nullable ReplyRoute reply) {}
+
+    public record ReplyRoute(
+            String team, String channel, @Nullable String threadTs, String sourceTs, SlackKind kind) {}
 
     private final ConversationEntryRepository entries;
+    private final ConversationSlackMessages messages;
     private final AgentActions actions;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
@@ -81,13 +94,6 @@ public class ConversationSlackReplies {
         return delivery(actions.byKeys(workspaceId, List.of(key)).get(key));
     }
 
-    /** Creates one digest note; the executor can carry it out immediately. */
-    @Transactional
-    public Optional<UUID> digest(long workspaceId, long accountId, UUID digestId) {
-        return actions.enqueueNew(
-                request(workspaceId, accountId, digestKey(digestId), new Payload(digestId, null)), Duration.ZERO);
-    }
-
     /** The action of a Slack turn's question, including an action another replica already claimed. */
     @Transactional(readOnly = true)
     public Optional<UUID> forQuestion(long workspaceId, UUID questionId) {
@@ -103,9 +109,32 @@ public class ConversationSlackReplies {
 
     /** A Slack turn ended: enqueue its complete reply in the same transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void ended(ConversationTurn turn, long accountId, UUID questionId) {
-        String key = replyKey(questionId);
-        actions.enqueue(request(turn.getWorkspaceId(), accountId, key, new Payload(questionId, turn.getId())));
+    public void ended(ConversationTurn turn, long accountId, ConversationEntry question) {
+        UUID questionId = question.getId();
+        long workspaceId = turn.getWorkspaceId();
+        var access = messages.slackTurn(workspaceId, turn.getId()).orElse(null);
+        if (access == null) return;
+        String team = access.teamId();
+        String ts = access.questionSlackTs();
+        String channel = access.channelId();
+        String source = turn.getRequestId();
+        if (team == null || ts == null || !source.equals("slack:" + team + ":" + channel + ":" + ts)) return;
+        boolean answer = turn.getStatus() == ConversationTurn.Status.DONE
+                && access.messages().stream()
+                        .anyMatch(row -> !row.text().isBlank() || !row.links().isEmpty());
+        String deliveryKey = answer
+                ? DeliveryKeys.key(Kind.SLACK, workspaceId, team, channel, source)
+                : DeliveryKeys.key(Kind.SLACK, workspaceId, team, channel, "FAILURE", source);
+        var route = new ReplyRoute(team, channel, access.threadTs(), ts, answer ? SlackKind.ANSWER : SlackKind.FAILURE);
+        Instant sourceTime =
+                Objects.requireNonNullElse(SlackMessageTime.toInstant(question.getSlackTs()), Instant.EPOCH);
+        actions.enqueue(request(
+                workspaceId,
+                accountId,
+                replyKey(questionId),
+                deliveryKey,
+                new Payload(questionId, turn.getId(), route),
+                sourceTime));
     }
 
     /**
@@ -142,16 +171,19 @@ public class ConversationSlackReplies {
         actions.forgetEnded(workspaceId, keys);
     }
 
-    private ActionRequest request(long workspaceId, long accountId, String key, Payload payload) {
+    private ActionRequest request(
+            long workspaceId, long accountId, String key, String deliveryKey, Payload payload, Instant sourceTime) {
         return new ActionRequest(
                 ActionKind.SLACK_POST,
                 workspaceId,
                 key,
                 key,
+                deliveryKey,
                 mapper.valueToTree(payload),
                 accountId,
                 MAX_ATTEMPTS,
                 null,
-                null);
+                null,
+                new RestoreScope.SourceTime(sourceTime));
     }
 }

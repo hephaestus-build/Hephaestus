@@ -7,13 +7,13 @@
 
 **Supersedes:** [ADR 0112](0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md)
 
-**Amends:** [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rules 1, 19 and 21. [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) rule 16. [ADR 0047](0047-the-practice-profile-has-one-reader.md), its View as user exception. [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), its smallest count.
+**Amends:** [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rules 1, 19 and 21. [ADR 0047](0047-the-practice-profile-has-one-reader.md), its View as user exception. [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), its smallest count.
 
-**Amended by:** [ADR 0153](0153-a-public-page-shows-instance-reach-released-once-each-half-year.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow)
+**Amended by:** [ADR 0153](0153-a-public-page-shows-instance-reach-released-once-each-half-year.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow)
 
 **Builds on:** ADR 0124 (proposed in #4866)
 
-**Relates to:** ADR 0141 and ADR 0149 (proposed in #4868), research datasets and delivery experiments. ADR 0139 (proposed in #4865), delivery decisions
+**Relates to:** ADR 0141 and ADR 0149 (proposed in #4868), research datasets and delivery experiments. ADR 0139 (proposed in #4865), delivery decisions. [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) rule 16 incorporates the removal of the read-only admin view.
 
 ## Context
 
@@ -76,6 +76,11 @@ Option 4.
     - "Your employer sees nothing about you" appears only where the operator declares that it is not the employer.
 11. **Activity shows each reader only what that reader may read.** Its sort stays as ADR 0093 decides it.
     - A member-visible Activity projection follows the provider reader rules of [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md). Or it shows only sources that every member may read. So ADR 0093 rule 1 changes.
+      Member Activity shows a repository only when the server can confirm that every member may read it.
+      A repository counts while the provider recently confirmed it public.
+      It also counts while the last collaborator listing of the repository completed within the visibility bound.
+      That listing must give the provider link of each current member a role that reads code.
+      On GitLab, Guest does not read code.
     - No member-visible projection shows conversations, personal records or practice feedback.
     - The owner's item cards live on a separate owner-only route with its own cache (ADR 0150, proposed in #4862).
 12. **The copy on the work names its developer,** as the work itself does. The admin guide tells the operator that this copy is public to the employer.
@@ -168,6 +173,10 @@ This amendment changes decision 3 for validation and states the target permissio
    - The validation view shows the finding and its evidence. It never shows private feedback text or a conversation.
    - A validation records the exact target, the admin, the time and the reason. Check current access and evidence each time the decision is used.
    - Item correction stays independent of validation.
+   - **A `TEAM` review.** A workspace admin who is a current member of that team validates it. This can be a coach who belongs to the team.
+     An admin outside the team has no validation path. To validate, the admin joins the team. Its members then see the admin as a member ([ADR 0167](0167-a-project-has-one-reviews-workflow.md#amendment-of-2026-12-07-only-current-team-members-read-team-reviews), amendment of 2026-12-07).
+     If the team has no such member, the review stays unvalidated and says so. Nobody gets another read for validation.
+     This rule is a coordinator decision of 2026-12-07, within Felix's decision of 2026-12-07 on team readers.
 4. **Attribution.** Each output says whether AI or a person wrote or checked it. When a person checked AI feedback, the output shows both.
 5. **Staff reads of observations about a person's own work (`PERSONAL` audience).** Decision 3 is the target permission.
    - A staff route returns such an observation only inside a validation that its practice requires.
@@ -175,4 +184,14 @@ This amendment changes decision 3 for validation and states the target permissio
    - Team observations reach only the team's members. An admin outside the team reads none ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07). Operational reviews, such as scans and trials, do not change.
    - This replaces the **Approve first** bullet of decision 3 and its 14-day history.
    - Current code does not yet match this rule in every staff read. The cutover closes the difference, and the user-facing privacy text says the same as this rule.
+     The staff routes of results, problems, feedback and item traces need an admin or owner membership.
+     Thus elevation does not read them through these routes ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md#amendment-of-2026-12-06-an-operator-is-not-a-default-reader), amendment of 2026-12-06).
 6. **Quality investigation stays inside existing access.** An authorized person searches across the reviews and evidence that they may read. Nobody gets a new read of private content for it.
+
+## Update — 2026-12-12: practice review figures
+
+Decision 14 applies the floor per overview or timing response, so readers can compare overlapping windows or read a window twice.
+The [December 7 amendment to ADR 0167](0167-a-project-has-one-reviews-workflow.md#amendment-of-2026-12-07-only-current-team-members-read-team-reviews), implemented in [#6245](https://github.com/hephaestus-build/Hephaestus/pull/6245), limits an administrator outside the team to setup and operational status.
+The [review list](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/dto/ReviewContentState.java) gives the status and UTC days of each hidden review, so the reader can already count runs by status and day.
+The [review access rule for figures](0167-a-project-has-one-reviews-workflow.md#update--2026-12-12-practice-review-figures) defines which reviews can contribute.
+We declined whole bucket periods with totals withheld when any bucket is withheld, and adopting them needs a new decision.

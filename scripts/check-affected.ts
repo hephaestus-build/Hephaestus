@@ -10,7 +10,15 @@ import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { isRecord } from "./lib/json.ts";
 import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
 
-export type Scope = "agents" | "changesets" | "docs" | "extension" | "full" | "server" | "webapp";
+export type Scope =
+	| "agents"
+	| "apps"
+	| "changesets"
+	| "docs"
+	| "extension"
+	| "full"
+	| "server"
+	| "webapp";
 /** The arguments of one repository CLI call. */
 export type Command = readonly [string, ...string[]];
 
@@ -73,6 +81,9 @@ const serverInputsOfTheWebapp = [
 // The docs page the server packages into its jar (`processResources` in `server/application/build.gradle.kts`):
 // the composers and Hephaestus read its feedback writing guide. Keep in step with the server filters in `cicd.yml`.
 export const FEEDBACK_WRITING_GUIDE = "docs/contributor/practice-feedback-language.mdx";
+const serverDocs = new Set([FEEDBACK_WRITING_GUIDE, "docs/admin/dsms/personal-data-map.mdx"]);
+
+const treesCheckedWithTooling = ["docker/agents/", "figma-plugin/", "evals/"];
 
 // Server resources the tooling tests judge (`practice-catalog-schema.test.ts`, `practice-guidance.test.ts`).
 // Keep in step with the `tooling` filter in `cicd.yml`.
@@ -100,12 +111,14 @@ export function scopesFor(paths: string[]): Scope[] {
 	}
 	const scopes = new Set<Scope>();
 	for (const file of paths) {
-		if (isMigrationFragment(file)) {
+		if (/^(?:ios|android)\//u.test(file)) {
+			scopes.add("apps");
+		} else if (isMigrationFragment(file)) {
 			scopes.add("changesets");
 			scopes.add("docs");
 		} else if (isReleaseNote(file)) {
 			scopes.add("changesets");
-		} else if (file === FEEDBACK_WRITING_GUIDE) {
+		} else if (serverDocs.has(file)) {
 			scopes.add("docs");
 			scopes.add("server");
 		} else if (file.startsWith("docs/images/readme/")) {
@@ -141,8 +154,8 @@ export function scopesFor(paths: string[]): Scope[] {
 			} else {
 				scopes.add("server");
 			}
-		} else if (file.startsWith("docker/agents/") || file.startsWith("figma-plugin/")) {
-			// The Figma plugin is checked with the tooling: its gates are agent static gates, its tests run in test:tooling.
+		} else if (treesCheckedWithTooling.some((tree) => file.startsWith(tree))) {
+			// Their gates are agent static gates, and their tests run beside test:tooling.
 			scopes.add("agents");
 		} else if (file.startsWith("deploy/chart/")) {
 			// The chart suites run in test:tooling, which affected:agents runs.
@@ -156,7 +169,7 @@ export function scopesFor(paths: string[]): Scope[] {
 	return [...scopes].toSorted();
 }
 
-function git(cwd: string, ...args: string[]): string[] {
+function git(cwd: string, ...args: string[]): string {
 	const result = spawnSync("git", args, {
 		cwd,
 		encoding: "utf8",
@@ -166,12 +179,20 @@ function git(cwd: string, ...args: string[]): string[] {
 	if (result.status !== 0) {
 		throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim() || "unknown error"}`);
 	}
-	return result.stdout.split("\n").filter(Boolean);
+	return result.stdout;
+}
+
+function gitPaths(cwd: string, command: "diff" | "ls-files", ...args: string[]): string[] {
+	return git(cwd, command, "-z", ...args)
+		.split("\0")
+		.filter(Boolean);
 }
 
 /** The commit that HEAD and `requestedBase` share, which every changed path is measured from. */
 export function mergeBase(requestedBase: string, cwd = process.cwd()): string {
-	const base = git(cwd, "merge-base", "--end-of-options", "HEAD", requestedBase)[0];
+	const base = git(cwd, "merge-base", "--end-of-options", "HEAD", requestedBase)
+		.split("\n")
+		.find(Boolean);
 	if (base === undefined) {
 		throw new Error(`No merge base with ${requestedBase}`);
 	}
@@ -182,10 +203,10 @@ export function changedPaths(requestedBase: string, cwd = process.cwd()): string
 	const base = mergeBase(requestedBase, cwd);
 	return [
 		...new Set([
-			...git(cwd, "diff", "--no-renames", "--name-only", `${base}...HEAD`),
-			...git(cwd, "diff", "--no-renames", "--name-only"),
-			...git(cwd, "diff", "--cached", "--no-renames", "--name-only"),
-			...git(cwd, "ls-files", "--others", "--exclude-standard"),
+			...gitPaths(cwd, "diff", "--no-renames", "--name-only", `${base}...HEAD`),
+			...gitPaths(cwd, "diff", "--no-renames", "--name-only"),
+			...gitPaths(cwd, "diff", "--cached", "--no-renames", "--name-only"),
+			...gitPaths(cwd, "ls-files", "--others", "--exclude-standard"),
 		]),
 	].toSorted();
 }
@@ -196,6 +217,7 @@ export function commandsFor(scopes: Scope[]): Command[] {
 	}
 	const commands: Record<Exclude<Scope, "full">, Command> = {
 		agents: ["run", "affected:agents"],
+		apps: ["run", "affected:apps"],
 		changesets: ["run", "affected:changesets"],
 		docs: ["run", "affected:docs"],
 		extension: ["run", "affected:extension"],

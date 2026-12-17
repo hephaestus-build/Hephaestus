@@ -189,7 +189,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
             pin.release().countDown();
 
             assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(replay);
-            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(workspaceId, repository.itemId()))
+            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
                     .singleElement()
                     .satisfies(review -> assertThat(review.getId()).isEqualTo(replay));
         } finally {
@@ -215,7 +215,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                             ReviewRequestRejected.class,
                             refusal ->
                                     assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.SCAN_ACTIVE));
-            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(workspaceId, repository.itemId()))
+            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
                     .singleElement()
                     .satisfies(review -> assertThat(review.getId()).isEqualTo(other));
         } finally {
@@ -320,7 +320,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         assertThatThrownBy(() ->
                         new TransactionTemplate(transactions).execute(status -> service.request(review.request())))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         review.workspace(), review.ref().itemId()))
                 .isEmpty();
     }
@@ -338,7 +338,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                             kinds.stream().collect(Collectors.toMap(kind -> kind, kind -> "read")), null);
                 })
                 .when(productItems)
-                .read(eq(review.ref()), any(), isNull());
+                .read(eq(review.ref()), any(), isNull(), isNull());
         var executor = Executors.newSingleThreadExecutor();
         try {
             var requested = executor.submit(() -> service.request(review.request()));
@@ -365,7 +365,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                             ReviewRequestRejected.class,
                             refusal -> assertThat(refusal.reason())
                                     .isEqualTo(ReviewRequestRejected.Reason.PRACTICES_CHANGED));
-            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                             review.workspace(), review.ref().itemId()))
                     .isEmpty();
         } finally {
@@ -437,7 +437,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                             kinds.stream().collect(Collectors.toMap(kind -> kind, kind -> "read")), null);
                 })
                 .when(productItems)
-                .read(eq(ref), any(), isNull());
+                .read(eq(ref), any(), isNull(), isNull());
         return transactionAtRead;
     }
 
@@ -468,7 +468,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                     assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.VERSION_CHANGED);
                     assertThat(refusal.getBody().getProperties()).containsEntry("currentVersion", COMMIT);
                 });
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(workspaceId, repository.itemId()))
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
                 .isEmpty();
     }
 

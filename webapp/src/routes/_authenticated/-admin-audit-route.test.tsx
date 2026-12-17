@@ -248,7 +248,7 @@ describe("audit read lifecycle", () => {
 		await screen.findByRole("button", { name: "Retry" });
 		expect.soft(screen.queryByRole("table")).not.toBeNull();
 		expect.soft(screen.queryByText("Audit-only Ada")).not.toBeNull();
-		expect.soft(screen.queryByRole("alert")).not.toBeNull();
+		expect.soft(within(screen.getByRole("main")).queryByRole("alert")).not.toBeNull();
 		await user.click(screen.getByRole("button", { name: "Retry" }));
 
 		await screen.findByText("Audit-only Grace");

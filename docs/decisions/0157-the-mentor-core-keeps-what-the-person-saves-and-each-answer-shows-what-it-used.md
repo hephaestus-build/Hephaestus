@@ -4,7 +4,7 @@
 **Date:** 2026-11-26
 **Authors:** Felix T.J. Dietrich
 
-**Amended by:** [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (admitted source refs for decision 8)
+**Amended by:** [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (admitted source refs for decision 8), [ADR 0173](0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) (later work on the goal line, answers under an earlier goal, dated goal follow-ups out of view, and the step-back)
 
 **Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-the-persons-own-records-outlast-access-to-a-workspace) (accepted, Felix 12-05 call: the person's own records outlast access to a workspace).
 
@@ -324,7 +324,7 @@ In § Confirmation, the state table test covers the rows above, and the owner-on
 
 - **The account owns them (V1).** A person's goals, chosen next steps and personal mentoring history belong to the account. A project and the account are views of one history ([ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), amendment of 2026-12-05). The shipped personal goal already lives with the account (update of 2026-11-28).
 - **This amends [ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md) decisions 2 and 10.** A person-authored record has no home workspace. Leaving a workspace under a Closed policy no longer deletes it.
-- **They stay when access ends.** Leaving a workspace, the end of a workspace (ADR 0180, accepted at the 12-05 call) and a removal do not delete them.
+- **They stay when access ends.** Leaving a workspace, the end of a workspace ([ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md)) and a removal do not delete them.
 - **Slack-provided content is the exception.** It leaves when Slack access ends ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), proposed amendment of 2026-12-06).
 - **What stays (C3).** The conversation, independent guidance, and a confirmed AI-assisted goal that stands on its own stay. [ADR 0129](0129-learning-travels-as-the-persons-own-words-to-authorized-workspaces.md), amendment of 2026-12-05, owns the rule.
 - **No evidence is copied.** A record keeps the person's words. It refers to workspace records only by a link.

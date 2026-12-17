@@ -41,6 +41,7 @@ erDiagram
         BIGINT route_price_id
         INTEGER route_context_window_tokens
         INTEGER route_max_output_tokens
+        BIGINT work_place_id FK
     }
 
     MentorAttemptBasi {
@@ -82,19 +83,18 @@ erDiagram
         TIMESTAMPTZ updated_at "NOT NULL"
     }
 
-    MentorCheckInOccurrence {
-        UUID id PK
-        BIGINT account_id FK,UK "NOT NULL"
-        UUID check_in_id FK,UK "NOT NULL"
-        VARCHAR(64) due_key UK "NOT NULL"
-        TIMESTAMPTZ due_at "NOT NULL"
-        VARCHAR(16) outcome "NOT NULL"
-        VARCHAR(64) reason
+    MentorContactSetting {
+        BIGINT account_id PK,FK
+        VARCHAR(16) initiative
+        VARCHAR(16) preferred_route
+        BOOLEAN paused
+        BIGINT revision "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
     }
 
     MentorEffect {
-        UUID id PK
+        UUID id PK,UK
         BIGINT account_id FK,UK
         VARCHAR(16) owner_kind FK,UK "NOT NULL"
         UUID team_id FK,UK
@@ -135,6 +135,8 @@ erDiagram
         VARCHAR(64) outcome_reason
         TIMESTAMPTZ settled_at
         TIMESTAMPTZ created_at "NOT NULL"
+        UUID retracts_effect_id FK
+        VARCHAR(16) retract_reason
     }
 
     MentorEvent {
@@ -156,6 +158,7 @@ erDiagram
         VARCHAR(64) admission_digest
         VARCHAR(16) owner_kind FK "NOT NULL"
         UUID team_id FK
+        BIGINT work_place_id FK
     }
 
     MentorMessage {
@@ -224,6 +227,8 @@ erDiagram
         VARCHAR(32) advice_outcome
         VARCHAR(32) contact_outcome
         VARCHAR(32) post_outcome
+        BIGINT work_place_id UK
+        VARCHAR(32) work_refusal
     }
 
     MentorSource {
@@ -239,6 +244,7 @@ erDiagram
         VARCHAR(16) transport "NOT NULL"
         VARCHAR(16) owner_kind UK "NOT NULL"
         UUID team_id FK,UK
+        UUID review_id FK
     }
 
     MentorTeamOwner {
@@ -255,22 +261,26 @@ erDiagram
     %% One-to-One relationships
     MentorAttempt ||--|| MentorAttemptBasi : account_id
     MentorAttempt ||--|| MentorAttemptBasi : team_id
+    Account ||--|| MentorContactSetting : has
     Review ||--|| MentorEvent : has
     MentorSource ||--|| MentorRequest : references
 
     %% One-to-Many relationships
     MentorRequest ||--o{ MentorAttempt : account_id
     MentorRequest ||--o{ MentorAttempt : team_id
+    MentorRequest ||--o{ MentorAttempt : work_place_id
     ProjectTeam ||--o{ MentorAttempt : has
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : account_id
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : team_id
     Account ||--o{ MentorCheckIn : has
-    MentorCheckIn ||--o{ MentorCheckInOccurrence : references
+    MentorEffect ||--o{ MentorEffect : account_id
+    MentorEffect ||--o{ MentorEffect : team_id
     MentorRequest ||--o{ MentorEffect : account_id
     MentorRequest ||--o{ MentorEffect : team_id
     ProjectTeam ||--o{ MentorEffect : has
     MentorRequest ||--o{ MentorEvent : account_id
     MentorRequest ||--o{ MentorEvent : team_id
+    MentorRequest ||--o{ MentorEvent : work_place_id
     MentorSource ||--o{ MentorEvent : account_id
     MentorSource ||--o{ MentorEvent : team_id
     ProjectTeam ||--o{ MentorEvent : has
@@ -281,6 +291,7 @@ erDiagram
     Review ||--o{ MentorRequest : has
     MentorSource ||--o{ MentorRequest : references
     ProjectTeam ||--o{ MentorRequest : has
+    Review ||--o{ MentorSource : has
     ProjectTeam ||--o{ MentorSource : has
 
     %% Many-to-Many relationships

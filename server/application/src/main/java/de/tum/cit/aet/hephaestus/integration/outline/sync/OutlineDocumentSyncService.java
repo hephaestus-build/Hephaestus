@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection.Sy
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentSnapshot;
-import de.tum.cit.aet.hephaestus.integration.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.integration.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineWebhookRegistrar;
 import java.time.Instant;
@@ -108,8 +107,6 @@ public class OutlineDocumentSyncService {
      */
     private final OutlineDocumentEventRecorder eventRecorder;
 
-    private final OutlineRosterIdentityResolver people;
-
     public OutlineDocumentSyncService(
             ConnectionService connectionService,
             OutlineContentClient outlineApiClient,
@@ -119,8 +116,7 @@ public class OutlineDocumentSyncService {
             OutlineProperties properties,
             OutlineMirrorWriter mirrorWriter,
             OutlineMirrorRetentionService retention,
-            OutlineDocumentEventRecorder eventRecorder,
-            OutlineRosterIdentityResolver people) {
+            OutlineDocumentEventRecorder eventRecorder) {
         this.connectionService = connectionService;
         this.outlineApiClient = outlineApiClient;
         this.documentRepository = documentRepository;
@@ -130,7 +126,6 @@ public class OutlineDocumentSyncService {
         this.mirrorWriter = mirrorWriter;
         this.retention = retention;
         this.eventRecorder = eventRecorder;
-        this.people = people;
     }
 
     /**
@@ -819,30 +814,11 @@ public class OutlineDocumentSyncService {
         if (!bodyUnchanged && authored == null) {
             return UpsertOutcome.UNCHANGED;
         }
-        // A person under an erasure restriction gets no words back, so the body is not exported, and the budget is
-        // kept.
-        boolean withheld = !bodyUnchanged
-                && authored != null
-                && people.withheld(
-                        ctx.workspaceId(),
-                        ctx.connectionId(),
-                        authored.getCreatedBy() == null
-                                ? null
-                                : authored.getCreatedBy().getId(),
-                        authored.getUpdatedBy() == null
-                                ? null
-                                : authored.getUpdatedBy().getId(),
-                        authored.getCollaboratorIds());
-        if (withheld && existingRow != null && existingRow.title() == null && existingRow.contentHash() == null) {
-            return UpsertOutcome.UNCHANGED;
-        }
-        if (!bodyUnchanged && !withheld && budget != null && !budget.tryConsume()) {
+        if (!bodyUnchanged && budget != null && !budget.tryConsume()) {
             return UpsertOutcome.SKIPPED_FOR_BUDGET;
         }
 
-        String body = bodyUnchanged || withheld
-                ? null
-                : outlineApiClient.exportDocument(ctx.serverUrl(), ctx.token(), documentId);
+        String body = bodyUnchanged ? null : outlineApiClient.exportDocument(ctx.serverUrl(), ctx.token(), documentId);
         String contentHash = body == null ? null : OutlineSyncMapping.sha256Hex(body);
 
         OutlineDocumentSnapshot written = mirrorWriter.upsertDocument(
@@ -874,7 +850,7 @@ public class OutlineDocumentSyncService {
         if (written != null) {
             existing.put(documentId, written);
         }
-        return bodyUnchanged || withheld ? UpsertOutcome.UNCHANGED : UpsertOutcome.EXPORTED;
+        return bodyUnchanged ? UpsertOutcome.UNCHANGED : UpsertOutcome.EXPORTED;
     }
 
     /**
@@ -929,17 +905,7 @@ public class OutlineDocumentSyncService {
             Instant now) {
         String documentId = Objects.requireNonNull(meta.getId(), "Outline document must have an id");
         OutlineDocumentSnapshot snapshot = existing.get(documentId);
-        boolean withheld = people.withheld(
-                ctx.workspaceId(),
-                ctx.connectionId(),
-                meta.getCreatedBy() == null ? null : meta.getCreatedBy().getId(),
-                meta.getUpdatedBy() == null ? null : meta.getUpdatedBy().getId(),
-                meta.getCollaboratorIds());
-        // A person under an erasure restriction gets no words back, so the body is not exported.
-        if (withheld && snapshot != null && snapshot.title() == null && snapshot.contentHash() == null) {
-            return true;
-        }
-        boolean needsExport = !withheld && (snapshot == null || snapshot.isDeleted() || !snapshot.hasBody());
+        boolean needsExport = snapshot == null || snapshot.isDeleted() || !snapshot.hasBody();
         if (needsExport && !budget.tryConsume()) {
             return false;
         }
@@ -959,11 +925,7 @@ public class OutlineDocumentSyncService {
                     doc.setSlug(OutlineSyncMapping.resolveSlug(null, meta));
                     doc.setArchivedAt(meta.getArchivedAt() != null ? meta.getArchivedAt() : now);
                     doc.setDeletedAt(null);
-                    if (!needsExport) {
-                        // The write admits these people, so it must know them to strip the words.
-                        if (withheld) OutlineSyncMapping.applyAuthorship(doc, meta);
-                        return;
-                    }
+                    if (!needsExport) return;
                     doc.setBodyMarkdown(body);
                     doc.setContentHash(contentHash);
                     doc.setBodyEvictedAt(null);

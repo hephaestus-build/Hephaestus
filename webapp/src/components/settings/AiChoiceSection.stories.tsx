@@ -14,10 +14,7 @@ const meta = preview.meta({
 	component: AiChoiceSection,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-	args: {
-		choice: undefined,
-		onSave: fn(),
-	},
+	args: { pending: false, retryPending: false, choice: undefined, onSave: fn() },
 });
 
 export const Unanswered = meta.story({
@@ -27,20 +24,20 @@ export const Unanswered = meta.story({
 		for (const name of [IN_HOUSE, CLOUD, NO_AI]) {
 			await expect(canvas.getByRole("radio", { name })).not.toBeChecked();
 		}
-		const group = canvas.getByRole("radiogroup", { name: "Which AI may handle your work?" });
+		const group = canvas.getByRole("radiogroup", { name: "Which AI may answer your questions?" });
 		await expect(group).toHaveAttribute("data-agent-hidden");
 		for (const radio of radios) {
 			await expect(radio.querySelector('[data-slot="ai-choice-header"] img')).toBeNull();
 		}
 		// Each answer says which models it permits and where requests may go, and ranks none of them.
 		await expect(canvas.getByRole("radio", { name: IN_HOUSE })).toHaveAccessibleName(
-			/Models Only in-house models Sent to Only your organization/u,
+			/Your own questions use Only in-house models Your own questions go to Only your organization/u,
 		);
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toHaveAccessibleName(
-			/Models In-house and cloud models Sent to Your organization or a cloud provider/u,
+			/Your own questions use In-house and cloud models Your own questions go to Your organization or a cloud provider/u,
 		);
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toHaveAccessibleName(
-			/AI help No new AI requests Models None Sent to Nowhere/u,
+			/AI help No new AI requests Your own questions use None Your own questions go to Nowhere/u,
 		);
 		await expect(canvas.queryByText("Speed")).toBeNull();
 		const save = canvas.getByRole("button", { name: "Save AI choice" });
@@ -56,6 +53,10 @@ export const Answered = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
+		// A change of the AI choice that a page tool made is a bad record (ADR 0170 decision 4).
+		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 		const noAi = canvas.getByRole("radio", { name: NO_AI });
 		await userEvent.click(noAi);
 		await expect(noAi).toBeChecked();
@@ -65,6 +66,18 @@ export const Answered = meta.story({
 		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toBeEnabled();
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		await expect(args.onSave).toHaveBeenCalledWith("NO_AI");
+	},
+});
+
+/** Under a saved choice, the one control that extends it to the questions asked outside a workspace. */
+export const CoversOwnQuestions = meta.story({
+	args: {
+		choice: "CLOUD",
+		personalUse: { readiness: "CONFIRM_SCOPE", onConfirm: fn(), onWithdraw: fn() },
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Use it outside a workspace too" }));
+		await expect(args.personalUse?.onConfirm).toHaveBeenCalledOnce();
 	},
 });
 
@@ -85,7 +98,7 @@ export const Loading = meta.story({
 	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
-		await expect(canvas.getByText("Loading…")).toBeVisible();
+		await expect(canvas.getByText("Loading your AI choice…")).toBeVisible();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
 	},
 });
@@ -93,11 +106,16 @@ export const Loading = meta.story({
 export const LoadFailed = meta.story({
 	args: {
 		isError: true,
+		// A failed read of the choice hides the control too: there is no choice to extend.
+		personalUse: { readiness: "CONFIRM_SCOPE", onConfirm: fn(), onWithdraw: fn() },
 		error: new globalThis.Error("Connection unavailable"),
 		onRetry: fn(),
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
+		await expect(
+			canvas.queryByRole("button", { name: "Use it outside a workspace too" }),
+		).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},

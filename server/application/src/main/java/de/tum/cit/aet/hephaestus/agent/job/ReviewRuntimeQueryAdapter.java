@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,6 +31,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.LongStream;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
@@ -103,13 +106,16 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
     }
 
     @Override
-    public ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit) {
+    public ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit, Set<UUID> readableReviewIds) {
         if (headLimit < 0 || headLimit > 100) throw new IllegalArgumentException("Invalid queue head limit");
         var totals = runtime.queueCounts(workspaceId, asOf);
-        var queued = headLimit == 0
+        var queued = headLimit == 0 || readableReviewIds.isEmpty()
                 ? List.<ReviewJob>of()
-                : jobs.findByWorkspaceIdAndStatusInOrderByAvailableAtAscIdAsc(
-                        workspaceId, Set.of(ReviewJobStatus.QUEUED, ReviewJobStatus.RUNNING), Limit.of(headLimit));
+                : jobs.findByWorkspaceIdAndStatusInAndReviewIdInOrderByAvailableAtAscIdAsc(
+                        workspaceId,
+                        Set.of(ReviewJobStatus.QUEUED, ReviewJobStatus.RUNNING),
+                        readableReviewIds,
+                        Limit.of(headLimit));
         var head = queued.stream()
                 .map(job -> new ReviewQueueJob(
                         job.getId(),
@@ -123,7 +129,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 asOf,
                 totals.running(),
                 totals.waiting(),
-                totals.oldest(),
+                readableReviewIds.isEmpty() ? null : runtime.oldestWait(workspaceId, readableReviewIds),
                 totals.held(),
                 head,
                 totals.hour(),
@@ -138,15 +144,9 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
         var reviewIds = timelines.stream().map(fact -> fact.reviewId()).toList();
         var rows = runtime.timingJobs(workspaceId, reviewIds);
         var byReview = timelines.stream().collect(Collectors.toMap(fact -> fact.reviewId(), Function.identity()));
-        var samples = new HashMap<String, List<Double>>();
-        double queue = 0,
-                preparation = 0,
-                model = 0,
-                unsplit = 0,
-                finishedQueue = 0,
-                finishedPreparation = 0,
-                finishedModel = 0,
-                finishedUnsplit = 0;
+        var samples = new Samples();
+        var total = new Parts();
+        var finished = new Parts();
         long longWait = 0;
         boolean publicBreakdownKnown = true, finishedBreakdownKnown = true;
         for (var row : rows) {
@@ -163,86 +163,201 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
             }
             var start = row.startedAt();
             if (start == null) continue;
-            sample(samples, "QUEUE", seconds(row.availableAt(), start));
+            var review = row.reviewId();
+            samples.add("QUEUE", review, seconds(row.availableAt(), start));
             var publicAt = fact.publicCompletedAt();
             var end = row.completedAt();
             var execution = row.executionStartedAt();
             var measuredEnd = end == null ? publicAt : end;
             if (measuredEnd != null) {
-                if (execution == null) sample(samples, "RUN_UNSPLIT", seconds(start, measuredEnd));
+                if (execution == null) samples.add("RUN_UNSPLIT", review, seconds(start, measuredEnd));
                 else {
-                    sample(samples, "PREPARATION", seconds(start, execution));
-                    sample(samples, "MODEL", seconds(execution, measuredEnd));
+                    samples.add("PREPARATION", review, seconds(start, execution));
+                    samples.add("MODEL", review, seconds(execution, measuredEnd));
                 }
             }
             if (fact.firstAutomaticPostedAt() != null
                     && publicAt != null
                     && row.availableAt().isBefore(publicAt)) {
-                queue += interval(row.availableAt(), start, publicAt);
-                if (execution == null) unsplit += interval(start, end, publicAt);
+                total.add(Part.QUEUE, review, interval(row.availableAt(), start, publicAt));
+                if (execution == null) total.add(Part.RUN_UNSPLIT, review, interval(start, end, publicAt));
                 else {
-                    preparation += interval(start, execution, publicAt);
-                    model += interval(execution, end, publicAt);
+                    total.add(Part.PREPARATION, review, interval(start, execution, publicAt));
+                    total.add(Part.MODEL, review, interval(execution, end, publicAt));
                 }
             }
             if (fact.finished() && end != null) {
-                finishedQueue += seconds(row.availableAt(), start);
-                if (execution == null) finishedUnsplit += seconds(start, end);
+                finished.add(Part.QUEUE, review, seconds(row.availableAt(), start));
+                if (execution == null) finished.add(Part.RUN_UNSPLIT, review, seconds(start, end));
                 else {
-                    finishedPreparation += seconds(start, execution);
-                    finishedModel += seconds(execution, end);
+                    finished.add(Part.PREPARATION, review, seconds(start, execution));
+                    finished.add(Part.MODEL, review, seconds(execution, end));
                 }
             }
         }
-        Double posted = null, finishedPosted = null;
+        boolean posted = false, finishedPosted = false;
         for (var fact : timelines) {
+            var review = fact.reviewId();
             Instant basis = fact.origin() == ReviewOrigin.EVENT ? fact.eventAt() : fact.createdAt();
             if (basis != null) {
-                sample(samples, "ASKED", seconds(basis, fact.createdAt()));
+                samples.add("ASKED", review, seconds(basis, fact.createdAt()));
                 if (fact.firstAutomaticPostedAt() != null)
-                    sample(samples, "TOTAL", seconds(basis, fact.firstAutomaticPostedAt()));
+                    samples.add("TOTAL", review, seconds(basis, fact.firstAutomaticPostedAt()));
                 if (fact.finished() && fact.completedAt() != null)
-                    sample(samples, "FINISHED", seconds(basis, fact.completedAt()));
+                    samples.add("FINISHED", review, seconds(basis, fact.completedAt()));
             }
             var publicAt = fact.publicCompletedAt();
             if (publicAt != null && fact.firstAutomaticPostedAt() != null) {
                 double delay = seconds(publicAt, fact.firstAutomaticPostedAt());
-                sample(samples, "POSTED", delay);
-                posted = (posted == null ? 0d : posted) + delay;
-                if (fact.finished()) finishedPosted = (finishedPosted == null ? 0d : finishedPosted) + delay;
+                samples.add("POSTED", review, delay);
+                total.add(Part.POSTED, review, delay);
+                posted = true;
+                if (fact.finished()) {
+                    finished.add(Part.POSTED, review, delay);
+                    finishedPosted = true;
+                }
             }
             if (publicAt != null && fact.firstReadAt() != null)
-                sample(samples, "READ", seconds(publicAt, fact.firstReadAt()));
-        }
-        var stages = new HashMap<String, ReviewTimingStage>();
-        for (var entry : samples.entrySet()) {
-            var sorted = entry.getValue().stream().sorted().toList();
-            stages.put(
-                    entry.getKey(), new ReviewTimingStage(sorted.size(), quantile(sorted, 0.5), quantile(sorted, 0.9)));
+                samples.add("READ", review, seconds(publicAt, fact.firstReadAt()));
         }
         var facts = product.facts(workspaceId, reviewIds, from, to);
+        var afterMerge = facts.finishedAfterMerge();
+        var startedByMerge = facts.finishedAfterMergeStartedByMerge();
+        var cohorts = new ArrayList<>(samples.reviews.values());
+        cohorts.add(afterMerge);
+        cohorts.add(startedByMerge);
+        long mergeRemainder = LongStream.of(
+                        smallestRemainder(afterMerge, cohorts), smallestRemainder(startedByMerge, cohorts))
+                .filter(count -> count > 0)
+                .min()
+                .orElse(0);
+        var totalMeasured = samples.reviews("TOTAL");
+        var finishedMeasured = samples.reviews("FINISHED");
+        var totalAsked = facts.askedReviews();
+        var finishedAsked = facts.finishedAskedReviews();
+        var totalCohort = total.cohort(totalMeasured, totalAsked);
+        var finishedCohort = finished.cohort(finishedMeasured, finishedAsked);
+        // Compare the parts review by review. The same review has the same time until asked in both sets.
+        long differingShareReviews = Stream.concat(totalCohort.stream(), finishedCohort.stream())
+                .distinct()
+                .filter(review -> !totalCohort.contains(review)
+                        || !finishedCohort.contains(review)
+                        || totalAsked.contains(review) != finishedAsked.contains(review)
+                        || !total.durations(review).equals(finished.durations(review)))
+                .count();
         return new ReviewTimingSnapshot(
-                stages,
-                publicBreakdownKnown
-                        ? new ReviewTimingSums(facts.asked(), queue, preparation, model, unsplit, posted)
-                        : null,
+                samples.stages(cohorts),
+                publicBreakdownKnown ? total.sums(facts.asked(), totalAsked, posted, totalMeasured) : null,
                 finishedBreakdownKnown
-                        ? new ReviewTimingSums(
-                                facts.finishedAsked(),
-                                finishedQueue,
-                                finishedPreparation,
-                                finishedModel,
-                                finishedUnsplit,
-                                finishedPosted)
+                        ? finished.sums(facts.finishedAsked(), finishedAsked, finishedPosted, finishedMeasured)
                         : null,
+                differingShareReviews,
                 longWait,
-                facts.finishedAfterMerge(),
-                facts.finishedAfterMergeStartedByMerge(),
-                facts.feedbackWithheldAsMerged());
+                afterMerge.size(),
+                startedByMerge.size(),
+                mergeRemainder,
+                facts.feedbackWithheldAsMerged(),
+                facts.feedbackWithheldAsMergedReviews());
     }
 
-    private static void sample(Map<String, List<Double>> samples, String name, double value) {
-        samples.computeIfAbsent(name, key -> new ArrayList<>()).add(value);
+    /** The measurements of each stage and the reviews they come from. */
+    private static final class Samples {
+        private final Map<String, List<Double>> values = new HashMap<>();
+        private final Map<String, Set<UUID>> reviews = new HashMap<>();
+
+        void add(String stage, UUID review, double seconds) {
+            values.computeIfAbsent(stage, key -> new ArrayList<>()).add(seconds);
+            reviews.computeIfAbsent(stage, key -> new HashSet<>()).add(review);
+        }
+
+        Set<UUID> reviews(String stage) {
+            return reviews.getOrDefault(stage, Set.of());
+        }
+
+        Map<String, ReviewTimingStage> stages(Collection<Set<UUID>> cohorts) {
+            var stages = new HashMap<String, ReviewTimingStage>();
+            for (var entry : values.entrySet()) {
+                var sorted = entry.getValue().stream().sorted().toList();
+                var cohort = reviews(entry.getKey());
+                stages.put(
+                        entry.getKey(),
+                        new ReviewTimingStage(
+                                sorted.size(),
+                                cohort.size(),
+                                smallestRemainder(cohort, cohorts),
+                                quantile(sorted, 0.5),
+                                quantile(sorted, 0.9)));
+            }
+            return stages;
+        }
+    }
+
+    /** A difference describes a cohort only when every review of the smaller set belongs to the larger one. */
+    private static long smallestRemainder(Set<UUID> total, Collection<Set<UUID>> parts) {
+        return parts.stream()
+                .filter(part -> !part.isEmpty() && part.size() < total.size() && total.containsAll(part))
+                .mapToLong(part -> total.size() - part.size())
+                .min()
+                .orElse(0);
+    }
+
+    private enum Part {
+        QUEUE,
+        PREPARATION,
+        MODEL,
+        RUN_UNSPLIT,
+        POSTED
+    }
+
+    /** The time of each part of a set of reviews, and the reviews that each part holds time of. */
+    private static final class Parts {
+        private final Map<UUID, Map<Part, Double>> byReview = new HashMap<>();
+
+        void add(Part part, UUID review, double value) {
+            var durations = byReview.computeIfAbsent(review, key -> new EnumMap<>(Part.class));
+            if (value > 0) durations.merge(part, value, Double::sum);
+        }
+
+        Map<Part, Double> durations(UUID review) {
+            return byReview.getOrDefault(review, Map.of());
+        }
+
+        Set<UUID> cohort(Set<UUID> measured, Set<UUID> asked) {
+            var cohort = new HashSet<>(byReview.keySet());
+            cohort.addAll(measured);
+            cohort.addAll(asked);
+            return cohort;
+        }
+
+        ReviewTimingSums sums(double asked, Set<UUID> askedReviews, boolean posted, Set<UUID> measured) {
+            var seconds = new EnumMap<Part, Double>(Part.class);
+            var reviews = new EnumMap<Part, Set<UUID>>(Part.class);
+            byReview.forEach((review, durations) -> durations.forEach((part, value) -> {
+                seconds.merge(part, value, Double::sum);
+                reviews.computeIfAbsent(part, key -> new HashSet<>()).add(review);
+            }));
+            var parts = new ArrayList<>(reviews.values());
+            if (!askedReviews.isEmpty()) parts.add(askedReviews);
+            var all = new HashSet<UUID>();
+            parts.forEach(all::addAll);
+            var cohorts = new ArrayList<>(parts);
+            cohorts.add(all);
+            cohorts.add(measured);
+            long fewest = LongStream.concat(
+                            parts.stream().mapToLong(Set::size),
+                            cohorts.stream().mapToLong(cohort -> smallestRemainder(cohort, cohorts)))
+                    .filter(count -> count > 0)
+                    .min()
+                    .orElse(0);
+            return new ReviewTimingSums(
+                    asked,
+                    seconds.getOrDefault(Part.QUEUE, 0d),
+                    seconds.getOrDefault(Part.PREPARATION, 0d),
+                    seconds.getOrDefault(Part.MODEL, 0d),
+                    seconds.getOrDefault(Part.RUN_UNSPLIT, 0d),
+                    posted ? seconds.getOrDefault(Part.POSTED, 0d) : null,
+                    fewest);
+        }
     }
 
     private static double interval(Instant start, @Nullable Instant end, Instant cutoff) {

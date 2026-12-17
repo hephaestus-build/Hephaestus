@@ -106,7 +106,7 @@ function IntegrationOverviewCardContainer({
 			if (connectionId == null) {
 				return;
 			}
-			toast.message(`${entry.displayName}: ${returnedJobMessage(job)}`);
+			toast.info(`${entry.displayName}: ${returnedJobMessage(job)}`);
 			await queryClient.invalidateQueries({
 				queryKey: getConnectionSyncStatusQueryKey({ path: { workspaceSlug, connectionId } }),
 			});
@@ -123,13 +123,8 @@ function IntegrationOverviewCardContainer({
 			workspaceSlug={workspaceSlug}
 			entry={entry}
 			status={statusQuery.data}
-			isStatusLoading={statusQuery.isLoading}
-			isStatusError={statusQuery.isError}
-			statusError={statusQuery.error}
-			onRetryStatus={() => {
-				void statusQuery.refetch();
-			}}
-			isTriggering={triggerSync.isPending}
+			statusState={queryLoadState(statusQuery)}
+			pending={triggerSync.isPending}
 			onSync={() => {
 				if (connectionId == null) {
 					return;

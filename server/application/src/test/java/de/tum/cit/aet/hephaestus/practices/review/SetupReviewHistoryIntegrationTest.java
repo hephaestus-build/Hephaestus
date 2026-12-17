@@ -94,6 +94,7 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                         upstream.workspace().getId(),
                         new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null),
                         setup,
+                        accountId(upstream.admin()),
                         PageRequest.of(0, 20))
                 .getContent();
 
@@ -164,7 +165,8 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
         jdbc.update("UPDATE review_setup SET removed_at = now(), enabled = false WHERE id = ?", setup);
 
-        assertThat(summary(reviewed).setup()).isEqualTo(new ReviewSetupRefDTO(setup, "Repository check"));
+        assertThat(summary(reviewed, accountId(upstream.admin())).setup())
+                .isEqualTo(new ReviewSetupRefDTO(setup, "Repository check"));
     }
 
     @Test
@@ -178,14 +180,16 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         jdbc.update("DELETE FROM review_setup_practice WHERE setup_id = ?", setup);
         jdbc.update("DELETE FROM review_setup WHERE id = ?", setup);
 
-        assertThat(summary(reviewed).setup()).isNull();
+        assertThat(summary(reviewed, accountId(upstream.admin())).setup()).isNull();
     }
 
-    private ReviewSummaryDTO summary(Scan scan) {
+    private ReviewSummaryDTO summary(Scan scan, long reader) {
         return summaries
                 .list(
                         scan.workspaceId(),
                         new ReviewFilterParams(null, null, scan.id(), null, null, null, null, null, null, null),
+                        null,
+                        reader,
                         PageRequest.of(0, 1))
                 .getContent()
                 .getFirst();

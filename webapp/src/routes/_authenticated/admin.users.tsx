@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ShieldCheck, ShieldOff, UserCog, Users } from "lucide-react";
+import { ShieldCheck, ShieldOff, Users } from "lucide-react";
 import {
 	useDeferredValue,
 	useEffect,
@@ -38,7 +38,7 @@ import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { instanceAdminHead } from "@/lib/page-title";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { infiniteListState } from "@/runtime/tanstack-query/infinite-list";
+import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -86,9 +86,14 @@ function AdminUsersPage() {
 		...offsetPageParams,
 	});
 	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
-	const list = infiniteListState(listQuery, (pages) => ({
-		users: pages.flatMap((page) => page.content),
-	}));
+	const pausedNextPage = usePausedNextPage(listOptions.queryKey, listQuery.fetchStatus);
+	const list = infiniteListState(
+		listQuery,
+		(pages) => ({
+			users: pages.flatMap((page) => page.content),
+		}),
+		pausedNextPage,
+	);
 	const loaded = list.status === "ready" ? list : undefined;
 	const allUsers = loaded?.users ?? [];
 
@@ -241,7 +246,7 @@ function AdminUsersPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<UserCog />}
+				icon={<Users />}
 				title="Users"
 				description="Manage application accounts, roles, sessions, blocks, and support access."
 			/>
@@ -271,11 +276,7 @@ function AdminUsersPage() {
 			<AdminUsersTable
 				users={filteredUsers}
 				loading={list.status === "loading"}
-				loadFailure={
-					list.status === "error"
-						? { error: list.error, onRetry: list.onRetry, pending: listQuery.isFetching }
-						: undefined
-				}
+				loadFailure={list.status === "error" ? list : undefined}
 				hasSearch={term !== ""}
 				totalLoaded={allUsers.length}
 				currentUserId={currentUserId}

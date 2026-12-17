@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import {
 	Field,
 	FieldDescription,
-	FieldError,
 	FieldGroup,
 	FieldLabel,
 	FieldLegend,
@@ -93,7 +92,9 @@ export function PracticeAppliesWhenEditor({
 			id={id}
 			tabIndex={-1}
 			disabled={disabled}
-			aria-describedby={`${id}-description${hasText(error) ? ` ${id}-error` : ""}`}
+			render={
+				<fieldset aria-describedby={`${id}-description${hasText(error) ? ` ${id}-error` : ""}`} />
+			}
 			data-invalid={hasText(error) || undefined}
 		>
 			<FieldLegend variant="label">Applies when</FieldLegend>
@@ -111,7 +112,7 @@ export function PracticeAppliesWhenEditor({
 				return (
 					<FieldGroup key={controlId}>
 						<Field orientation="responsive">
-							<FieldLabel htmlFor={`${controlId}-kind`}>Condition {index + 1}</FieldLabel>
+							<FieldLabel>Condition {index + 1}</FieldLabel>
 							<Select
 								value={kind}
 								disabled={disabled}
@@ -121,7 +122,7 @@ export function PracticeAppliesWhenEditor({
 									label: CONDITIONS[option].label,
 								}))}
 							>
-								<SelectTrigger id={`${controlId}-kind`} className="w-full @md/field-group:w-56">
+								<SelectTrigger className="w-full @md/field-group:w-56">
 									<SelectValue>{presentation.label}</SelectValue>
 								</SelectTrigger>
 								<SelectContent aria-label={`Condition ${index + 1}`}>
@@ -136,13 +137,11 @@ export function PracticeAppliesWhenEditor({
 							</Select>
 						</Field>
 						{kind === "MERGED" ? null : (
-							<Field data-invalid={hasText(error) || undefined}>
-								<FieldLabel htmlFor={`${controlId}-values`}>
+							<Field invalid={hasText(error)}>
+								<FieldLabel>
 									{presentation.values} {index + 1}
 								</FieldLabel>
-								<FieldDescription id={`${controlId}-help`}>
-									{presentation.description}
-								</FieldDescription>
+								<FieldDescription>{presentation.description}</FieldDescription>
 								{kind === "HAS_ITEMS" ? (
 									<Select
 										value={hasText(text) ? text : null}
@@ -150,12 +149,7 @@ export function PracticeAppliesWhenEditor({
 										items={sources.map((source) => ({ value: source.source, label: source.label }))}
 										onValueChange={(next) => replace(index, { hasItems: next })}
 									>
-										<SelectTrigger
-											id={`${controlId}-values`}
-											className="w-full"
-											aria-describedby={`${controlId}-help`}
-											aria-invalid={hasText(error)}
-										>
+										<SelectTrigger id={`${controlId}-values`} className="w-full">
 											<SelectValue placeholder="Choose a source" />
 										</SelectTrigger>
 										<SelectContent aria-label={`Source ${index + 1}`}>
@@ -173,8 +167,6 @@ export function PracticeAppliesWhenEditor({
 										id={`${controlId}-values`}
 										value={text}
 										disabled={disabled}
-										aria-describedby={`${controlId}-help`}
-										aria-invalid={hasText(error)}
 										rows={3}
 										spellCheck={false}
 										onChange={(event) => replace(index, clauseOf(kind, event.target.value))}
@@ -199,7 +191,11 @@ export function PracticeAppliesWhenEditor({
 					</FieldGroup>
 				);
 			})}
-			{hasText(error) && <FieldError id={`${id}-error`}>{error}</FieldError>}
+			{hasText(error) && (
+				<div role="alert" className="text-sm font-normal text-destructive" id={`${id}-error`}>
+					{error}
+				</div>
+			)}
 			<Button
 				type="button"
 				variant="outline"

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -136,7 +137,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(admitted.getId()),
                 9L,
                 "U1");
-        UUID action = actions.enqueue(new ActionRequest(
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
                 workspaceId,
                 key,
@@ -144,10 +145,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance
                         .objectNode()
                         .put("effectId", ref.effectId().toString()),
-                null,
-                3,
-                null,
-                null));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
         if (connectionReplaced) {
             // The workspace's Slack connection changes after the effect was queued.
             ConnectionFixtures.reachState(admitted, IntegrationState.UNINSTALLED);
@@ -202,7 +200,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(admitted.getId()),
                 9L,
                 "U1");
-        UUID action = actions.enqueue(new ActionRequest(
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
                 workspaceId,
                 key,
@@ -210,10 +208,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance
                         .objectNode()
                         .put("effectId", ref.effectId().toString()),
-                null,
-                3,
-                null,
-                null));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
         if (connectionReplaced) {
             ConnectionFixtures.reachState(admitted, IntegrationState.UNINSTALLED);
             connections.saveAndFlush(admitted);

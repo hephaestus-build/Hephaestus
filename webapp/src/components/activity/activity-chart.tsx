@@ -20,23 +20,38 @@ export const TRACK_FILL = "var(--color-muted)";
 interface BarTooltipProps {
 	/** Injected by Recharts. */
 	active?: boolean;
-	/** Injected by Recharts: the hovered bucket's values. */
-	payload?: readonly { value?: unknown }[];
+	/** Injected by Recharts: the hovered bucket's values, and its row. */
+	payload?: readonly { value?: unknown; payload?: unknown }[];
 	/** Injected by Recharts: the hovered bucket's start, in milliseconds. */
 	label?: unknown;
 	/** What the number counts: "Merged", "Approved". */
 	name: string;
 	/** The bucket as the tooltip names it. */
 	bucketLabel: (start: Date) => string;
+	/** What stands for the number of a bucket whose row is marked withheld. */
+	withheldLabel?: string;
 }
 
 /**
  * One bar's tooltip, value first — the reader already knows which series they pointed at and wants
  * the number — then what it counts and when.
  */
-export function BarTooltip({ active, payload, label, name, bucketLabel }: BarTooltipProps) {
-	const value = payload?.[0]?.value;
-	if (active !== true || typeof value !== "number" || typeof label !== "number") {
+export function BarTooltip({
+	active,
+	payload,
+	label,
+	name,
+	bucketLabel,
+	withheldLabel,
+}: BarTooltipProps) {
+	const row: unknown = payload?.[0]?.payload;
+	const withheld = typeof row === "object" && row !== null && Reflect.get(row, "withheld") === true;
+	const value = withheld ? (withheldLabel ?? payload?.[0]?.value) : payload?.[0]?.value;
+	if (
+		active !== true ||
+		(typeof value !== "number" && typeof value !== "string") ||
+		typeof label !== "number"
+	) {
 		return null;
 	}
 	return (

@@ -15,8 +15,6 @@ const ready = {
 		workspaceAlerts: false,
 		emailAvailable: true,
 		deliveryConfigured: true,
-		weeklyDigest: false,
-		weeklyDigestAvailable: true,
 	},
 	pending: false,
 	onChange: fn(),
@@ -175,7 +173,12 @@ export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
 export const LoadError = meta.story({
 	args: {
-		state: { status: "error", error: new Error("Email preferences unavailable"), onRetry: fn() },
+		state: {
+			pending: false,
+			status: "error",
+			error: new Error("Email preferences unavailable"),
+			onRetry: fn(),
+		},
 	},
 });
 

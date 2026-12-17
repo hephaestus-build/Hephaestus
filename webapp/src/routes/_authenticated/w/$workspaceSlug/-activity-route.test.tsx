@@ -1324,7 +1324,7 @@ describe("Workspace activity", () => {
 				await queryClient.invalidateQueries({ queryKey, exact: true });
 			});
 
-			const warning = await screen.findByRole("alert");
+			const warning = await within(screen.getByRole("main")).findByRole("alert");
 			expect(served.map(({ status }) => status)).toStrictEqual([200, 503]);
 			expect(screen.queryByRole("table", { name: "People" })).not.toBeNull();
 			expect(screen.queryByRole("link", { name: "Bob" })).not.toBeNull();
@@ -1333,14 +1333,16 @@ describe("Workspace activity", () => {
 			await screen.findByRole("link", { name: "Grace" });
 			expect(served.map(({ status }) => status)).toStrictEqual([200, 503, 200]);
 			expect(screen.queryByRole("link", { name: "Bob" })).toBeNull();
-			expect(screen.queryByRole("alert")).toBeNull();
+			expect(within(screen.getByRole("main")).queryByRole("alert")).toBeNull();
 		});
 
 		it("does not call a failed first People read empty and retries it", async () => {
 			const user = userEvent.setup();
 			const served = servePeople([{ status: 503 }, recoveredPeople]);
 			renderRouteAtWithRouter("/w/acme/workspace-activity");
-			const warning = await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+			const warning = await within(
+				await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT),
+			).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
 
 			expect(screen.queryByRole("table", { name: "People" })).toBeNull();
 			expect(screen.queryByText(/^No activity/u)).toBeNull();
@@ -1388,7 +1390,7 @@ describe("Workspace activity", () => {
 				to: "/w/$workspaceSlug/workspace-activity",
 				params: { workspaceSlug: "other" },
 			});
-			const warning = await screen.findByRole("alert");
+			const warning = await within(screen.getByRole("main")).findByRole("alert");
 
 			expect(screen.queryByRole("table", { name: "People" })).toBeNull();
 			expect(screen.queryByRole("link", { name: "Bob" })).toBeNull();
@@ -1782,7 +1784,11 @@ describe("Workspace activity", () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/workspace-activity?repo=acme/old");
 
-		await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		await within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT)).findByRole(
+			"alert",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
 		await user.click(screen.getByRole("button", { name: "Reset" }));
 
 		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/workspace-activity"));
@@ -2286,6 +2292,118 @@ describe("Workspace activity", () => {
 			expect(visibility.map((url) => url.search)).toStrictEqual(["?hidden=true", "?hidden=false"]),
 		);
 		await screen.findByText("Bob is shown in activity again");
+	});
+
+	async function startHeldUndo() {
+		role = "ADMIN";
+		const user = userEvent.setup();
+		const response = deferred<Response>();
+		server.use(
+			http.patch("*/workspaces/acme/activity/people/8/public-visibility", async ({ request }) => {
+				visibility.push(new URL(request.url));
+				if (visibility.length === 2) {
+					return response.promise;
+				}
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/workspace-activity?detail=person:bob");
+		await confirmHide(user);
+
+		const messages = within(await screen.findByRole("region", { name: "Notifications" }));
+		const hidden = messages.getByRole("listitem", { name: "Bob is hidden from activity" });
+		const undo = within(hidden).getByRole("button", { name: "Undo" });
+		return { user, response, messages, hidden, undo };
+	}
+
+	it("holds Undo until the server restores visibility", async () => {
+		const { user, response, messages, hidden, undo } = await startHeldUndo();
+		try {
+			await user.click(undo);
+			await waitFor(() =>
+				expect(visibility.map((url) => url.search)).toStrictEqual([
+					"?hidden=true",
+					"?hidden=false",
+				]),
+			);
+			expect(within(hidden).getByRole("button", { name: "Undoing…" })).toBe(undo);
+			expect(undo.getAttribute("aria-busy")).toBe("true");
+			await user.click(undo);
+			expect(messages.queryByText("Bob is shown in activity again")).toBeNull();
+
+			await act(async () => {
+				response.resolve(new HttpResponse(null, { status: 204 }));
+			});
+
+			await messages.findByText("Bob is shown in activity again");
+			await waitFor(() => expect(hidden.isConnected).toBe(false));
+			expect(visibility.map((url) => url.search)).toStrictEqual(["?hidden=true", "?hidden=false"]);
+		} finally {
+			response.resolve(new HttpResponse(null, { status: 204 }));
+		}
+	});
+
+	it("keeps the failed Undo in place and lets the reader retry it", async () => {
+		const { user, response, messages, hidden, undo } = await startHeldUndo();
+		try {
+			await user.click(undo);
+			expect(within(hidden).getByRole("button", { name: "Undoing…" })).toBe(undo);
+			await act(async () => {
+				response.resolve(
+					HttpResponse.json(
+						{ status: 503, detail: "The workspace is unavailable." },
+						{ status: 503 },
+					),
+				);
+			});
+
+			const failure = await messages.findByRole("listitem", {
+				name: "We could not show Bob in activity again",
+			});
+			expect(failure).toBe(hidden);
+			within(failure).getByText("The workspace is unavailable. In workspace acme.");
+			const retry = await within(failure).findByRole("button", { name: "Retry" });
+			expect(retry).toBe(undo);
+			await user.click(retry);
+
+			await messages.findByText("Bob is shown in activity again");
+			await waitFor(() => expect(hidden.isConnected).toBe(false));
+			expect(visibility.map((url) => url.search)).toStrictEqual([
+				"?hidden=true",
+				"?hidden=false",
+				"?hidden=false",
+			]);
+		} finally {
+			response.resolve(new HttpResponse(null, { status: 204 }));
+		}
+	});
+
+	it("reports a failed restore after the reader closes its pending Undo", async () => {
+		const { user, response, hidden, undo } = await startHeldUndo();
+		try {
+			await user.click(undo);
+			expect(within(hidden).getByRole("button", { name: "Undoing…" })).toBe(undo);
+			await user.click(within(hidden).getByRole("button", { name: "Close message" }));
+			await waitFor(() => expect(hidden.isConnected).toBe(false));
+
+			await act(async () => {
+				response.resolve(
+					HttpResponse.json(
+						{ status: 503, detail: "The workspace is unavailable." },
+						{ status: 503 },
+					),
+				);
+			});
+
+			const messages = within(await screen.findByRole("region", { name: "Notifications" }));
+			const failure = await messages.findByRole("listitem", {
+				name: "We could not show Bob in activity again",
+			});
+			within(failure).getByText("The workspace is unavailable. In workspace acme.");
+			expect(visibility.map((url) => url.search)).toStrictEqual(["?hidden=true", "?hidden=false"]);
+		} finally {
+			response.resolve(new HttpResponse(null, { status: 204 }));
+		}
 	});
 
 	it("keeps another person's drawer open when an earlier hide finishes", async () => {

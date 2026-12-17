@@ -21,9 +21,11 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { toWire } from "@/test/to-wire";
 
 const FOLLOWS_WORKSPACE: FeedbackModeAssignment = {
-	effective: "APPROVE_FIRST",
+	effective: "AUTOMATIC",
 	override: null,
 	source: "WORKSPACE",
+	workCopyEnabled: true,
+	workCopyInEffect: true,
 };
 
 interface WirePracticeInput {
@@ -103,6 +105,7 @@ export function practiceSetupHandlers() {
 		),
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/practice-drafts/proposals", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices/definition-options", () =>
 			HttpResponse.json(mockDefinitionOptions),

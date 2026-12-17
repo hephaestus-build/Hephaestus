@@ -1,11 +1,16 @@
 # ADR 0178: AI processing is authorized for each purpose under the tightest rule
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-05
 **Authors:** Felix T.J. Dietrich
-**Supersedes, if accepted:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decisions 5 and 9–11. R6 keeps the price rules of decision 5. A model needs a declared price and starts disabled. A bound model cannot be repriced to unpriced or deleted.
+**Accepted by:** a coordinator decision of 2026-12-08.
 
-**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (proposed: the sponsorship scope and who pays, one Part B input and one R12 declaration). The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes) (accepted, Felix 2026-12-07, voice): one Mentor, two processing scopes, the migration and retention.
+**Basis:** Felix's decisions of 2026-12-07 § 4 state the scope model, the migration, retention and institutional sign-off. They do not state the other rules of this ADR. Felix has not accepted those rules himself.
+**Still open:** the amendment of 2026-12-06 stays proposed. The caps, the funding model, payer transfer, the personal allowance and the retention duration stay open for Felix.
+
+**Supersedes:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decisions 5 and 9–11. R6 keeps the price rules of decision 5. A model needs a declared price and starts disabled. A bound model cannot be repriced to unpriced or deleted.
+
+**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (proposed: the sponsorship scope and who pays, one Part B input and one R12 declaration). The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes) (accepted, Felix 2026-12-07, voice): one Mentor, two processing scopes, the migration and retention. [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) (accepted, Felix 12-05 call) sets the sponsorship period through the amendment of 2026-12-06, which stays proposed. The [amendment of 2026-12-09](#amendment-of-2026-12-09-institutional-reviews-no-latch-and-four-rules-not-to-build) (accepted, a coordinator decision): institutional reviews use the workspace's model, no latch, and four rules not to build.
 
 ## Context
 
@@ -19,24 +24,24 @@ An account with no AI choice is asked to choose before its first personal use (`
 
 ## Considered options
 
-| Option | Cost and outcome |
-| --- | --- |
-| G1. Ask at sign-up | One prompt to audit. Later uses can exceed what the person understood. Reject. |
-| G2. Ask at use only | The question has context. Without a ceiling, each new use can prompt. Use the timing in G5. |
-| G3. One platform switch | A simple default. It cannot allow Ask and decline reviews. Keep a preference as a ceiling in G5. |
-| G4. Each space decides | Policy fits local needs, but a space could widen a person's choice. Reject. |
-| G5. Combine a personal ceiling, space rules, and authorization at use | The tightest rule applies. Settings and receipts must make each control clear. Adopt. |
-| G6. Inherit the space's choice | Less setup, but an inherited choice would act as permission. Let the space offer an exception in G5. |
+| Option                                                                | Cost and outcome                                                                                     |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| G1. Ask at sign-up                                                    | One prompt to audit. Later uses can exceed what the person understood. Reject.                       |
+| G2. Ask at use only                                                   | The question has context. Without a ceiling, each new use can prompt. Use the timing in G5.          |
+| G3. One platform switch                                               | A simple default. It cannot allow Ask and decline reviews. Keep a preference as a ceiling in G5.     |
+| G4. Each space decides                                                | Policy fits local needs, but a space could widen a person's choice. Reject.                          |
+| G5. Combine a personal ceiling, space rules, and authorization at use | The tightest rule applies. Settings and receipts must make each control clear. Adopt.                |
+| G6. Inherit the space's choice                                        | Less setup, but an inherited choice would act as permission. Let the space offer an exception in G5. |
 
 Processing modes are processor classes with no total order.
 
-| Class | Meaning |
-| --- | --- |
-| PM0 | No AI. Make no model call. |
-| PM1 | On-device. Requires a device model and has no payer. |
-| PM2 | Institution-hosted. Name the operating institution. |
-| PM3 | Approved external cloud under Part B terms. |
-| PM4 | Bring your own provider. The space can refuse PM4 for its data. |
+| Class | Meaning                                                         |
+| ----- | --------------------------------------------------------------- |
+| PM0   | No AI. Make no model call.                                      |
+| PM1   | On-device. Requires a device model and has no payer.            |
+| PM2   | Institution-hosted. Name the operating institution.             |
+| PM3   | Approved external cloud under Part B terms.                     |
+| PM4   | Bring your own provider. The space can refuse PM4 for its data. |
 
 PM1 and personal PM4 are future routes.
 
@@ -54,7 +59,7 @@ Joining makes no model call. Every required task has a path without AI.
 Ask when the purpose, audience, processor organization or jurisdiction, data category, capability, payer, or retention terms change.
 Batch questions for the same change. The person can grant standing permission. A refusal keeps their words and the manual path.
 
-**R4. Intersect the allowed sets.** For the purpose, intersect the space policy, instance catalog, source permissions, and the ceiling of every included subject (personal scope; see the amendment of 2026-12-07).
+**R4. Intersect the allowed sets.** For the purpose, intersect the space policy, instance catalog, source permissions, and the ceiling of every included subject (personal scope). The amendment of 2026-12-07 defines that scope.
 In the personal scope, apply the requester's ceiling as well.
 
 The declared tier supplies the processor class. Include processor classes and named processors in the sets. Require valid authorization within the intersection and an enabled assignment.
@@ -65,6 +70,7 @@ Only the person's allowed set can expand, for the named purpose, processor, and 
 An exception takes effect only after explicit acceptance, including after “Not now”.
 
 **R6. Separate processing, credentials, sponsorship, and model.** Bind the purpose and the named payer at thread start. No classifier picks the payer.
+How a payer transfers to another payer stays open for Felix.
 Before execution, verify the sponsor's identity and its authorization for the named purpose.
 
 The gates of ADR 0083 then apply at submission, claim and proxy. The proxy holds the upper bound of each call. No money is reserved ahead of that hold.
@@ -125,16 +131,16 @@ The institution or course owner identifies each required task and its path witho
 
 The rules preserve manual work and give the person a record of what ran. They require processor records and can stop work when a route cannot be verified.
 
-| Current state | Migration |
-| --- | --- |
-| `ai_choice = NO_AI` | PM0 for every purpose. |
-| `ai_choice = IN_HOUSE_ONLY` | PM2 ceiling for previously used reviews and conversation. |
-| `ai_choice = CLOUD` | PM2 and PM3 ceiling for the same purposes, subject to R9. |
-| `ai_choice = null` | No personal processing until the person answers at their first personal use ([amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes)). |
-| `ai_personal_scope_at` | Standing permission for personal Ask within the same reach. |
-| “Choice required” latch | Remove it. A space can offer an exception under R5. |
-| Workspace assignments | Keep the ADR 0083 model bindings. |
-| Host, MCP, support-share, Slack channel, and browser grants | Keep their reach. Declare whether they process a person's content. |
+| Current state                                               | Migration                                                                                                                                                           |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ai_choice = NO_AI`                                         | PM0 for every purpose.                                                                                                                                              |
+| `ai_choice = IN_HOUSE_ONLY`                                 | PM2 ceiling for previously used reviews and conversation.                                                                                                           |
+| `ai_choice = CLOUD`                                         | PM2 and PM3 ceiling for the same purposes, subject to R9.                                                                                                           |
+| `ai_choice = null`                                          | No personal processing until the person answers at their first personal use ([amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes)). |
+| `ai_personal_scope_at`                                      | Standing permission for personal Ask within the same reach.                                                                                                         |
+| “Choice required” latch                                     | Remove it. A space can offer an exception under R5.                                                                                                                 |
+| Workspace assignments                                       | Keep the ADR 0083 model bindings.                                                                                                                                   |
+| Host, MCP, support-share, Slack channel, and browser grants | Keep their reach. Declare whether they process a person's content.                                                                                                  |
 
 Give each person one notice and a way to review the mapping. The migration must never widen effective permission.
 The table maps personal settings to the personal scope only. It never applies No AI to an authorized institutional review ([amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes)).
@@ -163,9 +169,9 @@ Exercise revocation races at each existing fence and compare outcomes across cli
 
 **R6, the sponsorship scope.**
 
-- A sponsorship names its purposes and the people it covers. It names its period if it has one. Whether it has a period depends on the funding model, whose caps stay open (ADR 0180, proposed).
-- A workspace can have an end date. The period then ends at that date, unless the sponsor sets an earlier date (ADR 0180 decision 2, proposed). An early stop by the sponsor is not a second lifecycle date of the workspace.
-- Without a workspace end date, the sponsor sets the period. A project has no end date of its own (ADR 0180 decision 1).
+- A sponsorship names its purposes and the people it covers. It names its period if it has one. Whether it has a period depends on the funding model, whose caps stay open for Felix ([ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md)).
+- A workspace can have an end date. The period then ends at that date, unless the sponsor sets an earlier date ([ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) decision 2). An early stop by the sponsor is not a second lifecycle date of the workspace.
+- Without a workspace end date, the sponsor sets the period. A project has no end date of its own ([ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) decision 1).
 - The sponsor sees a total for each purpose.
 - A total counts the covered people who used the purpose.
 - Each total follows the whole disclosure rule of [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 14.
@@ -178,7 +184,7 @@ Exercise revocation races at each existing fence and compare outcomes across cli
 - The sponsor sees no person's content and no person's use.
 - A sponsorship can cover private mentoring about the workspace's work. It gives the sponsor no read of that mentoring.
 - **Who pays (Felix, 12-05 call).** A team review uses the project or team budget. Private use charges the person or an explicit sponsorship, never the workspace only because a turn read its sources.
-- ADR 0180 compares the funding models. This ADR chooses none.
+- [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) compares the funding models. This ADR chooses none.
 
 **R12, one more declaration.**
 
@@ -193,12 +199,12 @@ The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing
 
 ## Amendment of 2026-12-07: one Mentor, two processing scopes
 
-**Status of this amendment:** Accepted (Felix, 2026-12-07, voice). The rest of this ADR stays proposed.
+**Status of this amendment:** Accepted (Felix, 2026-12-07, voice).
 
 1. **One Mentor.** Individual and team mentoring are one Mentor, not two products.
    A Practice Review can run on its own. The Mentor can then use its result to give feedback in the places that the review's audience allows.
 2. **Two processing scopes.** The scope, purpose and audience of a run are separate from a person's personal settings. Neither scope grants the other access.
-   - **Institutional scope:** a review that an institution authorizes for a course or a team, such as a review of a team's pull request.
+   - **Institutional scope:** a review that an institution authorizes for a course or a team. An example is a review of a team's pull request.
    - **Personal scope:** a person's own mentoring, such as Ask privately.
 3. **Institutional reviews.** An authorized course or team review does not need each student to set up personal mentoring before it runs.
    - The institution gives a clear notice before the first review. The notice names the choices that the institution approved. The first review comment is not the notice.
@@ -209,22 +215,91 @@ The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing
    - An account with no choice gets no personal processing until the person answers at their first personal use.
 5. **Migration.** The migration table applies to the personal scope only. No mapping applies a blanket No AI setting to an authorized institutional review.
 6. **Retention.** The operator records the retention terms of a route when they set up the provider, not for each request.
-   A route with unknown retention is not allowed for processing a person's or a team's work until its terms are recorded. A route with approved terms keeps working.
+   A route with unknown retention is not allowed for processing a person's or team's work until its terms are recorded. A route with approved terms keeps working.
    The retention duration stays open ([ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md)).
 7. **Institutional sign-off.** Hephaestus never infers an institution's approval. The inputs of Part B come from the institution.
 
 - **This replaces these clauses:**
-  - R3 and R4: the standing permission, the ceiling of every included subject and the requester's ceiling apply in the personal scope. An institutional review uses the institution's authorization and its notice.
+  - R3 and R4 change. The standing permission, the ceiling of every included subject and the requester's ceiling apply in the personal scope. An institutional review uses the institution's authorization and its notice.
   - R9: the open question on an allowance for an existing route with unknown retention.
   - § Consequences: the row for `ai_choice = null` now states the decision.
   - The amendment of 2026-12-06: its open items on the null migration and unknown retention.
 
 **Confirmation of this amendment:** tests before release.
 
-- A team review that the institution authorized runs for a student who never chose a personal AI setting, after the notice.
+- An institution-authorized team review runs for a student who never chose a personal AI setting, after the notice.
 - That student's first personal use asks the question. No personal processing runs before the answer.
 - An explicit `NO_AI` choice stops personal processing and does not change the team review.
 - A route with unknown retention is refused for every review and personal use. A route with recorded terms is selected.
+
+## Update — 2026-12-09: an AI choice covers a person's own work
+
+**Status of this update:** Accepted (Felix, 2026-12-09). It states what R4 means by "every included subject".
+In a team review, the subjects are the developers whose changes it reviews.
+The 12-07 amendment still applies to everyone else on the team.
+The coordinator decided these two team-review rules on 2026-12-09.
+
+A person's AI choice governs AI processing of their own work as the subject of a review, and the feedback about them.
+Their own work is their changes, their items and their messages.
+It does not govern the repository files that a review reads as context for someone else's work.
+The repository belongs to the team, and an admin connects it.
+
+- **Who is checked.** Capture checks the item's author, assignees, review author and merger.
+  For a diff, tree or commit record, it checks the authors, committers and co-authors of the commits.
+  It checks thread resolvers and the people that an event review retained.
+  It also checks the authors of the comments, threads and replies that a source holds.
+- **Not subjects.** Someone who only committed earlier is no subject of a review of another person's change.
+- **Erased past authors.** The coordinator decided this on 2026-12-09.
+  Erasure removes the person from commit rows and evidence copies.
+  It does not rewrite the team's upstream history.
+- **Names that remain.** The coordinator decided to accept this on 2026-12-09.
+  Feedback can name a past committer, because result admission refuses @-mentions and Slack syntax only.
+  The checkout and the mirror keep upstream Git authorship.
+- **Rejected: a refusal for each file.** It needs blame for every line, and it hides files that the team owns.
+- **Rejected: a refusal for the whole history.** One past contributor would withhold every repository-reading practice for the team.
+
+## Amendment of 2026-12-09: institutional reviews, no latch, and four rules not to build
+
+**Status of this amendment:** Accepted by the coordinator on 2026-12-09.
+On that date Felix directed the coordinator to remove privacy measures that went beyond the needs of the law and the product.
+Felix has not accepted the text himself.
+
+1. **Institutional reviews use the workspace's model.** In a team workspace, a practice review uses the workspace's review binding. Neither a person's ceiling (In-house only, Cloud) nor a missing AI choice filters that model. Erasure stops a review about that person. An explicit No AI choice also stops that review and all feedback about the person. This rule applies until a review can leave out the person's own words. Then the team review runs without those words and makes no claim about the person. This follows the intent of the amendment of 2026-12-07.
+2. **No latch.** The "choice required" setting is deleted, as R2 decides. Joining a workspace and getting its reviews need no AI choice.
+3. **Personal scope.** Ask in a workspace and reviews in a personal workspace are the person's own mentoring. Mentor work for one person also belongs to this scope. The person's AI choice limits the models for all three. Without a choice, none of these requests can use a model.
+4. **Retention terms are a setup field, never a runtime refusal.** The operator records a route's retention terms when they set up the provider. Setup refuses to save a route without them. The system never refuses a saved route at runtime because of its terms. This replaces the runtime refusal for unknown retention in item 6 and the corresponding confirmation check.
+5. **A sponsor sees its totals.** For each purpose and period, the sponsor sees how much it spent and how many calls it funded. This report has no figure for an individual. The proposed amendment of 2026-12-06 included dominance and open-row rules in R6. The coordinator did not adopt those rules.
+6. **The Slack DM grant is one toggle** ([ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md), amendment of 2026-12-09).
+
+**This amendment replaces the following clauses:**
+
+- R3 and R4 for reviews in a team workspace.
+- The "Choice required" latch row in Consequences.
+- Item 6 of the amendment of 2026-12-07 and its confirmation check on unknown retention.
+- The 2026-12-07 confirmation check that No AI does not change the team review. This exception lasts until a review can leave out the person's words.
+- The dominance and open-row bullets of R6 in the proposed amendment of 2026-12-06.
+
+**Confirmation of this amendment:** `MemberAiRoutingAdapterTest` and the review claim integration test fail in each of these cases:
+
+- A team review does not use the workspace's model because a person has no choice.
+- A team review does not use the workspace's model because a person's ceiling excludes it.
+- A person with No AI gets a review.
+- A workspace Ask runs for a person with no choice.
+
+## Amendment of 2026-12-10: who is an included subject
+
+**Status of this amendment:** Accepted (coordinator, 2026-12-09).
+
+1. A run includes a person as a subject if it reviews their own work or gives feedback about them.
+2. A person whose words a capture only quotes is not an included subject of that result. Examples are a commenter, a reviewer or a merger on another developer's work.
+   - Their later **No AI** choice or account block does not close the stored result.
+   - Their erasure, or a processing suppression that covers them, closes it.
+   - The capture still records their copied identity, so that erasure finds their words.
+3. The source check of a work item applies its own rules to the people on that item.
+
+- **This clarifies:** R4 ("the ceiling of every included subject") and § Consequences ("Keep checks for every subject").
+
+**Confirmation of this amendment:** `ResultSourceAuthorizationTest` and `MigratedHistoryReadIntegrationTest`.
 
 ## Revisit trigger
 

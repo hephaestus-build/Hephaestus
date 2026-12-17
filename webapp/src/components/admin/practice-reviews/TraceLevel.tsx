@@ -111,6 +111,7 @@ function TraceBody({
 				<QueryErrorAlert
 					error={chain.error}
 					title="We could not load this trace"
+					pending={chain.pending}
 					onRetry={chain.onRetry}
 				/>
 			);

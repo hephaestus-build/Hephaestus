@@ -74,10 +74,7 @@ export function ResultsListPage({
 				record={record}
 			/>
 			{summary}
-			{results.status === "error" && (
-				<ResultRows state={{ status: "error", error: results.error, onRetry: results.onRetry }} />
-			)}
-			{results.status === "loading" && <ResultRows state={{ status: "loading" }} />}
+			{results.status !== "ready" && <ResultRows state={results} />}
 			{results.status === "ready" && (
 				<>
 					<ReviewListRefresh failure={results.refreshFailure} noun="observations" />

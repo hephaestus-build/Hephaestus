@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796214968582-1" author="hephaestus">
+        <comment>A mentor answer vote is a person's Helpful or Not helpful on one of the mentor's answers to them. The row exists only while there is a vote. It belongs to the answer's person and goes with the answer, so its place, its request, its workspace purge and the person's erasure remove it too. A person-data request lists and erases it.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- A foreign key ignores row-level security, so the vote's key names the answer's account.
+ALTER TABLE public.mentor_message ADD CONSTRAINT uk_mentor_message_owner UNIQUE (account_id, id);
+
+CREATE TABLE public.mentor_answer_vote (
+    id UUID NOT NULL CONSTRAINT mentor_answer_votePK PRIMARY KEY,
+    account_id BIGINT NOT NULL,
+    answer_id UUID NOT NULL,
+    vote VARCHAR(16) NOT NULL,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    CONSTRAINT ck_mentor_answer_vote_vote CHECK (vote IN ('HELPFUL', 'NOT_HELPFUL')),
+    -- One vote per person and answer; only the answer's own person votes.
+    CONSTRAINT uk_mentor_answer_vote_answer UNIQUE (account_id, answer_id),
+    CONSTRAINT sfk_mentor_answer_vote_answer FOREIGN KEY (account_id, answer_id)
+        REFERENCES public.mentor_message (account_id, id) ON DELETE CASCADE
+);
+
+ALTER TABLE public.mentor_answer_vote ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentor_answer_vote_owner ON public.mentor_answer_vote TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+LOCK TABLE public.mentor_answer_vote IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_answer_vote) THEN
+        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to reverse the mentor answer votes with rows.';
+    END IF;
+END
+$$;
+DROP TABLE public.mentor_answer_vote;
+ALTER TABLE public.mentor_message DROP CONSTRAINT uk_mentor_message_owner;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

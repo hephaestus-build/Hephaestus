@@ -181,14 +181,6 @@ messages of each. Each message has `sentAt` and `byYou`; a thread's `truncated` 
 and the file's `truncated` means older threads were. Treat it as collaboration context, not something to quote back
 casually or police in public.
 
-## inputs/context/weekly_digest.json
-
-When you write a weekly digest, or reply in a thread on it, the digest as it reads now: the week (`windowStart`, `windowEnd`, `timeZone`), the
-`feedback` that reached the developer in it with where each piece landed, the `resultIds` and `problemIds` behind each
-piece, the `changes` on their practice page, and how many pieces are `waiting` there. It says nothing new about the
-developer. A piece marked `withdrawn` was taken back by a workspace admin: do not discuss what it said. Empty outside
-a digest turn or such a thread.
-
 ## inputs/context/outline_docs.json
 
 `documents` holds up to 15 of the team's Outline documents, ranked against the developer's current message, with titles, authors, a

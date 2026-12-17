@@ -116,6 +116,16 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldDegradeARegisteredConnectionWhenDeliveryFails() {
+            when(connectionService.findActiveGitLabConfig(WORKSPACE_ID))
+                    .thenReturn(Optional.of(
+                            gitLabConfig(99L).withWebhookFailure(ConnectionConfig.WebhookFailure.CONNECTION_ERROR)));
+            ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
+            assertThat(details.webhookRegistered()).isTrue();
+            assertThat(details.vendorHealthDegraded()).isTrue();
+        }
+
+        @Test
         void shouldReportWebhookNotRegisteredWhenIdAbsent() {
             when(connectionService.findActiveGitLabConfig(WORKSPACE_ID)).thenReturn(Optional.of(gitLabConfig(null)));
 

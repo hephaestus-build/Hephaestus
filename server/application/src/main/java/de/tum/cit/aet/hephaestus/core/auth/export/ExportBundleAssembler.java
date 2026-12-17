@@ -149,7 +149,8 @@ public class ExportBundleAssembler {
                 List.of(),
                 List.of(),
                 List.of(),
-                null);
+                null,
+                List.of());
     }
 
     private static GitProviderRegistry.IdentityKey key(Identity identity) {
@@ -164,6 +165,7 @@ public class ExportBundleAssembler {
                 il.getProviderUserKey(),
                 profile == null ? null : profile.login(),
                 profile == null ? null : profile.displayName(),
+                il.getIdentifier(),
                 il.getLinkedAt(),
                 il.getLastLoginAt());
     }

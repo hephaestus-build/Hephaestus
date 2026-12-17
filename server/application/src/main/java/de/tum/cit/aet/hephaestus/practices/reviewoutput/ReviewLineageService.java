@@ -28,6 +28,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -50,7 +52,8 @@ public class ReviewLineageService {
     private final EvidenceAuthorization authorization;
     private final TeamContentReader teamContent;
 
-    public ReviewLineageDTO graph(long ws, ReviewLineageFilterParams filter) {
+    /** The lineage that {@code readerAccountId} may read. A trial that the reader did not start reads as unknown. */
+    public ReviewLineageDTO graph(long ws, ReviewLineageFilterParams filter, long readerAccountId) {
         var kind = filter.kind();
         var itemId = filter.itemId();
         var reviewId = filter.reviewId();
@@ -85,15 +88,20 @@ public class ReviewLineageService {
                     .get(itemId);
             if (item == null) throw missing(root);
             nodes.put(key(kind, root), new ReviewLineageNodeDTO(key(kind, root), kind, item, null, null, null, null));
-            reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(ws, itemId).stream()
+            reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(ws, itemId).stream()
                     .filter(content::shows)
+                    .filter(review -> !review.isTrialOfAnother(readerAccountId))
                     .limit(LIMIT)
                     .map(r -> r.getId())
                     .forEach(reviewIds::add);
         }
         if (kind == LineageKind.REVIEW) {
             reviewIds.add(Objects.requireNonNull(reviewId));
-            content.require(reviewQuery.require(ws, reviewId));
+            var review = reviewQuery.require(ws, reviewId);
+            // A trial writes no result, so only an item or a review id leads to one.
+            if (review.isTrialOfAnother(readerAccountId))
+                throw new EntityNotFoundException("Review", reviewId.toString());
+            content.require(review);
         }
         if (kind == LineageKind.PROBLEM) {
             var problem = problems.findByIdAndWorkspaceId(Objects.requireNonNull(problemId), ws)
@@ -131,7 +139,10 @@ public class ReviewLineageService {
                     .limit(LIMIT)
                     .forEach(feedbackIds::add);
         }
-        var rows = results.findByWorkspaceIdAndIdIn(ws, resultIds);
+        // The read has no order, so the graph lists the results in the order it reached them.
+        var byId = results.findByWorkspaceIdAndIdIn(ws, resultIds).stream()
+                .collect(Collectors.toMap(Result::getId, Function.identity()));
+        var rows = resultIds.stream().map(byId::get).filter(Objects::nonNull).toList();
         var facts = rows.stream().map(Result::facts).toList();
         var permitted = authorization.permitsAll(ws, facts, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
         for (var v : views.operatorViews(ws, facts)) {

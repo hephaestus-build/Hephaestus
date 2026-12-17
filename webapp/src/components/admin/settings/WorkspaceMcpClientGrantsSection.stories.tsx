@@ -20,7 +20,7 @@ const grant = {
 const meta = preview.meta({
 	component: WorkspaceMcpClientGrantsSection,
 	tags: ["autodocs"],
-	args: { grants: [grant], onRetry: fn(), onRevoke: fn() },
+	args: { pending: false, grants: [grant], onRetry: fn(), onRevoke: fn() },
 });
 
 export const Connected = meta.story({

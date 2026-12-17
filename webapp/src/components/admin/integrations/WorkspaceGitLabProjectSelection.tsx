@@ -33,6 +33,7 @@ interface WorkspaceGitLabProjectSelectionProps {
 	/** Reading the choice again failed; the choice last read stays, with the failure above it. */
 	refreshFailure?: RefreshFailure;
 	onRetry?: () => void;
+	retryPending: boolean;
 	pending: boolean;
 	saveError: unknown;
 	/** Resolves once the server answered; the shown choice follows the server, not the request. */
@@ -49,6 +50,7 @@ export function WorkspaceGitLabProjectSelection({
 	error,
 	refreshFailure,
 	onRetry,
+	retryPending,
 	pending,
 	saveError,
 	onSelectionChange,
@@ -100,6 +102,7 @@ export function WorkspaceGitLabProjectSelection({
 				<QueryErrorAlert
 					error={error}
 					title="We could not load the project choice"
+					pending={retryPending}
 					onRetry={onRetry}
 				/>
 			);

@@ -84,6 +84,21 @@ public class TestSecurityConfig {
             if (token.startsWith("mock-jwt-member-")) {
                 return numericSubject(token, token.substring("mock-jwt-member-".length()));
             }
+            // "mock-jwt-installed-<accountId>": a member signed in through an installed client, which carries the
+            // client session id as `sid` (a browser token has none).
+            if (token.startsWith("mock-jwt-installed-")) {
+                Jwt member = numericSubject(token, token.substring("mock-jwt-installed-".length()));
+                return Jwt.withTokenValue(token)
+                        .headers(headers -> headers.putAll(member.getHeaders()))
+                        .claims(claims -> claims.putAll(member.getClaims()))
+                        .claim(
+                                "sid",
+                                UUID.nameUUIDFromBytes(("sid-" + token).getBytes(StandardCharsets.UTF_8))
+                                        .toString())
+                        .issuedAt(Instant.now())
+                        .expiresAt(Instant.now().plusSeconds(3600))
+                        .build();
+            }
             // "mock-jwt-admin-<accountId>": an instance administrator.
             if (token.startsWith("mock-jwt-admin-")) {
                 return numericSubject(token, token.substring("mock-jwt-admin-".length()), "app_admin");

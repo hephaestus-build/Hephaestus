@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageSupport;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedReviewQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
@@ -137,16 +138,60 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
         }
     }
 
-    @Test
-    void shouldNotReadWorkLabelsWhenHistoricalCopyAuthorityFails() {
-        doReturn(false).when(earlier).copyAuthorityComplete();
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "missing",
+                "authority",
+                "author",
+                "outcome",
+                "practice",
+                "item",
+                "kind",
+                "summary",
+                "explanation",
+                "evidence",
+                "time"
+            })
+    void shouldRefuseAllPageSupportWhenTheOlderWorkNoLongerMatches(String change) {
+        switch (change) {
+            case "missing" ->
+                when(history.find(1, earlier.resultId(), 5, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                        .thenReturn(Optional.empty());
+            case "authority" -> doReturn(false).when(earlier).copyAuthorityComplete();
+            case "author" -> doReturn(6L).when(earlier).developerAccountId();
+            case "outcome" -> doReturn(ResultOutcome.MET).when(earlier).outcome();
+            case "practice" -> doReturn("naming").when(earlier).practiceSlug();
+            case "item" -> doReturn(85L).when(earlier).itemId();
+            case "kind" -> doReturn("scm.issue").when(earlier).itemKind();
+            case "summary" -> doReturn("Changed summary").when(earlier).summary();
+            case "explanation" -> doReturn("Changed explanation").when(earlier).explanation();
+            case "evidence" ->
+                doReturn(new JsonMapper().createObjectNode()).when(earlier).evidence();
+            case "time" -> doReturn(AT.plusSeconds(1)).when(earlier).recordedAt();
+            default -> throw new AssertionError(change);
+        }
 
         var read = composition.read(job, admitted);
         assertThat(Objects.requireNonNull(read.context().practicePageSupport()).state())
                 .isEqualTo(PracticePageSupport.State.REFUSED);
+        assertThat(read.support()).isEmpty();
         assertThat(read.supportItems()).isEmpty();
         assertThat(read.context().conversationEligibility()).isEqualTo(conversation);
         verifyNoInteractions(references);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReadNoPrivateFeedbackWithoutOneIdentifiedDeveloper(boolean mixed) {
+        var candidate = spy(admitted.getFirst().candidate());
+        doReturn(mixed ? 6L : null).when(candidate).developerId();
+        var other = new AdmittedResultSnapshot(UUID.randomUUID(), candidate, List.of());
+        var rows = mixed ? List.of(admitted.getFirst(), other) : List.of(other);
+
+        assertThat(composition.privateProgress(job, rows)).isEqualTo(PrivateFeedbackProgress.NONE);
+        assertThat(composition.read(job, rows).context()).isEqualTo(new FeedbackCompositionContext(null, null));
+        verifyNoInteractions(feedback, history, references);
     }
 
     @Test

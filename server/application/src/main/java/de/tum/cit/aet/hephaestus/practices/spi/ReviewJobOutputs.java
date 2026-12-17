@@ -4,16 +4,19 @@ import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
 
-/** The output that a review's jobs store. It holds the measured candidates, which can quote the reviewed work. */
+/**
+ * What a review's jobs store that can quote the reviewed work: their output, which holds the measured candidates, and
+ * the copy of the work that they keep for a composition.
+ */
 public interface ReviewJobOutputs {
-    /** The reviews among {@code reviewIds} with a job that still stores its output. */
+    /** The reviews among {@code reviewIds} with a job that still stores its output or a copy of the work. */
     Set<UUID> reviewsHoldingOutput(long workspaceId, Collection<UUID> reviewIds);
 
     /**
-     * Clears the output of the review's settled jobs. Settlement reads it, so a job that is queued, running or not yet
-     * settled keeps it.
+     * Clears the output of the review's settled jobs and deletes their copy of the work. A job that is queued, running
+     * or not yet settled can still read them, so it keeps them.
      *
-     * @return the jobs cleared
+     * @return the outputs cleared plus the copies deleted
      */
     int clearSettled(long workspaceId, UUID reviewId);
 }

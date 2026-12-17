@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -49,7 +50,10 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"account_id", "owner_kind", "id"}),
             @UniqueConstraint(
                     name = "uk_mentor_request_team",
-                    columnNames = {"team_id", "workspace_id", "id"})
+                    columnNames = {"team_id", "workspace_id", "id"}),
+            @UniqueConstraint(
+                    name = "uk_mentor_request_work_place",
+                    columnNames = {"work_place_id", "workspace_id", "id"})
         },
         indexes = {
             @Index(name = "idx_mentor_request_source", columnList = "account_id, source_id, owner_kind"),
@@ -72,10 +76,16 @@ public class MentorRequest {
     /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
     private @Nullable UUID teamId;
 
+    /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
+    private @Nullable Long workPlaceId;
+
     /** The team's workspace, which a team's row always names. */
     private @Nullable Long workspaceId;
 
-    /** A message request names its source and route; a review request names its event and review instead. */
+    /**
+     * A message request names its source and route; a review request names its event and review instead. A question in
+     * a team's thread also names the review that the thread discusses, so only the kind tells the two apart.
+     */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     @ColumnDefault("'MESSAGE'")
@@ -157,6 +167,11 @@ public class MentorRequest {
     @Column(length = 32)
     private @Nullable ReviewOutcome postOutcome;
 
+    /** The step that refused the mentor's answer, only beside the work outcome {@code CHECK_REFUSED}. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private @Nullable CheckRefusal workRefusal;
+
     /**
      * Raised under the request lock by a Stop, a delete, or an unauthorized edit, whether the request is live or
      * settled. An effect pins it, and its delivery is refused once it moved: a Stop that lost to completion still
@@ -185,6 +200,10 @@ public class MentorRequest {
                 new ReviewScope.Team(
                         Objects.requireNonNull(workspaceId, "A team request names its workspace"),
                         Objects.requireNonNull(teamId, "A team request names its team"));
+            case WORK_PLACE ->
+                new ReviewScope.WorkPlace(
+                        Objects.requireNonNull(workspaceId, "A work place's request names its workspace"),
+                        Objects.requireNonNull(workPlaceId, "A work place's request names its work place"));
         };
     }
 
@@ -247,7 +266,17 @@ public class MentorRequest {
         OWNER_UNAVAILABLE,
         TEAM_UNAVAILABLE,
         DIGEST_CONFLICT,
-        REVIEWED
+        REVIEWED,
+        /** The workspace's budget or the call bound refused the model call. */
+        LIMIT_REACHED,
+        /** The provider refused the model call with a final client error, such as a revoked key. */
+        PROVIDER_REFUSED,
+        /** Another Slack post already answers the question's source (reply coverage), so this request posts none. */
+        ALREADY_ANSWERED,
+        /** The sealed review failed or was cancelled, so there is nothing final to decide. */
+        REVIEW_NOT_COMPLETED,
+        /** A team review whose workspace's team AI rule does not let a model read it. */
+        TEAM_AI_NOT_PERMITTED
     }
 
     public enum State implements Lifecycle<State> {
@@ -268,8 +297,9 @@ public class MentorRequest {
         @Override
         public boolean canTransitionTo(State next) {
             return switch (this) {
-                // A queued attempt that runs out of work time before any claim fails its open request.
-                case OPEN -> next != OPEN && next != ANSWERED && next != CONTINUED;
+                // A queued attempt that runs out of work time before any claim fails its open request. An open
+                // request is answered only by another post that already covers its source: it ends ALREADY_ANSWERED.
+                case OPEN -> next != OPEN && next != CONTINUED;
                 case RUNNING -> next.settled();
                 default -> false;
             };

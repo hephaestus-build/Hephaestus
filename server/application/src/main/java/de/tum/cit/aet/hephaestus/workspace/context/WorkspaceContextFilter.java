@@ -3,18 +3,21 @@ package de.tum.cit.aet.hephaestus.workspace.context;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry.ActorProfile;
 import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceElevationAudit;
+import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.security.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
+import de.tum.cit.aet.hephaestus.core.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.workspace.CurrentAccountUsers;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceActorSelector;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceAdmission;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugHistoryRepository;
 import jakarta.servlet.Filter;
@@ -34,6 +37,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
@@ -42,6 +46,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.util.UriUtils;
@@ -142,6 +147,19 @@ public class WorkspaceContextFilter implements Filter {
         try {
             var workspaceOpt = workspaceRepository.findAnyKindByWorkspaceSlug(slug);
 
+            // An editor host's request keeps the workspace that its authenticator verified. A rename, a suspension or
+            // a leave that landed since then answers like an unknown team, and a slug in the history never redirects.
+            var authentication = SecurityContextHolder.getContext().getAuthentication();
+            AccountPrincipal hostAccount =
+                    authentication != null && authentication.getPrincipal() instanceof AccountPrincipal principal
+                            ? principal
+                            : null;
+            boolean host = hostAccount != null;
+            if (hostAccount != null && !hostWorkspaceStands(hostAccount, workspaceOpt.orElse(null))) {
+                sendNotFound(httpResponse, slug, true);
+                return;
+            }
+
             if (workspaceOpt.isEmpty()) {
                 if (handleSlugRedirect(httpRequest, httpResponse, slug, remainingPath)) {
                     return;
@@ -159,12 +177,12 @@ public class WorkspaceContextFilter implements Filter {
             boolean allowNonActive =
                     isStatusPath || (isBasePath && isReadRequest) || allowLifecycleDelete || isOwnMembershipRead;
 
-            if (workspace.getStatus() != WorkspaceStatus.ACTIVE && !allowNonActive) {
+            if (!WorkspaceAdmission.serves(workspace) && !allowNonActive) {
                 log.debug(
                         "Denied workspace access: reason=nonActiveStatus, workspaceId={}," + " status={}",
                         workspace.getId(),
                         workspace.getStatus());
-                sendWorkspaceNotFoundError(httpResponse, slug);
+                sendNotFound(httpResponse, slug, host);
                 return;
             }
 
@@ -176,7 +194,7 @@ public class WorkspaceContextFilter implements Filter {
                             .filter(account -> !account.equals(workspace.getPersonalAccountId()))
                             .isPresent()) {
                 log.debug("Denied workspace access: reason=notPersonalOwner, workspaceId={}", workspace.getId());
-                sendWorkspaceNotFoundError(httpResponse, slug);
+                sendNotFound(httpResponse, slug, host);
                 return;
             }
             var currentUsers = currentAccountUsers.resolve();
@@ -213,7 +231,7 @@ public class WorkspaceContextFilter implements Filter {
                     // A non-member gets the answer for a workspace that does not exist, as GitHub and GitLab
                     // do, so a signed-in account cannot learn which workspaces exist.
                     log.debug("Denied workspace access: reason=notMember, workspaceId={}", workspace.getId());
-                    sendWorkspaceNotFoundError(httpResponse, slug);
+                    sendNotFound(httpResponse, slug, host);
                 }
                 return;
             }
@@ -242,6 +260,17 @@ public class WorkspaceContextFilter implements Filter {
         }
     }
 
+    /** Whether the workspace is the one that the host's authenticator verified, active, and the account still a member. */
+    private boolean hostWorkspaceStands(AccountPrincipal host, @Nullable Workspace workspace) {
+        return workspace != null
+                && workspace.getId().equals(host.verifiedWorkspaceId())
+                && WorkspaceAdmission.serves(workspace)
+                && workspaceMembershipRepository
+                        .findByWorkspace_IdAndId_AccountId(workspace.getId(), host.accountId())
+                        .filter(member -> member.getLeftAt() == null)
+                        .isPresent();
+    }
+
     private record MembershipResolution(Set<WorkspaceRole> roles, Set<Long> memberUserIds) {
         static final MembershipResolution EMPTY = new MembershipResolution(Set.of(), Set.of());
     }
@@ -261,15 +290,15 @@ public class WorkspaceContextFilter implements Filter {
     private MembershipResolution fetchUserRoles(Workspace workspace, Collection<ActorProfile> users) {
         Long accountId = SecurityUtils.getCurrentAccountId().orElse(null);
         if (accountId == null) return MembershipResolution.EMPTY;
-        var member = workspaceMembershipRepository
+        var role = workspaceMembershipRepository
                 .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
-                .filter(candidate -> candidate.getLeftAt() == null);
-        if (member.isEmpty()) return MembershipResolution.EMPTY;
+                .flatMap(WorkspaceAdmission::roleOf);
+        if (role.isEmpty()) return MembershipResolution.EMPTY;
         Set<Long> actorIds = users.stream()
                 .map(ActorProfile::actorId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return new MembershipResolution(Set.of(member.get().getRole()), actorIds);
+        return new MembershipResolution(Set.of(role.get()), actorIds);
     }
 
     private boolean handleSlugRedirect(
@@ -298,7 +327,7 @@ public class WorkspaceContextFilter implements Filter {
         boolean hasMembership = accountId != null
                 && workspaceMembershipRepository
                         .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
-                        .filter(member -> member.getLeftAt() == null)
+                        .flatMap(WorkspaceAdmission::roleOf)
                         .isPresent();
 
         if (!hasMembership) {
@@ -322,6 +351,20 @@ public class WorkspaceContextFilter implements Filter {
         response.setContentLength(0);
         response.flushBuffer();
         return true;
+    }
+
+    /**
+     * A refusal after the host guard. An editor host that loses its membership between the guard's read and the role
+     * resolution's read still gets the unknown-team body, never the body of a missing workspace (ADR 0175 rule 4).
+     */
+    private void sendNotFound(HttpServletResponse response, String slug, boolean host) throws IOException {
+        if (host) {
+            ProblemResponse.write(
+                    response,
+                    new TeamSubmissionRefusedException(TeamSubmissionRefusedException.Reason.UNAVAILABLE).getBody());
+            return;
+        }
+        sendWorkspaceNotFoundError(response, slug);
     }
 
     private void sendWorkspaceNotFoundError(HttpServletResponse response, String slug) throws IOException {

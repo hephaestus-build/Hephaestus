@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.core.auth.ratelimit;
 
 import de.tum.cit.aet.hephaestus.core.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.core.auth.web.PublicActivityReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.core.auth.web.PublicUsageReadRequestMatcher;
+import de.tum.cit.aet.hephaestus.core.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import io.github.bucket4j.ConsumptionProbe;
@@ -11,7 +13,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.Inet6Address;
 import java.net.URI;
+import java.util.HexFormat;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -70,6 +74,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         REFRESH("refresh", true, true),
         // Installed-client token, refresh and logout: body-authenticated by design, so keyed by IP.
         CLIENT_SESSION("client-session", false, true),
+        // An editor host's redemption, refresh and logout, in its own bucket: a host polls its redemption, which must
+        // not spend the budget of the other clients. Like the pairing limits, it refuses when the store cannot answer.
+        HOST_SESSION("host-session", false, false, true, true),
         DELETE_USER("delete-user", true, true),
         // GDPR Art. 20 export: cap POST /user/exports (the async assembly). Account-scoped (JWT sub)
         // with IP fallback — the route requires isAuthenticated(), so sub is normally present.
@@ -86,7 +93,16 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         PUBLIC_USAGE("public-usage", false, false),
         // What a browser measured or met: losing a report costs less than refusing it with a 503. Anyone
         // can send one, so a refusal is counted, never logged: a log line per refusal is the flood itself.
-        BROWSER_REPORTS("browser-reports", true, true, false);
+        BROWSER_REPORTS("browser-reports", true, true, false),
+        // An editor host's pairing request: no credential yet, so keyed by the address (ADR 0166 rule 8). Both pairing
+        // limits refuse when the store cannot answer: a request that passed unchecked could guess codes.
+        HOST_PAIRING("host-pairing", false, false, true, true),
+        // A member's pairing page: the read, the approval and the refusal of a pairing request.
+        HOST_CODE_ENTRY("host-code-entry", true, false, true, true),
+        // An editor host's previews and submissions of team work, keyed by the session's account (ADR 0175).
+        HOST_SUBMISSION("host-submission", true, false),
+        // An editor host's reads of a review and of its team's items, which a plugin polls while the review runs.
+        HOST_REVIEW_READ("host-review-read", true, false);
 
         private final String namespace;
         /** Whether the limit keys by account (with IP fallback) vs. always by IP. */
@@ -96,15 +112,24 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
         private final boolean logsRefusal;
 
+        /** Whether an IPv6 client is keyed by its /64, which one host usually holds whole. */
+        private final boolean ipv6ByNetwork;
+
         Endpoint(String namespace, boolean accountScoped, boolean failOpen) {
             this(namespace, accountScoped, failOpen, true);
         }
 
         Endpoint(String namespace, boolean accountScoped, boolean failOpen, boolean logsRefusal) {
+            this(namespace, accountScoped, failOpen, logsRefusal, false);
+        }
+
+        Endpoint(
+                String namespace, boolean accountScoped, boolean failOpen, boolean logsRefusal, boolean ipv6ByNetwork) {
             this.namespace = namespace;
             this.accountScoped = accountScoped;
             this.failOpen = failOpen;
             this.logsRefusal = logsRefusal;
+            this.ipv6ByNetwork = ipv6ByNetwork;
         }
     }
 
@@ -196,6 +221,12 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                         || path.equals("/auth/client/logout"))) {
             return Endpoint.CLIENT_SESSION;
         }
+        if ("POST".equals(method)
+                && (path.matches("/host/pairings/[^/]+/session")
+                        || path.equals("/host/session/refresh")
+                        || path.equals("/host/session/logout"))) {
+            return Endpoint.HOST_SESSION;
+        }
         if ("DELETE".equals(method) && path.equals("/user")) {
             return Endpoint.DELETE_USER;
         }
@@ -212,7 +243,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/conversation/turns")) {
             return Endpoint.CONVERSATION_TURNS;
         }
-        if ("POST".equals(method) && path.matches("/workspaces/[^/]+/practices/review-requests")) {
+        // An editor host's review request spends the same budget of the account as a personal one from the app. They
+        // share one bucket only while the app token's subject is the account id, which the host session's key uses.
+        if ("POST".equals(method)
+                && (path.matches("/workspaces/[^/]+/practices/review-requests")
+                        || path.matches("/workspaces/[^/]+/host/teams/[^/]+/reviews"))) {
             return Endpoint.REVIEW_REQUEST;
         }
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/mcp")) {
@@ -226,6 +261,23 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                         || path.equals("/workspaces/gitlab/groups")
                         || path.equals("/workspaces/gitlab/projects"))) {
             return Endpoint.GITLAB_PREFLIGHT;
+        }
+        if ("POST".equals(method) && path.equals("/host/pairings")) {
+            return Endpoint.HOST_PAIRING;
+        }
+        if ((("GET".equals(method) || "HEAD".equals(method)) && path.matches("/user/host-pairings/[^/]+"))
+                || ("POST".equals(method)
+                        && (path.matches("/user/host-pairings/[^/]+/refusal")
+                                || path.matches("/user/host-pairings/[^/]+/approval")))) {
+            return Endpoint.HOST_CODE_ENTRY;
+        }
+        if ("POST".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+/(previews|submissions)")) {
+            return Endpoint.HOST_SUBMISSION;
+        }
+        // A plugin polls a review and its team's items, each with the account's own budget of host reads.
+        if (("GET".equals(method) || "HEAD".equals(method))
+                && path.matches("/workspaces/[^/]+/host/teams/[^/]+(/reviews/[^/]+)?")) {
+            return Endpoint.HOST_REVIEW_READ;
         }
         if ("POST".equals(method) && (path.equals("/web-vitals") || path.equals("/browser-faults"))) {
             return Endpoint.BROWSER_REPORTS;
@@ -249,6 +301,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             case PUBLIC_ACTIVITY -> properties.publicActivity();
             case PUBLIC_USAGE -> properties.publicUsage();
             case BROWSER_REPORTS -> properties.browserReports();
+            case HOST_PAIRING -> properties.hostPairing();
+            case HOST_CODE_ENTRY -> properties.hostCodeEntry();
+            case HOST_SESSION -> properties.hostSession();
+            case HOST_SUBMISSION -> properties.hostSubmission();
+            case HOST_REVIEW_READ -> properties.hostReviewRead();
         };
     }
 
@@ -265,7 +322,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                 return endpoint.namespace + ":acct:" + sub.get();
             }
         }
-        return endpoint.namespace + ":ip:" + clientIp(request);
+        String clientIp = clientIp(request);
+        return endpoint.namespace + ":ip:" + (endpoint.ipv6ByNetwork ? network(clientIp) : clientIp);
     }
 
     private static Optional<String> currentSubject() {
@@ -273,6 +331,10 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if (auth instanceof JwtAuthenticationToken token) {
             Jwt jwt = token.getToken();
             return Optional.ofNullable(jwt.getSubject());
+        }
+        // An editor host's session names its account as a JWT subject does, so one account has one budget.
+        if (auth != null && auth.getPrincipal() instanceof AccountPrincipal account) {
+            return Optional.of(Long.toString(account.accountId()));
         }
         return Optional.empty();
     }
@@ -287,6 +349,14 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     String clientIp(HttpServletRequest request) {
         String remote = request.getRemoteAddr();
         return remote != null ? remote : "unknown";
+    }
+
+    /** An IPv6 address as its /64; any other address as it is. */
+    static String network(String clientIp) {
+        return HostAddresses.literal(clientIp)
+                .filter(Inet6Address.class::isInstance)
+                .map(address -> HexFormat.of().formatHex(address.getAddress(), 0, 8) + "::/64")
+                .orElse(clientIp);
     }
 
     private void writeServiceUnavailable(HttpServletRequest request, HttpServletResponse response) throws IOException {

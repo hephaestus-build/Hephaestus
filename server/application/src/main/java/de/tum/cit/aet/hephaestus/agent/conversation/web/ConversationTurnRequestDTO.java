@@ -36,9 +36,10 @@ public record ConversationTurnRequestDTO(
                 arraySchema =
                         @Schema(
                                 description = "Team evidence to answer from, in order: the team's work at one version"
-                                        + " first, then at most three observations of that version. Any one that the"
-                                        + " developer cannot read now refuses the whole question"
-                                        + " (conversation-rejected), and nothing is stored."),
+                                        + " first, then at most eight elements of that version, then at most three"
+                                        + " observations of that version. Any one that the developer cannot read now,"
+                                        + " or an element id that the version does not hold, refuses the whole"
+                                        + " question (conversation-rejected), and nothing is stored."),
                 maxItems = ConversationAnchors.MAX)
         @Nullable
         List<@Valid ConversationTurnAnchorDTO> anchors) {}

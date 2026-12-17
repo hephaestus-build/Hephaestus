@@ -2,6 +2,12 @@ import type { ComponentProps } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import {
+	expectNoPageOverflow,
+	expectReachableControls,
+	expectReachableInlineLinks,
+} from "@/stories/reflow";
+
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { detailFeedback, ownFeedback } from "@/stories/practice-detail-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
@@ -119,16 +125,13 @@ export const RecordsAResponse = meta.story({
 	},
 });
 
-export const DisagreementNeedsAReason = meta.story({
+/** A disagreement's reason is optional and the reader's alone: the field asks for nothing. */
+export const DisagreementWithAReason = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
-		await expect(field).toBeRequired();
-		await expect(field).toHaveAccessibleDescription(
-			/Add your reason so a workspace admin can read it\./u,
-		);
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-		await expect(canvas.getByRole("textbox", { name: "Why do you disagree?" })).toBeVisible();
+		await expect(field).not.toBeRequired();
+		await expect(field).not.toHaveAccessibleDescription(/admin/u);
 		await userEvent.type(field, "The value is derived, not chosen.");
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(canvas.getByRole("button", { name: "Disagree" })).toHaveAttribute(
@@ -217,5 +220,25 @@ export const Empty = meta.story({
 	args: { feedback: [] },
 	play: async ({ canvasElement }) => {
 		await expect(canvasElement.querySelector("ul")).toBeNull();
+	},
+});
+
+export const Reflow = meta.story({
+	...Default.input,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		await expectReachableInlineLinks(
+			canvas.getAllByRole("link", { name: /^Read feedback comment/u }),
+		);
+		const response = within(
+			canvas.getByRole("group", { name: "Your response to the feedback on the work" }),
+		);
+		await expectReachableControls(
+			["Addressed", "Disagree", "Not applicable", "Clear response"].map((name) =>
+				response.getByRole("button", { name }),
+			),
+		);
 	},
 });

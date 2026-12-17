@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -47,6 +48,9 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackMessageRepository messageRepository;
+
+    @Autowired
+    private SlackMonitoredChannelRepository channels;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -400,5 +404,29 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         assertThat(messages).hasSize(1);
         assertThat(messages.get(0).get("text").asString()).isEqualTo("EDITED body");
         assertThat(messages.get(0).get("edited").asBoolean()).isTrue();
+    }
+
+    @Test
+    void shouldReadAThreadThatStartedBeforeAHistoryGapAsTruncated() {
+        long ws = newWorkspace();
+        seedChannel(ws, "C1", "ACTIVE");
+        seedMessage(ws, "C1", "100.0", null, "a thread a backfill may have read in part");
+        seedMessage(ws, "C1", "200.0", null, "a thread read whole");
+
+        channels.recordHistoryGap(ws, "C1", "150.0");
+        // A later, smaller gap never narrows the recorded one.
+        channels.recordHistoryGap(ws, "C1", "120.0");
+
+        assertThat(projector.threadPayload(ws, "C1", "100.0").path("truncated").asBoolean())
+                .isTrue();
+        assertThat(projector.threadPayload(ws, "C1", "200.0").path("truncated").asBoolean())
+                .isFalse();
+
+        // A completed first window that left nothing unread closes the gap.
+        jdbc.update("UPDATE slack_monitored_channel SET last_history_synced_ts = '300.0' WHERE workspace_id = ?", ws);
+        channels.closeFirstHistoryWindow(ws, "C1", "300.0", null);
+
+        assertThat(projector.threadPayload(ws, "C1", "100.0").path("truncated").asBoolean())
+                .isFalse();
     }
 }

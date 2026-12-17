@@ -22,6 +22,7 @@ import {
 } from "../../../main/resources/agent/conversation-host-protocol.ts";
 import {
 	breakpointBeforeSituation,
+	CUT_OFF_STEER,
 	failureSummary,
 	httpTurnApi,
 	leaseLost,
@@ -83,6 +84,7 @@ interface FauxModule {
 		options?: { stopReason?: string; errorMessage?: string },
 	) => unknown;
 	fauxText: (text: string) => unknown;
+	fauxThinking: (thinking: string) => unknown;
 	fauxToolCall: (name: string, args: Record<string, unknown>) => unknown;
 }
 
@@ -649,6 +651,34 @@ void test("search_conversation asks the worker in the shape the worker binds", a
 
 	assert.equal(end.outcome, "DONE");
 	assert.deepEqual(worker.searched, [query]);
+});
+
+void test("a turn keeps its own reasoning for the model calls after its tool calls", async () => {
+	// The path that seeds a turn holds no earlier turn's reasoning (ConversationContextPathBuilder).
+	const requests: FauxRequest[] = [];
+	const worker = fakeWorker(contextOf([], "Is the release ready?"));
+
+	const end = await runTurn(
+		worker,
+		fauxModels([
+			() =>
+				faux.fauxAssistantMessage(
+					[
+						faux.fauxThinking("Weigh the release notes first."),
+						faux.fauxToolCall("search_conversation", { query: "release" }),
+					],
+					{ stopReason: "toolUse" },
+				),
+			(context) => {
+				requests.push(context);
+				return faux.fauxAssistantMessage("The release is ready.");
+			},
+		]),
+	);
+
+	assert.equal(end.outcome, "DONE");
+	assert.equal(requests.length, 1);
+	assert.ok(JSON.stringify(requests[0]).includes("Weigh the release notes first."));
 });
 
 /** Whether a model request offered a tool, as its definition or as one Pi added in a system message. */
@@ -1881,7 +1911,6 @@ const DOCUMENT_NAMES = [
 	"practice_catalog",
 	"slack_conversations",
 	"outline_docs",
-	"weekly_digest",
 ];
 
 void test("every context document and tool has one stage label, and anything else is thinking", () => {
@@ -1897,7 +1926,6 @@ void test("every context document and tool has one stage label, and anything els
 		"conversation.stage.practice",
 	);
 	assert.equal(fetching("inputs/context/practice_profile.json"), "conversation.stage.practice");
-	assert.equal(fetching("inputs/context/weekly_digest.json"), "conversation.stage.practice");
 	assert.equal(fetching("inputs/context/slack_conversations.json"), "conversation.stage.slack");
 	assert.equal(fetching("inputs/context/outline_docs.json"), "conversation.stage.docs");
 	assert.equal(turnStage("search_conversation", { query: "x" }), "conversation.stage.search");
@@ -2027,13 +2055,26 @@ void test("a stop before the session exists ends the turn stopped without a mode
 	assert.equal(calls, 0);
 });
 
-function completionChunk(delta: Record<string, unknown>, finish: string | null): string {
-	const chunk = { id: "c", object: "chat.completion.chunk", created: 1, model: "m" };
+function completionChunk(
+	delta: Record<string, unknown>,
+	finish: string | null,
+	usage?: Record<string, number>,
+): string {
+	const chunk = {
+		id: "c",
+		object: "chat.completion.chunk",
+		created: 1,
+		model: "m",
+		...(usage === undefined ? {} : { usage }),
+	};
 	return `data: ${JSON.stringify({ ...chunk, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
 }
 
+/** What the stand-in streams: an answer's text, or thinking that the output limit cuts off before any words. */
+type ProxyReply = string | { thinkingCutOff: string };
+
 /** An OpenAI-compatible endpoint standing in for the worker's LLM proxy. */
-async function fakeProxy(answer: (request: IncomingMessage, body: string) => Promise<string>) {
+async function fakeProxy(answer: (request: IncomingMessage, body: string) => Promise<ProxyReply>) {
 	const server = createServer((request, response) => {
 		// Another local process can probe a newly opened port. Only the provider call counts.
 		if (request.method !== "POST") {
@@ -2046,10 +2087,26 @@ async function fakeProxy(answer: (request: IncomingMessage, body: string) => Pro
 		});
 		request.on("end", () => {
 			void (async () => {
-				const text = await answer(request, body);
+				const reply = await answer(request, body);
 				response.writeHead(200, { "content-type": "text/event-stream" });
-				response.write(completionChunk({ role: "assistant", content: text }, null));
-				response.write(completionChunk({}, "stop"));
+				if (typeof reply === "string") {
+					response.write(completionChunk({ role: "assistant", content: reply }, null));
+					response.write(completionChunk({}, "stop"));
+				} else {
+					response.write(
+						completionChunk({ role: "assistant", reasoning_content: reply.thinkingCutOff }, null),
+					);
+					// The whole limit spent: Pi compacts and retries a cut below it itself (isRecoverableLength).
+					const { max_completion_tokens: completion, max_tokens: tokens } = parsedBody(body);
+					const limit = typeof completion === "number" ? completion : Number(tokens);
+					response.write(
+						completionChunk({}, "length", {
+							prompt_tokens: 1,
+							completion_tokens: limit,
+							total_tokens: 1 + limit,
+						}),
+					);
+				}
 				response.end("data: [DONE]\n\n");
 			})();
 		});
@@ -2099,6 +2156,88 @@ void test("a summary asks for thinking off through the standard control only, wi
 		assert.ok(answer);
 		assert.equal(answer.reasoning_effort, "high", "the answer keeps the configured effort");
 		assert.equal("chat_template_kwargs" in answer, false);
+	} finally {
+		proxy.close();
+	}
+});
+
+/** A request body that a stand-in proxy received, as an object. */
+function parsedBody(body: string): Record<string, unknown> {
+	const parsed: unknown = JSON.parse(body);
+	return isRecord(parsed) ? parsed : {};
+}
+
+void test("an answer cut off before any words gets one more call with thinking stopped, and only its answer is stored", async () => {
+	const bodies: Record<string, unknown>[] = [];
+	const proxy = await fakeProxy(async (_request, body) => {
+		bodies.push(parsedBody(body));
+		return bodies.length === 1
+			? { thinkingCutOff: "Let me weigh every file once more." }
+			: "The release is ready.";
+	});
+	try {
+		const context = contextOf([], "Is the release ready?");
+		context.model.reasoningEffort = "HIGH";
+		const worker = fakeWorker(context);
+		const end = await runTurn(worker, proxyModels(proxy.url, AGENT_DIR));
+
+		assert.equal(end.outcome, "DONE");
+		assert.equal(bodies.length, 2);
+		const [first, second] = bodies;
+		assert.ok(first !== undefined && second !== undefined);
+		assert.equal(first.reasoning_effort, "high");
+		assert.equal(second.reasoning_effort, "none", "the second call stops the thinking");
+		assert.ok(!JSON.stringify(first.messages).includes(CUT_OFF_STEER));
+		assert.ok(JSON.stringify(second.messages).includes(CUT_OFF_STEER));
+		// Later turns read one answer: neither the cut answer nor the request for another is stored.
+		assert.deepEqual(
+			messages(worker.appended, "assistant").map((entry) => textOf(entry.message)),
+			["The release is ready."],
+		);
+		assert.equal(
+			worker.appended.some((entry) => entry.type === "custom_message"),
+			false,
+		);
+	} finally {
+		proxy.close();
+	}
+});
+
+void test("an answer cut off before any words a second time fails the turn at the output limit", async () => {
+	let calls = 0;
+	const proxy = await fakeProxy(async () => {
+		calls += 1;
+		return { thinkingCutOff: "Let me weigh every file once more." };
+	});
+	try {
+		const context = contextOf([], "Is the release ready?");
+		context.model.reasoningEffort = "HIGH";
+		const end = await runTurn(fakeWorker(context), proxyModels(proxy.url, AGENT_DIR));
+
+		assert.equal(end.outcome, "FAILED");
+		assert.equal(end.reason, "ERROR");
+		assert.equal(end.detail, "output_limit");
+		assert.deepEqual(end.entries, []);
+		assert.equal(calls, 2, "a turn asks once more, not twice");
+	} finally {
+		proxy.close();
+	}
+});
+
+void test("an answer cut off before any words on a route at the provider's default effort fails the turn at once", async () => {
+	let calls = 0;
+	const proxy = await fakeProxy(async () => {
+		calls += 1;
+		return { thinkingCutOff: "Let me weigh every file once more." };
+	});
+	try {
+		const end = await turnAgainst(proxy.url);
+
+		assert.equal(end.outcome, "FAILED");
+		assert.equal(end.reason, "ERROR");
+		assert.equal(end.detail, "output_limit");
+		assert.deepEqual(end.entries, []);
+		assert.equal(calls, 1, "no effort to lower, so no second call");
 	} finally {
 		proxy.close();
 	}

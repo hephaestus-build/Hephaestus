@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.slack.onboarding.SlackOnboardingService;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -47,10 +48,11 @@ class SlackNoticeAdapter implements ActionAdapter {
 
     @Override
     public ActionResult execute(ActionAttempt attempt) {
+        long workspaceId = Objects.requireNonNull(attempt.workspaceId());
         var recipient = attempt.nativeRecipient();
         if (recipient == null
                 || connections
-                        .findSlackConfig(Objects.requireNonNull(attempt.workspaceId()))
+                        .findSlackConfig(workspaceId)
                         .filter(config -> Objects.equals(config.teamId(), recipient.teamId()))
                         .isEmpty())
             return SlackPostAdapter.unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
@@ -65,6 +67,8 @@ class SlackNoticeAdapter implements ActionAdapter {
                         new SlackPostAdapter.Destination(
                                 notice.channelId(), notice.threadTs(), notice.messageTs(), null),
                         blocks,
-                        notice.text()));
+                        notice.text()),
+                Set.of(),
+                1);
     }
 }

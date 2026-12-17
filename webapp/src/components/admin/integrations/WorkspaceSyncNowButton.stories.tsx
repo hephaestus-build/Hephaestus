@@ -47,6 +47,10 @@ export const Idle = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.queryByText(/starting/iu)).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/in progress/iu)).not.toBeInTheDocument();
+		await expect(canvas.getByRole("button", { name: /sync now/iu })).toHaveAttribute(
+			"data-agent-confirm",
+			"Starts a sync of this connection now.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: /sync now/iu }));
 		await expect(args.onClick).toHaveBeenCalledTimes(1);
 	},
@@ -126,6 +130,12 @@ export const StoppingRecoverable = meta.story({
 	args: { activeJob: { ...runningBackfill, cancelRequested: true }, onRecover: fn() },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /check and retry backfill/iu })).toBeEnabled();
+		await expect(
+			canvas.getByRole("button", { name: /check and retry backfill/iu }),
+		).toHaveAttribute(
+			"data-agent-confirm",
+			"Asks the server to run the sync that is stopping again.",
+		);
 		canvas.getByText("Backfill stopping");
 	},
 });

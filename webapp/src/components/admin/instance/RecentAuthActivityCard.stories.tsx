@@ -51,7 +51,7 @@ const meta = preview.meta({
 	component: RecentAuthActivityCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { events },
+	args: { pending: false, events },
 });
 
 export const Default = meta.story({

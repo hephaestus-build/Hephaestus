@@ -10,7 +10,12 @@ import {
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
-import { combinePanelStates, queryLoadState } from "@/components/common/panel-state";
+import {
+	combinePanelStates,
+	panelState,
+	queryLoadState,
+	readRetry,
+} from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { parseDetailStack } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
@@ -50,6 +55,7 @@ import {
 	type PracticeProfilePageProps,
 } from "@/components/practice-profile/PracticeProfilePage";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
+import { CopyOnTheWork, NoCopyOnTheWork } from "@/components/practice-vocabulary/CopyOnTheWork";
 import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/components/practice-vocabulary/PracticeTable";
 import {
@@ -57,6 +63,7 @@ import {
 	ReviewResultDetails,
 } from "@/components/profile/ReviewResultRow";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useFollowClosedCopy, useOwnCopyOnTheWork } from "@/hooks/use-own-copy-on-the-work";
 import { REVIEW_PAGE_SIZE, usePracticeGroupDetail } from "@/hooks/use-practice-group-detail";
 import { usePracticePageFeedback } from "@/hooks/use-practice-page-feedback";
 import { usePracticeProfileOverview } from "@/hooks/use-practice-profile-overview";
@@ -218,6 +225,16 @@ function PracticeProfile() {
 			...observationLinkSearch({ id: work.observationId, item: work.ref }),
 		});
 
+	// The copy of a card on the work is the card owner's alone, and this page lists only their own
+	// feedback. The read says so too: any card that is not theirs to act on answers 404. A card draws
+	// this only once the reader opens it, so the page reads no card before that.
+	const renderCopy = (feedbackId: string) => (
+		<OwnCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} />
+	);
+	const renderCopyWhileClosed = (feedbackId: string) => (
+		<ClosedCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} />
+	);
+
 	const pageProps = {
 		back:
 			detailStack.length === 0 ? (
@@ -230,6 +247,8 @@ function PracticeProfile() {
 		groups,
 		feedbackCards: feedback.cards,
 		ratingProps: feedback.ratingProps,
+		renderCopy,
+		renderCopyWhileClosed,
 		onOpenGroup: openGroup,
 		onOpenPractice: openPractice,
 		onOpenObservation: openObservation,
@@ -273,6 +292,8 @@ function PracticeProfile() {
 				feedbackCards={feedback.cards}
 				groupOverview={(groupSlug) => composeGroupOverview(overview, groupSlug)}
 				ratingProps={feedback.ratingProps}
+				renderCopy={renderCopy}
+				renderCopyWhileClosed={renderCopyWhileClosed}
 				onOpenObservation={openObservation}
 				onOpenPractice={(practiceSlug) => stackControls.open(practiceLevel(practiceSlug))}
 				practiceTab={search.practiceTab}
@@ -367,6 +388,18 @@ function PracticeProfile() {
 	);
 }
 
+/** A closed card's copy, which draws nothing and only follows a command until the line can change. */
+function ClosedCopy({ workspaceSlug, feedbackId }: { workspaceSlug: string; feedbackId: string }) {
+	useFollowClosedCopy(workspaceSlug, feedbackId);
+	return null;
+}
+
+/** One open card's copy on the work, which its own read and commands feed. */
+function OwnCopy({ workspaceSlug, feedbackId }: { workspaceSlug: string; feedbackId: string }) {
+	const copy = useOwnCopyOnTheWork(workspaceSlug, feedbackId);
+	return copy === undefined ? <NoCopyOnTheWork /> : <CopyOnTheWork {...copy} />;
+}
+
 /**
  * The asked observation's state for the practice level: loading, failed, read, or one of another
  * practice. The own endpoint owns authorization; the level also checks identity, so a stale or
@@ -380,21 +413,11 @@ function selectedObservationState(
 	if (resultId === undefined || practiceSlug === undefined) {
 		return undefined;
 	}
-	if (query.isError) {
-		return {
-			status: "error",
-			error: query.error,
-			onRetry: () => {
-				void query.refetch();
-			},
-		};
-	}
-	if (query.isPending) {
-		return { status: "loading" };
-	}
-	return query.data.id === resultId && query.data.practiceSlug === practiceSlug
-		? { status: "ready", result: listedResultOf(query.data) }
-		: { status: "elsewhere" };
+	return panelState(query, (result): SelectedObservationState =>
+		result.id === resultId && result.practiceSlug === practiceSlug
+			? { status: "ready", result: listedResultOf(result) }
+			: { status: "elsewhere" },
+	);
 }
 
 /** An observation link opens the result and filters the practice level to its work. */
@@ -428,9 +451,7 @@ function OwnObservationDetail({
 			<QueryErrorAlert
 				error={result.error}
 				title="We could not load this observation"
-				onRetry={() => {
-					void result.refetch();
-				}}
+				{...readRetry(result)}
 			/>
 		);
 	}

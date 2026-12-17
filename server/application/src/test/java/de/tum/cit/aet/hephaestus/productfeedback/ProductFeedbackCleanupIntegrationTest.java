@@ -663,7 +663,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         var current = subscriptions.get(id);
         subscriptions.update(
                 id,
-                new UpdateNotificationPreferencesDTO(enabled, false, false, null),
+                new UpdateNotificationPreferencesDTO(enabled, false, null),
                 EntityTagPrecondition.parse(current.etag()),
                 true);
     }

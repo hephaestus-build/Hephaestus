@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
+import de.tum.cit.aet.hephaestus.practices.review.setup.TeamReviewSetupService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -45,13 +47,16 @@ import tools.jackson.databind.json.JsonMapper;
 public class PracticeService {
     private final PracticeRepository practices;
     private final PracticeGroupRepository groups;
+    private final PracticeGroupService placement;
     private final WorkspaceQueries workspaces;
     private final PracticeVersionService versions;
+    private final PracticeVersionRepository versionRows;
     private final WorkspaceReviewDefaultsProvider defaults;
     private final ConfigAuditPort audit;
     private final JsonMapper mapper;
     private final PracticeDrafts drafts;
     private final TeamRedactionLock redaction;
+    private final ObjectProvider<TeamReviewSetupService> teamSetups;
 
     public List<Practice> listPractices(WorkspaceContext ctx, @Nullable FeedbackMode feedbackMode) {
         var mode = defaults.rawDefaultFeedbackMode(ctx.id());
@@ -77,7 +82,7 @@ public class PracticeService {
     }
 
     @Transactional
-    public Practice createPractice(WorkspaceContext ctx, @Valid CreatePracticeRequestDTO request) {
+    public Practice createPractice(WorkspaceContext ctx, @Valid CreatePracticeRequestDTO request, PracticeState state) {
         return create(
                 ctx,
                 request.slug(),
@@ -88,36 +93,24 @@ public class PracticeService {
                 null,
                 SecurityUtils.getCurrentAccountId().orElseThrow(),
                 null,
-                PracticeState.ACTIVE,
+                state,
                 null);
     }
 
     @Transactional
     public Practice createPracticeFromCatalog(WorkspaceContext ctx, String slug, CatalogPracticeDocument document) {
-        return createFromCatalog(ctx, slug, document, null);
-    }
-
-    @Transactional
-    public Practice adoptPracticeFromCatalog(
-            WorkspaceContext ctx, String slug, CatalogPracticeDocument document, @Nullable FeedbackMode mode) {
-        return createFromCatalog(ctx, slug, document, mode);
-    }
-
-    private Practice createFromCatalog(
-            WorkspaceContext ctx, String slug, CatalogPracticeDocument document, @Nullable FeedbackMode mode) {
-        Practice created = create(
+        return create(
                 ctx,
                 slug,
                 document.kind(),
                 document.definition(),
                 document.groupSlug(),
                 null,
-                mode,
+                null,
                 SecurityUtils.getCurrentAccountId().orElse(null),
                 document,
                 PracticeState.ACTIVE,
                 null);
-        return created;
     }
 
     private Practice create(
@@ -171,6 +164,17 @@ public class PracticeService {
 
     @Transactional
     public Practice updatePractice(WorkspaceContext ctx, String slug, @Valid UpdatePracticeRequestDTO request) {
+        return update(ctx, slug, request, false).practice();
+    }
+
+    public record ClientEdit(Practice practice, @Nullable String proposedVersionId) {}
+
+    @Transactional
+    public ClientEdit updateFromClient(WorkspaceContext ctx, String slug, @Valid UpdatePracticeRequestDTO request) {
+        return update(ctx, slug, request, true);
+    }
+
+    private ClientEdit update(WorkspaceContext ctx, String slug, UpdatePracticeRequestDTO request, boolean fromClient) {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
         PracticeEditing.requireEditedInHephaestus(practice);
@@ -180,28 +184,41 @@ public class PracticeService {
             throw new StalePracticeVersionException(
                     Objects.requireNonNull(practice.getCurrentVersion().getId()).toString());
         }
+        var definition = request.definition().toDefinition();
+        var actor = SecurityUtils.getCurrentAccountId().orElseThrow();
+        if (fromClient && definition.changesCriteriaOf(versions.definitionOf(practice.getCurrentVersion()))) {
+            var proposal = versions.tryOut(practice, definition, actor);
+            recordUnchanged(ctx, practice);
+            return new ClientEdit(practice, String.valueOf(proposal.getId()));
+        }
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
-        versions.append(
-                practice,
-                request.definition().toDefinition(),
-                SecurityUtils.getCurrentAccountId().orElseThrow());
+        versions.append(practice, definition, actor);
+        if (request.placement() != null) {
+            placement.bindWithinCallerTransaction(
+                    ctx, practice, request.placement().groupSlug());
+        }
         record(ctx, practice, before);
-        return practice;
+        return new ClientEdit(practice, null);
     }
 
     @Transactional
-    public Practice setFeedbackMode(WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode) {
+    public Practice setFeedbackMode(
+            WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
+        FeedbackModeChoice.requireOffered(mode);
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
-        var before = new PracticeUsageSnapshot(practice.getFeedbackMode());
+        var before = new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled());
         practice.setFeedbackMode(mode);
+        // An override that sets no mode has no switch of its own, so a reset also turns its switch back on.
+        if (mode == null) practice.setWorkCopyEnabled(true);
+        else if (workCopyEnabled != null) practice.setWorkCopyEnabled(workCopyEnabled);
         practices.save(practice);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.PRACTICE_USAGE,
                 practice.getId(),
                 ctx.id(),
                 before,
-                new PracticeUsageSnapshot(practice.getFeedbackMode())));
+                new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled())));
         return practice;
     }
 
@@ -279,9 +296,17 @@ public class PracticeService {
      * Reviewed by Nobody, takes it out of use.
      */
     @Transactional
-    public Practice activate(WorkspaceContext ctx, String slug) {
+    public Practice activate(
+            WorkspaceContext ctx, String slug, @Nullable String expectedVersionId, boolean requireTrial) {
         lock(ctx);
         Practice practice = draft(ctx, slug);
+        long versionId = Objects.requireNonNull(practice.getCurrentVersion().getId());
+        if (expectedVersionId != null && !expectedVersionId.equals(Long.toString(versionId)))
+            throw new StalePracticeVersionException(Long.toString(versionId));
+        if (requireTrial && !versionRows.hasFinishedTrial(ctx.id(), versionId))
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "TRIAL_REQUIRED. Run try_practice on the current draft version and wait for a result before putting it in use.");
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
         practice.activate();
         practice.setFeedbackMode(FeedbackMode.OFF);
@@ -447,6 +472,7 @@ public class PracticeService {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
         PracticeEditing.requireEditedInHephaestus(practice);
+        teamSetups.getObject().beforePracticeDeletion(ctx.id(), practice.getId());
         audit.record(ConfigAuditEntry.deleted(
                 ConfigAuditEntityType.PRACTICE_DEFINITION,
                 practice.getId(),

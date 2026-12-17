@@ -152,6 +152,12 @@ export interface PracticeDetailLevelProps {
 	 * rated.
 	 */
 	ratingProps?: (feedbackId: string) => FeedbackRatingProps;
+	/**
+	 * The copy of one piece of feedback on the work, drawn in its card. The route supplies it, since
+	 * only the feedback's owner reads it; without it the cards show none.
+	 */
+	renderCopy?: (feedbackId: string) => ReactNode;
+	renderCopyWhileClosed?: (feedbackId: string) => ReactNode;
 	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
 	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
 	/** How many rows the feed draws while its first page loads. */
@@ -161,6 +167,7 @@ export interface PracticeDetailLevelProps {
 	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** Every review so far found that the practice did not apply; the level says so. */
 	neverApplied?: boolean;
 }
@@ -216,12 +223,15 @@ export function PracticeDetailLevel({
 	selectedObservation,
 	feedbackCards = NO_CARDS,
 	ratingProps,
+	renderCopy,
+	renderCopyWhileClosed,
 	onOpenObservation,
 	skeletonRows,
 	responses,
 	loading,
 	error,
 	onRetry,
+	pending,
 	neverApplied = false,
 }: PracticeDetailLevelProps) {
 	const reviews =
@@ -292,6 +302,7 @@ export function PracticeDetailLevel({
 						? `We could not load your standing for ${practice.name}`
 						: "We could not load this practice"
 				}
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);
@@ -341,6 +352,8 @@ export function PracticeDetailLevel({
 						feedback={feedback}
 						onShowAllTime={showAllTimeOf(feedback, observationFilter, onObservationFilterChange)}
 						ratingProps={ratingProps}
+						renderCopy={renderCopy}
+						renderCopyWhileClosed={renderCopyWhileClosed}
 						onOpenObservation={onOpenObservation}
 						onOpenGroup={onOpenGroup}
 						markedFeedbackId={markedFeedbackId}
@@ -402,6 +415,7 @@ export function PracticeDetailLevel({
 			<QueryErrorAlert
 				error={guidance.error}
 				title="We could not load this practice"
+				pending={guidance.pending}
 				onRetry={guidance.onRetry}
 			/>
 		);
@@ -532,6 +546,8 @@ function TitleWithReadTime({ title, words }: { title: string; words: number }) {
 function PracticeFeedbackSection({
 	feedback,
 	ratingProps,
+	renderCopy,
+	renderCopyWhileClosed,
 	onOpenObservation,
 	onOpenGroup,
 	markedFeedbackId,
@@ -542,6 +558,8 @@ function PracticeFeedbackSection({
 	/** Set when the timeframe hid every card: the empty tab then offers all time. */
 	onShowAllTime?: () => void;
 	ratingProps?: (feedbackId: string) => FeedbackRatingProps;
+	renderCopy?: (feedbackId: string) => ReactNode;
+	renderCopyWhileClosed?: (feedbackId: string) => ReactNode;
 	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
 	onOpenGroup?: () => void;
 	markedFeedbackId?: string;
@@ -574,6 +592,8 @@ function PracticeFeedbackSection({
 				key={card.feedbackId}
 				card={card}
 				{...ratingProps?.(card.feedbackId)}
+				copy={renderCopy?.(card.feedbackId)}
+				copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
 				onOpenGroup={onOpenGroup && (() => onOpenGroup())}
 				onOpenObservation={
 					onOpenObservation && ((work) => onOpenObservation(card.practiceSlug, work))
@@ -765,6 +785,7 @@ function ObservationHistory({
 				<QueryErrorAlert
 					error={pending.error}
 					title="We could not load this observation"
+					pending={pending.pending}
 					onRetry={pending.onRetry}
 				/>
 			)}

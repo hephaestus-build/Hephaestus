@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { definitionFor } from "@/components/common/status-def";
 import { usePasskeySettings } from "@/hooks/use-passkey-settings";
 import { toast } from "@/lib/toast";
 
@@ -24,7 +23,6 @@ import {
 	updatePublicActivityPolicyMutation,
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { EMAIL_TEST_OUTCOME_DEFS } from "@/components/admin/instance/email-test-outcome-defs";
 import { InstanceEmailCard } from "@/components/admin/instance/InstanceEmailCard";
 import {
 	InstanceOperatorStatementCard,
@@ -40,7 +38,7 @@ import {
 } from "@/components/admin/instance/InstancePublicUsageCard";
 import { SilentModeCard } from "@/components/admin/instance/SilentModeCard";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
-import { queryLoadState } from "@/components/common/panel-state";
+import { queryLoadState, readRetry } from "@/components/common/panel-state";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -103,14 +101,7 @@ function WorkspaceSettingsPage() {
 
 	const testEmailMutation = useMutation({
 		...adminSendTestEmailMutation(),
-		onSuccess: (data) => {
-			const def = definitionFor(EMAIL_TEST_OUTCOME_DEFS, data.outcome);
-			if (data.outcome === "SENT") {
-				toast.success(`The mail server accepted the test email to ${data.to ?? "your address"}.`);
-			} else {
-				toast.warning(def.label, { description: def.description });
-			}
-		},
+		// The card reports each outcome. Only a failed request gets a toast, so no outcome is reported twice.
 		onError: (error) => {
 			toast.error(problemDetailOf(error, "We could not send the test email. Try again."));
 		},
@@ -203,9 +194,7 @@ function WorkspaceSettingsPage() {
 			toast.error(problemDetailOf(error, "We could not save the statement. Try again."));
 		},
 	});
-	const retryStatement = () => {
-		void statementQuery.refetch();
-	};
+	const retryStatement = readRetry(statementQuery);
 	const statement =
 		statementQuery.isError && !queryErrorIsRetryable(statementQuery.error)
 			? undefined
@@ -219,13 +208,12 @@ function WorkspaceSettingsPage() {
 			refreshFailure: statementQuery.isError
 				? {
 						error: statementQuery.error,
-						pending: statementQuery.isFetching,
-						onRetry: retryStatement,
+						...retryStatement,
 					}
 				: undefined,
 		};
 	} else if (statementQuery.isError) {
-		operatorStatement = { status: "error", error: statementQuery.error, onRetry: retryStatement };
+		operatorStatement = { status: "error", error: statementQuery.error, ...retryStatement };
 	}
 
 	const usagePolicyOptions = getPublicUsagePolicyOptions();
@@ -259,9 +247,7 @@ function WorkspaceSettingsPage() {
 			toast.error(problemDetailOf(error, "We could not change Hephaestus in numbers. Try again."));
 		},
 	});
-	const retryUsagePolicy = () => {
-		void usagePolicyQuery.refetch();
-	};
+	const retryUsagePolicy = readRetry(usagePolicyQuery);
 	const usagePolicy =
 		usagePolicyQuery.isError && !queryErrorIsRetryable(usagePolicyQuery.error)
 			? undefined
@@ -284,13 +270,12 @@ function WorkspaceSettingsPage() {
 			refreshFailure: usagePolicyQuery.isError
 				? {
 						error: usagePolicyQuery.error,
-						pending: usagePolicyQuery.isFetching,
-						onRetry: retryUsagePolicy,
+						...retryUsagePolicy,
 					}
 				: undefined,
 		};
 	} else if (usagePolicyQuery.isError) {
-		publicUsage = { status: "error", error: usagePolicyQuery.error, onRetry: retryUsagePolicy };
+		publicUsage = { status: "error", error: usagePolicyQuery.error, ...retryUsagePolicy };
 	}
 
 	const settings =
@@ -305,9 +290,7 @@ function WorkspaceSettingsPage() {
 					<QueryErrorAlert
 						error={settingsQuery.error}
 						title="We could not verify the current instance settings"
-						onRetry={() => {
-							void settingsQuery.refetch();
-						}}
+						{...readRetry(settingsQuery)}
 					/>
 				) : null}
 				<SilentModeCard
@@ -330,9 +313,7 @@ function WorkspaceSettingsPage() {
 			<QueryErrorAlert
 				error={settingsQuery.error}
 				title="We could not load instance settings"
-				onRetry={() => {
-					void settingsQuery.refetch();
-				}}
+				{...readRetry(settingsQuery)}
 			/>
 		);
 	} else {

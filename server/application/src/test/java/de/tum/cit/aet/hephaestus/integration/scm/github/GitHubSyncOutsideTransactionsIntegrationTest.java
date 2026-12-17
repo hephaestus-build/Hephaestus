@@ -62,6 +62,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -130,6 +131,13 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private long workspaceId;
     private long repositoryId;
+    private long repositoryNativeId;
+
+    /**
+     * The test's base for GitHub's own IDs. GitHub's {@code databaseId} is a 32-bit Int, and the repository sequence
+     * can be far above that range when other tests moved it, so no GitHub ID derives from {@link #repositoryId}.
+     */
+    private long gitHubId;
 
     @BeforeEach
     void repositoryAndGitHub() {
@@ -146,7 +154,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() ->
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
                 .getId());
-        long nativeId = 2_000_000L + (unique.hashCode() & 0xfffffL) * 1_000L;
+        gitHubId = 2_000L + (unique.hashCode() & 0xfffffL);
+        long nativeId = gitHubId * 1_000L;
+        repositoryNativeId = nativeId;
         repositoryId =
                 Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,pushed_at,visibility)
@@ -189,13 +199,13 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAskGitHubWithNoTransactionOpenAndStoreTheRepository() {
-        long nativeId = 4_000_000L + repositoryId;
+        long nativeId = 4_000_000L + gitHubId;
         String name = "outside-org-" + repositoryId + "/fresh";
         serve("""
                 {"data":{%s,"repository":{"databaseId":%d,"name":"fresh","nameWithOwner":"%s",
                 "url":"https://github.com/%s","isPrivate":false,"isArchived":false,"isDisabled":false,
                 "owner":{"__typename":"Organization","databaseId":%d,"login":"outside-org-%d"}}}}
-                """.formatted(RATE_LIMIT, nativeId, name, name, 5_000_000L + repositoryId, repositoryId));
+                """.formatted(RATE_LIMIT, nativeId, name, name, 5_000_000L + gitHubId, repositoryId));
 
         var provider = IdentityProviderFixtures.gitHub(providers);
         var metadata = context.getBean(SyncTargetProvider.class)
@@ -329,12 +339,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 """.formatted(
                         RATE_LIMIT,
                         repositoryId,
-                        7_000_000L + repositoryId,
+                        7_000_000L + gitHubId,
                         slug,
                         organization.getLogin(),
                         slug,
                         repositoryId,
-                        8_000_000L + repositoryId,
+                        8_000_000L + gitHubId,
                         member,
                         repositoryId,
                         repositoryNativeId));
@@ -375,7 +385,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 """, Long.class, second, repositoryId));
         String kept = "kept-member-" + repositoryId;
         String unreached = "unreached-member-" + repositoryId;
-        var members = Map.of(kept, 8_100_000L + repositoryId, unreached, 8_200_000L + repositoryId);
+        var members = Map.of(kept, 8_100_000L + gitHubId, unreached, 8_200_000L + gitHubId);
         serve(teamListing(organization, slug, members, false, List.of(first, second), false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
 
@@ -435,7 +445,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 """.formatted(
                         RATE_LIMIT,
                         slug,
-                        7_500_000L + repositoryId,
+                        7_500_000L + gitHubId,
                         slug,
                         organization.getLogin(),
                         slug,
@@ -489,11 +499,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     void shouldAskGitHubWithNoTransactionOpenAndStoreTheCollaborators() {
         String login = "collaborator-" + repositoryId;
         serve("""
-                {"data":{%s,"repository":{"collaborators":{"pageInfo":{"hasNextPage":false,"endCursor":null},
+                {"data":{%s,"repository":{"databaseId":%d,"collaborators":{
+                "pageInfo":{"hasNextPage":false,"endCursor":null},
                 "totalCount":1,"edges":[{"permission":"WRITE","node":{"id":"U_%d","databaseId":%d,"login":"%s",
                 "avatarUrl":"https://avatars.example.com/u","name":"A Collaborator","email":null,
                 "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}]}}}}
-                """.formatted(RATE_LIMIT, repositoryId, 9_000_000L + repositoryId, login));
+                """.formatted(RATE_LIMIT, repositoryNativeId, repositoryId, 9_000_000L + gitHubId, login));
 
         int synced = collaborators().syncCollaboratorsForRepository(workspaceId, repositoryId);
 
@@ -503,6 +514,99 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         SELECT rc.permission FROM repository_collaborator rc JOIN "user" u ON u.id = rc.user_id
                         WHERE rc.repository_id = ? AND u.login = ?
                         """, String.class, repositoryId, login)).isEqualTo("WRITE");
+    }
+
+    /**
+     * A listing replaces the stored collaborators and proves who may read the repository only when it completes: on a
+     * page that says it is the last, without field errors, for the repository stored under this id. Anything less
+     * stores nothing and clears the proof that an earlier listing left, so its grants prove nothing.
+     */
+    @ParameterizedTest(name = "{index}: {0}")
+    @ValueSource(
+            strings = {"lastPage", "withoutPageInfo", "withFieldErrors", "anotherRepository", "withoutRepositoryId"})
+    void shouldStoreTheCollaboratorsAndTheirProofOnlyWhenTheListingCompletes(String shape) {
+        String former = storedReader("former-" + repositoryId);
+        String edge = """
+                {"permission":"READ","node":{"id":"U_%d","databaseId":%d,"login":"reader-%d",
+                "avatarUrl":"https://avatars.example.com/u","name":"A Reader","email":null,
+                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}
+                """.formatted(repositoryId, 9_100_000L + gitHubId, repositoryId);
+        String pageInfo =
+                shape.equals("withoutPageInfo") ? "" : "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},";
+        String errors = shape.equals("withFieldErrors")
+                ? ",\"errors\":[{\"message\":\"Something went wrong\",\"path\":[\"repository\",\"collaborators\"]}]"
+                : "";
+        String databaseId = switch (shape) {
+            case "anotherRepository" -> "\"databaseId\":" + (repositoryNativeId + 1) + ",";
+            case "withoutRepositoryId" -> "";
+            default -> "\"databaseId\":" + repositoryNativeId + ",";
+        };
+        serve("""
+                {"data":{%s,"repository":{%s"collaborators":{%s"totalCount":1,"edges":[%s]}}}%s}
+                """.formatted(RATE_LIMIT, databaseId, pageInfo, edge, errors));
+
+        collaborators().syncCollaboratorsForRepository(workspaceId, repositoryId);
+
+        boolean completes = shape.equals("lastPage");
+        assertThat(storedLogins()).as(shape).containsExactly(completes ? "reader-" + repositoryId : former);
+        assertThat(readersListed()).as(shape).isEqualTo(completes);
+    }
+
+    /**
+     * The collaborators of a first page stay unstored when the second page fails. Collaborator rows and their proof
+     * belong to the repository, so the proof is gone for every workspace that monitors it.
+     */
+    @Test
+    void shouldStoreNoCollaboratorOfAListingThatFailsOnItsSecondPage() {
+        String former = storedReader("former-" + repositoryId);
+        serve("""
+                {"data":{%s,"repository":{"databaseId":%d,"collaborators":{
+                "pageInfo":{"hasNextPage":true,"endCursor":"Y3Vyc29yOjE="},"totalCount":2,
+                "edges":[{"permission":"READ","node":{"id":"U_%d","databaseId":%d,"login":"first-page-%d",
+                "avatarUrl":"https://avatars.example.com/u","name":"A Reader","email":null,
+                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}]}}}}
+                """.formatted(RATE_LIMIT, repositoryNativeId, repositoryId, 9_200_000L + gitHubId, repositoryId));
+        serve("""
+                {"data":{%s,"repository":{"databaseId":%d,"collaborators":{
+                "pageInfo":{"hasNextPage":false,"endCursor":null},"totalCount":2,"edges":[]}}},
+                "errors":[{"message":"Something went wrong","path":["repository","collaborators"]}]}
+                """.formatted(RATE_LIMIT, repositoryNativeId));
+
+        collaborators().syncCollaboratorsForRepository(workspaceId, repositoryId);
+
+        assertThat(storedLogins()).containsExactly(former);
+        assertThat(readersListed()).isFalse();
+    }
+
+    /** A collaborator that an earlier complete listing stored, with that listing's proof. */
+    private String storedReader(String login) {
+        jdbc.update(
+                "INSERT INTO \"user\"(native_id,provider_id,login,type) SELECT ?,provider_id,?,'USER' FROM repository"
+                        + " WHERE id = ?",
+                9_300_000L + gitHubId,
+                login,
+                repositoryId);
+        jdbc.update(
+                "INSERT INTO repository_collaborator(repository_id,user_id,permission) SELECT ?,u.id,'READ' FROM \"user\" u"
+                        + " JOIN repository r ON r.provider_id = u.provider_id WHERE r.id = ? AND u.login = ?",
+                repositoryId,
+                repositoryId,
+                login);
+        jdbc.update("UPDATE repository SET readers_listed_at = statement_timestamp() WHERE id = ?", repositoryId);
+        return login;
+    }
+
+    private List<@Nullable String> storedLogins() {
+        return jdbc.queryForList(
+                "SELECT u.login FROM repository_collaborator rc JOIN \"user\" u ON u.id = rc.user_id"
+                        + " WHERE rc.repository_id = ? ORDER BY u.login",
+                String.class,
+                repositoryId);
+    }
+
+    private boolean readersListed() {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT readers_listed_at IS NOT NULL FROM repository WHERE id = ?", Boolean.class, repositoryId));
     }
 
     @Test
@@ -550,7 +654,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private Organization organization() {
         Organization organization = new Organization();
-        organization.setNativeId(3_000_000L + repositoryId);
+        organization.setNativeId(3_000_000L + gitHubId);
         organization.setLogin("outside-org-" + repositoryId);
         organization.setHtmlUrl("https://github.com/outside-org-" + repositoryId);
         organization.setProvider(IdentityProviderFixtures.gitHub(providers));
@@ -627,6 +731,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 new GitHubCollaboratorSyncService(
                         context.getBean(RepositoryRepository.class),
                         context.getBean(RepositoryCollaboratorRepository.class),
+                        context.getBean(RepositoryObservationStore.class),
                         clients,
                         context.getBean(GitHubUserProcessor.class),
                         context.getBean(GitHubSyncProperties.class),

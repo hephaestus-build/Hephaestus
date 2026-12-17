@@ -1,22 +1,28 @@
 package de.tum.cit.aet.hephaestus.practices;
 
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
+import de.tum.cit.aet.hephaestus.practices.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeFileProblemDTO;
+import de.tum.cit.aet.hephaestus.practices.dto.PracticeProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Saves practice folders to be tried, and lists, activates and deletes draft practices (ADR 0118 decision 7). A folder
@@ -27,12 +33,21 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeDraftService {
+    private final WorkspaceQueries workspaces;
     private final PracticeFiles files;
+    private final PracticeVersionRepository versionRows;
+    private final JsonMapper mapper;
     private final PracticeService practices;
     private final PracticeVersionService versions;
     private final PracticeDrafts drafts;
     private final PracticeRepository rows;
     private final PracticeGroupRepository groups;
+
+    @Transactional
+    public PracticeDraftDTO create(WorkspaceContext ctx, CreatePracticeRequestDTO input) {
+        var practice = practices.createPractice(ctx, input, PracticeState.DRAFT);
+        return view(practice, practice.getCurrentVersion(), List.of());
+    }
 
     @Transactional
     public PracticeDraftDTO save(WorkspaceContext ctx, String slug, Map<String, String> folder) {
@@ -51,6 +66,9 @@ public class PracticeDraftService {
                     "This workspace has no group " + groupSlug + ". The practice stays ungrouped."));
             document = new CatalogPracticeDocument(document.kind(), null, document.definition());
         }
+        // Decide whether this is still a draft under the same lock as activation.
+        if (workspaces.findByIdForUpdate(ctx.id()).isEmpty())
+            throw new EntityNotFoundException("Workspace", ctx.slug());
         var existing = drafts.find(ctx.id(), slug).orElse(null);
         if (existing == null) {
             var created = practices.createDraft(ctx, slug, document);
@@ -80,9 +98,31 @@ public class PracticeDraftService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
+        return versionRows
+                .proposals(ctx.id(), SecurityUtils.getCurrentAccountId().orElseThrow())
+                .stream()
+                .map(row -> new PracticeProposalDTO(
+                        row.getSlug(),
+                        PracticeState.valueOf(row.getState()),
+                        mapper.readValue(row.getDefinition(), PracticeDefinition.class),
+                        Long.toString(row.getVersionId()),
+                        row.getNumber(),
+                        Long.toString(row.getCurrentId()),
+                        row.getTried(),
+                        row.getOwnTrialId()))
+                .toList();
+    }
+
     @Transactional
-    public void activate(WorkspaceContext ctx, String slug) {
-        drafts.withDrafts(() -> practices.activate(ctx, slug));
+    public void activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId) {
+        drafts.withDrafts(() -> practices.activate(ctx, slug, expectedVersionId, false));
+    }
+
+    @Transactional
+    public void activateAfterTrial(WorkspaceContext ctx, String slug) {
+        drafts.withDrafts(() -> practices.activate(ctx, slug, null, true));
     }
 
     @Transactional

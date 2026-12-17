@@ -155,6 +155,34 @@ public class LlmAdmissionService {
         throw modelUnavailable();
     }
 
+    /**
+     * Freezes the model and rates of a call on a workspace's route that has no binding row or run of its own: a mentor
+     * attempt's call on the route its attempt froze. The model must still be enabled on the route's connection.
+     */
+    @Transactional
+    public ProbeCharge admitRoute(LlmModelResolver.ConnectionRef ref) {
+        Long modelId = ref.modelId();
+        Long workspaceId = ref.workspaceId();
+        if (modelId == null || workspaceId == null) throw modelUnavailable();
+        if (ref.scope() == UsageFundingSource.INSTANCE) {
+            var model = modelRepository.findByIdForUpdate(modelId).orElseThrow(LlmAdmissionService::modelUnavailable);
+            if (!model.isEnabled()
+                    || !model.getConnection().isEnabled()
+                    || !model.getConnection().getId().equals(ref.connectionId())) throw modelUnavailable();
+            return new ProbeCharge(model.getUpstreamModelId(), instancePrice(modelId));
+        }
+        if (ref.scope() == UsageFundingSource.WORKSPACE) {
+            var model = workspaceModelRepository
+                    .findByIdAndWorkspaceIdForUpdate(modelId, workspaceId)
+                    .orElseThrow(LlmAdmissionService::modelUnavailable);
+            if (!model.isEnabled()
+                    || !model.getConnection().isEnabled()
+                    || !model.getConnection().getId().equals(ref.connectionId())) throw modelUnavailable();
+            return new ProbeCharge(model.getUpstreamModelId(), workspacePrice(modelId, workspaceId));
+        }
+        throw modelUnavailable();
+    }
+
     private static UsagePricingState probePricingState(PricingMode mode) {
         return switch (mode) {
             case PRICED -> UsagePricingState.PRICED;

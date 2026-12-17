@@ -23,7 +23,7 @@ interface WorkspaceMembersPageProps {
 	updating?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
-	retryPending?: boolean;
+	retryPending: boolean;
 	onToggleHidden?: (accountId: string, hidden: boolean) => void;
 	onRoleChange?: (member: WorkspaceMemberRow, role: WorkspaceRole, trigger: HTMLElement) => void;
 	assignableRoles?: readonly WorkspaceRole[];
@@ -36,7 +36,7 @@ interface WorkspaceMembersPageProps {
 	onAddBack?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
 	readerAccountId?: string;
 	teamsError?: unknown;
-	teamsRetrying?: boolean;
+	teamsRetrying: boolean;
 	onRetryTeams?: () => void;
 	view: WorkspaceMembersTableView;
 	onViewChange: (patch: Partial<WorkspaceMembersTableView>) => void;
@@ -54,7 +54,7 @@ export function WorkspaceMembersPage({
 	onRetry,
 	retryPending,
 	teamsError,
-	teamsRetrying = false,
+	teamsRetrying,
 	onRetryTeams,
 	onToggleHidden,
 	onRoleChange,
@@ -79,7 +79,8 @@ export function WorkspaceMembersPage({
 				description={
 					<>
 						Browse workspace members, filter by team, change their roles, and remove them. Review
-						scope shows whose work Hephaestus reviews.{" "}
+						scope shows who is in scope for reviews. Each person’s own settings still decide whether
+						Hephaestus reviews their work.{" "}
 						<Link
 							to="/w/$workspaceSlug/admin/practices/review"
 							params={{ workspaceSlug }}

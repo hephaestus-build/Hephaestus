@@ -1,0 +1,45 @@
+[
+  {
+    "anchor": {
+      "path": "old.java",
+      "startLine": null,
+      "endLine": 11,
+      "side": "OLD"
+    },
+    "position": {
+      "position_type": "text",
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+      "old_path": "old.java",
+      "new_path": "new.java",
+      "old_line": 11
+    }
+  },
+  {
+    "anchor": {
+      "path": "new.java",
+      "startLine": null,
+      "endLine": 21,
+      "side": "NEW"
+    },
+    "position": {
+      "position_type": "text",
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+      "old_path": "old.java",
+      "new_path": "new.java",
+      "new_line": 21
+    }
+  },
+  {
+    "anchor": {
+      "path": "new.java",
+      "startLine": null,
+      "endLine": 100,
+      "side": "NEW"
+    },
+    "position": null
+  }
+]

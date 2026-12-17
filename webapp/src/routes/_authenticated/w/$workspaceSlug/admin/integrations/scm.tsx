@@ -20,6 +20,7 @@ import { WorkspaceSyncResourcesTable } from "@/components/admin/integrations/Wor
 import { WorkspaceSyncStatusHeader } from "@/components/admin/integrations/WorkspaceSyncStatusHeader";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { useRetryView } from "@/components/common/use-retry-view";
 import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -139,6 +140,20 @@ function ScmIntegrationPage() {
 	const { kind, label, hasConnection, isConnectionActive, isAppInstallationWorkspace } = scm;
 	const ProviderIcon = kind === undefined ? WebhookIcon : SCM_ICONS[kind];
 
+	// A Retry holds what the reads showed, never the actions: a sync or cancel answers while it runs.
+	const { triggeringType, isCancelling, onSync, onBackfill, onCancel, ...headerReads } = header;
+	const { view: shownHeader, failure: headerRetry } = useRetryView(
+		slug,
+		{
+			connectionId,
+			label,
+			header: headerReads,
+			isAppInstallationWorkspace,
+			syncRun: { job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` },
+		},
+		scm.syncHeaderRetry,
+	);
+
 	let credentialRecovery = "Reconnect this source-control integration before you replace its token";
 	if (isAppInstallationWorkspace) {
 		credentialRecovery = "Reconnect through the GitHub App installation";
@@ -159,16 +174,17 @@ function ScmIntegrationPage() {
 					connectionState={scm.connectionState}
 					credentialsUnreadableSince={scm.credentialsUnreadableSince}
 					webhookUnavailable={scm.tokenSettingsProps.attentionProblem === "WEBHOOK_UNAVAILABLE"}
+					webhookFailure={scm.webhookFailure}
 					credentialRecovery={credentialRecovery}
 					displayName={label}
 				/>
 			)}
 
 			<WorkspaceSyncStatusHeader
-				key={connectionId}
-				label={label}
+				key={shownHeader.connectionId}
+				label={shownHeader.label}
 				actions={
-					isAppInstallationWorkspace ? (
+					shownHeader.isAppInstallationWorkspace ? (
 						<a
 							href="https://github.com/settings/installations"
 							target="_blank"
@@ -180,12 +196,15 @@ function ScmIntegrationPage() {
 						</a>
 					) : undefined
 				}
-				{...header}
-				syncRun={{
-					job: followedJob,
-					details: runDetails,
-					historyHref: `#${SYNC_HISTORY_ID}`,
-				}}
+				{...shownHeader.header}
+				triggeringType={triggeringType}
+				isCancelling={isCancelling}
+				onSync={onSync}
+				onBackfill={onBackfill}
+				onCancel={onCancel}
+				pending={headerRetry?.pending ?? false}
+				onRetry={headerRetry?.onRetry}
+				syncRun={shownHeader.syncRun}
 			/>
 
 			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isAppInstallationWorkspace && (

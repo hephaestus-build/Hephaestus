@@ -18,7 +18,7 @@ function Harness({ onRegister }: { onRegister: () => Promise<void> }) {
 	const [open, setOpen] = useState(true);
 	return (
 		<AddCollectionDialog
-			candidates={{ items: [product], loading: false, onRetry: () => undefined }}
+			candidates={{ pending: false, items: [product], loading: false, onRetry: () => undefined }}
 			open={open}
 			onOpenChange={setOpen}
 			onRegister={onRegister}

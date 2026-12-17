@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,11 +19,13 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentAnnouncement;
+import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +37,8 @@ class SlackConsentAdapterTest extends BaseUnitTest {
     private static final long WS = 7L;
     private static final String CHANNEL = "C1";
     private static final UUID MARKER = UUID.fromString("f351dd84-23fe-4bec-a737-756f2e841f4f");
+    private static final String KEY = "channel:v1:" + "ab".repeat(20);
+    private static final String EARLIER_KEY = "channel:v1:" + "cd".repeat(20);
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     @Mock
@@ -53,11 +59,13 @@ class SlackConsentAdapterTest extends BaseUnitTest {
     }
 
     private ActionAttempt attempt(boolean started, boolean retry) {
+        if (retry) when(activation.announcementKeys(WS, CHANNEL)).thenReturn(Set.of(EARLIER_KEY, KEY));
         return new ActionAttempt(
                 UUID.randomUUID(),
                 WS,
                 ActionKind.SLACK_CONSENT,
                 SlackConsentAnnouncement.idempotencyKey(WS, 42L),
+                KEY,
                 mapper.valueToTree(new SlackConsentAnnouncement(CHANNEL, "T1", 11L, 42L, MARKER, "100.0", retry)),
                 started ? 2 : 1,
                 1L,
@@ -67,16 +75,23 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 null);
     }
 
+    private static Message notice(String key) {
+        var notice = new Message();
+        notice.setMetadata(SlackConversationPosts.noticeMetadata(key));
+        return notice;
+    }
+
     @Test
     void confirmedPostCarriesItsTimestampToDomainSettlement() {
         when(client.postAdmitted(eq(WS), argThat(destination -> CHANNEL.equals(destination.channelId())), any()))
                 .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted(CHANNEL, "101.123456")));
         assertThat(adapter.execute(attempt(false, false))).isEqualTo(new ActionResult.Done("101123456"));
+        verify(client, never()).updateOwnMessage(anyLong(), any(), any(), any(), any(), any());
         verify(client)
                 .postAdmitted(
                         eq(WS),
                         argThat(post -> CHANNEL.equals(post.channelId())
-                                && SlackConversationPosts.noticeMetadata(MARKER).equals(post.metadata())),
+                                && SlackConversationPosts.noticeMetadata(KEY).equals(post.metadata())),
                         any());
     }
 
@@ -95,9 +110,8 @@ class SlackConsentAdapterTest extends BaseUnitTest {
         when(client.readWorkspaceMessages(eq(WS), eq(CHANNEL), any(), eq("100.0"), any(), eq(20)))
                 .thenAnswer(inv -> {
                     Predicate<Message> matches = inv.getArgument(4);
-                    var notice = new Message();
-                    notice.setMetadata(SlackConversationPosts.noticeMetadata(MARKER));
-                    assertThat(matches.test(notice)).isTrue();
+                    assertThat(matches.test(notice(KEY))).isTrue();
+                    assertThat(matches.test(notice(EARLIER_KEY))).isFalse();
                     return new SlackMessageService.Matches(List.of("101.123456"), false);
                 });
         assertThat(adapter.execute(attempt(true, false))).isEqualTo(new ActionResult.Done("101123456"));
@@ -117,8 +131,37 @@ class SlackConsentAdapterTest extends BaseUnitTest {
     void explicitRetryFindsAnEarlierConfirmedPostWithoutDuplicatingTheAnnouncement() {
         when(client.isConnected(WS)).thenReturn(true);
         when(client.readWorkspaceMessages(eq(WS), eq(CHANNEL), any(), eq("100.0"), any(), eq(20)))
-                .thenReturn(new SlackMessageService.Matches(List.of("101.123456"), false));
+                .thenAnswer(inv -> {
+                    Predicate<Message> matches = inv.getArgument(4);
+                    assertThat(matches.test(notice(EARLIER_KEY))).isTrue();
+                    assertThat(matches.test(notice(KEY))).isTrue();
+                    assertThat(matches.test(notice("channel:v1:" + "ef".repeat(20))))
+                            .isFalse();
+                    return new SlackMessageService.Matches(List.of("101.123456"), false);
+                });
         assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Done("101123456"));
+        verify(client, never()).postAdmitted(eq(WS), any(), any());
+    }
+
+    @Test
+    void shouldNotEnableTheChannelUntilTheEarlierAnnouncementSaysWhatIsReadNow() {
+        when(client.isConnected(WS)).thenReturn(true);
+        when(client.readWorkspaceMessages(eq(WS), eq(CHANNEL), any(), eq("100.0"), any(), eq(20)))
+                .thenReturn(new SlackMessageService.Matches(List.of("101.123456"), false));
+        doThrow(new SlackSendException(WS, CHANNEL, "ratelimited", 120_000))
+                .doNothing()
+                .when(client)
+                .updateOwnMessage(
+                        eq(WS),
+                        eq("T1"),
+                        eq(CHANNEL),
+                        eq("101.123456"),
+                        argThat(message ->
+                                SlackConsentBlocks.activationFallbackText().equals(message.fallback())),
+                        any());
+
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Reread(Duration.ofMinutes(2)));
+        assertThat(adapter.execute(attempt(true, true))).isEqualTo(new ActionResult.Done("101123456"));
         verify(client, never()).postAdmitted(eq(WS), any(), any());
     }
 

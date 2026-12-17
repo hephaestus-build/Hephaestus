@@ -14,9 +14,10 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { formatDayTime, formatTime } from "@/lib/dates";
+import { formatDayTime, formatTime, formatUtcShortDay } from "@/lib/dates";
 
 import { OPEN_ROW_BAR, ROW_ACTIONS_RULE } from "./PracticeTable";
+import { UTC_DAY_TITLE } from "./review-content-state";
 import { StatusGlyph, StatusIcon } from "./StatusTooltip";
 
 /** One head of a record table; each row draws a cell under every one. */
@@ -46,7 +47,8 @@ const ROW_END_TOP = "[&_tbody_td:last-child]:align-top";
  * phone. Each row is its own grid, so the time's track has a floor that fits a status icon and any
  * time of day: the second column then starts at the same x in every row. The head is kept for a
  * screen reader; a cell whose value needs its column's name to be read
- * carries it in `data-label`, which is drawn before the value.
+ * carries it in `data-label`, which is drawn before the value. The row's own link wraps there: its
+ * words can be wider than the second column, and on one line they would push the row past the frame.
  */
 const STACKED = [
 	"@max-2xl:block @max-2xl:min-w-0",
@@ -55,6 +57,7 @@ const STACKED = [
 	"@max-2xl:[&_tr:has(th)]:p-0 @max-2xl:[&_th[scope=rowgroup]]:col-span-2",
 	"@max-2xl:[&_tr[data-separator]]:p-0 @max-2xl:[&_tr[data-separator]_td]:pb-0",
 	"@max-2xl:[&_td]:col-start-2 @max-2xl:[&_td]:block @max-2xl:[&_td]:p-0 @max-2xl:[&_td]:pb-1.5 @max-2xl:[&_td]:text-left @max-2xl:[&_td]:whitespace-normal",
+	"@max-2xl:[&_[data-row-link]]:whitespace-normal",
 	"@max-2xl:[&_td:first-child]:col-start-1 @max-2xl:[&_td:first-child]:row-span-12",
 	"@max-2xl:[&_td[colspan]]:col-span-2! @max-2xl:[&_td[colspan]]:col-start-1!",
 	"@max-2xl:[&_td[data-label]]:before:text-muted-foreground @max-2xl:[&_td[data-label]]:before:content-[attr(data-label)_':_']",
@@ -361,6 +364,8 @@ export interface RecordTimeCellProps {
 	 * the same day would otherwise head the rows again each time it came back.
 	 */
 	withDay?: boolean;
+	/** The time names only its UTC day, as a HIDDEN review's times do: the cell says that day. */
+	utcDay?: boolean;
 }
 
 /** The time of day beside the record's state; the day is the heading above, or `withDay` says it. */
@@ -369,6 +374,7 @@ export function RecordTimeCell({
 	at,
 	statusTooltip = true,
 	withDay = false,
+	utcDay = false,
 }: RecordTimeCellProps) {
 	const today = new Date(useNow());
 	return (
@@ -376,9 +382,19 @@ export function RecordTimeCell({
 			<span className="flex min-w-0 items-center gap-2">
 				{status !== undefined &&
 					(statusTooltip ? <StatusIcon def={status} /> : <StatusGlyph def={status} />)}
-				<time dateTime={at.toISOString()} className="font-semibold">
-					{withDay ? formatDayTime(at, today) : formatTime(at)}
-				</time>
+				{utcDay ? (
+					<time
+						dateTime={at.toISOString().slice(0, 10)}
+						title={UTC_DAY_TITLE}
+						className="font-semibold"
+					>
+						{formatUtcShortDay(at)}
+					</time>
+				) : (
+					<time dateTime={at.toISOString()} className="font-semibold">
+						{withDay ? formatDayTime(at, today) : formatTime(at)}
+					</time>
+				)}
 			</span>
 		</TableCell>
 	);

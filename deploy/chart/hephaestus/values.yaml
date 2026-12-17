@@ -114,6 +114,9 @@ postgresql:
   persistence:
     size: 20Gi
     storageClassName: ""
+  # How long a starting PostgreSQL may take to answer before Kubernetes restarts it. It replays its write-ahead log
+  # after a restore, and it rebuilds indexes after an image with another glibc (docs/admin/upgrade.mdx).
+  startupMinutes: 60
   # memory: auto takes the size derived from postgresql.parameters and max_connections, for the request and the
   # limit. The chart refuses an explicit limit below that size.
   resources:
@@ -330,7 +333,7 @@ sandbox:
     enabled: false
     # A platform pin, like the controller of k3s-agent-sandbox.yaml, which it equals: a chart test
     # compares them, and scan-platform-images.ts checks that file's pin.
-    image: registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.10@sha256:594f4853913bca2b336d0267fe0978445f1aaa5837ed23797e48e745c8d6b610
+    image: registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.14@sha256:31d7b52e203f7ee833e7d0050e2ba3a97be88c980387f7128c831798eb0a38d3
     resources:
       requests: { cpu: 10m, memory: 64Mi, ephemeral-storage: 64Mi }
       limits: { cpu: "1", memory: 256Mi, ephemeral-storage: 128Mi }
@@ -380,9 +383,9 @@ config:
   # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice
   # results. docs/admin/data-retention.mdx.
   feedbackRetention: P400D
-  # How long after a course ends its project teams' submitted work is kept: one number of years, months or days from the course end,
-  # at most 10 years, such as P6M or P0D. docs/admin/data-retention.mdx.
-  teamWorkKeepAfterCourseEnd: P6M
+  # How long after the default project end its project teams' submitted work is kept: one number of years, months or
+  # days from the default project end, at most 10 years, such as P6M or P0D. docs/admin/data-retention.mdx.
+  teamWorkKeepAfterProjectEnd: P6M
   # A second currency beside USD for AI spend: empty, or EUR. docs/admin/ai-providers.mdx.
   llmDisplayCurrency: ""
   # Model endpoints on a private network: host names, IP addresses or CIDR ranges that provider base
@@ -400,6 +403,9 @@ config:
   scmPrivateHosts: []
   # The organization that runs research on this instance, as the privacy notice names it.
   researchOrganization: ""
+  # The smallest research dataset that an export may hold. At least 20: the server does not start
+  # with a lower value. docs/admin/research-program.mdx.
+  researchMinPeople: 20
   # Who creates workspaces. ADMIN_ONLY: instance admins create them, and a GitHub App installation
   # waits until an instance admin adopts it. SELF_SERVICE: every signed-in user can create one, and
   # each GitHub App installation creates its own. docs/admin/github-integration.mdx.
@@ -421,6 +427,9 @@ config:
   pageTools: false
   # Workspace admins can connect MCP clients, such as Claude Code, to a workspace: docs/admin/mcp-clients.mdx.
   mcpEnabled: false
+  # The mentor answers project teams' reviews: docs/admin/practice-review-operations.mdx. While this is off, a team's
+  # review waits for at most two hours and then gets no feedback from the mentor.
+  mentorReviewEnabled: false
   # The scheduled sync of each workspace's repositories.
   sync:
     runOnStartup: true
@@ -467,6 +476,9 @@ config:
     appId: 0
     appClientId: ""
     appInstallationUrl: ""
+  # Set the matching FIGMA_OAUTH_CLIENT_SECRET key in the release Secret.
+  figma:
+    oauthClientId: ""
   gitlab:
     enabled: false
     oauthClientId: ""
@@ -491,7 +503,7 @@ config:
     from: ""
     fromName: Hephaestus
     replyTo: ""
-    # The instance's daily send budget. Optional emails, such as digests, count toward both.
+    # The instance's daily send budget. Optional emails, such as product feedback notifications, count toward both.
     rateLimit:
       dailyCapacity: 250
       optionalDailyCapacity: 200

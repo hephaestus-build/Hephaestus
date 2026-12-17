@@ -81,7 +81,7 @@ Look at the developer: the developer reaches the private conversation in the web
 | Developer | Slack | Direct messages, and mentions of Hephaestus in a channel thread |
 | Developer | GitHub, GitLab | Pushed work, replies on the work |
 | Reviewer | GitHub, GitLab | Reviews, replies on the work |
-| Workspace admin | Hephaestus | The feedback mode, and approvals of copies on the work |
+| Workspace admin | Hephaestus | The feedback mode, and the **Post on the work** switch |
 | Slack | Hephaestus | Direct messages for the private conversation, and mentions for a shared channel thread, as provider events |
 | Hephaestus | Slack | Answers and cards |
 | GitHub, GitLab | Hephaestus | Work events, and replies on the work for the shared work place, as provider events |
@@ -139,33 +139,30 @@ ADR 0122 decision 8 says when a withheld copy leads to a private message.
 
 ### A copy on the work
 
+This diagram includes states and transitions that main does not reach yet. Issue [#6477](https://github.com/hephaestus-build/Hephaestus/issues/6477) tracks a rewrite against the code.
+
 This state machine shows the delivery of the copy on the work, with the states of `feedback.state`. Look at `WITHHELD`: each cause has its own guard, and "Request a new copy" starts the copy again.
 
 ```mermaid
 stateDiagram-v2
     accTitle: Lifecycle of a copy on the work
-    accDescr: The seal inserts a PENDING copy with a deadline two hours later, or a silent draw withholds it at the seal with STUDY_SILENCE. A composer commit before the deadline makes it READY, or AWAITING_APPROVAL under Approve first. The deadline withholds a PENDING copy in both modes and a READY Automatic copy. The approval expiry withholds a copy that waits for approval. A merge or close withholds it, and a newer version replaces it, before a write starts. The first-write transaction then makes it DELIVERED, UNCONFIRMED or FAILED. Request a new copy and Post these exact words restart a withheld copy.
+    accDescr: The seal inserts a PENDING copy with a deadline two hours later, or a silent draw withholds it at the seal with STUDY_SILENCE. A composer commit before the deadline makes it READY. The deadline withholds a PENDING copy and a READY Automatic copy. No copy waits for approval. A merge or close withholds it, and a newer version replaces it, before a write starts. The first-write transaction then makes it DELIVERED, UNCONFIRMED or FAILED. Request a new copy and Post these exact words restart a withheld copy.
     direction LR
     [*] --> PENDING : seal / deadline_at = seal + 2 hours
     [*] --> WITHHELD : seal [silent draw] / STUDY_SILENCE
     state "No write started" as Open {
-        PENDING --> AWAITING_APPROVAL : composer commit [Approve first, before deadline_at]
         PENDING --> READY : composer commit [Automatic, before deadline_at]
-        AWAITING_APPROVAL --> READY : feedback approval
     }
-    PENDING --> WITHHELD : deadline_at passes [both modes], or second refusal
+    PENDING --> WITHHELD : deadline_at passes, or second refusal
     READY --> WITHHELD : deadline_at passes [Automatic]
-    AWAITING_APPROVAL --> WITHHELD : approval expires [one day after staging]
     Open --> WITHHELD : item merged or closed / ITEM_CLOSED
     Open --> REPLACED : newer version sealed
-    AWAITING_APPROVAL --> REJECTED : workspace admin rejects
     READY --> DELIVERED : first-write transaction, write, readback confirms
     READY --> UNCONFIRMED : first-write transaction, write, readback cannot confirm
     READY --> FAILED : first-write transaction, provider refuses
     WITHHELD --> PENDING : Request a new copy / next generation, new deadline
     WITHHELD --> READY : Post these exact words [Automatic]
     DELIVERED --> PENDING : Request a new copy [every copy RETRACTED]
-    REJECTED --> [*]
     REPLACED --> [*]
     FAILED --> [*]
     UNCONFIRMED --> [*]
@@ -173,11 +170,17 @@ stateDiagram-v2
 
 The design adds the `PENDING` state to `feedback.state`, and the stop reasons `DEADLINE_PASSED` and `STUDY_SILENCE`.
 
-At the deadline, the server withholds every `PENDING` copy that the composer did not stage, in both modes. The stop reason is `DEADLINE_PASSED`.
+At the deadline, the server withholds every `PENDING` copy that the composer did not stage. The stop reason is `DEADLINE_PASSED`.
 The deadline also withholds a `READY` Automatic copy whose write did not start (ADR 0122 decision 4).
 
-Approve first keeps its own clock after staging: a copy that waits for approval expires after main's one day (ADR 0122 decision 5). A second refusal of the composer's guardrails withholds with the refusal reason.
-A merge, a close or a newer version acts on each of the three states in "No write started". A write that started ends that state.
+Approve first ended at the cutover (C8), and no copy waits for approval.
+The cutover migration closed each draft that waited, and its planned copy, as `WITHHELD` with the stop reason `APPROVAL_RETIRED`.
+The `AWAITING_APPROVAL` and `REJECTED` states stay in the enum until D1 removes them, so the diagram does not show them.
+
+`WORK_COPY_OFF` is the stop reason when the feedback mode would post on the work and **Post on the work** is off.
+The gate checks the mode first, so a practice in Off reports `FEEDBACK_OFF`, and a practice in On request reports `FEEDBACK_ON_REQUEST`.
+A second refusal of the composer's guardrails withholds with the refusal reason.
+A merge, a close or a newer version acts on each of the two states in "No write started". A write that started ends that state.
 
 Before the provider call, the first-write transaction checks the create predicate again. It marks the action and each of its native parts started (ADR 0151 decision 2).
 Each operation names its readback proof: the marker for a create, the expected revision for an edit, and authorized absence for a delete.
@@ -198,6 +201,10 @@ The detail levels of ADR 0123 are not built. Proposed ADR 0161 would replace the
 
 - **What a Slack turn reads.** It reads the entries that Slack shows, and what the [route](#routes) allows.
 - **Source keys.** A Slack turn takes at most 10 source keys, at the claim and by steering. The rest stays pending for the next turn (ADR 0123 decision 7).
+- **One answer per source.** Each Slack effect of the mentor has a delivery key. The key comes from the source key of its question, never from a request ID. A question that a recovery scan ingests again therefore repeats no receipt, answer or failure line.
+- **Reply coverage.** The commit that writes an answer also records that the answer covers the source of its question (`reply_coverage`). If a post with another key already covers that source, the commit writes no answer. The claim starts no attempt for such a question. In both cases the request ends [Already answered](./practice-review-glossary.mdx#runtime-terms).
+- **Coverage after a restore.** `ReplyCoverageRestore` is the step that a restore check calls with the posts that it found. Nothing calls it yet. The restore check for mentor posts comes with the erasure work, and it will call this step. The step takes the source keys in ascending order. For each key, it locks the request and withdraws an unsent answer with another key. Then it records the found post and ends the request Already answered. If the other answer is in Slack, or its write began, both answers stay and the source is a duplicate. A source that is gone is skipped.
+- **A failure line covers nothing.** After a restore, the mentor answers that question again. The key of the failure line stops a second failure line.
 - **Channel mentions.** The first mention in a Slack channel thread opens a channel thread, which is shared. Its composer reads only what every channel reader may read (see [Routes](#routes)). Its answer has a "Continue privately" button.
 - **Cards go one way.** A Slack post that carries a card shows one card revision. A card change updates the post by its revision, and Slack never changes the card.
 - **Every Slack render is rebuilt at send.** This includes card updates, notices and action responses. Each reads only sources that the route's readers may read, or that a current Full grant covers.
@@ -212,7 +219,7 @@ These rules always hold. Each one has the ADR decision that states it and the te
 | --- | --- | --- |
 | A composer turn reads no private row, and a foreign ID resolves to nothing. | ADR 0121 decisions 4 and 5 | The composer isolation tests, `PackagedIsolationTest` |
 | A stale or repeated confirmation writes nothing. | ADR 0121 decision 8 | `PreviewDriftTest`, `RepeatedConfirmationTest` |
-| At its deadline, the server withholds every unstaged `PENDING` copy and every Automatic `READY` copy whose write did not start. This also holds while the executor is stopped. A staged Approve-first copy keeps its own clock. | ADR 0122 decisions 4 and 5 | `ExpiredReadyWithStoppedExecutorTest` |
+| At its deadline, the server withholds every unstaged `PENDING` copy and every Automatic `READY` copy whose write did not start. This also holds while the executor is stopped. | ADR 0122 decision 4 | `ExpiredReadyWithStoppedExecutorTest` |
 | A Slack turn never uses an app-only entry. At every level it reads language and answer length. It reads other personal records only under the Slack grant, from a closed list. | ADR 0123 decisions 4 and 5 | `AppCanaryNotInSlackTest`, `SlackGrantReadsTest` |
 | Only readback decides a started write. Its ordering key moves past an uncertain write after a proof or an explicit reconciliation. A proof shows presence or non-acceptance. | ADR 0151 decision 2 | `UncertainLaneWaitsForProofTest`, `CrashBetweenStartAndCopyFenceTest` |
 | An item card changes without a turn. A message says "posted" only for a delivered copy. | ADR 0150 decisions 1 and 5 | `CardWithoutModelTest`, `PostedClaimTest` |
@@ -232,12 +239,13 @@ These counters fence stale work.
 | Slack level epoch | The person's Slack route (ADR 0123 decision 5) | A change of the Slack detail level | A queued Slack effect or a Full-derived run, before the model call, the commit and the send |
 | Revocation generation | A revoked source (ADR 0128 decision 2) | The revocation of that source | A derived record that cites it. It is stale at the next read and never shapes an answer. |
 | Scope epoch | The account stream (ADR 0134 decision 7, ADR 0135 decision 5) | An authority narrowing | Every stream frame carries it, as the [sync envelope](./practice-review-glossary.mdx#shared-rules-planned) says. The gateway drops an answer delta of an older epoch. |
-| Feed epoch | The change feed (ADR 0135 decision 5) | A restore replaces every feed epoch (ADR 0140) | A client resume across a restore. The client gets `must-refetch` and reads again. |
+| Feed epoch | The change feed (ADR 0135 decision 5) | A restore records `restored_at`, and a later feed uses it as its epoch base (ADR 0140, update of 2026-12-09) | A client resume across a restore. The client gets `must-refetch` and reads again. |
 | Card revision | The item card (ADR 0150 decision 2) | Each change of the rows behind the card | A Slack card post. An update goes only to a post with a lower revision (ADR 0123 decision 6). |
 
 A contact change, such as Pause or quiet hours, bumps no counter. The contact policy checks it at send.
 
 The mentor reads the person, workspace and Slack binding guards with `FOR SHARE SKIP LOCKED`, so a read never waits and never aborts the transaction.
+In a Slack DM, it reads the personal context grant last, in the same way.
 Any write of the row holds it, also an unrelated edit such as a profile change.
 `LocalMentorAuthorization` reads a held guard again after a short pause, at most three times, and then answers busy.
 Busy is not a refusal: the caller rolls back and runs the work again later.

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.agent.run;
 
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.conversation.ErasedDigestTurns;
 import de.tum.cit.aet.hephaestus.core.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
@@ -71,7 +70,6 @@ public class AgentRuns {
     private final MeterRegistry meters;
     private final AuthorityGenerations generations;
     private final AgentRunTiming timing;
-    private final ErasedDigestTurns erasedDigests;
 
     private @Nullable EvaluationObservations evaluation;
 
@@ -88,14 +86,12 @@ public class AgentRuns {
             AgentCapacityProperties capacity,
             MeterRegistry meters,
             AuthorityGenerations generations,
-            AgentRunTiming timing,
-            ErasedDigestTurns erasedDigests) {
+            AgentRunTiming timing) {
         this.runs = runs;
         this.capacity = capacity;
         this.meters = meters;
         this.generations = generations;
         this.timing = timing;
-        this.erasedDigests = erasedDigests;
         // Registered at start, so a percentile over a band that has had no claim yet reads a series.
         for (AgentRunKind kind : AgentRunKind.values())
             for (AgentRunBand band : AgentRunBand.values()) claimWait(kind, tag(band));
@@ -131,7 +127,8 @@ public class AgentRuns {
                 0,
                 null,
                 Duration.ZERO,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
@@ -155,30 +152,8 @@ public class AgentRuns {
                 0,
                 startWithin,
                 Duration.ZERO,
+                null,
                 null);
-    }
-
-    /** Records the relative window that a server rolled back to the old reader still needs. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef enqueueDigest(long workspaceId, String subject, Instant startBy) {
-        var stamp = generations.stamp(workspaceId);
-        Instant databaseNow = runs.databaseClock();
-        Instant contactNow = Objects.requireNonNullElse(timing.replayNow(), databaseNow);
-        Duration startWithin = Duration.ofSeconds(
-                Math.max(1, Duration.between(contactNow, startBy).toSeconds()));
-        return saveQueued(new AgentRun(
-                UUID.randomUUID(),
-                workspaceId,
-                AgentRunKind.DIGEST,
-                AgentRunBand.BACKGROUND,
-                subject,
-                stamp,
-                0,
-                0,
-                databaseNow,
-                startWithin,
-                Duration.ZERO,
-                null));
     }
 
     /**
@@ -187,10 +162,17 @@ public class AgentRuns {
      * than the ended run had spent: it is a retry of the same work, so the work's retry limit bounds how often it
      * continues. A free one continues work that a cause outside it stopped, such as a provider outage. Every
      * continuation keeps the ended run's authorization stamp: it is the same work, under the same authority.
+     *
+     * @param startWithin how long the successor may wait for its first claim; null keeps the ended run's bound
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public AgentRunRef continueAfter(
-            AgentRunRef ended, int lastEpoch, Charge charge, Duration delay, Duration executionWindow) {
+            AgentRunRef ended,
+            int lastEpoch,
+            Charge charge,
+            Duration delay,
+            @Nullable Duration executionWindow,
+            @Nullable Duration startWithin) {
         AgentRun previous = ended(ended);
         return insert(
                 previous.getWorkspaceId(),
@@ -200,18 +182,26 @@ public class AgentRuns {
                 previous.getAuthorizationStamp(),
                 Math.max(lastEpoch, previous.getLeaseEpoch()),
                 previous.getAttempt() + (charge == Charge.SPEND ? 1 : 0),
-                startWithin(previous),
+                startWithin(previous, startWithin),
                 delay,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
      * Queues the next step of work whose earlier run ended, as a run of another kind: a review's composition after its
      * measurement. Its epochs go on from {@code lastEpoch}, as a continuation's do. It is no retry, so it spends no
      * attempt: the work's attempts count across both steps.
+     *
+     * @param startWithin how long the run may wait for its first claim; null for no bound
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef continueAs(AgentRunRef ended, int lastEpoch, AgentRunKind kind, Duration executionWindow) {
+    public AgentRunRef continueAs(
+            AgentRunRef ended,
+            int lastEpoch,
+            AgentRunKind kind,
+            @Nullable Duration executionWindow,
+            @Nullable Duration startWithin) {
         AgentRun previous = ended(ended);
         if (previous.getKind() == kind) throw new IllegalArgumentException("A run of the same kind continues it");
         return insert(
@@ -222,18 +212,27 @@ public class AgentRuns {
                 previous.getAuthorizationStamp(),
                 Math.max(lastEpoch, previous.getLeaseEpoch()),
                 previous.getAttempt(),
-                null,
+                startWithin,
                 Duration.ZERO,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
      * Queues completed work again because something asks for it now, such as the repair of a review's delivered
      * feedback. It continues the ended run's epochs as a continuation does, and spends an attempt when it resumes a run of
      * the same kind. Unlike a continuation it is new work: it carries the authorization stamp of now.
+     *
+     * @param startWithin how long the run may wait for its first claim; null keeps the bound of an ended run of the same
+     *     kind, and sets none for another kind
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef resume(AgentRunRef ended, int lastEpoch, AgentRunKind kind, Duration executionWindow) {
+    public AgentRunRef resume(
+            AgentRunRef ended,
+            int lastEpoch,
+            AgentRunKind kind,
+            @Nullable Duration executionWindow,
+            @Nullable Duration startWithin) {
         AgentRun previous = ended(ended);
         boolean again = previous.getKind() == kind;
         return insert(
@@ -244,19 +243,45 @@ public class AgentRuns {
                 generations.stamp(previous.getWorkspaceId()),
                 Math.max(lastEpoch, previous.getLeaseEpoch()),
                 previous.getAttempt() + (again ? 1 : 0),
-                again ? startWithin(previous) : null,
+                again ? startWithin(previous, startWithin) : startWithin,
                 Duration.ZERO,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
      * Replaces an expired lease and settles its open calls. The caller relinks the domain in this same transaction.
      * The conditional end is the fence winner; a renewal or another reaper rolls the whole continuation back.
+     *
+     * @param startWithin how long the successor may wait for its first claim; null keeps the ended run's bound
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef continueExpired(AgentRunFence fence, Duration delay, Duration executionWindow) {
+    public AgentRunRef continueExpired(
+            AgentRunFence fence, Duration delay, @Nullable Duration executionWindow, @Nullable Duration startWithin) {
         if (runs.endExpiredForContinuation(fence.runId(), fence.workspaceId(), fence.epoch(), timing.read()) != 1)
             throw new StaleRunException(fence);
+        return continueEnded(fence, delay, executionWindow, startWithin);
+    }
+
+    /**
+     * {@link #continueExpired} for a run whose deadline passed: it ends as {@link AgentRunStopReason#DEADLINE}, spends
+     * its attempt, and its successor continues the work under a deadline of its own.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentRunRef continueOverdue(
+            AgentRunFence fence, Duration delay, @Nullable Duration executionWindow, @Nullable Duration startWithin) {
+        if (runs.endExpired(
+                        fence.runId(),
+                        fence.workspaceId(),
+                        fence.epoch(),
+                        AgentRunStopReason.DEADLINE.name(),
+                        timing.read())
+                != 1) throw new StaleRunException(fence);
+        return continueEnded(fence, delay, executionWindow, startWithin);
+    }
+
+    private AgentRunRef continueEnded(
+            AgentRunFence fence, Duration delay, @Nullable Duration executionWindow, @Nullable Duration startWithin) {
         int calls = runs.settleOpenCalls(fence.runId(), fence.workspaceId(), fence.epoch());
         TransactionCallbacks.afterCommit(() -> settled(calls));
         AgentRun previous = ended(fence.run());
@@ -269,12 +294,22 @@ public class AgentRuns {
                 previous.getAuthorizationStamp(),
                 previous.getLeaseEpoch(),
                 previous.getAttempt(),
-                startWithin(previous),
+                startWithin(previous, startWithin),
                 delay,
-                executionWindow);
+                executionWindow,
+                previous.getKind() == AgentRunKind.REVIEW_COMPOSE ? previous.getStartedAt() : null);
     }
 
-    private static @Nullable Duration startWithin(AgentRun previous) {
+    /** A change to public history ends the current plan. The same lease can now start a new one. */
+    @Transactional
+    public void restartCompositionPlan(AgentRunFence fence) {
+        if (runs.restartCompositionPlan(fence.runId(), fence.workspaceId(), fence.epoch()) != 1)
+            throw new StaleRunException(fence);
+    }
+
+    /** The successor's start bound: the one given, or else the ended run's. */
+    private static @Nullable Duration startWithin(AgentRun previous, @Nullable Duration given) {
+        if (given != null) return given;
         return previous.getStartWithinSeconds() == null ? null : Duration.ofSeconds(previous.getStartWithinSeconds());
     }
 
@@ -298,8 +333,9 @@ public class AgentRuns {
             int spent,
             @Nullable Duration startWithin,
             Duration delay,
-            @Nullable Duration executionWindow) {
-        return saveQueued(new AgentRun(
+            @Nullable Duration executionWindow,
+            @Nullable Instant firstClaim) {
+        var run = new AgentRun(
                 UUID.randomUUID(),
                 workspaceId,
                 kind,
@@ -311,7 +347,9 @@ public class AgentRuns {
                 runs.databaseClock(),
                 startWithin,
                 delay,
-                executionWindow));
+                executionWindow);
+        run.inheritFirstClaim(firstClaim);
+        return saveQueued(run);
     }
 
     private AgentRunRef saveQueued(AgentRun run) {
@@ -377,10 +415,6 @@ public class AgentRuns {
             offered.removeIf(AgentRunKind::conversation);
             if (offered.isEmpty()) return Optional.empty();
         }
-        if (offered.contains(AgentRunKind.DIGEST)) {
-            UUID conversationId = AgentRunTiming.conversationId(concurrencyKey);
-            if (conversationId != null) cancelErasedDigests(List.of(workspaceId), conversationId);
-        }
         return runs.claimSubject(
                         workspaceId,
                         concurrencyKey,
@@ -389,18 +423,6 @@ public class AgentRuns {
                         capacity.turnLeaseTtl().toSeconds(),
                         timing.read())
                 .map(this::leased);
-    }
-
-    /** Takes a batch of queued runs that an earlier replica left behind during erasure. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void cancelErasedDigests() {
-        cancelErasedDigests(timing.workspaceIds(), null);
-    }
-
-    private void cancelErasedDigests(Collection<Long> workspaceIds, @Nullable UUID conversationId) {
-        for (var run : erasedDigests.stopQueued(workspaceIds, conversationId, AgentRunReaper.BATCH)) {
-            cancelInTransaction(new AgentRunRef(run.runId(), run.workspaceId()));
-        }
     }
 
     /** A queued run that its sandbox claims next. */
@@ -611,7 +633,7 @@ public class AgentRuns {
 
     /**
      * {@link #endBy} for the claim that still holds the run. A claim that lost its run moves no deadline: a requeued
-     * review or turn starts its next claim without one. A composition keeps its creation deadline.
+     * review or turn starts its next claim without one. A composition keeps the deadline of its first claim.
      *
      * @return whether the claim still holds the run
      */

@@ -6,6 +6,11 @@ public enum ProxyRefusal {
     AI_CHOICE,
     /** The budget that funds the call is spent. */
     BUDGET,
+    /**
+     * A mentor's call fits the budget's measured spend, but not the upper bounds of the workspace's calls still open:
+     * ask again once they end.
+     */
+    BUDGET_HELD,
     /** The instance or reporter reached the daily draft limit. */
     DRAFT_QUOTA,
     /** The attempt's work deadline has passed. */

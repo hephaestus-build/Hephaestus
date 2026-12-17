@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { InlineLink } from "@/components/common/InlineLink";
+import { AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -53,16 +55,16 @@ export function WorkspaceDangerZoneSettings({
 							</p>
 							<p className="text-sm leading-relaxed text-muted-foreground">
 								Hephaestus has no workspace-level export. The{" "}
-								<Link to="/settings" className="underline underline-offset-4 hover:text-foreground">
-									personal export in account settings
-								</Link>{" "}
+								<InlineLink render={<Link to="/settings" />} className="underline">
+									personal export in User settings
+								</InlineLink>{" "}
 								covers your own account only.
 							</p>
-							{ownerCheck.status === "pending" && (
-								<p className="text-sm text-muted-foreground" role="status">
-									Checking your permissions…
-								</p>
-							)}
+							<AlertRegion>
+								{ownerCheck.status === "pending" && (
+									<p className="text-sm text-muted-foreground">Checking your permissions…</p>
+								)}
+							</AlertRegion>
 							{ownerCheck.status === "failed" && (
 								<p className="text-sm text-destructive" role="alert">
 									We could not verify that you are the workspace owner.
@@ -78,6 +80,7 @@ export function WorkspaceDangerZoneSettings({
 							<Button
 								variant="destructive"
 								className="w-full shrink-0 sm:mt-1 sm:w-auto"
+								data-agent-hidden
 								onClick={() => setDialogOpen(true)}
 							>
 								Delete workspace

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewQueueState;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -25,16 +26,24 @@ public class ReviewQueriesImpl implements ReviewQueries {
 
     @Override
     public Page<Review> search(
-            long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content, Pageable page) {
-        var selection = selection(ws, filter, setupId, content);
+            long ws,
+            ReviewFilterParams filter,
+            @Nullable UUID setupId,
+            long trialRequesterId,
+            TeamContent content,
+            Pageable page) {
+        var selection = selection(ws, filter, setupId, trialRequesterId, content);
         long total = count(selection);
         var rows = session()
                 .createNativeQuery(
                         "SELECT q.* FROM review q" + selection.where()
                                 + " ORDER BY "
+                                // A hidden review sorts by its UTC day, then by its random id (ADR 0125 decision
+                                // 14).
+                                + TeamAudience.REVIEW_LISTED_AT
                                 + (filter.sort() == ReviewListSort.OLDEST
-                                        ? "q.created_at ASC,q.id::text ASC"
-                                        : "q.created_at DESC,q.id::text DESC")
+                                        ? " ASC,q.id::text ASC"
+                                        : " DESC,q.id::text DESC")
                                 + " LIMIT :limit OFFSET :offset",
                         Review.class)
                 .setProperties(selection.params())
@@ -45,8 +54,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     @Override
-    public long countMatching(long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content) {
-        return count(selection(ws, filter, setupId, content));
+    public long countMatching(long ws, ReviewFilterParams filter, long trialRequesterId, TeamContent content) {
+        return count(selection(ws, filter, null, trialRequesterId, content));
     }
 
     private long count(Selection selection) {
@@ -61,10 +70,12 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     private static Selection selection(
-            long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content) {
-        var where = new StringBuilder(" WHERE q.workspace_id=:ws");
+            long ws, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, TeamContent content) {
+        var where = new StringBuilder(
+                " WHERE q.workspace_id=:ws AND (q.origin<>'TRIAL' OR q.requested_by_id=:trialRequester)");
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
+        params.put("trialRequester", trialRequesterId);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
         add(where, params, "q.setup_id=:setup", "setup", setupId);
@@ -74,8 +85,21 @@ public class ReviewQueriesImpl implements ReviewQueries {
                 "q.kind=:kind",
                 "kind",
                 filter.kind() == null ? null : filter.kind().name());
-        add(where, params, "q.created_at>=:from", "from", filter.from());
-        add(where, params, "q.created_at<:to", "to", filter.to());
+        params.put("readableTeams", content.teamsParameter());
+        // A window matches a hidden review by its UTC day only, as the list sorts it. The plain bounds on created_at
+        // follow from the day bounds, so they drop no hidden review.
+        var from = filter.from();
+        var to = filter.to();
+        add(where, params, "q.created_at>=:from AND " + TeamAudience.REVIEW_LISTED_AT + ">=:from", "from", from);
+        if (to != null) {
+            add(
+                    where,
+                    params,
+                    "q.created_at<:toDayEnd",
+                    "toDayEnd",
+                    ReviewContentStates.day(to).plus(1, ChronoUnit.DAYS));
+            add(where, params, TeamAudience.REVIEW_LISTED_AT + "<:to", "to", to);
+        }
         if (filter.status() != null && !filter.status().isEmpty()) {
             add(
                     where,
@@ -97,7 +121,6 @@ public class ReviewQueriesImpl implements ReviewQueries {
                     // A filter by practice would otherwise tell which practices a team review judged to a reader
                     // who may not read the team.
                     + " AND " + TeamAudience.RESULT_READABLE);
-            params.put("readableTeams", content.teamsParameter());
             params.put("endedReviews", content.endedReviewsParameter());
             add(basis, params, "p.slug=:practice", "practice", filter.practiceSlug());
             add(basis, params, "g.slug=:group", "group", filter.groupSlug());

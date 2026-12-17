@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions.CompositionAdmission;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
@@ -19,14 +19,16 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
-import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
@@ -46,6 +48,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -78,7 +81,7 @@ public class ResultAdmissionService {
     private final ReviewJobAssignments assignments;
     private final AdmittedResultProjectionService projection;
     private final AttemptCopyReceipts receipts;
-    private final ReviewHistoryContentSource history;
+    private final PublicHistoryReads publicHistory;
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
     private final FeedbackCompositionService composition;
@@ -104,9 +107,9 @@ public class ResultAdmissionService {
         this.assignments = assignments;
         this.projection = projection;
         this.receipts = receipts;
-        this.history = history;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(manager);
+        this.publicHistory = new PublicHistoryReads(assignments, receipts, history, transactions);
         this.composition = composition;
         this.writeGuard = writeGuard;
         this.staging = staging;
@@ -180,7 +183,7 @@ public class ResultAdmissionService {
         ReviewJob sealed = withAttemptFolder(identity, open -> seal(open, identity, request))
                 .job();
         beforeAnswer.run();
-        return answer(sealed, beforeAnswer);
+        return answer(sealed, beforeAnswer, null).response();
     }
 
     /**
@@ -206,14 +209,14 @@ public class ResultAdmissionService {
      * The locked attempt of a write, whether the submitted version that its review reads has ended, and what a seal
      * holds for its team.
      */
-    private record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.TeamHold team) {}
+    record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.TeamHold team) {}
 
     /**
      * The first step of every transaction that stores results: the copy fence, then a seal's team, then the submitted
      * version, then the attempt. The version is held first, so no read or write of the attempt happens before it is
      * known to stand. A team's members are held before the version, as a removal and a leave lock them.
      */
-    private Opened open(AdmissionIdentity identity, boolean seals) {
+    Opened open(AdmissionIdentity identity, boolean seals) {
         receipts.holdCopyAdmission();
         var call = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);
         var team = seals
@@ -302,20 +305,18 @@ public class ResultAdmissionService {
         return new Sealed(owned, tookStaged);
     }
 
-    /** A retry with every practice ended seals without capturing or starting a sandbox. */
+    /**
+     * A retry with every practice ended seals without capturing or starting a sandbox. An ended version is sealed at
+     * once: its sources are not read, and its practices end with that cause. A practice still open stays open for the
+     * next attempt, whose start withholds it if its own sources moved. If that attempt cannot read the reviewed version,
+     * it seals what this attempt staged and owes the rest. The review's combined sources would not do: they include the
+     * discussion, so one new comment would stop practices whose own sources never changed.
+     */
     public boolean sealIfComplete(AdmissionIdentity identity) {
         return withAttemptFolder(identity, open -> {
             var job = open.job();
             if (isAdmitted(job)) return false;
-            // An ended version is sealed at once: its sources are not read, and its practices end with that
-            // cause.
-            if (!open.ended()) {
-                var currentness = staging.currentness(job);
-                // A practice that no attempt measured is owed, whatever moved since: it runs again.
-                if (currentness != Currentness.CURRENT) {
-                    staging.failOpen(job, ReviewStopReason.NOT_RUN);
-                } else if (!assignments.open(job).isEmpty()) return false;
-            }
+            if (!open.ended() && !assignments.open(job).isEmpty()) return false;
             seal(open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
             return true;
         });
@@ -358,14 +359,21 @@ public class ResultAdmissionService {
     }
 
     public AdmissionResponseDTO admittedResponse(ReviewJob job) {
-        return answer(job, () -> {});
+        return answer(job, () -> {}, null).response();
     }
 
     /** {@code beforeRead} runs once the private read holds its copy admission and its job, before it reads. */
-    private AdmissionResponseDTO answer(ReviewJob job, Runnable beforeRead) {
+    CompositionAdmission answer(ReviewJob job, Runnable beforeRead, @Nullable Instant firstAdmission) {
         if (!isAdmitted(job)) throw new AdmissionConflictException();
         var admitted = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
         var results = projection.results(job, admitted);
+        var answered =
+                firstAdmission == null ? Set.<UUID>of() : projection.answeredProblems(job, admitted, firstAdmission);
+        var answeredResultIds = admitted.stream()
+                .filter(row -> !row.problems().isEmpty()
+                        && row.problems().stream().allMatch(problem -> answered.contains(problem.id())))
+                .map(AdmittedResultSnapshot::id)
+                .collect(Collectors.toUnmodifiableSet());
         var withheld = new ArrayList<AdmissionResponseDTO.Withheld>();
         JsonNode capture = job.getCapture();
         if (capture != null)
@@ -388,11 +396,13 @@ public class ResultAdmissionService {
                     () -> Objects.requireNonNull(transactions.execute(status -> {
                         ownedJob(identity);
                         beforeRead.run();
-                        return composition.read(job, admitted);
+                        return firstAdmission == null
+                                ? composition.read(job, admitted)
+                                : composition.read(job, admitted, answeredResultIds, firstAdmission);
                     })),
                     read -> new AttemptCopyReceipts.LateCopies(read.copies()));
         }
-        return new AdmissionResponseDTO(
+        var response = new AdmissionResponseDTO(
                 AdmissionResponseDTO.CONTRACT_VERSION,
                 job.getReviewId(),
                 job.getId(),
@@ -410,6 +420,10 @@ public class ResultAdmissionService {
                                 .toList(),
                         progress.practicePageDeliveries(),
                         progress.conversationDeliveries()));
+        return new CompositionAdmission(
+                response,
+                answered,
+                privateRead == null ? Map.of() : privateRead.context().nothingNew());
     }
 
     public void checkPackage(AdmissionIdentity identity, FeedbackPackage request) {
@@ -458,21 +472,26 @@ public class ResultAdmissionService {
                                     && !entry.withdrawn()
                                     && !entry.bodyUnavailable())) throw new AdmissionConflictException();
         }
-        var context = receipts.indexLateRead(
+        var read = receipts.indexLateRead(
                 identity,
                 () -> Objects.requireNonNull(transactions.execute(status -> {
                     var owned = ownedJob(identity);
                     if (!isAdmitted(owned) || assignments.review(owned).kind() != ReviewKind.ITEM)
                         throw new AdmissionConflictException();
+                    var cutoff = runs.find(owned.run())
+                            .filter(run -> run.getKind() == AgentRunKind.REVIEW_COMPOSE)
+                            .map(CompositionAdmissions::firstAdmission)
+                            .orElse(null);
                     return composition.readForPreparation(
                             owned,
                             proof.forAttempt(
-                                    owned.getWorkspaceId(),
-                                    owned.getReviewId(),
-                                    owned.getId(),
-                                    citationAttempt(owned)));
+                                    owned.getWorkspaceId(), owned.getReviewId(), owned.getId(), citationAttempt(owned)),
+                            cutoff);
                 })),
-                read -> new AttemptCopyReceipts.LateCopies(read.copies()));
+                retained -> new AttemptCopyReceipts.LateCopies(retained.copies()));
+        var context = publish
+                ? read.withCopiedPeople(publicHistory.people(identity, request, () -> ownedJob(identity)))
+                : read;
         return transactions.execute(status -> {
             ReviewJob job = ownedJob(identity);
             if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM)
@@ -570,19 +589,7 @@ public class ResultAdmissionService {
     }
 
     public PublicFeedbackSnapshot publicFeedbackHistory(AdmissionIdentity identity) {
-        var retained = receipts.indexLateRead(
-                identity,
-                () -> Objects.requireNonNull(transactions.execute(status -> {
-                    receipts.holdCopyAdmission();
-                    var job = ownedJob(identity);
-                    if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM)
-                        throw new PublicHistoryRefusedException("History requires an admitted item review");
-                    // The owned attempt and the copy admission stay locked while the history is read, so no erasure
-                    // falls between reading a copy and indexing it.
-                    return history.publicSameItemFeedback(job, assignments.load(job));
-                })),
-                read -> new AttemptCopyReceipts.LateCopies(read.copies()));
-        return retained.response();
+        return publicHistory.read(identity, () -> ownedJob(identity)).response();
     }
 
     /**
@@ -631,7 +638,7 @@ public class ResultAdmissionService {
         return job;
     }
 
-    private static void requireIdentity(ReviewJob job, UUID reviewId, UUID jobId, int attempt) {
+    static void requireIdentity(ReviewJob job, UUID reviewId, UUID jobId, int attempt) {
         if (!job.getReviewId().equals(reviewId) || !job.getId().equals(jobId) || job.getAttempt() != attempt)
             throw new StaleAttemptException();
     }

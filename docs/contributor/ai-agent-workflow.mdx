@@ -87,6 +87,14 @@ On 75, run `job:wait` again in the same turn.
 Do not end a turn while your own job runs.
 For a pull request's checks and reviews, use `/watch-pr` instead.
 
+## Git hook guard for Claude Code
+
+`.claude/settings.json` starts `scripts/claude-guard-git-hooks.ts` before each Bash command of Claude Code.
+The script refuses a command that skips the Git hooks, such as `--no-verify` or a `core.hooksPath` override.
+It tells the agent to fix the hook failure instead.
+`scripts/claude-guard-git-hooks.test.ts` lists the refused and the allowed commands.
+opencode and Codex read no Claude Code settings, so the guard does not cover them.
+
 ## Parallel delivery protocol
 
 Parallel work stays parallel only when contributors avoid manufacturing shared diffs:
@@ -139,7 +147,7 @@ Do not leave the predictable conflict for later.
 | `/storybook-components` | "grade this component" | This repository's rules on top of `/write-stories`: props, slots, the vocabulary registries, accessibility, traps and the grading rubric | |
 | `/composition-patterns` | (automatic) | Compound components, render props, and the React 19 API shape | |
 | `/web-design-guidelines` | "review the UI" | Accessibility and UX review against the Web Interface Guidelines | |
-| `/ui-sdk` | (automatic) | Builds and tests UI on UI SDK. Installed with `npx skills add vercel-labs/ui --skill ui-sdk`, pinned in `skills-lock.json`. | |
+| `/ui-sdk` | (automatic) | Builds and tests UI on UI SDK. Installed from the UI SDK release tag of the version in `webapp/package.json`, with `pnpm dlx skills add https://github.com/vercel-labs/ui/tree/<tag commit>/packages/core/skills/ui-sdk`. `skills-lock.json` pins that commit. | |
 | `/react-best-practices` | (automatic) | Frontend performance, a vendored Vercel pack. Read its applicability table first: much of it is Next.js-only. | |
 
 The first six drive a contribution.
@@ -194,6 +202,8 @@ opencode and Codex both ignore the field, so there they are ordinary skills the 
 | `webapp/AGENTS.md` | The SPA — component conventions, data fetching, role gating, vocabulary                 |
 | `server/AGENTS.md` | The Spring Boot server — build traps, the four test tiers, API and security conventions |
 | `extension/AGENTS.md` | The Chrome extension — where things live, the credential boundary, provider slots |
+| `ios/AGENTS.md` | The iOS app in SwiftUI |
+| `android/AGENTS.md` | The Android app in Jetpack Compose |
 
 The tools read them differently.
 The file itself does not show these differences:

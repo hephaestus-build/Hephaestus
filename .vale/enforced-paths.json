@@ -297,6 +297,8 @@
 	"docs/decisions/0153-a-public-page-shows-instance-reach-released-once-each-half-year.md",
 	"docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md",
 	"docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md",
+	"docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md",
+	"docs/decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md",
 	"docs/user/accessibility.mdx",
 	"docs/user/activity.mdx",
 	"docs/user/ai-code-review.mdx",

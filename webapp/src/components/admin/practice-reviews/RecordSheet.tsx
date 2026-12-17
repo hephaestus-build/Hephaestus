@@ -27,7 +27,7 @@ export interface SheetStatusLineProps {
 	/** The one number the record is known by: "5 min", "1 of 2 delivered". */
 	figure?: ReactNode;
 	/** The time that matters most for the record, with what happened then. */
-	at?: { label: string; date: Date } | undefined;
+	at?: { label: string; date: Date; utcDay?: boolean } | undefined;
 }
 
 /** The header's status line: the main status, one flag, one figure and one absolute time. */
@@ -44,7 +44,8 @@ export function SheetStatusLine({ status, flag, figure, at }: SheetStatusLinePro
 			key: "at",
 			node: (
 				<span className="text-muted-foreground">
-					{at.label} <ReviewDayTime at={at.date} className="text-foreground tabular-nums" />
+					{at.label}{" "}
+					<ReviewDayTime at={at.date} utcDay={at.utcDay} className="text-foreground tabular-nums" />
 				</span>
 			),
 		});
@@ -118,6 +119,8 @@ export interface SheetEvent {
 	detail?: ReactNode;
 	/** A small mark before the title: the event's tone icon. */
 	icon?: ReactNode;
+	/** `at` names only its UTC day, as a HIDDEN review's times do. */
+	utcDay?: boolean;
 }
 
 /**
@@ -155,7 +158,11 @@ export function SheetHistory({ events, now }: { events: readonly SheetEvent[]; n
 									{event.title}
 								</span>
 								{event.at !== undefined && (
-									<ReviewDayTime at={event.at} className="text-muted-foreground tabular-nums" />
+									<ReviewDayTime
+										at={event.at}
+										utcDay={event.utcDay}
+										className="text-muted-foreground tabular-nums"
+									/>
 								)}
 								{hasText(event.by) && <span className="text-muted-foreground">by {event.by}</span>}
 							</p>

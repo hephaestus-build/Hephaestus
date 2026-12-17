@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCommentContentSource;
@@ -15,13 +18,14 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadCont
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCaptureContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCapturePreparation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCapturedWork;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -42,10 +46,10 @@ public class ScmWorkCapture {
     private final LinkedWorkItemContentSource linked;
     private final RepositoryTreeContentSource repositoryTree;
     private final ScmCaptureContributors contributors;
-    private final GitRepositoryManager git;
     private final ReviewRepositoryPreparer preparer;
     private final ScmWorkLookup workLookup;
     private final ScmRetainedOccasionEvidence occasionEvidence;
+    private final List<ScmDiffVersionSource> diffVersions;
     private final Clock clock;
 
     /** The item kinds whose event reviews read only what their occasion retained. */
@@ -60,7 +64,7 @@ public class ScmWorkCapture {
     boolean readsClone(ItemKind kind, CaptureRequest request) {
         var sources = request.sources();
         return retains(kind)
-                && git.isEnabled()
+                && preparer.isEnabled()
                 && (PullRequestContentSource.readsClone(sources, request.permittedSources())
                         || LinkedWorkItemContentSource.readsClone(sources)
                         || RepositoryTreeContentSource.readsClone(sources));
@@ -79,6 +83,25 @@ public class ScmWorkCapture {
     /** Fetches the reviewed repository; the caller runs it with no transaction. */
     void fetch(ReviewRepositoryPreparer.Remote reviewed) {
         preparer.fetch(reviewed);
+    }
+
+    void fetchDiffVersion(ReviewRepositoryPreparer.Remote reviewed, ScmCapturePreparation preparation) {
+        var kind = reviewed.source().kind();
+        if (kind == IntegrationKind.GITHUB) return;
+        preparation.fetchDiffVersion(() -> {
+            var reader = diffVersions.stream()
+                    .filter(source -> source.kind() == kind)
+                    .findFirst()
+                    .orElseThrow(() -> new ItemCaptureException(
+                            ItemCaptureCode.SOURCE_NOT_READY, "Diff version reader unavailable"));
+            var work = reviewed.work();
+            return reader.capture(
+                    reviewed.key().workspaceId(),
+                    work.repositoryPath(),
+                    work.number(),
+                    Objects.requireNonNull(work.base()),
+                    Objects.requireNonNull(work.head()));
+        });
     }
 
     /**

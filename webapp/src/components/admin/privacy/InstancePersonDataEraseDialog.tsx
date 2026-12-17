@@ -139,42 +139,38 @@ export function InstancePersonDataEraseDialog({
 												id={`${id}-${option.value}`}
 												value={option.value}
 												aria-labelledby={`${id}-${option.value}-title`}
-												aria-describedby={`${id}-${option.value}-detail`}
 											/>
 											<FieldContent>
 												<FieldTitle id={`${id}-${option.value}-title`}>{option.title}</FieldTitle>
-												<FieldDescription id={`${id}-${option.value}-detail`}>
-													{option.description}
-												</FieldDescription>
+												<FieldDescription>{option.description}</FieldDescription>
 											</FieldContent>
 										</Field>
 									</FieldLabel>
 								))}
 							</RadioGroup>
 							{resolutionMissing && (
-								<FieldError id={`${id}-resolution-error`}>
+								<div
+									role="alert"
+									className="text-sm font-normal text-destructive"
+									id={`${id}-resolution-error`}
+								>
 									Choose what happened to the listed copies.
-								</FieldError>
+								</div>
 							)}
 						</FieldSet>
 					)}
-					<Field data-invalid={phraseMismatch}>
-						<FieldLabel htmlFor={`${id}-phrase`}>
+					<Field invalid={phraseMismatch}>
+						<FieldLabel>
 							Enter <span className="font-mono font-medium">{CONFIRM_PHRASE}</span> to confirm
 						</FieldLabel>
 						<Input
-							id={`${id}-phrase`}
 							value={confirmText}
 							onChange={(event) => setConfirmText(event.target.value)}
 							autoComplete="off"
 							autoCapitalize="off"
 							spellCheck={false}
-							aria-invalid={phraseMismatch}
-							aria-describedby={phraseMismatch ? `${id}-phrase-error` : undefined}
 						/>
-						{phraseMismatch && (
-							<FieldError id={`${id}-phrase-error`}>Enter {CONFIRM_PHRASE} exactly.</FieldError>
-						)}
+						{phraseMismatch && <FieldError match>Enter {CONFIRM_PHRASE} exactly.</FieldError>}
 					</Field>
 					<AlertDialogFooter>
 						<AlertDialogCancel>Cancel</AlertDialogCancel>

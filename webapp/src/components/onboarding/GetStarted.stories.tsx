@@ -20,15 +20,15 @@ import {
 
 const AI_CHOICE_TO_DO: GetStartedSetupRow = {
 	id: "ai-choice",
-	title: "Choose how AI handles your work",
+	title: "Choose which AI may answer your questions",
 	status: "to-do",
-	summary: "Hephaestus reviews your work and answers you only with the AI that you allow.",
+	summary: "Hephaestus answers your questions only with the AI that you allow.",
 	action: <a href="#ai-choice">Choose your AI</a>,
 };
 
 const AI_CHOICE_DONE: GetStartedSetupRow = {
 	id: "ai-choice",
-	title: "Choose how AI handles your work",
+	title: "Choose which AI may answer your questions",
 	status: "done",
 	summary: "You chose In-house.",
 };
@@ -88,11 +88,13 @@ function derived({
 	latestStatus,
 	onboarding = workspaceOnboarding(),
 	isAdmin = false,
+	workspaceProvider,
 }: {
 	blocker?: MemberReviewReadiness["blocker"];
 	latestStatus?: string;
 	onboarding?: WorkspaceOnboarding;
 	isAdmin?: boolean;
+	workspaceProvider?: string;
 }): GetStartedState {
 	const readiness = { ...READY_REVIEW_READINESS, blocker };
 	const overview = {
@@ -103,6 +105,7 @@ function derived({
 	return getStartedState({
 		workspaceName: "Acme",
 		isAdmin,
+		workspaceProvider,
 		onboarding: { state: { status: "ready" }, data: onboarding },
 		review: {
 			state: { status: "ready" },
@@ -212,7 +215,7 @@ export const SetupToDo = meta.story({
 			learn: LEARN,
 			next: {
 				rowId: "ai-choice",
-				about: "Choose how AI handles your work",
+				about: "Choose which AI may answer your questions",
 				render: <a href="#ai-choice" />,
 			},
 		},
@@ -222,7 +225,7 @@ export const SetupToDo = meta.story({
 		const opened = await card();
 		await expect(opened.getByText("Cannot start yet")).toBeVisible();
 		await expect(
-			opened.getByRole("link", { name: "Continue: Choose how AI handles your work" }),
+			opened.getByRole("link", { name: "Continue: Choose which AI may answer your questions" }),
 		).toHaveAttribute("href", "#ai-choice");
 	},
 });
@@ -250,7 +253,7 @@ export const Loading = meta.story({
 
 /** A read that failed says so in the list and offers a retry; the page itself is not affected. */
 export const ReadFailed = meta.story({
-	args: { state: { status: "error", onRetry: fn() } },
+	args: { state: { pending: false, status: "error", onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Get started" }));
 		const opened = await card();
@@ -258,6 +261,18 @@ export const ReadFailed = meta.story({
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		}
+	},
+});
+
+export const RetryPending = meta.story({
+	args: { state: { status: "error", onRetry: fn(), pending: true } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Get started" }));
+		const opened = await card();
+		await expect(opened.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 
@@ -293,6 +308,28 @@ export const AdminSetupGap = meta.story({
 		await expect(opened.getByText("No practice here reviews your work yet")).toBeVisible();
 		await expect(
 			opened.getByRole("link", { name: "Continue: Your first practice review" }),
+		).toHaveAttribute("href", "#admin-settings");
+	},
+});
+
+/**
+ * New workspace: an admin whose workspace has no GitHub or GitLab connection yet, by the server's
+ * own fact. The step comes first, so Continue leads to the setup summary.
+ */
+export const AdminWorkspaceSetup = meta.story({
+	args: {
+		state: derived({
+			isAdmin: true,
+			onboarding: { ...workspaceOnboarding(), workspaceSetupOpen: true },
+		}),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 2 done/u }));
+		const opened = await card();
+		const setup = within(opened.getByRole("list", { name: "Set up" }));
+		await expect(setup.getByText(/^Connect GitHub or GitLab/u)).toBeVisible();
+		await expect(
+			opened.getByRole("link", { name: "Continue: Set up the workspace" }),
 		).toHaveAttribute("href", "#admin-settings");
 	},
 });

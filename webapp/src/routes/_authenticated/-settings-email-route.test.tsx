@@ -25,8 +25,6 @@ const preferences = {
 	workspaceAlerts: false,
 	emailAvailable: true,
 	deliveryConfigured: true,
-	weeklyDigest: false,
-	weeklyDigestAvailable: false,
 	etag: '"0-0-0"',
 };
 
@@ -75,7 +73,6 @@ describe("account email choices", () => {
 			productFeedback: false,
 			productFeedbackUpdates: false,
 			workspaceAlerts: true,
-			weeklyDigest: false,
 		});
 		expect(product.getAttribute("aria-checked")).toBe("false");
 		expect(product.getAttribute("aria-disabled")).toBe("true");
@@ -236,7 +233,6 @@ describe("account email choices", () => {
 					productFeedback: false,
 					productFeedbackUpdates: false,
 					workspaceAlerts: false,
-					weeklyDigest: false,
 				},
 			]);
 		},
@@ -281,7 +277,6 @@ describe("account email choices", () => {
 				productFeedback: false,
 				productFeedbackUpdates: false,
 				workspaceAlerts: false,
-				weeklyDigest: false,
 			},
 		]);
 	});
@@ -314,13 +309,11 @@ describe("account email choices", () => {
 			{
 				productFeedback: false,
 				workspaceAlerts: false,
-				weeklyDigest: false,
 				productFeedbackUpdates: false,
 			},
 			{
 				productFeedback: false,
 				workspaceAlerts: false,
-				weeklyDigest: false,
 				productFeedbackUpdates: true,
 			},
 		]);

@@ -1,5 +1,6 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { combineReadFailures, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -40,10 +41,8 @@ function syncRead<TData>(query: UseQueryResult<TData, unknown>) {
 	if (query.isRefetchError && queryErrorIsRetryable(query.error)) {
 		const refreshFailure: RefreshFailure = {
 			error: query.error,
-			pending: query.isFetching,
-			onRetry: () => {
-				void query.refetch();
-			},
+
+			...readRetry(query),
 		};
 		return { data: query.data, isError: false, refreshFailure };
 	}
@@ -66,7 +65,7 @@ export interface ConnectionSyncOptions extends Pick<
 	/** The lookup that finds the connection: the status header shows its loading and failure as its own. */
 	isConnectionLoading: boolean;
 	connectionError: unknown;
-	retryConnection: () => void;
+	connectionReads: Parameters<typeof combineReadFailures>[0];
 	/** What a cancelled run finishes before it stops, when that is not one resource. */
 	cancelsAfter?: string;
 	/** A detail route can follow the returned run in place of success toasts. */
@@ -88,7 +87,7 @@ export function useConnectionSync({
 	credentialsUnreadableSince,
 	isConnectionLoading,
 	connectionError,
-	retryConnection,
+	connectionReads,
 	resourceNoun,
 	resourceNounPlural,
 	expectedClassKeys,
@@ -160,7 +159,7 @@ export function useConnectionSync({
 			if (onJobReceived) {
 				onJobReceived(job, target);
 			} else {
-				toast.message(returnedJobMessage(job));
+				toast.info(returnedJobMessage(job));
 			}
 			await invalidateSyncActivity(target);
 		},
@@ -216,6 +215,10 @@ export function useConnectionSync({
 
 	// `onBackfill` is always offered; the header shows it only where the server reports
 	// `backfillSupported`, which is the one home for which providers can backfill.
+	const headerRetry = combineReadFailures([
+		...connectionReads,
+		hasConnection ? statusQuery : undefined,
+	]);
 	const syncStatusHeaderProps: Omit<WorkspaceSyncStatusHeaderProps, "label" | "actions"> = {
 		status,
 		loading: isConnectionLoading || statusQuery.isLoading,
@@ -224,12 +227,8 @@ export function useConnectionSync({
 		credentialsUnreadableSince,
 		triggeringType,
 		isCancelling: cancelJob.isPending && isCurrentConnection(cancelJob.variables.path),
-		onRetry: () => {
-			retryConnection();
-			if (hasConnection) {
-				void statusQuery.refetch();
-			}
-		},
+		onRetry: headerRetry?.onRetry,
+		pending: headerRetry?.pending ?? false,
 		onSync: () => triggerSyncOfType("RECONCILIATION"),
 		onBackfill: () => triggerSyncOfType("BACKFILL"),
 		onCancel: () => {
@@ -251,15 +250,14 @@ export function useConnectionSync({
 			void invalidateSyncActivity();
 		},
 		syncStatusHeaderProps,
+		headerRetry,
 		syncResourcesProps: {
 			resources: resources.data ?? [],
 			loading: resourcesQuery.isLoading,
 			isError: resources.isError,
 			error: resourcesQuery.error,
 			refreshFailure: resources.refreshFailure,
-			onRetry: () => {
-				void resourcesQuery.refetch();
-			},
+			...readRetry(resourcesQuery),
 			resourceNoun,
 			resourceNounPlural,
 			syncIntervalSeconds: status?.syncIntervalSeconds,
@@ -271,9 +269,7 @@ export function useConnectionSync({
 			isError: jobs.isError,
 			error: jobsQuery.error,
 			refreshFailure: jobs.refreshFailure,
-			onRetry: () => {
-				void jobsQuery.refetch();
-			},
+			...readRetry(jobsQuery),
 			page: jobsPage,
 			totalPages: jobs.data?.totalPages ?? 1,
 			onPageChange: (page: number) => setPagination({ connectionId, page }),

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.GitLabProjectHook;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.WebhookFailure;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRegistrations;
@@ -14,16 +15,21 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.Delivery;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.HookParent;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.connect.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenLifecycleService;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceRepositoryMonitors;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
@@ -85,6 +91,7 @@ public class GitLabWebhookService {
     private final WorkspaceRepositoryMonitors monitors;
     private final IntegrationAttentionService attention;
     private final ObjectProvider<LockProvider> locks;
+    private final Counter deliveryFailures;
 
     public GitLabWebhookService(
             ObjectProvider<GitLabWebhookClient> webhookClientProvider,
@@ -96,7 +103,8 @@ public class GitLabWebhookService {
             ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle,
             WorkspaceRepositoryMonitors monitors,
             IntegrationAttentionService attention,
-            ObjectProvider<LockProvider> locks) {
+            ObjectProvider<LockProvider> locks,
+            MeterRegistry meters) {
         this.webhookClientProvider = webhookClientProvider;
         this.publicApiUrls = publicApiUrls;
         this.routeCredential = routeCredential;
@@ -107,6 +115,9 @@ public class GitLabWebhookService {
         this.monitors = monitors;
         this.attention = attention;
         this.locks = locks;
+        deliveryFailures = Counter.builder(GitLabMetrics.GITLAB_WEBHOOK_DELIVERY_FAILURES)
+                .description("GitLab connection checks that found a failed webhook delivery")
+                .register(meters);
     }
 
     /**
@@ -634,6 +645,53 @@ public class GitLabWebhookService {
                 .toString();
     }
 
+    private record Registration(long connectionId, GitLabConfig config) {}
+
+    private @Nullable Registration activeRegistration(long workspaceId) {
+        var connection = connectionService
+                .findActive(workspaceId, IntegrationKind.GITLAB)
+                .orElse(null);
+        Long id = connection == null ? null : connection.getId();
+        if (connection == null || id == null || !(connection.getConfig() instanceof GitLabConfig config)) return null;
+        return new Registration(id, config);
+    }
+
+    private void checkDeliveries(GitLabWebhookClient client, long workspaceId, long connectionId) {
+        var registration = activeRegistration(workspaceId);
+        if (registration == null || registration.connectionId() != connectionId) return;
+        var config = registration.config();
+
+        List<Delivery> observations = config.gitlabWebhookId() != null
+                ? List.of(client.latestDelivery(
+                        workspaceId, HookParent.GROUP, config.gitlabGroupId(), config.gitlabWebhookId()))
+                : config.projectHooks().stream()
+                        .map(hook ->
+                                client.latestDelivery(workspaceId, HookParent.PROJECT, hook.projectId(), hook.hookId()))
+                        .toList();
+        if (observations.isEmpty()) return;
+        WebhookFailure failure;
+        if (observations.contains(Delivery.CONNECTION_ERROR)) failure = WebhookFailure.CONNECTION_ERROR;
+        else if (observations.contains(Delivery.HTTP_ERROR)) failure = WebhookFailure.HTTP_ERROR;
+        else if (observations.contains(Delivery.UNKNOWN)) return;
+        else failure = null;
+
+        if (failure != null) {
+            deliveryFailures.increment();
+            log.atWarn()
+                    .addKeyValue("event.name", "integration.webhook.delivery.failed")
+                    .addKeyValue("workspace.id", workspaceId)
+                    .addKeyValue("reason", failure)
+                    .log("GitLab reported a failed webhook delivery");
+        }
+        if (failure != config.webhookFailure()) {
+            // The provider read runs outside the lifecycle lock. Discard it if the registration changed.
+            connectionService.updateConfig(
+                    workspaceId,
+                    IntegrationKind.GITLAB,
+                    current -> config.equals(current) ? config.withWebhookFailure(failure) : current);
+        }
+    }
+
     /**
      * Periodic health check for GitLab webhooks.
      * <p>
@@ -662,20 +720,18 @@ public class GitLabWebhookService {
 
         List<GitLabHealthCandidate> gitLabWorkspaces = workspaceLookup.active().stream()
                 .map(ws -> {
-                    Connection connection = connectionService
-                            .findActive(ws.getId(), IntegrationKind.GITLAB)
-                            .orElse(null);
-                    Long connectionId = connection != null ? connection.getId() : null;
-                    if (connection == null
-                            || connectionId == null
-                            || !(connection.getConfig() instanceof GitLabConfig cfg)
-                            || (cfg.gitlabWebhookId() == null
-                                    && cfg.projectHooks().isEmpty()
-                                    && cfg.webhooksRefusedAt() == null)) {
-                        return null;
-                    }
+                    var registration = activeRegistration(ws.getId());
+                    if (registration == null) return null;
+                    var cfg = registration.config();
+                    if (cfg.gitlabWebhookId() == null
+                            && cfg.projectHooks().isEmpty()
+                            && cfg.webhooksRefusedAt() == null) return null;
                     return new GitLabHealthCandidate(
-                            ws, connectionId, cfg.gitlabGroupId(), cfg.gitlabWebhookId(), cfg.webhookOwnershipHash());
+                            ws,
+                            registration.connectionId(),
+                            cfg.gitlabGroupId(),
+                            cfg.gitlabWebhookId(),
+                            cfg.webhookOwnershipHash());
                 })
                 .filter(Objects::nonNull)
                 .toList();
@@ -685,25 +741,27 @@ public class GitLabWebhookService {
         int checked = 0, reregistered = 0;
         for (GitLabHealthCandidate candidate : gitLabWorkspaces) {
             Workspace workspace = candidate.workspace();
+            long workspaceId = workspace.getId();
             if (candidate.webhookId() == null) {
                 // Project hooks are read back one by one, and a refused connection asks GitLab again.
                 try {
                     WebhookSetupResult result = registerWebhook(workspace, true);
                     checked++;
+                    if (result.registered() || result.reason() == WebhookSetupResult.Reason.PROJECT_HOOKS_INCOMPLETE) {
+                        checkDeliveries(client, workspaceId, candidate.connectionId());
+                    }
                     if (!result.registered()) {
                         log.warn(
-                                "GitLab webhook health check: workspaceId={}, reason={}",
-                                workspace.getId(),
-                                result.reason());
+                                "GitLab webhook health check: workspaceId={}, reason={}", workspaceId, result.reason());
                     }
                 } catch (Exception e) {
-                    log.debug("Webhook health check failed: workspaceId={}", workspace.getId(), e);
+                    log.debug("Webhook health check failed: workspaceId={}", workspaceId, e);
                 }
                 continue;
             }
             try {
                 Optional<WebhookInfo> existing = client.getGroupWebhook(
-                        workspace.getId(), candidate.groupId(), Objects.requireNonNull(candidate.webhookId()));
+                        workspaceId, candidate.groupId(), Objects.requireNonNull(candidate.webhookId()));
                 checked++;
 
                 boolean missing = existing.isEmpty();
@@ -711,16 +769,24 @@ public class GitLabWebhookService {
                 boolean own = existing.isPresent()
                         && existing.get().url().startsWith(connectionWebhookUrl(candidate.connectionId()));
                 if (own && !disabled && candidate.ownershipHash() != null) {
-                    continue; // this connection's hook exists and is still delivering — nothing to do
+                    if (candidate
+                            .ownershipHash()
+                            .equals(ProviderResourceAdapter.fingerprint(
+                                    existing.orElseThrow().url()))) {
+                        checkDeliveries(client, workspaceId, candidate.connectionId());
+                    }
+                    continue;
                 }
 
                 if (own && !disabled) {
                     // A hook from a 1.0 release candidate: registerWebhook records its ownership and keeps it.
                     WebhookSetupResult result = registerWebhook(workspace);
-                    if (!result.registered()) {
+                    if (result.registered()) {
+                        checkDeliveries(client, workspaceId, candidate.connectionId());
+                    } else {
                         log.warn(
                                 "Could not record webhook ownership: workspaceId={}, reason={}",
-                                workspace.getId(),
+                                workspaceId,
                                 result.reason());
                     }
                     continue;
@@ -732,36 +798,30 @@ public class GitLabWebhookService {
                     // creates the connection's own hook and leaves the foreign one alone.
                     log.warn(
                             "Webhook is not the connection's own, re-registering: workspaceId={}, webhookId={}",
-                            workspace.getId(),
+                            workspaceId,
                             candidate.webhookId());
                 } else if (disabled) {
                     // Registration captures the old target before creating a distinct ownership marker.
                     log.warn(
                             "Webhook auto-disabled (alert_status=disabled), re-registering: workspaceId={}, webhookId={}",
-                            workspace.getId(),
+                            workspaceId,
                             candidate.webhookId());
                 } else {
                     log.warn(
                             "Webhook missing, re-registering: workspaceId={}, webhookId={}",
-                            workspace.getId(),
+                            workspaceId,
                             candidate.webhookId());
                 }
 
                 WebhookSetupResult result = registerWebhook(workspace);
                 if (result.registered()) {
                     reregistered++;
-                    log.info(
-                            "Re-registered webhook: workspaceId={}, newWebhookId={}",
-                            workspace.getId(),
-                            result.webhookId());
+                    log.info("Re-registered webhook: workspaceId={}, newWebhookId={}", workspaceId, result.webhookId());
                 } else if (result.status() == WebhookSetupResult.Status.SKIPPED) {
-                    log.warn(
-                            "Failed to re-register webhook: workspaceId={}, reason={}",
-                            workspace.getId(),
-                            result.reason());
+                    log.warn("Failed to re-register webhook: workspaceId={}, reason={}", workspaceId, result.reason());
                 }
             } catch (Exception e) {
-                log.debug("Webhook health check failed: workspaceId={}", workspace.getId(), e);
+                log.debug("Webhook health check failed: workspaceId={}", workspaceId, e);
             }
         }
 

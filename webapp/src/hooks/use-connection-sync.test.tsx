@@ -11,9 +11,9 @@ import { deferred } from "@/test/async";
 
 import { useConnectionSync } from "./use-connection-sync";
 
-const toasts = vi.hoisted(() => ({ message: vi.fn<(message: string) => void>() }));
+const toasts = vi.hoisted(() => ({ info: vi.fn<(message: string) => void>() }));
 vi.mock("@/lib/toast", () => ({
-	toast: { message: toasts.message, success: vi.fn(), error: vi.fn() },
+	toast: { info: toasts.info, success: vi.fn(), error: vi.fn() },
 }));
 
 const stoppingBackfill = {
@@ -39,7 +39,7 @@ it.each([
 ] satisfies { returned: Wire<SyncJob>; message: string }[])(
 	"retries a stopping backfill as a backfill and reports the returned job: $message",
 	async ({ returned, message }) => {
-		toasts.message.mockClear();
+		toasts.info.mockClear();
 		const sent: unknown[] = [];
 		server.use(
 			http.get("*/workspaces/acme/connections/:connectionId/sync", () =>
@@ -74,7 +74,7 @@ it.each([
 					isConnectionActive: true,
 					isConnectionLoading: false,
 					connectionError: null,
-					retryConnection: vi.fn(),
+					connectionReads: [],
 					resourceNoun: "project",
 					resourceNounPlural: "projects",
 					expectedClassKeys: ["issues"],
@@ -90,7 +90,7 @@ it.each([
 				expect(result.current.syncStatusHeaderProps.status?.activeJob?.cancelRequested).toBe(true),
 			);
 			act(() => result.current.syncStatusHeaderProps.onBackfill?.());
-			await waitFor(() => expect(toasts.message).toHaveBeenCalledWith(message));
+			await waitFor(() => expect(toasts.info).toHaveBeenCalledWith(message));
 			expect(sent).toStrictEqual([{ type: "BACKFILL" }]);
 		} finally {
 			unmount();
@@ -155,7 +155,7 @@ it("starts replacement connections on the first page without showing the old con
 				isConnectionActive: connectionId !== undefined,
 				isConnectionLoading: false,
 				connectionError: null,
-				retryConnection: vi.fn(),
+				connectionReads: [],
 				resourceNoun: "collection",
 				resourceNounPlural: "collections",
 				expectedClassKeys: ["documents"],

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
 import type { ScanDetail, ScanReport, ScanReportItem, ScanReportProblem } from "@/api/types.gen";
+import { ReviewDayTime } from "@/components/admin/practice-reviews/ReviewDayTime";
 import {
 	PracticeTabsList,
 	PracticeTabsRail,
@@ -13,7 +14,10 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
+import {
+	showsTimes,
+	withheldContentWords,
+} from "@/components/practice-vocabulary/review-content-state";
 import {
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
@@ -65,7 +69,7 @@ import { SCAN_REPORT_TABS, type ScanReportTab } from "./scans-search";
 
 export type ScanReportState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	/** A team scan that the reader may not read: its metadata only (ADR 0167 decision 3). */
 	| { status: "withheld"; scan: ScanDetail }
 	| { status: "ready"; scan: ScanDetail; report: ScanReport; refreshFailure?: RefreshFailure };
@@ -113,6 +117,7 @@ export function ScanReportPage(props: ScanReportPageProps) {
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load this scan"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			</PageLayout>
@@ -175,7 +180,11 @@ function ScanHeading({ scan }: { scan: ScanDetail }) {
 							<span className="font-mono"> · {shortVersion(itemVersion)}</span>
 						</span>
 					)}
-				<span>{formatDate(scan.startedAt ?? scan.createdAt)}</span>
+				{showsTimes(scan.contentState) ? (
+					<span>{formatDate(scan.startedAt ?? scan.createdAt)}</span>
+				) : (
+					<ReviewDayTime at={scan.startedAt ?? scan.createdAt} utcDay />
+				)}
 				<span>Started by {scanStartedBy(scan)}</span>
 			</p>
 		</div>

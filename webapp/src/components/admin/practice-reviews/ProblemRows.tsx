@@ -16,7 +16,7 @@ import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
 import { TableCell } from "@/components/ui/table";
 import { formatDayTime } from "@/lib/dates";
 
-import { RecordResults, type RecordResultsWords } from "./RecordResults";
+import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
 import { citationLocation, citationSide } from "./ResultEvidence";
 import { ResultExceptions } from "./ResultRows";
@@ -25,10 +25,7 @@ import { ReviewPracticeName } from "./ReviewPracticeLink";
 import { useTracked } from "./use-tracked";
 
 export type ProblemRowsState =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
-	| { status: "empty"; filtered: false }
-	| { status: "empty"; filtered: true; onClearFilters: () => void }
+	| Exclude<RecordResultsStatus, { status: "ready" }>
 	| { status: "ready"; problems: ReviewProblem[] };
 
 const LIST_LABEL = "Problems";

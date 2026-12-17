@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.config.ApplicationProperties;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAddresses;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.scm.context.WorkspaceScmProjection;
@@ -20,11 +21,13 @@ public class ScmFeedbackFormatter {
 
     private static final Pattern DELIVERY_TAG = Pattern.compile("<!-- hephaestus-diff-note-ck=([A-Za-z0-9_:-]+) -->");
 
-    public static String deliveryTag(String key) {
-        return "<!-- hephaestus-diff-note-ck=" + key + " -->";
-    }
-
     public static @Nullable String lastDeliveryKey(String body) {
+        var markers = DeliveryKeys.trailingWorkMarkers(body);
+        if (!markers.isEmpty()) {
+            var marker = markers.getFirst();
+            return markers.size() == 1 && marker.lane() != null ? marker.key() + ":" + marker.part() : null;
+        }
+        // Earlier copies still have receipts. Correction and withdrawal can verify their existing tag.
         Matcher matcher = DELIVERY_TAG.matcher(body);
         String key = null;
         while (matcher.find()) key = matcher.group(1);
@@ -187,18 +190,6 @@ public class ScmFeedbackFormatter {
                         .filter(line -> !line.startsWith(PROVENANCE))
                         .toList());
         return BLANK_LINES.matcher(String.join("\n", words)).replaceAll("\n\n").strip() + "\n\0" + markers;
-    }
-
-    private static final Pattern APPROVAL_LANGUAGE = Pattern.compile(
-            "^\\s*(?:LGTM|(?:looks good to me)|(?:approved)|(?:ready to merge)|(?:ship it)|(?:approved by\\b[^\\n]*))[.!?]*\\s*$",
-            Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
-
-    /**
-     * Whether a text carries a standalone approval line. A composed text that does is refused whole
-     * before it is published, never shortened: the words around such a line were written with it.
-     */
-    public static boolean speaksApproval(String body) {
-        return APPROVAL_LANGUAGE.matcher(body).find();
     }
 
     // Hephaestus appends its markers as the last lines of each copy; a marker-shaped comment earlier in the text,

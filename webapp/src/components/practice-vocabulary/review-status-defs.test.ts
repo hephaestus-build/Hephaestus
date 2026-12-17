@@ -54,7 +54,7 @@ describe("legacy withholding reasons", () => {
 		["BOT_REVIEWER", "Hephaestus does not review work by bots."],
 		[
 			"ROLE_UNAVAILABLE",
-			"No eligible person holds the role that this practice is about on this work.",
+			"Not reviewed. Hephaestus does not show the reason here. It says nothing about the work.",
 		],
 		[
 			"ROLE_AMBIGUOUS",

@@ -49,7 +49,7 @@ export function ProductFeedbackDraftForm({
 		>
 			<FieldGroup className="gap-3">
 				<Field>
-					<FieldLabel htmlFor={`${id}-title`}>Issue title</FieldLabel>
+					<FieldLabel>Issue title</FieldLabel>
 					<Input
 						id={`${id}-title`}
 						value={title}
@@ -60,7 +60,7 @@ export function ProductFeedbackDraftForm({
 					/>
 				</Field>
 				<Field>
-					<FieldLabel htmlFor={`${id}-description`}>Issue description</FieldLabel>
+					<FieldLabel>Issue description</FieldLabel>
 					<Textarea
 						id={`${id}-description`}
 						value={description}

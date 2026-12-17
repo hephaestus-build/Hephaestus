@@ -15,11 +15,13 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceReviewRepositories;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceAiAvailability;
@@ -65,6 +67,12 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     @Mock
     private ConfigAuditPort audit;
 
+    @Mock
+    private ConnectionService connections;
+
+    @Mock
+    private WorkspaceReviewRepositories reviewRepositories;
+
     private static final Instant NOW = Instant.parse("2026-09-01T12:00:00Z");
     private final Map<Long, Account> savedChoices = new HashMap<>();
     private static final WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO OPEN_SLACK =
@@ -79,7 +87,17 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = new WorkspaceOnboardingService(
-                workspaces, settings, members, choices, memberships, links, availability, aiReadiness, audit);
+                workspaces,
+                settings,
+                members,
+                choices,
+                memberships,
+                links,
+                availability,
+                aiReadiness,
+                audit,
+                connections,
+                reviewRepositories);
         lenient().when(choices.find(anyLong())).thenAnswer(invocation -> {
             var row = savedChoices.get(invocation.<Long>getArgument(0));
             return row == null
@@ -128,7 +146,6 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         var policy = new WorkspaceOnboardingSettings();
         policy.setWorkspaceId(1L);
         policy.setEnabled(true);
-        policy.setAiChoiceRequired(true);
         policy.setRevision(3);
         when(settings.findByWorkspaceId(1L)).thenReturn(Optional.of(policy));
         return policy;
@@ -186,6 +203,17 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         assertThat(result.aiChoice()).isNull();
         verify(members, never()).save(any());
         verify(choices, never()).setAiChoice(anyLong(), any());
+    }
+
+    @Test
+    void shouldRunNoWorkspaceSetupQueryForAMember() {
+        member();
+        enabledPolicy();
+        var memberContext = new WorkspaceContext(
+                1L, "engineering", "Engineering", null, null, Set.of(Membership.WorkspaceRole.MEMBER));
+
+        assertThat(service.state(memberContext, 10L).workspaceSetupOpen()).isNull();
+        verifyNoInteractions(connections, reviewRepositories);
     }
 
     @Test
@@ -253,7 +281,6 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         var result = service.state(context, 10L);
         assertThat(result.needsSetup()).isFalse();
         assertThat(result.aiChoice()).isEqualTo(AiChoice.CLOUD);
-        assertThat(result.aiChoiceRequired()).isTrue();
         verify(members, never()).save(any());
     }
 
@@ -303,16 +330,16 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepAiChoiceRequiredAfterHidingTheSetupPage() {
+    void shouldHideTheSetupPageWhenTheOwnerTurnsItOff() {
         var workspace = new Workspace();
         workspace.setId(1L);
         when(workspaces.findByIdForUpdate(1L)).thenReturn(Optional.of(workspace));
         var policy = enabledPolicy();
-        // The request says false; the latch wins and the response reports it.
-        var result = service.configure(context, 10L, new WorkspaceOnboardingSettingsDTO(false, false, 3, List.of()));
+
+        var result = service.configure(context, 10L, new WorkspaceOnboardingSettingsDTO(false, 3, List.of()));
+
         assertThat(policy.isEnabled()).isFalse();
-        assertThat(policy.isAiChoiceRequired()).isTrue();
-        assertThat(result.aiChoiceRequired()).isTrue();
+        assertThat(result.enabled()).isFalse();
         verify(audit).record(any());
     }
 }

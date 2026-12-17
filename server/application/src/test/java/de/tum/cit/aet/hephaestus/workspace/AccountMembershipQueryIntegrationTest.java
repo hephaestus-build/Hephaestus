@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
@@ -35,13 +36,15 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
 class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountMembershipQuery query;
+
+    @Autowired
+    private AccountMembershipWorkspaces membershipWorkspaces;
 
     @Autowired
     private AccountPreferencesQueryAdapter preferences;
@@ -170,7 +173,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         assertThat(inScope(workspace, ids)).containsExactly(secondId);
         assertThat(coverage.summary(selected, 0).selectedPeople()).isEqualTo(1);
 
-        // A selected member who is no longer eligible is out of scope on both pages, though still selected.
+        // A selected member whom the scope can no longer hold is out of scope on both pages, though still selected.
         var hidden = memberships
                 .findByWorkspace_IdAndId_AccountId(workspace.getId(), secondId)
                 .orElseThrow();
@@ -182,7 +185,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     private Set<Long> inScope(Workspace workspace, List<Long> ids) {
-        return selections.peopleScopeAdmits(workspace.getId(), selections.eligibleAccountIds(workspace.getId(), ids));
+        return selections.peopleScopeAdmits(workspace.getId(), selections.selectableAccountIds(workspace.getId(), ids));
     }
 
     @Test
@@ -244,25 +247,46 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPageOnlyCurrentViewableAccountsInDisplayNameOrder() {
-        var first = accounts.saveAndFlush(new Account("Alpha developer"));
-        var firstMember = membership(first, "bounded-account-page");
-        var workspace = firstMember.getWorkspace();
-        var second = accounts.saveAndFlush(new Account("Bravo developer"));
-        var third = accounts.saveAndFlush(new Account("Charlie developer"));
-        var deleting = accounts.saveAndFlush(new Account("Deleted developer"));
-        deleting.startDeletion(Instant.now());
-        accounts.saveAndFlush(deleting);
-        var former = accounts.saveAndFlush(new Account("Former developer"));
-        addMember(workspace, second, Membership.WorkspaceRole.MEMBER, null);
-        addMember(workspace, third, Membership.WorkspaceRole.MEMBER, null);
-        addMember(workspace, deleting, Membership.WorkspaceRole.MEMBER, null);
+    void shouldNameTheWorkspaceOfALeftMembershipAmongTheMembershipWorkspaces() {
+        var account = accounts.saveAndFlush(new Account("Former member"));
+        var member = membership(account, "identity-left");
+        member.setLeftAt(Instant.now());
+        memberships.saveAndFlush(member);
+
+        assertThat(membershipWorkspaces.membershipWorkspaceIds(Objects.requireNonNull(account.getId())))
+                .containsExactly(member.getId().getWorkspaceId());
+    }
+
+    @Test
+    void shouldListEveryCurrentMemberWhoseAccountIsNotDeletedWithoutAPage() {
+        var active = accounts.saveAndFlush(new Account("Active developer"));
+        var workspace = membership(active, "redaction-members").getWorkspace();
+        var blocked = accounts.saveAndFlush(new Account("Blocked developer"));
+        blocked.block();
+        accounts.saveAndFlush(blocked);
+        addMember(workspace, blocked, Membership.WorkspaceRole.MEMBER, null);
+        var unclaimed = accounts.saveAndFlush(Account.unclaimed("Unclaimed developer"));
+        addMember(workspace, unclaimed, Membership.WorkspaceRole.MEMBER, null);
+        var running = erasing("Running developer");
+        var failed = erasing("Failed developer");
+        var deleted = erasing("Deleted developer");
+        deleted.markDeleted();
+        accounts.saveAndFlush(deleted);
+        var former = erasing("Former developer");
+        addMember(workspace, running, Membership.WorkspaceRole.MEMBER, null);
+        addMember(workspace, failed, Membership.WorkspaceRole.MEMBER, null);
+        addMember(workspace, deleted, Membership.WorkspaceRole.MEMBER, null);
         addMember(workspace, former, Membership.WorkspaceRole.MEMBER, Instant.now());
-        membership(accounts.saveAndFlush(new Account("Foreign developer")), "foreign-bounded-page");
-        var page = memberships.findViewableAccountIds(workspace.getId(), PageRequest.of(1, 1));
-        assertThat(page.getTotalElements()).isEqualTo(3);
-        assertThat(page.getTotalPages()).isEqualTo(3);
-        assertThat(page.getContent()).containsExactly(second.getId());
+        membership(erasing("Foreign developer"), "foreign-erasing-members");
+
+        assertThat(memberships.findAccountIdsToRedact(workspace.getId()))
+                .containsExactly(active.getId(), blocked.getId(), unclaimed.getId(), running.getId(), failed.getId());
+    }
+
+    private Account erasing(String name) {
+        var account = accounts.saveAndFlush(new Account(name));
+        account.startDeletion(Instant.now());
+        return accounts.saveAndFlush(account);
     }
 
     @Test
@@ -304,13 +328,15 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         long humanId = Objects.requireNonNull(human.getId());
         long unclaimedId = Objects.requireNonNull(unclaimed.getId());
         var ids = List.of(humanId, unclaimedId);
-        assertThat(memberships.findEligibleAccountIds(member.getWorkspace().getId(), ids, false, provider.getId()))
+        assertThat(memberships.findEligibleAccountIds(
+                        member.getWorkspace().getId(), ids, false, false, provider.getId()))
                 .containsExactly(human.getId());
-        assertThat(memberships.findEligibleAccountIds(member.getWorkspace().getId(), ids, false, null))
+        assertThat(memberships.findEligibleAccountIds(member.getWorkspace().getId(), ids, false, false, null))
                 .containsExactlyInAnyOrderElementsOf(ids);
         identity.setDisabledAt(Instant.now());
         identities.saveAndFlush(identity);
-        assertThat(memberships.findEligibleAccountIds(member.getWorkspace().getId(), ids, false, provider.getId()))
+        assertThat(memberships.findEligibleAccountIds(
+                        member.getWorkspace().getId(), ids, false, false, provider.getId()))
                 .isEmpty();
     }
 
@@ -337,6 +363,11 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         assertThat(selections.eligibleAccountIds(member.getWorkspace().getId(), ids))
                 .containsExactly(visible.getId());
         assertThat(coverage.eligibleAccountIds(member.getWorkspace().getId())).containsExactly(visible.getId());
+        // What staff and members read leaves out the hidden member, and never depends on an AI choice.
+        assertThat(selections.selectableAccountIds(member.getWorkspace().getId(), ids))
+                .containsExactlyInAnyOrder(visible.getId(), noAi.getId());
+        assertThat(selections.selectableAccountIds(member.getWorkspace().getId()))
+                .containsExactlyInAnyOrder(visible.getId(), noAi.getId());
     }
 
     @Test

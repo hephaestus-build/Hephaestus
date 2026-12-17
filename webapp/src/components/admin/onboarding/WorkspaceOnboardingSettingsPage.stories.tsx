@@ -22,14 +22,12 @@ const SWITCH = "Ask members to set up on their first visit";
 
 const settings = {
 	enabled: false,
-	aiChoiceRequired: false,
 	revision: 0,
 	requiredConnectionIds: [],
 } satisfies WorkspaceOnboardingSettings;
 const configured = {
 	...settings,
 	enabled: true,
-	aiChoiceRequired: true,
 	revision: 1,
 	requiredConnectionIds: [1],
 } satisfies WorkspaceOnboardingSettings;
@@ -181,7 +179,9 @@ export const Empty = meta.story({
 });
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const LoadFailed = meta.story({
-	args: { state: { status: "error", error: new Error("Unavailable"), onRetry: fn() } },
+	args: {
+		state: { pending: false, status: "error", error: new Error("Unavailable"), onRetry: fn() },
+	},
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		const { state } = args;
@@ -195,30 +195,18 @@ export const Configured = meta.story({
 	args: { state: { ...ready, settings: configured, links: [slack, outline] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
-		await expect(canvas.queryByText("Members still have to choose")).toBeNull();
-	},
-});
-export const ChoiceStillRequired = meta.story({
-	args: { state: { ...ready, settings: configured, links: [slack] } },
-	play: async ({ canvas, userEvent }) => {
-		await expectAlertUpdate(canvas, "Members still have to choose", async () =>
-			userEvent.click(canvas.getByRole("switch", { name: SWITCH })),
-		);
-		await expect(
-			canvas.getByText(
-				/Members who have not chosen get no practice reviews and no conversation answers/u,
-			),
-		).toBeVisible();
-		// The alert asks for the switch; a draft that turns it on has answered it.
-		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
-		await expect(canvas.queryByText("Members still have to choose")).toBeNull();
 	},
 });
 export const EditAndDiscard = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const save = canvas.getByRole("button", { name: "Save onboarding settings" });
+		await expect(save).toHaveAttribute(
+			"data-agent-confirm",
+			"Saves the onboarding settings of this workspace.",
+		);
 		const ask = canvas.getByRole("switch", { name: SWITCH });
 		await expect(ask).toHaveAccessibleDescription(/finish it later from Your AI choice/u);
+		await expect(ask).toHaveAccessibleDescription(/Practice reviews do not wait for an answer/u);
 		await expectGenuinelyDisabled(save);
 		await userEvent.click(ask);
 		await expect(save).toBeEnabled();
@@ -235,7 +223,6 @@ export const SaveRequiredLink = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Save onboarding settings" }));
 		await expect(readyState(args.state).onSave).toHaveBeenCalledWith({
 			enabled: true,
-			aiChoiceRequired: true,
 			revision: 1,
 			requiredConnectionIds: [1, 2],
 		});

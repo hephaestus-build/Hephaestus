@@ -246,6 +246,21 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
             @Param("sessionId") UUID sessionId,
             @Param("now") Instant now);
 
+    /**
+     * Revokes the session's tokens that carry no refresh secret: those of the rotation grace. Callers hold the session
+     * lock.
+     */
+    @Modifying
+    @Query("""
+        UPDATE IssuedJwt j
+           SET j.revokedAt = :now,
+               j.revokedReason = de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt.RevokedReason.ROTATE
+         WHERE j.sessionId = :sessionId
+           AND j.refreshTokenHash IS NULL
+           AND j.revokedAt IS NULL
+        """)
+    int revokeAccessOnly(@Param("sessionId") UUID sessionId, @Param("now") Instant now);
+
     /** Revokes every still-active token of one installed-client session. Callers hold the session lock. */
     @Modifying
     @Query("""
@@ -260,11 +275,14 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
             @Param("now") Instant now,
             @Param("reason") IssuedJwt.RevokedReason reason);
 
-    /** The one unrevoked token of each given session: the token a session list shows it by. */
+    /**
+     * The one unrevoked token with a refresh secret of each given session: the token a session list shows it by.
+     */
     @Query("""
         SELECT j
           FROM IssuedJwt j
          WHERE j.sessionId IN :sessionIds
+           AND j.refreshTokenHash IS NOT NULL
            AND j.revokedAt IS NULL
         """)
     List<IssuedJwt> findCurrentBySessionIds(@Param("sessionIds") Collection<UUID> sessionIds);

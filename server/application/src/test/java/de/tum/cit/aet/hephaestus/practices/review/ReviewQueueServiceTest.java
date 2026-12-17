@@ -23,26 +23,30 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class ReviewQueueServiceTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
+    private static final long READER = 2L;
     private final Instant now = Instant.parse("2026-11-15T10:00:00Z");
     private final ReviewRuntimeQuery runtime = mock(ReviewRuntimeQuery.class);
     private final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
     private final ReviewProgressService progress = mock(ReviewProgressService.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ReviewContentStates states = mock(ReviewContentStates.class);
-    private final ReviewQueueService service =
-            new ReviewQueueService(runtime, references, Clock.fixed(now, ZoneOffset.UTC), progress, reviews, states);
+    private final TeamReaders readers = mock(TeamReaders.class);
+    private final ReviewQueueService service = new ReviewQueueService(
+            runtime, references, Clock.fixed(now, ZoneOffset.UTC), progress, reviews, states, readers);
 
     @BeforeEach
     void queueOneReviewOfOnePersonsWork() {
         var review = UUID.randomUUID();
         var job = new ReviewQueueJob(UUID.randomUUID(), review, 5L, ReviewJobStatus.QUEUED, false, now);
-        when(runtime.queue(WORKSPACE, now, ReviewQueueService.HEAD_SIZE))
+        when(reviews.findReadableActiveIds(eq(WORKSPACE), any(), eq(READER))).thenReturn(Set.of(review));
+        when(runtime.queue(WORKSPACE, now, ReviewQueueService.HEAD_SIZE, Set.of(review)))
                 .thenReturn(new ReviewQueueSnapshot(now, 0, 1, now, 0, List.of(job), 0, 0));
         when(references.items(eq(WORKSPACE), anyCollection())).thenReturn(Map.of(5L, item()));
         when(progress.progress(anyLong(), any())).thenReturn(Map.of());
@@ -52,7 +56,7 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     /** ADR 0125: the queue shows the waiting work, never whose work it is. */
     @Test
     void shouldShowTheWaitingWorkAndReadNoPerson() {
-        assertThat(service.queue(WORKSPACE).head().getFirst().item().url())
+        assertThat(service.queue(WORKSPACE, READER).head().getFirst().item().url())
                 .isEqualTo("https://example.test/project/pull/5");
         verify(references, never()).developers(anyLong(), anyCollection());
         verify(references, never()).accounts(anyLong(), anyCollection());
@@ -63,7 +67,7 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     void shouldNameNoWorkForAJobWhoseReviewWasNotRead() {
         when(states.forReader(eq(WORKSPACE), anyCollection())).thenReturn(Map.of());
 
-        var item = service.queue(WORKSPACE).head().getFirst().item();
+        var item = service.queue(WORKSPACE, READER).head().getFirst().item();
 
         assertThat(item.label()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
         assertThat(item.title()).isNull();

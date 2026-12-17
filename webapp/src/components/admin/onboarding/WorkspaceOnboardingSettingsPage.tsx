@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { HandshakeIcon, InfoIcon, Link2Icon } from "lucide-react";
+import { HandshakeIcon, Link2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { hasText } from "@/lib/text";
 
@@ -46,7 +46,7 @@ export interface WorkspaceOnboardingSettingsPageProps {
 	workspaceSlug: string;
 	state:
 		| { status: "loading" }
-		| { status: "error"; error: unknown; onRetry: () => void }
+		| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 		| {
 				status: "ready";
 				settings: WorkspaceOnboardingSettings;
@@ -90,6 +90,7 @@ export function WorkspaceOnboardingSettingsPage({
 				<QueryErrorAlert
 					title="We could not load onboarding settings"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
@@ -196,34 +197,18 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 								checked={draft.enabled}
 								onCheckedChange={(enabled) => edit({ enabled })}
 								disabled={saving}
-								aria-describedby={`${id}-enabled-description`}
 							/>
 							<FieldContent>
-								<FieldLabel htmlFor={`${id}-enabled`}>
-									Ask members to set up on their first visit
-								</FieldLabel>
-								<FieldDescription id={`${id}-enabled-description`}>
+								<FieldLabel>Ask members to set up on their first visit</FieldLabel>
+								<FieldDescription>
 									Members see the setup page once. They can finish it later from Your AI choice in
 									the sidebar. Each member answers once for all their workspaces, so members who
-									answered elsewhere are only asked to connect required accounts. Once this is on,
-									every member must choose before AI runs for them. Turning it off does not undo
-									that.
+									answered elsewhere are only asked to connect required accounts. Practice reviews
+									do not wait for an answer.
 								</FieldDescription>
 							</FieldContent>
 						</Field>
 					</FieldGroup>
-					<AlertRegion>
-						{draft.aiChoiceRequired && !draft.enabled && (
-							<Alert>
-								<InfoIcon aria-hidden="true" />
-								<AlertTitle>Members still have to choose</AlertTitle>
-								<AlertDescription>
-									Members who have not chosen get no practice reviews and no conversation answers.
-									Turn the setup page on so they can choose.
-								</AlertDescription>
-							</Alert>
-						)}
-					</AlertRegion>
 				</Section>
 				<Section
 					title="Required account links"
@@ -271,13 +256,12 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 								const controlId = `${id}-link-${link.connectionId}`;
 								return (
 									<FieldLabel key={link.connectionId} htmlFor={controlId}>
-										<Field orientation="horizontal" data-disabled={unavailable || undefined}>
+										<Field orientation="horizontal" disabled={unavailable}>
 											<Checkbox
 												id={controlId}
 												checked={required}
 												disabled={saving || unavailable}
 												aria-labelledby={`${controlId}-title`}
-												aria-describedby={hasText(detail) ? `${controlId}-detail` : undefined}
 												onCheckedChange={(checked) =>
 													edit({
 														requiredConnectionIds: checked
@@ -290,9 +274,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 											/>
 											<FieldContent>
 												<FieldTitle id={`${controlId}-title`}>{link.displayName}</FieldTitle>
-												{hasText(detail) && (
-													<FieldDescription id={`${controlId}-detail`}>{detail}</FieldDescription>
-												)}
+												{hasText(detail) && <FieldDescription>{detail}</FieldDescription>}
 											</FieldContent>
 										</Field>
 									</FieldLabel>
@@ -330,6 +312,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 						type="submit"
 						disabled={saving || !changed || conflicted}
 						aria-describedby={conflicted ? `${id}-conflict` : undefined}
+						data-agent-confirm="Saves the onboarding settings of this workspace."
 					>
 						{saving ? "Saving…" : "Save onboarding settings"}
 					</Button>

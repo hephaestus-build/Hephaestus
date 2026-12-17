@@ -14,7 +14,6 @@ import { bundleMetadata, componentViolations, entryViolations, measure } from ".
  * `scripts/verify-webapp-build.ts`'s; this plugin holds what no build may do.
  */
 const routeOnlyPackages = [
-	"@dnd-kit/core",
 	"@tanstack/react-table",
 	"@tanstack/table-core",
 	"mermaid",

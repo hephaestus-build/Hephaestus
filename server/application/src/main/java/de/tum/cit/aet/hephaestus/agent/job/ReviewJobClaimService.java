@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
@@ -138,6 +139,12 @@ public class ReviewJobClaimService {
 
     record TerminalClaim(ReviewJob job, ReviewJobStatus status) implements ClaimAttempt {}
 
+    /** {@link ReviewRunKind#startCompositionWindow}, in the transaction that claimed the composition. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void startCompositionWindow(AgentRunLease lease) {
+        reviewRuns.startCompositionWindow(lease);
+    }
+
     /**
      * Starts the job of the run that its sandbox just leased under {@code fence}, in the caller's transaction: the same checks as a claim of
      * the server's, but no room or quota check, since the sandbox already exists. A claim that cannot start now leaves
@@ -215,7 +222,9 @@ public class ReviewJobClaimService {
         if (memberAiPolicy.isJobSuppressed(job)) return cancelErased(job);
         // The claim holds the review and job. Reuse its frozen assignments, but read every policy live.
         var assigned = assignments.load(job);
-        if (memberAiPolicy.hasSuppressedAssignment(job, assigned)) return cancelErased(job);
+        var suppressed = memberAiPolicy.suppressedAssignment(job, assigned);
+        if (suppressed == ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN) return cancelUnattributed(job);
+        if (suppressed != null) return cancelErased(job);
 
         // A seal that chose another producer than LEGACY handed its review off and composes nothing. A lost lease that
         // queued it again ends it here, before any model, budget or composition check.
@@ -262,13 +271,7 @@ public class ReviewJobClaimService {
 
         if (!memberAiPolicy.permitsReview(job, assigned)) {
             if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.NO_AI);
-            job.cancel(
-                    ReviewJobCancellationReason.MEMBER_AI_DECLINED,
-                    "The developer has not enabled AI practice reviews in this workspace.",
-                    Instant.now());
-            jobRepository.save(job);
-            jobTelemetry.claimRefused("member_ai_declined");
-            return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+            return refuseMemberAi(job, "member_ai_declined");
         }
 
         ReviewStopReason replaced = reviewStart.replaceByNewerOccasion(job.getWorkspaceId(), job.getReviewId());
@@ -300,11 +303,12 @@ public class ReviewJobClaimService {
         // can withhold what it has open. Anything else past the limit ends here.
         if (reviewRuns.retriesExhausted(job, retained)) {
             job.fail(Instant.now());
-            if (ResultAdmissionService.isAdmitted(job))
+            if (ResultAdmissionService.isAdmitted(job)) {
                 // Its results stay. Settlement closes the review as partial: nothing confirms each destination.
                 job.setOutput(
                         objectMapper.createObjectNode().put("outcome", RefusalOutcome.COMPOSITION_UNCONFIRMED.name()));
-            else job.setErrorMessage(ReviewRunKind.retriesExhausted(job));
+                TransactionCallbacks.afterCommit(() -> jobTelemetry.compositionUnconfirmed(job, fence));
+            } else job.setErrorMessage(ReviewRunKind.retriesExhausted(job));
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
@@ -325,6 +329,11 @@ public class ReviewJobClaimService {
         // is refused rather than silently switching the queued job to another model.
         WorkspaceModelAssignment binding = memberAiPolicy.binding(job, assigned).orElse(null);
         if (binding == null) {
+            // A choice that changed after the review was admitted keeps its models from it; that is no outage.
+            if (memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned))
+                return composing || retained
+                        ? claimToWithhold(job, fence, assigned, CompositionStop.NO_AI)
+                        : refuseMemberAi(job, "member_ai_choice_excludes_models");
             return composing || retained
                     ? claimToWithhold(job, fence, assigned, CompositionStop.MODEL_UNAVAILABLE)
                     : refuseUnavailableModel(job);
@@ -463,6 +472,20 @@ public class ReviewJobClaimService {
         return ClaimOutcome.BUDGET_HELD;
     }
 
+    /**
+     * Cancels a job that the AI choice of a person of the review does not allow. {@code telemetryReason} tells the
+     * permission gate from a choice that keeps every ready model from the job.
+     */
+    private TerminalClaim refuseMemberAi(ReviewJob job, String telemetryReason) {
+        job.cancel(
+                ReviewJobCancellationReason.MEMBER_AI_DECLINED,
+                "The AI choice of a person of this review does not allow it.",
+                Instant.now());
+        jobRepository.save(job);
+        jobTelemetry.claimRefused(telemetryReason);
+        return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+    }
+
     private ClaimAttempt refuseUnavailableModel(ReviewJob job) {
         String message = "The configured model is not available.";
         job.cancel(ReviewJobCancellationReason.MODEL_UNAVAILABLE, message, Instant.now());
@@ -480,6 +503,17 @@ public class ReviewJobClaimService {
                 Instant.now());
         jobRepository.save(job);
         jobTelemetry.claimRefused("person_data_erased");
+        return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+    }
+
+    /** Nothing was erased: the release cannot tell whom a source of the job names, so no model may read it. */
+    private TerminalClaim cancelUnattributed(ReviewJob job) {
+        job.cancel(
+                ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN,
+                "No owner can tell whose data a source of this job holds.",
+                Instant.now());
+        jobRepository.save(job);
+        jobTelemetry.claimRefused("person_attribution_unknown");
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 

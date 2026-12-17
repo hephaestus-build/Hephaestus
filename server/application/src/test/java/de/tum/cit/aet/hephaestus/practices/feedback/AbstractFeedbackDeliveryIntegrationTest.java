@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
@@ -37,8 +39,9 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandSettlement;
+import de.tum.cit.aet.hephaestus.practices.feedback.delivery.CopyCorrectionTransactions;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendAdapter;
@@ -95,6 +98,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     @Autowired
     protected FeedbackSendTransactions transactions;
+
+    @Autowired
+    protected CopyCorrectionTransactions corrections;
 
     @Autowired
     protected FeedbackVisibilityService visibility;
@@ -176,19 +182,22 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** A sender like {@link #newSender(LineNoteWriter)} that reads Silent Mode from {@code silentMode}. */
     protected Sender newSender(LineNoteWriter notes, SilentModeQuery silentMode) {
-        var targets = mock(FeedbackTargetResolver.class);
-        when(targets.resolve(any())).thenReturn(target);
-        when(targets.resolveExisting(any())).thenReturn(target);
-        var corrector = new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), transactions);
+        return newSender(notes, silentMode, mock(FeedbackOwnCopyEditor.class));
+    }
+
+    protected Sender newSender(LineNoteWriter notes, SilentModeQuery silentMode, FeedbackOwnCopyEditor editor) {
+        var targets = spy(context.getBean(FeedbackTargetResolver.class));
+        doReturn(target).when(targets).resolve(any());
+        doReturn(target).when(targets).resolveExisting(any());
+        var corrector = new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections);
         return sender(new FeedbackSendService(
                 transactions,
                 targets,
-                List.of(provider),
                 List.of(notes),
                 corrector,
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
                 mock(FeedbackProviderReadback.class),
-                mock(FeedbackOwnCopyEditor.class),
+                editor,
                 gate,
                 silentMode,
                 Clock.systemUTC()));
@@ -210,8 +219,13 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             ActionTestSupport.runLane(
                     executor,
                     jdbc,
-                    "feedback:" + feedbackId,
-                    new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, service, transactions));
+                    executionLane(feedbackId),
+                    new FeedbackSendAdapter(
+                            ActionKind.DELIVER_FEEDBACK,
+                            service,
+                            transactions,
+                            context.getBean(CardCommandSettlement.class),
+                            null));
         }
     }
 
@@ -227,16 +241,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         UUID summary = FeedbackIds.copy(feedbackId, FeedbackCopyKind.SUMMARY, 0);
         var planned = new ArrayList<FeedbackCopyInput>();
         planned.add(new FeedbackCopyInput(
-                summary,
-                FeedbackCopyKind.SUMMARY,
-                0,
-                null,
-                null,
-                null,
-                null,
-                null,
-                summary.toString(),
-                FeedbackIds.writeMarker(summary)));
+                summary, FeedbackCopyKind.SUMMARY, 0, null, null, null, null, null, summary.toString()));
         if (note) {
             UUID id = FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, 1);
             planned.add(new FeedbackCopyInput(
@@ -248,8 +253,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     10,
                     12,
                     CitationSide.OLD,
-                    id.toString(),
-                    FeedbackIds.writeMarker(id)));
+                    id.toString()));
         }
         return new FeedbackDraft(
                 feedbackId,
@@ -285,13 +289,16 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     protected void due() {
-        ActionTestSupport.due(jdbc, "feedback:" + feedbackId);
+        ActionTestSupport.due(jdbc, executionLane(feedbackId));
     }
 
     /** Claims the feedback's due send, as a process that then stops at any point would. */
     protected ActionAttempt claimSend(UUID id) {
-        return ActionTestSupport.claimLane(jdbc, mapper, "feedback:" + id, context)
+        var attempt = ActionTestSupport.claimLane(jdbc, mapper, executionLane(id), context)
                 .orElseThrow();
+        // Writes on one work share a lane, so its head can belong to another feedback.
+        assertThat(attempt.idempotencyKey()).startsWith("feedback:" + id + ":");
+        return attempt;
     }
 
     /** The claimed send of a feedback, claimed on first use. */
@@ -321,19 +328,24 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** Ends the lease of the feedback's running send, as if its process stopped. */
     protected void expireClaim() {
-        ActionTestSupport.expireLease(jdbc, "feedback:" + feedbackId);
+        ActionTestSupport.expireLease(jdbc, executionLane(feedbackId));
+    }
+
+    protected String executionLane(UUID id) {
+        return ActionTestSupport.laneOf(jdbc, workspace.getId(), "feedback:" + id + ":")
+                .orElse("feedback:" + id);
     }
 
     /** Queues a send that is due now, as an earlier release left it. */
     protected void queueSend(UUID id, FeedbackSendAction action) {
         jdbc.update(
                 """
-                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, state, payload,
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                   subject_account_id, max_attempts, next_attempt_at, created_at, updated_at)
                 SELECT uuidv7(), f.workspace_id, ?, 'feedback:' || f.id,
                        'feedback:' || f.id || ':' || (SELECT count(*) + 1 FROM agent_action a
                                                        WHERE a.lane_key = 'feedback:' || f.id) || ':' || ?,
-                       'ADMITTED', jsonb_build_object('feedbackId', f.id), f.person_account_id, 8,
+                       'v0:' || gen_random_uuid(), 'ADMITTED', jsonb_build_object('feedbackId', f.id), f.person_account_id, 8,
                        now() - interval '1 second', now(), now()
                   FROM feedback f WHERE f.id = ?
                 """,
@@ -426,6 +438,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         CopyUpdateKind retraction = CopyUpdateKind.GONE;
         boolean fallback;
 
+        /** The provider that this fake stands in for. */
+        IntegrationKind kind = IntegrationKind.GITHUB;
+
         @Nullable
         Runnable beforeNotes;
 
@@ -441,7 +456,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
         @Override
         public IntegrationKind kind() {
-            return IntegrationKind.GITHUB;
+            return kind;
         }
 
         @Override
@@ -460,8 +475,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             assertThat(copies.findById(id).orElseThrow().getWriteStartedAt()).isNotNull();
         }
 
-        @Override
-        public SummaryHandle postSummary(FeedbackTarget target, SummaryContent content) {
+        private SummaryHandle postSummary(SummaryContent content) {
             during();
             committed(content.copyId());
             summaryCreates++;
@@ -471,17 +485,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             if (content.writeMarker() != null) markers.put(content.copyId(), content.writeMarker());
             if (summaryFailure == Failure.AFTER_CREATE) throw new IllegalStateException("Provider response was lost.");
             return new SummaryHandle(content.copyId().toString(), "https://example.test/comments/" + content.copyId());
-        }
-
-        @Override
-        public SummaryLookup findExistingSummary(FeedbackTarget target, SummaryContent content) {
-            lastSummaryLookupMarker = content.writeMarker();
-            if (readback == LookupPresence.UNKNOWN) return new SummaryLookup(LookupPresence.UNKNOWN, null);
-            if (!physical.containsKey(content.copyId())) return new SummaryLookup(LookupPresence.ABSENT, null);
-            return new SummaryLookup(
-                    LookupPresence.FOUND,
-                    new SummaryHandle(
-                            content.copyId().toString(), "https://example.test/comments/" + content.copyId()));
         }
 
         @Override
@@ -514,7 +517,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             if (summary != null) {
                 if (!fence.beforeCreate(List.of(summary.copyId()), List.of())) return CopyWriteResult.of(List.of());
                 try {
-                    var handle = postSummary(target, summary);
+                    var handle = postSummary(summary);
                     receipts.add(new CopyReceipt(
                             summary.copyId(), CopyDisposition.POSTED, handle.externalRef(), handle.url(), true, null));
                 } catch (IllegalStateException unknown) {
@@ -539,6 +542,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     continue;
                 }
                 physical.put(note.copyId(), note.body());
+                markers.put(note.copyId(), note.writeMarker());
                 receipts.add(receipt(note.copyId()));
             }
             return CopyWriteResult.of(receipts);
@@ -587,6 +591,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                         if (!physical.containsKey(id))
                             return CopyUpdateReceipt.gone(note.copy().copyId(), "Deleted");
                         physical.put(id, note.note().body());
+                        markers.put(id, note.note().writeMarker());
                         return new CopyUpdateReceipt(
                                 note.copy().copyId(),
                                 CopyUpdateKind.EDITED,

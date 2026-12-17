@@ -15,6 +15,8 @@ const workspace: SlackUserWorkspacePreferences = {
 	slackTeamName: "hephaestus-test",
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
+	personalContext: { granted: false, termsVersion: 1 },
+	paused: false,
 };
 
 describe("SlackPreferencesSection", () => {
@@ -28,18 +30,21 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		render(
 			<SlackPreferencesSection
+				pending={false}
 				workspaces={[workspace]}
 				isSlackLinked
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
+				onGrantPersonalContext={vi.fn()}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 
 		const row = screen.getByRole("group", { name: "Hephaestus Test Slack preferences" });
 		within(row).getByText("2 active monitored channels");
 
-		fireEvent.click(within(row).getByRole("switch", { name: /use your new channel messages/iu }));
+		fireEvent.click(within(row).getByRole("switch", { name: /use your channel messages/iu }));
 
 		// The flip alone must NOT delete anything — an irreversible deletion is gated by a confirmation.
 		expect(onToggleChannelMessages).not.toHaveBeenCalled();
@@ -54,29 +59,35 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		render(
 			<SlackPreferencesSection
+				pending={false}
 				workspaces={[workspace]}
 				isSlackLinked
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
+				onGrantPersonalContext={vi.fn()}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 
-		fireEvent.click(screen.getByRole("switch", { name: /use your new channel messages/iu }));
+		fireEvent.click(screen.getByRole("switch", { name: /use your channel messages/iu }));
 		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
 		expect(onToggleChannelMessages).not.toHaveBeenCalled();
-		screen.getByRole("switch", { name: /use your new channel messages/iu });
+		screen.getByRole("switch", { name: /use your channel messages/iu });
 	});
 
 	it("does not fake controls when Slack is linked but no workspace is available", () => {
 		render(
 			<SlackPreferencesSection
+				pending={false}
 				workspaces={[]}
 				isSlackLinked
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>()}
+				onGrantPersonalContext={vi.fn()}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 

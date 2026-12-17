@@ -56,6 +56,7 @@ export function FileCoverageTree({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load the files this review covered"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

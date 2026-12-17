@@ -1,8 +1,12 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, assert, describe, expect, it } from "vitest";
 
+import {
+	getInstanceCatalogQueryKey,
+	getInstanceDefinitionOptionsQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type {
 	CatalogGroup,
 	CatalogPractice,
@@ -18,9 +22,14 @@ import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { precedes } from "@/test/dom";
-import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+import {
+	loadRouteCode,
+	ROUTE_RENDER_WAIT,
+	renderRouteAt,
+	renderRouteAtWithRouter,
+} from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/admin/catalog"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/admin/catalog", "/admin/users"), ROUTE_RENDER_WAIT.timeout);
 
 const PRACTICE_PATH = "*/admin/practice-catalog/practices/:slug";
 
@@ -59,6 +68,8 @@ function servePractice(practice: CatalogPractice) {
 	server.use(http.get(PRACTICE_PATH, () => HttpResponse.json(practice)));
 }
 
+const outage = () => HttpResponse.json({ status: 503 }, { status: 503 });
+
 describe("instance catalog routes", () => {
 	it("leads pending updates to a focused review", async () => {
 		mockCatalog();
@@ -79,6 +90,59 @@ describe("instance catalog routes", () => {
 		);
 
 		await screen.findByRole("heading", { name: "Create practice" }, ROUTE_RENDER_WAIT);
+	});
+
+	it.each([
+		["Create", "practice-new:draft"],
+		["Edit", `practice-edit:${savedPractice.slug}`],
+	])("keeps the %s drawer Retry in place until both reads settle", async (_mode, detail) => {
+		const catalog = mockCatalog();
+		servePractice(savedPractice);
+		const { queryClient } = renderRouteAtWithRouter(`/admin/catalog?detail=${detail}`);
+		const drawer = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+		await drawer.findByRole("textbox", { name: /Name/u });
+
+		const catalogKey = getInstanceCatalogQueryKey();
+		const definitionsKey = getInstanceDefinitionOptionsQueryKey();
+		server.use(
+			http.get("*/admin/practice-catalog", outage),
+			http.get("*/admin/practice-catalog/definition-options", outage),
+		);
+		await act(async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: catalogKey }),
+				queryClient.invalidateQueries({ queryKey: definitionsKey }),
+			]);
+		});
+		const retry = await drawer.findByRole("button", { name: "Retry" });
+		const held = deferred<Response>();
+		server.use(
+			http.get("*/admin/practice-catalog", async () => held.promise),
+			http.get("*/admin/practice-catalog/definition-options", () =>
+				HttpResponse.json({ status: 403 }, { status: 403 }),
+			),
+		);
+		const user = userEvent.setup();
+		retry.focus();
+		try {
+			await user.keyboard("{Enter}");
+			await waitFor(() => {
+				expect(queryClient.getQueryState(definitionsKey)?.fetchStatus).toBe("idle");
+				expect(queryClient.getQueryData(definitionsKey)).toBeUndefined();
+				expect(queryClient.getQueryState(catalogKey)?.fetchStatus).toBe("fetching");
+			});
+			expect(retry.isConnected).toBe(true);
+			expect(drawer.getByRole("button", { name: "Retrying…" })).toBe(retry);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			drawer.getByText("We could not refresh the practice editor");
+		} finally {
+			held.resolve(HttpResponse.json(catalog));
+		}
+
+		await drawer.findByText(/You do not have access to/u);
+		expect(retry.isConnected).toBe(false);
+		expect(drawer.queryByRole("button", { name: /Retry/u })).toBeNull();
 	});
 
 	it("opens the group editor from the catalog", async () => {
@@ -202,7 +266,7 @@ describe("instance catalog routes", () => {
 		});
 	});
 
-	it("reorders groups", async () => {
+	it("reorders groups from the keyboard", async () => {
 		mockCatalog({ groups: [packaging, delivery] });
 		let body: unknown;
 		server.use(
@@ -219,16 +283,131 @@ describe("instance catalog routes", () => {
 		);
 		renderRouteAt("/admin/catalog");
 
-		fireEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: "More actions for Packaging work" },
-				ROUTE_RENDER_WAIT,
-			),
+		const handle = await screen.findByRole(
+			"button",
+			{ name: "Reorder Packaging work" },
+			ROUTE_RENDER_WAIT,
 		);
-		fireEvent.click(await screen.findByRole("menuitem", { name: "Move down" }));
+		handle.focus();
+		const user = userEvent.setup();
+		await user.keyboard("[Space][ArrowDown]");
+		expect(precedes(screen.getByText("Delivery"), screen.getByText("Packaging work"))).toBe(true);
+		expect(body).toBeUndefined();
+
+		await waitFor(() => expect(document.activeElement).toBe(handle));
+		await user.keyboard("[Space]");
 
 		await waitFor(() => expect(body).toStrictEqual({ slugs: ["delivery", "packaging"] }));
+	});
+
+	it("keeps focus on a group's grip while its keyboard move saves", async () => {
+		const catalog = mockCatalog({ groups: [packaging, delivery] });
+		const reply = deferred();
+		let body: unknown;
+		server.use(
+			http.patch("*/admin/practice-catalog/groups/reorder", async ({ request }) => {
+				body = await request.json();
+				await reply.promise;
+				catalog.groups = [
+					{ ...delivery, position: 0 },
+					{ ...packaging, position: 1 },
+				];
+				return HttpResponse.json(catalog);
+			}),
+		);
+		renderRouteAt("/admin/catalog");
+
+		const handle = await screen.findByRole(
+			"button",
+			{ name: "Reorder Packaging work" },
+			ROUTE_RENDER_WAIT,
+		);
+		handle.focus();
+		const user = userEvent.setup();
+		await user.keyboard("[Space][ArrowDown][Space]");
+		await waitFor(() => expect(body).toStrictEqual({ slugs: ["delivery", "packaging"] }));
+
+		try {
+			await waitFor(() => expect(handle.getAttribute("aria-disabled")).toBe("true"));
+			expect(document.activeElement).toBe(handle);
+		} finally {
+			reply.resolve();
+		}
+
+		await waitFor(() => expect(handle.getAttribute("aria-disabled")).not.toBe("true"));
+		expect(document.activeElement).toBe(handle);
+	});
+
+	it("keeps focus on a practice's grip while its keyboard move saves", async () => {
+		const catalog = mockCatalog({
+			groups: [packaging, delivery],
+			practices: [savedPractice],
+		});
+		const reply = deferred();
+		let body: unknown;
+		server.use(
+			http.patch(`${PRACTICE_PATH}/group`, async ({ request }) => {
+				body = await request.json();
+				await reply.promise;
+				return HttpResponse.json({
+					...catalog,
+					practices: [{ ...savedPractice, groupSlug: "delivery" }],
+				});
+			}),
+		);
+		renderRouteAt("/admin/catalog");
+
+		const handleName = { name: `Reorder ${definition.name}` };
+		const handle = await screen.findByRole("button", handleName, ROUTE_RENDER_WAIT);
+		handle.focus();
+		const user = userEvent.setup();
+		await user.keyboard("[Space][ArrowRight][Space]");
+		await waitFor(() => expect(body).toStrictEqual({ groupSlug: "delivery", position: 0 }));
+
+		try {
+			await waitFor(() =>
+				expect(screen.getByRole("button", handleName).getAttribute("aria-disabled")).toBe("true"),
+			);
+			expect(document.activeElement).toBe(screen.getByRole("button", handleName));
+		} finally {
+			reply.resolve();
+		}
+
+		await waitFor(() =>
+			expect(screen.getByRole("button", handleName).getAttribute("aria-disabled")).not.toBe("true"),
+		);
+		expect(document.activeElement).toBe(screen.getByRole("button", handleName));
+	});
+
+	it("moves a group down from its menu and returns focus to the group's actions", async () => {
+		const catalog = mockCatalog({ groups: [packaging, delivery] });
+		let body: unknown;
+		server.use(
+			http.patch("*/admin/practice-catalog/groups/reorder", async ({ request }) => {
+				body = await request.json();
+				catalog.groups = [
+					{ ...delivery, position: 0 },
+					{ ...packaging, position: 1 },
+				];
+				return HttpResponse.json(catalog);
+			}),
+		);
+		renderRouteAt("/admin/catalog");
+
+		const actions = await screen.findByRole(
+			"button",
+			{ name: "More actions for Packaging work" },
+			ROUTE_RENDER_WAIT,
+		);
+		const user = userEvent.setup();
+		await user.click(actions);
+		await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
+
+		await waitFor(() => expect(body).toStrictEqual({ slugs: ["delivery", "packaging"] }));
+		await waitFor(() => {
+			expect(precedes(screen.getByText("Delivery"), screen.getByText("Packaging work"))).toBe(true);
+			expect(document.activeElement).toBe(actions);
+		});
 	});
 
 	it("restores the Hephaestus order", async () => {
@@ -450,10 +629,75 @@ describe("instance catalog routes", () => {
 				ROUTE_RENDER_WAIT,
 			),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Exclude practice" }));
 
 		await waitFor(() => expect(ifMatch).toBe('"tag-1"'));
 		expect(body).toStrictEqual({ excluded: true });
+	});
+
+	it("excludes a practice at once and includes it again on Undo", async () => {
+		mockCatalog({ practices: [savedPractice] });
+		const writes: { ifMatch: string | null; body: unknown }[] = [];
+		const responses = [
+			{ ...savedPractice, etag: "tag-2", excluded: true, offered: false },
+			{ ...savedPractice, etag: "tag-3" },
+		];
+		server.use(
+			http.patch(`${PRACTICE_PATH}/status`, async ({ request }) => {
+				const body = await request.json();
+				writes.push({ ifMatch: request.headers.get("if-match"), body });
+				return HttpResponse.json(responses.shift());
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAt("/admin/catalog");
+
+		await user.click(
+			await screen.findByRole(
+				"switch",
+				{ name: `Include ${definition.name} for workspaces` },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await screen.findByText("Practice excluded from workspaces");
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Undo" }));
+
+		await screen.findByText("Practice included for workspaces");
+		expect(writes).toStrictEqual([
+			{ ifMatch: '"tag-1"', body: { excluded: true } },
+			{ ifMatch: '"tag-2"', body: { excluded: false } },
+		]);
+	});
+
+	it("reports an Undo that fails after the admin left the catalog", async () => {
+		mockCatalog({ practices: [savedPractice] });
+		const responses = [
+			HttpResponse.json({ ...savedPractice, etag: "tag-2", excluded: true, offered: false }),
+			HttpResponse.json({ status: 412, detail: "The practice changed." }, { status: 412 }),
+		];
+		server.use(http.patch(`${PRACTICE_PATH}/status`, () => responses.shift()));
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/admin/catalog");
+
+		await user.click(
+			await screen.findByRole(
+				"switch",
+				{ name: `Include ${definition.name} for workspaces` },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await screen.findByText("Practice excluded from workspaces");
+		await router.navigate({ to: "/admin/users" });
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("switch", { name: `Include ${definition.name} for workspaces` }),
+			).toBeNull(),
+		);
+		await user.click(screen.getByRole("button", { name: "Undo" }));
+
+		await screen.findByText(
+			"The catalog changed before this action was saved. We reloaded the practice.",
+		);
 	});
 
 	it("uses the status response tag when an inactive editor is reopened", async () => {
@@ -486,7 +730,6 @@ describe("instance catalog routes", () => {
 				ROUTE_RENDER_WAIT,
 			),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Exclude practice" }));
 		await waitFor(() => expect(latestTag).toBe("tag-2"));
 
 		fireEvent.click(await screen.findByRole("link", { name: definition.name }));

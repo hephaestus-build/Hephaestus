@@ -20,6 +20,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -52,7 +53,23 @@ class GitLabNotesApi {
         this.egressGuard = egressGuard;
     }
 
-    record Answer(int status, @Nullable JsonNode json, String text) {}
+    record Answer(int status, @Nullable JsonNode json, String text) {
+        // Only a refusal specific to the position permits a change of placement.
+        boolean refusedPosition() {
+            if (status != 400 && status != 422) return false;
+            try {
+                var message = MAPPER.readTree(text).path("message");
+                var errors = message.path("position");
+                if (message.size() != 1 || !errors.isArray() || errors.isEmpty()) return false;
+                for (var error : errors) {
+                    if (!error.isString() || error.asString().isBlank()) return false;
+                }
+                return true;
+            } catch (JacksonException malformed) {
+                return false;
+            }
+        }
+    }
 
     // A status is an answer; only transport failures and timeouts leave the outcome unknown to the caller.
     Answer exchange(long scopeId, HttpMethod method, Request target, @Nullable Map<String, Object> body) {

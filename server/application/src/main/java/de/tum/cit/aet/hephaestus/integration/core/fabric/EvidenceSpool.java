@@ -353,14 +353,18 @@ public final class EvidenceSpool {
 
         void closeScope() {
             boolean release;
+            boolean detach;
             lock.lock();
             try {
                 scopes--;
                 release = releasable();
+                detach = !release && scopes == 0;
             } finally {
                 lock.unlock();
             }
             if (release) admission.close();
+            // Copies keep the admission past the creating thread's last scope; another thread may remove them.
+            else if (detach) admission.detach();
         }
 
         /** Marks the group released when it has nothing left; the caller closes the admission, whose unlock is SQL. */

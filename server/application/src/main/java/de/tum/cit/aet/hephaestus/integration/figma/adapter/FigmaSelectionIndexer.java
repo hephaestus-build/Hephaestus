@@ -58,7 +58,16 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             "shape", TEXT_KEYS,
             "text", TEXT_KEYS,
             "connector", Set.of("id", "kind", "parent", "text", "from", "to"));
-    private static final Set<String> LIMITATION_CODES = Set.of("HIDDEN", "EXCLUDED", "NOT_CAPTURED");
+    /** A stamp carries no text and no relation, so leaving it out leaves the text and its relations whole. */
+    private static final String STAMP = "STAMP";
+
+    /**
+     * What the plugin left out, by reason or by the kind of node. {@code IMAGE}, {@code MEDIA}, {@code EMBED} and
+     * {@code WIDGET} are {@code UnreadContent}. A {@code DRAWING} can draw an arrow, so it stays a plain limitation.
+     */
+    private static final Set<String> LIMITATION_CODES =
+            Set.of("HIDDEN", "EXCLUDED", "NOT_CAPTURED", "IMAGE", "MEDIA", "EMBED", "WIDGET", "DRAWING", STAMP);
+
     private static final int END_NAME_LENGTH = 40;
 
     @Override
@@ -296,7 +305,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             int count = count(limitation, "count");
             if (!LIMITATION_CODES.contains(code) || count < 1 || !seen.add(code))
                 throw refused(SnapshotRefusal.MALFORMED);
-            read.add(new SnapshotIndex.Limitation(code, count));
+            if (!STAMP.equals(code)) read.add(new SnapshotIndex.Limitation(code, count));
         }
         return read;
     }

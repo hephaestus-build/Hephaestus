@@ -37,22 +37,19 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
     void createSampler() {
         // Micrometer gauges hold their state object by weak reference. The fixture keeps the sampler, which owns that
         // state, for the meter's lifetime, as the Spring singleton does.
-        sampler = new ActionBacklogSampler(repository, adapters, meters);
+        sampler = new ActionBacklogSampler(repository, new ActionUncertainty(repository), adapters, meters);
     }
 
     @Test
     void shouldCountAnAdmittedActionAndHowLongItHasBeenDue() {
         String key = "key:" + UUID.randomUUID();
-        UUID id = actions.enqueue(new ActionRequest(
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.EMAIL,
                 null,
                 "lane:" + UUID.randomUUID(),
                 key,
                 JsonNodeFactory.instance.objectNode().put("n", 1),
-                null,
-                3,
-                null,
-                null));
+                new ActionRequest.Options(null, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() - interval '10 minutes' WHERE id = ?", id);
 
         sampler.sample();
@@ -73,16 +70,13 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountAnActionWhoseLeaseExpiredAsDueFromTheEndOfItsLease() {
-        UUID id = actions.enqueue(new ActionRequest(
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.EMAIL,
                 null,
                 "lane:" + UUID.randomUUID(),
                 "key:" + UUID.randomUUID(),
                 JsonNodeFactory.instance.objectNode().put("n", 1),
-                null,
-                3,
-                null,
-                null));
+                new ActionRequest.Options(null, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
         // The holder's replica stopped: its claim's lease ended 20 minutes ago, and no replica took the action again.
         jdbc.update(
                 "UPDATE agent_action SET state = 'EXECUTING', lease_epoch = lease_epoch + 1, attempts = attempts + 1,"

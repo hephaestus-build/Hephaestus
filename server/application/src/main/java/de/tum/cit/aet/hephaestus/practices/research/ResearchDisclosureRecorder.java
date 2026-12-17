@@ -39,13 +39,16 @@ class ResearchDisclosureRecorder {
     private final ResearchDisclosureSubjectRepository subjects;
     private final ResearchParticipationQuery consent;
     private final ResearchDisclosureAudit audit;
+    private final ResearchProperties research;
 
     ResearchDisclosureRecorder(
             ResearchDisclosureRepository disclosures,
             ResearchDisclosureSubjectRepository subjects,
             ResearchParticipationQuery consent,
             ResearchDisclosureAudit audit,
-            PrivacyJournal journal) {
+            PrivacyJournal journal,
+            ResearchProperties research) {
+        this.research = research;
         this.journal = journal;
         this.disclosures = disclosures;
         this.subjects = subjects;
@@ -67,6 +70,9 @@ class ResearchDisclosureRecorder {
      * write and purge locks them, so a withdrawal either committed before this read and refuses the
      * release, or waits until the receipt has committed and becomes a downstream removal. Each
      * participant's current grant must be the very decision the snapshot read, not merely another yes.
+     *
+     * <p>The participants are then counted under the same locks, so the floor (ADR 0141 decision 2) holds for the
+     * dataset that is released: a withdrawal that commits first refuses the release.
      */
     @Transactional(timeout = 15)
     public ResearchDisclosure authorize(
@@ -79,6 +85,9 @@ class ResearchDisclosureRecorder {
             if (!Objects.equals(snapshot.grants().get(account), current.get(account))) {
                 throw changed();
             }
+        }
+        if (participantKeys.size() < research.minPeople()) {
+            throw new ResearchTooFewParticipantsException(research.minPeople());
         }
         var disclosure = disclosures.save(ResearchDisclosure.builder()
                 .id(release.datasetId())

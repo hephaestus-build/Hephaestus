@@ -39,13 +39,15 @@ Provider mirror rows are shared, so they cannot carry one workspace.
    Enforced by: `WorkspaceTableColumnIntegrationTest#shouldCarryNotNullWorkspaceIdInEveryWorkspaceTable`, `WorkspaceScopedTablesParityTest#productionAndArchAllowlistsMatch` and `DataIsolationArchitectureTest#entitiesHaveWorkspaceRelationshipPath`.
 2. **The provider mirror is shared.** The tables in `WorkspaceScopedTables.MIRROR_TABLES` keep one row for each provider object and no `workspace_id`. A workspace reaches a mirror row only through `repository_to_monitor` or `workspace.organization_id`.
    Enforced by: `WorkspaceTableColumnIntegrationTest#shouldCarryNotNullWorkspaceIdInEveryWorkspaceTable`, which also keeps each mirror table under the inspector.
-3. **The inspector checks every statement that Hibernate runs, and refuses a violation.** `throw` is the only mode. The `log` and `off` modes of `hephaestus.tenancy.enforcement` keep a second path alive that production never uses, so they go.
-   Decided, not shipped: on main, `throw` is the default and `log` and `off` still exist. No pull request deletes them yet.
+3. **The inspector refuses a violation.** No setting can disable the check or let a violation through.
    Each violation counts in `tenancy.violation.total{table, mode}` and fires `HephaestusTenancyViolations`.
-   Enforced by: `TenancyEnforcementPropertiesTest#defaultsToThrow`, and the promtool cases in `hephaestus-alerts.test.yml` that `scripts/check-alert-rules.ts` requires.
+   Enforced by `TenancyConfigurationTest` and the promtool cases in `hephaestus-alerts.test.yml`.
 4. **A statement on workspace data binds its workspace.** On a workspace-owned table, the inspector checks only that the statement names `workspace_id`. On a mirror table, it requires a bound predicate. That predicate is `workspace_id` equal to, in, or `= ANY` of a parameter, or `workspace.id = ?`. It is not under `NOT`, in a comment or in a string literal.
    Enforced by: the mirror cases of `WorkspaceStatementInspectorTest`, and `RepositoryMethodsTenancyIntegrationTest#shouldAcceptEveryDeclaredMethodWhenNoBypassIsOpen`.
-5. **A load or a write by a key that the caller already holds passes.** This covers a key equality or a list of bound keys, and a complete composite key. It also covers a join-table delete by both keys. An `OR` disqualifies each form. An INSERT passes.
+5. **A load or a write by a key that the caller already holds passes.** Hibernate names the primary key and the keys of mapped collections. Only the owning side can clear a collection by its key.
+   A mirror parent can scope a collection of mirror rows. A shared user cannot scope a collection by its author.
+   Mirror reads also accept a provider ID. Commits accept a repository ID. Memberships accept an organization ID. Commit links accept a pull request ID.
+   A list of bound keys and a complete composite key also pass. A join-table delete by both keys passes. An `OR` disqualifies each form. An INSERT passes.
    Enforced by: `WorkspaceStatementInspectorTest#hibernateEntityLoadByPkIsAllowed`, `#shouldAcceptALoadByTheCompleteCompositeKey`, `#pkPredicateDisjoinedWithOrStillEnforced`, and `TenancyCompositeKeyIntegrationTest`.
 6. **An id that a request supplies for a mirror object resolves through the monitored scope before any load.** An example of such a method is `RepositoryRepository.isMonitored`.
    Not enforced. Review catches it. No pull request adds the ArchUnit rule that ADR 0077 promised.
@@ -55,26 +57,24 @@ Provider mirror rows are shared, so they cannot carry one workspace.
    Enforced by: `CodeQualityTest#rawSqlLivesInRepositories`.
 9. **Every workspace endpoint is a `@WorkspaceScopedController`.** Its filter resolves the slug before the controller runs. For a signed-in account, an unknown slug and a non-member get the same 404. Thus nobody can probe which workspaces exist. An object of another workspace answers 404.
    Enforced by: `WorkspaceScopedControllerIntegrationTest`, `CrossTenantIsolationIntegrationTest#shouldAnswerNotFoundWhenNonMemberCallsScopedEndpoint` and `CrossTenantIsolationIntegrationTest` for each domain. `MultiTenancyArchitectureTest#dataEndpointsReceiveWorkspaceContext` checks the annotation by name only. No test calls every endpoint across workspaces.
-10. **The inspector never fails a statement by its own error.** A failed analysis lets the statement pass and counts `tenancy.parse_failure.total`.
-    Enforced by: `WorkspaceStatementInspectorTest#backslashEscapedPostgresCastDoesNotPropagate`. No test asserts the counter.
+10. **An unknown statement or a failed analysis stops the query.** The inspector counts each analysis failure in `tenancy.parse_failure.total`.
+    Enforced by `WorkspaceStatementInspectorTest#shouldCountEveryRefusalOfAnUnrecognizedStatement`.
 
 ### Limits
 
 The inspector checks the shape of the text. These shapes pass, and authorization and review cover them:
 
-- **A single key equality passes before the workspace check.** That is `<alias>.<x>_id = ?` in a SELECT, or `<x>_id = ?` in an UPDATE or DELETE. This holds on workspace-owned and mirror tables alike. A derived finder by any foreign key thus passes. No pull request narrows it to the mapped key.
+- The inspector cannot tell how the caller obtained a key or which workspace may read a provider object.
 - A key-anchored load does not check the other tables that it joins.
 - On a workspace-owned table, `workspace_id` anywhere passes, also in `<>`, a comment or a literal.
 - A bound predicate on an unrelated table passes, and a disjunction can widen a bound predicate.
-- Only the first table of a comma-separated FROM list is read.
 - The inspector does not see a statement outside Hibernate (rule 8).
 
 ## What changed, and why
 
 - **`@TenantId` is dropped, not deferred.** ADR 0004 filed it as a follow-up. Hibernate's discriminator approach needs a tenant id on each partitioned entity, which it fills on persist. A shared mirror row has no single workspace (rule 2), so the follow-up cannot work.
-- **RLS is not used at 1.0.** It is defense in depth, not a replacement for rule 3. `SET LOCAL` has effect only inside a transaction. A session-level setting persists on a pooled connection after the request. A policy on a mirror table would need a subquery on the monitored scope for each row. Each method-level exemption needs its own bypass. Foreign-key checks bypass RLS. The application role already has no `BYPASSRLS` (`DatabaseRolesDatabaseTest#shouldHoldTheApplicationRoleToRowLevelSecurityWhenATableEnablesIt`). This keeps a later move cheap.
+- **Row security covers selected tables.** The account and audience policies do not cover all workspace data. `SET LOCAL` has effect only inside a transaction. A session-level setting persists on a pooled connection after the request. A policy on a mirror table would need a subquery on the monitored scope for each row. Each method-level exemption needs its own bypass. Foreign-key checks bypass RLS. The application role already has no `BYPASSRLS` (`DatabaseRolesDatabaseTest#shouldHoldTheApplicationRoleToRowLevelSecurityWhenATableEnablesIt`). This keeps a later move cheap.
 - **`CrossWorkspaceIsolationTest` never existed.** ADR 0004 named it as the controller-layer counterpart. Rule 9 names the tests that exist.
-- **The key limit is wider than ADR 0077 said.** ADR 0077 wrote "a primary-key load passes". Any single `<x>_id = ?` passes, because the key fast path runs before the mirror check.
 - **Rule 6 has no ArchUnit rule.** ADR 0077 promised one. It is now `Not enforced.`
 - Rules 3, 5 and 7 fold in the four updates of ADR 0004 and the update of ADR 0077.
 
@@ -85,7 +85,7 @@ The inspector checks the shape of the text. These shapes pass, and authorization
 - Good: each read that crosses workspaces names its reason where it happens, and review sees each new one.
 - Bad: the inspector checks text. The limits above pass, so authorization stays the boundary that must hold.
 - Bad: a mirror read must join the monitored scope, which adds a join to each read.
-- Bad: nothing at the database refuses a cross-workspace row. A statement that the inspector does not see is checked by review only.
+- Bad: without a row policy, the database cannot check which workspace a query reads.
 
 ## Confirmation
 
@@ -122,7 +122,8 @@ Rule 6 and the endpoint sweep of rule 9 are not enforced. Code review catches th
 Rule 10 let an unknown form or a failed analysis run.
 The inspector now reports these conditions as violations.
 An analysis failure increments `tenancy.parse_failure.total` when the inspector analyzes the statement.
-In `throw` mode, every refusal increments `tenancy.violation.total` with `table=unknown`.
+The inspector increments `tenancy.violation.total` once for each unguarded table.
+It uses `table=unknown` when it cannot identify a table.
 This makes a statement that escapes the inspector's text checks visible before it can read workspace data.
 
 The supported forms start with SELECT, WITH, INSERT INTO, UPDATE or DELETE FROM, after any leading comments.

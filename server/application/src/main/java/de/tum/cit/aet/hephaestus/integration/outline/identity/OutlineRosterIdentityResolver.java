@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
@@ -29,21 +28,18 @@ public class OutlineRosterIdentityResolver {
     private final PeopleRegistry people;
     private final MembershipRoster memberships;
     private final PersonDataWriteFence fence;
-    private final PersonProcessingSuppression suppression;
 
     public OutlineRosterIdentityResolver(
             ConnectionService connections,
             GitProviderRegistry providers,
             PeopleRegistry people,
             MembershipRoster memberships,
-            PersonDataWriteFence fence,
-            PersonProcessingSuppression suppression) {
+            PersonDataWriteFence fence) {
         this.connections = connections;
         this.providers = providers;
         this.people = people;
         this.memberships = memberships;
         this.fence = fence;
-        this.suppression = suppression;
     }
 
     /** The Outline instance of a connection: its identity provider and its team. */
@@ -56,8 +52,7 @@ public class OutlineRosterIdentityResolver {
     /**
      * Admits the people of a document in the transaction that writes it. It holds the person-data write fence
      * for every subject: the creator, the last editor and each collaborator. A subject under an erasure restriction
-     * loses its fields, and the document loses the words that the erasure removed with them: the title, slug, body and
-     * hash. The row stays as a structural marker.
+     * loses its fields. The title and body are the team's work and stay.
      */
     public void admitAuthors(OutlineDocument document) {
         Set<String> subjects = subjects(
@@ -87,31 +82,6 @@ public class OutlineRosterIdentityResolver {
                     .toList();
             document.setCollaboratorSubjects(kept.isEmpty() ? null : kept);
         }
-        document.setTitle(null);
-        document.setSlug(null);
-        document.setBodyMarkdown(null);
-        document.setContentHash(null);
-    }
-
-    /**
-     * Whether a person of a listed document is under an erasure restriction, so the sync need not export its body. It
-     * takes no lock: {@link #admitAuthors} decides in the write transaction.
-     */
-    public boolean withheld(
-            long workspaceId,
-            long connectionId,
-            @Nullable String creator,
-            @Nullable String editor,
-            @Nullable Collection<String> collaborators) {
-        Set<String> subjects = subjects(creator, editor, collaborators);
-        if (subjects.isEmpty()) return false;
-        Endpoint endpoint = endpoint(workspaceId, connectionId);
-        // A read: an instance with no provider row yet has no restriction either.
-        return providers
-                .findProviderId("OUTLINE", endpoint.serverUrl())
-                .map(providerId -> subjects.stream()
-                        .anyMatch(subject -> suppression.isSuppressed(providerId, subject, endpoint.team())))
-                .orElse(false);
     }
 
     private static Set<String> subjects(

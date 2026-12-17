@@ -48,6 +48,7 @@ export function ActivityTiles({ state, providerType }: ActivityTilesProps) {
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load the summary"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -176,7 +177,7 @@ function TileChart({
 		<BucketBars
 			rows={weekRows(overview.weeks, def.headline.count)}
 			bucket="WEEK"
-			utcWeeks
+			utc
 			span={span}
 			name={capitalise(def.headline.qualifier ?? def.label(providerType))}
 			fill={ACTIVITY_TONES[def.tone].fill}

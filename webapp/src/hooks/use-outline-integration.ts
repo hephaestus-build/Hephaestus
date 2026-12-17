@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { queryLoadState, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -81,9 +82,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		credentialsUnreadableSince: outlineConnection?.credentialsUnreadableSince,
 		isConnectionLoading: connectionsQuery.isLoading,
 		connectionError: connectionsQuery.error,
-		retryConnection: () => {
-			void connectionsQuery.refetch();
-		},
+		connectionReads: [connectionsQuery],
 		resourceNoun: "collection",
 		resourceNounPlural: "collections",
 		expectedClassKeys: ["documents"],
@@ -115,21 +114,15 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	const collectionsRetained =
 		collectionsQuery.isRefetchError && queryErrorIsRetryable(collectionsQuery.error);
 	const collectionsFailed = collectionsQuery.isError && !collectionsRetained;
-	const retryCollections = () => {
-		void collectionsQuery.refetch();
-	};
+	const retryCollections = readRetry(collectionsQuery);
 
-	const {
-		data: tokenStatus,
-		isLoading: isTokenStatusLoading,
-		error: tokenStatusError,
-		refetch: refetchTokenStatus,
-	} = useQuery({
+	const tokenQuery = useQuery({
 		...tokenStatusQueryOptions,
 		enabled: isConnectionActive,
 		staleTime: TOKEN_STATUS_STALE_MS,
 		retry: false,
 	});
+	const tokenState = queryLoadState(tokenQuery);
 
 	const invalidateConnections = async () =>
 		queryClient.invalidateQueries({ queryKey: connectionsQueryOptions.queryKey });
@@ -264,13 +257,8 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		// Until the catalog answers, the page cannot tell a connect form from the not-enabled notice.
 		isLoading: connectionsQuery.isLoading || catalogQuery.isLoading,
 		connectionsError: connectionsQuery.error,
-		retryConnections: () => {
-			void connectionsQuery.refetch();
-		},
-		tokenStatusError,
-		retryTokenStatus: () => {
-			void refetchTokenStatus();
-		},
+		connectionsRetry: readRetry(connectionsQuery),
+		tokenState,
 		syncStatusHeaderProps: sync.syncStatusHeaderProps,
 		// The per-collection observability ledger — the same shared table SCM and Slack mount. Shown
 		// even when suspended, so an admin can see how far behind each collection got before sync stopped.
@@ -280,15 +268,15 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			connected: hasConnection,
 			connectionState: outlineConnection?.state,
 			connectionLabel: outlineConnection?.displayName,
-			tokenStatus,
-			isTokenStatusLoading: hasConnection && isTokenStatusLoading,
-			isConnecting: connect.isPending,
-			isDisconnecting: disconnect.isPending,
+			tokenStatus: tokenQuery.data,
+			tokenState: isConnectionActive ? tokenState : undefined,
+			connectPending: connect.isPending,
+			disconnectPending: disconnect.isPending,
 			errorMessage: connectErrorMessage,
 			notEnabled,
 			onConnect: handleConnect,
 			onDisconnect: handleDisconnect,
-			isReplacingToken: replaceToken.isPending,
+			replaceTokenPending: replaceToken.isPending,
 			replaceTokenError:
 				replaceToken.error == null ? undefined : problemDetailOf(replaceToken.error),
 			onReplaceToken: async (token: string) => {
@@ -305,12 +293,11 @@ export function useOutlineIntegration(workspaceSlug: string) {
 					collections: collectionsFailed ? [] : (collectionsQuery.data ?? []),
 					loading: collectionsQuery.isLoading,
 					error: collectionsFailed ? collectionsQuery.error : undefined,
-					onRetry: retryCollections,
+					...retryCollections,
 					refreshFailure: collectionsRetained
 						? {
 								error: collectionsQuery.error,
-								pending: collectionsQuery.isFetching,
-								onRetry: retryCollections,
+								...retryCollections,
 							}
 						: undefined,
 					onRegisterCollection: handleRegisterCollection,
@@ -345,9 +332,7 @@ function useCollectionCandidates(workspaceSlug: string, connectionActive: boolea
 			items: query.data,
 			loading: query.isLoading,
 			error: query.isError ? query.error : undefined,
-			onRetry: () => {
-				void query.refetch();
-			},
+			...readRetry(query),
 		},
 	};
 }

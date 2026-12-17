@@ -1,6 +1,7 @@
 import { differenceInCalendarDays, format } from "date-fns";
 import { CheckIcon, CircleAlertIcon, KeyRoundIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
+import type { LoadState } from "@/components/common/panel-state";
 
 import type { OutlineTokenStatus } from "@/api/types.gen";
 import {
@@ -45,15 +46,15 @@ export interface OutlineConnectCardProps {
 	connectionState?: ConnectionState;
 	connectionLabel?: string;
 	tokenStatus?: OutlineTokenStatus;
-	isTokenStatusLoading?: boolean;
-	isConnecting?: boolean;
-	isDisconnecting?: boolean;
+	tokenState?: LoadState;
+	connectPending?: boolean;
+	disconnectPending?: boolean;
 	errorMessage?: string;
 	/** This instance has not enabled Outline, so the card offers no connect form and says so instead. */
 	notEnabled?: boolean;
 	onConnect: (input: OutlineConnectInput) => void;
 	onDisconnect: () => void;
-	isReplacingToken?: boolean;
+	replaceTokenPending?: boolean;
 	/** Why the last key replacement failed, in the server's words. */
 	replaceTokenError?: string;
 	/** Stores a new key on the existing connection. Resolves to whether Outline accepted it. */
@@ -88,14 +89,14 @@ export function OutlineConnectCard({
 	connectionState,
 	connectionLabel,
 	tokenStatus,
-	isTokenStatusLoading = false,
-	isConnecting = false,
-	isDisconnecting = false,
+	tokenState,
+	connectPending = false,
+	disconnectPending = false,
 	errorMessage,
 	notEnabled = false,
 	onConnect,
 	onDisconnect,
-	isReplacingToken = false,
+	replaceTokenPending = false,
 	replaceTokenError,
 	onReplaceToken,
 }: OutlineConnectCardProps) {
@@ -106,7 +107,7 @@ export function OutlineConnectCard({
 	const keepFocusOnPage = useFocusOnLeave(OUTLINE_HEADING_ID);
 
 	const serverUrlInvalid = serverUrl.length > 0 && !HTTPS_URL.test(serverUrl.trim());
-	const canConnect = HTTPS_URL.test(serverUrl.trim()) && token.trim().length > 0 && !isConnecting;
+	const canConnect = HTTPS_URL.test(serverUrl.trim()) && token.trim().length > 0 && !connectPending;
 
 	return (
 		<div className="space-y-6">
@@ -142,11 +143,14 @@ export function OutlineConnectCard({
 								</span>
 							</div>
 
-							<OutlineTokenPanel tokenStatus={tokenStatus} loading={isTokenStatusLoading} />
+							<OutlineTokenPanel
+								tokenStatus={tokenStatus}
+								loading={tokenState?.status === "loading"}
+							/>
 
 							{isConnectionActive ? (
 								<ReplaceOutlineKeyForm
-									isReplacing={isReplacingToken}
+									pending={replaceTokenPending}
 									error={replaceTokenError}
 									onReplace={onReplaceToken}
 								/>
@@ -163,33 +167,30 @@ export function OutlineConnectCard({
 							<WorkspaceIntegrationNotEnabled displayName="Outline" doc="outlineIntegration" />
 						) : (
 							<FieldGroup>
-								<Field data-invalid={serverUrlInvalid}>
-									<FieldLabel htmlFor="outline-server-url">Server URL</FieldLabel>
+								<Field invalid={serverUrlInvalid}>
+									<FieldLabel>Server URL</FieldLabel>
 									<Input
-										id="outline-server-url"
 										value={serverUrl}
-										disabled={isConnecting}
+										disabled={connectPending}
 										onChange={(e) => setServerUrl(e.target.value)}
 										// Placeholder, never a default value: a prefilled cloud URL would ship a
 										// self-hoster's token to Outline Cloud if they only pasted the token.
 										placeholder={CLOUD_SERVER_URL}
 										autoComplete="off"
-										aria-invalid={serverUrlInvalid}
 									/>
 									<FieldDescription>
 										Your Outline host. Use <code>{CLOUD_SERVER_URL}</code> for Outline Cloud, or
 										your self-hosted URL.
 									</FieldDescription>
-									{serverUrlInvalid && <FieldError>Enter an https:// URL.</FieldError>}
+									{serverUrlInvalid && <FieldError match>Enter an https:// URL.</FieldError>}
 								</Field>
 
 								<Field>
-									<FieldLabel htmlFor="outline-token">API token</FieldLabel>
+									<FieldLabel>API token</FieldLabel>
 									<Input
-										id="outline-token"
 										type="password"
 										value={token}
-										disabled={isConnecting}
+										disabled={connectPending}
 										onChange={(e) => setToken(e.target.value)}
 										placeholder="ol_api_…"
 										autoComplete="off"
@@ -199,15 +200,19 @@ export function OutlineConnectCard({
 									</FieldDescription>
 								</Field>
 
-								{hasText(errorMessage) && <FieldError>{errorMessage}</FieldError>}
+								{hasText(errorMessage) && (
+									<div role="alert" className="text-sm font-normal text-destructive">
+										{errorMessage}
+									</div>
+								)}
 
 								<Button
-									pending={isConnecting}
+									pending={connectPending}
 									onClick={() => onConnect({ serverUrl: serverUrl.trim(), token: token.trim() })}
 									disabled={!canConnect}
 									className="w-full"
 								>
-									{isConnecting ? "Connecting…" : "Connect Outline"}
+									{connectPending ? "Connecting…" : "Connect Outline"}
 								</Button>
 							</FieldGroup>
 						))}
@@ -222,9 +227,9 @@ export function OutlineConnectCard({
 							variant="destructive-outline"
 							size="sm"
 							onClick={() => setDisconnectOpen(true)}
-							pending={isDisconnecting}
+							pending={disconnectPending}
 						>
-							{isDisconnecting ? "Disconnecting…" : "Disconnect Outline…"}
+							{disconnectPending ? "Disconnecting…" : "Disconnect Outline…"}
 						</Button>
 					</CardFooter>
 				)}
@@ -241,17 +246,17 @@ export function OutlineConnectCard({
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
-						<AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
+						<AlertDialogCancel disabled={disconnectPending}>Cancel</AlertDialogCancel>
 						<AlertDialogAction
 							ref={keepFocusOnPage}
 							variant="destructive"
-							pending={isDisconnecting}
+							pending={disconnectPending}
 							onClick={() => {
 								setDisconnectOpen(false);
 								onDisconnect();
 							}}
 						>
-							{isDisconnecting ? "Disconnecting…" : "Disconnect Outline"}
+							{disconnectPending ? "Disconnecting…" : "Disconnect Outline"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>
@@ -352,7 +357,7 @@ function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
 }
 
 interface ReplaceOutlineKeyFormProps {
-	isReplacing: boolean;
+	pending: boolean;
 	error?: string;
 	onReplace: (token: string) => Promise<boolean>;
 }
@@ -361,14 +366,14 @@ interface ReplaceOutlineKeyFormProps {
  * A new key for the existing connection. The connection, its collections and its mirrored documents
  * stay, which Disconnect would erase.
  */
-function ReplaceOutlineKeyForm({ isReplacing, error, onReplace }: ReplaceOutlineKeyFormProps) {
+function ReplaceOutlineKeyForm({ pending, error, onReplace }: ReplaceOutlineKeyFormProps) {
 	const [token, setToken] = useState("");
 	return (
 		<form
 			className="space-y-3"
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (!hasText(token.trim()) || isReplacing) {
+				if (!hasText(token.trim()) || pending) {
 					return;
 				}
 				void onReplace(token.trim()).then((replaced) => {
@@ -378,32 +383,25 @@ function ReplaceOutlineKeyForm({ isReplacing, error, onReplace }: ReplaceOutline
 				});
 			}}
 		>
-			<Field data-invalid={error !== undefined}>
-				<FieldLabel htmlFor="outline-replace-token">Replace API key</FieldLabel>
+			<Field invalid={error !== undefined}>
+				<FieldLabel>Replace API key</FieldLabel>
 				<Input
-					id="outline-replace-token"
 					type="password"
 					autoComplete="new-password"
 					value={token}
-					disabled={isReplacing}
+					disabled={pending}
 					onChange={(event) => setToken(event.target.value)}
 					placeholder="ol_api_…"
-					aria-invalid={error !== undefined}
 				/>
 				<FieldDescription>
 					Create the key in Outline under <em>Settings → API Keys</em>, with the same team as the
 					current one. The connection, its collections and mirrored documents stay. Revoke the old
 					key in Outline after Hephaestus accepts the new one.
 				</FieldDescription>
-				{hasText(error) && <FieldError>{error}</FieldError>}
+				{hasText(error) && <FieldError match>{error}</FieldError>}
 			</Field>
-			<Button
-				type="submit"
-				variant="outline"
-				pending={isReplacing}
-				disabled={!hasText(token.trim())}
-			>
-				{isReplacing ? "Replacing key…" : "Replace key"}
+			<Button type="submit" variant="outline" pending={pending} disabled={!hasText(token.trim())}>
+				{pending ? "Replacing key…" : "Replace key"}
 			</Button>
 		</form>
 	);

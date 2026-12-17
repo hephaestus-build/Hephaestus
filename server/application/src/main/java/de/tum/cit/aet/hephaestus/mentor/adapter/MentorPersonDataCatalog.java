@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemoval;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -8,12 +10,14 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorErasureRemovals;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -37,7 +41,8 @@ import tools.jackson.databind.ObjectMapper;
  * account's sources, requests, events, effects and messages, each by id, in the order of every mentor eraser
  * (transactions.mdx § 6). An attempt's basis edges go
  * before its basis and the basis before the attempt. Effects, events and attempts go before their requests, and
- * requests before their sources.
+ * requests before their sources. Before the steps, the effects store writes a retract for each of the person's Slack
+ * posts; its step deletes each post's effect together with its retract, in one statement.
  */
 @Component
 @ConditionalOnServerRole
@@ -49,6 +54,7 @@ import tools.jackson.databind.ObjectMapper;
     "mentor_attempt_basis",
     "mentor_attempt",
     "mentor_request",
+    "reply_coverage",
     "mentor_source",
     "mentor_owner"
 })
@@ -73,6 +79,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final MentorErasureRemovals removals;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -89,7 +96,8 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "scope_account_generation,scope_reader_epoch,scope_consent_epoch,scope_authority,"
                                 + "scope_workspace_id,scope_workspace_generation,scope_binding_id,"
                                 + "scope_binding_generation,scope_native_actor_id,basis_id,deadline,action_id,"
-                                + "delivery_generation,outcome,outcome_provider_ref,outcome_reason,settled_at,created_at",
+                                + "delivery_generation,outcome,outcome_provider_ref,outcome_reason,settled_at,created_at,"
+                                + "retracts_effect_id,retract_reason",
                         "id",
                         389),
                 new MentorStore(
@@ -97,7 +105,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                         PERSONAL,
                         "id,owner_kind,team_id,workspace_id,kind,binding_id,native_event_id,"
                                 + "source_id,request_id,review_id,disposition,reason,occurred_at,received_at,"
-                                + "source_ref,job_id,admission_digest",
+                                + "source_ref,job_id,admission_digest,work_place_id",
                         "id",
                         390),
                 new MentorStore(
@@ -119,7 +127,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "state,end_reason,claims,due_at,deadline,created_at,ended_at,route_payer,"
                                 + "route_model_id,lease_epoch,leased_until,basis_id,route_workspace_id,"
                                 + "route_connection_id,observed_epoch,observed_at,observed_reader_epoch,route_tier,"
-                                + "route_price_id,route_context_window_tokens,route_max_output_tokens",
+                                + "route_price_id,route_context_window_tokens,route_max_output_tokens,work_place_id",
                         "id",
                         393),
                 new MentorStore(
@@ -129,25 +137,37 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "version,state,audience_transport,audience_container_id,audience_thread_root,"
                                 + "scope_authority,scope_native_actor_id,opened_at,deadline,admitted_revision,"
                                 + "delivery_fence,end_reason,settled_at,work_outcome,advice_outcome,"
-                                + "contact_outcome,post_outcome,audience_connection_id,"
+                                + "contact_outcome,post_outcome,work_refusal,audience_connection_id,"
                                 + "scope_account_generation,scope_reader_epoch,scope_consent_epoch,"
                                 + "scope_workspace_id,scope_workspace_generation,scope_binding_id,"
-                                + "scope_binding_generation,admitted_source_ref,delivery_generation",
+                                + "scope_binding_generation,admitted_source_ref,delivery_generation,work_place_id",
                         "id",
                         394),
                 new MentorStore(
                         "mentor_source",
                         PERSONAL,
-                        "id,owner_kind,team_id,workspace_id,transport,binding_id,container_id,native_message_id,"
-                                + "producer,revision,state",
+                        "id,owner_kind,team_id,workspace_id,review_id,transport,binding_id,container_id,"
+                                + "native_message_id,producer,revision,state",
                         "id",
                         395),
+                // Request erasure cascades to coverage. This store also exports its source and post
+                // references.
+                new LiveJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "reply_coverage",
+                        "reply_coverage",
+                        "t.account_id = :account",
+                        "workspace_id,source_key,request_id,delivery_key,post_ts",
+                        "workspace_id,source_key",
+                        "",
+                        397),
                 // A person's ordering row. A team's is mentor_team_owner, which names no person.
                 new MentorStore("mentor_owner", "t.account_id = :account", "account_id,created_at", "account_id", 396));
     }
 
     /** One table: the person's own rows under the binding, and the team questions through the owner functions. */
-    private final class MentorStore extends LiveJdbcPersonDataStore {
+    private final class MentorStore extends LiveJdbcPersonDataStore implements ExternalRemovals {
         private final List<String> columns;
         private final List<String> keys;
 
@@ -179,6 +199,33 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                 records.add(record);
             }
             return records;
+        }
+
+        /**
+         * Before any store step, the mentor asks Slack to remove the person's posts: phase 1 writes a retract for each
+         * one, in its own transactions. The effects store then erases each original together with its retract.
+         */
+        @Override
+        public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+            throw new IllegalStateException("A mentor store prepares through prepareRemovals, which records each"
+                    + " removal with its retract");
+        }
+
+        @Override
+        public void prepareRemovals(
+                PersonDataSelection selection, PersonScope frozenScope, Consumer<List<ExternalRemoval>> record) {
+            Long account = frozenScope.accountId();
+            if (account != null && store().equals("mentor_effect")) removals.retractPersonal(account, record);
+        }
+
+        /**
+         * The person's own Slack posts that phase 1 asked Slack to remove: the erasure waits at this step while one is
+         * pending, and lists each one whose removal ended without removing it.
+         */
+        @Override
+        public List<ExternalRemoval> externalRemovals(PersonDataSelection selection, PersonScope frozenScope) {
+            Long account = frozenScope.accountId();
+            return account != null && store().equals("mentor_effect") ? removals.personal(account) : List.of();
         }
 
         /** The function locks the account's sources and requests first, so the person's own delete comes second. */

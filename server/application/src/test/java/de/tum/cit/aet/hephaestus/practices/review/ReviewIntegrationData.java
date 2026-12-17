@@ -181,7 +181,7 @@ public class ReviewIntegrationData {
     private JsonNode capturedSources(Scenario scenario, Set<SourceKind> kinds) {
         var item = productItems.require(
                 scenario.workspace().getId(), scenario.item().getId());
-        var sources = productItems.fingerprints(item, kinds, null);
+        var sources = productItems.read(item, kinds, null, null).fingerprints();
         var facts = json.createObjectNode();
         var fingerprints = facts.putObject("sourceFingerprints");
         sources.forEach((kind, fingerprint) -> fingerprints.put(kind.value(), fingerprint));
@@ -658,6 +658,17 @@ public class ReviewIntegrationData {
 
     @Transactional
     public UUID job(Result result) {
+        return job(result, null);
+    }
+
+    /** A completed job of the result's review, whose run became available at {@code availableAt}, or now. */
+    @Transactional
+    public UUID job(Result result, @Nullable Instant availableAt) {
+        return job(result, availableAt, 1);
+    }
+
+    @Transactional
+    public UUID job(Result result, @Nullable Instant availableAt, int attempt) {
         var id = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)
@@ -667,7 +678,7 @@ public class ReviewIntegrationData {
                 .param(
                         "run",
                         RuntimeJobTestData.insertRun(
-                                jdbc, result.getWorkspaceId(), result.getReviewId(), "COMPLETED", 1))
+                                jdbc, result.getWorkspaceId(), result.getReviewId(), "COMPLETED", attempt, availableAt))
                 .param("review", result.getReviewId())
                 .param("ws", result.getWorkspaceId())
                 .param("trace", id.toString().replace("-", ""))

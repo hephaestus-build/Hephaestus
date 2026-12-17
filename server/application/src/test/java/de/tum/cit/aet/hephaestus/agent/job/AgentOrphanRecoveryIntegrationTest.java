@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.agent.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.practice.PracticePiAdapter;
@@ -88,6 +87,7 @@ import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
@@ -768,7 +768,13 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                             Arrays.stream(admitted).map(Result::getId).toList(), List.of(piece), false, null),
                     rows,
                     new FeedbackCompositionService.Read(
-                            new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of()),
+                            new FeedbackCompositionContext(null, null),
+                            List.of(),
+                            List.of(),
+                            null,
+                            Map.of(),
+                            null,
+                            null),
                     Map.of(),
                     false);
             jobRepository.saveAndFlush(owned);
@@ -1243,8 +1249,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         objectMapper,
                         telemetry,
                         context.getBean(JobEvidenceFiles.class),
-                        context.getBean(AgentRunAuthority.class),
-                        mock(ReviewPoolAdmission.class)),
+                        context.getBean(AgentRunAuthority.class)),
                 terminal,
                 reviewRuns,
                 context.getBean(ProviderOutages.class),

@@ -38,8 +38,7 @@ import { asDate, formatDate } from "@/lib/dates";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { firstNonBlank, hasText } from "@/lib/text";
 
-/** Providers that can only be *linked* from Settings — they are never a sign-in method. */
-const LINK_ONLY_PROVIDER_TYPES = new Set(["SLACK", "OUTLINE"]);
+import { LINK_ONLY_PROVIDER_TYPES } from "@/lib/sign-in-providers";
 
 /**
  * The identities the server counts as a way in when it refuses to disconnect the last one. Named
@@ -61,10 +60,11 @@ const PER_INSTANCE_PROVIDER_TYPES = new Set(["GITLAB", "OUTLINE", "OIDC"]);
 type LinkableProvider = IdentityProviderView & { registrationId: string };
 
 /**
- * Why each link-only account is worth connecting. Both are linked, never signed in with, so the copy
+ * Why each link-only account is worth connecting. These accounts are linked, never signed in with, so the copy
  * has to earn the click on its own — the account it links to is not a way into Hephaestus.
  */
 const LINK_ONLY_RATIONALE: Record<string, string> = {
+	FIGMA: "Connect the Figma account you use for your project. You can disconnect it here later.",
 	SLACK: "Connect Slack to manage your channel-message preference and talk to Hephaestus in a DM.",
 	OUTLINE: "Connect Outline so the documents you write there are recognized as your work.",
 };
@@ -90,6 +90,7 @@ export interface LinkedAccountsSectionProps {
 	/** The thrown query error behind `isError`. */
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 }
 
 /**
@@ -110,6 +111,7 @@ export function LinkedAccountsSection({
 	isError = false,
 	error,
 	onRetry,
+	pending,
 }: LinkedAccountsSectionProps) {
 	// A disconnect unmounts the row and its trigger, and focus would otherwise drop to <body>.
 	const headingRef = useRef<HTMLHeadingElement>(null);
@@ -149,6 +151,7 @@ export function LinkedAccountsSection({
 				<QueryErrorAlert
 					error={error}
 					title="We could not load your connected accounts"
+					pending={pending}
 					onRetry={onRetry}
 				/>
 			</LinkedAccountsFrame>
@@ -185,9 +188,9 @@ export function LinkedAccountsSection({
 		return !linkedProviderTypes.has(type);
 	});
 
-	// Slack and Outline link an identity but are never a way in, so they cannot be offered among the
+	// Slack, Outline and Figma link an identity but are never a way in, so they cannot be offered among the
 	// sign-in providers — they get their own explained CTA instead. An instance can run SEVERAL of
-	// either (Outline is unique on (type, base_url), one row per deployment), so this is a list and
+	// a type (Outline is unique on (type, base_url), one row per deployment), so this is a list and
 	// never a single `find(...)` match; each unconnected one is named by its display name.
 	const linkOnlyProviders = linkableProviders.filter(
 		(provider): provider is LinkableProvider =>
@@ -225,12 +228,15 @@ export function LinkedAccountsSection({
 					{identities.map((identity) => {
 						const Icon = getProviderIcon(identity.providerType);
 						// An OIDC subject is an opaque key, never a name: the server names the identity by its provider.
-						const name =
-							firstNonBlank(
-								identity.displayName,
-								identity.username,
-								identity.providerType.toUpperCase() === "OIDC" ? undefined : identity.subject,
-							) ?? getProviderLabel(identity.providerType, "Account");
+						const figma = identity.providerType === "FIGMA";
+						const linkedAt = asDate(identity.linkedAt);
+						const name = figma
+							? "Figma account"
+							: (firstNonBlank(
+									identity.displayName,
+									identity.username,
+									identity.providerType.toUpperCase() === "OIDC" ? undefined : identity.subject,
+								) ?? getProviderLabel(identity.providerType, "Account"));
 						const lastLogin = asDate(identity.lastLoginAt);
 
 						return (
@@ -247,7 +253,10 @@ export function LinkedAccountsSection({
 											</Badge>
 										)}
 									</ItemTitle>
-									{lastLogin && (
+									{figma && linkedAt && (
+										<ItemDescription>Connected {formatDate(linkedAt)}</ItemDescription>
+									)}
+									{!figma && lastLogin && (
 										<ItemDescription>Last sign-in {formatDate(lastLogin)}</ItemDescription>
 									)}
 								</ItemContent>
@@ -431,6 +440,7 @@ function UnlinkControl({
 						aria-busy={isUnlinking}
 						aria-disabled={isUnlinking}
 						aria-label={isUnlinking ? `Disconnecting… ${name}` : `Disconnect ${name}`}
+						data-agent-hidden
 						className="shrink-0 hover:text-destructive"
 					>
 						<Unlink className="mr-1.5 size-3.5" aria-hidden="true" />

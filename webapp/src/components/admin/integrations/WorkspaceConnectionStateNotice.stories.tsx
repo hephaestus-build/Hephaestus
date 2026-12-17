@@ -57,6 +57,39 @@ export const WebhookUnavailable = meta.story({
 	},
 });
 
+export const ConnectionFailure = meta.story({
+	args: { connectionState: "ACTIVE", displayName: "GitLab", webhookFailure: "CONNECTION_ERROR" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/check the webhook address and certificate/iu)).toBeVisible();
+	},
+});
+
+export const HttpFailure = meta.story({
+	args: { connectionState: "ACTIVE", displayName: "GitLab", webhookFailure: "HTTP_ERROR" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/unsuccessful HTTP status/iu)).toBeVisible();
+	},
+});
+
+export const DeliveryRecovers = meta.story({
+	args: { connectionState: "ACTIVE", displayName: "GitLab", webhookFailure: "HTTP_ERROR" },
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<WorkspaceConnectionStateNotice
+					{...args}
+					webhookFailure={updated ? undefined : args.webhookFailure}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText(/failed webhook delivery/iu)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Apply update" }));
+		await expect(canvas.queryByText(/failed webhook delivery/iu)).not.toBeInTheDocument();
+	},
+});
+
 /** The same states, worded for a different integration — one component, one vocabulary. */
 export const SuspendedOutline = meta.story({
 	args: { connectionState: "SUSPENDED", displayName: "Outline" },

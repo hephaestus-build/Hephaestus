@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,13 +30,6 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("afterTeam") UUID afterTeam,
             @Param("limit") int limit);
 
-    /** The team's serialization row, or nothing while another transition holds it. */
-    @Query(value = """
-            SELECT team_id FROM mentor_team_owner WHERE workspace_id = :workspace AND team_id = :team
-            FOR UPDATE SKIP LOCKED
-            """, nativeQuery = true)
-    Optional<UUID> lockOwnerOrSkip(@Param("workspace") long workspace, @Param("team") UUID team);
-
     /** The team's leases that still run; the owner row is held, so no other claim of the team changes them. */
     @Query(value = """
             SELECT count(*) AS total, count(*) FILTER (WHERE work_class = 'BACKGROUND') AS background
@@ -47,7 +41,7 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
 
     /** Attempts of the class that a claim may take, oldest first. It locks nothing; each claim checks again. */
     @Query(value = """
-            SELECT a.id AS attempt, a.request_id AS request, a.request_version AS version
+            SELECT a.id AS attempt, a.request_id AS request, a.request_version AS version, r.review_id AS review
             FROM mentor_attempt a
             JOIN mentor_request r ON r.team_id = a.team_id AND r.id = a.request_id
             WHERE a.workspace_id = :workspace AND a.team_id = :team AND a.owner_kind = 'TEAM'
@@ -60,7 +54,7 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             ORDER BY a.due_at, a.id
             LIMIT :limit
             """, nativeQuery = true)
-    List<MentorAttemptRepository.Due> due(
+    List<Due> due(
             @Param("workspace") long workspace,
             @Param("team") UUID team,
             @Param("workClass") String workClass,
@@ -137,6 +131,19 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             """, nativeQuery = true)
     int markRunning(@Param("workspace") long workspace, @Param("team") UUID team, @Param("request") UUID request);
 
+    /** Moves a queued attempt's due time on, with no lease and no claim; the claim holds the attempt's request. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET due_at = clock_timestamp() + make_interval(secs => :wait)
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND id = :attempt
+                AND state = 'QUEUED'
+            """, nativeQuery = true)
+    int postpone(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("attempt") UUID attempt,
+            @Param("wait") double waitSeconds);
+
     /** The live request at this version, held against a settle and a new version while the caller runs. */
     @Query(value = """
             SELECT id FROM mentor_request
@@ -150,7 +157,25 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("request") UUID request,
             @Param("version") int version);
 
-    /** Extends a running lease, never past the work deadline. */
+    /**
+     * The team's attempt while the claim's epoch and token still hold it, held for {@link #renew}. It names no time
+     * condition: PostgreSQL rechecks a row lock's conditions only on a row that changed while it waited, so the update
+     * reads the time after this lock.
+     */
+    @Query(value = """
+            SELECT id FROM mentor_attempt
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND id = :attempt
+                AND lease_epoch = :epoch AND lease_token = :token AND state = 'LEASED'
+            FOR NO KEY UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockHeldLease(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("attempt") UUID attempt,
+            @Param("epoch") long epoch,
+            @Param("token") UUID token);
+
+    /** Extends a running lease, never past the work deadline. The caller holds the attempt ({@link #lockHeldLease}). */
     @Modifying
     @Query(value = """
             UPDATE mentor_attempt SET leased_until = LEAST(clock_timestamp() + make_interval(secs => :lease), deadline)
@@ -167,11 +192,11 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("lease") double leaseSeconds);
 
     /**
-     * The team's live requests of the kind that a precedence rule ends, with the rule's request reason and the review a
-     * review request answers. It locks nothing. Each rule stays true once it holds: no transition moves a deadline, and
-     * neither a claim nor a renew takes a lapsed lease that has no claim left.
+     * The team's live requests that a precedence rule ends, with the rule's request reason and the request's
+     * review, as {@link MentorAttemptRepository#OVERDUE} is a person's. A renew that extended the lease before
+     * it lapsed can still commit after a read without a lock, so only {@link #overdueHeld} decides.
      */
-    @Query(value = """
+    String OVERDUE = """
             SELECT r.id AS request, r.review_id AS review,
                 CASE WHEN r.deadline <= clock_timestamp() THEN 'DEADLINE_PASSED'
                     WHEN a.deadline <= clock_timestamp() THEN 'TIMED_OUT'
@@ -179,10 +204,15 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             FROM mentor_request r
             LEFT JOIN mentor_attempt a ON a.team_id = r.team_id AND a.request_id = r.id
                 AND a.request_version = r.version AND a.owner_kind = 'TEAM' AND a.state <> 'ENDED'
-            WHERE r.workspace_id = :workspace AND r.team_id = :team AND r.owner_kind = 'TEAM' AND r.kind = :kind
+            WHERE r.workspace_id = :workspace AND r.team_id = :team AND r.owner_kind = 'TEAM'
                 AND r.state IN ('OPEN', 'RUNNING')
                 AND (r.deadline <= clock_timestamp() OR a.deadline <= clock_timestamp()
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims >= :maxClaims))
+            """;
+
+    /** The control pass's candidates of the kind ({@link #OVERDUE}), by request deadline. It locks nothing. */
+    @Query(value = OVERDUE + """
+                AND r.kind = :kind
             ORDER BY r.deadline, r.id
             LIMIT :limit
             """, nativeQuery = true)
@@ -192,6 +222,20 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("kind") String kind,
             @Param("maxClaims") int maxClaims,
             @Param("limit") int limit);
+
+    /**
+     * The request's precedence rule ({@link #OVERDUE}), or nothing when no rule holds. Read after {@link
+     * #lockLiveOrSkip}: a claim, a renew and an ending hold the request before the attempt, so none of them is still
+     * running, and this statement reads the time after the lock.
+     */
+    @Query(value = OVERDUE + """
+                AND r.id = :request
+            """, nativeQuery = true)
+    Optional<Overdue> overdueHeld(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("request") UUID request,
+            @Param("maxClaims") int maxClaims);
 
     /** The live request, or nothing when it settled or another transition holds it. */
     @Query(value = """
@@ -248,6 +292,182 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("state") String state,
             @Param("reason") String reason);
 
+    /**
+     * Settles the live request that the caller holds with a commit's outcome: a team's review request records its
+     * decision's post code, or {@code NOT_RUN} when no decision names it, and its decision's advice code: what became of
+     * the team's guidance, null when no decision names it.
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_request
+            SET state = :state, end_reason = :reason, settled_at = clock_timestamp(),
+                post_outcome = CASE WHEN kind = 'REVIEW'
+                    THEN COALESCE(CAST(:#{#d?.post()?.name()} AS varchar), 'NOT_RUN') END,
+                advice_outcome = CASE WHEN kind = 'REVIEW' THEN CAST(:#{#d?.advice()?.name()} AS varchar) END
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND id = :request
+                AND state IN ('OPEN', 'RUNNING')
+            """, nativeQuery = true)
+    int settleDecided(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("request") UUID request,
+            @Param("state") String state,
+            @Param("reason") @Nullable String reason,
+            @Param("d") @Nullable ReviewDecision decision);
+
+    /** The team's serialization row, waited for: a commit serializes with the team's claims. */
+    @Query(value = """
+            SELECT team_id FROM mentor_team_owner WHERE workspace_id = :workspace AND team_id = :team FOR UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockOwner(@Param("workspace") long workspace, @Param("team") UUID team);
+
+    /** The request that answers the asker's question in the team's discussion. It takes no lock. */
+    @Query(value = """
+            SELECT r.id FROM mentor_source s
+            JOIN mentor_request r ON r.source_id = s.id AND r.workspace_id = s.workspace_id AND r.team_id = s.team_id
+            WHERE s.workspace_id = :workspace AND s.team_id = :team AND s.owner_kind = 'TEAM' AND s.transport = 'APP'
+                AND s.native_message_id = :message AND s.account_id = :asker
+                AND r.owner_kind = 'TEAM' AND r.kind = 'MESSAGE'
+            """, nativeQuery = true)
+    Optional<UUID> questionRequest(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("message") String message,
+            @Param("asker") long asker);
+
+    /** The request, whatever its state, held against every other transition. */
+    @Query(value = """
+            SELECT id FROM mentor_request
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND id = :request
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockRequest(
+            @Param("workspace") long workspace, @Param("team") UUID team, @Param("request") UUID request);
+
+    /** The request, whatever its state, held against a settle while the caller checks it or reads for it. */
+    @Query(value = """
+            SELECT id FROM mentor_request
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND id = :request
+            FOR SHARE
+            """, nativeQuery = true)
+    Optional<UUID> shareRequest(
+            @Param("workspace") long workspace, @Param("team") UUID team, @Param("request") UUID request);
+
+    /** The attempt, whatever its state; the caller already holds its request. */
+    @Query(value = """
+            SELECT id FROM mentor_attempt
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND id = :attempt
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockAttempt(
+            @Param("workspace") long workspace, @Param("team") UUID team, @Param("attempt") UUID attempt);
+
+    /** The attempt, held against its end while a read runs; the caller already holds its request. */
+    @Query(value = """
+            SELECT id FROM mentor_attempt
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND id = :attempt
+            FOR SHARE
+            """, nativeQuery = true)
+    Optional<UUID> shareAttempt(
+            @Param("workspace") long workspace, @Param("team") UUID team, @Param("attempt") UUID attempt);
+
+    /** As {@link MentorAttemptRepository#held}, for a team's attempt. */
+    @Query(value = """
+            SELECT (a.state = 'LEASED' AND a.lease_epoch = :epoch AND a.lease_token = :token
+                    AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()) AS held,
+                r.state IN ('OPEN', 'RUNNING') AS live, r.version = a.request_version AS current,
+                r.state AS "requestState"
+            FROM mentor_attempt a
+            JOIN mentor_request r ON r.team_id = a.team_id AND r.id = a.request_id
+            WHERE a.workspace_id = :workspace AND a.team_id = :team AND a.owner_kind = 'TEAM'
+                AND r.workspace_id = :workspace AND r.owner_kind = 'TEAM' AND a.id = :attempt
+            """, nativeQuery = true)
+    MentorAttemptRepository.Held held(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("attempt") UUID attempt,
+            @Param("epoch") long epoch,
+            @Param("token") UUID token);
+
+    @Query("""
+            SELECT r FROM MentorRequest r
+            WHERE r.workspaceId = :workspace AND r.teamId = :team AND r.id = :id
+                AND r.ownerKind = de.tum.cit.aet.hephaestus.mentor.runtime.OwnerKind.TEAM
+            """)
+    Optional<MentorRequest> requestOf(
+            @Param("workspace") long workspace, @Param("team") UUID team, @Param("id") UUID id);
+
+    @Query("""
+            SELECT a FROM MentorAttempt a
+            WHERE a.workspaceId = :workspace AND a.teamId = :team AND a.id = :id
+                AND a.ownerKind = de.tum.cit.aet.hephaestus.mentor.runtime.OwnerKind.TEAM
+            """)
+    Optional<MentorAttempt> attemptOf(
+            @Param("workspace") long workspace, @Param("team") UUID team, @Param("id") UUID id);
+
+    /** Freezes the admitted route on the held attempt, once, as {@link MentorAttemptRepository#freeze}. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET route_payer = :#{#r.payer().name()},
+                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint), route_model_id = :#{#r.modelId()},
+                route_connection_id = :#{#r.connectionId()}
+            WHERE workspace_id = :#{#l.team().workspaceId()} AND team_id = :#{#l.team().teamId()}
+                AND owner_kind = 'TEAM' AND id = :#{#l.attemptId()}
+                AND lease_epoch = :#{#l.leaseEpoch()} AND lease_token = :#{#l.leaseToken()} AND state = 'LEASED'
+                AND route_payer IS NULL
+            """, nativeQuery = true)
+    int freeze(@Param("l") TeamAttemptLease lease, @Param("r") FrozenRoute route);
+
+    /** Ends the attempt that the lease holds; the caller holds the attempt. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET state = 'ENDED', end_reason = :reason, ended_at = clock_timestamp()
+            WHERE workspace_id = :#{#l.team().workspaceId()} AND team_id = :#{#l.team().teamId()}
+                AND owner_kind = 'TEAM' AND id = :#{#l.attemptId()}
+                AND lease_epoch = :#{#l.leaseEpoch()} AND lease_token = :#{#l.leaseToken()} AND state = 'LEASED'
+            """, nativeQuery = true)
+    int endHeld(@Param("l") TeamAttemptLease lease, @Param("reason") String reason);
+
+    /**
+     * The request that a team's attempt answers, its kind and its review. It locks nothing; none changes after intake.
+     */
+    @Query(value = """
+            SELECT a.request_id AS request, r.kind AS kind, r.review_id AS review
+            FROM mentor_attempt a
+            JOIN mentor_request r ON r.team_id = a.team_id AND r.id = a.request_id
+            WHERE a.workspace_id = :workspace AND a.team_id = :team AND a.owner_kind = 'TEAM'
+                AND r.workspace_id = :workspace AND r.owner_kind = 'TEAM' AND a.id = :attempt
+            """, nativeQuery = true)
+    Optional<Answers> answers(
+            @Param("workspace") long workspace, @Param("team") UUID team, @Param("attempt") UUID attempt);
+
+    /** What the attempt's reads recorded, in order. */
+    @Query(value = """
+            SELECT kind, ref_id AS "refId" FROM mentor_attempt_basis_edge
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND attempt_id = :attempt
+            ORDER BY ordinal
+            """, nativeQuery = true)
+    List<Read> reads(@Param("workspace") long workspace, @Param("team") UUID team, @Param("attempt") UUID attempt);
+
+    interface Read {
+        String getKind();
+
+        String getRefId();
+    }
+
+    interface Answers {
+        UUID getRequest();
+
+        String getKind();
+
+        UUID getReview();
+    }
+
+    /** A due attempt, with the review that its request answers or, for a question, the one its thread discusses. */
+    interface Due extends MentorAttemptRepository.Due {
+        UUID getReview();
+    }
+
     interface Team {
         long getWorkspace();
 
@@ -257,7 +477,6 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
     interface Overdue {
         UUID getRequest();
 
-        @Nullable
         UUID getReview();
 
         String getReason();

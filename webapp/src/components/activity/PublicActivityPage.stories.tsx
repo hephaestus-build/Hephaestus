@@ -43,7 +43,7 @@ function publicPersonReads(
 	const row = people.people.people.find(({ person }) => person.login === login);
 	if (row === undefined) {
 		return {
-			person: { status: "error", error: { status: 404 }, onRetry: fn() },
+			person: { status: "error", pending: false, error: { status: 404 }, onRetry: fn() },
 			workLog: unsettled,
 			categoryWorkLog: unsettled,
 		};
@@ -201,7 +201,7 @@ export const SignedIn = meta.story({
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "User settings" })).toHaveAttribute(
 			"href",
-			"/settings",
+			"/settings#public-activity",
 		);
 	},
 });
@@ -247,7 +247,7 @@ export const Failed = meta.story({
 		workspaceName: undefined,
 		coverage: undefined,
 		repositories: [],
-		people: { status: "error", error: new Error("Network down"), onRetry },
+		people: { status: "error", pending: false, error: new Error("Network down"), onRetry },
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Public activity" })).toBeVisible();
@@ -628,7 +628,7 @@ export const PersonFailed = meta.story({
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
 	args: {
 		detail: adaDetail,
-		people: { status: "error", error: new Error("Network down"), onRetry: fn() },
+		people: { status: "error", pending: false, error: new Error("Network down"), onRetry: fn() },
 	},
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());

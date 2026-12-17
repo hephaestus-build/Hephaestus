@@ -95,6 +95,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final int GATEWAY_PORT = 9081;
     private static final int APPLICATION_PORT = 9080;
+    private static final String PEER_ADDRESS = "172.18.0.5";
     private static final SandboxGatewayProperties GATEWAY =
             new SandboxGatewayProperties(GATEWAY_PORT, 16, 1, 1000, 4096);
 
@@ -188,7 +189,8 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         var live = new AgentSandboxes.LiveSandbox(token.sandboxId(), 7L, subject, sandboxKind);
         when(jwtVerifier.verify("sandbox-token")).thenThrow(new AttemptTokenInvalidException("not an attempt", "typ"));
         when(jwtVerifier.verifySandbox("sandbox-token")).thenReturn(token);
-        when(agentSandboxes.authenticate(token)).thenReturn(Optional.of(live));
+        when(agentSandboxes.authenticate(token, PEER_ADDRESS))
+                .thenReturn(new AgentSandboxes.Authentication(Optional.of(live), false));
         var run = mock(AgentRun.class);
         when(run.getConcurrencyKey()).thenReturn(live.subjectKey());
         when(run.getKind()).thenReturn(runKind);
@@ -251,7 +253,8 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         var live =
                 new AgentSandboxes.LiveSandbox(token.sandboxId(), 7L, "conversation:42", AgentSandboxKind.CONVERSATION);
         when(jwtVerifier.verifySandbox("sandbox-token")).thenReturn(token);
-        when(agentSandboxes.authenticate(token)).thenReturn(Optional.of(live));
+        when(agentSandboxes.authenticate(token, PEER_ADDRESS))
+                .thenReturn(new AgentSandboxes.Authentication(Optional.of(live), false));
         var previous = Map.of(
                 StructuredLogKeys.REVIEW_ID,
                 "enclosing-review",
@@ -285,7 +288,8 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
                 UUID.randomUUID(), 7L, "review:9", "jti", Instant.now().plusSeconds(60));
         var live = new AgentSandboxes.LiveSandbox(token.sandboxId(), 7L, "review:9", AgentSandboxKind.REVIEW);
         when(jwtVerifier.verifySandbox("sandbox-token")).thenReturn(token);
-        when(agentSandboxes.authenticate(token)).thenReturn(Optional.of(live));
+        when(agentSandboxes.authenticate(token, PEER_ADDRESS))
+                .thenReturn(new AgentSandboxes.Authentication(Optional.of(live), false));
         var previous = Map.of(
                 StructuredLogKeys.RUN_ID,
                 "enclosing-run",
@@ -316,7 +320,8 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
                 UUID.randomUUID(), 7L, "review:9", "jti", Instant.now().plusSeconds(60));
         var live = new AgentSandboxes.LiveSandbox(token.sandboxId(), 7L, "review:9", AgentSandboxKind.REVIEW);
         when(jwtVerifier.verifySandbox("sandbox-token")).thenReturn(token);
-        when(agentSandboxes.authenticate(token)).thenReturn(Optional.of(live));
+        when(agentSandboxes.authenticate(token, PEER_ADDRESS))
+                .thenReturn(new AgentSandboxes.Authentication(Optional.of(live), false));
 
         assertThat(answerTo(withToken(request("POST", "/internal/agent/next", GATEWAY_PORT), "sandbox-token")))
                 .isEqualTo(200);
@@ -334,7 +339,8 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
                 .as("the application connector has no agent route")
                 .isEqualTo(404);
 
-        when(agentSandboxes.authenticate(token)).thenReturn(Optional.empty());
+        when(agentSandboxes.authenticate(token, PEER_ADDRESS))
+                .thenReturn(new AgentSandboxes.Authentication(Optional.empty(), false));
         assertThat(answerTo(withToken(request("POST", "/internal/agent/next", GATEWAY_PORT), "sandbox-token")))
                 .as("a sandbox that was taken back")
                 .isEqualTo(401);
@@ -347,16 +353,50 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         var live = new AgentSandboxes.LiveSandbox(
                 token.sandboxId(), 7L, token.subjectKey(), AgentSandboxKind.CONVERSATION);
         when(jwtVerifier.verifySandbox("sandbox-token")).thenReturn(token);
-        when(agentSandboxes.authenticate(token)).thenReturn(Optional.of(live));
+        when(agentSandboxes.authenticate(token, PEER_ADDRESS))
+                .thenReturn(new AgentSandboxes.Authentication(Optional.of(live), false));
         var completion = withToken(
                 request("POST", "/internal/agent/runs/" + UUID.randomUUID() + "/turn/sandbox/load", GATEWAY_PORT),
                 "sandbox-token");
         completion.setDispatcherType(DispatcherType.ASYNC);
         assertThat(answerTo(completion)).isEqualTo(200);
         assertThat(servedAs.get()).extracting(Authentication::getPrincipal).isEqualTo(live);
-        when(agentSandboxes.authenticate(token)).thenReturn(Optional.empty());
+        when(agentSandboxes.authenticate(token, PEER_ADDRESS))
+                .thenReturn(new AgentSandboxes.Authentication(Optional.empty(), false));
         assertThat(answerTo(completion)).isEqualTo(401);
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void shouldCanonicalizeMappedIpv4ToTheSamePeerAddress() {
+        var plain = request("POST", "/internal/agent/next", GATEWAY_PORT);
+        plain.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, "10.42.0.7");
+        var mapped = request("POST", "/internal/agent/next", GATEWAY_PORT);
+        mapped.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, "::ffff:10.42.0.7");
+
+        assertThat(SandboxTokenAuthenticationFilter.privatePeerAddress(plain)).isEqualTo("10.42.0.7");
+        assertThat(SandboxTokenAuthenticationFilter.privatePeerAddress(mapped))
+                .isEqualTo(SandboxTokenAuthenticationFilter.privatePeerAddress(plain));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/internal/agent/next", "/internal/llm/chat/completions"})
+    void shouldCountAForeignSandboxAddressOnBothGatewayChains(String path) throws Exception {
+        var token = new SandboxJwt(
+                UUID.randomUUID(), 7L, "review:9", "jti", Instant.now().plusSeconds(60));
+        when(jwtVerifier.verifySandbox("sandbox-token")).thenReturn(token);
+        if (path.startsWith("/internal/llm/")) {
+            when(jwtVerifier.verify("sandbox-token"))
+                    .thenThrow(new AttemptTokenInvalidException("not an attempt", "typ"));
+        }
+        when(agentSandboxes.authenticate(token, PEER_ADDRESS))
+                .thenReturn(new AgentSandboxes.Authentication(Optional.empty(), true));
+        var call = withToken(request("POST", path, GATEWAY_PORT), "sandbox-token");
+        call.setRemoteAddr("203.0.113.7");
+
+        assertThat(answerTo(call)).isEqualTo(401);
+        assertThat(refused("foreign_address")).isEqualTo(1);
+        assertThat(refused("unauthenticated")).isZero();
     }
 
     @Test
@@ -451,7 +491,8 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
                 "/internal/llm/v1/messages",
                 "/internal/llm/chat/completions",
                 "/internal/llm/admit-results",
-                "/internal/llm/stage-result")) {
+                "/internal/llm/stage-result",
+                "/internal/llm/check-result")) {
             MockHttpServletRequest request = request("POST", path, GATEWAY_PORT);
             request.setCookies(
                     new Cookie("__Host-HEPHAESTUS_AT", "current-attempt"), new Cookie("JSESSIONID", "current-attempt"));
@@ -505,6 +546,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         "POST,/internal/llm/v1/messages",
         "POST,/internal/llm/admit-results",
         "POST,/internal/llm/stage-result",
+        "POST,/internal/llm/check-result",
         "GET,/internal/llm/runtime/{job}",
         "GET,/internal/llm/runtime/{job}/workspace",
         "POST,/internal/llm/runtime/{job}/result"
@@ -715,7 +757,8 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         var sandbox = new AgentSandboxes.LiveSandbox(token.sandboxId(), 7L, subject, AgentSandboxKind.CONVERSATION);
         when(jwtVerifier.verify("turn-token")).thenThrow(new AttemptTokenInvalidException("not an attempt", "typ"));
         when(jwtVerifier.verifySandbox("turn-token")).thenReturn(token);
-        when(agentSandboxes.authenticate(token)).thenReturn(Optional.of(sandbox));
+        when(agentSandboxes.authenticate(token, PEER_ADDRESS))
+                .thenReturn(new AgentSandboxes.Authentication(Optional.of(sandbox), false));
         var row = BeanUtils.instantiateClass(AgentRun.class);
         ReflectionTestUtils.setField(row, "id", runId);
         ReflectionTestUtils.setField(row, "workspaceId", 7L);
@@ -756,8 +799,8 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
     private static MockHttpServletRequest request(String method, String path, int localPort) {
         MockHttpServletRequest request = new MockHttpServletRequest(method, path);
         request.setLocalPort(localPort);
-        request.setRemoteAddr("172.18.0.5");
-        request.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, "172.18.0.5");
+        request.setRemoteAddr(PEER_ADDRESS);
+        request.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, PEER_ADDRESS);
         // Give even an empty request a declared length: the size filter refuses a request with none,
         // which would mask every status under test.
         request.setContent(new byte[0]);

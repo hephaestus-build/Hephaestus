@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.integration.core.spi.LineNote;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.github.feedback.GitHubCorrectionTestFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -107,14 +106,13 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
         when(write.variable(anyString(), any())).thenReturn(write);
         var target = ScmFeedbackFixtures.target(
                 new IntegrationRef(IntegrationKind.GITHUB, 1, null), "owner/repo#42", "a".repeat(40));
-        UUID copyId = UUID.randomUUID();
-        String marker = "<!-- hephaestus-feedback-copy:" + copyId + " -->";
-        var note = new LineNote(
-                copyId, new FeedbackAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "key-1", marker);
+        var note = ScmFeedbackFixtures.workNote(
+                new FeedbackAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "restored-copy");
+        UUID copyId = note.copyId();
         String original = ScmFeedbackFixtures.formatter()
                         .footer(target.item())
                         .appendLineNotePrompt(PostedText.of("Original words"))
-                + "\n" + marker + "\n" + ScmFeedbackFormatter.deliveryTag("key-1");
+                + "\n" + note.writeMarker();
         var lookedUp = mock(ClientGraphQlResponse.class);
         when(lookedUp.getErrors()).thenReturn(List.of());
         field(

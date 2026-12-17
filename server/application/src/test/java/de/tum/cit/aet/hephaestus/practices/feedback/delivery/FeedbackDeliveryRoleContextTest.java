@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.agent.handler.PublicReviewEligibility;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRead;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackDeliveryPolicy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionSer
 import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackBasis;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -48,7 +50,6 @@ class FeedbackDeliveryRoleContextTest {
             FeedbackPreparationStore.class,
             FeedbackMarkListener.class,
             FeedbackPublicHistory.class,
-            FeedbackResponseSuppressionFilter.class,
             RepeatedSummaryCheck.class);
 
     private static final Set<Class<?>> SERVER_READ_HELPERS =
@@ -65,12 +66,14 @@ class FeedbackDeliveryRoleContextTest {
         var helpers = new LinkedHashSet<>(CAPTURE_HELPERS);
         helpers.addAll(SERVER_READ_HELPERS);
         helpers.forEach(type -> Arrays.stream(type.getDeclaredConstructors()[0].getParameterTypes())
-                .filter(dependency -> !helpers.contains(dependency))
+                // Spring supplies Optional.empty() when the wrapped bean is absent.
+                .filter(dependency -> dependency != Optional.class && !helpers.contains(dependency))
                 .forEach(dependencies::add));
         ApplicationContextRunner configured = runner;
         for (Class<?> dependency : dependencies) configured = withMock(configured, dependency);
         configured.withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=true").run(context -> {
             assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean(WorkRestoreTarget.class);
             CAPTURE_HELPERS.forEach(type -> assertThat(context).hasSingleBean(type));
             assertThat(context).hasSingleBean(ConversationFeedbackTtlPurger.class);
             SERVER_READ_HELPERS.forEach(type -> assertThat(context).hasSingleBean(type));

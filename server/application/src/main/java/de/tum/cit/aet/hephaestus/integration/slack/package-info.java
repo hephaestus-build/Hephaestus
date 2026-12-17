@@ -6,9 +6,6 @@
             // The Slack surface asks the conversation admission (ConversationAdmission) before it writes a question,
             // and its projector reports what reached the developer (ConversationTurnCompletion).
             "agent::conversation-turn",
-            // The weekly digest's Slack note: the event it answers, the digest it names and the account's choice,
-            // which its Turn off button changes.
-            "agent::weekly-digest",
             // Shared core infra: @WorkspaceAgnostic on the inbound Slack-events controller (this path resolves the
             // workspace from the payload's team_id, not the URL).
             "core",
@@ -20,6 +17,8 @@
             // auth SPI ports only (GitProviderRegistry + AccountIdentityQuery + AccountMembershipQuery) —
             // never core.auth domain types.
             "core::auth-spi",
+            // The grant of ADR 0161 is written under the authority guards that the mentor's capture holds.
+            "core::authority-spi",
             // A paused or revoked channel tells running Hephaestus turns that their context changed.
             "core::event",
             // SlackChannelConsentService throws the shared EntityNotFoundException (→ 404) for an unknown /

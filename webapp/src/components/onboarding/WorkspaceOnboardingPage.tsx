@@ -52,6 +52,7 @@ export interface WorkspaceOnboardingPageProps {
 		| {
 				status: "error";
 				error: unknown;
+				pending: boolean;
 				onRetry: () => void;
 				/** Plain navigation: with nothing loaded there is nothing to record. */
 				onLeave: () => void;
@@ -61,7 +62,7 @@ export interface WorkspaceOnboardingPageProps {
 				data: WorkspaceOnboarding;
 				submission: OnboardingSubmission;
 				/** A background refetch that failed. A pending refetch shows nothing (the < 1 s rule). */
-				refresh?: { status: "error"; error: unknown; onRetry: () => void };
+				refresh?: { status: "error"; error: unknown; pending: boolean; onRetry: () => void };
 				/** Saves `choice` if it differs from `data.aiChoice`; on a first visit then finishes setup and leaves. */
 				onSubmit: (choice: MemberAiChoice) => void;
 				/** Persists `draft` before the OAuth redirect so the round-trip never loses an answer. */
@@ -193,6 +194,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 						<QueryErrorAlert
 							error={state.error}
 							title="We could not load your setup"
+							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
 					)}
@@ -205,14 +207,13 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 										className="flex items-center gap-3 text-base leading-snug font-medium text-pretty"
 									>
 										<StepMarker icon={SparklesIcon} done={answered} />
-										<span>Which AI may handle your work?</span>
+										<span>Which AI may answer your questions?</span>
 									</p>
 									<FieldDescription className="text-sm text-pretty text-muted-foreground">
-										{conversationSetUp
-											? "Hephaestus reviews your work against your team’s practices and talks it through with you."
-											: "Hephaestus can review your work against your team’s practices where set up."}{" "}
-										Choose which AI may do that. Cloud also allows in-house models. What Hephaestus
-										syncs and stores does not change.
+										Reviews in {state.data.workspaceName} use the model that the workspace chose.
+										Your AI choice covers your own questions to Hephaestus. No AI also stops reviews
+										about you. Cloud also allows in-house models. What Hephaestus syncs and stores
+										does not change.
 									</FieldDescription>
 								</div>
 								<AiChoiceCards
@@ -331,6 +332,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 						<QueryErrorAlert
 							error={ready.refresh.error}
 							title="We could not refresh your setup"
+							pending={ready.refresh.pending}
 							onRetry={ready.refresh.onRetry}
 						/>
 					)}
@@ -362,6 +364,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 											type="submit"
 											disabled={saving || !canSubmit}
 											aria-describedby={hasText(hint) ? `${id}-hint` : undefined}
+											data-agent-hidden
 										>
 											{saveLabel}
 										</Button>
@@ -398,9 +401,7 @@ function skipHint(data: WorkspaceOnboarding | undefined): string {
 	if (data?.aiChoice != null) {
 		return `Your saved choice (${memberAiChoiceTitle(data.aiChoice)}) stays in effect.`;
 	}
-	return data?.aiChoiceRequired === true
-		? "This workspace cannot use AI for you until you save an answer."
-		: "Without an answer, a workspace that does not require one may use a model that does not say how it handles data.";
+	return "Without an answer, Hephaestus does not answer your questions. Practice reviews in this workspace still use the workspace’s model.";
 }
 
 function onboardingNarration({
@@ -489,14 +490,9 @@ function memberSetupState(
 	const workspaceName = data?.workspaceName ?? "this workspace";
 	// Whether any choice would bring Hephaestus here, so the question names it.
 	const conversationSetUp = data?.aiOptions.some((option) => option.conversationReady) === true;
-	let intro = "Your answer controls future AI requests across all your workspaces.";
-	if (firstVisit) {
-		intro = conversationSetUp
-			? `Before you start in ${workspaceName}, one question. Your answer controls future AI requests for practice reviews and conversations across all your workspaces.`
-			: `Before you start in ${workspaceName}, one question. ${intro}`;
-	} else if (conversationSetUp) {
-		intro = `Your answer controls future AI requests for practice reviews and conversations in ${workspaceName}, and holds in all your workspaces.`;
-	}
+	const about =
+		"Your answer controls which AI may answer your questions to Hephaestus, in all your workspaces.";
+	const intro = firstVisit ? `Before you start in ${workspaceName}, one question. ${about}` : about;
 	let hint: string | undefined;
 	if (data !== undefined) {
 		if (choice === undefined) {

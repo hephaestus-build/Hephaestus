@@ -72,7 +72,9 @@ spec:
   template:
     {{- /* stanza-create and check keep little memory, and every upgrade runs this Job beside the migration. */}}
     {{- $resources := dict "requests" (dict "cpu" "10m" "memory" "64Mi" "ephemeral-storage" "64Mi") "limits" (dict "cpu" "1" "memory" "64Mi" "ephemeral-storage" "1Gi") }}
-    {{- include "hephaestus.backup.pod" (dict "root" . "resources" $resources "command" "pgbackrest --stanza=hephaestus stanza-create && pgbackrest --stanza=hephaestus check") | nindent 4 }}
+    {{- /* PostgreSQL can take long to answer, such as while it rebuilds its indexes, and the retries would not last. */}}
+    {{- $wait := printf "until pg_isready --quiet --host %s --port %s --username hephaestus_backup_reporter; do sleep 5; done" (include "hephaestus.databaseHost" .) (include "hephaestus.databasePort" .) }}
+    {{- include "hephaestus.backup.pod" (dict "root" . "resources" $resources "command" (printf "%s; pgbackrest --stanza=hephaestus stanza-create && pgbackrest --stanza=hephaestus check" $wait)) | nindent 4 }}
 {{- end }}
 {{- if eq (include "hephaestus.restoring" .) "true" }}
 ---

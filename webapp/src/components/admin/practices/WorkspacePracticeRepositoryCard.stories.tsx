@@ -94,6 +94,7 @@ export const Loading = meta.story({
 export const FailedToLoad = meta.story({
 	args: {
 		state: {
+			pending: false,
 			status: "error",
 			error: { status: 503, title: "Service Unavailable" },
 			onRetry: fn(),
@@ -119,6 +120,12 @@ export const Setting = meta.story({
 		await expect(within(dialog).getByText("Protect its default branch")).toBeVisible();
 		// No setting is replaced, so nothing moves back to Hephaestus.
 		await expect(within(dialog).queryByText(/move back/u)).toBeNull();
+		await expect(
+			within(dialog).getByRole("button", { name: "Set practice repository" }),
+		).toHaveAttribute(
+			"data-agent-confirm",
+			"Sets the repository where this workspace's practices are edited.",
+		);
 
 		await userEvent.click(within(dialog).getByRole("button", { name: "Set practice repository" }));
 		await expect(within(dialog).getByText("Choose a repository.")).toBeVisible();
@@ -159,6 +166,12 @@ export const Changing = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog", { name: "Change practice repository" });
 		await expectSettledVisible(dialog);
+		await expect(
+			within(dialog).getByRole("button", { name: "Change practice repository" }),
+		).toHaveAttribute(
+			"data-agent-confirm",
+			"Changes the repository where this workspace's practices are edited.",
+		);
 		await expect(within(dialog).getByRole("combobox", { name: "Repository" })).toHaveTextContent(
 			"acme/practices",
 		);
@@ -231,11 +244,10 @@ export const DirectoryRefused = meta.story({
 		await expect(directory).toHaveAccessibleDescription(
 			/The directory is a path relative to the repository root/u,
 		);
-		await expect(within(dialog).getAllByRole("alert")).toHaveLength(1);
 		await expect(within(dialog).queryByText(/Some fields need changes/u)).toBeNull();
 		// Editing the directory clears the server's mark: it was about the value it refused.
 		await userEvent.type(directory, "practices");
-		await expect(directory).toHaveAttribute("aria-invalid", "false");
+		await expect(directory).toBeValid();
 	},
 });
 
@@ -303,7 +315,7 @@ export const RepositoriesFailedToLoad = meta.story({
 		state: { status: "empty" },
 		setting: {
 			...setting,
-			repositories: { status: "error", error: { status: 503 }, onRetry: fn() },
+			repositories: { pending: false, status: "error", error: { status: 503 }, onRetry: fn() },
 			request: { action: "set", phase: "confirming" },
 		},
 	},

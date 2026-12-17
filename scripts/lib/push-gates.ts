@@ -9,6 +9,8 @@ export const agentStaticGates = [
 	"gate:figma-plugin-typecheck",
 ];
 export const docsStaticGates = ["gate:docs-format", "gate:docs-lint"];
+// Native builds need the Android SDK or Xcode. CI runs them on the platform runners.
+export const appStaticGates = ["gate:toolchain", "gate:instructions"];
 export const webappGates = ["gate:webapp", "gate:webapp-format", "gate:components", "gate:stories"];
 export const extensionGates = [
 	"gate:extension",
@@ -16,7 +18,11 @@ export const extensionGates = [
 	"gate:components",
 	"gate:stories",
 ];
-export const serverStaticGates = ["gate:java-nullness", "gate:openapi-lint"];
+export const serverStaticGates = [
+	"gate:java-nullness",
+	"gate:openapi-lint",
+	"gate:api-operation-classification",
+];
 export const changesetGates = [
 	"gate:changesets",
 	"gate:docs-lint",
@@ -27,6 +33,7 @@ export const changesetGates = [
 // Each scope runs what `check:affected` runs for it, except the exclusions that
 // `scripts/check-push.test.ts` names with their reasons. Each added gate takes seconds.
 export const pushStaticTasks = {
+	apps: appStaticGates,
 	agents: [
 		...agentStaticGates,
 		"gate:release-image-inventory",
@@ -55,6 +62,7 @@ export const pushStaticTasks = {
 		"test:server:selection",
 		"gate:adr-confirmation",
 		"gate:api-pagination",
+		"gate:architecture-debt",
 		"gate:no-legacy",
 		"gate:docs-addresses",
 	],

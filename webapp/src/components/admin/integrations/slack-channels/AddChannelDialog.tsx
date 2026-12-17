@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import type { SlackChannelCandidate } from "@/components/admin/integrations/WorkspaceSlackChannelsSettings";
-import { QueryErrorAlert, type QueryErrorAlertProps } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +29,7 @@ export interface AddChannelDialogProps {
 	/** The channels Slack lists are still loading. */
 	candidatesLoading?: boolean;
 	/** The channels Slack lists could not be read. The picker says why; a pasted reference still works. */
-	candidatesFailure?: Pick<QueryErrorAlertProps, "error" | "onRetry" | "pending">;
+	candidatesFailure?: ReadRetry & { error: unknown };
 	onSubmit: (input: { slackChannelId: string; channelName?: string }) => Promise<void> | void;
 }
 
@@ -158,7 +158,7 @@ export function AddChannelDialog({
 							<Skeleton className="h-9 w-full" />
 						)}
 						{hasCandidates && (
-							<Field data-invalid={submitError != null}>
+							<Field invalid={submitError != null}>
 								<FieldLabel htmlFor="add-slack-channel">Channel</FieldLabel>
 								<SlackChannelCombobox
 									id="add-slack-channel"
@@ -188,7 +188,7 @@ export function AddChannelDialog({
 								<FieldDescription>
 									Private channels appear here after someone invites Hephaestus to them in Slack.
 								</FieldDescription>
-								{hasText(submitError) && <FieldError>{submitError}</FieldError>}
+								{hasText(submitError) && <FieldError match>{submitError}</FieldError>}
 							</Field>
 						)}
 
@@ -219,13 +219,16 @@ export function AddChannelDialog({
 							</Button>
 						)}
 
-						{!hasCandidates && hasText(submitError) && <FieldError>{submitError}</FieldError>}
+						{!hasCandidates && hasText(submitError) && (
+							<div role="alert" className="text-sm font-normal text-destructive">
+								{submitError}
+							</div>
+						)}
 
 						{parsedReference && !selectedCandidate && (
 							<Field>
-								<FieldLabel htmlFor="add-slack-channel-name">Channel name (optional)</FieldLabel>
+								<FieldLabel>Channel name (optional)</FieldLabel>
 								<Input
-									id="add-slack-channel-name"
 									value={channelName}
 									disabled={submitting}
 									onChange={(e) => setChannelName(e.target.value)}

@@ -81,6 +81,28 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
         """)
     List<UUID> findStandingTeamIdsOfMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
+    record AccountTeam(long workspaceId, UUID teamId, String teamName) {}
+
+    /** The account's teams that are not removed, in every workspace; the caller checks each workspace membership. */
+    @WorkspaceAgnostic("An editor host session lists the teams of its person, in any workspace (ADR 0175)")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository$AccountTeam(
+            m.workspaceId, t.id, t.name)
+        FROM ProjectTeamMember m JOIN ProjectTeam t ON t.id = m.teamId AND t.workspaceId = m.workspaceId
+        WHERE m.accountId = :accountId AND t.removedAt IS NULL
+        ORDER BY t.name, t.id
+        """)
+    List<AccountTeam> findStandingTeamsOfAccount(@Param("accountId") long accountId);
+
+    /** The workspace of a team that is not removed and that the account is a member of; the caller checks the workspace. */
+    @WorkspaceAgnostic("A host session names a team by its id alone; membership of the account selects the workspace")
+    @Query("""
+        SELECT m.workspaceId FROM ProjectTeamMember m
+        JOIN ProjectTeam t ON t.id = m.teamId AND t.workspaceId = m.workspaceId
+        WHERE m.accountId = :accountId AND m.teamId = :teamId AND t.removedAt IS NULL
+        """)
+    Optional<Long> findStandingWorkspaceOf(@Param("accountId") long accountId, @Param("teamId") UUID teamId);
+
     @Query("""
         SELECT m.accountId FROM ProjectTeamMember m
         JOIN ProjectTeam t ON t.id = m.teamId AND t.workspaceId = m.workspaceId

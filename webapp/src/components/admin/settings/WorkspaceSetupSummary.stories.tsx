@@ -10,14 +10,16 @@ const ready: WorkspaceSetupFacts = {
 	repositories: { status: "synced", repositories: 12 },
 	practiceReviews: { status: "on", automatic: true, onRequest: true },
 	practices: { status: "known", chosen: 9 },
-	reviewModel: { status: "known", unserved: [], memberTiers: 3 },
+	reviewModel: { status: "known", serves: true },
 	feedbackMode: {
 		status: "known",
-		approveFirst: 9,
 		onRequest: 0,
-		automatic: 0,
+		automatic: 9,
+		automaticWorkCopyOff: 0,
 		off: 0,
-		defaultMode: "APPROVE_FIRST",
+		defaultMode: "AUTOMATIC",
+		defaultModeChosen: true,
+		defaultWorkCopyEnabled: true,
 	},
 	firstReview: { status: "done" },
 };
@@ -26,18 +28,16 @@ const fresh: WorkspaceSetupFacts = {
 	repositories: { status: "not-connected" },
 	practiceReviews: { status: "off" },
 	practices: { status: "known", chosen: 0 },
-	reviewModel: {
-		status: "known",
-		unserved: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
-		memberTiers: 3,
-	},
+	reviewModel: { status: "known", serves: false },
 	feedbackMode: {
 		status: "known",
-		approveFirst: 0,
 		onRequest: 0,
 		automatic: 0,
+		automaticWorkCopyOff: 0,
 		off: 0,
-		defaultMode: "APPROVE_FIRST",
+		defaultMode: "AUTOMATIC",
+		defaultModeChosen: false,
+		defaultWorkCopyEnabled: false,
 	},
 	firstReview: { status: "none" },
 };
@@ -164,22 +164,21 @@ export const OnRequestOnly = meta.story({
 	},
 });
 
-/** A review model serves In-house members, but none serves Cloud members or those who have not chosen. */
-export const NoModelForAChoice = meta.story({
+/** Reviews are on, but no review model is ready, so none can start. */
+export const NoReviewModel = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			facts: {
-				...ready,
-				reviewModel: { status: "known", unserved: ["CLOUD", "UNDECLARED"], memberTiers: 3 },
-			},
+			facts: { ...ready, reviewModel: { status: "known", serves: false } },
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas.getByRole("link", { name: "Review model" }))).toHaveTextContent(
-			"Incomplete",
+			"To do",
 		);
-		await expect(canvas.getByText(/^No review model for Cloud members/u)).toBeVisible();
+		await expect(
+			canvas.getByText("No review model is ready, so no review can start."),
+		).toBeVisible();
 	},
 });
 
@@ -192,11 +191,13 @@ export const MixedFeedbackModes = meta.story({
 				...ready,
 				feedbackMode: {
 					status: "known",
-					approveFirst: 6,
-					onRequest: 0,
+					onRequest: 6,
 					automatic: 2,
+					automaticWorkCopyOff: 0,
 					off: 1,
-					defaultMode: "APPROVE_FIRST",
+					defaultMode: "AUTOMATIC",
+					defaultModeChosen: true,
+					defaultWorkCopyEnabled: true,
 				},
 			},
 		},
@@ -204,7 +205,7 @@ export const MixedFeedbackModes = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Approve first for 6 practices, automatic for 2 practices and off for 1 practice.",
+				"Automatic for 2 practices, off for 1 practice and on request for 6 practices. Copies on the work are on.",
 			),
 		).toBeVisible();
 	},
@@ -247,24 +248,26 @@ export const FeedbackOff = meta.story({
 				...ready,
 				feedbackMode: {
 					status: "known",
-					approveFirst: 0,
 					onRequest: 0,
 					automatic: 0,
+					automaticWorkCopyOff: 0,
 					off: 9,
 					defaultMode: "OFF",
+					defaultModeChosen: true,
+					defaultWorkCopyEnabled: true,
 				},
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
-			"Incomplete",
+			"Done",
 		);
 		await expect(canvas.getByText(/^Off\. Off keeps observations/u)).toBeVisible();
 	},
 });
 
-/** Every practice sends feedback without waiting for approval. */
+/** Every practice is Automatic and posts on the work. */
 export const FeedbackAutomatic = meta.story({
 	args: {
 		state: {
@@ -273,11 +276,13 @@ export const FeedbackAutomatic = meta.story({
 				...ready,
 				feedbackMode: {
 					status: "known",
-					approveFirst: 0,
 					onRequest: 0,
 					automatic: 9,
+					automaticWorkCopyOff: 0,
 					off: 0,
 					defaultMode: "AUTOMATIC",
+					defaultModeChosen: true,
+					defaultWorkCopyEnabled: true,
 				},
 			},
 		},
@@ -287,8 +292,38 @@ export const FeedbackAutomatic = meta.story({
 			"Done",
 		);
 		await expect(
-			canvas.getByText("Automatic. Feedback is sent without waiting for approval."),
+			canvas.getByText(
+				"Automatic. Feedback reaches practice pages and conversations. A copy appears on the work only while Post on the work is on. Copies on the work are on.",
+			),
 		).toBeVisible();
+	},
+});
+
+/** The admin chose Automatic and left the work copy off: the row is done and says nothing is posted there. */
+export const FeedbackAutomaticWorkCopyOff = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			facts: {
+				...ready,
+				feedbackMode: {
+					status: "known",
+					onRequest: 0,
+					automatic: 0,
+					automaticWorkCopyOff: 9,
+					off: 0,
+					defaultMode: "AUTOMATIC",
+					defaultModeChosen: true,
+					defaultWorkCopyEnabled: false,
+				},
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
+			"Done",
+		);
+		await expect(canvas.getByText(/so nothing is posted there\.$/u)).toBeVisible();
 	},
 });
 
@@ -319,7 +354,7 @@ export const Loading = meta.story({
 /** No fact could be read at all. */
 export const LoadError = meta.story({
 	args: {
-		state: { status: "error", error: new Error("Network error"), onRetry: fn() },
+		state: { status: "error", pending: false, error: new Error("Network error"), onRetry: fn() },
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load the setup summary")).toBeVisible();
@@ -327,5 +362,17 @@ export const LoadError = meta.story({
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		}
+	},
+});
+
+export const RetryPending = meta.story({
+	args: {
+		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: true },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });

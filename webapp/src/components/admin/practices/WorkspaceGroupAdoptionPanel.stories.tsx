@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import storybookPreview from "#.storybook/preview";
 
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
@@ -19,7 +19,9 @@ const practice: PracticeAdoptionPreview = {
 	kind: "scm.pull_request",
 	availability: "AVAILABLE",
 	etag: '"practice-preview"',
-	initialFeedbackMode: "APPROVE_FIRST",
+	inheritedFeedbackMode: "AUTOMATIC",
+	inheritedFeedbackModeSource: "WORKSPACE",
+	inheritedWorkCopyEnabled: false,
 	offeredDigest: "sha256:describe-what-and-why",
 	group: { slug: "review-ready-work", disposition: "CREATE_CATALOG_GROUP" },
 	definition: definitionOf({
@@ -144,7 +146,7 @@ export const Loading = meta.story({
 });
 
 export const FailedToLoad = meta.story({
-	args: { state: { status: "error", error: new Error("offline"), onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: new Error("offline"), onRetry: fn() } },
 	play: async ({ args }) => {
 		const retry = await screen.findByRole("button", { name: "Retry" });
 		await expectSettledVisible(retry);
@@ -158,9 +160,10 @@ export const FailedToLoad = meta.story({
 export const PlanWentStale = meta.story({
 	args: { state: ready({}, "stale") },
 	play: async () => {
-		const changed = await screen.findByText("The catalog changed while you were reading");
-		await expectSettledVisible(changed);
-		await expect(changed.closest('[role="status"]')).toBeVisible();
+		const region = within(await settledDrawerPanel()).getByRole("status");
+		await expectSettledVisible(
+			within(region).getByText("The catalog changed while you were reading"),
+		);
 		await expect(screen.getByRole("button", { name: "Add 1 practice" })).toBeEnabled();
 	},
 });

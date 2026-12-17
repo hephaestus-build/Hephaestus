@@ -250,6 +250,7 @@ Repeat it after the provider changes the model behind an alias.
 
 **Reasoning effort**, under **Advanced** in the model form, sets how hard a reasoning model thinks on each call.
 **Provider default** sends no value. Use it for a model that does not reason, because the provider can reject the value.
+On a **Messages API (Anthropic)** model, a feedback composition and the mentor's answer to a review send no value.
 A level that the model does not accept fails the call.
 
 ## Troubleshooting
@@ -278,9 +279,15 @@ The server fails a call whose stream sends nothing for 2 minutes.
 
 ### A model thinks on every call [#models-that-think-by-default]
 
-Some model servers make a model think unless the request turns thinking off with a field of their own, such as Qwen3 on vLLM.
-Hephaestus sends only the standard reasoning effort, so **None** does not turn that thinking off.
-The model can spend its whole output limit on thinking, and the turn fails.
+Some model servers make a model think on every call, such as Qwen3 on vLLM.
+The model can spend its whole output limit on thinking before it writes an answer.
+For such a model, set a **Reasoning effort**, such as **Low**.
 
-1. Set the default chat template arguments of the model server so that `enable_thinking` is `false`.
-2. Restart the model server.
+With an effort, a conversation turn whose answer is cut off asks the model once more, with the effort `none`.
+If the model again writes no answer, the turn fails, and the person can try again.
+With **Provider default**, Hephaestus sends no effort, and a cut answer fails the turn at once.
+
+1. Open the model under **Advanced**.
+2. Set **Reasoning effort** to **Low**.
+3. If the model server refuses the effort `none`, set its default chat template arguments so that `enable_thinking` is `false`.
+   Then restart the model server.

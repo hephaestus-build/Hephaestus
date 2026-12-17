@@ -4,13 +4,15 @@ import { Switch } from "@/components/ui/switch";
 export interface PracticeFeedbackSectionProps {
 	practiceFeedbackDeliveryEnabled: boolean;
 	onTogglePracticeFeedback: (checked: boolean) => void;
-	isLoading?: boolean;
+	loading?: boolean;
+	pending?: boolean;
 }
 
 export function PracticeFeedbackSection({
 	practiceFeedbackDeliveryEnabled,
 	onTogglePracticeFeedback,
-	isLoading = false,
+	loading = false,
+	pending = false,
 }: PracticeFeedbackSectionProps) {
 	return (
 		<section
@@ -30,24 +32,25 @@ export function PracticeFeedbackSection({
 
 			<Field orientation="horizontal">
 				<FieldContent>
-					<FieldLabel htmlFor="practice-feedback-delivery">Comments on your work</FieldLabel>
+					<FieldLabel>Comments on your work</FieldLabel>
 					<FieldDescription>
-						Turn this off to stop new comments on issues, pull requests, and merge requests you
-						author. Reviews still run, and workspace admins can still see the observations. This
-						choice applies in every workspace.
+						Turn this off to stop new comments on pull requests and merge requests you author.
+						Reviews still run, and workspace admins can still see the observations. Your Practice
+						profile and your conversation with Hephaestus still get your feedback. This choice
+						applies in every workspace.
 					</FieldDescription>
 				</FieldContent>
 				<Switch
-					id="practice-feedback-delivery"
 					checked={practiceFeedbackDeliveryEnabled}
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
 						details.cancel();
 						onTogglePracticeFeedback(checked);
 					}}
-					disabled={isLoading}
-					aria-busy={isLoading}
-					data-agent-confirm="Turns comments from Hephaestus on your issues, pull requests and merge requests on or off in every workspace."
+					disabled={loading}
+					pending={pending}
+					aria-busy={loading || pending}
+					data-agent-confirm="Turns comments from Hephaestus on your pull requests and merge requests on or off in every workspace."
 				/>
 			</Field>
 		</section>

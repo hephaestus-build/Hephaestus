@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -32,17 +34,54 @@ public interface TeamReviewObservations {
 
     /**
      * The review and one page of its observations, newest first, or empty for a review that the account may not read,
-     * of another workspace, unknown, or not a team review: the caller answers it as for an unknown review. Once the
-     * version that the review read ended, the page has no observation and {@link Page#evidenceAvailable()} is false.
+     * of another workspace, unknown, not a team review, or of no version that the workspace stores: the caller answers
+     * it as for an unknown review. Once the version that the review read ended, or while a restriction withholds its
+     * source, the page has no observation and {@link Page#evidenceAvailable()} is false.
      *
      * @param cursor {@link Page#nextCursor()} of the page before, or null for the first page
      * @param size the most observations on the page, from 1 to {@link #MAX_PAGE_SIZE}
      */
     Optional<Page> read(long workspaceId, UUID reviewId, long accountId, @Nullable String cursor, int size);
 
-    /** @param status the review's status, one of {@link #STATUSES} */
+    /**
+     * The latest review of each of {@code itemIds}, as {@link #read} admits it to the account: the review asked for last
+     * on the highest version of the item that has a review that {@link #read} admits. A later review of a lower version
+     * does not replace it. Empty for an account that may not read the team's reviews. An item with no such review is
+     * absent. The summary holds no observation: a caller reads them with {@link #read}.
+     *
+     * @param itemIds the team items to look up: each one costs a guarded read
+     * @return the latest review of each item, by the team item
+     */
+    Map<Long, Latest> latest(long workspaceId, UUID teamId, long accountId, Collection<Long> itemIds);
+
+    /**
+     * @param versionId the submitted version that the review read
+     * @param sequence the number of that version in its item
+     * @param status the review's status, one of {@link #STATUSES}
+     * @param evidenceAvailable false once that version has ended
+     * @param requestedAt when the review was asked for
+     */
+    record Latest(
+            UUID reviewId,
+            UUID versionId,
+            int sequence,
+            String status,
+            boolean evidenceAvailable,
+            Instant requestedAt) {}
+
+    /**
+     * @param teamId the team project that the review belongs to; a caller that acts for one team compares it
+     * @param itemId the team item of the version that the review read
+     * @param versionId the submitted version that the review read
+     * @param sequence the number of that version in its item
+     * @param status the review's status, one of {@link #STATUSES}
+     */
     record Page(
             UUID reviewId,
+            UUID teamId,
+            long itemId,
+            UUID versionId,
+            int sequence,
             String status,
             boolean evidenceAvailable,
             List<Observation> observations,
@@ -59,8 +98,8 @@ public interface TeamReviewObservations {
      * @param outcome one of {@link #OUTCOMES}
      * @param anchors the elements of the reviewed submitted version that the observation's citations and its
      *     problems' citations name, as the server admitted them, without duplicates and in citation order (the
-     *     observation's own first, then each problem's in its order). Empty when the summary is withheld or no
-     *     snapshot id resolves.
+     *     observation's own first, then each problem's in its order). Empty when the summary is withheld. An element
+     *     whose snapshot is gone stays, with no snapshot id.
      */
     record Observation(
             UUID observationId,
@@ -77,8 +116,12 @@ public interface TeamReviewObservations {
         }
     }
 
-    /** One cited element within a snapshot of a submitted version. */
-    record Anchor(UUID versionId, UUID snapshotId, String elementId) {}
+    /**
+     * One cited element within a snapshot of a submitted version.
+     *
+     * @param snapshotId null once the snapshot is gone: an end deletes the version's snapshots
+     */
+    record Anchor(UUID versionId, @Nullable UUID snapshotId, String elementId) {}
 
     /** @param severity one of {@link #SEVERITIES} */
     record Problem(

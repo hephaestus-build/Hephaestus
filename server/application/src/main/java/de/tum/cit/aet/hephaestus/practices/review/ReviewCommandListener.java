@@ -133,6 +133,14 @@ public class ReviewCommandListener {
                 reason.getClass().getName());
     }
 
+    /**
+     * The reply is public on the work. A person's AI choice is private, the choice of the person who asked too, so it
+     * gets the reply of a missing model.
+     */
+    private static String notAvailable(IntegrationKind kind) {
+        return "an AI review is not available for this " + work(kind) + " now.";
+    }
+
     /** The provider's own word for the work a command comment is on. */
     private static String work(IntegrationKind kind) {
         return kind == IntegrationKind.GITHUB ? "pull request" : "merge request";
@@ -150,7 +158,7 @@ public class ReviewCommandListener {
             case REQUESTER_QUOTA_EXHAUSTED ->
                 "you have asked for the most reviews allowed in one hour. Ask again later.";
             case CONCURRENT_DUPLICATE -> "a review of this " + work(kind) + " is already running.";
-            case MEMBER_AI_DECLINED -> "your account does not take part in AI practice reviews in this workspace.";
+            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED -> notAvailable(kind);
             case WORKSPACE_INACTIVE -> "the workspace is not active.";
             case BOT_AUTHOR, BOT_REVIEWER -> "it does not review work by bots.";
             case OUT_OF_REVIEW_SCOPE ->
@@ -165,7 +173,7 @@ public class ReviewCommandListener {
         return switch (rejected.reason()) {
             case WORKSPACE_INACTIVE -> "the workspace is not active.";
             case BUDGET_UNAVAILABLE -> "the workspace's review budget is used up.";
-            case MODEL_UNAVAILABLE -> "no AI model is available for practice review.";
+            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED -> notAvailable(kind);
             case ITEM_INELIGIBLE ->
                 rejected.eventReason() == null
                         ? "no practice reviews this " + work(kind) + "."

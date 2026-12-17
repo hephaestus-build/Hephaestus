@@ -53,24 +53,17 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         }
     }
 
-    private WorkspaceStatementInspector newInspector(TenancyEnforcement mode) {
-        return new WorkspaceStatementInspector(scopedTables, mode, reporter, parseFailureCounter);
+    private WorkspaceStatementInspector newInspector() {
+        return new WorkspaceStatementInspector(scopedTables, reporter, parseFailureCounter);
     }
 
     // short-circuits
-
-    @Test
-    void offModeSkipsEverything() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.OFF);
-        inspector.inspect("SELECT * FROM pull_request");
-        verifyNoInteractions(reporter, scopedTables);
-    }
 
     // Closing the scope is the operation; its binding is intentionally unread.
     @SuppressWarnings("try")
     @Test
     void bypassActiveSkipsEverything() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
 
         try (TenancyBypass.Scope ignored = TenancyBypass.open("test")) {
             inspector.inspect("SELECT * FROM pull_request");
@@ -80,7 +73,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
 
     @Test
     void blankSqlIsIgnored() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect(null);
         inspector.inspect("");
         inspector.inspect("   ");
@@ -90,24 +83,24 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void shouldReportAnUnknownStatementFormBeforeReadingColumnNames() {
         String sql = "VALUES ('workspace_id')";
-        newInspector(TenancyEnforcement.THROW).inspect(sql);
+        newInspector().inspect(sql);
 
-        verify(reporter).report(sql, Set.of(), TenancyEnforcement.THROW);
+        verify(reporter).report(sql, Set.of());
         verify(parseFailureCounter).increment();
     }
 
     @Test
     void shouldCheckTheOuterStatementForm() {
         String sql = "EXPLAIN SELECT title FROM practice WHERE workspace_id = ?";
-        newInspector(TenancyEnforcement.THROW).inspect(sql);
+        newInspector().inspect(sql);
 
-        verify(reporter).report(sql, Set.of(), TenancyEnforcement.THROW);
+        verify(reporter).report(sql, Set.of());
         verify(parseFailureCounter).increment();
     }
 
     @Test
     void shouldRecognizeAStatementAfterLeadingComments() {
-        newInspector(TenancyEnforcement.THROW)
+        newInspector()
                 .inspect(
                         "/* load practices */ -- workspace request\nSELECT title FROM practice WHERE workspace_id = ?");
 
@@ -118,7 +111,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void shouldIgnoreTableNamesInLongLiteralsAndComments() {
         String text = "example ".repeat(1024);
         String sql = "INSERT INTO audit_fixture (title) VALUES ('" + text + "FROM practice') /* JOIN feedback */";
-        newInspector(TenancyEnforcement.THROW).inspect(sql);
+        newInspector().inspect(sql);
 
         verifyNoInteractions(scopedTables, reporter, parseFailureCounter);
     }
@@ -129,10 +122,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         TenancyConfiguration configuration = new TenancyConfiguration();
         Counter analysisFailures = configuration.tenancyParseFailureCounter(registry);
         WorkspaceStatementInspector inspector = new WorkspaceStatementInspector(
-                scopedTables,
-                TenancyEnforcement.THROW,
-                configuration.tenancyViolationReporter(registry),
-                analysisFailures);
+                scopedTables, configuration.tenancyViolationReporter(registry), analysisFailures);
 
         assertThatThrownBy(() -> inspector.inspect("VALUES (1)")).isInstanceOf(TenancyViolationException.class);
         assertThatThrownBy(() -> inspector.inspect("VALUES (1)")).isInstanceOf(TenancyViolationException.class);
@@ -150,9 +140,9 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "SELECT title FROM practice";
         when(scopedTables.isScoped("practice")).thenThrow(new IllegalStateException("Missing table mapping"));
 
-        newInspector(TenancyEnforcement.THROW).inspect(sql);
+        newInspector().inspect(sql);
 
-        verify(reporter).report(sql, Set.of(), TenancyEnforcement.THROW);
+        verify(reporter).report(sql, Set.of());
         verify(parseFailureCounter).increment();
     }
 
@@ -160,14 +150,14 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
 
     @Test
     void predicateMatchShortCircuitsParser() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("SELECT * FROM pull_request WHERE workspace_id = ?");
         verifyNoInteractions(reporter, scopedTables);
     }
 
     @Test
     void inPredicateMatchShortCircuits() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("SELECT * FROM pull_request WHERE workspace_id IN (?, ?)");
         verifyNoInteractions(reporter, scopedTables);
     }
@@ -178,7 +168,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         //   (col1, workspace_id) IN ((?, ?))
         // The inspector MUST treat this as a legitimate workspace_id reference and not
         // throw.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         String sql = "select wm.account_id, wm.workspace_id from membership wm "
                 + "where (wm.account_id, wm.workspace_id) in ((?,?))";
         inspector.inspect(sql);
@@ -224,7 +214,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
 
     @Test
     void shouldAcceptMirrorReadWhenTheMonitoredScopeBindsTheWorkspace() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         for (String sql : List.of(
                 "SELECT r.id FROM repository r JOIN repository_to_monitor rtm ON rtm.name_with_owner = r.name_with_owner"
                         + " WHERE rtm.workspace_id = ?",
@@ -250,30 +240,56 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRejectAnUnmappedMirrorReadKey() {
+        when(scopedTables.isScoped("issue")).thenReturn(true);
+        assertMirrorViolation("select i.id from issue i where i.author_id=?", "issue");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"delete from issue where author_id=?", "update issue set title=? where repository_id=?"})
+    void shouldRejectAMirrorWriteByAnUnmappedKey(String sql) {
+        when(scopedTables.isScoped("issue")).thenReturn(true);
+        assertMirrorViolation(sql, "issue");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "select i.id from issue i where i.provider_id=? and i.native_id=?",
+                "select m.user_id from organization_membership m where m.organization_id=?",
+                "select cp.commit_id from commit_pull_request cp where cp.pull_request_id=?"
+            })
+    void shouldAcceptMirrorReadsByTheirSyncScope(String sql) {
+        lenient().when(scopedTables.isScoped(anyString())).thenReturn(true);
+        newInspector().inspect(sql);
+        verifyNoInteractions(reporter);
+    }
+
+    @Test
     void shouldAcceptMirrorPrimaryKeyLoad() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("SELECT r1_0.id, r1_0.name_with_owner FROM repository r1_0 WHERE r1_0.id = ?");
         verifyNoInteractions(reporter);
     }
 
     @Test
     void shouldKeepAcceptingAWorkspaceTableThatOnlyNamesItsWorkspaceColumn() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("SELECT f.id FROM feedback f JOIN item i ON i.workspace_id = f.workspace_id");
         verifyNoInteractions(reporter);
     }
 
     private void assertMirrorViolation(String sql, String mirror) {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of(mirror), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of(mirror));
     }
 
     // load by a list of bound keys (ADR 0004 fast paths)
 
     @Test
     void shouldAcceptALoadByAListOfBoundKeys() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id,r1_0.name_with_owner from repository r1_0 where r1_0.id in (?,?)");
         inspector.inspect("select r1_0.id from repository r1_0 where r1_0.id in ( ? )");
         verifyNoInteractions(reporter);
@@ -281,7 +297,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
 
     @Test
     void shouldReportALoadOutsideAListOfBoundKeys() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("repository")).thenReturn(true);
         List<String> statements = List.of(
                 "select r1_0.id from repository r1_0 where r1_0.id not in (?,?)",
@@ -294,7 +310,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
             inspector.inspect(sql);
         }
         for (String sql : statements) {
-            verify(reporter).report(sql, Set.of("repository"), TenancyEnforcement.LOG);
+            verify(reporter).report(sql, Set.of("repository"));
         }
     }
 
@@ -327,7 +343,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("review")).thenReturn(true);
         String sql = reviewKeyList(4_000);
         assertThat(sql).hasSizeLessThan(8192);
-        onSmallStack(() -> newInspector(TenancyEnforcement.THROW).inspect(sql));
+        onSmallStack(() -> newInspector().inspect(sql));
         verifyNoInteractions(reporter);
     }
 
@@ -335,8 +351,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void shouldReportALoadByAKeyListLongerThanTheFastPathReads() {
         when(scopedTables.isScoped("review")).thenReturn(true);
         String sql = reviewKeyList(10_000);
-        onSmallStack(() -> newInspector(TenancyEnforcement.LOG).inspect(sql));
-        verify(reporter).report(sql, Set.of("review"), TenancyEnforcement.LOG);
+        onSmallStack(() -> newInspector().inspect(sql));
+        verify(reporter).report(sql, Set.of("review"));
     }
 
     // load by the complete composite key (ADR 0004 fast paths)
@@ -346,7 +362,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     private WorkspaceStatementInspector reviewerKeyInspector() {
         when(scopedTables.isScoped(REVIEWERS)).thenReturn(true);
         when(scopedTables.primaryKeyColumns(REVIEWERS)).thenReturn(Set.of("pull_request_id", "user_id"));
-        return newInspector(TenancyEnforcement.LOG);
+        return newInspector();
     }
 
     @Test
@@ -356,7 +372,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 + " rr1_0 where (rr1_0.pull_request_id,rr1_0.user_id) in ((?,?))");
         inspector.inspect("select rr1_0.review_state from " + REVIEWERS
                 + " rr1_0 where (rr1_0.user_id, rr1_0.pull_request_id) in ((?, ?), (?, ?))");
-        verify(reporter, never()).report(any(), any(), any());
+        verify(reporter, never()).report(any(), any());
     }
 
     @Test
@@ -366,14 +382,14 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 + " rr1_0 where (rr1_0.pull_request_id,rr1_0.user_id) in (" + "(?,?),".repeat(1_299) + "(?,?))";
         assertThat(sql).hasSizeLessThan(8192);
         onSmallStack(() -> inspector.inspect(sql));
-        verify(reporter, never()).report(any(), any(), any());
+        verify(reporter, never()).report(any(), any());
     }
 
     @Test
     void shouldReportALoadByPartOfTheCompositeKey() {
         String sql = "select rr1_0.review_state from " + REVIEWERS + " rr1_0 where (rr1_0.pull_request_id) in ((?))";
         reviewerKeyInspector().inspect(sql);
-        verify(reporter).report(sql, Set.of(REVIEWERS), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of(REVIEWERS));
     }
 
     @Test
@@ -381,7 +397,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "select rr1_0.review_state from " + REVIEWERS
                 + " rr1_0 where (rr1_0.pull_request_id,rr1_0.user_id,rr1_0.review_state) in ((?,?,?))";
         reviewerKeyInspector().inspect(sql);
-        verify(reporter).report(sql, Set.of(REVIEWERS), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of(REVIEWERS));
     }
 
     @Test
@@ -389,7 +405,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "select rr1_0.review_state from " + REVIEWERS
                 + " rr1_0 where (rr1_0.pull_request_id,rr1_0.user_id) in ((?,?)) or rr1_0.review_state=?";
         reviewerKeyInspector().inspect(sql);
-        verify(reporter).report(sql, Set.of(REVIEWERS), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of(REVIEWERS));
     }
 
     @Test
@@ -397,33 +413,33 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "select rr1_0.review_state from " + REVIEWERS
                 + " rr1_0 where (rr1_0.pull_request_id,rr1_0.user_id) in ((?,?),(?))";
         reviewerKeyInspector().inspect(sql);
-        verify(reporter).report(sql, Set.of(REVIEWERS), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of(REVIEWERS));
     }
 
     // table extraction
 
     @Test
     void unguardedScopedTableIsReported() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("pull_request")).thenReturn(true);
         inspector.inspect("SELECT * FROM pull_request");
-        verify(reporter).report("SELECT * FROM pull_request", Set.of("pull_request"), TenancyEnforcement.LOG);
+        verify(reporter).report("SELECT * FROM pull_request", Set.of("pull_request"));
     }
 
     @Test
     void globalTableQueryIsNotReported() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("user")).thenReturn(false);
         inspector.inspect("SELECT * FROM \"user\"");
-        verify(reporter, never()).report(any(), any(), any());
+        verify(reporter, never()).report(any(), any());
     }
 
     @Test
     void schemaQualifiedTableIsUnqualifiedBeforeLookup() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("pull_request")).thenReturn(true);
         inspector.inspect("SELECT * FROM public.pull_request");
-        verify(reporter).report("SELECT * FROM public.pull_request", Set.of("pull_request"), TenancyEnforcement.LOG);
+        verify(reporter).report("SELECT * FROM public.pull_request", Set.of("pull_request"));
     }
 
     @Test
@@ -431,11 +447,11 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // @Query native queries can contain Postgres casts like
         // CONCAT(:id\:\:text, ...). The inspector MUST NOT propagate exceptions on those —
         // would brick UserRepository.tryAcquireLoginLock and the whole context.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         String sql = "SELECT pg_try_advisory_xact_lock(hashtext(CONCAT(?\\:\\:text, ':', LOWER(?))))";
         String returned = inspector.inspect(sql);
         assertThat(returned).isEqualTo(sql);
-        verify(reporter, never()).report(any(), any(), any());
+        verify(reporter, never()).report(any(), any());
     }
 
     // DML semantics
@@ -443,7 +459,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void insertOnScopedTableIsAllowed() {
         // The INSERT of bound values at flush time reads no workspace rows.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("insert into result (id, title, practice_id) values (?, ?, ?)");
         verifyNoInteractions(reporter, scopedTables);
     }
@@ -457,18 +473,18 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
             })
     void shouldInspectTheReadInsideAnInsert(String sql) {
         when(scopedTables.isScoped("practice")).thenReturn(true);
-        newInspector(TenancyEnforcement.THROW).inspect(sql);
+        newInspector().inspect(sql);
 
-        verify(reporter).report(sql, Set.of("practice"), TenancyEnforcement.THROW);
+        verify(reporter).report(sql, Set.of("practice"));
     }
 
     @Test
     void shouldInspectTheTableExpressionInsideAnInsert() {
         String sql = "INSERT INTO audit_fixture TABLE practice";
         when(scopedTables.isScoped("practice")).thenReturn(true);
-        newInspector(TenancyEnforcement.THROW).inspect(sql);
+        newInspector().inspect(sql);
 
-        verify(reporter).report(sql, Set.of("practice"), TenancyEnforcement.THROW);
+        verify(reporter).report(sql, Set.of("practice"));
     }
 
     @Test
@@ -477,25 +493,28 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // loaded into the persistence context within a workspace-checked transaction;
         // requiring an additional workspace_id predicate would force @WorkspaceAgnostic
         // onto every repository.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("delete from practice where id=?");
         verifyNoInteractions(reporter);
     }
 
     @Test
     void pkOnlyUpdateOnScopedTableIsAllowed() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("update practice set name=?, updated_at=? where id=?");
         verifyNoInteractions(reporter);
     }
 
     @Test
     void deleteJoinTableByParentFkIsAllowed() {
+        when(scopedTables.isSingleKeyColumn("issue_blocking", "blocked_issue_id", true))
+                .thenReturn(true);
         // @ManyToMany cascade-delete on the join table when a parent is removed:
         // Hibernate emits DELETE FROM join_table WHERE <parent>_id = ?. Safe — the caller
         // already had the parent's PK (workspace-scoped at retrieval).
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("delete from issue_blocking where blocked_issue_id=?");
+        verify(scopedTables).isSingleKeyColumn("issue_blocking", "blocked_issue_id", true);
         verifyNoInteractions(reporter);
     }
 
@@ -503,7 +522,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void deleteManyToManyJoinTableRowByBothKeysIsAllowed() {
         // Removing one element of a @ManyToMany: Hibernate deletes the join-table row by both
         // foreign keys. The table is known from the mapping metamodel, not from its name.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isManyToManyJoinTable("issue_label")).thenReturn(true);
         inspector.inspect("delete from issue_label where issue_id=? and label_id=?");
         inspector.inspect("DELETE FROM \"issue_label\" WHERE \"issue_id\"=? AND \"label_id\"=?");
@@ -514,16 +533,16 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void twoForeignKeysOnAnEntityTableStillRequireWorkspaceId() {
         // feedback.id is the key; developer_id and review_id are ordinary columns, so
         // this shape must not pass on the strength of two *_id names.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("feedback")).thenReturn(true);
         String sql = "delete from feedback where developer_id=? and review_id=?";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("feedback"), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of("feedback"));
     }
 
     @Test
     void joinTableAllowanceIsDeleteByBothKeysAndNothingElse() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("issue_label")).thenReturn(true);
         when(scopedTables.isManyToManyJoinTable("issue_label")).thenReturn(true);
         for (String sql : List.of(
@@ -532,14 +551,14 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 "update issue_label set label_id=? where issue_id=? and label_id=?",
                 "delete from issue_label where issue_id=? and label_id=? and version=?")) {
             inspector.inspect(sql);
-            verify(reporter).report(sql, Set.of("issue_label"), TenancyEnforcement.LOG);
+            verify(reporter).report(sql, Set.of("issue_label"));
         }
     }
 
     @Test
     void optimisticLockUpdateIsAllowed() {
         // Hibernate appends "AND version = ?" to UPDATEs for entities with @Version.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("update notification_subscription set enabled=?,kind=?,version=? where id=? and version=?");
         verifyNoInteractions(reporter);
     }
@@ -548,18 +567,17 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void deleteWithExtraPredicateStillRequiresWorkspaceId() {
         // The key-only allowance covers conjunctions of keys, never a non-key column: that is a
         // hand-written query where we still want the workspace_id discipline.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("practice")).thenReturn(true);
         inspector.inspect("delete from practice where id=? and slug=?");
-        verify(reporter)
-                .report("delete from practice where id=? and slug=?", Set.of("practice"), TenancyEnforcement.LOG);
+        verify(reporter).report("delete from practice where id=? and slug=?", Set.of("practice"));
     }
 
     @Test
     void hibernateEntityLoadByPkIsAllowed() {
         // Hibernate-emitted entity load / lazy fetch SQL: SELECT ... FROM table alias
         // WHERE alias.id = ?. Safe because the caller already had the surrogate PK.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id,r1_0.archived,r1_0.created_at,r1_0.html_url,r1_0.name "
                 + "from repository r1_0 where r1_0.id=?");
         verifyNoInteractions(reporter);
@@ -568,7 +586,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void hibernateEntityLoadByPkWithJoinsIsAllowed() {
         // Eager @ManyToOne fetches add LEFT JOINs but the WHERE is still <alias>.id = ?.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id,o1_0.id,o1_0.login "
                 + "from repository r1_0 "
                 + "left join organization o1_0 on r1_0.organization_id=o1_0.id "
@@ -579,26 +597,24 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void selectWithoutPkPredicateStillEnforced() {
         // Don't let PK-only allowance leak into broader SELECT patterns.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("pull_request")).thenReturn(true);
         inspector.inspect("select pr1_0.id from pull_request pr1_0 where pr1_0.state=?");
-        verify(reporter)
-                .report(
-                        "select pr1_0.id from pull_request pr1_0 where pr1_0.state=?",
-                        Set.of("pull_request"),
-                        TenancyEnforcement.LOG);
+        verify(reporter).report("select pr1_0.id from pull_request pr1_0 where pr1_0.state=?", Set.of("pull_request"));
     }
 
     @Test
     void hibernateCollectionLoadByParentFkIsAllowed() {
+        when(scopedTables.isSingleKeyColumn("issue_label", "label_id", false)).thenReturn(true);
         // Hibernate-emitted @ManyToMany collection initialisation queries the join table
         // filtered by the parent's FK column. The join table inherits scope from the
         // parent's PK, which the caller already had.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select i1_0.label_id,i1_1.id,i1_1.body,i1_1.title "
                 + "from issue_label i1_0 "
                 + "join issue i1_1 on i1_0.issue_id=i1_1.id "
                 + "where i1_0.label_id=?");
+        verify(scopedTables).isSingleKeyColumn("issue_label", "label_id", false);
         verifyNoInteractions(reporter);
     }
 
@@ -607,26 +623,26 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // A derived findByDeveloperId: one *_id predicate, but not a key the caller held, so it reaches every
         // workspace's rows that name that developer.
         when(scopedTables.isScoped("review_item")).thenReturn(true);
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id,r1_0.state from review_item r1_0 where r1_0.developer_id=?");
-        verify(reporter).report(any(), eq(Set.of("review_item")), eq(TenancyEnforcement.LOG));
+        verify(reporter).report(any(), eq(Set.of("review_item")));
     }
 
     @Test
     void writeByAForeignKeyThatNoCollectionMapsIsReported() {
         when(scopedTables.isScoped("review_item")).thenReturn(true);
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("update review_item set state=? where developer_id=?");
-        verify(reporter).report(any(), eq(Set.of("review_item")), eq(TenancyEnforcement.LOG));
+        verify(reporter).report(any(), eq(Set.of("review_item")));
     }
 
     @Test
     void everyTableOfACommaJoinIsChecked() {
         // Only the first table after FROM was read, so a scoped table later in the list escaped the check.
         when(scopedTables.isScoped("practice")).thenReturn(true);
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select l.name from label_catalog l, practice p where p.slug=l.name");
-        verify(reporter).report(any(), eq(Set.of("practice")), eq(TenancyEnforcement.LOG));
+        verify(reporter).report(any(), eq(Set.of("practice")));
     }
 
     @Test
@@ -635,69 +651,69 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // would reach every row that names the parent.
         when(scopedTables.isScoped("review_item")).thenReturn(true);
         when(scopedTables.isSingleKeyColumn("review_item", "review_id", false)).thenReturn(true);
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id,r1_0.state from review_item r1_0 where r1_0.review_id=?");
         verifyNoInteractions(reporter);
         inspector.inspect("update review_item set state=? where review_id=?");
-        verify(reporter).report(any(), eq(Set.of("review_item")), eq(TenancyEnforcement.LOG));
+        verify(reporter).report(any(), eq(Set.of("review_item")));
     }
 
     @Test
     void negatedKeyIsReported() {
         when(scopedTables.isScoped("review_item")).thenReturn(true);
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id from review_item r1_0 where not r1_0.id=?");
-        verify(reporter).report(any(), eq(Set.of("review_item")), eq(TenancyEnforcement.LOG));
+        verify(reporter).report(any(), eq(Set.of("review_item")));
     }
 
     @Test
     void keyComparedOutsideTheWhereClauseIsReported() {
         when(scopedTables.isScoped("review_item")).thenReturn(true);
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id=? as mine,r1_0.state from review_item r1_0 where r1_0.developer_id=?");
-        verify(reporter).report(any(), eq(Set.of("review_item")), eq(TenancyEnforcement.LOG));
+        verify(reporter).report(any(), eq(Set.of("review_item")));
     }
 
     @Test
     void keyInASubqueryDoesNotExemptTheOuterTable() {
         when(scopedTables.isScoped("practice")).thenReturn(true);
         when(scopedTables.isScoped("result")).thenReturn(true);
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select (select 1 from result r where r.id=?) as x, p.slug from practice p where p.slug=?");
-        verify(reporter).report(any(), eq(Set.of("practice", "result")), eq(TenancyEnforcement.LOG));
+        verify(reporter).report(any(), eq(Set.of("practice", "result")));
     }
 
     @Test
     void aKeyedUnionBranchDoesNotExemptAnUnkeyedOne() {
         when(scopedTables.isScoped("practice")).thenReturn(true);
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect(
                 "select p.id from practice p where p.id=? union all select p.id from practice p where p.slug=?");
-        verify(reporter).report(any(), eq(Set.of("practice")), eq(TenancyEnforcement.LOG));
+        verify(reporter).report(any(), eq(Set.of("practice")));
     }
 
     @Test
     void aDisjunctionIsNotHiddenByPostgresStringQuoting() {
         when(scopedTables.isScoped("practice")).thenReturn(true);
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select p.id from practice p where p.slug = E'\\'' or true or p.slug = '' and p.id = ?");
         inspector.inspect("select p.id from practice p where p.slug = $$'$$ or true or p.slug = $$'$$ and p.id = ?");
-        verify(reporter, times(2)).report(any(), eq(Set.of("practice")), eq(TenancyEnforcement.LOG));
+        verify(reporter, times(2)).report(any(), eq(Set.of("practice")));
     }
 
     @Test
     void aKeyInsideANestedSubqueryDoesNotPinTheOuterRows() {
         when(scopedTables.isScoped("practice")).thenReturn(true);
         when(scopedTables.isScoped("result")).thenReturn(true);
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select p.id from practice p where exists (select 1 from result p where p.id=?)");
-        verify(reporter).report(any(), eq(Set.of("practice", "result")), eq(TenancyEnforcement.LOG));
+        verify(reporter).report(any(), eq(Set.of("practice", "result")));
     }
 
     @Test
     void mirrorReadByItsScopeInEachUnionBranchIsAllowedButNotBehindADerivedTable() {
         when(scopedTables.isScoped("git_commit")).thenReturn(true);
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         String branch =
                 "select distinct on (gc.author_email) gc.author_email as email, gc.sha as sha from git_commit gc"
                         + " where gc.repository_id = ? and gc.author_id is null";
@@ -705,26 +721,30 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         verifyNoInteractions(reporter);
 
         inspector.inspect("select sub.email, sub.sha from (" + branch + ") sub");
-        verify(reporter).report(any(), eq(Set.of("git_commit")), eq(TenancyEnforcement.LOG));
+        verify(reporter).report(any(), eq(Set.of("git_commit")));
     }
 
     @Test
     void hibernateOneToManyByParentFkIsAllowed() {
+        when(scopedTables.isSingleKeyColumn("issue_comment", "issue_id", false)).thenReturn(true);
         // @OneToMany owned by the child via FK: SELECT c.* FROM comment c WHERE c.issue_id = ?
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select c1_0.id,c1_0.body from issue_comment c1_0 where c1_0.issue_id=?");
+        verify(scopedTables).isSingleKeyColumn("issue_comment", "issue_id", false);
         verifyNoInteractions(reporter);
     }
 
     @Test
     void hibernateBatchedCollectionLoadByParentFkIsAllowed() {
+        when(scopedTables.isSingleKeyColumn("label", "repository_id", false)).thenReturn(true);
         // The query that took production down: Repository.labels carries @BatchSize, so Hibernate
         // fills several repositories' label collections in one round trip and writes the parent FK
         // predicate as "= any(?)" rather than "= ?". Same safety argument as the unbatched form —
         // the caller already held every key in the array — so it stays on the fast path.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select l1_0.repository_id,l1_0.id,l1_0.color,l1_0.name "
                 + "from label l1_0 where l1_0.repository_id=any(?)");
+        verify(scopedTables).isSingleKeyColumn("label", "repository_id", false);
         verifyNoInteractions(reporter);
     }
 
@@ -732,21 +752,21 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void batchedParentFkDisjoinedWithOrStillEnforced() {
         // The batched form earns the fast path only while the array predicate is what pins the
         // result set. A disjunction widens it past those keys exactly as it does for "= ?".
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("label")).thenReturn(true);
         String sql = "select l1_0.id from label l1_0 where l1_0.repository_id=any(?) or l1_0.color='ffffff'";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("label"), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of("label"));
     }
 
     @Test
     void pkPredicateDisjoinedWithOrStillEnforced() {
         // Disjunctions can broaden a primary-key query beyond one row; additional conjunctions cannot.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("practice")).thenReturn(true);
         String sql = "select p1_0.id from practice p1_0 where p1_0.id=? or p1_0.hidden=false";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("practice"), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of("practice"));
     }
 
     @Test
@@ -755,7 +775,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // correlation-free EXISTS guard, stays on the PK-only fast path — the projected result set
         // is
         // still the one keyed row, so it is tenancy-safe by construction.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select p1_0.id from practice p1_0 where p1_0.id=? and exists (select 1 from result" + " o)");
         verifyNoInteractions(reporter);
     }
@@ -767,18 +787,18 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // scoped lookup: unqualify strips every stray quote char so the lowercase name still
         // resolves to the
         // scoped set (degrade toward OVER-reporting, never under-reporting).
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("practice")).thenReturn(true);
         String sql = "select x from \"practice where y=?";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("practice"), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of("practice"));
     }
 
     @Test
     void hibernateSingleTableInheritanceLoadIsAllowed() {
         // Single-table inheritance: SELECT … FROM issue alias WHERE alias.id = ? AND
         // alias.<discriminator> = '<subtype>'. The PK predicate still pins the result set.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select pr1_0.id,pr1_0.body,pr1_0.title "
                 + "from issue pr1_0 "
                 + "where pr1_0.id=? and pr1_0.issue_type='PullRequest'");
@@ -791,7 +811,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void updateByCompleteCompositeKeyIsAllowed() {
         // The production shape: an @EmbeddedId association entity carrying a payload column.
         // Collaborator sync aborted on this until the key came from the metamodel.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         // Without this the table is unscoped, the standard check passes it anyway, and the
         // assertion below holds even if the rule under test never fires.
         when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
@@ -804,7 +824,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
 
     @Test
     void compositeKeyAllowanceToleratesTheOptimisticLock() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
         when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
         inspector.inspect("update repository_collaborator set permission=? where repository_id=? and"
@@ -816,7 +836,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void aPartialOrPaddedKeyIsNotACompleteKey() {
         // Fewer columns than the key reaches more than one row; more columns is a hand-written
         // query the standard check must still see.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
         when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
         for (String sql : List.of(
@@ -827,26 +847,26 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 "delete from repository_collaborator where repository_id=? and user_id in"
                         + " (select id from \"user\")")) {
             inspector.inspect(sql);
-            verify(reporter).report(sql, Set.of("repository_collaborator"), TenancyEnforcement.LOG);
+            verify(reporter).report(sql, Set.of("repository_collaborator"));
         }
     }
 
     @Test
     void aTableTheMetamodelDoesNotKnowFailsClosed() {
         // Before ApplicationReady the key map is empty. Unsure must mean reported, not allowed.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
         when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of());
         String sql = "update repository_collaborator set permission=? where repository_id=? and" + " user_id=?";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("repository_collaborator"), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of("repository_collaborator"));
     }
 
     @Test
     void aSingleColumnKeyIsCoveredTooWhenTheMetamodelNamesIt() {
         // `code`, not `id`: KEY_EQUALS_PARAMETER matches only `id` or `*_id`, so a key named this
         // way can reach the allowance under test and nothing else.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.THROW);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("bad_practice")).thenReturn(true);
         when(scopedTables.primaryKeyColumns("bad_practice")).thenReturn(Set.of("code"));
         inspector.inspect("update bad_practice set title=? where code=?");
@@ -857,7 +877,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void aWhereClauseHiddenBehindACommentIsNotAWhereClause() {
         // PostgreSQL reads the second line as a comment and updates every row, so the statement the
         // database runs has no WHERE at all.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
         when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
         for (String sql : List.of(
@@ -866,27 +886,27 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 "update repository_collaborator set permission=? where repository_id=? and"
                         + " user_id=? -- and more")) {
             inspector.inspect(sql);
-            verify(reporter).report(sql, Set.of("repository_collaborator"), TenancyEnforcement.LOG);
+            verify(reporter).report(sql, Set.of("repository_collaborator"));
         }
     }
 
     @Test
     void aKeyedTargetDoesNotExemptWhatItsAssignmentReads() {
         // One row changes, but the value written is read from every workspace's rows.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
         when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
         String sql = "update repository_collaborator set permission=(select max(permission) from "
                 + "repository_collaborator) where repository_id=? and user_id=?";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("repository_collaborator"), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of("repository_collaborator"));
     }
 
     @Test
     void anAssignmentMustBeABoundParameterAndNotAnExpressionThatReads() {
         // PostgreSQL spells a read more than one way. `TABLE t` is a SELECT equivalent, so a
         // keyword blacklist cannot decide this; only "every assignment is a bound parameter" can.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
         when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
         for (String sql : List.of(
@@ -898,13 +918,13 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 "update repository_collaborator set permission=coalesce(permission,?) where"
                         + " repository_id=? and user_id=?")) {
             inspector.inspect(sql);
-            verify(reporter).report(sql, Set.of("repository_collaborator"), TenancyEnforcement.LOG);
+            verify(reporter).report(sql, Set.of("repository_collaborator"));
         }
     }
 
     @Test
     void theSingleKeyFormIsHeldToTheSameRules() {
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
         for (String sql : List.of(
                 "update repository_collaborator set permission=?\n-- where repository_id=?",
@@ -914,7 +934,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                         + " repository_collaborator) then ? else ? end where"
                         + " repository_id=?")) {
             inspector.inspect(sql);
-            verify(reporter).report(sql, Set.of("repository_collaborator"), TenancyEnforcement.LOG);
+            verify(reporter).report(sql, Set.of("repository_collaborator"));
         }
     }
 
@@ -922,11 +942,11 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void aStatementLongerThanTheOrmEmitsDeclinesTheFastPath() {
         // The bound keeps a reluctant match over pathological whitespace from costing more than the
         // check it would have skipped. Declining is safe: the standard check still reports.
-        WorkspaceStatementInspector inspector = newInspector(TenancyEnforcement.LOG);
+        WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
         when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
         String sql = "delete from repository_collaborator where repository_id" + " ".repeat(9000) + "=? and user_id=?";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("repository_collaborator"), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of("repository_collaborator"));
     }
 }

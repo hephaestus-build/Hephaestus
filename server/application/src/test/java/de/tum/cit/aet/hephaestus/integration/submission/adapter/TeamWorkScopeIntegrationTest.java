@@ -98,8 +98,8 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(beforeA).isAfter(keepUntil);
         assertThat(beforeB).isAfter(keepUntil);
 
-        var request = Map.of("courseEndsOn", endsOn.toString());
-        var confirmed = Map.of("courseEndsOn", endsOn.toString(), "confirm", true);
+        var request = Map.of("defaultProjectEndsOn", endsOn.toString());
+        var confirmed = Map.of("defaultProjectEndsOn", endsOn.toString(), "confirm", true);
         retention(request)
                 .expectStatus()
                 .isEqualTo(409)
@@ -113,7 +113,7 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.courseEndsOn")
+                .jsonPath("$.defaultProjectEndsOn")
                 .isEqualTo(endsOn.toString());
 
         assertThat(expiresAt(a)).isEqualTo(keepUntil);

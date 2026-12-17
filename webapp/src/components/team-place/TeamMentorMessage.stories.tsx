@@ -39,7 +39,7 @@ export const Default = meta.story({
 export const ReviewFeedback = meta.story({
 	args: { message: { ...ANSWER, kind: "REVIEW_FEEDBACK" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("region", { name: "Cited in the work" })).toBeVisible();
+		await expect(canvas.getByRole("group", { name: "Cited in the work" })).toBeVisible();
 	},
 });
 
@@ -69,9 +69,7 @@ export const NotMentoringThisReview = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Hephaestus is not mentoring this review. The observations are below."),
-		).toBeVisible();
+		await expect(canvas.getByText("Hephaestus is not mentoring this review.")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /What Hephaestus used/u })).toBeNull();
 	},
 });
@@ -93,7 +91,7 @@ export const Stale = meta.story({
 				"This message is hidden because something it rests on is no longer available.",
 			),
 		).toBeVisible();
-		await expect(canvas.queryByRole("region", { name: "Cited in the work" })).toBeNull();
+		await expect(canvas.queryByRole("group", { name: "Cited in the work" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /What Hephaestus used/u })).toBeNull();
 	},
 });

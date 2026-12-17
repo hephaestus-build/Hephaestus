@@ -190,43 +190,6 @@ public class ConversationTurnService {
         return new Submission(turn, question, true);
     }
 
-    public record DigestRequest(String requestId, String text, ObjectNode facts, Instant startBy) {}
-
-    /** A digest is a system stimulus on the same conversation ledger, with no invented user question. */
-    @Transactional
-    public boolean submitDigest(long workspaceId, UUID conversationId, DigestRequest request) {
-        ConversationService.holdWrite(
-                writeFence,
-                conversations
-                        .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
-                        .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString())));
-        Conversation conversation = entryService.lock(workspaceId, conversationId);
-        if (turns.findByWorkspaceIdAndRequestId(workspaceId, request.requestId())
-                        .isPresent()
-                || entries.existsByWorkspaceIdAndRequestId(workspaceId, request.requestId())) return false;
-        UUID runId = runs.enqueueDigest(workspaceId, conversationId, request.startBy());
-        ConversationTurn turn = turns.saveAndFlush(new ConversationTurn(
-                conversation,
-                request.requestId(),
-                ConversationTurn.Surface.SYSTEM,
-                null,
-                ConversationAnchors.stored(List.of()),
-                runId,
-                clock.instant()));
-        ConversationEntry stimulus = entryService.insert(
-                conversation,
-                ConversationEntryDraft.digest(
-                        request.text(),
-                        request.facts()
-                                .deepCopy()
-                                .put("startBy", request.startBy().toString()),
-                        request.requestId(),
-                        turn.getId()));
-        entryService.appended(conversation, List.of(stimulus));
-        events.publishEvent(ConversationLedgerEvents.TurnChanged.of(turn));
-        return true;
-    }
-
     /**
      * Starts the turn of a run that the caller's claim just leased under {@code epoch}. Empty when a stop holds the
      * turn: the caller then rolls its claim back, and the stop ends the run.
@@ -376,6 +339,11 @@ public class ConversationTurnService {
         ended.recordFailure(cause, callKind, callStatus);
     }
 
+    /** The kind of failure that a turn's sandbox reported in {@code cause} ({@link ConversationTurn#sandboxDetail}). */
+    public @Nullable String sandboxDetail(@Nullable String cause) {
+        return ConversationTurn.sandboxDetail(cause);
+    }
+
     /**
      * Stops a turn. A queued turn ends with its run. A running turn's holder may still end it with what it wrote, for
      * the run's grace ({@link TurnRuns#stopped}). Stopping a turn that already ended changes nothing.
@@ -521,20 +489,19 @@ public class ConversationTurnService {
         return turns.databaseNow();
     }
 
-    /** Whether the turn exists and the transaction's owner may read it. */
-    @Transactional(readOnly = true)
-    public boolean readable(long workspaceId, UUID turnId) {
-        return turns.findByIdAndWorkspaceId(turnId, workspaceId).isPresent();
-    }
-
     /** The real question or proactive stimulus that started the turn. */
     @Transactional(readOnly = true)
     public ConversationEntry question(long workspaceId, UUID turnId) {
         return entries.findStimulus(workspaceId, turnId);
     }
 
+    /** The turn, or empty when it is gone, for example after the person's erasure. */
+    public Optional<ConversationTurn> find(long workspaceId, UUID turnId) {
+        return turns.findByIdAndWorkspaceId(turnId, workspaceId);
+    }
+
     public ConversationTurn require(long workspaceId, UUID turnId) {
-        return turns.findByIdAndWorkspaceId(turnId, workspaceId)
+        return find(workspaceId, turnId)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
     }
 
@@ -543,15 +510,22 @@ public class ConversationTurnService {
      * {@code show_feedback} calls of the turn whose tool result succeeded, in the order Hephaestus showed it.
      */
     @Transactional(readOnly = true)
-    public Answer answer(long workspaceId, UUID turnId) {
-        ConversationTurn turn = require(workspaceId, turnId);
+    public Optional<Answer> findAnswer(long workspaceId, UUID turnId) {
+        // Empty when the turn or its conversation is gone, for example after the person's erasure.
+        Optional<ConversationTurn> found = find(workspaceId, turnId);
+        if (found.isEmpty()) return Optional.empty();
+        ConversationTurn turn = found.get();
+        Optional<Long> owner =
+                conversations.findAccountIdByIdAndWorkspaceId(turn.getConversationId(), turn.getWorkspaceId());
+        if (owner.isEmpty()) return Optional.empty();
+        long accountId = owner.get();
         List<ConversationEntry> messages = entries
                 .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(workspaceId, turnId, ConversationEntry.Kind.ANSWER)
                 .stream()
                 .filter(entry -> !entry.isRedacted())
                 .toList();
         if (messages.isEmpty()) {
-            return new Answer(turn, accountId(turn), null, Map.of());
+            return Optional.of(new Answer(turn, accountId, null, Map.of()));
         }
         Set<ConversationPiEntries.ShownCall> succeeded = entries.shownLinkCalls(workspaceId, List.of(turnId));
         Map<UUID, UUID> shown = new LinkedHashMap<>();
@@ -562,7 +536,7 @@ public class ConversationTurnService {
                 }
             }
         }
-        return new Answer(turn, accountId(turn), messages.getLast().getId(), Collections.unmodifiableMap(shown));
+        return Optional.of(new Answer(turn, accountId, messages.getLast().getId(), Collections.unmodifiableMap(shown)));
     }
 
     /**

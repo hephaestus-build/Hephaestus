@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review.schedule;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchStatus;
@@ -28,6 +29,7 @@ public class ReviewScheduleBatchOpener {
     private final ReviewBatchProperties properties;
     private final WorkspaceQueries workspaces;
     private final ReviewRepository reviews;
+    private final ScanScopes scanScopes;
 
     @Transactional
     @WorkspaceAgnostic("Opens a globally selected due schedule using its stored workspace")
@@ -42,7 +44,7 @@ public class ReviewScheduleBatchOpener {
         if (batches.existsByWorkspaceIdAndStatusIn(
                 schedule.getWorkspaceId(), List.of(ReviewBatchStatus.RUNNING, ReviewBatchStatus.PAUSED)))
             return ReviewScheduleOutcome.SKIPPED_BATCH_UNDER_WAY;
-        if (schedule.getKind().equals("scm.repository")
+        if (scanScopes.contains(schedule.getKind())
                 && reviews.existsByWorkspaceIdAndKindAndStatusIn(
                         schedule.getWorkspaceId(), ReviewKind.SCAN, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING)))
             return ReviewScheduleOutcome.SKIPPED_BATCH_UNDER_WAY;

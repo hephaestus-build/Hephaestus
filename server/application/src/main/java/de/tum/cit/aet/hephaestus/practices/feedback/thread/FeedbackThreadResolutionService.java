@@ -4,7 +4,9 @@ import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackTargetResolver;
@@ -13,6 +15,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
@@ -48,14 +51,11 @@ public class FeedbackThreadResolutionService {
                             : FeedbackThreadStopReason.UNAVAILABLE);
             return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         }
-        var matching = writers.stream()
-                .filter(writer -> writer.kind() == target.integration().kind())
-                .toList();
-        if (matching.size() != 1) {
+        var writer = writerFor(target);
+        if (writer == null) {
             steps.stop(workspaceId, ask, FeedbackThreadStopReason.UNSUPPORTED);
             return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
         }
-        var writer = matching.getFirst();
         String actor = writer.actor(target);
         if (actor == null) return new ActionResult.Retry(ACTOR_UNKNOWN);
         var refused = steps.begin(
@@ -68,8 +68,30 @@ public class FeedbackThreadResolutionService {
         return steps.settle(workspaceId, ask, writer.resolveThread(target, plan.copy(), plan.resolved(), actor));
     }
 
+    CheckResult check(long workspaceId, FeedbackThreadResolver.Payload ask) {
+        var plan = steps.checkPlan(workspaceId, ask);
+        if (plan == null) return new CheckResult.Unknown();
+        try {
+            var target = targets.resolveExisting(plan.feedback());
+            var writer = writerFor(target);
+            Boolean resolved = writer == null ? null : writer.readResolved(target, plan.copy());
+            if (resolved == null) return new CheckResult.Unknown();
+            return resolved == plan.resolved() ? new CheckResult.Found(null) : new CheckResult.Absent();
+        } catch (FeedbackTargetResolver.TargetUnavailable | FeedbackNotSentException unavailable) {
+            return new CheckResult.Unknown();
+        }
+    }
+
+    private @Nullable ThreadResolutionWriter writerFor(FeedbackTarget target) {
+        var matching = writers.stream()
+                .filter(writer -> writer.kind() == target.integration().kind())
+                .toList();
+        return matching.size() == 1 ? matching.getFirst() : null;
+    }
+
     /** Ends the ask of an action that ended without confirming it, whoever ended it. */
     void ended(long workspaceId, FeedbackThreadResolver.Payload ask, ActionState state) {
-        if (state != ActionState.DONE) steps.stop(workspaceId, ask, FeedbackThreadStopReason.FAILED);
+        if (state == ActionState.DONE) steps.confirmed(workspaceId, ask);
+        else steps.stop(workspaceId, ask, FeedbackThreadStopReason.FAILED);
     }
 }

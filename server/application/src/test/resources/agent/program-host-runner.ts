@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
 	appendFileSync,
@@ -325,8 +326,11 @@ export interface RunnerExit {
 }
 
 // Run in a child process so the test process can keep answering proxy requests.
-/** The credential that `runRunner` gives the runner. */
-export const RUNNER_CREDENTIAL = "job-token";
+/**
+ * The credential that `runRunner` gives the runner. It is unique to each test process: a test that searches every
+ * process environment on the host for it must not find a value that another run on the same host holds.
+ */
+export const RUNNER_CREDENTIAL = `job-token-${randomUUID()}`;
 
 export async function runRunner(
 	cwd: string,
@@ -532,6 +536,12 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		const request: unknown = typeof init?.body === "string" ? parseJson(init.body) : {};
 		if (url.endsWith("/start-practice")) {
 			return Response.json({ practiceSlug: field(request, "practiceSlug"), current: true });
+		}
+		if (url.endsWith("/check-result")) {
+			// Admission finds nothing that a correction would answer.
+			const results = field(request, "results");
+			const practiceSlug = Array.isArray(results) ? field(results[0], "practiceSlug") : undefined;
+			return Response.json({ practiceSlug, correctable: false, refusals: [] });
 		}
 		if (url.endsWith("/stage-result")) {
 			const outcomes: unknown[] = [field(request, "results"), field(request, "nonResults")].flatMap(
@@ -790,6 +800,35 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	// first call, or for good when null.
 	const startRefusals = parseJson(process.env.PI_HOST_START_REFUSED ?? "{}");
 	const refusedSince = new Map<string, number>();
+	const grantedCorrections = new Map<string, string>();
+	let lostChecks = 0;
+	const checkResult = (init?: RequestInit): Response => {
+		// PI_HOST_CHECK_REFUSALS: what admission would refuse of a checked result. As on the server, the first check
+		// that finds a refusal grants the practice's one correction, and a check of the same result again answers as
+		// the grant did. PI_HOST_CHECK_FAILURES: how many checks the server answers but the runner never receives.
+		assert.ok(typeof init?.body === "string");
+		const request = parseJson(init.body);
+		capture("checked", { body: request });
+		assert.ok(isJsonObject(request));
+		const { results } = request;
+		assert.ok(Array.isArray(results) && results.length === 1);
+		const practiceSlug = String(field(results[0], "practiceSlug"));
+		const checked = JSON.stringify(field(results[0], "candidate"));
+		const refusals = parseJson(process.env.PI_HOST_CHECK_REFUSALS ?? "[]");
+		const refused = Array.isArray(refusals) && refusals.length > 0;
+		if (refused && !grantedCorrections.has(practiceSlug)) {
+			grantedCorrections.set(practiceSlug, checked);
+		}
+		if (lostChecks < Number(process.env.PI_HOST_CHECK_FAILURES ?? "0")) {
+			lostChecks += 1;
+			throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+		}
+		return Response.json({
+			practiceSlug,
+			correctable: refused && grantedCorrections.get(practiceSlug) === checked,
+			refusals,
+		});
+	};
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);
 		if (url.endsWith("/start-practice")) {
@@ -807,6 +846,9 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 				}
 			}
 			return Response.json({ practiceSlug: request.practiceSlug, current: true });
+		}
+		if (url.endsWith("/check-result")) {
+			return checkResult(init);
 		}
 		if (url.endsWith("/stage-result")) {
 			assert.ok(typeof init?.body === "string");
@@ -927,8 +969,12 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 				const candidate: unknown = hasText(process.env.PI_HOST_SESSION_CANDIDATE)
 					? parseJson(process.env.PI_HOST_SESSION_CANDIDATE)
 					: SESSION_CANDIDATE;
+				// One correction, or a list of them that the session submits in turn.
 				const correction = process.env.PI_HOST_SESSION_CORRECTION;
-				const candidates = hasText(correction) ? [candidate, parseJson(correction)] : [candidate];
+				const candidates: unknown[] = [
+					candidate,
+					...(hasText(correction) ? [parseJson(correction)].flat() : []),
+				];
 				if (process.env.PI_HOST_PROBLEM_DRAFTS === "true") {
 					assert.ok(typeof candidate === "object" && candidate !== null);
 					const problems = field(candidate, "problems");
@@ -1090,7 +1136,11 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 						await holdUntilStarted(slug);
 						if (behaviour === "budget") {
 							while (!isAborted()) {
-								const response = await agent.streamFunction({ maxTokens: 16_384 }, {}, {});
+								const response = await agent.streamFunction(
+									{ maxTokens: 16_384 },
+									{ messages: [] },
+									{},
+								);
 								await response.result();
 								const output = Math.min(100, requestedOutput);
 								emit({
@@ -1117,7 +1167,11 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 							await Promise.withResolvers<never>().promise;
 						}
 						if (behaviour === "gateway") {
-							const response = await agent.streamFunction({ maxTokens: 16_384 }, {}, {});
+							const response = await agent.streamFunction(
+								{ maxTokens: 16_384 },
+								{ messages: [] },
+								{},
+							);
 							await response.result();
 							return;
 						}
@@ -1185,7 +1239,11 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 								await read.execute("scan-read", { path: process.env.PI_HOST_SCAN_PATH }),
 							);
 						}
-						const response = await agent.streamFunction({ maxTokens: 16_384 }, {}, {});
+						const response = await agent.streamFunction(
+							{ maxTokens: 16_384 },
+							{ messages: [] },
+							{},
+						);
 						await response.result();
 						const submits = behaviour === "submit" || behaviour === "read-change";
 						emit({

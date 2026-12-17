@@ -1,5 +1,5 @@
 /**
- * Moves this branch's unreleased migrations after the newest migration on the base branch.
+ * Moves this branch's unreleased migrations after the newest migration on the base branch or main.
  *
  *   vp run db:reorder [--base <revision>]          rename out-of-order files with `git mv`
  *   vp run db:reorder --check [--base <revision>]  exit 1 and name the files, change nothing
@@ -10,7 +10,7 @@
  *
  * Liquibase reads `next/` in filename order, and a released file never moves
  * (`docs/contributor/database-migration.mdx` § Changelog immutability policy). So a branch file that
- * sorts at or before the base's newest file must take a later name before it merges. The rename keeps
+ * sorts at or before the newest file on the base or main must take a later name. The rename keeps
  * the slug, the content and the relative order of the branch's files. The change set ids keep their
  * timestamps: Liquibase identifies a change set by id, author and file name together.
  */
@@ -47,22 +47,31 @@ export function reorder(
 	now: number,
 	queued: readonly string[] = [],
 ): Rename[] {
+	return planReorder(base, branch, now, queued)?.renames ?? [];
+}
+
+function planReorder(
+	base: readonly string[],
+	branch: readonly string[],
+	now: number,
+	queued: readonly string[],
+) {
+	const history = new Set(base.map((file) => path.posix.basename(file)));
 	const own = new Set(branch);
-	const newest = [...base, ...queued.filter((file) => !own.has(file))]
-		.map((file) => path.posix.basename(file))
-		.toSorted()
-		.at(-1);
+	const ahead = queued.filter((file) => !own.has(file)).map((file) => path.posix.basename(file));
+	const newest = [...history, ...ahead].toSorted().at(-1);
 	const mine = branch.toSorted();
 	const first = mine[0];
 	if (newest === undefined || first === undefined || path.posix.basename(first) > newest) {
-		return [];
+		return;
 	}
 	const taken = [newest, ...mine];
-	return mine.map((from) => {
+	const renames = mine.map((from) => {
 		const name = migrationFilename(slugOf(from), taken, now);
 		taken.push(name);
 		return { from, to: `${path.posix.dirname(from)}/${name}` };
 	});
+	return { newest, fromQueue: !history.has(newest), renames };
 }
 
 /** The `next/` names that one commit of `QUEUE_QUERY` lists; none when it has no such directory. */
@@ -127,6 +136,7 @@ export function readQueue(cwd: string): string[] {
 		cwd,
 		encoding: "utf8",
 		env: environmentWithoutGitRepository(),
+		maxBuffer: CAPTURE_LIMIT_BYTES,
 	});
 	const repository = githubRepository(origin.status === 0 ? origin.stdout.trim() : "");
 	if (repository === undefined) {
@@ -173,8 +183,12 @@ function git(cwd: string, ...args: string[]): string[] {
 const changelogsAt = (cwd: string, revision: string, directory: string): string[] =>
 	git(cwd, "ls-tree", "-r", "--name-only", `${revision}^{tree}`, "--", `${directory}/`);
 
-/** Check the event's additions even if the checkout is a merge with an older main. */
-function checkCiOrder(eventBase: string, cwd: string): void {
+/** The order problem for additions committed between the ownership base and HEAD. */
+export function committedOrderProblem(
+	eventBase: string,
+	cwd: string,
+	{ queued = [], fetchMain = true }: { queued?: readonly string[]; fetchMain?: boolean } = {},
+): string | undefined {
 	const base = git(cwd, "rev-parse", "--verify", "--end-of-options", `${eventBase}^{commit}`)[0];
 	if (base === undefined) {
 		throw new Error("Could not resolve the event base.");
@@ -198,27 +212,31 @@ function checkCiOrder(eventBase: string, cwd: string): void {
 		return;
 	}
 	const mainRef = "refs/remotes/origin/main";
-	git(cwd, "fetch", "--no-tags", "--quiet", "origin", `+refs/heads/main:${mainRef}`);
+	if (fetchMain) {
+		git(cwd, "fetch", "--no-tags", "--quiet", "origin", `+refs/heads/main:${mainRef}`);
+	}
+	// A local check can use an explicit base in a repository with no origin/main.
+	const mainRevision = fetchMain || hasCommit(cwd, mainRef) ? mainRef : undefined;
 	// A rerun can see a migration from this event already on main. Identical files are now history.
-	const changedFromMain = new Set(changes(mainRef, "AMT"));
+	const changedFromMain = new Set(
+		mainRevision === undefined ? added : changes(mainRevision, "AMT"),
+	);
 	const pending = added.filter((file) => changedFromMain.has(file));
 	for (const file of pending) {
 		migrationTime(file);
 	}
-	const history = [mainRef, base].flatMap((revision) =>
+	const history = (mainRevision === undefined ? [base] : [mainRevision, base]).flatMap((revision) =>
 		changelogsAt(cwd, revision, NEXT_CHANGELOG_DIRECTORY).filter((file) => file.endsWith(".xml")),
 	);
-	const renames = reorder(history, pending, 0);
-	if (renames.length > 0) {
-		const newest = history.toSorted().at(-1);
-		throw new Error(
-			[
-				`New migrations must sort after ${path.posix.basename(newest ?? "")}, the latest migration on main or in the queue entry ahead.`,
-				...renames.map(({ from, to }) => `git mv -- ${from} ${to}`),
-				"Commit and push the rename. Run `vp run db:reorder` to rename against the latest main and queue.",
-			].join("\n"),
-		);
+	const plan = planReorder(history, pending, 0, queued);
+	if (plan === undefined) {
+		return;
 	}
+	return [
+		`New migrations must sort after ${plan.newest}, the latest migration on main or in the queue entry ahead.`,
+		...plan.renames.map(({ from, to }) => `git mv -- ${from} ${to}`),
+		"Commit and push the rename. Run `vp run db:reorder` to rename against the latest main and queue.",
+	].join("\n");
 }
 
 /** The base's `next/` files, and the tracked or untracked ones the base does not have. */
@@ -241,32 +259,86 @@ export function migrations(
 	};
 }
 
-/** Every changelog file on `base`, on `origin/main` or in a release tag. */
-function releasedFiles(cwd: string, base: string): Set<string> {
-	const revisions = [base, "origin/main", ...git(cwd, "tag", "--list", "v*")].filter(
-		(revision) =>
-			spawnSync("git", ["rev-parse", "--verify", "--quiet", `${revision}^{commit}`], {
+function hasCommit(cwd: string, revision: string): boolean {
+	return (
+		spawnSync(
+			"git",
+			["rev-parse", "--verify", "--quiet", "--end-of-options", `${revision}^{commit}`],
+			{
 				cwd,
 				env: environmentWithoutGitRepository(),
-			}).status === 0,
+				stdio: "ignore",
+			},
+		).status === 0
+	);
+}
+
+/** Every changelog file on `base`, on `origin/main` or in a release tag. */
+function releasedFiles(cwd: string, base: string): Set<string> {
+	const revisions = [base, "origin/main", ...git(cwd, "tag", "--list", "v*")].filter((revision) =>
+		hasCommit(cwd, revision),
 	);
 	return new Set(revisions.flatMap((revision) => changelogsAt(cwd, revision, CHANGELOG_DIRECTORY)));
 }
 
 /**
- * Stages the renames that put this branch's migrations after `base`, and returns them. Throws,
- * changing nothing, when a rename would move a file that the base, main or a release has.
+ * The committed blob, or the working tree's blob for a file that HEAD does not have yet.
+ * Local edits to a committed collision can make it look like main's history.
+ */
+function branchBlob(cwd: string, file: string): string | undefined {
+	const committed = spawnSync("git", ["rev-parse", "--verify", "--quiet", `HEAD:${file}`], {
+		cwd,
+		encoding: "utf8",
+		env: environmentWithoutGitRepository(),
+		maxBuffer: CAPTURE_LIMIT_BYTES,
+	});
+	return committed.status === 0 ? committed.stdout.trim() : git(cwd, "hash-object", "--", file)[0];
+}
+
+function branchOrder(base: string, cwd: string, queued: readonly string[]) {
+	const found = migrations(base, cwd);
+	const onMain =
+		base !== "origin/main" && hasCommit(cwd, "origin/main")
+			? changelogsAt(cwd, "origin/main", NEXT_CHANGELOG_DIRECTORY).filter((file) =>
+					file.endsWith(".xml"),
+				)
+			: [];
+	// A stacked head that merged main carries main's files, which its stack base lacks. A file identical to main's at the
+	// same path is main's history. A different file at that path stays the branch's own, so the refusal below names it.
+	const mainBlobs = new Map(
+		onMain.map((file) => [file, git(cwd, "rev-parse", `origin/main:${file}`)[0]]),
+	);
+	const own = found.branch.filter((file) => {
+		const blob = mainBlobs.get(file);
+		return blob === undefined || branchBlob(cwd, file) !== blob;
+	});
+	const plan = planReorder([...found.base, ...onMain], own, Date.now(), queued);
+	if (plan === undefined) {
+		return;
+	}
+	const revision = onMain.some((file) => path.posix.basename(file) === plan.newest)
+		? "origin/main"
+		: base;
+	const where = plan.fromQueue
+		? "the newest that the merge queue adds"
+		: `the newest on ${revision}`;
+	return { ...plan, where };
+}
+
+/**
+ * Stages the renames that put this branch's migrations after the base, main and the merge queue.
+ * Throws before staging when a rename would move a file that the base, main or a release has.
  */
 export function reorderMigrations(
 	base: string,
 	cwd = process.cwd(),
 	queued: readonly string[] = [],
 ): Rename[] {
-	const found = migrations(base, cwd);
-	const renames = reorder(found.base, found.branch, Date.now(), queued);
-	if (renames.length === 0) {
+	const plan = branchOrder(base, cwd, queued);
+	if (plan === undefined) {
 		return [];
 	}
+	const { renames } = plan;
 	const refused = refusals(renames, releasedFiles(cwd, base));
 	if (refused.length > 0) {
 		throw new Error(
@@ -286,29 +358,19 @@ export function reorderMigrations(
 	return renames;
 }
 
-/** The message for a branch whose migrations sort too early, or undefined when they are in order. */
+/** The order problem for migrations that the local reorder command can see. */
 export function orderProblem(
 	base: string,
 	cwd = process.cwd(),
 	queued: readonly string[] = [],
 ): string | undefined {
-	const found = migrations(base, cwd);
-	const renames = reorder(found.base, found.branch, Date.now(), queued);
-	if (renames.length === 0) {
+	const plan = branchOrder(base, cwd, queued);
+	if (plan === undefined) {
 		return undefined;
 	}
-	const own = new Set(found.branch);
-	// A queued head also lists the base's files; only the others are what the queue adds.
-	const ahead = queued.filter((file) => !own.has(file) && !found.base.includes(file));
-	const newest =
-		[...found.base, ...ahead]
-			.toSorted((a, b) => path.posix.basename(a).localeCompare(path.posix.basename(b)))
-			.at(-1) ?? "";
-	const where = ahead.includes(newest)
-		? "the newest that the merge queue adds"
-		: `the newest on ${base}`;
+	const { newest, where, renames } = plan;
 	return [
-		`These migrations sort at or before ${path.posix.basename(newest)}, ${where}:`,
+		`These migrations sort at or before ${newest}, ${where}:`,
 		...renames.map(({ from }) => `  ${path.posix.basename(from)}`),
 		"The merge queue rejects them. Run `vp run db:reorder`, commit the rename, and push.",
 	].join("\n");
@@ -335,6 +397,7 @@ function refuseFork(cwd: string): void {
 		{
 			cwd,
 			encoding: "utf8",
+			maxBuffer: CAPTURE_LIMIT_BYTES,
 		},
 	);
 	if (fork.status !== 0 || fork.stdout.trim() !== "false") {
@@ -358,7 +421,10 @@ function main(): void {
 		if (values.check !== true) {
 			throw new Error("--from requires --check.");
 		}
-		checkCiOrder(values.from, cwd);
+		const problem = committedOrderProblem(values.from, cwd);
+		if (problem !== undefined) {
+			throw new Error(problem);
+		}
 		return;
 	}
 	if (values.check === true) {

@@ -6,6 +6,7 @@ import type { Practice, PracticeDefinition } from "@/api/types.gen";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
+import { nextFrame } from "@/test/async";
 
 import {
 	catalogOrigin,
@@ -42,6 +43,33 @@ function withDefinition(practice: Practice, definition: Partial<PracticeDefiniti
 
 const nameOf = (practice: Practice) => currentDefinition(practice).name;
 
+/** How close to a viewport edge a held drag pointer starts the page scrolling (`@ui-sdk/core` auto-scroll). */
+const AUTO_SCROLL_EDGE = 48;
+
+/**
+ * Scrolls the page so the middles of `elements` sit inside the viewport, away from its edges. While a
+ * drag is held near an edge, the page scrolls and the dragged practice follows whatever group then
+ * lies under the pointer, so a drop that a play holds there lands wherever the scroll has reached. A
+ * layout in which the elements do not fit fails here instead of in the drop.
+ */
+async function keepDragAwayFromEdges(...elements: HTMLElement[]) {
+	const middles = () =>
+		elements.map((element) => {
+			const rect = element.getBoundingClientRect();
+			return rect.top + rect.height / 2;
+		});
+	const before = middles();
+	window.scrollBy({
+		top: (Math.min(...before) + Math.max(...before)) / 2 - window.innerHeight / 2,
+		behavior: "instant",
+	});
+	await nextFrame();
+	for (const middle of middles()) {
+		await expect(middle).toBeGreaterThan(AUTO_SCROLL_EDGE);
+		await expect(middle).toBeLessThan(window.innerHeight - AUTO_SCROLL_EDGE);
+	}
+}
+
 const longNamedGroup = {
 	...reviewReadyGroup,
 	name: "Packaging work so reviewers can understand its purpose without reconstructing context",
@@ -63,9 +91,8 @@ const practices = [
 	issuePractice,
 ];
 
-// The size a workspace installs the shipped catalogue at.
-const scaleGroups = [
-	"Submitting review-ready work",
+const scaleGroupNames = [
+	"Submitting review-ready work with enough context for someone joining the project",
 	"Writing issues a maintainer can act on",
 	"Reviewing other people's work",
 	"Testing what changed",
@@ -73,7 +100,13 @@ const scaleGroups = [
 	"Keeping the build green",
 	"Talking about work in the open",
 	"Dependencies and supply chain",
-].map((name, index) => ({
+	"Maintaining the release process",
+	"Responding to feedback",
+	"Making the project easier to run",
+	"Planning the next change",
+];
+
+const scaleGroups = scaleGroupNames.map((name, index) => ({
 	...reviewReadyGroup,
 	id: String(100 + index),
 	slug: `scale-group-${index}`,
@@ -81,20 +114,25 @@ const scaleGroups = [
 	position: index,
 }));
 
-const scalePractices = scaleGroups.flatMap((group, groupIndex) =>
-	[
-		"states the motivation",
-		"links the issue it closes",
-		"lists the steps a reviewer ran",
-		"keeps the change reviewable in one sitting",
-	].map((suffix, practiceIndex) => ({
-		...withDefinition(prDescriptionPractice, { name: `${group.name}: ${suffix}` }),
-		id: String(1000 + groupIndex * 10 + practiceIndex),
-		slug: `${group.slug}-${practiceIndex}`,
-		groupSlug: group.slug,
-		position: practiceIndex,
-	})),
-);
+const densePracticeName = (index: number) =>
+	`Change ${index + 1} explains its purpose and includes the steps a reviewer can run`;
+const scalePractices = [
+	...scaleGroups.slice(0, -1).flatMap((group, groupIndex) =>
+		Array.from({ length: groupIndex === 0 ? 40 : 2 }, (_, position) => ({
+			...withDefinition(prDescriptionPractice, {
+				name:
+					groupIndex === 0
+						? densePracticeName(position)
+						: `${group.name}: check ${position + 1} has steps a reviewer can run`,
+			}),
+			id: String(1000 + groupIndex * 100 + position),
+			slug: `${group.slug}-${position}`,
+			groupSlug: group.slug,
+			position,
+		})),
+	),
+	mockUnassignedPractice,
+];
 
 const idlePending = {
 	groupSlugs: new Set<string>(),
@@ -343,6 +381,7 @@ export const InstanceCatalogFailed = meta.story({
 			onOpenChange: fn(),
 			state: {
 				status: "error",
+				pending: false,
 				// 5xx is the classifier's retryable branch; a bare Error renders no Retry button.
 				error: { status: 503, detail: "Catalog service unavailable" },
 				onRetry: fn(),
@@ -386,7 +425,39 @@ export const AtScale = meta.story({
 	args: { groups: scaleGroups, practices: scalePractices },
 	parameters: { chromatic: { viewports: [320, 1440] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByRole("button", { name: /^Reorder /u })).toHaveLength(40);
+		await expect(canvas.getAllByRole("button", { name: /^Reorder /u })).toHaveLength(73);
+		await expect(canvas.getByText("No practices here")).toBeVisible();
+		await expect(canvas.getByText("Unassigned", { exact: true })).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
+export const KeyboardReordersAtScale = meta.story({
+	args: AtScale.input.args,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(window.innerWidth).toBe(320);
+		const denseGroup = canvas
+			.getByText(scaleGroupNames[0] ?? "")
+			.closest('[data-slot="accordion-item"]');
+		if (!(denseGroup instanceof HTMLElement)) {
+			throw new Error("The group with 40 practices did not render");
+		}
+		const group = within(denseGroup);
+		const name = densePracticeName(0);
+		const handle = group.getByRole("button", { name: `Reorder ${name}` });
+		const row = handle.closest('[role="listitem"]');
+		await expect(group.getAllByRole("listitem")).toHaveLength(40);
+		handle.focus();
+
+		await userEvent.keyboard("[Space][End]");
+		await expect(group.getAllByRole("listitem").at(-1)).toBe(row);
+		await expect(args.onMovePractice).not.toHaveBeenCalled();
+		await waitFor(async () => expect(handle).toHaveFocus());
+		await userEvent.keyboard("[Space]");
+
+		await expect(args.onMovePractice).toHaveBeenCalledWith("scale-group-0-0", "scale-group-0", 39);
 		await expectNoPageOverflow();
 	},
 });
@@ -476,13 +547,6 @@ export const MoveGroupWithoutDragging = meta.story({
 	},
 });
 
-/**
- * Space picks the first row up, Arrow Down moves it past the next row, Space drops it there. The
- * dragged row has a long name and its drag preview has its own height; where the move lands must
- * not depend on either. Each step waits on the exact words a screen reader hears, so the drop waits
- * for the move to reach the second place, and real key presses let dnd-kit's keyboard sensor, which
- * starts listening a task after the pick-up, take every key.
- */
 export const KeyboardReordering = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
@@ -515,12 +579,12 @@ export const Reordering = meta.story({
 			canvas.getByRole("button", {
 				name: `Reorder ${nameOf(mockPracticeLongText)}`,
 			}),
-		).toBeDisabled();
+		).toHaveAttribute("aria-disabled", "true");
 		await expect(
 			canvas.getByRole("button", {
 				name: `Reorder ${nameOf(mockUnassignedPractice)}`,
 			}),
-		).toBeEnabled();
+		).not.toHaveAttribute("aria-disabled", "true");
 	},
 });
 
@@ -591,12 +655,11 @@ export const CrossGroupDrag = meta.story({
 			throw new Error("Destination group not rendered");
 		}
 		const destination = within(destinationGroup).getByText("No practices here");
-		const sourceRow = handle.closest('[data-slot="item"]');
-		if (!(sourceRow instanceof HTMLElement)) {
-			throw new Error("Practice row not rendered");
-		}
+		await keepDragAwayFromEdges(handle, destination);
 		const start = handle.getBoundingClientRect();
 		const end = destination.getBoundingClientRect();
+		const coords = { x: end.left + end.width / 2, y: end.top + end.height / 2 };
+		const scrollTop = window.scrollY;
 
 		await userEvent.pointer([
 			{
@@ -604,34 +667,17 @@ export const CrossGroupDrag = meta.story({
 				coords: { x: start.left + start.width / 2, y: start.top + start.height / 2 },
 				keys: "[MouseLeft>]",
 			},
-			{
-				target: handle,
-				coords: { x: start.left + start.width / 2, y: start.top + start.height / 2 + 10 },
-			},
+			{ target: destination, coords },
 		]);
-		await expect(handle).toBeVisible();
-		const dragPreview = await waitFor(async () => {
-			const rows = screen
-				.getAllByText(nameOf(prDescriptionPractice))
-				.map((name) => name.closest('[data-slot="item"]'))
-				.filter((row): row is HTMLElement => row instanceof HTMLElement && row !== sourceRow);
-			await expect(rows).toHaveLength(1);
-			const [previewRow] = rows;
-			if (!previewRow) {
-				throw new Error("The drag preview row disappeared");
-			}
-			return previewRow;
-		});
 		await expect(
-			Math.abs(dragPreview.getBoundingClientRect().width - sourceRow.getBoundingClientRect().width),
-		).toBeLessThan(1);
-		await userEvent.pointer([
-			{
-				target: destination,
-				coords: { x: end.left + end.width / 2, y: end.top + end.height / 2 },
-			},
-			{ target: destination, keys: "[/MouseLeft]" },
-		]);
+			await within(destinationGroup).findByRole("button", {
+				name: `Reorder ${nameOf(prDescriptionPractice)}`,
+			}),
+		).toBeVisible();
+		await expect(args.onMovePractice).not.toHaveBeenCalled();
+		await expect(window.scrollY).toBe(scrollTop);
+
+		await userEvent.pointer({ target: destinationGroup, coords, keys: "[/MouseLeft]" });
 
 		await expect(args.onMovePractice).toHaveBeenCalledWith(
 			prDescriptionPractice.slug,
@@ -655,10 +701,13 @@ export const BetweenRowsDrag = meta.story({
 		const source = prDescriptionPractice;
 		const anchor = testCoveragePractice;
 		const handle = canvas.getByRole("button", { name: `Reorder ${nameOf(source)}` });
-		const anchorRow = canvas.getByText(nameOf(anchor)).closest<HTMLElement>('[data-slot="item"]');
+		const anchorRow = canvas
+			.getByRole("button", { name: `Reorder ${nameOf(anchor)}` })
+			.closest<HTMLElement>('[role="listitem"]');
 		if (!anchorRow) {
 			throw new Error("Destination practice row not rendered");
 		}
+		await keepDragAwayFromEdges(handle, anchorRow);
 		const start = handle.getBoundingClientRect();
 		const end = anchorRow.getBoundingClientRect();
 
@@ -706,6 +755,7 @@ export const BlockedDestinationDrag = meta.story({
 			throw new Error("Blocked destination group not rendered");
 		}
 		const destination = within(destinationGroup).getByText("No practices here");
+		await keepDragAwayFromEdges(handle, destination);
 		const start = handle.getBoundingClientRect();
 		const end = destination.getBoundingClientRect();
 
@@ -833,7 +883,7 @@ export const FeedbackModeLevels = meta.story({
 			{
 				...withDefinition(prDescriptionPractice, { name: "Its group decided" }),
 				slug: "from-group",
-				feedbackMode: inheritedFeedbackMode("APPROVE_FIRST", "GROUP"),
+				feedbackMode: inheritedFeedbackMode("ON_REQUEST", "GROUP"),
 			},
 			{
 				...withDefinition(prDescriptionPractice, { name: "Singled out" }),
@@ -847,7 +897,7 @@ export const FeedbackModeLevels = meta.story({
 		// just as well if every row carried the same one, which is the mix-up this story is about.
 		const expected = [
 			["Nobody has touched this one", "Automatic", "Follows the workspace default"],
-			["Its group decided", "Approve first", `Follows ${reviewReadyGroup.name}`],
+			["Its group decided", "On request", `Follows ${reviewReadyGroup.name}`],
 			["Singled out", "Off", "Set for this practice"],
 		] as const;
 
@@ -864,6 +914,30 @@ export const FeedbackModeLevels = meta.story({
 	},
 });
 
+/** Automatic with the work copy off at some level: the row says nothing is posted on the work. */
+export const AutomaticWithTheWorkCopyOff = meta.story({
+	args: {
+		groups: mockGroups,
+		practices: [
+			{
+				...withDefinition(prDescriptionPractice, { name: "Quiet on the work" }),
+				slug: "quiet-on-the-work",
+				groupSlug: reviewReadyGroup.slug,
+				feedbackMode: inheritedFeedbackMode("AUTOMATIC", "WORKSPACE", false),
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		const listitem = canvas.getByText("Quiet on the work").closest('[role="listitem"]');
+		if (!(listitem instanceof HTMLElement)) {
+			throw new Error("No row for the practice");
+		}
+		const row = within(listitem);
+		await expect(row.getByText("Automatic")).toBeVisible();
+		await expect(row.getByText("Nothing is posted on the work")).toBeVisible();
+	},
+});
+
 export const FeedbackModeIsReadOnlyHere = meta.story({
 	args: {
 		groups: mockGroups,
@@ -872,7 +946,7 @@ export const FeedbackModeIsReadOnlyHere = meta.story({
 				...withDefinition(prDescriptionPractice, { name: "Set here" }),
 				slug: "held",
 				groupSlug: reviewReadyGroup.slug,
-				feedbackMode: chosenFeedbackMode("APPROVE_FIRST"),
+				feedbackMode: chosenFeedbackMode("ON_REQUEST"),
 			},
 		],
 	},

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.core.action;
 
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -8,12 +10,14 @@ import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The restore barrier's short transactions: each one statement of {@link RestoreBarrierRepository}. */
+/** The restore barrier's short transactions. */
 @Component
+@ConditionalOnServerRole
 @RequiredArgsConstructor
-class RestoreCheckStore {
+public class RestoreCheckStore {
 
     /** One claimed check, as {@link RestoreChecks} runs it. */
     record CheckClaim(
@@ -21,9 +25,11 @@ class RestoreCheckStore {
             @Nullable Long workspaceId,
             ActionKind kind,
             String idempotencyKey,
+            String deliveryKey,
             String payload,
             @Nullable String readbackRef,
             @Nullable String nativeRecipient,
+            Instant barrierHeldSince,
             UUID token,
             int checks) {}
 
@@ -44,7 +50,13 @@ class RestoreCheckStore {
     /** Ends one pending action that no provider can prove. {@code onEnd} runs in this transaction. */
     @Transactional
     public Optional<ActionStore.Settled> suppress(UUID id, Consumer<ActionEnded> onEnd) {
-        return ended(barrier.endUnproven(id, "SUPPRESSED"), onEnd);
+        return ended(barrier.endUnproven(id, "SUPPRESSED", null, null), false, onEnd);
+    }
+
+    /** Records a completed target read for the barrier named by the check, in its settle transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordTargetRead(long workspaceId, String providerTarget, Instant barrierHeldSince) {
+        barrier.recordTargetRead(workspaceId, providerTarget, barrierHeldSince);
     }
 
     @Transactional
@@ -55,9 +67,11 @@ class RestoreCheckStore {
                         row.getWorkspaceId(),
                         ActionKind.valueOf(row.getKind()),
                         row.getIdempotencyKey(),
+                        row.getDeliveryKey(),
                         row.getPayload(),
                         row.getReadbackRef(),
                         row.getNativeRecipient(),
+                        row.getBarrierHeldSince(),
                         row.getToken(),
                         row.getChecks()))
                 .toList();
@@ -65,20 +79,23 @@ class RestoreCheckStore {
 
     /**
      * Records what one check proved; empty unless it ended the action. A check whose lease moved on records nothing.
-     * {@code onEnd} runs in this transaction, so the domain row ends with the action.
+     * The token-guarded update locks the action. The follow-up and the end hook run under that lock.
      */
     @Transactional
-    public Optional<ActionStore.Settled> settle(CheckClaim claim, CheckResult result, Consumer<ActionEnded> onEnd) {
-        return switch (result) {
-            case CheckResult.Found found -> ended(barrier.found(claim.id(), claim.token(), found.readbackRef()), onEnd);
-            case CheckResult.Located located -> {
-                barrier.decided(claim.id(), claim.token(), "LOCATED");
-                yield Optional.empty();
-            }
-            case CheckResult.Absent absent -> {
-                barrier.decided(claim.id(), claim.token(), "ABSENT");
-                yield Optional.empty();
-            }
+    public Optional<ActionStore.Settled> settle(
+            CheckClaim claim, CheckResult.Decision decision, Runnable followUp, Consumer<ActionEnded> onEnd) {
+        Consumer<ActionEnded> finish = action -> {
+            followUp.run();
+            onEnd.accept(action);
+        };
+        return switch (decision) {
+            case CheckResult.Found found ->
+                ended(barrier.found(claim.id(), claim.token(), found.readbackRef()), found.ownEffect(), finish);
+            case CheckResult.Unprovable unprovable ->
+                ended(barrier.endUnproven(claim.id(), "UNPROVEN", claim.token(), unprovable.reason()), false, finish);
+            case CheckResult.Located located ->
+                continued(barrier.decided(claim.id(), claim.token(), "LOCATED"), followUp);
+            case CheckResult.Absent absent -> continued(barrier.decided(claim.id(), claim.token(), "ABSENT"), followUp);
             case CheckResult.Unknown unknown -> {
                 barrier.unknown(
                         claim.id(),
@@ -89,10 +106,15 @@ class RestoreCheckStore {
         };
     }
 
+    private static Optional<ActionStore.Settled> continued(int updated, Runnable followUp) {
+        if (updated != 0) followUp.run();
+        return Optional.empty();
+    }
+
     private static Optional<ActionStore.Settled> ended(
-            Optional<AgentActionRepository.SettledRow> row, Consumer<ActionEnded> onEnd) {
+            Optional<AgentActionRepository.SettledRow> row, boolean foundDuringRestore, Consumer<ActionEnded> onEnd) {
         Optional<ActionStore.Settled> settled = row.map(ActionStore::settled);
-        settled.flatMap(ActionStore.Settled::ended).ifPresent(onEnd);
+        settled.flatMap(result -> result.ended(null, foundDuringRestore)).ifPresent(onEnd);
         return settled;
     }
 }

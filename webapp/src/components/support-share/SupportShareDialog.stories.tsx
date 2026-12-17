@@ -86,7 +86,7 @@ export const LoadingThePreview = meta.story({
 });
 
 export const PreviewFailed = meta.story({
-	args: { preview: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { preview: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async () => {
 		const dialog = within(await openedDialog());
 		await expect(dialog.getByText("We could not show the preview")).toBeVisible();

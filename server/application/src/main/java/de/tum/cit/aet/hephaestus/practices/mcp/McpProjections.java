@@ -26,12 +26,19 @@ final class McpProjections {
 
     private McpProjections() {}
 
-    record FeedbackMode(@Nullable String override, String effective, String source) {
+    record FeedbackMode(
+            @Nullable String override,
+            String effective,
+            String source,
+            boolean workCopyEnabled,
+            boolean workCopyInEffect) {
         static FeedbackMode of(FeedbackModeAssignmentDTO mode) {
             return new FeedbackMode(
                     mode.override() == null ? null : mode.override().name(),
                     mode.effective().name(),
-                    mode.source().name());
+                    mode.source().name(),
+                    mode.workCopyEnabled(),
+                    mode.workCopyInEffect());
         }
     }
 
@@ -99,8 +106,13 @@ final class McpProjections {
             String catalogState,
             List<String> localEdits,
             String editedIn,
-            @Nullable PracticeDefinition definition) {
+            @Nullable PracticeDefinition definition,
+            @Nullable String proposedVersionId) {
         static Practice of(PracticeDTO practice) {
+            return of(practice, null);
+        }
+
+        static Practice of(PracticeDTO practice, @Nullable String proposedVersionId) {
             var version = practice.currentVersion();
             return new Practice(
                     practice.slug(),
@@ -115,7 +127,8 @@ final class McpProjections {
                             .map(Enum::name)
                             .toList(),
                     practice.editedIn().name(),
-                    version.definition());
+                    version.definition(),
+                    proposedVersionId);
         }
     }
 
@@ -125,6 +138,7 @@ final class McpProjections {
             String deliveryStatus,
             String defaultFeedbackMode,
             @Nullable String defaultFeedbackModeOverride,
+            boolean workCopyEnabled,
             boolean deliverToMerged,
             int cooldownMinutes,
             Scope reviewScope,
@@ -138,6 +152,7 @@ final class McpProjections {
                     current.deliveryStatus().name(),
                     current.defaultFeedbackMode().name(),
                     override == null ? null : override.name(),
+                    current.workCopyEnabled(),
                     current.deliverToMerged(),
                     current.cooldownMinutes(),
                     new Scope(
@@ -213,8 +228,10 @@ final class McpProjections {
 
     /** The JSON Schema fragments that the projections above produce. */
     static final String FEEDBACK_MODE_SCHEMA = """
-            {"type": "object", "required": ["override", "effective", "source"], "additionalProperties": false,
-             "properties": {"override": {"type": ["string", "null"]}, "effective": {"type": "string"}, "source": {"type": "string"}}}
+            {"type": "object", "required": ["override", "effective", "source", "workCopyEnabled", "workCopyInEffect"], "additionalProperties": false,
+             "properties": {"override": {"type": ["string", "null"]}, "effective": {"type": "string"}, "source": {"type": "string"},
+                            "workCopyEnabled": {"type": "boolean", "description": "Whether the override lets a copy appear on the work. False drops only that place"},
+                            "workCopyInEffect": {"type": "boolean", "description": "Whether the workspace, the group and the practice all let a copy appear on the work. Only AUTOMATIC posts there"}}}
             """;
 
     static final String ITEM_REFERENCE_SCHEMA = """
@@ -232,10 +249,11 @@ final class McpProjections {
 
     static final String PRACTICE_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "required": ["slug", "name", "kind", "groupSlug", "versionNumber", "expectedVersionId", "feedbackMode", "catalogState", "localEdits", "editedIn", "definition"],
+             "required": ["slug", "name", "kind", "groupSlug", "versionNumber", "expectedVersionId", "feedbackMode", "catalogState", "localEdits", "editedIn", "definition", "proposedVersionId"],
              "properties": {
                "slug": {"type": "string"}, "name": {"type": ["string", "null"]}, "kind": {"type": "string"},
                "groupSlug": {"type": ["string", "null"]}, "versionNumber": {"type": "integer"},
+               "proposedVersionId": {"type": ["string", "null"], "description": "Only update_practice returns the ID of the proposal it saved. Pass that ID to try_practice. All other results return null, even when earlier proposals exist. The definition below is still current."},
                "expectedVersionId": {"type": "string", "description": "Send this with a change to the definition"},
                "feedbackMode": %s,
                "catalogState": {"type": "string"},
@@ -267,12 +285,13 @@ final class McpProjections {
 
     static final String REVIEW_SETTINGS_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "required": ["etag", "deliveryStatus", "defaultFeedbackMode", "defaultFeedbackModeOverride", "deliverToMerged", "cooldownMinutes", "reviewScope", "scopeSummary"],
+             "required": ["etag", "deliveryStatus", "defaultFeedbackMode", "defaultFeedbackModeOverride", "workCopyEnabled", "deliverToMerged", "cooldownMinutes", "reviewScope", "scopeSummary"],
              "properties": {
                "etag": {"type": "string", "description": "Send this with a change to the settings"},
                "deliveryStatus": {"type": "string", "description": "ACTIVE, or PAUSED when no new feedback leaves"},
                "defaultFeedbackMode": {"type": "string"},
                "defaultFeedbackModeOverride": {"type": ["string", "null"], "description": "The workspace's own default; null inherits the instance's"},
+               "workCopyEnabled": {"type": "boolean", "description": "Whether the workspace default lets a copy appear on the work. A default with no stored mode has it off"},
                "deliverToMerged": {"type": "boolean"}, "cooldownMinutes": {"type": "integer"},
                "reviewScope": {"type": "object", "required": ["repositories", "people", "selectedRepositories", "accountIds"], "additionalProperties": false,
                  "properties": {"repositories": {"type": "string"}, "people": {"type": "string"},

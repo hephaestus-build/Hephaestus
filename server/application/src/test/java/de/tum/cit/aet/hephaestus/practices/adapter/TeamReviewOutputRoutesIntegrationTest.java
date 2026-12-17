@@ -25,10 +25,14 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -43,12 +47,42 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     private static final Instant JOINED = Instant.parse("2026-10-01T08:00:00Z");
     private static final Instant FIRST = JOINED.plus(Duration.ofDays(2));
     private static final Instant SECOND = FIRST.plus(Duration.ofDays(4));
+    /** The stored label of each cited element; the citations' own label at capture is another text. */
+    private static final String LABEL = "Who returns the mugs";
+
+    /** Every workspace table that a review read could touch: the review, its output, feedback and the audit logs. */
+    private static final List<String> REVIEW_READ_STATE = List.of(
+            "review",
+            "review_batch",
+            "review_practice",
+            "review_item",
+            "result",
+            "team_result",
+            "problem",
+            "problem_lineage",
+            "membership",
+            "conversation",
+            "team_thread",
+            "feedback",
+            "feedback_basis",
+            "feedback_copy",
+            "feedback_decision",
+            "feedback_response",
+            "agent_action",
+            "feedback_thread_resolution",
+            "team_feedback",
+            "result_mark",
+            "config_audit_event",
+            "auth_event");
 
     @Autowired
     private WebTestClient client;
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -131,7 +165,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
         var row = memberResult(fixture);
         assertThat(row.path("summary").asString()).isEqualTo("Recorded result");
-        assertThat(row.path("anchors")).isEqualTo(json.valueToTree(fixture.anchors()));
+        assertThat(row.path("anchors")).isEqualTo(wire(fixture, LABEL));
 
         var observed = portObservation(fixture);
         assertThat(observed.summary()).isEqualTo("Recorded result");
@@ -149,6 +183,28 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         var observed = portObservation(fixture);
         assertThat(observed.summary()).isNull();
         assertThat(observed.anchors()).isEmpty();
+    }
+
+    @Test
+    void shouldDistinguishWithheldAndMissingSummariesOnBothResultLists() {
+        var withheld = anchoredObservation(false);
+        var withoutSummary = anchoredObservation(false);
+        var permitted = anchoredObservation(true);
+        // The new-write guard refuses version zero. Only migration creates these history rows.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            assertThat(jdbc.update(
+                            "UPDATE result SET evidence_version = 0, summary = NULL WHERE workspace_id = ? AND id = ?",
+                            id(),
+                            withoutSummary.resultId()))
+                    .isOne();
+        });
+        long staff = account(WorkspaceRole.ADMIN);
+        join(staff, JOINED);
+
+        assertSummaryOnBothResultLists(staff, withheld.reviewId(), withheld.resultId(), true, null);
+        assertSummaryOnBothResultLists(staff, withoutSummary.reviewId(), withoutSummary.resultId(), false, null);
+        assertSummaryOnBothResultLists(staff, permitted.reviewId(), permitted.resultId(), false, "Recorded result");
     }
 
     /**
@@ -173,10 +229,126 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                 review,
                 List.of(
                         new TeamReviewObservations.Anchor(version, capture.boardSnapshotId(), "sticky"),
-                        new TeamReviewObservations.Anchor(version, capture.notesSnapshotId(), "note")));
+                        new TeamReviewObservations.Anchor(version, capture.notesSnapshotId(), "note")),
+                number(version));
 
-        assertThat(memberResult(fixture).path("anchors")).isEqualTo(json.valueToTree(fixture.anchors()));
+        assertThat(memberResult(fixture).path("anchors")).isEqualTo(wire(fixture, "Cups"));
         assertThat(portObservation(fixture).anchors()).containsExactlyElementsOf(fixture.anchors());
+    }
+
+    /**
+     * A later review that reuses an observation stays readable after the version that the observation cites ends. An
+     * expiry date passes without a write, so until the hourly job ends the version its element rows are still stored.
+     * The anchors then keep their version's number and name no label.
+     */
+    @Test
+    void shouldNameNoLabelButTheVersionNumberOnceAReusedObservationsVersionIsPastItsExpiryDate() {
+        var reused = reusedBySecondReview();
+        UUID cited = reused.anchors().getFirst().versionId();
+        assertThat(jdbc.update(
+                        "UPDATE team_item_version SET expires_at = now() - interval '1 minute' WHERE id = ?", cited))
+                .isOne();
+
+        assertThat(memberBody(secondReview)).contains("\"label\":null").doesNotContain(LABEL);
+        assertThat(memberResult(reused).path("anchors"))
+                .as("the same anchors, with their version's number and no label")
+                .isEqualTo(wire(reused, null));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM team_element e JOIN team_snapshot s ON s.id = e.snapshot_id"
+                                + " WHERE s.version_id = ? AND e.label = ?",
+                        Long.class,
+                        cited,
+                        LABEL))
+                .as("the element rows are still stored")
+                .isEqualTo(2L);
+    }
+
+    /**
+     * A withdrawal deletes the version's snapshots. The reused observation keeps each cited place as an anchor with its
+     * version's number, and with no snapshot and no label, so the reader sees that it is no longer available.
+     */
+    @Test
+    void shouldKeepEachCitedPlaceWithoutSnapshotOrLabelOnceAReusedObservationsVersionIsWithdrawn() {
+        var reused = reusedBySecondReview();
+        UUID cited = reused.anchors().getFirst().versionId();
+        assertThat(jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", cited))
+                .isOne();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM team_snapshot WHERE version_id = ?", Long.class, cited))
+                .as("the withdrawal deleted the snapshots")
+                .isZero();
+
+        assertThat(memberBody(secondReview)).contains("\"snapshotId\":null").doesNotContain(LABEL);
+        assertThat(memberResult(reused).path("anchors")).isEqualTo(wire(gone(reused), null));
+        assertThat(portObservation(reused).anchors())
+                .containsExactlyElementsOf(gone(reused).anchors());
+    }
+
+    /** An anchor needs its version's number: one that names a version that the workspace does not store is dropped. */
+    @Test
+    void shouldDropAnAnchorWhoseVersionHasNoNumber() {
+        UUID unknown = UUID.randomUUID();
+        String evidence = "{\"citations\":[%s]}".formatted(citation(unknown, "team.work.elements", "board", "sticky"));
+        UUID result = teams.resultWithEvidence(scenario, team, item, unknown, SECOND, evidence);
+        UUID review = reviewOf(result);
+        close(review, SECOND);
+        pair(review, result, "JUDGED");
+        completeCustody(review, result, true);
+        pair(secondReview, result, "REUSED");
+        completeCustody(secondReview, result, true);
+
+        var row = memberResult(new AnchoredObservation(result, secondReview, List.of(), 0));
+        assertThat(row.path("summary").asString())
+                .as("the sources may be used, so only the number drops the anchor")
+                .isEqualTo("Recorded result");
+        assertThat(row.path("anchors")).isEqualTo(json.createArrayNode());
+    }
+
+    /** An anchored observation that the second review reuses, as the member route first reads it. */
+    private AnchoredObservation reusedBySecondReview() {
+        var fixture = anchoredObservation(true);
+        pair(secondReview, fixture.resultId(), "REUSED");
+        completeCustody(secondReview, fixture.resultId(), true);
+        var reused =
+                new AnchoredObservation(fixture.resultId(), secondReview, fixture.anchors(), fixture.versionNumber());
+        assertThat(memberResult(reused).path("anchors")).isEqualTo(wire(reused, LABEL));
+        return reused;
+    }
+
+    private String memberBody(UUID review) {
+        return Objects.requireNonNull(results(a, review)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    /**
+     * Once the team is removed, no route that an administrator reads names an anchor's label, whether or not staff
+     * read the team's content while it stood. The member reads it before the removal.
+     */
+    @Test
+    void shouldShowNoLabelToAnAdministratorOnceTheTeamIsRemoved() {
+        var fixture = anchoredObservation(true);
+        long staff = account(WorkspaceRole.ADMIN);
+        assertThat(memberBody(fixture.reviewId()))
+                .as("a member of the standing team")
+                .contains(LABEL);
+
+        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team);
+
+        assertThat(staffResults(staff, fixture.reviewId()))
+                .doesNotContain(LABEL)
+                .doesNotContain("\"anchors\"");
+        assertThat(staffBody(staff, "/practices/reviews?size=100")).doesNotContain(LABEL);
+        for (long reader : List.of(staff, a))
+            assertThat(results(reader, fixture.reviewId())
+                            .expectStatus()
+                            .is4xxClientError()
+                            .expectBody(String.class)
+                            .returnResult()
+                            .getResponseBody())
+                    .doesNotContain(LABEL);
     }
 
     /** The port that a host reads through (H1d), with the route's guard and answers. */
@@ -264,6 +436,87 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         pair(secondReview, first, "REUSED");
 
         assertThat(ids(results(a, secondReview).expectStatus().isOk())).containsExactly(first.toString());
+    }
+
+    private enum ReviewRead {
+        TEAM_RESULTS,
+        TEAM_COMPARE,
+        TEAM_HISTORY,
+        TEAM_DETAIL,
+        TEAM_COVERAGE,
+        STAFF_RESULTS,
+        STAFF_RESULT,
+        STAFF_PROBLEMS,
+        STAFF_PROBLEM,
+        STAFF_MARKS,
+        STAFF_LINEAGE
+    }
+
+    /**
+     * A read of a team review writes nothing, for a member of the team and for staff who are members too. The member
+     * is refused on the staff routes, and the refusal writes nothing either.
+     */
+    @ParameterizedTest
+    @EnumSource(ReviewRead.class)
+    void shouldLeaveReviewRowsUnchangedWhenReading(ReviewRead route) {
+        pair(secondReview, second, "JUDGED");
+        long staff = account(WorkspaceRole.ADMIN);
+        join(staff, JOINED);
+        for (long reader : List.of(a, staff)) {
+            jdbc.update("""
+                    INSERT INTO conversation (id, workspace_id, account_id, created_at, last_activity_at)
+                    VALUES (gen_random_uuid(), ?, ?, now(), now())
+                    """, id(), reader);
+        }
+        var delivered = teams.resultWithProblem(
+                scenario, "TEAM", team, "SUBMITTED_VERSION", item, v1.toString(), a, FIRST.minusSeconds(1));
+        feedback(delivered, "DELIVERED", null);
+        jdbc.update("""
+                INSERT INTO result_mark (id, workspace_id, result_id, kind, reason, created_by_id)
+                VALUES (gen_random_uuid(), ?, ?, 'ACCEPTED', 'Known tradeoff', ?)
+                """, id(), second, staff);
+
+        var staffPath = "/practices/reviews";
+        var teamPath = "/team-projects/" + team + "/reviews";
+        var path = switch (route) {
+            case TEAM_RESULTS -> "/reviews/" + secondReview + "/results?size=1";
+            case TEAM_COMPARE -> "/reviews/" + secondReview + "/compare";
+            case TEAM_HISTORY -> teamPath + "?size=1";
+            case TEAM_DETAIL -> "/reviews/" + secondReview;
+            case TEAM_COVERAGE -> teamPath + "/" + secondReview + "/coverage";
+            case STAFF_RESULTS -> staffPath + "/results?reviewId=" + secondReview;
+            case STAFF_RESULT -> staffPath + "/results/" + second;
+            case STAFF_PROBLEMS -> staffPath + "/problems?openOnly=false&resultId=" + second;
+            case STAFF_PROBLEM -> staffPath + "/problems/" + teams.problemOf(second);
+            case STAFF_MARKS -> staffPath + "/results/" + second + "/marks";
+            case STAFF_LINEAGE -> staffPath + "/lineage?kind=RESULT&resultId=" + second;
+        };
+        var before = reviewReadState();
+        var memberStatus = path.startsWith(staffPath) ? HttpStatus.FORBIDDEN : HttpStatus.OK;
+        read(a, path).expectStatus().isEqualTo(memberStatus).expectBody(Void.class);
+        assertThat(reviewReadState()).as("after a team member reads %s", route).isEqualTo(before);
+
+        read(staff, path).expectStatus().isOk().expectBody(Void.class);
+        assertThat(reviewReadState()).as("after staff read %s", route).isEqualTo(before);
+    }
+
+    private List<String> reviewReadState() {
+        var state = new ArrayList<String>();
+        for (var table : REVIEW_READ_STATE) {
+            state.addAll(jdbc.queryForList(
+                    "SELECT '" + table + " ' || to_jsonb(t)::text FROM " + table
+                            + " t WHERE workspace_id = ? ORDER BY 1",
+                    String.class,
+                    id()));
+        }
+        return state;
+    }
+
+    private WebTestClient.ResponseSpec read(long reader, String path) {
+        return client.get()
+                .uri("/workspaces/" + course.getWorkspaceSlug() + path)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + reader))
+                .exchange();
     }
 
     @Test
@@ -399,16 +652,15 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     private AnchoredObservation anchoredObservation(boolean completeCustody) {
-        var capture = teams.capturedBoard(course, board, a);
+        var capture = teams.capturedBoard(course, board, a, LABEL);
         UUID version = capture.versionId();
         String sticky = citation(version, "team.work.elements", "board", "sticky");
         String note = citation(version, "team.work.supporting", "notes", "note");
-        String unresolved = citation(version, "team.work.supporting", "unknown", "note");
         String evidence = """
-                {"citations":[%s,%s,%s,{"sourceKind":"team.work.elements"},%s,
+                {"citations":[%s,%s,{"sourceKind":"team.work.elements"},%s,
                   {"sourceKind":"team.work.elements","anchor":{
                     "versionId":"not-a-version","snapshotKey":"board","elementId":"sticky"}}]}
-                """.formatted(sticky, unresolved, note, sticky);
+                """.formatted(sticky, note, sticky);
         UUID result = teams.resultWithEvidence(scenario, team, item, version, SECOND, evidence);
         UUID review = reviewOf(result);
         close(review, SECOND);
@@ -419,7 +671,40 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                 review,
                 List.of(
                         new TeamReviewObservations.Anchor(version, capture.boardSnapshotId(), "sticky"),
-                        new TeamReviewObservations.Anchor(version, capture.notesSnapshotId(), "note")));
+                        new TeamReviewObservations.Anchor(version, capture.notesSnapshotId(), "note")),
+                number(version));
+    }
+
+    /** The version's number in its item, as its row stores it. */
+    private int number(UUID version) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT sequence_number FROM team_item_version WHERE id = ?", Integer.class, version));
+    }
+
+    /** The anchors of {@code fixture} as the member route writes them, each with {@code label}. */
+    private JsonNode wire(AnchoredObservation fixture, @Nullable String label) {
+        var anchors = json.createArrayNode();
+        for (var anchor : fixture.anchors()) {
+            var snapshot = anchor.snapshotId();
+            anchors.addObject()
+                    .put("versionId", anchor.versionId().toString())
+                    .put("snapshotId", snapshot == null ? null : snapshot.toString())
+                    .put("elementId", anchor.elementId())
+                    .put("label", label)
+                    .put("versionNumber", fixture.versionNumber());
+        }
+        return anchors;
+    }
+
+    /** The anchors of {@code fixture} once their snapshots are gone. */
+    private static AnchoredObservation gone(AnchoredObservation fixture) {
+        return new AnchoredObservation(
+                fixture.resultId(),
+                fixture.reviewId(),
+                fixture.anchors().stream()
+                        .map(anchor -> new TeamReviewObservations.Anchor(anchor.versionId(), null, anchor.elementId()))
+                        .toList(),
+                fixture.versionNumber());
     }
 
     /** Records whether the review read every source of the observation, which the delivery gate checks. */
@@ -441,15 +726,36 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     private JsonNode memberResult(AnchoredObservation fixture) {
-        var page = Objects.requireNonNull(results(a, fixture.reviewId())
+        return resultRow(memberResults(fixture.reviewId()), fixture.resultId());
+    }
+
+    private JsonNode memberResults(UUID reviewId) {
+        return Objects.requireNonNull(results(a, reviewId)
                 .expectStatus()
                 .isOk()
                 .expectBody(JsonNode.class)
                 .returnResult()
                 .getResponseBody());
-        for (var row : page.path("content"))
-            if (row.path("id").asString().equals(fixture.resultId().toString())) return row;
-        throw new AssertionError("Missing observation " + fixture.resultId());
+    }
+
+    private static JsonNode resultRow(JsonNode page, UUID resultId) {
+        for (var row : page.path("content")) if (row.path("id").asString().equals(resultId.toString())) return row;
+        throw new AssertionError("Missing observation " + resultId);
+    }
+
+    private void assertSummaryOnBothResultLists(
+            long staff, UUID reviewId, UUID resultId, boolean withheld, @Nullable String summary) {
+        var memberRow = resultRow(memberResults(reviewId), resultId);
+        var staffRow = resultRow(json.readTree(staffResults(staff, reviewId)), resultId);
+        for (var row : List.of(memberRow, staffRow)) {
+            assertThat(row.path("withheld").isBoolean()).isTrue();
+            assertThat(row.path("withheld").asBoolean()).isEqualTo(withheld);
+            if (summary == null) {
+                assertThat(row.path("summary").isNull()).isTrue();
+            } else {
+                assertThat(row.path("summary").asString()).isEqualTo(summary);
+            }
+        }
     }
 
     private TeamReviewObservations.Observation portObservation(AnchoredObservation fixture) {
@@ -459,7 +765,25 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
-    private record AnchoredObservation(UUID resultId, UUID reviewId, List<TeamReviewObservations.Anchor> anchors) {}
+    private record AnchoredObservation(
+            UUID resultId, UUID reviewId, List<TeamReviewObservations.Anchor> anchors, int versionNumber) {}
+
+    /** The staff list of the review's results, as text. */
+    private String staffResults(long staff, UUID review) {
+        return staffBody(staff, "/practices/reviews/results?size=100&reviewId=" + review);
+    }
+
+    private String staffBody(long staff, String path) {
+        return Objects.requireNonNull(client.get()
+                .uri("/workspaces/" + course.getWorkspaceSlug() + path)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + staff))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
+    }
 
     private WebTestClient.ResponseSpec results(long reader, UUID review) {
         return results(course, reader, review);

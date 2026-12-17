@@ -88,18 +88,24 @@ public class TeamStorageData {
         return id;
     }
 
-    /** A version with the board and its supporting notes, each with a cited element. */
+    /** A version with the board and its supporting notes, each with a cited element labelled "Cups". */
     @Transactional
     public CapturedBoard capturedBoard(Workspace workspace, long teamItem, long account) {
+        return capturedBoard(workspace, teamItem, account, "Cups");
+    }
+
+    /** The same, each element with {@code label}: submitted content never changes, so it is set here. */
+    @Transactional
+    public CapturedBoard capturedBoard(Workspace workspace, long teamItem, long account, String label) {
         UUID version = version(workspace, teamItem, account);
-        UUID board = snapshot(workspace, version, "board", "MAIN", "sticky");
-        UUID notes = snapshot(workspace, version, "notes", "SUPPORTING", "note");
+        UUID board = snapshot(workspace, version, "board", "MAIN", "sticky", label);
+        UUID notes = snapshot(workspace, version, "notes", "SUPPORTING", "note", label);
         return new CapturedBoard(version, board, notes);
     }
 
     public record CapturedBoard(UUID versionId, UUID boardSnapshotId, UUID notesSnapshotId) {}
 
-    private UUID snapshot(Workspace workspace, UUID version, String key, String role, String elementId) {
+    private UUID snapshot(Workspace workspace, UUID version, String key, String role, String elementId, String label) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO team_snapshot(id, workspace_id, version_id, snapshot_key, role, entry_route, content,
@@ -116,9 +122,10 @@ public class TeamStorageData {
         jdbc.sql("""
                 INSERT INTO team_element(id, workspace_id, snapshot_id, element_id, kind, label, text,
                   first_line, last_line)
-                VALUES (gen_random_uuid(), :ws, :snapshot, :element, 'note', 'Cups', 'Return the cups', 1, 1)
+                VALUES (gen_random_uuid(), :ws, :snapshot, :element, 'note', :label, 'Return the cups', 1, 1)
                 """)
                 .param("ws", id(workspace))
+                .param("label", label)
                 .param("snapshot", id)
                 .param("element", elementId)
                 .update();

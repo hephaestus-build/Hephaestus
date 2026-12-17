@@ -44,6 +44,17 @@ class GitHubManifestContractTest extends IntegrationManifestContractTest {
                         ScmItemEvents.PULL_REQUEST_REVIEW, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
     }
 
+    @Test
+    void shouldDeliverNothingOnAnIssueAndKeepPullRequestCopies() {
+        var delivers = manifest().reviewContribution().delivers();
+        assertThat(delivers).doesNotContainKey(ScmItemEvents.ISSUE);
+        assertThat(delivers)
+                .containsEntry(ScmItemEvents.PULL_REQUEST, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
+        assertThat(new IssueItemDescriptor().copyCapabilities())
+                .as("an issue keeps its private feedback and takes no copy on the work")
+                .containsExactlyInAnyOrder(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
+    }
+
     @Override
     protected IntegrationManifest manifest() {
         return new GitHubManifest();

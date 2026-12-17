@@ -6,4 +6,11 @@ package de.tum.cit.aet.hephaestus.mentor.spi;
  */
 public interface ReviewRouteAdmission {
     RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review);
+
+    /**
+     * Whether the review still routes, now, to the model that the attempt froze: the scope's AI choice and the team AI
+     * rule still permit it, and the model and its connection are still the workspace's and enabled. Database only, in
+     * the caller's transaction.
+     */
+    boolean routes(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen);
 }

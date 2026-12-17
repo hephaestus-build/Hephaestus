@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -102,7 +103,6 @@ export function GroupVisualPicker({
 								onChange({ color: nextColor });
 							}}
 							spacing={1}
-							role="toolbar"
 							aria-labelledby={colorLabelId}
 							className="grid w-full grid-cols-7 gap-1.5"
 						>
@@ -124,29 +124,31 @@ export function GroupVisualPicker({
 						<p id={iconLabelId} className="text-xs text-muted-foreground">
 							Icon
 						</p>
-						<InputGroup>
-							<InputGroupAddon>
-								<Search aria-hidden />
-							</InputGroupAddon>
-							<InputGroupInput
-								value={query}
-								onChange={(e) => setQuery(e.target.value)}
-								onKeyDown={(event) => {
-									// The popup renders inside the editor's form, so Enter would submit it.
-									if (event.key === "Enter") {
-										event.preventDefault();
-										const [firstMatch] = filteredIcons;
-										if (firstMatch !== undefined) {
-											onChange({ icon: firstMatch });
+						<Field>
+							<InputGroup>
+								<InputGroupAddon>
+									<Search aria-hidden />
+								</InputGroupAddon>
+								<InputGroupInput
+									value={query}
+									onChange={(e) => setQuery(e.target.value)}
+									onKeyDown={(event) => {
+										// The popup renders inside the editor's form, so Enter would submit it.
+										if (event.key === "Enter") {
+											event.preventDefault();
+											const [firstMatch] = filteredIcons;
+											if (firstMatch !== undefined) {
+												onChange({ icon: firstMatch });
+											}
 										}
-									}
-								}}
-								placeholder="Search icons…"
-								aria-label="Search icons"
-								autoComplete="off"
-								disabled={disabled}
-							/>
-						</InputGroup>
+									}}
+									placeholder="Search icons…"
+									aria-label="Search icons"
+									autoComplete="off"
+									disabled={disabled}
+								/>
+							</InputGroup>
+						</Field>
 						{filteredIcons.length === 0 ? (
 							<p className="py-6 text-center text-xs text-muted-foreground">
 								No icons match “{query}”.
@@ -164,7 +166,6 @@ export function GroupVisualPicker({
 									onChange({ icon: nextIcon });
 								}}
 								spacing={1}
-								role="toolbar"
 								aria-labelledby={iconLabelId}
 								className="grid max-h-44 w-full grid-cols-7 gap-1 overflow-y-auto pr-1"
 							>

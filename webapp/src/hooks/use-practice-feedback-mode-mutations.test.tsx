@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, render, renderHook, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import { deferred } from "@/test/async";
 
-import { Toaster } from "@/components/ui/sonner";
+import { ToastHost } from "@/components/ui/ToastHost";
 import { server } from "@/mocks/server";
 import { usePracticeFeedbackModeMutations } from "./use-practice-feedback-mode-mutations";
 
@@ -14,7 +14,7 @@ function renderMutations() {
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
-	render(<Toaster />);
+	render(<ToastHost />);
 	return renderHook(() => usePracticeFeedbackModeMutations("acme"), {
 		wrapper: ({ children }: { children: ReactNode }) => (
 			<QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -41,7 +41,9 @@ describe("practice feedback mode messages", () => {
 
 		await screen.findByText("We could not change 3 practices. Try again.");
 		expect(screen.queryByText("We could not change the practice")).toBeNull();
-		expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
+		expect(
+			within(screen.getByRole("region", { name: "Notifications" })).getAllByRole("listitem"),
+		).toHaveLength(1);
 	});
 
 	it("still reports a failed single change itself", async () => {
@@ -51,7 +53,7 @@ describe("practice feedback mode messages", () => {
 		act(() => {
 			result.current.setPracticeFeedbackMode.mutate({
 				path: { workspaceSlug: "acme", practiceSlug: "one" },
-				body: { feedbackMode: "OFF" },
+				body: { feedbackMode: "OFF", workCopyEnabled: null },
 			});
 		});
 
@@ -79,7 +81,7 @@ describe("practice feedback mode messages", () => {
 		act(() => {
 			result.current.setPracticeFeedbackMode.mutate({
 				path: { workspaceSlug: "acme", practiceSlug: "single" },
-				body: { feedbackMode: "OFF" },
+				body: { feedbackMode: "OFF", workCopyEnabled: null },
 			});
 		});
 		await screen.findByText("We could not change the practice");

@@ -26,7 +26,10 @@ import { FeedbackChecks } from "@/components/practice-trace/FeedbackChecks";
 import { PracticeScriptTraceLine } from "@/components/practice-trace/PracticeScriptTraceLine";
 import { FOUND_BY_DESCRIPTIONS, FOUND_BY_LABELS } from "@/components/practice-trace/trace-format";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
-import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
+import {
+	showsTimes,
+	withheldContentWords,
+} from "@/components/practice-vocabulary/review-content-state";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
@@ -177,6 +180,7 @@ export function ReviewLevel({
 							<QueryErrorAlert
 								error={state.error}
 								title="We could not load this review"
+								pending={state.pending}
 								onRetry={state.onRetry}
 							/>
 						</>
@@ -235,7 +239,7 @@ export function ReviewLevel({
 						foldKey={levelFoldKey("review", "technical")}
 					>
 						{review.usage.attempts.length > 1 && <UsageAttempts attempts={review.usage.attempts} />}
-						<ReviewJobs jobs={review.runtime?.jobs} />
+						<ReviewJobs jobs={review.runtime?.jobs} durations={showsTimes(review.contentState)} />
 						<GeneratedPaths review={review} />
 					</SheetTechnical>
 				</SectionStack>
@@ -267,13 +271,19 @@ export function ReviewLevel({
  */
 function ReviewStatusLine({ review }: { review: ReviewDetail }) {
 	const started = firstStartedAt(review.runtime?.jobs ?? []);
-	let at: { label: string; date: Date } = { label: "asked for", date: review.createdAt };
+	const utcDay = !showsTimes(review.contentState);
+	let at: { label: string; date: Date; utcDay: boolean } = {
+		label: "asked for",
+		date: review.createdAt,
+		utcDay,
+	};
 	if (review.completedAt !== null) {
-		at = { label: "finished", date: review.completedAt };
+		at = { label: "finished", date: review.completedAt, utcDay };
 	} else if (started !== undefined) {
-		at = { label: "started", date: started };
+		at = { label: "started", date: started, utcDay };
 	}
-	const elapsed = between(review.createdAt, review.completedAt);
+	// Days hold no duration.
+	const elapsed = utcDay ? undefined : between(review.createdAt, review.completedAt);
 	return (
 		<SheetStatusLine
 			status={
@@ -512,31 +522,38 @@ function ReviewHistory({ review }: { review: ReviewDetail }) {
 }
 
 export function reviewHistory(review: ReviewDetail): SheetEvent[] {
+	// A HIDDEN review's times are its UTC days: each event names its day, and no wait or run time.
+	const utcDay = !showsTimes(review.contentState);
+	const span = (from: Date | null | undefined, to: Date | null | undefined) =>
+		utcDay ? undefined : between(from, to);
 	const events: SheetEvent[] = [
 		{
 			key: "asked",
 			at: review.createdAt,
 			title: "Asked for",
+			utcDay,
 		},
 	];
 	const jobs = review.runtime?.jobs ?? [];
 	const started = firstStartedAt(jobs);
 	if (started !== undefined) {
-		const queued = between(review.createdAt, started);
+		const queued = span(review.createdAt, started);
 		events.push({
 			key: "started",
 			at: started,
 			title: "Started",
 			detail: queued === undefined ? undefined : `after ${queued} in the queue`,
+			utcDay,
 		});
 	}
 	// A later attempt's queue runs from when that attempt became available, not from the request.
 	for (const job of jobs.filter((entry) => entry.attempt > 0)) {
 		if (job.startedAt !== null) {
-			const queued = between(job.availableAt, job.startedAt);
+			const queued = span(job.availableAt, job.startedAt);
 			const wait = queued === undefined ? "" : `, after ${queued} in the queue`;
 			events.push({
 				key: `attempt-${job.id}`,
+				utcDay,
 				at: job.startedAt,
 				title: "Latest attempt started",
 				detail: `${attemptLabel(job.attempt)}${wait}. When the review first started is no longer recorded.`,
@@ -544,6 +561,7 @@ export function reviewHistory(review: ReviewDetail): SheetEvent[] {
 		} else if (job.status === "QUEUED") {
 			events.push({
 				key: `retry-${job.id}`,
+				utcDay,
 				at: job.availableAt,
 				title: "Retry due",
 				detail: `${attemptLabel(job.attempt)} waits until then after an earlier attempt ended.`,
@@ -551,9 +569,10 @@ export function reviewHistory(review: ReviewDetail): SheetEvent[] {
 		}
 	}
 	if (review.completedAt !== null) {
-		const elapsed = between(review.createdAt, review.completedAt);
+		const elapsed = span(review.createdAt, review.completedAt);
 		events.push({
 			key: "ended",
+			utcDay,
 			at: review.completedAt,
 			title: definitionFor(REVIEW_STATUS_DEFS, review.status).label,
 			detail: (
@@ -734,7 +753,8 @@ function UsageAttempts({ attempts }: { attempts: ReviewUsageAttempt[] }) {
 	);
 }
 
-function ReviewJobs({ jobs }: { jobs: ReviewJob[] | undefined }) {
+// A hidden review's job times are UTC days, so a duration between them would be false (ADR 0125 decision 14).
+function ReviewJobs({ jobs, durations }: { jobs: ReviewJob[] | undefined; durations: boolean }) {
 	return (
 		<Section level={4} size="sm" title="Timing" className="space-y-2">
 			{jobs === undefined || jobs.length === 0 ? (
@@ -746,6 +766,7 @@ function ReviewJobs({ jobs }: { jobs: ReviewJob[] | undefined }) {
 							key={job.id}
 							job={job}
 							position={jobs.length > 1 ? `${index + 1} of ${jobs.length} · ` : ""}
+							durations={durations}
 						/>
 					))}
 				</ol>
@@ -754,7 +775,15 @@ function ReviewJobs({ jobs }: { jobs: ReviewJob[] | undefined }) {
 	);
 }
 
-function ReviewJobEntry({ job, position }: { job: ReviewJob; position: string }) {
+function ReviewJobEntry({
+	job,
+	position,
+	durations,
+}: {
+	job: ReviewJob;
+	position: string;
+	durations: boolean;
+}) {
 	const phases = jobPhases(job);
 	// The server records NONE until the job ends, so on an active job it means "not yet", not "nothing".
 	const active = job.status === "QUEUED" || job.status === "RUNNING";
@@ -770,10 +799,16 @@ function ReviewJobEntry({ job, position }: { job: ReviewJob; position: string })
 					<StatusBadge def={definitionFor(REVIEW_JOB_PROCESSING_DEFS, job.processingStatus)} />
 				)}
 			</p>
-			<p className="text-muted-foreground tabular-nums">
-				Wait to start: {phases.wait} · Running: {phases.execution}
-				{job.exitCode !== null && ` · Exit code ${job.exitCode}`}
-			</p>
+			{durations ? (
+				<p className="text-muted-foreground tabular-nums">
+					Wait to start: {phases.wait} · Running: {phases.execution}
+					{job.exitCode !== null && ` · Exit code ${job.exitCode}`}
+				</p>
+			) : (
+				job.exitCode !== null && (
+					<p className="text-muted-foreground tabular-nums">Exit code {job.exitCode}</p>
+				)
+			)}
 			{/* The job's traceId is a random submission reference, not the trace an attempt runs in.
 			    An attempt's spans carry the job id as hephaestus.job.id, its log lines as job.id. */}
 			<p className="text-muted-foreground">
@@ -962,6 +997,7 @@ function ReviewFeedbackChecks({ state }: { state: PanelState<{ checks: FeedbackC
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load the feedback checks"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

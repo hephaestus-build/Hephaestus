@@ -143,22 +143,11 @@ export function LlmConnectionFields({
 }: LlmConnectionFieldsProps) {
 	const update = (patch: Partial<LlmConnectionFieldsValue>) => onChange({ ...value, ...patch });
 
-	const displayNameId = useId();
-	const presetId = useId();
 	const presetLabelId = useId();
-	const apiProtocolId = useId();
 	const apiProtocolLabelId = useId();
-	const apiProtocolDescriptionId = useId();
-	const lockedApiId = useId();
-	const baseUrlId = useId();
 	const connectionPlatformId = useId();
 	const connectionPlatformLabelId = useId();
-	const authModeId = useId();
 	const authModeLabelId = useId();
-	const apiKeyId = useId();
-	const clearApiKeyId = useId();
-	const displayNameErrorId = useId();
-	const baseUrlErrorId = useId();
 	const apiProtocolDescription = llmApiProtocolDescription(value.apiProtocol);
 
 	const baseUrlWasTypedByHand =
@@ -193,29 +182,22 @@ export function LlmConnectionFields({
 
 	return (
 		<>
-			<Field data-invalid={Boolean(errors.displayName)}>
-				<FieldLabel htmlFor={displayNameId}>Display name</FieldLabel>
+			<Field invalid={Boolean(errors.displayName)}>
+				<FieldLabel>Display name</FieldLabel>
 				<Input
-					id={displayNameId}
 					value={value.displayName}
 					onChange={(event) => update({ displayName: event.target.value })}
 					placeholder="e.g. Production OpenAI"
 					// Inert under `noValidate`, but it is what announces the field as required (SC 3.3.2).
 					required
-					aria-invalid={Boolean(errors.displayName)}
-					aria-describedby={hasText(errors.displayName) ? displayNameErrorId : undefined}
 				/>
-				{hasText(errors.displayName) && (
-					<FieldError id={displayNameErrorId}>{errors.displayName}</FieldError>
-				)}
+				{hasText(errors.displayName) && <FieldError match>{errors.displayName}</FieldError>}
 			</Field>
 
 			{!isEdit && (
 				<FieldGroup className="gap-3">
 					<Field>
-						<FieldLabel id={presetLabelId} htmlFor={presetId}>
-							Endpoint preset
-						</FieldLabel>
+						<FieldLabel id={presetLabelId}>Endpoint preset</FieldLabel>
 						<Select
 							items={PROVIDER_PRESET_SELECT_ITEMS}
 							value={value.preset}
@@ -225,7 +207,7 @@ export function LlmConnectionFields({
 								}
 							}}
 						>
-							<SelectTrigger id={presetId} className="w-full">
+							<SelectTrigger className="w-full">
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent aria-labelledby={presetLabelId}>
@@ -245,9 +227,7 @@ export function LlmConnectionFields({
 					</Field>
 
 					<Field>
-						<FieldLabel id={apiProtocolLabelId} htmlFor={apiProtocolId}>
-							API
-						</FieldLabel>
+						<FieldLabel id={apiProtocolLabelId}>API</FieldLabel>
 						<Select
 							items={LLM_API_PROTOCOL_SELECT_ITEMS}
 							value={value.apiProtocol}
@@ -257,13 +237,7 @@ export function LlmConnectionFields({
 								}
 							}}
 						>
-							<SelectTrigger
-								id={apiProtocolId}
-								className="w-full"
-								aria-describedby={
-									hasText(apiProtocolDescription) ? apiProtocolDescriptionId : undefined
-								}
-							>
+							<SelectTrigger className="w-full">
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent aria-labelledby={apiProtocolLabelId}>
@@ -275,9 +249,7 @@ export function LlmConnectionFields({
 							</SelectContent>
 						</Select>
 						{hasText(apiProtocolDescription) && (
-							<FieldDescription id={apiProtocolDescriptionId}>
-								{apiProtocolDescription}
-							</FieldDescription>
+							<FieldDescription>{apiProtocolDescription}</FieldDescription>
 						)}
 					</Field>
 				</FieldGroup>
@@ -285,19 +257,14 @@ export function LlmConnectionFields({
 
 			{isEdit && (
 				<Field>
-					<FieldLabel htmlFor={lockedApiId}>API</FieldLabel>
-					<Input
-						id={lockedApiId}
-						value={LLM_API_PROTOCOL_LABELS[value.apiProtocol].label}
-						disabled
-					/>
+					<FieldLabel>API</FieldLabel>
+					<Input value={LLM_API_PROTOCOL_LABELS[value.apiProtocol].label} disabled />
 				</Field>
 			)}
 
-			<Field data-invalid={Boolean(errors.baseUrl)}>
-				<FieldLabel htmlFor={baseUrlId}>Base URL</FieldLabel>
+			<Field invalid={Boolean(errors.baseUrl)}>
+				<FieldLabel>Base URL</FieldLabel>
 				<Input
-					id={baseUrlId}
 					type="url"
 					value={value.baseUrl}
 					onChange={(event) => update({ baseUrl: event.target.value })}
@@ -305,8 +272,6 @@ export function LlmConnectionFields({
 					placeholder="https://api.openai.com/v1"
 					required={!isEdit}
 					autoComplete="off"
-					aria-invalid={Boolean(errors.baseUrl)}
-					aria-describedby={hasText(errors.baseUrl) ? baseUrlErrorId : undefined}
 				/>
 				{value.apiProtocol === "anthropic-messages" && (
 					<FieldDescription>
@@ -318,7 +283,7 @@ export function LlmConnectionFields({
 						Endpoint, API and authentication cannot change. Add a connection instead.
 					</FieldDescription>
 				)}
-				{hasText(errors.baseUrl) && <FieldError id={baseUrlErrorId}>{errors.baseUrl}</FieldError>}
+				{hasText(errors.baseUrl) && <FieldError match>{errors.baseUrl}</FieldError>}
 			</Field>
 
 			<Field>
@@ -369,9 +334,7 @@ export function LlmConnectionFields({
 
 			{!isEdit && value.preset === "OTHER" && (
 				<Field>
-					<FieldLabel id={authModeLabelId} htmlFor={authModeId}>
-						Authentication
-					</FieldLabel>
+					<FieldLabel id={authModeLabelId}>Authentication</FieldLabel>
 					<Select
 						items={[
 							{ value: "BEARER", label: "Bearer token" },
@@ -384,7 +347,7 @@ export function LlmConnectionFields({
 							}
 						}}
 					>
-						<SelectTrigger id={authModeId} className="w-full">
+						<SelectTrigger className="w-full">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent aria-labelledby={authModeLabelId}>
@@ -397,9 +360,8 @@ export function LlmConnectionFields({
 
 			<FieldGroup className="gap-3">
 				<Field>
-					<FieldLabel htmlFor={apiKeyId}>API key</FieldLabel>
+					<FieldLabel>API key</FieldLabel>
 					<Input
-						id={apiKeyId}
 						type="password"
 						value={value.apiKey}
 						onChange={(event) => update({ apiKey: event.target.value })}
@@ -415,16 +377,13 @@ export function LlmConnectionFields({
 				{hasApiKey && (
 					<Field orientation="horizontal">
 						<Checkbox
-							id={clearApiKeyId}
 							checked={value.clearApiKey}
 							onCheckedChange={(checked) =>
 								update({ clearApiKey: checked, ...(checked && { apiKey: "" }) })
 							}
 						/>
 						<FieldContent>
-							<FieldLabel htmlFor={clearApiKeyId} className="font-normal">
-								Remove stored API key
-							</FieldLabel>
+							<FieldLabel className="font-normal">Remove stored API key</FieldLabel>
 						</FieldContent>
 					</Field>
 				)}

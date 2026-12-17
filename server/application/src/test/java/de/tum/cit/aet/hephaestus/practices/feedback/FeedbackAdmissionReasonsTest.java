@@ -19,14 +19,13 @@ import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackCompositionContextService;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackPreparationService;
-import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackResponseSuppressionFilter;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageSupportReader;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
@@ -120,17 +119,16 @@ class FeedbackAdmissionReasonsTest {
             gate,
             mock(ResultHistoryQuery.class),
             mock(ConversationReadinessQuery.class),
+            mock(AnsweredProblems.class),
             clock);
     private final FeedbackPreparationService preparation = new FeedbackPreparationService(
             reviews,
             results,
-            mock(ProblemRepository.class),
             basis,
             catalog,
             clock,
             versions,
             mock(RepeatedSummaryCheck.class),
-            mock(FeedbackResponseSuppressionFilter.class),
             mock(FeedbackSupersession.class),
             support,
             composition);
@@ -152,7 +150,7 @@ class FeedbackAdmissionReasonsTest {
         practice.setWorkspace(TestEntities.workspace(1L));
         practice.setSlug("focused-tests");
         when(practices.findByIdAndWorkspaceId(5L, 1L)).thenReturn(Optional.of(practice));
-        when(previous.find(1, 7, "focused-tests", now)).thenReturn(Optional.empty());
+        when(previous.find(1, 7, "focused-tests", now, null)).thenReturn(Optional.empty());
         when(queries.findPageSupport(anyLong(), anyLong(), anyLong(), any(), any()))
                 .thenReturn(List.of(current));
         var descriptor = mock(ItemDescriptor.class);
@@ -163,7 +161,6 @@ class FeedbackAdmissionReasonsTest {
     @ParameterizedTest
     @CsvSource({
         "NO_AI,NO_AI",
-        "DELIVERY_OFF,DELIVERY_OFF",
         "PERSON_SUPPRESSED,PERSON_SUPPRESSED",
         "WORKSPACE_DELIVERY_PAUSED,WORKSPACE_DELIVERY_PAUSED",
         "EVIDENCE_NOT_PERMITTED,EVIDENCE_NOT_PERMITTED"
@@ -220,7 +217,7 @@ class FeedbackAdmissionReasonsTest {
         practice.setWorkspace(TestEntities.workspace(1L));
         practice.setSlug("focused-tests");
         when(practices.findByIdAndWorkspaceId(5L, 1L)).thenReturn(Optional.of(practice));
-        when(previous.find(1, 7, "focused-tests", now)).thenReturn(Optional.empty());
+        when(previous.find(1, 7, "focused-tests", now, null)).thenReturn(Optional.empty());
         when(queries.findPageSupport(anyLong(), anyLong(), anyLong(), any(), any()))
                 .thenReturn(List.of(historical));
         when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenAnswer(call -> {
@@ -233,7 +230,7 @@ class FeedbackAdmissionReasonsTest {
                     now,
                     new FeedbackCheckFacts(0, 0, true, allowed, true, true, false, true, true, false));
         });
-        var selected = support.select(1, 7, 5, now);
+        var selected = support.select(1, 7, 5, now, null);
         assertThat(selected.evidence()).containsExactly(historical);
         var admission = composition.pageDecision(about, selected.evidence(), selected, now);
         assertThat(admission.decision()).isEqualTo(PracticePageDecision.GATE_REFUSED);

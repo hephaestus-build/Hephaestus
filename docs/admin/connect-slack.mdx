@@ -98,7 +98,9 @@ After that, the server ignores the client ID and secret of the chart for account
 5. Activate one channel, as [Integrations](/user/integrations) describes.
    The channel shows **Activating** until Slack confirms the announcement of Hephaestus in the channel.
    Hephaestus reads no message of the channel before that confirmation.
-   Then the channel shows **Monitoring**.
+   Then the channel shows **Monitoring**, and Hephaestus reads its messages.
+   It also reads earlier messages within the [message retention period](./data-retention.mdx).
+   It leaves out the earlier messages of people who are no longer in the channel.
    If Slack cannot confirm the announcement, the channel shows **Activation failed**.
    Select **Retry activation** in the actions menu of the channel.
 
@@ -116,7 +118,7 @@ The manifest asks for these bot scopes, and Hephaestus uses no other scope:
 
 | Scope | Use |
 | --- | --- |
-| `chat:write` | Answers in direct messages, weekly digest notes, and channel announcements |
+| `chat:write` | Answers in direct messages and channel announcements |
 | `im:history` | Direct messages with their edits and deletions |
 | `channels:history`, `groups:history` | Messages in the public and private channels that a workspace admin activates |
 | `channels:read`, `groups:read` | The channel list for the channel picker, and channel names |

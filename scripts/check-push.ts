@@ -14,6 +14,7 @@ import {
 } from "./check-affected.ts";
 import {
 	type ChangelogSnapshot,
+	LEGACY_OWNER_POLICIES,
 	MASTER_CHANGELOG,
 	snapshot,
 	violations,
@@ -23,7 +24,7 @@ import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
 import { PUSH_CHECK_ENV, pushStaticTasks } from "./lib/push-gates.ts";
 import { localReleaseNoteProblems } from "./release-note-rules.ts";
-import { orderProblem, readQueue } from "./reorder-migrations.ts";
+import { committedOrderProblem, readQueue } from "./reorder-migrations.ts";
 
 const allScopes = Object.keys(pushStaticTasks).filter(
 	(scope): scope is keyof typeof pushStaticTasks => Object.hasOwn(pushStaticTasks, scope),
@@ -288,7 +289,7 @@ function run(program: string, args: string[]): number {
 
 /**
  * What the changelog guard in ci-security-scan.yml would refuse: a change to a released change set, or a new raw
- * SQL or custom change set without a rollback. A push that touches no changelog reads nothing.
+ * SQL or custom change set without a rollback, or a new exception to the owner policy rule.
  */
 export function changelogProblems(
 	paths: readonly string[],
@@ -296,7 +297,12 @@ export function changelogProblems(
 	read: (revision: string) => ChangelogSnapshot = snapshot,
 ): string[] {
 	if (
-		!paths.some((file) => file.startsWith(`${CHANGELOG_DIRECTORY}/`) || file === MASTER_CHANGELOG)
+		!paths.some(
+			(file) =>
+				file.startsWith(`${CHANGELOG_DIRECTORY}/`) ||
+				file === MASTER_CHANGELOG ||
+				file === LEGACY_OWNER_POLICIES,
+		)
 	) {
 		return [];
 	}
@@ -405,6 +411,27 @@ export function formatPlan(plan: PushPlan): string {
 		`Changelog immutability: ${plan.changelog ? "checked at push, against the merge base" : "not applicable"}`,
 		"Release-note rules: checked at push",
 	].join("\n");
+}
+
+function migrationBase(base: string): string {
+	const configured = process.env.PR_BASE_SHA;
+	if (configured === undefined) {
+		return base;
+	}
+	if (/^[\da-f]{40}$/iu.test(configured)) {
+		const resolved = spawnSync(
+			"git",
+			["rev-parse", "--verify", "--quiet", "--end-of-options", `${configured}^{commit}`],
+			{ encoding: "utf8", env: environmentWithoutGitRepository(), maxBuffer: CAPTURE_LIMIT_BYTES },
+		);
+		if (resolved.status === 0) {
+			return resolved.stdout.trim();
+		}
+	}
+	console.log(
+		"Ignoring PR_BASE_SHA for migration order. It must be a 40-character SHA of a local Git commit.",
+	);
+	return base;
 }
 
 /**
@@ -572,15 +599,19 @@ async function main(): Promise<void> {
 	);
 	// First, because it takes milliseconds and otherwise fails only in the merge queue.
 	if (plan.migrations) {
+		const ownershipBase = migrationBase(base);
 		let queued: string[] = [];
 		try {
 			queued = readQueue(process.cwd());
 		} catch (error) {
 			console.log(
-				`The merge queue was not read, so the migration order was checked against ${base} only: ${error instanceof Error ? error.message : String(error)}`,
+				`The merge queue was not read. Checking migration order against the local base and main. ${error instanceof Error ? error.message : String(error)}`,
 			);
 		}
-		const problem = orderProblem(base, process.cwd(), queued);
+		const problem = committedOrderProblem(ownershipBase, process.cwd(), {
+			queued,
+			fetchMain: false,
+		});
 		if (problem !== undefined) {
 			console.error(problem);
 			failures.record("migration order", 1);

@@ -31,7 +31,7 @@ export const NotLinked = meta.story({
 export const Empty = meta.story({
 	args: { citations: [] },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("region", { name: "Cited in the work" })).toBeNull();
+		await expect(canvas.queryByRole("group", { name: "Cited in the work" })).toBeNull();
 	},
 });
 
@@ -40,6 +40,16 @@ export const SourceGone = meta.story({
 	args: { citations: [UNAVAILABLE_CITATION] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No longer available")).toBeVisible();
+		await expect(canvas.queryByRole("link")).toBeNull();
+	},
+});
+
+/** The server names no place for an available citation: the work is still there, so nothing says that it is gone. */
+export const WithoutPlace = meta.story({
+	args: { citations: [{ observationId: UNAVAILABLE_CITATION.observationId, available: true }] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("An observation, without a named place")).toBeVisible();
+		await expect(canvas.queryByText("No longer available")).toBeNull();
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });

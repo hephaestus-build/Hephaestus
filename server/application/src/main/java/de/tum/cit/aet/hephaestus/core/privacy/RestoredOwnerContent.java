@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -52,6 +53,21 @@ final class RestoredOwnerContent {
         for (var departure : departures) {
             teamWork.deleteDepartedNotesAgain(departure.workspaceId(), departure.accountId());
             teams.removeDepartedAgain(departure.workspaceId(), departure.accountId());
+        }
+    }
+
+    /**
+     * Sets or clears each workspace's and each team project's end again, in the order the journal recorded them. A
+     * project's end changes that project alone; a workspace's end caps every project of the workspace.
+     */
+    void changeDefaultProjectEndsAgain(List<PersonDataRecovery.WorkEndChange> changes) {
+        for (var change : changes) {
+            @Nullable UUID teamId = change.teamId();
+            if (teamId == null) {
+                teamWork.changeDefaultProjectEndAgain(change.workspaceId(), change.endsOn(), change.keepUntil());
+            } else {
+                teamWork.changeTeamProjectEndAgain(change.workspaceId(), teamId, change.endsOn(), change.keepUntil());
+            }
         }
     }
 
