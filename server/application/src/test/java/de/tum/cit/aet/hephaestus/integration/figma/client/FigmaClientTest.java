@@ -27,6 +27,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.web.reactive.function.client.WebClient;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Synthetic fixtures follow @figma/rest-api-spec 0.47.0. Both throttle examples come from the rate-limit docs. */
 @Tag("unit")
@@ -134,6 +135,23 @@ class FigmaClientTest {
         assertThat(reply(200, fixture("missing")).nodes(TOKEN, "sample", List.of("1:2"), "42"))
                 .isEqualTo(new FigmaReply.NodeMissing<>("1:2"));
         assertThat(reply(200, fixture("nodes")).nodes(TOKEN, "sample", List.of("1:2"), "43"))
+                .isEqualTo(new FigmaReply.Unexpected<>(200));
+    }
+
+    @Test
+    void shouldKeepOnlyTheIdsOfComponentSets() throws Exception {
+        var result = reply(200, fixture("shared-design")).nodes(TOKEN, "sample", List.of("0:1"), "42");
+        var nodes = ((FigmaReply.Ok<FigmaClient.Nodes>) result).value();
+        var page = nodes.nodes().get("0:1");
+        assertThat(page).isNotNull();
+        assertThat(page.componentSetIds()).containsExactlyInAnyOrder("2:3", "3:1");
+        assertThat(new JsonMapper().writeValueAsString(nodes)).doesNotContain("Private set", "Private description");
+    }
+
+    @Test
+    void shouldRejectAnUnverifiableComponentSetMap() throws Exception {
+        var malformed = fixture("nodes").replace("\"componentSets\":{}", "\"componentSets\":{\"5:1\":42}");
+        assertThat(reply(200, malformed).nodes(TOKEN, "sample", List.of("1:2"), "42"))
                 .isEqualTo(new FigmaReply.Unexpected<>(200));
     }
 

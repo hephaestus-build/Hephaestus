@@ -12,7 +12,8 @@ This page lists the metrics that the runtime roles export on their management po
 | Question | Query | Healthy |
 | --- | --- | --- |
 | Does commit link correction make progress? | `commit_identity_pending{job="hephaestus"}` and `sum by (outcome) (increase(commit_identity_resolutions_total{job="hephaestus"}[1d]))` | The queue shrinks while the job is enabled. `commit_identity_link_changes_total` counts the changed links. |
-| Which monitored repositories wait for proof of who can see them? | `sum by (visibility_class, proof_state, proof_reason) (monitored_repository_readers{job="hephaestus"})` | After a daily sync, the public GitHub repositories show `WORKSPACE` and `PROVEN`. Every other repository shows `UNPROVEN` until a later release checks who can see it. The metric shows the stored proof. A proof that no sync renewed within its maximum age counts as unproven when Hephaestus reads it. If a sample fails, the metric keeps its last values and the server log records `Repository readers count failed`. |
+| Which monitored repositories wait for proof of who can see them? | `sum by (visibility_class, proof_state, proof_reason) (monitored_repository_readers{job="hephaestus"})` | After a daily sync, the public GitHub repositories show `WORKSPACE` and `PROVEN`. The private GitHub repositories show `RESTRICTED` and `PROVEN`. An internal GitHub repository shows `READERS_NOT_LISTABLE`, because no listing names the enterprise members who can read it. A GitLab project shows it too, until a later release lists GitLab members. Every other repository shows `UNPROVEN` until a later release checks who can see it. The metric shows the stored proof. A proof that no sync renewed within its maximum age counts as unproven when Hephaestus reads it. If a sample fails, the metric keeps its last values and the server log records `Repository readers count failed`. |
+| How long has the longest-waiting proof waited? | `max(monitored_repository_readers_waiting_seconds{job="hephaestus"})` | Below one day. The gauge reads only active workspaces, and only proofs that a sync can end: a `FAILED` proof waits for an operator or a later release. A pending proof counts from the moment it began to wait. A proven proof counts from the sync that last renewed it. A proven proof that no sync renews expires, and then mentoring waits on it too. No result means that no proof exists. If a sample fails, the metric keeps its last value and the server log records `Repository readers count failed`. |
 | Did tenancy report or refuse a read? | `sum by (table, mode) (increase(tenancy_violation_total{job="hephaestus"}[1d]))` | No result |
 
 ## Feedback trust
@@ -71,6 +72,7 @@ ORDER BY c.workspace_id, p.slug, c.kind, c.change;
 | `agent_job_duration_seconds`  | Histogram | `phase`   | Queue, execution-attempt, and total durations                   |
 | `agent_job_stage_duration_seconds` | Histogram | `stage`, `outcome` | Duration of one stage of a review attempt |
 | `agent_job_work_place_handoff_total` | Counter | `outcome`, `reason` | Sealed reviews by what the seal did with the copy for the work place |
+| `agent_job_feedback_producer_total` | Counter | `producer`, `reason` | Seals by the producer that they chose and why |
 | `agent_review_practice_coverage_eligible` and `agent_review_practice_coverage_evaluated` | Summary | none | Eligible and evaluated practices per attempt with valid reported coverage. Divide the change in `_sum` by the change in `_count` for the mean in a window |
 | `agent_review_zero_evaluated_total` | Counter | none | Attempts with valid coverage that reports one or more eligible practices and zero evaluated practices |
 | `agent_review_last_zero_evaluated_timestamp_seconds` | Gauge | none | Unix time of the last such attempt on this process, or zero before one occurs |
@@ -82,6 +84,19 @@ Attempts that lose their holder before they return a result have their own `agen
 `execution`, or `total`. Identifiers, model and provider names, server IDs, and exception text are not
 labels. See [Practice Review Operations](./practice-review-operations.mdx) for queue health and the
 existing execution metric.
+
+`agent_job_feedback_producer_total` counts each seal of an item review once, after the seal commits.
+A seal whose submitted version ended counts too, even for a scan or a trial: as the review's own producer with `inherited`, or as `observations`.
+`producer` is `legacy`, `mentor`, `work_place`, `team` or `observations`.
+`reason` says why the seal chose it:
+
+- `gate_closed` and `not_selected`: the review never went to the mentor.
+- `owner_bound`: the mentor took the review.
+- `inherited`: an earlier seal of the same review chose the producer.
+- Other reasons name the author check that refused the mentor, or the team rule.
+
+A review job holds no producer before its seal, so its `feedback_producer` column is empty until the seal writes it.
+A job from before this change can hold `LEGACY` with no reason. That job never sealed, or it sealed on a server that did not know the pin.
 
 `agent_job_work_place_handoff_total` counts each seal of an item review. A trial is not counted. A second seal of a review whose copy was written counts as `already_written`:
 
@@ -830,6 +845,30 @@ A check that finds the row held by a write reads it again after a short pause, u
 | `mentor_team_question_total` | Counter | `outcome` | Questions that members asked in a team review's discussion, by how their commit ended them. `ANSWERED`: the answer reached the discussion. `CANNOT_SAY`: the answer reached the discussion and says that the review does not settle the question. `ANSWER_INVALID`: no reply of the model passed its checks, or the output limit cut the last one, so no answer comes. After a cut, the second call asks with the effort `none` when the model has a reasoning effort. With **Provider default**, or on the Messages API, there is no second model call. A question that ends for another reason, such as its deadline, the team AI rule or a withdrawal, counts nothing here. A failed answer counts as `run` in `mentor_review_pass_failures_total`. Each value reads 0 from start |
 | `mentor_review_team_reply_refused_total` | Counter | `reason` | Replies to a team post that the mentor's check refused, by reason. `NO_CALL`: the model answered without the post's tool. `MALFORMED`: the reply does not have the required shape. `NO_CITATION` and `UNKNOWN_CITATION`: it cites no observation, or one that the review does not hold. `MEMBER_NAME` and `GRADE_WORD`: it names a member or grades the work. The reason can come from the body, the team's choice, a revisit or the guidance. A refused reply gets one more call. When both replies are refused, the post counts as `ANSWER_INVALID` ([what to do](./troubleshooting#a-team-review-ends-without-a-post-because-the-mentors-replies-failed-their-check)). Each value reads 0 from start |
 | `mentor_review_revisit_refused_total` | Counter | `reason` | Revisits of a team's earlier decisions that a team post leaves out, by reason. `MISSING`: the reply did not write it. `LEFT_OUT`: the decision did not fit the mentor's input budget, so the model did not read it. `UNEARNED_CONCLUSION`: it claimed more than the new version shows. The other reasons come from the reply check, such as `MALFORMED`, `NO_CITATION` and `MEMBER_NAME`. The post goes without that revisit, and the team sees no conclusion for that decision |
+
+The mentor takes a sealed review in two steps.
+The intake opens a request for each sealed review.
+Then a runner claims the request's attempt and decides.
+A review whose seal chose the mentor closes at the seal and has no feedback until the request answers.
+The next metrics show where that work waits or ends.
+
+The waiting age and the count of requests that ended cover only reviews by a person's own mentor.
+The intake counter also counts team reviews.
+None of these metrics covers work place reviews.
+
+`mentor_review_waiting_seconds` reads the mentor's tables through a database function, because row-level security hides them from the server's own role.
+It runs on each server whether or not the review pass is on.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `mentor_review_waiting_seconds` | Gauge | `stage` | Seconds since the oldest review work of the stage began to wait. `0` when none waits. `NaN` before the first read. A failed read keeps the last value. `event`: a sealed review whose event the intake did not open, counted from the seal. `attempt`: a queued review attempt that is due and that no runner claimed, counted from its due time |
+| `mentor_review_waiting_read_failed_total` | Counter | none | Reads of the waiting age that failed. The gauge shows the last value that a read gave, so a stall alert that fires keeps firing. A count that rises means that the gauge is old: see the [runbook](./production-operations-runbook#find-stalled-or-failed-mentor-review-work) |
+| `mentor_review_event_total` | Counter | `disposition`, `reason` | Sealed reviews that the intake took. `opened` with `none`: it opened a request. `recorded` with a reason such as `expired`, `event_mismatch`, `owner_refused` or `author_not_consenting`: it opened no request |
+| `mentor_review_request_ended_total` | Counter | `state`, `end_reason`, `work` | Review requests that ended. `state` is the request's end state, such as `answered`, `failed` or `expired`. `end_reason` is its reason, or `none`. `work` is the outcome code of the comment on the work, such as `submitted`, `nothing_to_say` or `not_run`. `not_run` means that no decision was made |
+
+Each counter starts at zero. Use `increase()` to count events over a time window.
+No label names a person, a review or a request.
+The log has one record for each count, with the IDs: see [Review and conversation events](./log-records#review-and-conversation-events).
 
 ## Personal AI metrics
 

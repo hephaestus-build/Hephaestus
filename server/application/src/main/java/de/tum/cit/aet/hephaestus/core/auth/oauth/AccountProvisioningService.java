@@ -190,6 +190,7 @@ public class AccountProvisioningService {
 
     /** Ownership is locked. Serialize competing links on the same account too. */
     private ProvisionResult linkDirectly(LoginProvider provider, PersonIdentity key, long accountId) {
+        people.releaseDisconnectedLinks(key, accountId);
         requireActiveAccountForWrite(accountId);
         var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.teamKey()).stream()
                 .findFirst()
@@ -228,6 +229,14 @@ public class AccountProvisioningService {
         String teamId = verifiedIdentity.teamId();
         // A username can change and is not unique (OpenID Connect Core § 5.7), so it grants no bootstrap admin.
         String bootstrapLogin = oidc ? null : loginOf(principal);
+        @Nullable Long linkingAccountId = null;
+        if (mode == AuthIntentCookie.Intent.Mode.LINK) {
+            if (intent == null || intent.linkingAccountId() == null) {
+                throw new IllegalStateException("auth.link: link mode requires an authenticated account binding");
+            }
+            linkingAccountId = intent.linkingAccountId();
+            people.releaseDisconnectedLinks(verifiedIdentity, linkingAccountId);
+        }
         Identity link = identityRepository
                 .findActiveByProviderSubject(providerId, subject, teamId)
                 .orElseGet(() ->
@@ -236,21 +245,12 @@ public class AccountProvisioningService {
                                 .orElse(null));
 
         if (link != null) {
-            // Collision guard (secure account linking): if this identity is already an ACTIVE link,
-            // a
-            // LINK-mode flow may only re-affirm it for the SAME account. Returning a DIFFERENT
-            // account
-            // here would log the operator into someone else's account (or rebind a victim's
-            // identity) —
-            // an account-takeover vector. LOGIN mode is unaffected (the identity owns the account).
+            // Only an unclaimed account may give up an active link to a different account.
             Account account = link.getAccount();
             long accountId = Objects.requireNonNull(account.getId());
-            @Nullable Long linkingAccountId = intent == null ? null : intent.linkingAccountId();
             boolean absorbed = false;
             boolean reactivated = link.getDisabledAt() != null;
-            if (mode == AuthIntentCookie.Intent.Mode.LINK
-                    && linkingAccountId != null
-                    && accountId != linkingAccountId) {
+            if (linkingAccountId != null && accountId != linkingAccountId) {
                 if (account.getStatus() != Account.Status.UNCLAIMED)
                     throw new AccountLinkConflictException(registrationId, subject, accountId);
                 people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, accountId, verifiedIdentity));
@@ -266,38 +266,28 @@ public class AccountProvisioningService {
             requireActiveAccountForWrite(accountId);
             identityRepository.touchLastLogin(link.getId(), clock.instant());
             log.info("auth.success: returning login provider={} accountId={}", registrationId, accountId);
-            boolean linkedAuthority = absorbed || (mode == AuthIntentCookie.Intent.Mode.LINK && reactivated);
+            boolean linkedAuthority = absorbed || (linkingAccountId != null && reactivated);
             if (linkedAuthority) publishIdentityLinked(accountId);
             return new ProvisionResult(
                     promoteIfBootstrapAdmin(account, registrationId, subject, bootstrapLogin),
                     linkedAuthority ? link.getId() : null);
         }
 
-        if (mode == AuthIntentCookie.Intent.Mode.LINK) {
-            // Defense in depth: AuthBeginController already rejects link mode without a valid
-            // session
-            // (it binds linkingAccountId from the validated access cookie), so a null binding here
-            // means
-            // a programming error, not user input — fail closed rather than JIT-create an orphan
-            // account.
-            if (intent == null || intent.linkingAccountId() == null) {
-                throw new IllegalStateException("auth.link: link mode requires an authenticated account binding");
-            }
+        if (linkingAccountId != null) {
             long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject));
-            requireActiveAccountForWrite(intent.linkingAccountId());
-            if (sourceId != intent.linkingAccountId()) {
-                people.absorbUnclaimed(new VerifiedAccountClaim(intent.linkingAccountId(), sourceId, verifiedIdentity));
+            requireActiveAccountForWrite(linkingAccountId);
+            if (sourceId != linkingAccountId) {
+                people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, sourceId, verifiedIdentity));
             }
             people.claim(verifiedIdentity);
-            Account account =
-                    accountRepository.findById(intent.linkingAccountId()).orElseThrow();
+            Account account = accountRepository.findById(linkingAccountId).orElseThrow();
             var linked = identityRepository
                     .findActiveByProviderSubject(providerId, subject, teamId)
                     .orElseThrow();
             linked.setLinkedVia(Identity.LinkedVia.MANUAL);
             linked.setLastLoginAt(clock.instant());
             identityRepository.save(linked);
-            publishIdentityLinked(intent.linkingAccountId());
+            publishIdentityLinked(linkingAccountId);
             return new ProvisionResult(account, linked.getId());
         }
 

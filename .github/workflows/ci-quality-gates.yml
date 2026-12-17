@@ -73,6 +73,11 @@ on:
         required: false
         type: string
         default: "false"
+      draft_tier:
+        description: "Whether a draft runs the draft tier, which skips the story browser checks and the story plays"
+        required: false
+        type: string
+        default: "false"
       story_plays:
         description: "Whether to open every story in a plain frame of the built Storybook: the Storybook setup changed, or the nightly run"
         required: false
@@ -656,8 +661,9 @@ jobs:
 
   webapp-stories:
     name: "Webapp stories"
-    # A layer of a stack (light tier) still builds its Storybook. The browser checks wait for
-    # the merge group. ci-visual-review.yml publishes the preview, outside the gate.
+    # A layer of a stack (light tier) and a draft (draft tier) still build their Storybook. The browser
+    # checks wait for the merge group or the ready run. ci-visual-review.yml publishes the preview,
+    # outside the gate.
     if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true'
     # Browser rasterization depends on the OS; keep the canonical generated assets on one version.
     runs-on: ubuntu-24.04
@@ -675,10 +681,10 @@ jobs:
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-browsers
-        if: inputs.light_tier != 'true'
+        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
       - name: Run story tests and generated-asset check
         id: tests
-        if: inputs.light_tier != 'true'
+        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
         continue-on-error: true
         run: |
           timeout --kill-after=30s 15m node scripts/ci-browser.ts vp run test:webapp:stories
@@ -695,7 +701,7 @@ jobs:
           vp run --filter webapp build-storybook
           test -s webapp/storybook-static/preview-stats.json
       - name: Check affected story renders
-        if: inputs.light_tier != 'true'
+        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
         env:
           BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -731,10 +737,16 @@ jobs:
         if: always()
         env:
           LIGHT_TIER: ${{ inputs.light_tier }}
+          DRAFT_TIER: ${{ inputs.draft_tier }}
           STORYBOOK_TESTS: ${{ steps.tests.outcome }}
         run: |
+          message=""
           if [ "$LIGHT_TIER" = true ]; then
             message="Storybook render and interaction tests did not run. This pull request is a layer of a stack (light tier). The merge group runs them."
+          elif [ "$DRAFT_TIER" = true ]; then
+            message="Storybook render and interaction tests did not run. This pull request is a draft (draft tier). Marking it ready for review runs them."
+          fi
+          if [ -n "$message" ]; then
             echo "::notice::$message"
             echo "$message" >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -751,7 +763,7 @@ jobs:
   # for another.
   webapp-story-plays:
     name: Webapp story plays
-    if: inputs.should_skip != 'true' && inputs.story_plays == 'true' && inputs.light_tier != 'true'
+    if: inputs.should_skip != 'true' && inputs.story_plays == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:

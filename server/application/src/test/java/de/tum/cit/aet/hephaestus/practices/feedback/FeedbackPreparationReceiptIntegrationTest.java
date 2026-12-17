@@ -531,7 +531,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var quiet = compositionDraft(FeedbackPackageFixtures.quiet(destination, result));
         assertThat(nothingNew.id()).isEqualTo(quiet.id());
         assertThat(nothingNew.basis()).containsExactlyElementsOf(quiet.basis());
-        assertThat(firstStaffRead(nothingNew)).isEqualTo(firstStaffRead(quiet));
+        assertSameBytes(firstStaffRead(nothingNew), firstStaffRead(quiet));
     }
 
     @Test
@@ -796,8 +796,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(excluded).containsExactly(problem);
         var excludedResults = excluded.stream().map(ignored -> answered.getId()).collect(Collectors.toSet());
         var kept = all.stream().filter(id -> !excludedResults.contains(id)).collect(Collectors.toSet());
-        assertThat(cardStaffRead(card, new PageAnswerWindow(cutoff, kept), all, kept, answered, problem, firstRead))
-                .isEqualTo(before);
+        assertSameBytes(
+                cardStaffRead(card, new PageAnswerWindow(cutoff, kept), all, kept, answered, problem, firstRead),
+                before);
     }
 
     @Test
@@ -1215,7 +1216,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     .resolution(resolution)
                     .createdAt(Instant.now())
                     .build());
-            assertThat(staffBytes(draft.id())).isEqualTo(before);
+            assertSameBytes(staffBytes(draft.id()), before);
         }
     }
 
@@ -1255,6 +1256,19 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     .isNull();
             return staffBytes(draft.id());
         }));
+    }
+
+    /**
+     * Asserts that two staff reads are the same bytes. Each array must decode to UTF-8 text and back without loss, so
+     * equal text means equal bytes. A failure then prints both reads in full: AssertJ cuts the middle out of a long
+     * array, and the difference is often there.
+     */
+    private static void assertSameBytes(byte[] actual, byte[] expected) {
+        var actualText = new String(actual, StandardCharsets.UTF_8);
+        var expectedText = new String(expected, StandardCharsets.UTF_8);
+        assertThat(actualText.getBytes(StandardCharsets.UTF_8)).isEqualTo(actual);
+        assertThat(expectedText.getBytes(StandardCharsets.UTF_8)).isEqualTo(expected);
+        assertThat(actualText).isEqualTo(expectedText);
     }
 
     private String conversationNotFound(UUID id) {

@@ -43,6 +43,16 @@ Each [`identity`](./auth-glossary.md) row keys an account to one provider user b
 provider user, and sign-in claims it. Slack identity resolution and account erasure use
 this key rather than comparing login names.
 
+An active link to a claimed account prevents another account from linking the same identity.
+After a disconnect, a person can link that identity to another account with fresh provider proof.
+The new link replaces the disabled row in one transaction. A person data request then finds one owner
+for this key. Account records stay with each account. Provider records still use the provider identity.
+The audit events stay with the original account and lose the reference to the old row.
+Slack replies, edits and votes use the current account. A signed Slack deletion identifies the original
+question or thread reply by workspace, team, DM channel and message timestamp. It redacts that message
+even if the account now uses another DM or Slack omits the author. If Slack names an author, the
+author must agree with any remaining account binding for that DM.
+
 ## Key properties
 
 - **No HTTP sessions.** Revocation state lives in PostgreSQL. The browser holds one `__Host-HEPHAESTUS_AT`
@@ -152,7 +162,8 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
 - **Own audience and scopes.** The token has the web audience with the suffix `-host`, a `scope` claim
   fixed by the kind (`InstalledClientKind`, `HostScope`) and no roles. Only the host chain
   (`/api/host/` and `/api/workspaces/{workspaceSlug}/host/`) decodes it, and that chain accepts no other
-  kind. The REST decoder refuses it by its `scope` claim.
+  kind. Each host route that requires a token checks one scope. Both the token and the current client
+  kind must grant it. The REST decoder refuses a host token by its `scope` claim.
 - **No admin rights.** The host principal is an `AccountPrincipal`: it names the account for membership
   checks. It is not the app session's JWT, so it never counts as an instance admin.
 - **Team in the path.** `/api/workspaces/{workspaceSlug}/host/teams/{teamId}/…`. Each call checks the

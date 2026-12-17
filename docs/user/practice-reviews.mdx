@@ -227,10 +227,19 @@ When you delete a practice, Hephaestus removes it from each review setup that of
 If it was the last practice of a setup, Hephaestus withdraws the setup.
 The configuration audit shows each team's set of practices before and after the change.
 
+When you stop a practice, its setups keep it.
+To stop a practice, set its **Reviewed by** to **People** or **Nobody** in **Practice setup**, and to start it again, set it to **Hephaestus**.
+For a practice edited in the practice repository, change or restore its folder there and sync the repository.
+Or choose **Edit in Hephaestus** on the practice first.
+
+A review checks only the practices of the setup that Hephaestus reviews.
+If Hephaestus reviews none of them, the request is refused, and the answer names the stopped practices.
+After you start a practice again, the next request includes it, and you do not offer the set again.
+
 A member of the team asks for the review of a version that the team submitted.
 No page does this yet. Members do it through the API.
 The review uses the team's current review setup.
-Each version gets one review: when another member asks for the same version, they get that review.
+Each version gets one review for each set of practices that Hephaestus reviews: when another member asks for the same version, they get that review.
 
 A review of a board reads the text on the board and its connectors.
 It does not read images, videos, embeds, widgets, drawings or stamps.
@@ -241,7 +250,11 @@ These can hold an arrow or text.
 
 If the review failed or stopped before it checked every practice, a member can ask again.
 If a workspace owner or admin cancels it, the version is reviewed again only after they offer a review setup again.
-If a workspace owner or admin changes any of the practices, the next request starts a new review.
+
+If a workspace owner or admin changes or starts any of the practices, the next request starts a new review.
+If they stop one, the next request can get an earlier review of the version.
+This happens when that review used the practices that remain, in their current versions.
+
 If the workspace does not let AI read team work, the request is refused, and no review starts.
 Owners and admins who are not in the team cannot ask for a team review.
 A member's requests count toward their hourly limit, together with their own reviews.

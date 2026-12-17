@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -13,6 +14,7 @@ public record AttemptCredential(
         UUID attemptId,
         long leaseEpoch,
         UUID leaseToken,
+        ModelCatalog catalog,
         long modelId,
         long connectionId,
         PayerKind payer,

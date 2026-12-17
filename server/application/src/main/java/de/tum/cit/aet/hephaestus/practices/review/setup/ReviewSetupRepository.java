@@ -108,23 +108,13 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
         """)
     List<UUID> findTeamIds(@Param("workspaceId") long workspaceId, @Param("setupId") UUID setupId);
 
-    /** The setup's practices with their current versions, as {@code practiceId:versionId} in practice order. */
-    @Query(value = """
-        SELECT p.id || ':' || p.current_version_id
-          FROM review_setup_practice sp
-          JOIN practice p ON p.id = sp.practice_id AND p.workspace_id = sp.workspace_id AND p.state = 'ACTIVE'
-         WHERE sp.setup_id = :setupId AND sp.workspace_id = :workspaceId
-         ORDER BY p.id
-        """, nativeQuery = true)
-    List<String> findPracticeVersions(@Param("workspaceId") long workspaceId, @Param("setupId") UUID setupId);
-
     /**
      * How many reviews of the version under the setup, made with exactly these practice versions, failed or stopped
      * partway: each one lets a member ask again. A review made with older practice versions does not count: a late end
      * of it must not move the key of the review that already runs.
      *
-     * @param practiceVersions the setup's practices with their current versions, as {@link #findPracticeVersions} lists
-     *     them, joined with commas
+     * @param practiceVersions the practices that the setup reviews now, as {@code practiceId:versionId} in practice
+     *     order, joined with commas
      */
     @Query(value = """
         SELECT count(*) FROM review r

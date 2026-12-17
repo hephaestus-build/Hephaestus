@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
@@ -386,9 +385,7 @@ public class ResultAdmissionService {
         FeedbackCompositionService.Read privateRead = null;
         var progress = PrivateFeedbackProgress.NONE;
         // Only a LEGACY composition reads the developer's private history: another producer composes nothing here.
-        if (job.getFeedbackProducer() == FeedbackProducer.LEGACY
-                && assignments.review(job).kind() == ReviewKind.ITEM
-                && !admitted.isEmpty()) {
+        if (job.isLegacyProducer() && assignments.review(job).kind() == ReviewKind.ITEM && !admitted.isEmpty()) {
             progress = composition.privateProgress(job, admitted);
             var identity = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
             privateRead = receipts.indexLateRead(
@@ -444,7 +441,7 @@ public class ResultAdmissionService {
             AdmissionIdentity identity, FeedbackPackage request, boolean publish) {
         // Refused before any private read: a seal that chose another producer than LEGACY composes nothing.
         if (jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
-                .filter(job -> job.getFeedbackProducer() != FeedbackProducer.LEGACY)
+                .filter(job -> !job.isLegacyProducer())
                 .isPresent()) throw new AdmissionConflictException();
         if (publish) {
             Assert.state(

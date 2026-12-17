@@ -56,8 +56,10 @@ import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceConte
 import de.tum.cit.aet.hephaestus.integration.slack.webhook.SlackConversationDmMessageHandler;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -789,6 +791,116 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertThat(entryRepository.findByWorkspaceIdAndRequestId(workspace.getId(), "slack:T1:D8:100.7"))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldUseTheLinkedAccountWhenAnotherConversationOnTheSameDmWasActiveLast() {
+        long workspaceId = workspace.getId();
+        long previous = accountId(persistUser("previous-slack-owner"));
+        Conversation old = conversations.findOrCreateMain(workspaceId, previous);
+        conversations.bindSlackIdentity(workspaceId, old.getId(), TEAM, SLACK_USER, CHANNEL);
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "My question", "100.1", "100.1");
+        jdbc.update(
+                "UPDATE conversation SET last_activity_at = now() + interval '1 minute' WHERE id = ? AND workspace_id = ?",
+                old.getId(),
+                workspaceId);
+
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "Tell me more", "100.5", "100.1");
+        assertThat(question("100.5").getAccountId()).isEqualTo(developerId);
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.5", "New question");
+        assertThat(question("100.5").getText()).isEqualTo("New question");
+        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.5");
+        assertThat(question("100.5").isRedacted()).isTrue();
+        assertThat(question("100.1").isRedacted()).isFalse();
+    }
+
+    @Test
+    void shouldHonorAnOriginalSlackDeleteButRefuseEditsAndVotesOnThePreviousAccountAfterRelinking() {
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "Original question", "100.1", "100.1");
+        ConversationEntry answer = answerPostedAt("100.2");
+        long next = accountId(persistUser("next-slack-owner"));
+        when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
+                .thenReturn(Optional.of(next));
+
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "Changed");
+        service.handleFeedback(TEAM, CHANNEL, SLACK_USER, "HELPFUL:" + answer.getId());
+        assertThat(question("100.1").getText()).isEqualTo("Original question");
+        assertThat(entryRepository.findById(answer.getId()).orElseThrow().getVote())
+                .isNull();
+
+        service.handleDelete(TEAM, CHANNEL, "U2", "100.1");
+        assertThat(question("100.1").isRedacted()).isFalse();
+        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.1");
+        assertThat(question("100.1").isRedacted()).isTrue();
+    }
+
+    private long relinkAndAskAnotherQuestion() {
+        User user = persistUser("next-dm-owner");
+        ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
+        long next = accountId(user);
+        when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
+                .thenReturn(Optional.of(next));
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "Second question", "200.1", "200.1");
+        return next;
+    }
+
+    @Test
+    void shouldLeaveBothAccountsUnchangedWhenAnOldEditArrivesAfterRelinking() {
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "First question", "100.1", "100.1");
+        long next = relinkAndAskAnotherQuestion();
+        jdbc.update(
+                "UPDATE conversation SET last_activity_at = now() + interval '1 minute' WHERE id = ? AND workspace_id = ?",
+                main().getId(),
+                workspace.getId());
+
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "Late edit");
+
+        assertThat(question("200.1").getAccountId()).isEqualTo(next);
+        assertThat(question("200.1").getText()).isEqualTo("Second question");
+        assertThat(question("100.1").getText()).isEqualTo("First question");
+    }
+
+    @Test
+    void shouldRedactOnlyTheOriginalReplyAfterThePreviousAccountBindsAnotherDm() {
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "First question", "100.1", "100.1");
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "First reply", "100.2", "100.1");
+        relinkAndAskAnotherQuestion();
+        conversations.bindSlackIdentity(workspace.getId(), main().getId(), TEAM, "U2", "D8");
+
+        service.handleDelete(OTHER_TEAM, CHANNEL, SLACK_USER, "100.2");
+        service.handleDelete(TEAM, "D8", "U2", "100.2");
+        service.handleDelete(TEAM, CHANNEL, "U2", "100.2");
+        assertThat(question("100.2").isRedacted()).isFalse();
+        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.2");
+
+        assertThat(question("100.2").isRedacted()).isTrue();
+        assertThat(turnOf(question("100.2")).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
+        assertThat(question("100.1").getText()).isEqualTo("First question");
+        assertThat(question("200.1").getText()).isEqualTo("Second question");
+    }
+
+    @Test
+    void shouldHonorAnExactSlackDeletionWhenSlackOmitsTheOriginalAuthor() {
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "First question", "100.1", "100.1");
+        when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
+                .thenReturn(Optional.empty());
+
+        var handler = new SlackConversationDmMessageHandler(service, eventPayloads);
+        handler.onMessage(ProviderEvents.event("slack.T1.D9.message_im", """
+                {"team_id":"T1","event":{"type":"message","subtype":"message_deleted","channel_type":"im",
+                "channel":"D9","deleted_ts":"100.1","previous_message":{"ts":"100.2"}}}
+                """));
+        handler.onMessage(ProviderEvents.event("slack.T1.D9.message_im", """
+                {"team_id":"T1","event":{"type":"message","subtype":"message_deleted","channel_type":"im",
+                "channel":"D9","deleted_ts":"100.1","previous_message":{"channel":"D8","ts":"100.1"}}}
+                """));
+        assertThat(question("100.1").isRedacted()).isFalse();
+        handler.onMessage(ProviderEvents.event("slack.T1.D9.message_im", """
+                {"team_id":"T1","event":{"type":"message","subtype":"message_deleted","channel_type":"im",
+                "channel":"D9","deleted_ts":"100.1","previous_message":{"ts":"100.1"}}}
+                """));
+
+        assertThat(question("100.1").isRedacted()).isTrue();
     }
 
     @Test
