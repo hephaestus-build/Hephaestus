@@ -36,6 +36,9 @@ Without a login provider, the instance starts but shows **no sign-in button**.
    - On one host, the installer asks for both.
    - On a Kubernetes cluster, set the client ID as `config.github.oauthClientId` in `site.yaml`. Put the client secret in the [Secret](./kubernetes#create-the-secret) as `GITHUB_OAUTH_CLIENT_SECRET`.
 
+For [Figma sign-in](./configuration-readiness#link-a-figma-account) as the first provider, set both `config.figma.oauthClientId` and `config.figma.allowAccountCreation: true` in the Helm values.
+The one-host installer still needs GitHub when it creates a new `site.yaml`.
+
 ## 2. Name the first admin
 
 The admin UI requires admin access, so the **first instance admin comes from the install values**, not from the UI.
@@ -46,6 +49,7 @@ The admin UI requires admin access, so the **first instance admin comes from the
    On public github.com, another person can take an abandoned login, but never a numeric ID.
 
 Add one item for each admin, as `<provider>:<numeric-id>` or `<provider>:@<username>`.
+For Figma, use `figma:<user-id>`. A Figma handle cannot grant admin access.
 Hephaestus makes each listed person an instance admin when they sign in.
 It never removes the admin role from a person.
 

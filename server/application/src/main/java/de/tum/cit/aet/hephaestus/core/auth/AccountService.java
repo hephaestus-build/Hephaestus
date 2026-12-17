@@ -140,11 +140,13 @@ public class AccountService {
      *   <li><b>Ownership</b> — only a link the account actually owns can be removed (404
      *       otherwise), so one user can never detach another's identity.
      *   <li><b>Last-identity lockout</b> — the account's only remaining sign-in method cannot be
-     *       removed (409); to drop the last identity a user deletes the account instead.
+     *       removed (409); to drop the last identity a user deletes the account instead. An identity that
+     *       cannot sign in (Slack, Outline) is removable at any time.
      * </ul>
      *
-     * Reversible: re-linking only requires signing in with that provider again. The current session
-     * is account-scoped (not identity-scoped), so unlinking never logs the user out.
+     * Reversible: the person connects the provider again in User settings. A GitHub or GitLab sign-in
+     * restores the link too; a sign-in with a provider that links directly (Figma) never does. The
+     * current session is account-scoped (not identity-scoped), so unlinking never logs the user out.
      */
     @Transactional
     public void unlinkIdentity(Long accountId, Long identityId) {
@@ -186,9 +188,11 @@ public class AccountService {
                 accountId, AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED, clock.instant()));
     }
 
+    /** Counts by type, whether or not the provider is enabled now, as GitHub and GitLab always have. */
     private boolean isSignInIdentity(Identity identity) {
         String type = providers.providerTypeName(identity.getProviderId());
-        return type.equals("GITHUB") || type.equals("GITLAB") || type.equals("OIDC");
+        return LoginProvider.ProviderType.signingIn().stream()
+                .anyMatch(provider -> provider.name().equals(type));
     }
 
     public Page<Account> adminList(int page, int size) {

@@ -1551,12 +1551,16 @@
 				"figma": {
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["oauthClientId"],
+					"required": ["oauthClientId", "allowAccountCreation"],
 					"properties": {
 						"oauthClientId": {
 							"type": "string",
 							"maxLength": 512,
-							"description": "Set the Figma app client ID to offer account linking. Store FIGMA_OAUTH_CLIENT_SECRET in the release Secret. Leave the ID empty to skip setup."
+							"description": "Set the Figma app client ID for sign-in and linking. Store FIGMA_OAUTH_CLIENT_SECRET in the release Secret. Leave the ID empty to skip setup."
+						},
+						"allowAccountCreation": {
+							"type": "boolean",
+							"description": "Allow a first Figma sign-in to create a Hephaestus account. When off, people must connect Figma to an existing account in User settings."
 						}
 					}
 				},

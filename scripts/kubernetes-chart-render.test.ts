@@ -160,7 +160,7 @@ await test("admin assurance follows the operator's value and defaults to on", ()
 	);
 });
 
-await test("Figma linking needs a client ID and reads the secret only from the release Secret", () => {
+await test("Figma sign-in needs a client ID and reads the secret only from the release Secret", () => {
 	const defaults = serverOf(layersFor("small"));
 	assert.equal(env(defaults, "FIGMA_OAUTH_CLIENT_ID"), undefined);
 	assert.equal(env(defaults, "FIGMA_OAUTH_CLIENT_SECRET"), undefined);
@@ -169,6 +169,12 @@ await test("Figma linking needs a client ID and reads the secret only from the r
 		{ config: { figma: { oauthClientId: "figma-app" } } },
 	]);
 	assert.equal(envValue(server, "FIGMA_OAUTH_CLIENT_ID"), "figma-app");
+	assert.equal(envValue(server, "FIGMA_OAUTH_ALLOW_ACCOUNT_CREATION"), "false");
+	const open = serverOf([
+		...layersFor("small"),
+		{ config: { figma: { oauthClientId: "figma-app", allowAccountCreation: true } } },
+	]);
+	assert.equal(envValue(open, "FIGMA_OAUTH_ALLOW_ACCOUNT_CREATION"), "true");
 	assert.deepEqual(env(server, "FIGMA_OAUTH_CLIENT_SECRET"), {
 		name: "FIGMA_OAUTH_CLIENT_SECRET",
 		valueFrom: {

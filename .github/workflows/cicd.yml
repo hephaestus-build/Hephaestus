@@ -356,6 +356,9 @@ jobs:
           filters: |
             webapp:
               - 'webapp/**'
+              # The panel stories and badge test import these plugin files.
+              - 'figma-plugin/src/review-view.ts'
+              - 'figma-plugin/src/ui.html'
               - 'docs/images/readme/**'
               # The shared brand exporter also owns the extension's generated icons.
               - 'extension/public/icon/**'

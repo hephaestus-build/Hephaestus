@@ -395,6 +395,7 @@ hephaestus:
                 display-name: ${FIGMA_OAUTH_DISPLAY_NAME:Figma}
                 client-id: ${FIGMA_OAUTH_CLIENT_ID:}
                 client-secret: ${FIGMA_OAUTH_CLIENT_SECRET:}
+                allow-account-creation: ${FIGMA_OAUTH_ALLOW_ACCOUNT_CREATION:false}
             # Link-only provider (like Slack): it attaches an Outline identity to an already signed-in
             # account, it is never a sign-in button. Self-hosted, so the base URL is the wiki's origin.
             # Scopes are pinned to `read` by type (LoginProviderService.OUTLINE_SCOPES) — Outline is plain
