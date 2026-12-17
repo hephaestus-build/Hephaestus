@@ -113,6 +113,20 @@ describe("definitionOfDraft", () => {
 	});
 });
 
+describe("questions", () => {
+	it("keeps a practice's questions in order during an unrelated edit", () => {
+		const questions = [
+			{ key: "names-goal", text: "Does the description name the goal?" },
+			{ key: "names-risk", text: "Does the description name a risk?" },
+		];
+		const loaded = draftOf(practiceValueOf({ questions }));
+		expect(saved({ ...loaded, name: "Explain every change" }).definition.questions).toStrictEqual(
+			questions,
+		);
+		expect("questions" in saved(draft()).definition).toBe(false);
+	});
+});
+
 describe("keptUnused", () => {
 	it("names nothing while Hephaestus reviews the practice", () => {
 		expect(keptUnused(draft({ script: "export default 1;" }))).toStrictEqual([]);
