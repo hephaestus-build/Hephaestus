@@ -14,7 +14,8 @@ class PullRequestUpsertArchTest extends HephaestusArchitectureTest {
                 .flatMap(type -> type.getAccessesFromSelf().stream())
                 .filter(access -> access.getTargetOwner().isEquivalentTo(PullRequestRepository.class))
                 .filter(access -> access.getTarget().getName().equals("upsertCore"))
-                .map(access -> access.getOriginOwner().getName() + "." + access.getOrigin().getName())
+                .map(access -> access.getOriginOwner().getName() + "."
+                        + access.getOrigin().getName())
                 .toList();
 
         assertThat(callers).containsExactly(PullRequestChange.class.getName() + ".upsert");

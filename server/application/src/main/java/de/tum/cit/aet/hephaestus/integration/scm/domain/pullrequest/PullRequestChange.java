@@ -34,7 +34,11 @@ public record PullRequestChange(
 
     public record Identity(long providerId, long nativeId, long repositoryId, int number, Numbering numbering) {}
 
-    public record Merge(boolean merged, @Nullable Instant at, @Nullable Long mergedById, @Nullable String commitSha) {}
+    public record Merge(
+            boolean merged,
+            @Nullable Instant at,
+            @Nullable Long mergedById,
+            @Nullable String commitSha) {}
 
     public record Revision(
             @Nullable String headRefName,
@@ -53,7 +57,9 @@ public record PullRequestChange(
     }
 
     public record Readiness(
-            @Nullable ReviewDecision decision, @Nullable MergeStateStatus status, @Nullable Boolean mergeable) {
+            @Nullable ReviewDecision decision,
+            @Nullable MergeStateStatus status,
+            @Nullable Boolean mergeable) {
         public static final Readiness OMITTED = new Readiness(null, null, null);
     }
 
