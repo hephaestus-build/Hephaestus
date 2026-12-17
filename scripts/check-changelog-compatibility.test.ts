@@ -254,6 +254,50 @@ void test("permits dropping a table or column that a new changelog adds", () => 
 	]);
 });
 
+void test("permits dropping a column, an index or the table that new raw SQL creates", () => {
+	const xml = changelog(
+		changeSet(
+			"1",
+			`<sql>CREATE TABLE public.reply_coverage (workspace_id BIGINT NOT NULL, post_ts TEXT);
+CREATE INDEX idx_reply_coverage_delivery ON public.reply_coverage (workspace_id);</sql>`,
+		),
+		changeSet("2", `<sql>create unlogged table "probe" (id UUID)</sql>`),
+		changeSet("3", `<dropColumn tableName="reply_coverage" columnName="post_ts"/>`),
+		changeSet(
+			"4",
+			`<dropIndex tableName="reply_coverage" indexName="idx_reply_coverage_delivery"/>`,
+		),
+		changeSet("5", `<dropTable tableName="reply_coverage"/>`),
+		changeSet("6", `<dropTable tableName="probe"/>`),
+	);
+	assert.deepEqual(check(xml), []);
+});
+
+void test("rejects dropping a released table that new raw SQL only names, creates if missing or creates later", () => {
+	const xml = changelog(
+		changeSet(
+			"1",
+			`<sql>CREATE TABLE IF NOT EXISTS problem (key TEXT);
+ALTER TABLE workspace ADD COLUMN mode TEXT;
+CREATE INDEX idx_chat_thread_owner ON chat_thread (owner_id);
+-- CREATE TABLE llm_model (id BIGINT)</sql>`,
+		),
+		changeSet("2", `<dropColumn tableName="problem" columnName="key"/>`),
+		changeSet("3", `<dropTable tableName="workspace"/>`),
+		changeSet("4", `<dropIndex tableName="chat_thread" indexName="idx_chat_thread_owner"/>`),
+		changeSet("5", `<dropColumn tableName="llm_model" columnName="name"/>`),
+		changeSet("6", `<dropTable tableName="problem_lineage"/>`),
+		changeSet("7", `<sql>CREATE TABLE problem_lineage (id UUID)</sql>`),
+	);
+	assert.deepEqual(check(xml), [
+		"new.xml change set 2: dropColumn problem.key, which the previous release still uses. Drop only an object in the pending contractions of the latest release.",
+		"new.xml change set 3: dropTable workspace, which the previous release still uses. Drop only an object in the pending contractions of the latest release.",
+		"new.xml change set 4: dropIndex idx_chat_thread_owner on chat_thread, which the previous release can rely on, for example in an upsert",
+		"new.xml change set 5: dropColumn llm_model.name, which the previous release still uses. Drop only an object in the pending contractions of the latest release.",
+		"new.xml change set 6: dropTable problem_lineage, which the previous release still uses. Drop only an object in the pending contractions of the latest release.",
+	]);
+});
+
 void test("rejects dropping a released column that a later change set adds again", () => {
 	const xml = changelog(
 		changeSet("1", `<dropColumn tableName="problem" columnName="key"/>`),

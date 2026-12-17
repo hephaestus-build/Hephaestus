@@ -91,6 +91,17 @@ function changeSets(file: string, xml: string): ChangeSet[] {
 	}));
 }
 
+/**
+ * Each table that raw SQL creates. `IF NOT EXISTS` can leave a released table in place, so that form adds no table.
+ * PostgreSQL folds an unquoted name to lower case.
+ */
+const createdTables = (sql: string): string[] =>
+	[
+		...withoutComments(sql).matchAll(
+			/\bcreate\s+(?:unlogged\s+)?table\s+(?!if\s+not\s+exists\b)(?:"?\w+"?\.)?"?(?<table>\w+)"?/giu,
+		),
+	].map((match) => (match.groups?.table ?? "").toLowerCase());
+
 /** What new change sets add: the previous release knows none of it, so it never writes it. */
 interface Additions {
 	readonly tables: ReadonlySet<string>;
@@ -105,6 +116,11 @@ function additions(sets: readonly ChangeSet[]): Additions {
 	for (const { changes } of sets) {
 		for (const table of elements(changes, "createTable")) {
 			tables.add(attribute(table, "tableName"));
+		}
+		for (const sql of elements(changes, "sql")) {
+			for (const table of createdTables(text(sql))) {
+				tables.add(table);
+			}
 		}
 		for (const added of elements(changes, "addColumn")) {
 			for (const column of elements(added, "column")) {

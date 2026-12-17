@@ -402,9 +402,13 @@ It rejects these change sets and files:
 - A `<sqlFile>`, and a changelog file that is not XML. The guard cannot read them.
 
 Except for the foreign-key delete rule, these rules do not apply to a table that a new changelog creates.
+A plain `CREATE TABLE` in raw `<sql>` also creates a table.
+`CREATE TABLE IF NOT EXISTS` does not count, because it can leave a released table in place.
 The constraint rules also do not apply to new columns without a default value, because the previous release leaves them NULL.
+
 A new changelog can also drop a table or a column that a new changelog adds, because the previous release does not know it.
-The guard reads each change set alone, not the order of change sets.
+The add must come in an earlier change set: a drop before the add drops the released object.
+Otherwise, the guard reads each change set alone.
 
 Liquibase 5.0.x has no `addCheckConstraint` change type. Review a raw `CHECK` constraint.
 The guard also does not read a raw `CREATE UNIQUE INDEX` or `ADD CONSTRAINT`. Review these too.
