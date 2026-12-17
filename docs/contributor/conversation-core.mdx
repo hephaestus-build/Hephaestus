@@ -146,7 +146,7 @@ This state machine shows the delivery of the copy on the work, with the states o
 ```mermaid
 stateDiagram-v2
     accTitle: Lifecycle of a copy on the work
-    accDescr: The seal inserts a PENDING copy with a deadline two hours later, or a silent draw withholds it at the seal with STUDY_SILENCE. A composer commit before the deadline makes it READY. The deadline withholds a PENDING copy and a READY Automatic copy. No copy waits for approval. A merge or close withholds it, and a newer version replaces it, before a write starts. The first-write transaction then makes it DELIVERED, UNCONFIRMED or FAILED. Request a new copy and Post these exact words restart a withheld copy.
+    accDescr: The seal inserts a PENDING copy with a deadline two hours later, or a silent draw withholds it at the seal with STUDY_SILENCE. A composer commit before the deadline makes it READY. The deadline withholds a PENDING copy and a READY Automatic copy. A merge or close withholds it, and a newer version replaces it, before a write starts. The first-write transaction then makes it DELIVERED, UNCONFIRMED or FAILED. Request a new copy and Post these exact words restart a withheld copy.
     direction LR
     [*] --> PENDING : seal / deadline_at = seal + 2 hours
     [*] --> WITHHELD : seal [silent draw] / STUDY_SILENCE
@@ -175,7 +175,7 @@ The deadline also withholds a `READY` Automatic copy whose write did not start (
 
 Approve first ended at the cutover (C8), and no copy waits for approval.
 The cutover migration closed each draft that waited, and its planned copy, as `WITHHELD` with the stop reason `APPROVAL_RETIRED`.
-The `AWAITING_APPROVAL` and `REJECTED` states stay in the enum until D1 removes them, so the diagram does not show them.
+A stored copy in `AWAITING_APPROVAL` or `REJECTED` stays as history, and nothing moves it.
 
 `WORK_COPY_OFF` is the stop reason when the feedback mode would post on the work and **Post on the work** is off.
 The gate checks the mode first, so a practice in Off reports `FEEDBACK_OFF`, and a practice in On request reports `FEEDBACK_ON_REQUEST`.

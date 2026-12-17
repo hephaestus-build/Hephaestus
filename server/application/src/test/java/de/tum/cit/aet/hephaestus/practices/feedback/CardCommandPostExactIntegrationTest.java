@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -11,9 +11,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
@@ -67,9 +67,6 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
 
     @Autowired
     MeterRegistry meters;
-
-    @Autowired
-    FeedbackContentDigest digests;
 
     @Autowired
     WorkCopyGenerationRepository generations;
@@ -331,33 +328,27 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
         assertThat(provider.physical).doesNotContainKey(note.getId());
     }
 
-    /**
-     * An admin's rejection cancels the post before its first write, and no adapter ends the cancelled send. The command
-     * settles at once, as for a withdrawal in that window, and counts once (G26).
-     */
     @Test
-    void shouldSettleRefusedAttemptLimitOnceWhenAnAdminRejectsThePost() {
+    void shouldRefuseARejectionAndSettleThePostOnlyOnceAfterWithdrawal() {
         var page = missed();
         UUID operationId = UUID.randomUUID();
         accepted(send(page, operationId, card(page).path("revision").asString(), "POST_EXACT"));
         double refused = count("refused");
 
-        store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(
-                        FeedbackDecisionAction.REJECT,
-                        null,
-                        "Do not send this guidance.",
-                        digests.current(workspace.getId(), feedbackId)));
+        assertThatThrownBy(() -> store.decide(
+                        workspace.getId(),
+                        feedbackId,
+                        developerId,
+                        new FeedbackDecisionInput(FeedbackDecisionAction.REJECT, null, "Do not send this guidance.")))
+                .isInstanceOf(InvalidInputException.class);
+        assertThat(count("refused")).isEqualTo(refused);
+        withdraw();
         run();
 
         assertRefusedAttemptLimit(page, operationId);
         assertThat(count("refused")).isEqualTo(refused + 1);
     }
 
-    /** A withdrawal while the post waits refuses it as an admin's rejection does (G26). */
     @Test
     void shouldSettleRefusedAttemptLimitWhenTheCopyIsWithdrawnWhileThePostWaits() {
         var page = missed();
@@ -466,7 +457,7 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
         // doAnswer, since when(…) would call the stub that it replaces.
         doAnswer(call -> new FeedbackCheck(call.getArgument(1), false, reason, Instant.now(), FACTS))
                 .when(gate)
-                .evaluate(any(), any(), anyBoolean());
+                .evaluate(any(), any());
     }
 
     /** Waits until another transaction waits for this one, as the confirmation waits for the seal's lane. */

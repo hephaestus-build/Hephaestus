@@ -15,7 +15,6 @@ public record FeedbackRepairStatus(
         @Nullable UUID feedbackId, State state, int edits, List<CopyReadback> copies, List<Repeat> repeats) {
     public enum State {
         WAITING,
-        AWAITING_APPROVAL,
         READBACK,
         STOPPED
     }

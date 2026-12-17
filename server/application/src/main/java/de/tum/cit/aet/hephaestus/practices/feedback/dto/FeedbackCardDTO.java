@@ -19,7 +19,6 @@ import org.jspecify.annotations.Nullable;
         oneOf = {
             FeedbackCardDTO.NoCopy.class,
             FeedbackCardDTO.Staged.class,
-            FeedbackCardDTO.ApprovalRequired.class,
             FeedbackCardDTO.WriteStarted.class,
             FeedbackCardDTO.Posted.class,
             FeedbackCardDTO.Withdrawn.class,
@@ -30,7 +29,6 @@ import org.jspecify.annotations.Nullable;
         discriminatorMapping = {
             @DiscriminatorMapping(value = "NONE", schema = FeedbackCardDTO.NoCopy.class),
             @DiscriminatorMapping(value = "STAGED", schema = FeedbackCardDTO.Staged.class),
-            @DiscriminatorMapping(value = "APPROVAL_REQUIRED", schema = FeedbackCardDTO.ApprovalRequired.class),
             @DiscriminatorMapping(value = "POSTING", schema = FeedbackCardDTO.WriteStarted.class),
             @DiscriminatorMapping(value = "READBACK_FAILED", schema = FeedbackCardDTO.WriteStarted.class),
             @DiscriminatorMapping(value = "POSTED", schema = FeedbackCardDTO.Posted.class),
@@ -130,40 +128,6 @@ public sealed interface FeedbackCardDTO {
         public Staged(
                 ItemRefDTO item, @Nullable Instant deadlineAt, CopyWordsDTO words, List<CardProblemDTO> problems) {
             this("STAGED", item, deadlineAt, words, List.copyOf(problems), "", List.of(), null);
-        }
-    }
-
-    /**
-     * A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
-     * admin has not yet decided, or decided, stays with the admins ({@code FeedbackState.VISIBLE_TO_DEVELOPER}).
-     */
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    @Schema(name = "ApprovalRequiredCardDTO")
-    record ApprovalRequired(
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "APPROVAL_REQUIRED")
-            String copyState,
-
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            ItemRefDTO item,
-
-            @Schema(
-                    requiredMode = Schema.RequiredMode.REQUIRED,
-                    description = "Digest of every row the card read. A command names it.")
-            String revision,
-
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            List<CardCommandKind> allowedCommands,
-
-            @Nullable CardCommandDTO pendingCommand)
-            implements FeedbackCardDTO {
-        @Override
-        public ApprovalRequired withCommands(
-                String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand) {
-            return new ApprovalRequired(copyState, item, revision, List.copyOf(allowedCommands), pendingCommand);
-        }
-
-        public ApprovalRequired(ItemRefDTO item) {
-            this("APPROVAL_REQUIRED", item, "", List.of(), null);
         }
     }
 

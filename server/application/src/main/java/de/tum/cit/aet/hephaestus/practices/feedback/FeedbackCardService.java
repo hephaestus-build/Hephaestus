@@ -73,7 +73,6 @@ public class FeedbackCardService {
     private final ProductReferenceQuery items;
     private final PracticePageWords pageWords;
     private final CurrentDeveloperLookup currentDeveloper;
-    private final FeedbackGate gate;
     private final CardCommandRepository commands;
     private final OwnerScope owners;
     private final Clock clock;
@@ -308,7 +307,6 @@ public class FeedbackCardService {
             Set<UUID> withdrawn,
             Set<UUID> incorrectCopies,
             Map<UUID, FeedbackSend> sendsById,
-            Set<UUID> approvalRequired,
             Map<UUID, CardCommand> newestCommandsById,
             Set<UUID> outrun) {
 
@@ -371,8 +369,7 @@ public class FeedbackCardService {
      * page for a while.
      */
     private Facts facts(long workspaceId, long developerId, List<Feedback> rows) {
-        if (rows.isEmpty())
-            return new Facts(Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Set.of(), Map.of(), Set.of());
+        if (rows.isEmpty()) return new Facts(Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Map.of(), Set.of());
         var ids = rows.stream().map(Feedback::getId).distinct().toList();
         // The authorized page fixes the workspace, as for a card read: commands are rows of its owner.
         owners.ofWorkspaceJob(workspaceId);
@@ -397,7 +394,6 @@ public class FeedbackCardService {
                 visibility.withdrawnAt(workspaceId, ids).keySet(),
                 walk.incorrectCopies(workspaceId, ids),
                 current,
-                gate.requiringApproval(workspaceId, rows),
                 newestCommands,
                 walk.outrun(workspaceId, developerId, unwritten));
     }
@@ -450,12 +446,10 @@ public class FeedbackCardService {
                                                 && copy.getReadback() == FeedbackCopyReadback.TRANSIENT)
                         ? List.of(CardCommandKind.WITHDRAW)
                         : List.of();
-            // ADR 0122 decision 9: the exact words post on their own only in Automatic mode.
             // A newer review's copy of the same work and person takes the copy lane's next generation, so posting the
             // older words would supersede it (G26). A wordless card posts no words that never reached the work.
             case DEADLINE_PASSED ->
                 !wordless
-                                && !facts.approvalRequired().contains(row.getId())
                                 && feedback.findSuperseding(workspaceId, row.getId(), row.getDeveloperId())
                                         .isEmpty()
                         ? List.of(CardCommandKind.POST_EXACT)
@@ -495,7 +489,7 @@ public class FeedbackCardService {
 
     /**
      * The rules of CARD-COMMANDS § 3.4 with § 11 G2, G3, G6 and G7, in order; the first that matches decides. A state
-     * that {@link FeedbackState#VISIBLE_TO_DEVELOPER} keeps from the person reads as {@link #hidden}.
+     * that {@link FeedbackState#VISIBLE_TO_DEVELOPER} keeps from the person reads as no copy.
      */
     private Status status(Feedback row, long developerId, Facts facts) {
         var own = facts.copies(row);
@@ -507,7 +501,7 @@ public class FeedbackCardService {
             return FeedbackVisibilityService.lastBy(facts.decisions(row), developerId, WITHDRAW_OR_RESTORE)
                     .filter(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW)
                     .map(decision -> Status.timed(FeedbackCardCopyState.WITHDRAWN, decision.getDecidedAt()))
-                    .orElseGet(() -> hidden(row, facts));
+                    .orElseGet(() -> Status.of(FeedbackCardCopyState.NONE));
         }
         Instant started = own.stream()
                 .map(FeedbackCopy::getWriteStartedAt)
@@ -542,29 +536,29 @@ public class FeedbackCardService {
             return last(facts.decisions(row), FeedbackDecisionAction.WITHDRAW)
                     .filter(decision -> Objects.equals(decision.getActorAccountId(), developerId))
                     .map(decision -> Status.timed(FeedbackCardCopyState.WITHDRAWN, decision.getDecidedAt()))
-                    .orElseGet(() -> hidden(row, facts));
+                    .orElseGet(() -> Status.of(FeedbackCardCopyState.NONE));
         }
         FeedbackStopReason reason = row.getStopReason();
         return switch (row.getState()) {
             case READY ->
                 started != null
                         ? Status.timed(FeedbackCardCopyState.POSTING, started)
-                        // The deadline that the send stored until its first write; an approved copy's send, and a
-                        // repair's, have none.
+                        // The send stores a deadline until its first write. A repair has none.
                         : Status.timed(
                                 FeedbackCardCopyState.STAGED,
                                 facts.openSend(row)
                                         .map(FeedbackSend::getExpiresAt)
                                         .orElse(null));
             case WITHHELD -> {
-                if (reason == null || !FeedbackStopReason.PERSON_ACTIONABLE.contains(reason)) yield hidden(row, facts);
+                if (reason == null || !FeedbackStopReason.PERSON_ACTIONABLE.contains(reason))
+                    yield Status.of(FeedbackCardCopyState.NONE);
                 yield reason == FeedbackStopReason.DEADLINE_PASSED
                         ? Status.of(FeedbackCardCopyState.DEADLINE_PASSED)
                         : new Status(FeedbackCardCopyState.WITHHELD, null, reason.name());
             }
             // An on-work send that fails sets no stop reason: readback proved the copy absent.
             case FAILED -> new Status(FeedbackCardCopyState.WITHHELD, null, "DELIVERY_FAILED");
-            case AWAITING_APPROVAL, REJECTED, REPLACED, DELIVERED -> hidden(row, facts);
+            case AWAITING_APPROVAL, REJECTED, REPLACED, DELIVERED -> Status.of(FeedbackCardCopyState.NONE);
             case UNCONFIRMED -> throw new IllegalStateException("Read above: " + row.getState());
         };
     }
@@ -576,17 +570,6 @@ public class FeedbackCardService {
     }
 
     /**
-     * A state that stays with the admins: a proposal, an admin's or a policy's decision. The card states only whether
-     * a workspace admin approves the copy first (onboarding guideline 8, G12).
-     */
-    private static Status hidden(Feedback row, Facts facts) {
-        return Status.of(
-                facts.approvalRequired().contains(row.getId())
-                        ? FeedbackCardCopyState.APPROVAL_REQUIRED
-                        : FeedbackCardCopyState.NONE);
-    }
-
-    /**
      * The card of the status, with the words and problems that the state shows. A card that shows only its copy shows
      * neither: the person reads the copy on the work itself.
      */
@@ -594,7 +577,6 @@ public class FeedbackCardService {
         var own = facts.copies(row);
         return switch (status.state()) {
             case NONE -> new FeedbackCardDTO.NoCopy(item);
-            case APPROVAL_REQUIRED -> new FeedbackCardDTO.ApprovalRequired(item);
             case STAGED ->
                 copyOnly
                         ? new FeedbackCardDTO.Staged(item, status.at(), NO_WORDS, List.of())

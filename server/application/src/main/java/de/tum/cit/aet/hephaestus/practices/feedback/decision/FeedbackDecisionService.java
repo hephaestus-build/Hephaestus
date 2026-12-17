@@ -5,16 +5,11 @@ import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackOutcomes;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSendQueue;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
@@ -24,12 +19,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -44,20 +35,16 @@ import org.springframework.web.server.ResponseStatusException;
 public class FeedbackDecisionService {
 
     private final FeedbackRepository feedbackRepository;
-    private final FeedbackOutcomes outcomes;
     private final FeedbackDecisionRepository decisions;
-    private final FeedbackBasisRepository basis;
     private final FeedbackCopyRepository copies;
     private final Clock clock;
     private final FeedbackGate gate;
-    private final FeedbackContentDigest digests;
     private final PersonDataWriteFence privacy;
     private final FeedbackSendQueue sendQueue;
-    private final FeedbackPublicationContext publication;
 
     /**
-     * Records a decision. A refused approval whose cause is the publication context returns, rather than throws, so
-     * its committed check, and for a changed context its withholding, stay with the feedback.
+     * Records a withdrawal or a restoration. Approve first ended, so an approval or a rejection is refused: the stored
+     * ones stay as history.
      */
     @Transactional
     public FeedbackDecisionOutcome decide(
@@ -65,9 +52,8 @@ public class FeedbackDecisionService {
         var action = request.action();
         var reason = request.reason();
         var note = request.note();
-        var contentDigest = request.contentDigest();
         if (actorAccountId <= 0) throw new InvalidInputException("A decision requires an authenticated account.");
-        validate(action, reason, note, contentDigest);
+        validate(action, reason, note);
         if (!privacy.holdForAccountWrite(actorAccountId)) {
             throw conflict("Your account cannot record feedback decisions.");
         }
@@ -81,47 +67,8 @@ public class FeedbackDecisionService {
         Instant now = clock.instant();
         if (action == FeedbackDecisionAction.RESTORE
                 && feedback.getDestination() != FeedbackDestination.ON_WORK
-                && !gate.evaluate(feedback, FeedbackCheckStage.EGRESS, false).allowed()) {
+                && !gate.evaluate(feedback, FeedbackCheckStage.EGRESS).allowed()) {
             throw conflict("Current delivery policy does not permit restoration.");
-        }
-        if (action == FeedbackDecisionAction.APPROVE || action == FeedbackDecisionAction.REJECT) {
-            if (copies.hasWriteFence(workspaceId, feedbackId)
-                    || send.filter(row -> row.getState() == FeedbackSendState.SENDING)
-                            .isPresent()) {
-                throw conflict("A provider write has started. You cannot change its approval.");
-            }
-            String currentDigest = digests.current(workspaceId, feedbackId);
-            if (!Objects.equals(currentDigest, contentDigest)) {
-                throw conflict("The feedback changed. Refresh it before deciding.");
-            }
-            if (!allowsDecision(feedback.getState(), action)) {
-                throw conflict("This feedback is no longer awaiting that decision.");
-            }
-            if (action == FeedbackDecisionAction.APPROVE) {
-                if (basis.isIncorrect(workspaceId, feedbackId))
-                    throw conflict("The results of this feedback are marked incorrect.");
-                var check = gate.evaluate(feedback, FeedbackCheckStage.APPROVED, false);
-                if (!check.allowed()) throw conflict("Current delivery policy does not permit approval.");
-                var refusal = publication.refusal(feedback).orElse(null);
-                if (refusal != null)
-                    check = new FeedbackCheck(check.stage(), false, refusal, check.checkedAt(), check.facts());
-                var checks = new EnumMap<FeedbackCheckStage, FeedbackChecks>(FeedbackCheckStage.class);
-                checks.putAll(feedback.getChecks());
-                checks.put(check.stage(), new FeedbackChecks(List.of(check), check.checkedAt()));
-                feedbackRepository.updateChecks(workspaceId, feedbackId, checks);
-                if (refusal != null) return refused(feedback, refusal);
-            }
-            outcomes.update(
-                    feedback,
-                    action == FeedbackDecisionAction.APPROVE ? FeedbackState.READY : FeedbackState.REJECTED,
-                    null,
-                    feedback.getDeliveredAt());
-            if (feedback.getDestination() == FeedbackDestination.ON_WORK) {
-                sendQueue.queue(
-                        feedback,
-                        FeedbackSendAction.POST,
-                        action == FeedbackDecisionAction.APPROVE ? FeedbackSendState.PENDING : FeedbackSendState.DONE);
-            }
         }
         FeedbackDecision decision = decisions.save(FeedbackDecision.builder()
                 .id(UUID.randomUUID())
@@ -131,7 +78,6 @@ public class FeedbackDecisionService {
                 .actorAccountId(actorAccountId)
                 .reason(reason == null ? null : reason.name())
                 .note(note)
-                .contentDigest(contentDigest)
                 .decidedAt(now)
                 .build());
         if (action == FeedbackDecisionAction.RESTORE && feedback.getDestination() == FeedbackDestination.ON_WORK)
@@ -154,60 +100,18 @@ public class FeedbackDecisionService {
                 sendQueue.queue(feedback, FeedbackSendAction.POST, FeedbackSendState.PENDING);
             }
         }
-        return new FeedbackDecisionOutcome(
-                decision.getId(),
-                null,
-                action == FeedbackDecisionAction.APPROVE
-                        ? FeedbackState.READY
-                        : action == FeedbackDecisionAction.REJECT ? FeedbackState.REJECTED : feedback.getState());
-    }
-
-    /** Whether the state can use a content digest for an approval decision. */
-    public static boolean acceptsApprovalDecision(FeedbackState state) {
-        return allowsDecision(state, FeedbackDecisionAction.APPROVE)
-                || allowsDecision(state, FeedbackDecisionAction.REJECT);
-    }
-
-    private static boolean allowsDecision(FeedbackState state, FeedbackDecisionAction action) {
-        return state == FeedbackState.AWAITING_APPROVAL
-                || (action == FeedbackDecisionAction.APPROVE
-                        ? state == FeedbackState.REJECTED
-                        : state == FeedbackState.READY);
-    }
-
-    /**
-     * A changed context is not accepted again for these words, so the proposal is withheld; an unresolved write
-     * of another review can still be read back, so the proposal keeps awaiting approval.
-     */
-    private FeedbackDecisionOutcome refused(Feedback feedback, FeedbackStopReason refusal) {
-        if (refusal != FeedbackStopReason.PUBLIC_HISTORY_CHANGED)
-            return new FeedbackDecisionOutcome(null, refusal, feedback.getState());
-        copies.withholdPlanned(feedback.getWorkspaceId(), feedback.getId(), refusal.name());
-        outcomes.update(feedback, FeedbackState.WITHHELD, refusal, feedback.getDeliveredAt());
-        return new FeedbackDecisionOutcome(null, refusal, FeedbackState.WITHHELD);
+        return new FeedbackDecisionOutcome(decision.getId(), feedback.getState());
     }
 
     private static void validate(
-            FeedbackDecisionAction action,
-            @Nullable FeedbackDecisionReason reason,
-            @Nullable String note,
-            @Nullable String digest) {
+            FeedbackDecisionAction action, @Nullable FeedbackDecisionReason reason, @Nullable String note) {
+        if (action == FeedbackDecisionAction.APPROVE || action == FeedbackDecisionAction.REJECT) {
+            throw new InvalidInputException("Approve first has ended. Withdraw or restore the feedback instead.");
+        }
         if (note != null && note.length() > 500) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Keep your note within 500 characters.");
         }
-        if (digest != null && !digest.matches("[0-9a-f]{64}")) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "The content digest must contain 64 hexadecimal characters.");
-        }
-        if ((action == FeedbackDecisionAction.APPROVE || action == FeedbackDecisionAction.REJECT) && digest == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Approval needs the current content digest.");
-        }
-        if (action == FeedbackDecisionAction.APPROVE && reason != null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Approval cannot include a rejection reason.");
-        }
-        if ((action == FeedbackDecisionAction.REJECT || action == FeedbackDecisionAction.WITHDRAW)
-                && reason == null
-                && (note == null || note.isBlank())) {
+        if (action == FeedbackDecisionAction.WITHDRAW && reason == null && (note == null || note.isBlank())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Add a reason or a note for this decision.");
         }
         if (action == FeedbackDecisionAction.RESTORE && (note == null || note.isBlank())) {
