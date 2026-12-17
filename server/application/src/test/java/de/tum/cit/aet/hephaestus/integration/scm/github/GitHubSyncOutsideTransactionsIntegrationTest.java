@@ -791,7 +791,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow()
                 .getId());
-        long erasedNativeId = 9_500_000L + repositoryId;
+        long erasedNativeId = readerId(2);
         long erasedUserId = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
@@ -813,24 +813,23 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 providerId,
                 Long.toString(erasedNativeId));
         String login = "collaborator-" + repositoryId;
-        serve("""
-                {"data":{%s,"repository":{"collaborators":{"pageInfo":{"hasNextPage":false,"endCursor":null},
-                "totalCount":2,"edges":[{"permission":"ADMIN","node":{"id":"U_e%d","databaseId":%d,"login":"back-%d",
+        String erased = """
+                {"permission":"ADMIN","node":{"id":"U_e%d","databaseId":%d,"login":"back-%d",
                 "avatarUrl":"https://avatars.example.com/e","name":"Erased Person","email":"erased@example.com",
-                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}},
-                {"permission":"WRITE","node":{"id":"U_%d","databaseId":%d,"login":"%s",
-                "avatarUrl":"https://avatars.example.com/u","name":"A Collaborator","email":null,
-                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}]}}}}
-                """.formatted(
-                        RATE_LIMIT,
-                        repositoryId,
-                        erasedNativeId,
-                        repositoryId,
-                        repositoryId,
-                        9_000_000L + repositoryId,
-                        login));
+                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}
+                """.formatted(repositoryId, erasedNativeId, repositoryId);
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":2",
+                erased + "," + collaborator(login, 1)));
 
-        int synced = collaborators().syncCollaboratorsForRepository(workspaceId, repositoryId);
+        var sync = collaborators();
+        var listing = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.COMPLETE);
+        assertThat(listing.collaborators())
+                .extracting(collaborator -> collaborator.user().databaseId())
+                .containsExactlyInAnyOrder(erasedNativeId, readerId(1));
+        int synced = sync.storeCollaborators(repositoryId, listing);
 
         assertThat(synced).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
