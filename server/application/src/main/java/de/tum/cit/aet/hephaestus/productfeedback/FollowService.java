@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackFilingRepository.FollowUp;
 import de.tum.cit.aet.hephaestus.productfeedback.notification.ProductFeedbackUpdatedEvent;
 import java.time.Clock;
 import java.time.Duration;
@@ -88,14 +89,12 @@ class FollowService {
     @SchedulerLock(name = "product-feedback-follow", lockAtMostFor = "PT10M", lockAtLeastFor = "PT30S")
     void followDue() {
         Instant now = clock.instant();
-        List<ProductFeedbackFiling> due =
-                filings.dueForFollowUp(now.minus(PRIVATE_INTERVAL), now.minus(PUBLIC_INTERVAL));
+        var due = filings.dueForFollowUp(now.minus(PRIVATE_INTERVAL), now.minus(PUBLIC_INTERVAL));
         if (due.isEmpty()) return;
         Map<String, ProductFeedbackIssues.IssueState> states = new HashMap<>();
         try {
-            for (var state : updates.states(due.stream()
-                    .map(f -> Objects.requireNonNull(f.getIssueNodeId()))
-                    .toList())) states.put(state.nodeId(), state);
+            var nodeIds = due.stream().map(FollowUp::issueNodeId).toList();
+            for (var state : updates.states(nodeIds)) states.put(state.nodeId(), state);
         } catch (RuntimeException failed) {
             meters.step("follow", "failed");
             log.warn(
@@ -103,11 +102,11 @@ class FollowService {
                     failed.getClass().getSimpleName());
             return;
         }
-        for (ProductFeedbackFiling row : due) {
-            transactions.executeWithoutResult(status -> filings.lock(row.getFeedbackId())
+        for (FollowUp row : due) {
+            transactions.executeWithoutResult(status -> filings.lock(row.feedbackId())
                     .filter(filing -> filing.getState() == FilingState.FILED
-                            && Objects.equals(filing.getIssueNodeId(), row.getIssueNodeId()))
-                    .ifPresent(filing -> apply(filing, states.get(filing.getIssueNodeId()))));
+                            && row.issueNodeId().equals(filing.getIssueNodeId()))
+                    .ifPresent(filing -> apply(filing, states.get(row.issueNodeId()))));
         }
         meters.step("follow", "ok");
     }

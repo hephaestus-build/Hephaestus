@@ -7,9 +7,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.data.domain.Pageable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -66,16 +67,18 @@ interface ProductFeedbackFilingRepository extends JpaRepository<ProductFeedbackF
                     """, nativeQuery = true)
     Optional<UUID> claimableFiling(@Param("now") Instant now);
 
+    record FollowUp(UUID feedbackId, String issueNodeId) {}
+
     /** Filed issues whose follow-up is due, oldest first. A closed issue stays followed, so a reopen is seen. */
-    @Query(value = """
-                    SELECT * FROM product_feedback_filing
-                    WHERE state = 'FILED' AND issue_node_id IS NOT NULL
-                      AND (followed_at IS NULL
-                           OR (route = 'PRIVATE' AND followed_at < :privateBefore)
-                           OR (route = 'PUBLIC' AND followed_at < :publicBefore))
-                    ORDER BY followed_at NULLS FIRST LIMIT 100
-                    """, nativeQuery = true)
-    List<ProductFeedbackFiling> dueForFollowUp(
+    @NativeQuery("""
+            SELECT feedback_id, issue_node_id FROM product_feedback_filing
+            WHERE state = 'FILED' AND issue_node_id IS NOT NULL
+              AND (followed_at IS NULL
+                   OR (route = 'PRIVATE' AND followed_at < :privateBefore)
+                   OR (route = 'PUBLIC' AND followed_at < :publicBefore))
+            ORDER BY followed_at NULLS FIRST LIMIT 100
+            """)
+    List<FollowUp> dueForFollowUp(
             @Param("privateBefore") Instant privateBefore, @Param("publicBefore") Instant publicBefore);
 
     @Query(
@@ -131,14 +134,21 @@ interface ProductFeedbackFilingRepository extends JpaRepository<ProductFeedbackF
             nativeQuery = true)
     Optional<Instant> lastFiledAt();
 
-    List<ProductFeedbackFiling> findAllByStateOrderByUpdatedAtDesc(FilingState state, Pageable pageable);
+    record FilingStatus(
+            UUID feedbackId,
+            Instant updatedAt,
+            @Nullable FilingReason reason,
+            @Nullable FilingRoute route,
+            @Nullable String repository) {}
 
-    @Query(
-            value =
-                    "SELECT * FROM product_feedback_filing WHERE state IN ('DRAFT_QUEUED','DRAFTING','DRAFT_WAITING','ANSWERED','HELD','QUEUED','FILING')"
-                            + " ORDER BY created_at LIMIT 1",
-            nativeQuery = true)
-    Optional<ProductFeedbackFiling> oldestWaiting();
+    List<FilingStatus> findTop100ByStateOrderByUpdatedAtDesc(FilingState state);
+
+    @NativeQuery("""
+            SELECT created_at FROM product_feedback_filing
+            WHERE state IN ('DRAFT_QUEUED','DRAFTING','DRAFT_WAITING','ANSWERED','HELD','QUEUED','FILING')
+            ORDER BY created_at LIMIT 1
+            """)
+    Optional<Instant> oldestWaitingSince();
 
     @WorkspaceAgnostic("A person's own product feedback reports, from every workspace they sent one from")
     @Query(value = """

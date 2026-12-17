@@ -88,7 +88,7 @@ class DestinationService {
                         : filings.countSavedForAdmins(),
                 filings.countByState(FilingState.STOPPED) + cleanups.countByManualSinceNotNull(),
                 filings.lastFiledAt().orElse(null),
-                filings.oldestWaiting().map(ProductFeedbackFiling::getCreatedAt).orElse(null),
+                filings.oldestWaitingSince().orElse(null),
                 destination.getSnapshotAt());
     }
 

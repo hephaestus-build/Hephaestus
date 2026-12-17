@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.auth.spi.ProductFeedbackAudit;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackFilingRepository.FilingStatus;
+import de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.ReportHeader;
 import de.tum.cit.aet.hephaestus.productfeedback.notification.ProductFeedbackSubmittedEvent;
 import de.tum.cit.aet.hephaestus.productfeedback.notification.ProductFeedbackUpdatedEvent;
 import java.nio.charset.StandardCharsets;
@@ -28,9 +30,9 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -127,9 +129,8 @@ class FilingService {
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT30S")
     void measureWaiting() {
         Instant now = clock.instant();
-        meters.oldestWaiting(filings.oldestWaiting()
-                .map(filing ->
-                        Math.max(0, Duration.between(filing.getCreatedAt(), now).toSeconds()))
+        meters.oldestWaiting(filings.oldestWaitingSince()
+                .map(started -> Math.max(0, Duration.between(started, now).toSeconds()))
                 .orElse(0L));
     }
 
@@ -508,28 +509,27 @@ class FilingService {
     }
 
     /** The newest stopped reports with what an admin needs to retry them, in two reads. */
-    List<FilingDTOs.ProductFeedbackNeedsActionDTO> needsAction() {
-        List<ProductFeedbackFiling> stopped =
-                filings.findAllByStateOrderByUpdatedAtDesc(FilingState.STOPPED, PageRequest.of(0, 100));
-        Map<UUID, ProductFeedback> reports = new HashMap<>();
-        feedback.findAllById(stopped.stream()
-                        .map(ProductFeedbackFiling::getFeedbackId)
-                        .toList())
-                .forEach(report -> reports.put(report.getId(), report));
+    @Transactional(readOnly = true)
+    public List<FilingDTOs.ProductFeedbackNeedsActionDTO> needsAction() {
+        var stopped = filings.findTop100ByStateOrderByUpdatedAtDesc(FilingState.STOPPED);
+        if (stopped.isEmpty()) return List.of();
+        Map<UUID, ReportHeader> reports = new HashMap<>();
+        feedback.findAllByIdIn(stopped.stream().map(FilingStatus::feedbackId).toList())
+                .forEach(report -> reports.put(report.id(), report));
         List<FilingDTOs.ProductFeedbackNeedsActionDTO> items = new ArrayList<>();
-        for (ProductFeedbackFiling filing : stopped) {
-            ProductFeedback report = reports.get(filing.getFeedbackId());
+        for (FilingStatus filing : stopped) {
+            ReportHeader report = reports.get(filing.feedbackId());
             if (report == null) continue;
             items.add(new FilingDTOs.ProductFeedbackNeedsActionDTO(
-                    report.getId(),
-                    report.getKind(),
-                    Objects.requireNonNull(report.getCreatedAt()),
-                    filing.getUpdatedAt(),
-                    filing.getReason() == null ? "unknown" : filing.getReason().words(),
-                    filing.getRoute() == null
+                    report.id(),
+                    report.kind(),
+                    report.createdAt(),
+                    filing.updatedAt(),
+                    filing.reason() == null ? "unknown" : filing.reason().words(),
+                    filing.route() == null
                             ? FilingDTOs.ReportRoute.PRIVATE
-                            : FilingDTOs.ReportRoute.valueOf(filing.getRoute().name()),
-                    filing.getRepository()));
+                            : FilingDTOs.ReportRoute.valueOf(filing.route().name()),
+                    filing.repository()));
         }
         return items;
     }

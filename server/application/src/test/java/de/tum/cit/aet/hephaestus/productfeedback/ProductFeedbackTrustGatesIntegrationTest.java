@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.productfeedback.adapter.ProductfeedbackPersonDa
 import de.tum.cit.aet.hephaestus.productfeedback.metrics.ProductFeedbackMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -112,6 +113,9 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private SqlReadMeasurement reads;
 
     @Autowired
     private DataSource dataSource;
@@ -1029,6 +1033,86 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 id);
         when(updates.permission(any(), eq("maintainer"))).thenReturn("write");
         return id;
+    }
+
+    @Test
+    void shouldReadOnlyTheIssueKeysWhenChoosingWhatToFollow() {
+        UUID privateId = report();
+        UUID publicId = report();
+        Instant now = Instant.now();
+        // Both issues were checked ten minutes ago. Only the private one is due again.
+        jdbc.update(
+                "UPDATE product_feedback_filing SET state = 'FILED', route = CASE WHEN feedback_id = ?"
+                        + " THEN 'PRIVATE' ELSE 'PUBLIC' END, issue_node_id = feedback_id::text, followed_at = ?"
+                        + " WHERE feedback_id IN (?, ?)",
+                privateId,
+                Timestamp.from(now.minusSeconds(600)),
+                privateId,
+                publicId);
+
+        var due = reads.measure(() -> filings.dueForFollowUp(
+                now.minus(FollowService.PRIVATE_INTERVAL), now.minus(FollowService.PUBLIC_INTERVAL)));
+
+        assertThat(due.cost()).isEqualTo(new SqlReadMeasurement.Cost(1, 0));
+        assertThat(due.value())
+                .contains(new ProductFeedbackFilingRepository.FollowUp(privateId, privateId.toString()))
+                .doesNotContain(new ProductFeedbackFilingRepository.FollowUp(publicId, publicId.toString()));
+    }
+
+    @Test
+    void shouldReadTheOldestWaitingTimeWithoutLoadingTheReportOrDraft() {
+        UUID waiting = savedReport(false);
+        UUID stopped = savedReport(false);
+        Instant started = Instant.parse("2001-01-01T00:00:00Z");
+        jdbc.update(
+                "UPDATE product_feedback_filing SET state = 'STOPPED', created_at = ? WHERE feedback_id = ?",
+                Timestamp.from(started.minusSeconds(1)),
+                stopped);
+        jdbc.update(
+                "UPDATE product_feedback_filing SET state = 'DRAFT_WAITING', created_at = ? WHERE feedback_id = ?",
+                Timestamp.from(started),
+                waiting);
+
+        var oldest = reads.measure(filings::oldestWaitingSince);
+
+        assertThat(oldest.cost()).isEqualTo(new SqlReadMeasurement.Cost(1, 0));
+        assertThat(oldest.value()).contains(started);
+    }
+
+    @Test
+    void shouldListStoppedReportsNewestFirstWithoutLoadingReportOrDraftContent() {
+        UUID earlier = savedReport(false);
+        UUID later = savedReport(false);
+        UUID saved = savedReport(false);
+        jdbc.update(
+                "UPDATE product_feedback_filing SET state = 'STOPPED', route = NULL, reason = NULL,"
+                        + " updated_at = now() WHERE feedback_id = ?",
+                earlier);
+        jdbc.update(
+                "UPDATE product_feedback_filing SET state = 'STOPPED', route = 'PUBLIC', reason = 'GITHUB_REFUSED',"
+                        + " repository = ?, updated_at = now() + interval '1 minute' WHERE feedback_id = ?",
+                PUBLIC_REPOSITORY.fullName(),
+                later);
+
+        var stopped = reads.measure(filing::needsAction);
+
+        assertThat(stopped.cost()).isEqualTo(new SqlReadMeasurement.Cost(2, 0));
+        var ids = List.of(earlier, later, saved);
+        assertThat(stopped.value())
+                .filteredOn(item -> ids.contains(item.id()))
+                .satisfiesExactly(
+                        item -> {
+                            assertThat(item.id()).isEqualTo(later);
+                            assertThat(item.kind()).isEqualTo(ProductFeedback.Kind.FEEDBACK);
+                            assertThat(item.route()).isEqualTo(FilingDTOs.ReportRoute.PUBLIC);
+                            assertThat(item.reason()).isEqualTo(FilingReason.GITHUB_REFUSED.words());
+                            assertThat(item.repository()).isEqualTo(PUBLIC_REPOSITORY.fullName());
+                        },
+                        item -> {
+                            assertThat(item.id()).isEqualTo(earlier);
+                            assertThat(item.route()).isEqualTo(FilingDTOs.ReportRoute.PRIVATE);
+                            assertThat(item.reason()).isEqualTo("unknown");
+                        });
     }
 
     @Test

@@ -53,6 +53,10 @@ interface ProductFeedbackRepository extends JpaRepository<ProductFeedback, UUID>
                     """, nativeQuery = true)
     Page<ProductFeedback> findForAdmin(@Param("status") String status, Pageable pageable);
 
+    record ReportHeader(UUID id, ProductFeedback.Kind kind, Instant createdAt) {}
+
+    List<ReportHeader> findAllByIdIn(List<UUID> ids);
+
     List<ProductFeedback> findAllByAccountIdOrderByCreatedAtDesc(long accountId);
 
     List<ProductFeedback> findAllByAccountId(long accountId);
