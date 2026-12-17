@@ -56,12 +56,14 @@ class TryPracticeTool implements McpTool {
             """.formatted(MAX_WAIT_SECONDS);
 
     private final PracticeTrialService trials;
+    private final McpTrialOutput output;
     private final JsonMapper jsonMapper;
     private final Validator validator;
     private final McpSchema.Tool definition;
 
-    TryPracticeTool(PracticeTrialService trials, JsonMapper jsonMapper, Validator validator) {
+    TryPracticeTool(PracticeTrialService trials, McpTrialOutput output, JsonMapper jsonMapper, Validator validator) {
         this.trials = trials;
+        this.output = output;
         this.jsonMapper = McpTools.withNulls(jsonMapper);
         this.validator = validator;
         this.definition = McpTools.writeTool(
@@ -103,8 +105,7 @@ class TryPracticeTool implements McpTool {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         UUID id = trials.start(workspaceId, start, account);
         TrialDTO trial = awaitEnd(workspaceId, id, account, Instant.now().plusSeconds(waitSeconds));
-        return McpTools.result(
-                jsonMapper.convertValue(McpTrial.of(trial, trials.mayReadDetail(workspaceId, id, account)), Map.class));
+        return output.result(trial, account);
     }
 
     private TrialDTO awaitEnd(long workspaceId, UUID id, long account, Instant deadline) {
