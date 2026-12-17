@@ -17,7 +17,7 @@ import tools.jackson.databind.ValueDeserializer;
 
 /**
  * A person's own words, stored as sent: they hold a character that a reader sees, and nothing that storage refuses or
- * changes. PostgreSQL refuses a null character in text, and a lone surrogate is the {@link WellFormedText} rule.
+ * changes. PostgreSQL refuses a null character in text, and a lone surrogate is stored as a question mark ({@link StorableText}).
  *
  * <p>The field also publishes the pattern {@code [\\s\\S]*\\S[\\s\\S]*} with the same message. On the server that pattern
  * sees only ASCII spaces, so this checks the other spaces and the invisible characters, and the answer names each
@@ -58,8 +58,7 @@ public @interface OwnWords {
         public boolean isValid(@Nullable String words, ConstraintValidatorContext context) {
             // Missing words are for the field's own rule, and words of these spaces only are the pattern's to refuse.
             if (words == null || words.chars().allMatch(c -> PATTERN_SPACES.indexOf(c) >= 0)) return true;
-            return words.codePoints().noneMatch(Validator::unstorable)
-                    && words.codePoints().anyMatch(Validator::visible);
+            return StorableText.isStorable(words) && words.codePoints().anyMatch(Validator::visible);
         }
 
         private static boolean defaultIgnorable(int codePoint) {
@@ -69,12 +68,8 @@ public @interface OwnWords {
             return false;
         }
 
-        private static boolean unstorable(int codePoint) {
-            return codePoint == 0 || WellFormedText.Validator.loneSurrogate(codePoint);
-        }
-
         // A space, a control character, a format character, a default-ignorable code point or the Braille blank shows
-        // nothing alone. A lone surrogate is already refused as unstorable.
+        // nothing alone.
         private static boolean visible(int codePoint) {
             if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) return false;
             if (codePoint == BRAILLE_BLANK || defaultIgnorable(codePoint)) return false;

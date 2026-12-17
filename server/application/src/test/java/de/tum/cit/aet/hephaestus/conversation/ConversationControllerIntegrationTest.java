@@ -340,7 +340,24 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isBadRequest()
                 .expectBody()
                 .jsonPath("$.errors.text[0]")
-                .isEqualTo("Remove the broken character from your text. It cannot be stored.");
+                .isEqualTo("A character in your text cannot be stored. Remove it and try again.");
+
+        assertThat(turnRepository.findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString()))
+                .isEmpty();
+        assertThat(entryRepository.existsByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString()))
+                .isFalse();
+    }
+
+    @Test
+    void shouldRefuseAQuestionWithANullCharacterAndStoreNothing() {
+        UUID requestId = UUID.randomUUID();
+
+        askWithBody("{\"requestId\":\"" + requestId + "\",\"text\":\"Was this fine \\u0000?\"}")
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.text[0]")
+                .isEqualTo("A character in your text cannot be stored. Remove it and try again.");
 
         assertThat(turnRepository.findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString()))
                 .isEmpty();
@@ -358,10 +375,12 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isBadRequest()
                 .expectBody()
                 .jsonPath("$.errors.pageContext[0]")
-                .isEqualTo("Remove the broken character from your text. It cannot be stored.");
+                .isEqualTo("A character in your text cannot be stored. Remove it and try again.");
 
         assertThat(turnRepository.findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString()))
                 .isEmpty();
+        assertThat(entryRepository.existsByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString()))
+                .isFalse();
     }
 
     @Test

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
-import de.tum.cit.aet.hephaestus.core.web.WellFormedText;
+import de.tum.cit.aet.hephaestus.core.web.Storable;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -23,11 +23,10 @@ public record ConversationTurnRequestDTO(
         UUID requestId,
 
         @NotBlank
-        @WellFormedText
+        @Storable
         @Schema(
-                description =
-                        "The developer's words. Text with a broken character, such as half of an emoji, is refused"
-                                + " (400), because it cannot be stored as sent.")
+                description = "The developer's words. Text with a character that cannot be stored, such as half of an"
+                        + " emoji or a null character, is refused (400).")
         @NonNull
         String text,
 
@@ -35,7 +34,7 @@ public record ConversationTurnRequestDTO(
         UUID parentEntryId,
 
         @Size(max = 500)
-        @WellFormedText
+        @Storable
         @Schema(description = "The page the developer asks from, for example \"Pull request #421 in acme/web\"")
         @Nullable
         String pageContext,

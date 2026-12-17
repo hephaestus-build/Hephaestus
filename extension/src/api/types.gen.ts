@@ -1624,7 +1624,7 @@ export type ConversationTurnRequest = {
 	 */
 	requestId: string;
 	/**
-	 * The developer's words. Text with a broken character, such as half of an emoji, is refused (400), because it cannot be stored as sent.
+	 * The developer's words. Text with a character that cannot be stored, such as half of an emoji or a null character, is refused (400).
 	 */
 	text: string;
 };
@@ -20642,7 +20642,7 @@ export type SubmitConversationTurnData = {
 
 export type SubmitConversationTurnErrors = {
 	/**
-	 * The question holds a broken character, such as half of an emoji, and nothing is stored
+	 * The request is not valid, such as blank text or a character that cannot be stored. Nothing is stored. errors names each field.
 	 */
 	400: ProblemDetail;
 	/**
