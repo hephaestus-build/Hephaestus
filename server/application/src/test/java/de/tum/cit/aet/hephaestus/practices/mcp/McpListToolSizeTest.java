@@ -241,6 +241,30 @@ class McpListToolSizeTest {
         assertThat(ListPracticeDraftsTool.page(rows, 7).drafts()).isEmpty();
     }
 
+    @Test
+    void shouldFitAPageOfProposalsInTheBudgetAndPageThem() {
+        var rows = IntStream.range(0, ListPracticeProposalsTool.PAGE_SIZE + 3)
+                .mapToObj(index -> new ListPracticeProposalsTool.Proposal(
+                        SLUG + index,
+                        "ACTIVE",
+                        Integer.MAX_VALUE,
+                        Long.toString(Long.MAX_VALUE),
+                        Long.toString(Long.MAX_VALUE),
+                        true,
+                        UUID.randomUUID().toString()))
+                .toList();
+
+        var first = ListPracticeProposalsTool.page(rows, 0);
+        var last = ListPracticeProposalsTool.page(rows, 1);
+
+        assertThat(first.proposals()).hasSize(ListPracticeProposalsTool.PAGE_SIZE);
+        assertThat(first.hasMore()).isTrue();
+        assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
+        assertThat(last.proposals()).hasSize(3);
+        assertThat(last.hasMore()).isFalse();
+        assertThat(ListPracticeProposalsTool.page(rows, 7).proposals()).isEmpty();
+    }
+
     private static List<ListPracticesTool.Practice> practiceRows(int count) {
         return IntStream.range(0, count)
                 .mapToObj(index -> new ListPracticesTool.Practice(

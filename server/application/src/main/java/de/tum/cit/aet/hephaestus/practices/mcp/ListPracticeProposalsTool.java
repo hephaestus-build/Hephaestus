@@ -1,0 +1,122 @@
+package de.tum.cit.aet.hephaestus.practices.mcp;
+
+import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
+import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.PracticeDraftController;
+import de.tum.cit.aet.hephaestus.practices.PracticeDraftService;
+import de.tum.cit.aet.hephaestus.practices.dto.PracticeProposalDTO;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
+import io.modelcontextprotocol.spec.McpSchema;
+import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * {@code list_practice_proposals}: what waits for an admin in Practice setup, as {@code
+ * PracticeDraftController.proposals} reads it, in pages of 40. A row names a version and leaves its definition and name out, so that a page fits the size budget. The
+ * trial id goes out only to the admin who ran that trial, as the handler gives it (ADR 0110: only the requester reads a
+ * trial).
+ */
+@Component
+@McpToolFor(controller = PracticeDraftController.class, method = "proposals")
+@ConditionalOnServerRole
+@ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
+class ListPracticeProposalsTool implements McpTool {
+
+    static final int PAGE_SIZE = 40;
+
+    private static final String INPUT_SCHEMA = """
+            {"type": "object", "additionalProperties": false,
+             "properties": {"page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 40 proposals, by slug, newest version first"}}}
+            """;
+
+    private static final String OUTPUT_SCHEMA = """
+            {"type": "object", "required": ["proposals", "page", "hasMore"], "additionalProperties": false,
+             "properties": {
+               "page": {"type": "integer"},
+               "hasMore": {"type": "boolean"},
+               "proposals": {"type": "array", "items": {
+                 "type": "object", "additionalProperties": false,
+                 "required": ["slug", "state", "versionNumber", "versionId", "currentVersionId", "tried", "ownTrialId"],
+                 "properties": {
+                   "slug": {"type": "string"},
+                   "state": {"type": "string", "enum": ["DRAFT", "ACTIVE"],
+                     "description": "DRAFT: a draft practice, which put_practice_in_use puts in use after a finished trial. ACTIVE: a definition saved beside a practice in use, which an admin makes current in Practice setup in the web app"},
+                   "versionNumber": {"type": "integer",
+                     "description": "Below the current version's number, it is an earlier definition: making it current replaces the newer edits"},
+                   "versionId": {"type": "string", "description": "Pass it to try_practice as practiceVersionId"},
+                   "currentVersionId": {"type": "string", "description": "The practice's current version. For a draft, versionId itself"},
+                   "tried": {"type": "boolean", "description": "true when a trial of this version finished, whoever ran it"},
+                   "ownTrialId": {"type": ["string", "null"], "format": "uuid",
+                     "description": "Your latest finished trial of this version, for get_practice_trial. Null when only another admin tried it, or nobody did"}}}}}}
+            """;
+
+    private final PracticeDraftService drafts;
+    private final McpSchema.Tool definition;
+
+    ListPracticeProposalsTool(PracticeDraftService drafts, JsonMapper jsonMapper) {
+        this.drafts = drafts;
+        this.definition = McpTools.readTool(
+                jsonMapper,
+                "list_practice_proposals",
+                "List practice proposals",
+                "Lists what waits for an admin's decision in Practice setup, 40 to a page: each draft practice, and"
+                        + " each definition saved beside a practice in use, such as a proposedVersionId of"
+                        + " update_practice. Use it to find a proposal again. A saved definition stays listed until an"
+                        + " admin makes it current in the web app, also after another edit of the practice: this client"
+                        + " cannot approve it or take it out of the list. tried says whether a trial of it finished. Read"
+                        + " your own trial with get_practice_trial and ownTrialId.",
+                INPUT_SCHEMA,
+                OUTPUT_SCHEMA);
+    }
+
+    @Override
+    public McpSchema.Tool definition() {
+        return definition;
+    }
+
+    @Override
+    @RequireAtLeastWorkspaceAdmin
+    public McpSchema.CallToolResult call(Map<String, Object> arguments) {
+        int page = Math.max(0, McpTools.optionalInt(arguments, "page", 0));
+        var rows = drafts.proposals(WorkspaceContextHolder.getContext()).stream()
+                .map(ListPracticeProposalsTool::row)
+                .toList();
+        return McpTools.result(page(rows, page));
+    }
+
+    /** One page of the proposals. A page past the end is empty and has no more. */
+    static Result page(List<Proposal> rows, int page) {
+        int from = (int) Math.min((long) page * PAGE_SIZE, rows.size());
+        int to = Math.min(from + PAGE_SIZE, rows.size());
+        return new Result(rows.subList(from, to), page, to < rows.size());
+    }
+
+    private static Proposal row(PracticeProposalDTO proposal) {
+        return new Proposal(
+                proposal.slug(),
+                proposal.state().name(),
+                proposal.versionNumber(),
+                proposal.versionId(),
+                proposal.expectedVersionId(),
+                proposal.tried(),
+                proposal.ownTrialId() == null ? null : proposal.ownTrialId().toString());
+    }
+
+    record Result(List<Proposal> proposals, int page, boolean hasMore) {}
+
+    record Proposal(
+            String slug,
+            String state,
+            int versionNumber,
+            String versionId,
+            String currentVersionId,
+            boolean tried,
+            @Nullable String ownTrialId) {}
+}

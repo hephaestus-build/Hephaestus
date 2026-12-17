@@ -150,6 +150,7 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `list_reviews` | `ReviewSummaryController.list` | review id, kind, origin, status, created and completed times, stop reason code, item reference, and ~~for each practice: slug, status, reason code~~ the count of practices for each status. It takes the handler's filters (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `get_review` | `ReviewSummaryController.get` | the same for one review, with job status codes and timing. A practice withheld for its [practice readiness](../contributor/practice-review-glossary.mdx#runtime-terms) carries the readiness reason code, in the sense of ADR 0069 only |
 | `list_practice_drafts` | `PracticeDraftController.list` | each draft practice: slug, name, kind, group slug, current version number and id, in pages of 40 (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
+| `list_practice_proposals` | `PracticeDraftController.proposals` | each draft practice and each definition saved beside a practice in use: slug, state, version number and id, the current version id, whether a trial of it finished, and the caller's own latest trial id, in pages of 40 (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-the-proposals-that-wait-for-an-admin)*) |
 | `list_team_projects` | `TeamProjectController.list` | each team project: team id, name, the review setup (setup id and practice slugs) or null, the id and kind of each of its 20 most recently created open submission items, and whether it has more, in pages of 5 (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-team-projects-and-sets-a-teams-review-setup)*) |
 | `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | the queue as it stands now, as [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) lists it |
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | the stage timing, as ADR 0172 lists it |
@@ -562,4 +563,26 @@ Both call the service of the handler (decision 15).
 **Confirmation.** `McpTeamProjectToolIntegrationTest` fails when a team with a setup and a board does not list both, when a team without a setup does not give `reviewSetup` as null, when a removed item is listed, when another workspace's team is listed, when a row has a field other than the six above, when `newestSubmittedAt` is not the time of the team's newest version or is not `null` for a team without a version, when a team with 21 open items does not list its 20 newest with `moreItems` true, when a team with one item or with exactly 20 items does not give `moreItems` false, when a second offer does not replace the first setup, when a withdrawn setup does not give `reviewSetup` as null, when a call while the team mentor is off does not refuse with the next step, or when a member who is not an admin is not refused.
 It also fails when `set_team_review_setup` does not offer the practices that the slugs name with the audit row of the web route, when a second call does not replace the set, when a repeated call makes a second setup or a second audit row, when a set that is set again after another set or after a removal through the tool or the web route is refused, when a call with the set of a setup that the web route offered does not keep that setup, when a call with the current set does not refuse a stopped practice as a web offer does, when a slug of another workspace is not refused as an unknown slug, when an empty or repeated list of slugs is not refused by the input schema, when `remove_team_review_setup` does not withdraw the setup and record it once, when a slug of a draft or an unknown slug does not refuse the call with its name, when practices of two item kinds are not refused, when a team of another workspace is not refused as an unknown team is, when a call while the team mentor is off changes the setup, or when a client that may only read is not asked for `practices:write`.
 `ListTeamProjectsToolSizeTest` fails when a full page is larger than `McpResultSize.BUDGET_BYTES`, with names of 100 four-byte characters, 20 slugs of 64 characters and 20 items with 19-digit ids on each of the 5 teams.
+`McpToolHandlerParityArchTest` fails when the tool lacks the admin role.
+
+## Update — 2026-12-17: a client lists the proposals that wait for an admin
+
+**What happened.** In two staging sessions, a client saved a criteria change as a proposal, tried it, and then stopped the practice.
+Both times, the client said that the stop had dropped the proposal. It had not: the proposal stays in **Practice setup**, and no tool listed it.
+
+**The tool.** `list_practice_proposals` stands for `PracticeDraftController.proposals` and calls its service (decision 15).
+It uses `practices:read` and is admin-only.
+
+| Field | Class | Contents |
+|---|---|---|
+| `slug`, `state`, `versionNumber`, `versionId`, `currentVersionId` | Workspace configuration | The version that waits, and the current version of its practice |
+| `tried` | Operational facts | True when a trial of the version finished, whoever ran it |
+| `ownTrialId` | Operational facts | The caller's own latest finished trial of the version, or `null` |
+
+- **Only the requester reads a trial.** The handler gives the trial id only to the admin who ran the trial. Another admin sees only `tried`.
+- **No definition and no name.** A row leaves out the definition and its name, so a page of 40 fits `McpResultSize.BUDGET_BYTES`, even with names of 128 four-byte characters.
+- **Reverse.** It is a read. No tool dismisses a proposal yet. A later update adds a dismiss that never deletes the version.
+
+**Confirmation.** `McpWriteToolsIntegrationTest` fails when `list_practice_proposals` does not list a proposal that `update_practice` saved, when it gives another admin's trial id, when it lists a proposal of another workspace, or when a stop of the practice drops the proposal.
+`McpListToolSizeTest` fails when a full page is larger than `McpResultSize.BUDGET_BYTES`.
 `McpToolHandlerParityArchTest` fails when the tool lacks the admin role.
