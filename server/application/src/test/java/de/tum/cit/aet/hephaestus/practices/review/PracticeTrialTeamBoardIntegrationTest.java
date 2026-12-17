@@ -28,7 +28,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -464,6 +466,51 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
             assertThat(withoutIdentity(mcp(trials.get(workspace(), id, requester()))))
                     .isEqualTo(expectedMcp);
         }
+    }
+
+    /**
+     * A run that measured nothing says why, whoever reads it: a capture failure is no claim about the work, and the
+     * team rule withholds only what an admission refusal or an outcome would show.
+     */
+    @Test
+    void shouldKeepWhyARunMeasuredNothingForAnAdminOutsideTheTeam() {
+        // ReviewJobCompletionService closes a review that the readiness check refused as PARTIAL with this reason.
+        UUID notReady = unmeasured(ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED);
+        // A run that failed after it started: its job closes the review as PARTIAL with the stop of the run.
+        UUID failed = unmeasured(ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_FAILED);
+        var notReadyBefore = web(notReady);
+        var failedBefore = web(failed);
+        var notReadyMcpBefore = mcp(trials.get(workspace(), notReady, requester()));
+        var failedMcpBefore = mcp(trials.get(workspace(), failed, requester()));
+        assertThat(notReadyBefore.path("status").asString()).isEqualTo("PARTIAL");
+        assertThat(notReadyBefore.path("stopReason").asString()).isEqualTo("READINESS_REFUSED");
+        assertThat(notReadyBefore.path("withheldReason").asString()).isEqualTo("READINESS_REFUSED");
+        assertThat(failedBefore.path("stopReason").asString()).isEqualTo("EXECUTION_FAILED");
+
+        leave();
+
+        assertThat(web(notReady)).isEqualTo(notReadyBefore);
+        assertThat(web(failed)).isEqualTo(failedBefore);
+        assertThat(mcp(trials.get(workspace(), notReady, requester()))).isEqualTo(notReadyMcpBefore);
+        assertThat(mcp(trials.get(workspace(), failed, requester()))).isEqualTo(failedMcpBefore);
+        assertThat(notReadyMcpBefore.path("status").asString()).isEqualTo("PARTIAL");
+        assertThat(notReadyMcpBefore.path("withheldReason").asString()).isEqualTo("READINESS_REFUSED");
+        assertThat(failedMcpBefore.path("stopReason").asString()).isEqualTo("EXECUTION_FAILED");
+    }
+
+    /** A trial of the board that ended without a result, as the stop of its run leaves it. */
+    private UUID unmeasured(ReviewStatus status, ReviewStopReason stop) {
+        var running = started(trialOf(board(submit(student, team, null)), null));
+        jdbc.update(
+                "UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?",
+                ReviewWithholdings.unmeasured(stop).name(),
+                running.id());
+        jdbc.update(
+                "UPDATE review SET status = ?, stop_reason = ?, completed_at = now() WHERE id = ?",
+                status.name(),
+                stop.name(),
+                running.id());
+        return running.id();
     }
 
     /** A trial that has not ended, or that was cancelled, was not completed, so it never reads as complete. */
