@@ -160,8 +160,9 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     }
 
     /**
-     * Reads Slack back for an action that a restore left live, by the marker of the post that the effect makes or that a
-     * retract removes. It writes nothing. A read that can pass with time keeps the barrier and reads again later.
+     * Reads Slack back for an action that a restore left live, by the delivery key of the post that the effect makes or
+     * that a retract removes. It writes nothing. A read that can pass with time keeps the barrier and reads again
+     * later.
      */
     @Override
     public CheckResult check(ActionCheck check) {
@@ -174,8 +175,8 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         if (!Objects.equals(check.workspaceId(), route.workspaceId())) {
             return new CheckResult.Unprovable(ProofRefusal.OBSERVATION_MISMATCH.name());
         }
-        // A blank marker matches no post, so its absence would prove nothing.
-        if (target.marker().isBlank()) return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
+        // A blank key matches no post, so its absence would prove nothing.
+        if (target.key().isBlank()) return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
         boolean retract = target.kind() == EffectKind.RETRACT;
         // With a receipt, the live retract deletes without a read, and records its own refusal if the delete fails.
         boolean deletesAtReceipt = retract && target.providerRef() != null;
@@ -190,7 +191,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         if (bound == null) return retract ? new CheckResult.Located() : new CheckResult.Unprovable(NO_CONNECTION);
         SlackMessageService.Matches found;
         try {
-            found = bound.readPost(target.marker(), MentorSlackWire.READBACK_PAGES);
+            found = bound.readPost(target.key(), MentorSlackWire.READBACK_PAGES);
         } catch (SlackSendException failure) {
             return unread(check, failure, failure.slackError(), MentorSlackWire.passes(failure), deletesAtReceipt);
         }
