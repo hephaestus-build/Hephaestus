@@ -471,6 +471,64 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
             verify(threadRepository, never()).save(any());
         }
 
+        /**
+         * X resolved the thread, it was reopened, and an erased person resolved it again, all between two reads. The
+         * read names nobody for the new resolution, so X is not kept as its resolver (#6188).
+         */
+        @Test
+        void shouldNameNoResolverForANewResolutionThatTheReadNamesNobodyFor() {
+            PullRequestReviewThread existing = resolvedByAnother(Instant.parse("2024-01-16T09:30:00Z"));
+            when(threadRepository.findByNodeIdAndProviderId(DISCUSSION_GID, PROVIDER_ID))
+                    .thenReturn(Optional.of(existing));
+            when(threadRepository.save(any(PullRequestReviewThread.class)))
+                    .thenAnswer(inv -> inv.getArgument(0, PullRequestReviewThread.class));
+            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(anyLong(), anyInt()))
+                    .thenReturn(Optional.of(pr));
+            Instant resolvedAgain = Instant.parse("2024-01-17T08:00:00Z");
+            var data = new GitLabPullRequestReviewThreadProcessor.ThreadData(
+                    DISCUSSION_GID, true, null, null, null, null, null, null, null, null, CREATED_AT, resolvedAgain);
+
+            processor.applyDiscussionRead(
+                    Objects.requireNonNull(pr.getRepository()), 7, Instant.now(), List.of(data), provider, SCOPE_ID);
+
+            assertThat(existing.getResolvedBy()).as("the earlier resolver").isNull();
+            assertThat(existing.getResolvedAt()).isEqualTo(resolvedAgain);
+        }
+
+        /** A read that names nobody for the resolution already stored keeps its resolver. */
+        @Test
+        void shouldKeepTheResolverOfTheStoredResolutionWhenTheReadNamesNobody() {
+            Instant resolvedAt = Instant.parse("2024-01-16T09:30:00Z");
+            PullRequestReviewThread existing = resolvedByAnother(resolvedAt);
+            User resolver = Objects.requireNonNull(existing.getResolvedBy());
+            when(threadRepository.findByNodeIdAndProviderId(DISCUSSION_GID, PROVIDER_ID))
+                    .thenReturn(Optional.of(existing));
+            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(anyLong(), anyInt()))
+                    .thenReturn(Optional.of(pr));
+            var data = new GitLabPullRequestReviewThreadProcessor.ThreadData(
+                    DISCUSSION_GID, true, null, null, null, null, null, null, null, null, CREATED_AT, resolvedAt);
+
+            processor.applyDiscussionRead(
+                    Objects.requireNonNull(pr.getRepository()), 7, Instant.now(), List.of(data), provider, SCOPE_ID);
+
+            assertThat(existing.getResolvedBy()).isSameAs(resolver);
+        }
+
+        private PullRequestReviewThread resolvedByAnother(Instant resolvedAt) {
+            User another = new User();
+            another.setId(41L);
+            another.setLogin("another");
+            PullRequestReviewThread thread = new PullRequestReviewThread();
+            thread.setId(501L);
+            thread.setNodeId(DISCUSSION_GID);
+            thread.setProvider(provider);
+            thread.setPullRequest(pr);
+            thread.setState(PullRequestReviewThread.State.RESOLVED);
+            thread.setResolvedBy(another);
+            thread.setResolvedAt(resolvedAt);
+            return thread;
+        }
+
         @Test
         void shouldTransitionStateAndPublishResolvedEventWhenDiscussionResolvesExistingThread() {
             PullRequestReviewThread existing = new PullRequestReviewThread();

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -63,7 +64,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
         return List.of(
                 new GitRepositoryHistoryPersonDataStore(jdbc, mapper),
                 new InstallationAccountPersonDataStore(jdbc, mapper, namespaces),
-                new JdbcPersonDataStore(
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "user",
@@ -73,7 +74,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "login='erased:'||t.id::text,name=NULL,email=NULL,avatar_url='',html_url=''",
                         700),
-                new JdbcPersonDataStore(
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "organization_membership",
@@ -83,7 +84,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "organization_id,user_id",
                         "",
                         100),
-                new JdbcPersonDataStore(
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "team_membership",
@@ -93,7 +94,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "user_id,team_id",
                         "",
                         100),
-                new JdbcPersonDataStore(
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "repository_collaborator",
@@ -103,7 +104,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "repository_id,user_id",
                         "",
                         100),
-                new JdbcPersonDataStore(
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "issue_assignee",
@@ -113,7 +114,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "issue_id,user_id",
                         "",
                         100),
-                new JdbcPersonDataStore(
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "pull_request_requested_reviewers",
@@ -214,7 +215,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "author_id=NULL,body=NULL,title='Erased work',html_url=NULL",
                         250),
-                new JdbcPersonDataStore(
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "pull_request_review_thread",
@@ -324,7 +325,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         // The signer is the committer when the committer signed someone else's commit.
                         "committer_id=NULL,committer_email=NULL,signature_signer_login=NULL",
                         250),
-                new JdbcPersonDataStore(
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "issue_merger",

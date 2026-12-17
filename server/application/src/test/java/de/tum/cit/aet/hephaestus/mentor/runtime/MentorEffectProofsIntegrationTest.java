@@ -239,17 +239,60 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(proofs.restoreReadback(new EffectRef(notice))).hasValueSatisfying(read -> {
             assertThat(read.kind()).isEqualTo(EffectKind.RETENTION_NOTICE);
+            assertThat(read.key()).isEqualTo(noticeKey());
             assertThat(read.marker()).isEqualTo(row.get("marker"));
             assertThat(read.providerRef()).isNull();
             assertThat(read.route().fingerprint()).isEqualTo(row.get("route_fingerprint"));
         });
         assertThat(proofs.restoreReadback(new EffectRef(retract))).hasValueSatisfying(read -> {
             assertThat(read.kind()).isEqualTo(EffectKind.RETRACT);
+            assertThat(read.key()).isEqualTo(noticeKey());
             assertThat(read.marker()).isEqualTo(row.get("marker"));
             assertThat(read.providerRef()).isEqualTo("1700000001.000100");
             assertThat(read.route().fingerprint()).isEqualTo(row.get("route_fingerprint"));
         });
         assertThat(proofs.restoreReadback(new EffectRef(UUID.randomUUID()))).isEmpty();
+    }
+
+    /**
+     * A restore reads Slack by the key that the send wrote into the post: the answer's own key, and the same key for
+     * the retract that removes the answer's post (ADR 0151).
+     */
+    @Test
+    void shouldReadBackAnAnswerAndItsRetractByTheKeyThatTheSendWrote() {
+        String message = message();
+        UUID request = answered(ask(message));
+        answerText(request, "Use a guard clause.");
+        UUID answer = id(answerKey(message));
+        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
+        String written = switch (check(proofs(Duration.ZERO), answer)) {
+            case Proof.Allowed allowed -> allowed.intent().key();
+            case Proof.Refused refused -> throw new AssertionError("The answer was refused: " + refused.reason());
+        };
+        settle(answer, new EffectOutcome.Delivered("1700000002.000100"));
+        UUID retract = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                    owners.ofJob(account);
+                    return effects.retractPersonal(account);
+                }))
+                .stream()
+                .filter(pair -> pair.original().effectId().equals(answer))
+                .findFirst()
+                .orElseThrow()
+                .retract()
+                .effectId();
+        var proofs = proofs(Duration.ZERO);
+
+        assertThat(written).isEqualTo(answerKey(message));
+        assertThat(proofs.restoreReadback(new EffectRef(answer))).hasValueSatisfying(read -> {
+            assertThat(read.kind()).isEqualTo(EffectKind.ANSWER);
+            assertThat(read.key()).isEqualTo(written);
+            assertThat(read.providerRef()).isNull();
+        });
+        assertThat(proofs.restoreReadback(new EffectRef(retract))).hasValueSatisfying(read -> {
+            assertThat(read.kind()).isEqualTo(EffectKind.RETRACT);
+            assertThat(read.key()).isEqualTo(written);
+            assertThat(read.providerRef()).isEqualTo("1700000002.000100");
+        });
     }
 
     @Test

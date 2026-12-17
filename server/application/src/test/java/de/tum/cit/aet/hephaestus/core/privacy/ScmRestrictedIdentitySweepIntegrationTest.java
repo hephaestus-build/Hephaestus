@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationCoreConnectionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.integration.core.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
@@ -49,6 +50,9 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmPersonDataCatalog catalog;
+
+    @Autowired
+    private IntegrationCoreConnectionPersonDataCatalog coreCatalog;
 
     @Autowired
     private ErasureRequestRows requestRows;
@@ -280,7 +284,8 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     void shouldCountRepairedIdentitiesAndResetTheAgeOfTheLastPass() {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
-        var counted = new ScmRestrictedIdentitySweep(jdbc, catalog, requestRows, transactions, meters, clock);
+        var counted =
+                new ScmRestrictedIdentitySweep(jdbc, catalog, coreCatalog, requestRows, transactions, meters, clock);
         assertThat(age(meters)).isZero();
         clock.advance(Duration.ofMinutes(20));
         assertThat(age(meters)).isEqualTo(1200.0);
@@ -301,7 +306,8 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     void shouldFailAPassThatLeftAStoreUnrepairedAndKeepTheAgeOfTheLastFinishedPass() {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
-        var counted = new ScmRestrictedIdentitySweep(jdbc, catalog, requestRows, transactions, meters, clock);
+        var counted =
+                new ScmRestrictedIdentitySweep(jdbc, catalog, coreCatalog, requestRows, transactions, meters, clock);
         long nativeId = nativeId();
         long userId = restoredUser(nativeId);
         long organization = organization();

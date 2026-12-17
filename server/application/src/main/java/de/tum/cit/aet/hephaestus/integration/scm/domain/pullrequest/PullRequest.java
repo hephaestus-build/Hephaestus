@@ -33,6 +33,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
@@ -63,6 +64,10 @@ import org.jspecify.annotations.Nullable;
  * @see PullRequestReview
  */
 @Entity
+// An UPDATE names only the changed columns. Thus it names no unchanged key column, so the link trigger's BEFORE UPDATE
+// takes no FOR UPDATE lock that blocks foreign-key writes to this row (database-migration.mdx). A save also never
+// writes back a link that the erasure cleared after this row was read (#6188).
+@DynamicUpdate
 @DiscriminatorValue(value = "PULL_REQUEST")
 @Getter
 @Setter

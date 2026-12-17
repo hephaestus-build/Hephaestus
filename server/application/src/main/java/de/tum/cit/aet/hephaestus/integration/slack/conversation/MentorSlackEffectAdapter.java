@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.core.action.CheckResult;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
@@ -159,8 +160,9 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     }
 
     /**
-     * Reads Slack back for an action that a restore left live, by the marker of the post that the effect makes or that a
-     * retract removes. It writes nothing. A read that can pass with time keeps the barrier and reads again later.
+     * Reads Slack back for an action that a restore left live, by the delivery key of the post that the effect makes or
+     * that a retract removes. It writes nothing. A read that can pass with time keeps the barrier and reads again
+     * later.
      */
     @Override
     public CheckResult check(ActionCheck check) {
@@ -173,8 +175,8 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         if (!Objects.equals(check.workspaceId(), route.workspaceId())) {
             return new CheckResult.Unprovable(ProofRefusal.OBSERVATION_MISMATCH.name());
         }
-        // A blank marker matches no post, so its absence would prove nothing.
-        if (target.marker().isBlank()) return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
+        // A blank key matches no post, so its absence would prove nothing.
+        if (target.key().isBlank()) return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
         boolean retract = target.kind() == EffectKind.RETRACT;
         // With a receipt, the live retract deletes without a read, and records its own refusal if the delete fails.
         boolean deletesAtReceipt = retract && target.providerRef() != null;
@@ -189,7 +191,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         if (bound == null) return retract ? new CheckResult.Located() : new CheckResult.Unprovable(NO_CONNECTION);
         SlackMessageService.Matches found;
         try {
-            found = bound.readPost(target.marker(), MentorSlackWire.READBACK_PAGES);
+            found = bound.readPost(target.key(), MentorSlackWire.READBACK_PAGES);
         } catch (SlackSendException failure) {
             return unread(check, failure, failure.slackError(), MentorSlackWire.passes(failure), deletesAtReceipt);
         }
@@ -232,10 +234,10 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             ProviderObservation observed,
             Proof.Allowed allowed) {
         var intent = allowed.intent();
-        if (intent.marker().isBlank()) return MentorSlackWire.unconfirmed();
+        if (intent.key().isBlank()) return MentorSlackWire.unconfirmed();
 
         try {
-            var found = bound.readPost(intent.marker(), MentorSlackWire.READBACK_PAGES);
+            var found = bound.readPost(intent.key(), MentorSlackWire.READBACK_PAGES);
             if (found.more()) return MentorSlackWire.unconfirmed();
             if (found.ts().size() == 1) return new ActionResult.Done(found.ts().getFirst());
             if (!found.ts().isEmpty()) return MentorSlackWire.unconfirmed();
@@ -256,8 +258,25 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         return write(
                 attempt,
                 wire.fence(attempt, proof, observed, allowed),
-                admit -> bound.post(rendered.blocks(), rendered.fallback(), intent.marker(), admit)
+                admit -> bound.post(rendered.blocks(), rendered.fallback(), delivery(intent), admit)
                         .ts());
+    }
+
+    /**
+     * What the post tells a restore. Only an answer covers a message: the one question of its request, until the
+     * conversation core freezes a larger batch. A failure line answers nothing, so a restore answers the question again.
+     */
+    private static DeliveryKeys.SlackPayload delivery(EffectIntent intent) {
+        var kind = switch (intent.kind()) {
+            case ANSWER -> DeliveryKeys.SlackKind.ANSWER;
+            case RECEIPT -> DeliveryKeys.SlackKind.RECEIPT;
+            case CONTINUATION -> DeliveryKeys.SlackKind.CONTINUATION;
+            case TERMINAL_FAILURE -> DeliveryKeys.SlackKind.FAILURE;
+            case RETENTION_NOTICE, UNPROMPTED_NOTICE -> DeliveryKeys.SlackKind.NOTIFY;
+            case RETRACT -> throw new IllegalStateException("A retraction posts nothing");
+        };
+        return new DeliveryKeys.SlackPayload(
+                kind, intent.key(), kind.covers() ? List.of(intent.route().sourceTs()) : List.of(), null);
     }
 
     /**

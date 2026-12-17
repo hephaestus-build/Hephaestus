@@ -137,9 +137,9 @@ class RenderProjectionTest {
     void shouldRetractByTheOriginalsIdsWithOrWithoutItsReceipt() {
         var original = new EffectRef(UUID.randomUUID());
         var delivered =
-                new RenderProjection.Retract(original, "marker", "1700000000.000200", RetractReason.QUESTION_DELETED);
-        var readBack = new RenderProjection.Retract(original, "marker", null, RetractReason.QUESTION_DELETED);
-        var erased = new RenderProjection.Retract(original, "marker", null, RetractReason.ERASURE);
+                new RenderProjection.Retract(original, "key", "1700000000.000200", RetractReason.QUESTION_DELETED);
+        var readBack = new RenderProjection.Retract(original, "key", null, RetractReason.QUESTION_DELETED);
+        var erased = new RenderProjection.Retract(original, "key", null, RetractReason.ERASURE);
 
         assertThat(delivered.kind()).isEqualTo(EffectKind.RETRACT);
         assertThat(readBack.originalProviderRef()).isNull();
@@ -154,7 +154,7 @@ class RenderProjectionTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new RenderProjection.Retract(original, blank, null, RetractReason.ERASURE));
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new RenderProjection.Retract(original, "marker", blank, RetractReason.ERASURE));
+                .isThrownBy(() -> new RenderProjection.Retract(original, "key", blank, RetractReason.ERASURE));
     }
 
     @Test

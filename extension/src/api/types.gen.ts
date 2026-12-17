@@ -1620,7 +1620,7 @@ export type ConversationTurnRequest = {
 	 */
 	parentEntryId?: string;
 	/**
-	 * Chosen by the app for each message. Sending the same id again returns the first submission, so a retried request never asks twice.
+	 * Chosen by the app for each message. Sending the same id again with the same text and attachments returns the first submission, so a retried request never asks twice. The same id with other text or attachments is refused (conversation-rejected).
 	 */
 	requestId: string;
 	/**
@@ -20646,7 +20646,7 @@ export type SubmitConversationTurnErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was used for another message, the parent cannot have a thread, or something attached is not available to the developer now (conversation-rejected)
+	 * Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was used for a message with other text or attachments, the parent cannot have a thread, or something attached is not available to the developer now (conversation-rejected)
 	 */
 	409: ProblemDetail;
 	/**

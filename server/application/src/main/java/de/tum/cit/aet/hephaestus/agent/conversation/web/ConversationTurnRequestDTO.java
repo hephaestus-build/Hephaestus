@@ -17,8 +17,9 @@ import org.jspecify.annotations.Nullable;
 public record ConversationTurnRequestDTO(
         @NotNull
         @Schema(
-                description = "Chosen by the app for each message. Sending the same id again returns the first "
-                        + "submission, so a retried request never asks twice.")
+                description = "Chosen by the app for each message. Sending the same id again with the same text and "
+                        + "attachments returns the first submission, so a retried request never asks twice. The "
+                        + "same id with other text or attachments is refused (conversation-rejected).")
         @NonNull
         UUID requestId,
 

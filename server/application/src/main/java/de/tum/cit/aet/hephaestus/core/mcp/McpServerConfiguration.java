@@ -59,7 +59,8 @@ class McpServerConfiguration {
             applies only when an admin approves it in Practice setup in the web app: this client cannot approve it.
             - A new practice: check_practice_files, save_practice_draft, try_practice (get_practice_trial reads a \
             trial that still runs), then after a result use put_practice_in_use, which starts it in feedback mode Off. \
-            list_practice_drafts finds a draft again.
+            list_practice_drafts finds a draft again. list_practice_proposals lists the drafts and the saved \
+            definitions that wait for an admin in Practice setup.
             - Team boards: each practice reviews one item kind, and create_practice lists each kind with its name, \
             such as the kind of a team board. list_team_projects gives each team's review setup and, for \
             try_practice, the itemId of its 20 most recently created open items. A team's boards are reviewed only \

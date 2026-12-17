@@ -182,19 +182,24 @@ public class ConversationTimeline {
 
     /**
      * The submission of {@code requestId} that the account already made in its main conversation, or in its thread on
-     * {@code parentEntryId}. It reads and writes nothing else. A question erased since comes back as the erased entry,
-     * with none of its words.
+     * {@code parentEntryId}, if the request asks the same question
+     * ({@link ConversationTurnService.Submission#repeated}). It reads and writes nothing else.
      */
     @Transactional(readOnly = true)
     public Optional<ConversationTurnService.Submission> repeat(
-            long workspaceId, long accountId, @Nullable UUID parentEntryId, String requestId) {
+            long workspaceId,
+            long accountId,
+            @Nullable UUID parentEntryId,
+            String requestId,
+            String text,
+            List<ConversationAnchors.Anchor> anchors) {
         return turns.findByWorkspaceIdAndRequestId(workspaceId, requestId)
                 .filter(turn -> turn.getAccountId() == accountId)
                 .filter(turn -> Objects.equals(
                         parentEntryId,
                         conversation(workspaceId, turn.getConversationId()).getParentEntryId()))
-                .map(turn -> new ConversationTurnService.Submission(
-                        turn, entries.findStimulus(turn.getWorkspaceId(), turn.getId()), false));
+                .map(turn -> ConversationTurnService.Submission.repeated(
+                        turn, entries.findStimulus(turn.getWorkspaceId(), turn.getId()), text, anchors));
     }
 
     /** Checks ownership before a writer locks and loads the turn. */

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
@@ -137,11 +138,30 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private WebTestClient.ResponseSpec ask(UUID requestId, String text, @Nullable UUID parentEntryId) {
+        return ask(requestId, text, parentEntryId, List.of());
+    }
+
+    private WebTestClient.ResponseSpec ask(
+            UUID requestId, String text, @Nullable UUID parentEntryId, List<ConversationAnchors.Anchor> anchors) {
         Map<String, Object> body = new HashMap<>();
         body.put("requestId", requestId);
         body.put("text", text);
         body.put("parentEntryId", parentEntryId);
         body.put("pageContext", "Pull request #421 in acme/web");
+        if (!anchors.isEmpty()) {
+            body.put(
+                    "anchors",
+                    anchors.stream()
+                            .map(anchor -> {
+                                Map<String, Object> wire = new HashMap<>();
+                                wire.put("kind", anchor.kind().name());
+                                wire.put("id", anchor.id());
+                                wire.put("revision", anchor.revision());
+                                wire.put("teamId", anchor.teamId());
+                                return wire;
+                            })
+                            .toList());
+        }
         return client.post()
                 .uri("/workspaces/ask-api/conversation/turns")
                 .headers(headers -> headers.setBearerAuth(MEMBER))
@@ -518,16 +538,265 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     void shouldReturnTheErasedQuestionWithoutItsWordsWhenARetryReusesItsRequestIdAndAdmissionRefusesNow() {
         UUID requestId = UUID.randomUUID();
         ask(requestId, "Asked before the delete", null).expectStatus().isOk().expectBody(Void.class);
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
         write("DELETE", "", null).expectStatus().isNoContent().expectBody(Void.class);
+        ConversationTurn.Status statusBeforeTheRetry =
+                turnRepository.findById(stored.getId()).orElseThrow().getStatus();
         switchHephaestusOff();
 
         ask(requestId, "Asked before the delete", null)
                 .expectStatus()
                 .isOk()
+                .expectBody()
+                .jsonPath("$.turn.id")
+                .isEqualTo(stored.getId().toString())
+                .jsonPath("$.question.deleted")
+                .isEqualTo(true)
+                .consumeWith(result -> assertThat(
+                                new String(Objects.requireNonNull(result.getResponseBody()), StandardCharsets.UTF_8))
+                        .doesNotContain("Asked before the delete"));
+
+        ConversationTurn after = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+        assertThat(after.getId()).isEqualTo(stored.getId());
+        assertThat(after.getStatus()).isEqualTo(statusBeforeTheRetry);
+    }
+
+    private void expectRequestIdReused(WebTestClient.ResponseSpec response) {
+        response.expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.CONVERSATION_REJECTED.uri().toString())
+                .jsonPath("$.label.code")
+                .isEqualTo("conversation.rejected.request-id-reused");
+    }
+
+    /** The turn that the request id stored, and nothing else: no second turn, and the stored words as they were. */
+    private void assertOnlyTheFirstQuestionIsStored(UUID requestId, UUID storedTurnId, String storedText) {
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+        assertThat(stored.getId()).isEqualTo(storedTurnId);
+        assertThat(turnRepository.findByWorkspaceIdAndConversationIdAndStatus(
+                        workspace.getId(), stored.getConversationId(), ConversationTurn.Status.QUEUED))
+                .extracting(ConversationTurn::getId)
+                .containsExactly(storedTurnId);
+        assertThat(entryRepository.findStimulus(workspace.getId(), storedTurnId).getText())
+                .isEqualTo(storedText);
+    }
+
+    private static ConversationAnchors.Anchor work(UUID team, String item) {
+        return new ConversationAnchors.Anchor(ConversationAnchors.Kind.WORK_ITEM, item, "version-1", team);
+    }
+
+    private ConversationTurnService.Submission submitAnchored(
+            UUID requestId, String text, List<ConversationAnchors.Anchor> anchors) {
+        return turns.submit(
+                workspace.getId(),
+                main().getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.APP, text, requestId.toString(), null, null, anchors));
+    }
+
+    @Test
+    void shouldRefuseAReusedRequestIdWhenTheTextDiffersAndStoreNothing() {
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Did the review hold up?", null).expectStatus().isOk().expectBody(Void.class);
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+
+        expectRequestIdReused(ask(requestId, "Which practice should I work on first?", null));
+
+        assertOnlyTheFirstQuestionIsStored(requestId, stored.getId(), "Did the review hold up?");
+    }
+
+    @Test
+    void shouldRefuseAReusedRequestIdWhenTheAnchorsDifferAndStoreNothing() {
+        UUID team = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        ConversationTurnService.Submission first =
+                submitAnchored(requestId, "What does this show?", List.of(work(team, "101")));
+
+        expectRequestIdReused(ask(requestId, "What does this show?", null, List.of(work(team, "202"))));
+        expectRequestIdReused(ask(requestId, "What does this show?", null));
+
+        assertOnlyTheFirstQuestionIsStored(requestId, first.turn().getId(), "What does this show?");
+        assertThat(ConversationAnchors.of(
+                        turnRepository.findById(first.turn().getId()).orElseThrow()))
+                .containsExactly(work(team, "101"));
+    }
+
+    @Test
+    void shouldRefuseAReusedRequestIdWhenTheFirstQuestionHadNoAnchorsAndTheRetryHasOne() {
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "What does this show?", null).expectStatus().isOk().expectBody(Void.class);
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+
+        expectRequestIdReused(ask(requestId, "What does this show?", null, List.of(work(UUID.randomUUID(), "101"))));
+
+        assertOnlyTheFirstQuestionIsStored(requestId, stored.getId(), "What does this show?");
+    }
+
+    @Test
+    void shouldReturnTheStoredQuestionWhenARetryRepeatsItsTextAndAnchors() {
+        UUID team = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        ConversationTurnService.Submission first =
+                submitAnchored(requestId, "What does this show?", List.of(work(team, "101")));
+
+        ask(requestId, "What does this show?", null, List.of(work(team, "101")))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.turn.id")
+                .isEqualTo(first.turn().getId().toString())
+                .jsonPath("$.question.text")
+                .isEqualTo("What does this show?");
+
+        assertOnlyTheFirstQuestionIsStored(requestId, first.turn().getId(), "What does this show?");
+    }
+
+    /** A submit that reaches the lookup under the conversation's lock, as a concurrent request does, compares too. */
+    @Test
+    void shouldRefuseASubmitWhoseRequestIdTheLockedConversationAlreadyHoldsForOtherWordsOrAnchors() {
+        UUID team = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        ConversationTurnService.Submission first =
+                submitAnchored(requestId, "What does this show?", List.of(work(team, "101")));
+
+        assertThat(submitAnchored(requestId, "What does this show?", List.of(work(team, "101"))))
+                .satisfies(repeat -> {
+                    assertThat(repeat.created()).isFalse();
+                    assertThat(repeat.turn().getId()).isEqualTo(first.turn().getId());
+                });
+        assertThatThrownBy(() -> submitAnchored(requestId, "Another question", List.of(work(team, "101"))))
+                .isInstanceOfSatisfying(
+                        ConversationRejectedException.class,
+                        rejected -> assertThat(rejected.reason())
+                                .isEqualTo(ConversationRejectedException.Reason.REQUEST_ID_REUSED));
+        assertThatThrownBy(() -> submitAnchored(requestId, "What does this show?", List.of(work(team, "202"))))
+                .isInstanceOfSatisfying(
+                        ConversationRejectedException.class,
+                        rejected -> assertThat(rejected.reason())
+                                .isEqualTo(ConversationRejectedException.Reason.REQUEST_ID_REUSED));
+
+        assertOnlyTheFirstQuestionIsStored(requestId, first.turn().getId(), "What does this show?");
+    }
+
+    @Test
+    void shouldRefuseAReusedRequestIdOfAThreadReplyWhenTheTextDiffersAndStoreNothing() {
+        ConversationEntry answer = entryService.append(
+                workspace.getId(), main().getId(), ConversationLedgerFixtures.hephaestus("Your review held up."));
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Why did it hold up?", answer.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+
+        expectRequestIdReused(ask(requestId, "Who reviewed it?", answer.getId()));
+
+        assertOnlyTheFirstQuestionIsStored(requestId, stored.getId(), "Why did it hold up?");
+    }
+
+    @Test
+    void shouldRefuseAMainQuestionRequestIdReusedAsAThreadReplyAndStoreNothing() {
+        ConversationEntry answer = entryService.append(
+                workspace.getId(), main().getId(), ConversationLedgerFixtures.hephaestus("Your review held up."));
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Did the review hold up?", null).expectStatus().isOk().expectBody(Void.class);
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+
+        expectRequestIdReused(ask(requestId, "Did the review hold up?", answer.getId()));
+
+        assertOnlyTheFirstQuestionIsStored(requestId, stored.getId(), "Did the review hold up?");
+        assertThat(conversationRepository.findByWorkspaceIdAndParentEntryId(workspace.getId(), answer.getId()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAThreadReplyRequestIdReusedAsAMainQuestionAndStoreNothing() {
+        ConversationEntry answer = entryService.append(
+                workspace.getId(), main().getId(), ConversationLedgerFixtures.hephaestus("Your review held up."));
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Why did it hold up?", answer.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+
+        expectRequestIdReused(ask(requestId, "Why did it hold up?", null));
+
+        assertOnlyTheFirstQuestionIsStored(requestId, stored.getId(), "Why did it hold up?");
+        assertThat(turnRepository.findByWorkspaceIdAndConversationIdAndStatus(
+                        workspace.getId(), main().getId(), ConversationTurn.Status.QUEUED))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldReturnTheErasedQuestionWithoutItsWordsWhenARetryWithOtherWordsReusesItsRequestId() {
+        UUID requestId = UUID.randomUUID();
+        ConversationTurnService.Submission first = submitAnchored(requestId, "Asked before the take-back", List.of());
+        write("DELETE", "/entries/" + first.question().getId(), null)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        ask(requestId, "Words that the server never stored", null)
+                .expectStatus()
+                .isOk()
                 .expectBody(String.class)
                 .value(body -> assertThat(body)
-                        .doesNotContain("Asked before the delete")
+                        .doesNotContain("Asked before the take-back")
+                        .doesNotContain("Words that the server never stored")
                         .contains("\"deleted\":true"));
+
+        assertThat(turnRepository
+                        .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                        .orElseThrow()
+                        .getId())
+                .isEqualTo(first.turn().getId());
+        assertThat(entryRepository
+                        .findStimulus(workspace.getId(), first.turn().getId())
+                        .getText())
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseARetryOfAnErasedQuestionWhoseAnchorsDifferAndStoreNothing() {
+        UUID team = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        ConversationTurnService.Submission first =
+                submitAnchored(requestId, "What does this show?", List.of(work(team, "101")));
+        write("DELETE", "/entries/" + first.question().getId(), null)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        // The words are gone, but the anchors are ids and still tell another message from a repeat.
+        expectRequestIdReused(ask(requestId, "What does this show?", null, List.of(work(team, "202"))));
+
+        assertThat(turnRepository
+                        .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                        .orElseThrow()
+                        .getId())
+                .isEqualTo(first.turn().getId());
+        assertThat(ConversationAnchors.of(
+                        turnRepository.findById(first.turn().getId()).orElseThrow()))
+                .containsExactly(work(team, "101"));
     }
 
     /** A turn as the API sends it, so a test can tell an absent property from a null one. */

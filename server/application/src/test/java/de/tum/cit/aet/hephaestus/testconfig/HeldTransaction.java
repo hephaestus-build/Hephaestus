@@ -61,6 +61,21 @@ public final class HeldTransaction {
         return new HeldTransaction(pid.get(), release, done, jdbc);
     }
 
+    /**
+     * Whether the session with {@code backendPid} waits for this transaction, directly or behind other sessions that
+     * wait for it: a second writer that reached the same row first queues it behind that writer.
+     */
+    public boolean blocks(int backendPid) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                WITH RECURSIVE waits_for(pid) AS (
+                    SELECT unnest(pg_blocking_pids(?))
+                    UNION
+                    SELECT unnest(pg_blocking_pids(waits_for.pid)) FROM waits_for
+                )
+                SELECT EXISTS (SELECT FROM waits_for WHERE pid = ?)
+                """, Boolean.class, backendPid, this.backendPid));
+    }
+
     /** Commits once {@code other} waits for this transaction or has finished without it. */
     public void commitAfter(CompletableFuture<?> other) throws Exception {
         commitAfter(other, () -> {});

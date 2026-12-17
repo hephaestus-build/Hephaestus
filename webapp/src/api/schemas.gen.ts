@@ -3069,7 +3069,7 @@ export const ConversationTurnRequestSchema = {
 			type: "string",
 			format: "uuid",
 			description:
-				"Chosen by the app for each message. Sending the same id again returns the first submission, so a retried request never asks twice.",
+				"Chosen by the app for each message. Sending the same id again with the same text and attachments returns the first submission, so a retried request never asks twice. The same id with other text or attachments is refused (conversation-rejected).",
 		},
 		text: {
 			type: "string",

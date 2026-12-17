@@ -19,6 +19,7 @@ import com.slack.api.model.Message;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader.BoundBot;
@@ -43,7 +44,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -211,7 +211,6 @@ public class SlackMessageService implements AutoCloseable {
     /** Provider operations on the exact route with the same bound credential for observation, readback and write. */
     @OutboundEgressGateway
     public final class BoundRoute {
-        private static final String EVENT_TYPE = "mentor_effect";
         private final Route target;
         private final BoundBot bot;
 
@@ -271,13 +270,14 @@ public class SlackMessageService implements AutoCloseable {
             return request.build();
         }
 
-        public Posted post(List<LayoutBlock> blocks, String text, String marker, BooleanSupplier admit) {
+        public Posted post(
+                List<LayoutBlock> blocks, String text, DeliveryKeys.SlackPayload delivery, BooleanSupplier admit) {
             if (!egressGuard.deliveryAllowed("slack.write")) {
                 throw new SlackSendException(target.workspaceId(), target.channelId(), "silent_mode_engaged");
             }
             var metadata = Message.Metadata.builder()
-                    .eventType(EVENT_TYPE)
-                    .eventPayload(Map.of("marker", marker))
+                    .eventType(DeliveryKeys.SLACK_EVENT_TYPE)
+                    .eventPayload(delivery.toMetadata())
                     .build();
             long workspace = target.workspaceId();
             String channel = target.channelId();
@@ -320,7 +320,8 @@ public class SlackMessageService implements AutoCloseable {
             }
         }
 
-        public Matches readPost(String marker, int maxPages) {
+        /** The posts that carry this delivery key; a restore reads the same key from the same metadata. */
+        public Matches readPost(String deliveryKey, int maxPages) {
             return readMatches(
                     message -> {
                         Message.Metadata metadata = message.getMetadata();
@@ -340,11 +341,10 @@ public class SlackMessageService implements AutoCloseable {
                                     ? Candidate.INCOMPLETE
                                     : Candidate.IGNORE;
                         }
-                        if (!EVENT_TYPE.equals(metadata.getEventType())) return Candidate.IGNORE;
-                        var payload = metadata.getEventPayload();
-                        if (payload == null || !(payload.get("marker") instanceof String value))
-                            return Candidate.INCOMPLETE;
-                        if (!marker.equals(value)) return Candidate.IGNORE;
+                        if (!DeliveryKeys.SLACK_EVENT_TYPE.equals(metadata.getEventType())) return Candidate.IGNORE;
+                        var payload = DeliveryKeys.SlackPayload.fromMetadata(metadata.getEventPayload());
+                        if (payload.isEmpty()) return Candidate.INCOMPLETE;
+                        if (!deliveryKey.equals(payload.get().key())) return Candidate.IGNORE;
                         return bot.userId().equals(message.getUser())
                                         && exactParent(message)
                                         && SlackTs.compare(message.getTs(), target.sourceTs()) > 0
