@@ -3,8 +3,7 @@
  * one correction for the practice, stops at the first answer that is not yes, and derives the result itself. The
  * model never chooses the outcome: the answers do.
  */
-import { errorText } from "./pi-error-text.ts";
-import { VerificationTimeoutError } from "./pi-result-tools.ts";
+import { RefusalError } from "./pi-result-normalize.ts";
 import { CANDIDATE_LIMITS } from "./work/practice-scripts/lib/core/contract.ts";
 import { isJsonObject as isRecord } from "./work/practice-scripts/lib/core/json.ts";
 import { UnratedError } from "./work/practice-scripts/lib/core/practice-script.ts";
@@ -81,15 +80,16 @@ export interface QuestionPort {
 }
 
 /**
- * Why a check of a derived result failed. A refusal is about the answer, and the correction answers it. A check that
- * did not finish in time says nothing about the answer: it spends no correction and ends the review as unavailable,
- * as the session's own model call would.
+ * Why a check of a derived result failed. Only a refusal is about the answer, and the correction answers it. A check
+ * that timed out, could not read the host's files or failed in any other way says nothing about the answer: it spends
+ * no correction and ends the review as unavailable, as a failed model call would.
  */
 export function checkRefusal(error: unknown): string {
-	if (error instanceof VerificationTimeoutError) {
-		throw new UnratedError("unavailable", `the check of an answer did not finish (${error.step})`);
+	if (error instanceof RefusalError) {
+		return error.message;
 	}
-	return errorText(error);
+	const kind = error instanceof Error ? error.name : typeof error;
+	throw new UnratedError("unavailable", `the check of an answer did not finish (${kind})`);
 }
 
 /** Shown when an answer says the practice does not apply but the host cannot accept that. */

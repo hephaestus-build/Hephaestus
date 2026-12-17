@@ -202,6 +202,13 @@ The host checks each answer as soon as it arrives:
 An answer that is missing, incomplete or refused gets the practice's one correction.
 The next session names the refusal.
 A second such answer stops the review: `off-format` for a missing or incomplete answer, `unchecked-answer` for a refused one.
+
+Only a refusal (`RefusalError`) is about the answer.
+A check that reads only the result and the staged inputs can fail only on the result, so whatever it throws is a refusal.
+The steps that read the host's files or run workers name their refusals.
+Their timeout (`VerificationTimeoutError`) or other failure (`HostCheckError`) says nothing about the answer.
+It spends no correction, and the review ends as `unavailable`.
+
 Later sessions see only the checked summaries and citations of earlier answers.
 
 The first answer that is not `yes` ends the questions, and the host derives the outcome:

@@ -6,6 +6,7 @@ import {
 	UnratedError,
 	z,
 } from "../../../../../../docker/agents/practice-scripts/lib/core/practice-script.ts";
+import { HostCheckError } from "../../../main/resources/agent/pi-error-text.ts";
 import {
 	APPLICABILITY_UNSETTLED,
 	answerOf,
@@ -17,7 +18,12 @@ import {
 	prerequisiteQuoted,
 	reviewByQuestions,
 } from "../../../main/resources/agent/pi-question-review.ts";
-import { VerificationTimeoutError } from "../../../main/resources/agent/pi-result-tools.ts";
+import { RefusalError } from "../../../main/resources/agent/pi-result-normalize.ts";
+import {
+	asRefusal,
+	VerificationTimeoutError,
+	verificationFailure,
+} from "../../../main/resources/agent/pi-result-tools.ts";
 
 const QUESTIONS: PracticeQuestion[] = [
 	{ key: "names-goal", text: "Does the description name the goal of the change?" },
@@ -267,17 +273,66 @@ void test("a prerequisite is a quote of whole words from the criteria, as admiss
 	}
 });
 
-void test("a check that the host could not finish ends the review and spends no correction", async () => {
-	const { asked, port: questions } = port([answer("yes", 1), answer("yes", 1)], () =>
-		checkRefusal(new VerificationTimeoutError("verify_citation")),
+void test("a refusal of the check spends the correction, and the review goes on", async () => {
+	let checks = 0;
+	const { asked, port: questions } = port(
+		[answer("yes", 9), answer("yes", 1), answer("yes", 2), answer("yes", 3)],
+		() => {
+			checks += 1;
+			return checks === 1 ? checkRefusal(new RefusalError("line 9 does not hold that text")) : null;
+		},
 	);
-	await assert.rejects(
-		reviewByQuestions(QUESTIONS, FACTS, questions),
-		(error) => error instanceof UnratedError && error.reason === "unavailable",
+	const review = await reviewByQuestions(QUESTIONS, FACTS, questions);
+	assert.equal(review.kind, "result");
+	assert.equal(asked[1]?.correction, "line 9 does not hold that text");
+});
+
+for (const [what, error] of [
+	["timed out", new VerificationTimeoutError("verify_citation")],
+	["could not read the host's files", new HostCheckError("verify_citation", new Error("EIO"))],
+	["failed without a refusal", new TypeError("Cannot read properties of undefined")],
+] as const) {
+	void test(`a check that ${what} ends the review as unavailable and spends no correction`, async () => {
+		const { asked, port: questions } = port([answer("yes", 1), answer("yes", 1)], () =>
+			checkRefusal(error),
+		);
+		await assert.rejects(
+			reviewByQuestions(QUESTIONS, FACTS, questions),
+			(thrown) =>
+				thrown instanceof UnratedError &&
+				thrown.reason === "unavailable" &&
+				!thrown.message.includes("EIO") &&
+				!thrown.message.includes("Cannot read"),
+		);
+		assert.equal(asked.length, 1, "a check that failed asks no correction");
+	});
+}
+
+void test("a check that reads only the result and the staged inputs refuses whatever it throws", () => {
+	const thrown = new Error("citation path must be a captured source");
+	assert.ok(asRefusal(thrown) instanceof RefusalError);
+	assert.equal(asRefusal(thrown).message, thrown.message);
+	const timeout = new VerificationTimeoutError("prove_searches");
+	assert.equal(asRefusal(timeout), timeout);
+	const hostRead = new HostCheckError("verify_citation", new Error("EIO"));
+	assert.equal(asRefusal(hostRead), hostRead);
+});
+
+void test("a verification step keeps the refusal it names, and any other failure is the host's", () => {
+	const refused = new RefusalError("citation does not match");
+	assert.equal(verificationFailure("verify_citation", refused, false), refused);
+	assert.ok(
+		verificationFailure("verify_citation", new Error("EIO"), false) instanceof HostCheckError,
 	);
-	assert.equal(asked.length, 1, "a check that did not finish asks no correction");
-	assert.equal(
-		checkRefusal(new Error("line 9 does not hold that text")),
-		"line 9 does not hold that text",
+	assert.ok(
+		verificationFailure("prove_searches", new Error("EIO"), true) instanceof
+			VerificationTimeoutError,
+	);
+	assert.ok(
+		verificationFailure(
+			"prove_searches",
+			new DOMException("late", "TimeoutError"),
+			false,
+		) instanceof VerificationTimeoutError,
 	);
 });

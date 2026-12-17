@@ -118,12 +118,15 @@ import {
 	validateEvidenceSources,
 	validateInapplicabilityScope,
 	validateSearchScope,
+	RefusalError,
 } from "./pi-result-normalize.ts";
 import { resultToolSchemas } from "./pi-result-schema.ts";
 import {
 	buildResultTools,
 	type VerificationStep,
+	asRefusal,
 	VerificationTimeoutError,
+	verificationFailure,
 } from "./pi-result-tools.ts";
 import { type BriefSource, buildBrief } from "./pi-review-brief.ts";
 import {
@@ -374,7 +377,7 @@ interface Validated {
 }
 
 /** The evidence check refused a MET result whose required or cited sources were not read completely. */
-class UnreadEvidenceError extends Error {
+class UnreadEvidenceError extends RefusalError {
 	constructor(message: string) {
 		super(message);
 		this.name = "UnreadEvidenceError";
@@ -1311,7 +1314,22 @@ async function runReview(): Promise<void> {
 		return { ...problem, key: problem.key };
 	}
 
+	/** Checks a result as submit_result keeps it. It throws a refusal, a timeout or a failed host read, nothing else. */
 	async function validateSubmission(
+		raw: unknown,
+		slug: string,
+		measureCoverage: (citations: readonly Citation[]) => Coverage,
+		reads: SessionReads,
+		signal: AbortSignal,
+	): Promise<Validated> {
+		try {
+			return await checkSubmission(raw, slug, measureCoverage, reads, signal);
+		} catch (error) {
+			throw asRefusal(error);
+		}
+	}
+
+	async function checkSubmission(
 		raw: unknown,
 		slug: string,
 		measureCoverage: (citations: readonly Citation[]) => Coverage,
@@ -1412,10 +1430,7 @@ async function runReview(): Promise<void> {
 		try {
 			await awaitAbortable(signal, operation);
 		} catch (error) {
-			if (signal.aborted || (error instanceof DOMException && error.name === "TimeoutError")) {
-				throw new VerificationTimeoutError(step);
-			}
-			throw error;
+			throw verificationFailure(step, error, signal.aborted);
 		} finally {
 			diagnose("practice.verification_step", {
 				practice: practiceAt(slug),
@@ -1437,7 +1452,7 @@ async function runReview(): Promise<void> {
 			citation.path === preparedInput &&
 			existsSync(`${CWD}/${preparedInput}`)
 		) {
-			throw new Error(
+			throw new RefusalError(
 				`${citation.path} is generated practice preparation, not captured evidence. Read the captured source paths in the review brief, or read(${JSON.stringify({ path: taskEnvelope.paths.manifest })}), then cite a captured source listed there.`,
 			);
 		}
@@ -1461,7 +1476,7 @@ async function runReview(): Promise<void> {
 					? `Corrected citation example: ${JSON.stringify({ path: recordPath, startLine: line + 1, quote: commit })}. ` +
 						"Cite the captured commit record for commit facts. Reassess your claim against that record."
 					: `Read the captured commit record, for example read(${JSON.stringify({ path: recordPath ?? `${taskEnvelope.paths.contextRoot}/commits.json` })}), then quote its exact text.`;
-			throw new Error(
+			throw new RefusalError(
 				`A Git log is not the content of ${citation.path}. The captured HEAD identifies the tree. It is not a repository file that can quote Git history. ${example}`,
 			);
 		}
@@ -1473,7 +1488,7 @@ async function runReview(): Promise<void> {
 				? resolveCited(citation, content)
 				: resolveCapturedText(citation, registered);
 		if ("mismatch" in resolved) {
-			throw new Error(
+			throw new RefusalError(
 				`citation does not match ${citation.path}:${citation.startLine}-${citation.endLine} ` +
 					`(${citation.side ?? "text"}) in '${citation.sourcePath}': ${resolved.mismatch}. ${citationCorrectionExample(citation, typeof content === "string" ? content : null)}`,
 			);
@@ -1502,7 +1517,7 @@ async function runReview(): Promise<void> {
 	function requireCitationCapabilities(citation: Citation): void {
 		const flags = citationCapabilities.get(citation.sourceKind);
 		if (flags === undefined) {
-			throw new Error(
+			throw new RefusalError(
 				`the source catalog declares no citation capabilities for ${citation.sourceKind}`,
 			);
 		}
@@ -1518,7 +1533,7 @@ async function runReview(): Promise<void> {
 					? { commit: citation.commit }
 					: {}),
 			};
-			throw new Error(
+			throw new RefusalError(
 				`${capabilityError} for ${citation.sourcePath}. Corrected citation example: ${JSON.stringify(corrected)}.`,
 			);
 		}
@@ -1538,7 +1553,7 @@ async function runReview(): Promise<void> {
 			return only;
 		}
 		const commits = [...new Set(matches.map((entry) => entry.commit ?? "none"))];
-		throw new Error(
+		throw new RefusalError(
 			`citation names text captured at several commits (${commits.join(", ")}); add the commit you read. Corrected citation example: ${JSON.stringify({ ...citation, commit: commits[0] })}.`,
 		);
 	}
@@ -1647,7 +1662,7 @@ async function runReview(): Promise<void> {
 		}
 		const match = /^repos\/(?<repository>[A-Za-z0-9_-]+)\/\.git\/HEAD$/u.exec(citation.sourcePath);
 		if (!match?.groups || typeof match.groups.repository !== "string") {
-			throw new Error("Repository citation requires a captured repository HEAD");
+			throw new RefusalError("Repository citation requires a captured repository HEAD");
 		}
 		return nodePath.resolve(CWD, "repos", match.groups.repository);
 	}
@@ -2268,11 +2283,17 @@ async function runReview(): Promise<void> {
 		review: ActiveReview,
 		raw: Record<string, unknown>,
 	): Promise<string | null> {
+		const submit = submitTool(review);
 		const deadline = new AbortController();
 		const timer = setTimeout(() => deadline.abort(), SUBMIT_VERIFICATION_MS);
 		try {
-			const submit = submitTool(review);
-			const prepared: unknown = submit.prepareArguments?.(raw) ?? raw;
+			let prepared: unknown;
+			try {
+				prepared = submit.prepareArguments?.(raw) ?? raw;
+			} catch (error) {
+				// The arguments are the derived result alone, so whatever their check throws is about the result.
+				throw asRefusal(error);
+			}
 			const { candidate } = await validateFor(review, prepared, deadline.signal);
 			return undeclaredReason(review.slug, candidate);
 		} catch (error) {

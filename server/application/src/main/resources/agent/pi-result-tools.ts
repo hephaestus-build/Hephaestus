@@ -1,6 +1,8 @@
 import { defineTool, type AgentToolResult } from "@earendil-works/pi-coding-agent";
 
+import { errorText, HostCheckError } from "./pi-error-text.ts";
 import type { ProblemDrafts } from "./pi-problem-drafts.ts";
+import { RefusalError } from "./pi-result-normalize.ts";
 import { resultToolSchemas } from "./pi-result-schema.ts";
 import {
 	prepareProblemArguments,
@@ -29,6 +31,33 @@ export class VerificationTimeoutError extends Error {
 		super(`verification_timeout (${step}). Result verification did not finish in time.`);
 		this.step = step;
 	}
+}
+
+/**
+ * What a verification step that failed throws. These steps read files and run workers, so only a refusal that they
+ * name is about the result. A deadline is a timeout, and any other failure is the host's.
+ */
+export function verificationFailure(
+	step: VerificationStep,
+	error: unknown,
+	aborted: boolean,
+): Error {
+	if (aborted || (error instanceof DOMException && error.name === "TimeoutError")) {
+		return new VerificationTimeoutError(step);
+	}
+	return error instanceof RefusalError ? error : new HostCheckError(step, error);
+}
+
+/**
+ * What a failed check of a result is. Outside the steps that read the host's files, a check only reads the result and
+ * the staged inputs, so whatever it throws comes from the result: a refusal. A timeout or a failed read stays what it is.
+ */
+export function asRefusal(error: unknown): Error {
+	return error instanceof RefusalError ||
+		error instanceof VerificationTimeoutError ||
+		error instanceof HostCheckError
+		? error
+		: new RefusalError(errorText(error), { cause: error });
 }
 
 interface ResultToolOptions<T> {
