@@ -22,7 +22,7 @@ export interface PracticeQuestion {
 /** One answer, as the answer tool accepted it. Its citations are still unchecked. */
 export interface QuestionAnswer {
 	answer: Answer;
-	finding: string;
+	summary: string;
 	citations: Record<string, unknown>[];
 	nextStep: string | null;
 	prerequisite: string | null;
@@ -40,7 +40,7 @@ export interface AnswerCitation {
 export interface StoredAnswer {
 	key: string;
 	answer: Uppercase<Answer> | null;
-	finding: string | null;
+	summary: string | null;
 	nextStep: string | null;
 	citations: AnswerCitation[];
 	corrected: boolean;
@@ -61,7 +61,7 @@ export type QuestionReview =
 
 export interface QuestionPort {
 	/**
-	 * Asks one question in one model call. The earlier answers carry only their checked findings and citations. A
+	 * Asks one question in one model call. The earlier answers carry only their checked summaries and citations. A
 	 * correction names what the host refused. Null: the model sent no answer.
 	 */
 	ask: (
@@ -85,7 +85,7 @@ export function answerToolSchema(citation: Record<string, unknown>) {
 	return {
 		type: "object",
 		additionalProperties: false,
-		required: ["answer", "finding", "citations"],
+		required: ["answer", "summary", "citations"],
 		properties: {
 			answer: {
 				type: "string",
@@ -95,7 +95,7 @@ export function answerToolSchema(citation: Record<string, unknown>) {
 					"open: the cited lines leave the question open. inapplicable: only for the first question, when the cited lines show " +
 					"that the work lacks the subject that the criteria require before the practice applies.",
 			},
-			finding: {
+			summary: {
 				type: "string",
 				minLength: 1,
 				maxLength: CANDIDATE_LIMITS.summaryChars,
@@ -131,11 +131,11 @@ export function answerOf(raw: unknown): QuestionAnswer | null {
 	if (!isRecord(raw)) {
 		return null;
 	}
-	const { finding, citations, nextStep, prerequisite } = raw;
+	const { summary, citations, nextStep, prerequisite } = raw;
 	const answer = ANSWERS.find((known) => known === raw.answer);
 	if (
 		answer === undefined ||
-		typeof finding !== "string" ||
+		typeof summary !== "string" ||
 		!Array.isArray(citations) ||
 		!citations.every(isRecord)
 	) {
@@ -143,7 +143,7 @@ export function answerOf(raw: unknown): QuestionAnswer | null {
 	}
 	return {
 		answer,
-		finding,
+		summary,
 		citations,
 		nextStep: typeof nextStep === "string" && nextStep.trim() !== "" ? nextStep : null,
 		prerequisite:
@@ -153,8 +153,8 @@ export function answerOf(raw: unknown): QuestionAnswer | null {
 
 /** What makes an answer unusable before its evidence is checked. Null: it is complete. */
 export function answerFormatProblem(answer: QuestionAnswer): string | null {
-	if (answer.finding.trim() === "" || !oneLine(answer.finding)) {
-		return "the finding must be one sentence on one line";
+	if (answer.summary.trim() === "" || !oneLine(answer.summary)) {
+		return "the summary must be one sentence on one line";
 	}
 	if (answer.citations.length === 0) {
 		return "every answer cites the lines that decide it";
@@ -178,7 +178,7 @@ function inapplicableHolds(answer: QuestionAnswer, index: number, criteria: stri
 
 function explanationOf(questions: readonly PracticeQuestion[], answers: readonly QuestionAnswer[]) {
 	return answers
-		.map((answer, index) => `${questions[index]?.text ?? ""} ${answer.answer}: ${answer.finding}`)
+		.map((answer, index) => `${questions[index]?.text ?? ""} ${answer.answer}: ${answer.summary}`)
 		.join("\n")
 		.slice(0, CANDIDATE_LIMITS.explanationChars);
 }
@@ -214,7 +214,7 @@ export function deriveSubmission(
 			}
 			return {
 				outcome: "MET",
-				summary: last.finding,
+				summary: last.summary,
 				explanation,
 				citations: citations.slice(0, CANDIDATE_LIMITS.resultCitations),
 				evidence: {},
@@ -223,20 +223,21 @@ export function deriveSubmission(
 		case "no": {
 			return {
 				outcome: "NOT_MET",
-				summary: last.finding,
+				summary: last.summary,
 				explanation,
 				citations: [],
 				problems: [
 					{
+						key: question.key,
 						severity: "MINOR",
-						summary: last.finding,
-						explanation: last.finding,
+						summary: last.summary,
+						explanation: last.summary,
 						citations: last.citations,
 						basis: {
 							type: "duty",
 							criterionQuote: question.text,
 							event: 0,
-							explanation: last.finding,
+							explanation: last.summary,
 						},
 						...(last.nextStep === null ? {} : { nextStep: last.nextStep }),
 					},
@@ -247,7 +248,7 @@ export function deriveSubmission(
 		case "open": {
 			return {
 				outcome: "COULD_NOT_DETERMINE",
-				summary: last.finding,
+				summary: last.summary,
 				explanation,
 				citations: last.citations,
 				evidence: {
@@ -267,21 +268,21 @@ export function deriveSubmission(
 			if (inapplicableHolds(last, index, facts.criteria) && last.prerequisite !== null) {
 				return {
 					outcome: "DOES_NOT_APPLY",
-					summary: last.finding,
+					summary: last.summary,
 					explanation,
 					citations: last.citations,
 					evidence: {
 						inapplicability: {
 							consulted: [...new Set(facts.sourceKinds(last.citations))],
 							prerequisite: last.prerequisite,
-							ruledOutBy: last.finding,
+							ruledOutBy: last.summary,
 						},
 					},
 				};
 			}
 			return {
 				outcome: "COULD_NOT_DETERMINE",
-				summary: last.finding,
+				summary: last.summary,
 				explanation,
 				citations: last.citations,
 				evidence: {
@@ -328,7 +329,7 @@ function stored(
 	return {
 		key: question.key,
 		answer: refused === null && answer !== null ? STORED_ANSWER[answer.answer] : null,
-		finding: refused === null ? (answer?.finding ?? null) : null,
+		summary: refused === null ? (answer?.summary ?? null) : null,
 		nextStep: refused === null ? (answer?.nextStep ?? null) : null,
 		citations: refused === null ? (answer?.citations.flatMap(locationOf) ?? []) : [],
 		corrected,

@@ -31,7 +31,7 @@ const cite = (line: number) => ({
 function answer(kind: QuestionAnswer["answer"], line = 1, extra: Partial<QuestionAnswer> = {}) {
 	return {
 		answer: kind,
-		finding: `The description shows it at line ${line}.`,
+		summary: `The description shows it at line ${line}.`,
 		citations: [cite(line)],
 		nextStep: kind === "no" || kind === "open" ? "Add one sentence that says it." : null,
 		prerequisite: null,
@@ -92,6 +92,7 @@ void test("the first no stops the questions and names its question as the duty",
 	assert.equal(review.submission.outcome, "NOT_MET");
 	assert.deepEqual(review.submission.problems, [
 		{
+			key: QUESTIONS[1]?.key,
 			severity: "MINOR",
 			summary: "The description shows it at line 4.",
 			explanation: "The description shows it at line 4.",
@@ -187,7 +188,7 @@ void test("a second refused answer stops the review as an unchecked answer and k
 	assert.deepEqual(review.answers.at(-1), {
 		key: "names-risk",
 		answer: null,
-		finding: null,
+		summary: null,
 		nextStep: null,
 		citations: [],
 		corrected: true,

@@ -2246,7 +2246,7 @@ async function runReview(): Promise<void> {
 				executionMode: "sequential",
 				label: "Answer Question",
 				description:
-					"Answer the one question of this session: yes, no, open or inapplicable, the finding that decides it, and the lines of the brief that show it. " +
+					"Answer the one question of this session: yes, no, open or inapplicable, the summary that decides it, and the lines of the brief that show it. " +
 					'Citation example: {"path":"src/Auth.java","startLine":10,"quote":"insecure();"}. The example shows the shape, not evidence for this review.',
 				parameters,
 				prepareArguments: (raw) => validate(unwrapToolArguments(raw)),
@@ -2334,7 +2334,7 @@ async function runReview(): Promise<void> {
 			const cited = answer.citations
 				.map((citation) => `${String(citation.path)}:${String(citation.startLine)}`)
 				.join(", ");
-			return `- ${questions[at]?.text ?? ""}\n  yes: ${answer.finding} (cites ${cited})`;
+			return `- ${questions[at]?.text ?? ""}\n  yes: ${answer.summary} (cites ${cited})`;
 		});
 		return `${openingIfNeeded(brief)}${heading}
 
