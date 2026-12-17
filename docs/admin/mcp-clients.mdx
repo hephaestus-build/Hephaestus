@@ -25,7 +25,15 @@ An item whose versions all ended stays listed, and a trial on it is refused with
 It reads no team member and no submitted work.
 To try a draft on a team's board, you must belong to that team.
 A board practice reviews a team's boards only when the team's review setup offers it.
+With the scope to change, the client sets a team's review setup with `set_team_review_setup`.
+It gives the `teamId` from `list_team_projects` and the slugs of the practices from `list_practices`.
+Each call replaces the team's set of practices. A review that already started keeps its setup.
+All the practices must review the same kind of team work, and Hephaestus must review each one when the client sets it.
+While one of the practices is stopped, a set that includes it is refused.
+This includes the team's current set.
+`remove_team_review_setup` removes the setup.
 A review request of the team checks only the practices of the setup that Hephaestus reviews at that time.
+A practice that you stop stays in the setup. If Hephaestus reviews none of them, the request is refused.
 A practice that you put in use starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
 Reviews still run it, and each run uses your AI budget.
 To stop it, set it to reviewed by nobody. It stays in use.
@@ -112,7 +120,7 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, the team projects with their review setups, review status, review health, the review queue, and review timing. |
-| `practices:write` | Also change it: practices, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or a board of your team, and read what the trial found. |
+| `practices:write` | Also change it: practices, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or a board of your team, and read what the trial found. Also set and remove a team's review setup. |
 
 The client asks for its scopes, and the consent page lists each one.
 A client that you allowed only to read asks again when it first tries a change.
