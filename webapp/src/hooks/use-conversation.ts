@@ -3,6 +3,8 @@ import {
 	useMutation,
 	useMutationState,
 	useQuery,
+	type MutationStatus,
+	type QueryClient,
 	useQueryClient,
 	type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
@@ -16,7 +18,7 @@ import {
 	submitConversationTurnMutation,
 	updateConversationTurnStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { deleteConversationEntry } from "@/api/sdk.gen";
+import { deleteConversation, deleteConversationEntry } from "@/api/sdk.gen";
 import type { ConversationEntry, ConversationTurnRequest } from "@/api/types.gen";
 import type {
 	EarlierMessages,
@@ -32,6 +34,7 @@ import {
 	applyVote,
 	cancelScope,
 	entriesOf,
+	forgetConversation,
 	hasUnreadAnswer,
 	inOrder,
 	conversationOptions,
@@ -54,6 +57,21 @@ const READ_RETRIES = 3;
 const NOT_SENT = "Hephaestus did not get this message.";
 
 const submitKey = (workspaceSlug: string) => ["submitConversationTurn", workspaceSlug] as const;
+
+/** Removes the workspace's sends that `matches` names from the unsent messages, every attempt of each. */
+function forgetSends(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	matches: (send: { requestId: string | undefined; status: MutationStatus }) => boolean,
+) {
+	const sends = queryClient.getMutationCache();
+	for (const mutation of sends.findAll({ mutationKey: submitKey(workspaceSlug) })) {
+		const { variables, status } = mutation.state;
+		if (matches({ requestId: turnRequestOf(variables)?.requestId, status })) {
+			sends.remove(mutation);
+		}
+	}
+}
 
 function earlierOf<TData, TError>(
 	query: Pick<
@@ -86,6 +104,7 @@ function usePendingMessages(
 	parentEntryId: string | undefined,
 	stored: ConversationEntry[],
 ): PendingMessage[] {
+	const queryClient = useQueryClient();
 	const sends = useMutationState({
 		filters: { mutationKey: submitKey(workspaceSlug) },
 		select: ({ state }) => ({
@@ -97,12 +116,16 @@ function usePendingMessages(
 	});
 	const storedRequests = new Set(stored.map(({ requestId }) => requestId));
 	const latest = new Map<string, PendingMessage>();
+	const storedSends = new Set<string>();
 	for (const { request, status, error, submittedAt } of sends) {
 		if (request === undefined || request.parentEntryId !== parentEntryId) {
 			continue;
 		}
 		const { requestId, text } = request;
 		if (status === "idle" || storedRequests.has(requestId)) {
+			if (storedRequests.has(requestId)) {
+				storedSends.add(requestId);
+			}
 			latest.delete(requestId);
 			continue;
 		}
@@ -114,6 +137,19 @@ function usePendingMessages(
 				: { ...base, status: "sending" },
 		);
 	}
+	// The server stored these sends, whether their requests have ended or not. They are forgotten, not
+	// only hidden: a delete that takes a stored copy off the screen must not bring its words back as
+	// sending or unsent. Forgetting at first sight also covers a delete whose new scope reaches the
+	// pages before its own response, and a delete made elsewhere.
+	useEffect(() => {
+		if (storedSends.size > 0) {
+			forgetSends(
+				queryClient,
+				workspaceSlug,
+				({ requestId }) => requestId !== undefined && storedSends.has(requestId),
+			);
+		}
+	});
 	return [...latest.values()];
 }
 
@@ -170,10 +206,13 @@ export function useConversationThread(
 			void conversation.refetch();
 		}
 	};
+	// The server has no such thread any more, as after the developer deleted the conversation: the
+	// pages read before must not stay on screen.
+	if (pages.isError && problemStatusOf(pages.error) === 404) {
+		return { status: "missing" };
+	}
 	if (pages.isError && parent === undefined) {
-		return problemStatusOf(pages.error) === 404
-			? { status: "missing" }
-			: { status: "error", onRetry: retry };
+		return { status: "error", onRetry: retry };
 	}
 	if (conversation.isError && conversation.data === undefined) {
 		return { status: "error", onRetry: retry };
@@ -239,14 +278,8 @@ function useVote(workspaceSlug: string) {
 /** Every write the developer can make to their conversation. A user view renders none of them. */
 export function useConversationActions(workspaceSlug: string): ConversationActions {
 	const queryClient = useQueryClient();
-	/** Removes every attempt to send one message from the unsent ones. */
 	const forgetSend = (requestId: string) => {
-		const sends = queryClient.getMutationCache();
-		for (const mutation of sends.findAll({ mutationKey: submitKey(workspaceSlug) })) {
-			if (turnRequestOf(mutation.state.variables)?.requestId === requestId) {
-				sends.remove(mutation);
-			}
-		}
+		forgetSends(queryClient, workspaceSlug, (sent) => sent.requestId === requestId);
 	};
 	const submit = useMutation({
 		...submitConversationTurnMutation(),
@@ -330,6 +363,47 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 		onVote: vote,
 		onDelete: (entry) => remove.mutate(entry),
 	};
+}
+
+/**
+ * Deletes the developer's whole conversation. Everything the pages held leaves the cache and is read
+ * again, and every send that has ended is forgotten, so no deleted words stay on screen.
+ * `onDeleted` runs while the caller is still mounted.
+ */
+export function useDeleteConversation(
+	workspaceSlug: string,
+	onDeleted: () => void,
+): {
+	status: "idle" | "pending" | "error";
+	onDelete: () => void;
+} {
+	const queryClient = useQueryClient();
+	const remove = useMutation({
+		mutationFn: async () => {
+			const { response } = await deleteConversation({
+				path: { workspaceSlug },
+				throwOnError: true,
+			});
+			return scopeEpochOf(response);
+		},
+		onSuccess: (epoch) => {
+			observeScopeEpoch(queryClient, workspaceSlug, epoch);
+			// A send whose response was lost may have been stored, and then this delete erased it. One
+			// still in flight stays: if it fails, the words the developer typed must not just vanish.
+			// That holds for the main conversation only: a thread's reply goes with its thread.
+			forgetSends(queryClient, workspaceSlug, ({ status }) => status !== "pending");
+			rereadInOrder(queryClient, workspaceSlug, async () =>
+				forgetConversation(queryClient, workspaceSlug),
+			);
+		},
+	});
+	let status: "idle" | "pending" | "error" = "idle";
+	if (remove.isPending) {
+		status = "pending";
+	} else if (remove.isError) {
+		status = "error";
+	}
+	return { status, onDelete: () => remove.mutate(undefined, { onSuccess: onDeleted }) };
 }
 
 const readKey = (workspaceSlug: string) => ["markConversationRead", workspaceSlug] as const;

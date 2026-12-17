@@ -24,6 +24,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -47,6 +48,9 @@ import org.jspecify.annotations.Nullable;
  * @see de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator
  */
 @Entity
+// An update names only the columns it changes. The erasure trigger runs BEFORE UPDATE, and an UPDATE that names a key
+// column then locks the row FOR UPDATE, which blocks every foreign-key write that references the person until commit.
+@DynamicUpdate
 // Unique constraint on LOWER(login) is managed by Liquibase (functional index — not expressible in JPA).
 @Table(
         name = "\"user\"",

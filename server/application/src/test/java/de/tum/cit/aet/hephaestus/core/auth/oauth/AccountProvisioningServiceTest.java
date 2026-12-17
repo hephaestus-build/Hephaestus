@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.core.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -110,6 +111,8 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
     @Test
     void linkingNewNativeIdentityToDeletingAccountIsRejectedBeforeWriting() {
+        // The new native identity takes an unclaimed account of its own; the deleting account must not absorb it.
+        when(people.ensureHuman(any(), any())).thenReturn(new HumanAccount.Ensured(52L));
         when(accountRepository.lockStatusForUpdate(42L)).thenReturn(Optional.of("DELETING"));
 
         assertThatThrownBy(() -> service.resolveOrProvision(
@@ -271,7 +274,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         identity.setId(17L);
         identity.setProviderUserKey(subject);
         identity.setTeamKey(team);
-        when(people.ensureHuman(any(), any())).thenReturn(52L);
+        when(people.ensureHuman(any(), any())).thenReturn(new HumanAccount.Ensured(52L));
         when(accountRepository.findById(42L)).thenReturn(Optional.of(identity.getAccount()));
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq(subject), any()))
                 .thenReturn(Optional.empty())

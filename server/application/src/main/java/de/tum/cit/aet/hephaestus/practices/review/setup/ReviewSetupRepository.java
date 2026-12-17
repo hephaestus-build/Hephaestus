@@ -142,6 +142,25 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
         """, nativeQuery = true)
     List<Offered> findStandingOfTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
+    /** A practice in use of a team's standing setup. */
+    record StandingPractice(UUID teamId, UUID setupId, String slug) {}
+
+    /**
+     * The practices in use of the teams' standing setups, in one read, by team, then setup age, then slug. An offer
+     * leaves at most one standing setup for each team.
+     */
+    @Query(value = """
+        SELECT t.team_id, s.id, p.slug
+          FROM review_setup_team t
+          JOIN review_setup s ON s.id = t.setup_id AND s.workspace_id = t.workspace_id
+          JOIN review_setup_practice sp ON sp.setup_id = s.id AND sp.workspace_id = s.workspace_id
+          JOIN practice p ON p.id = sp.practice_id AND p.workspace_id = sp.workspace_id AND p.state = 'ACTIVE'
+         WHERE t.workspace_id = :workspaceId AND t.team_id IN (:teamIds) AND s.removed_at IS NULL
+         ORDER BY t.team_id, s.created_at, s.id, p.slug
+        """, nativeQuery = true)
+    List<StandingPractice> findStandingPracticesOfTeams(
+            @Param("workspaceId") long workspaceId, @Param("teamIds") Collection<UUID> teamIds);
+
     record OfferedPractice(UUID setupId, UUID teamId, long practiceId) {}
 
     /** Lock the affected setups and read each complete offer before the practice delete cascades. */

@@ -264,7 +264,9 @@ Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and n
   It references a `practice_case` row and has no item.
 - **The item is a GitHub or GitLab item with roles, or a `team.*` item whose descriptor is reviewable.**
   A trial of a team item reads one submitted version.
-  Only the admin who started it reads what it found, and only while that admin belongs to the team and the course rule permits it ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07).
+  Only the admin who started it reads what it found (the coordinator, 2026-12-11).
+  [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07, clarifies this: the admin reads it only while they belong to the team.
+  The team AI rule must permit it too.
 - **Only the admin who started a trial learns that it exists.**
   To another admin, the trial reads as unknown in the trial detail, the review list and detail, coverage, lineage, item history, feedback checks, and the review queue.
   This includes the MCP tools `list_reviews`, `get_review`, `get_review_queue`, and `get_review_health` (the coordinator, 2026-12-11).

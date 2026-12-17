@@ -117,10 +117,10 @@ public class OutlineRosterIdentityResolver {
         Map<String, String> authors = new LinkedHashMap<>();
         add(authors, document.getCreatedBySubject(), document.getCreatedByName());
         add(authors, document.getUpdatedBySubject(), document.getUpdatedByName());
-        authors.forEach((subject, name) -> {
-            long accountId = people.ensureHuman(instance.identity(subject), name);
-            memberships.ensureMember(document.getWorkspaceId(), accountId);
-        });
+        // A refused author (erased, disabled, or with an account being erased) is skipped; the others still join.
+        authors.forEach((subject, name) -> people.ensureHuman(instance.identity(subject), name)
+                .account()
+                .ifPresent(accountId -> memberships.ensureMember(document.getWorkspaceId(), accountId)));
     }
 
     private static void add(Map<String, String> authors, @Nullable String subject, @Nullable String name) {

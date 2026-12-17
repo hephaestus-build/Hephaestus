@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObs
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
@@ -76,6 +77,9 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private GitHubUserProcessor userProcessor;
 
     @Autowired
+    private ErasedScmPeople erased;
+
+    @Autowired
     private RepositoryCollaboratorRepository collaboratorRepository;
 
     @Autowired
@@ -124,6 +128,7 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
         handler = new GitHubMemberMessageHandler(
                 contextFactory,
                 userProcessor,
+                erased,
                 collaboratorRepository,
                 observations,
                 scopeIdResolver,

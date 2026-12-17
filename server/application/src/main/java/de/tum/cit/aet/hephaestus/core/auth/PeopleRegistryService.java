@@ -7,12 +7,15 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.VerifiedAccountClaim;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount.Refusal;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -43,17 +46,24 @@ public class PeopleRegistryService implements PeopleRegistry {
 
     @Override
     @Transactional
-    public long ensureHuman(PersonIdentity identity, String displayName) {
+    public HumanAccount ensureHuman(PersonIdentity identity, String displayName) {
         if (displayName.isBlank()) throw new IllegalArgumentException("A human display name is required");
-        lockIdentity(identity);
+        // Each refusal is a result, never an exception: thrown here, it would mark the caller's whole transaction
+        // rollback-only, and a roster reconciliation would lose every other person's grant with it (#6185).
+        if (!identityKeys.tryHoldAndLock(List.of(identity)))
+            return new HumanAccount.Refused(Refusal.ERASED, owner(identity).orElse(null));
         var existing = identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey());
         if (!existing.isEmpty()) {
             var row = existing.getFirst();
-            if (row.getDisabledAt() != null) throw conflict("This identity is disabled.");
-            var account = lockedOwner(row);
+            Long ownerId = identities.findOwnerId(row.getId()).orElse(null);
+            if (row.getDisabledAt() != null) return new HumanAccount.Refused(Refusal.DISABLED, ownerId);
+            var account =
+                    ownerId == null ? null : accounts.findByIdForUpdate(ownerId).orElse(null);
+            if (account == null) return new HumanAccount.Refused(Refusal.OWNER_ERASED, null);
+            row.setAccount(account);
             if (account.getStatus() == Account.Status.DELETING || account.getStatus() == Account.Status.DELETED)
-                throw conflict("This account is being erased.");
-            return Objects.requireNonNull(account.getId());
+                return new HumanAccount.Refused(Refusal.OWNER_ERASED, ownerId);
+            return new HumanAccount.Ensured(Objects.requireNonNull(account.getId()));
         }
         var account = Account.unclaimed(displayName);
         accounts.saveAndFlush(account);
@@ -64,7 +74,22 @@ public class PeopleRegistryService implements PeopleRegistry {
         row.setTeamKey(identity.teamKey());
         row.setLinkedVia(Identity.LinkedVia.ROSTER);
         identities.saveAndFlush(row);
-        return Objects.requireNonNull(account.getId());
+        return new HumanAccount.Ensured(Objects.requireNonNull(account.getId()));
+    }
+
+    @Override
+    @Transactional
+    public Optional<Long> findHuman(PersonIdentity identity) {
+        return identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
+                .findFirst()
+                .filter(row -> row.getDisabledAt() == null)
+                .flatMap(row -> identities.findOwnerId(row.getId()));
+    }
+
+    private Optional<Long> owner(PersonIdentity identity) {
+        return identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
+                .findFirst()
+                .flatMap(row -> identities.findOwnerId(row.getId()));
     }
 
     @Override

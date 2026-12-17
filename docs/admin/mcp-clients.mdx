@@ -19,8 +19,13 @@ The reviewer reads all three. Other guidance can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 It can try a draft on a pull request, merge request, issue or submitted version of a team's board.
+To find a team's board, the client lists the team projects with `list_team_projects`: each team's name, the practices that the team's review setup names, and the ids of the team's open submission items, such as boards.
+It lists the 20 most recently created items of each team and says when a team has more.
+An item whose versions all ended stays listed, and a trial on it is refused with the reason.
+It reads no team member and no submitted work.
 To try a draft on a team's board, you must belong to that team.
 A board practice reviews a team's boards only when the team's review setup offers it.
+A review request of the team checks only the practices of the setup that Hephaestus reviews at that time.
 A practice that you put in use starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
 Reviews still run it, and each run uses your AI budget.
 To stop it, set it to reviewed by nobody. It stays in use.
@@ -28,7 +33,7 @@ A practice in use cannot become a draft again.
 The client never reads observations, feedback, conversations or secrets.
 A practice export can include the practice's own script file.
 For a trial you started, the client reads the status and the reasons.
-For a team's board, it reads the outcome, problems and citations only while you belong to the team and the course permits AI review of team work.
+For a team's board, it reads the outcome, problems and citations only while you belong to the team and the team mentor is on.
 For a pull request, merge request or issue, the client reads the outcome.
 It also reads the problems, with their cited paths, lines and quoted work, only when every person to whom the review attributes the work chose **Cloud**.
 A trial records no observation and sends no feedback.
@@ -106,7 +111,7 @@ The policy refuses each of its calls, and the client must be approved again.
 
 | Scope | The client may |
 |---|---|
-| `practices:read` | Read the practice configuration, review status, review health, the review queue, and review timing. |
+| `practices:read` | Read the practice configuration, the team projects with their review setups, review status, review health, the review queue, and review timing. |
 | `practices:write` | Also change it: practices, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or a board of your team, and read what the trial found. |
 
 The client asks for its scopes, and the consent page lists each one.

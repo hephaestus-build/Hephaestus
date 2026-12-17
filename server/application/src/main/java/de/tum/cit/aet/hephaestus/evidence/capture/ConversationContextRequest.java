@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A Hephaestus turn's request for its context documents.
  *
+ * @param access which sources may supply this turn
  * @param sources hears each source whose words a content source writes into a document
  */
 public record ConversationContextRequest(
@@ -14,7 +15,15 @@ public record ConversationContextRequest(
         long developerId,
         UUID threadId,
         @Nullable UUID stimulusEntryId,
+        Access access,
         Sources sources) {
+
+    /** A grant permits only the sources named by its terms. Only an app turn has full access. */
+    public enum Access {
+        WORKSPACE,
+        GRANTED,
+        FULL
+    }
 
     /**
      * Hears the sources of the documents. The turn binds each one to its attempt before the documents leave the server,
@@ -39,20 +48,17 @@ public record ConversationContextRequest(
         void repository(long repositoryId, String file);
 
         /**
-         * Whether the turn reads the entries of every surface. A turn that reads one surface gets no words that a
-         * conversation answer showed: that answer can be on another surface (ADR 0123 decision 4).
+         * Whether the turn reads entries from every surface. By default, a turn reads only its own surface.
+         * It gets no feedback words from conversation answers because an answer can be on another surface
+         * (ADR 0123 decision 4).
          */
         default boolean everySurface() {
-            return true;
+            return false;
         }
     }
 
-    public ConversationContextRequest(
-            long workspaceId, long developerId, UUID threadId, @Nullable UUID stimulusEntryId) {
-        this(workspaceId, developerId, threadId, stimulusEntryId, Sources.NONE);
-    }
-
     public ConversationContextRequest {
+        Objects.requireNonNull(access, "access");
         Objects.requireNonNull(threadId, "threadId");
         if (workspaceId <= 0 || developerId <= 0) {
             throw new IllegalArgumentException("Workspace and developer ids must be positive");

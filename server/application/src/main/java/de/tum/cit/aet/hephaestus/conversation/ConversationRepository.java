@@ -32,6 +32,16 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     boolean existsByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackUserIdNot(
             long workspaceId, String teamId, String channelId, String userId);
 
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.conversation.ConversationAudience(
+                c.slackTeamId, c.slackChannelId, c.slackUserId)
+            FROM Conversation c
+            WHERE c.workspaceId = :workspaceId AND c.accountId = :accountId AND c.parentConversationId IS NULL
+              AND c.slackTeamId IS NOT NULL AND c.slackChannelId IS NOT NULL AND c.slackUserId IS NOT NULL
+            """)
+    Optional<ConversationAudience> findMainAudience(
+            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
     Optional<Conversation> findByWorkspaceIdAndParentEntryId(Long workspaceId, UUID parentEntryId);
 
     /** Moves the read marker of a main conversation to {@code at}, and never back. */
@@ -58,6 +68,21 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
             value = "SELECT * FROM conversation WHERE id = :id AND workspace_id = :workspaceId FOR NO KEY UPDATE",
             nativeQuery = true)
     Optional<Conversation> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);
+
+    /**
+     * Hides the main conversation's placeholders erased at or before {@code through}
+     * ({@code ConversationEntryRepository#CLEARED}). The marker only moves forward.
+     * A query, not the entity: a redaction clears the persistence context, which detaches a loaded conversation.
+     *
+     * @return {@code 1} when the marker moved
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Conversation c SET c.clearedThrough = :through
+            WHERE c.id = :id AND c.workspaceId = :workspaceId AND c.parentConversationId IS NULL
+              AND (c.clearedThrough IS NULL OR c.clearedThrough < :through)
+            """)
+    int clearThrough(@Param("id") UUID id, @Param("workspaceId") Long workspaceId, @Param("through") Instant through);
 
     /** The developer's account a conversation belongs to, read without loading the conversation. */
     @Query("SELECT c.accountId FROM Conversation c WHERE c.id = :id AND c.workspaceId = :workspaceId")

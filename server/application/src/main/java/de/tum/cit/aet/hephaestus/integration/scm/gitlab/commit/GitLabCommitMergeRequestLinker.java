@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.events.EventContext;
@@ -73,6 +74,7 @@ public class GitLabCommitMergeRequestLinker {
     private final CommitRepository commitRepository;
     private final CommitContributorRepository commitContributorRepository;
     private final UserRepository userRepository;
+    private final ErasedScmPeople erased;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabProperties gitLabProperties;
@@ -86,6 +88,7 @@ public class GitLabCommitMergeRequestLinker {
             CommitRepository commitRepository,
             CommitContributorRepository commitContributorRepository,
             UserRepository userRepository,
+            ErasedScmPeople erased,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabProperties gitLabProperties,
@@ -99,6 +102,7 @@ public class GitLabCommitMergeRequestLinker {
         this.commitRepository = commitRepository;
         this.commitContributorRepository = commitContributorRepository;
         this.userRepository = userRepository;
+        this.erased = erased;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.gitLabProperties = gitLabProperties;
@@ -163,10 +167,10 @@ public class GitLabCommitMergeRequestLinker {
         boolean rateLimitAborted = false;
         boolean errorAborted = false;
 
-        // Harvested during the sweep: (login -> set of emails) captured from GitLab's
+        // Harvested during the sweep: (author native ID -> set of emails) captured from GitLab's
         // server-side author resolution. Any commit whose `author` is non-null teaches
-        // us that `authorEmail` belongs to that login.
-        Map<String, Set<String>> loginToEmails = new HashMap<>();
+        // us that `authorEmail` belongs to that GitLab user.
+        Map<Long, Set<String>> authorEmails = new HashMap<>();
 
         try {
             do {
@@ -275,11 +279,11 @@ public class GitLabCommitMergeRequestLinker {
                                             iid,
                                             fallbackShas.size());
                                 }
-                                harvestEmailLoginPairs(fallbackNodes, loginToEmails);
+                                harvestAuthorEmails(fallbackNodes, authorEmails);
                             }
                         }
 
-                        harvestEmailLoginPairs(commitNodes, loginToEmails);
+                        harvestAuthorEmails(commitNodes, authorEmails);
                         mrsProcessed++;
                     } catch (Exception e) {
                         log.warn(
@@ -327,7 +331,7 @@ public class GitLabCommitMergeRequestLinker {
 
         int attributed = whileActive(
                 read,
-                () -> reconcileCommitContributorUsers(loginToEmails, providerId, scopeId, repository, safeProjectPath));
+                () -> reconcileCommitContributorUsers(authorEmails, providerId, scopeId, repository, safeProjectPath));
 
         SyncResult result;
         if (!admission.current(read)) return SyncResult.completed(0);
@@ -384,15 +388,17 @@ public class GitLabCommitMergeRequestLinker {
         Object sha = node.get("sha");
         if (!(sha instanceof String s) || s.isBlank()) return null;
         String authorEmail = node.get("authorEmail") instanceof String e ? e : null;
-        String authorUsername = null;
+        Long authorNativeId = null;
         Object authorField = node.get("author");
-        if (authorField instanceof Map<?, ?> authorMap) {
-            Object username = ((Map<String, Object>) authorMap).get("username");
-            if (username instanceof String u && !u.isBlank()) {
-                authorUsername = u;
+        if (authorField instanceof Map<?, ?> authorMap
+                && ((Map<String, Object>) authorMap).get("id") instanceof String globalId) {
+            try {
+                authorNativeId = GitLabSyncConstants.extractNumericId(globalId);
+            } catch (IllegalArgumentException unreadable) {
+                // An author GitLab names unreadably teaches nothing: the commit stays unlinked.
             }
         }
-        return new CommitNode(s, authorEmail, authorUsername);
+        return new CommitNode(s, authorEmail, authorNativeId);
     }
 
     @SuppressWarnings("unchecked")
@@ -605,46 +611,45 @@ public class GitLabCommitMergeRequestLinker {
     // Author attribution harvest + backfill
 
     /**
-     * Collects the {@code (login, email)} pairs that GitLab itself resolved: a commit whose GraphQL {@code author}
+     * Collects the {@code (author ID, email)} pairs that GitLab itself resolved: a commit whose GraphQL {@code author}
      * is non-null. A commit with no author stays unlinked. Its email is whatever its author typed, so sharing a merge
-     * request with a resolved commit says nothing about who wrote it.
+     * request with a resolved commit says nothing about who wrote it. The author is kept by native ID, not by login: a
+     * login can move to another person, and an erased person's row holds a tombstone instead (#6185).
      */
-    private static void harvestEmailLoginPairs(List<CommitNode> commitNodes, Map<String, Set<String>> sink) {
+    private static void harvestAuthorEmails(List<CommitNode> commitNodes, Map<Long, Set<String>> sink) {
         for (CommitNode node : commitNodes) {
             String email = node.authorEmail();
-            String login = node.authorUsername();
-            if (email == null || email.isBlank() || login == null) continue;
-            sink.computeIfAbsent(login, k -> new HashSet<>()).add(email.toLowerCase(Locale.ROOT));
+            Long author = node.authorNativeId();
+            if (email == null || email.isBlank() || author == null) continue;
+            sink.computeIfAbsent(author, k -> new HashSet<>()).add(email.toLowerCase(Locale.ROOT));
         }
     }
 
     /**
-     * Resolves each harvested {@code (login → email)} pair to a local {@code User}
+     * Resolves each harvested {@code (author ID → email)} pair to a local {@code User}
      * row and backfills {@code commit_contributor.user_id} and the denormalized
      * {@code git_commit.author_id} and {@code git_commit.committer_id} columns, all scoped to
      * this repository, so that commit-centric queries (activity feeds) see the attributed user.
      */
     private int reconcileCommitContributorUsers(
-            Map<String, Set<String>> loginToEmails,
-            @Nullable Long providerId,
+            Map<Long, Set<String>> authorEmails,
+            long providerId,
             Long scopeId,
             Repository repository,
             String safeProjectPath) {
-        if (loginToEmails.isEmpty()) return 0;
+        if (authorEmails.isEmpty()) return 0;
         long repositoryId = repository.getId();
 
         int contributorRowsUpdated = 0;
         int commitAuthorRowsUpdated = 0;
         int commitCommitterRowsUpdated = 0;
         int userEmailsBackfilled = 0;
-        for (Map.Entry<String, Set<String>> entry : loginToEmails.entrySet()) {
-            String login = entry.getKey();
+        for (Map.Entry<Long, Set<String>> entry : authorEmails.entrySet()) {
+            long author = entry.getKey();
             Set<String> emails = entry.getValue();
             if (emails == null || emails.isEmpty()) continue;
 
-            Optional<User> user = providerId != null
-                    ? userRepository.findByLoginAndProviderId(login, providerId)
-                    : userRepository.findByLogin(login);
+            Optional<User> user = userRepository.findByNativeIdAndProviderId(author, providerId);
             Long userId = user.map(User::getId).orElse(null);
             if (userId == null) continue;
 
@@ -659,12 +664,14 @@ public class GitLabCommitMergeRequestLinker {
             // Enrich user.email when it is currently null, from emails GitLab itself resolved to
             // this account. We only set an email when a single candidate wins the best-email
             // selection so the column stays deterministic across sync runs.
-            if (user.isPresent() && user.get().getEmail() == null) {
+            // An erased person's row keeps no email (#6185).
+            if (user.isPresent() && user.get().getEmail() == null && !erased.erased(providerId, author)) {
                 String bestEmail = selectBestEmail(emails);
                 if (bestEmail != null) {
-                    int rows = userRepository.backfillEmailIfNull(userId, bestEmail);
-                    if (rows > 0) {
-                        userEmailsBackfilled += rows;
+                    if (userRepository
+                            .backfillEmailIfNull(author, providerId, bestEmail)
+                            .orElse(false)) {
+                        userEmailsBackfilled++;
                     }
                 }
             }
@@ -689,13 +696,13 @@ public class GitLabCommitMergeRequestLinker {
                 || commitCommitterRowsUpdated > 0
                 || userEmailsBackfilled > 0) {
             log.info(
-                    "Backfilled attribution via GitLab author resolution: projectPath={}, contributorRows={}, commitAuthorRows={}, commitCommitterRows={}, userEmailRows={}, logins={}",
+                    "Backfilled attribution via GitLab author resolution: projectPath={}, contributorRows={}, commitAuthorRows={}, commitCommitterRows={}, userEmailRows={}, authors={}",
                     safeProjectPath,
                     contributorRowsUpdated,
                     commitAuthorRowsUpdated,
                     commitCommitterRowsUpdated,
                     userEmailsBackfilled,
-                    loginToEmails.size());
+                    authorEmails.size());
         }
 
         return contributorRowsUpdated;
@@ -735,5 +742,5 @@ public class GitLabCommitMergeRequestLinker {
     private record CommitNode(
             String sha,
             @Nullable String authorEmail,
-            @Nullable String authorUsername) {}
+            @Nullable Long authorNativeId) {}
 }

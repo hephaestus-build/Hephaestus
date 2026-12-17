@@ -95,20 +95,11 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         when(copies.record(copy)).thenReturn(true);
         var source = new DeliveredFeedbackContentSource(
                 feedback, copies, mock(ConversationConsentGate.class), new JsonMapper());
-        var oneSurface = new ConversationContextRequest.Sources() {
-            @Override
-            public void outlineDocument(long documentId, String file) {}
+        var oneSurface = ConversationContextRequest.Sources.NONE;
+        var appSources = mock(ConversationContextRequest.Sources.class);
+        when(appSources.everySurface()).thenReturn(true);
 
-            @Override
-            public void repository(long repositoryId, String file) {}
-
-            @Override
-            public boolean everySurface() {
-                return false;
-            }
-        };
-
-        var payload = source.buildPayload(1L, 2L, false);
+        var payload = source.buildPayload(1L, 2L, oneSurface.everySurface());
 
         assertThat(payload.path("feedbackStates")).hasSize(2);
         assertThat(payload.path("deliveredFeedback")).hasSize(1);
@@ -121,7 +112,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
                         .path("status")
                         .asString())
                 .isEqualTo("NOT_FOUND");
-        assertThat(source.read(1L, 2L, path, ConversationContextRequest.Sources.NONE)
+        assertThat(source.read(1L, 2L, path, appSources)
                         .orElseThrow()
                         .path("body")
                         .asString())

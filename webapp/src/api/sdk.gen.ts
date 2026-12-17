@@ -130,6 +130,7 @@ export { createTeamProjectJoinLink } from "./sdk/createTeamProjectJoinLink.gen.j
 export { createWorkspace } from "./sdk/createWorkspace.gen.js";
 export { declineGitHubInstallation } from "./sdk/declineGitHubInstallation.gen.js";
 export { declinePracticeRelease } from "./sdk/declinePracticeRelease.gen.js";
+export { deleteConversation } from "./sdk/deleteConversation.gen.js";
 export { deleteConversationEntry } from "./sdk/deleteConversationEntry.gen.js";
 export { deleteCurrentUser } from "./sdk/deleteCurrentUser.gen.js";
 export { deleteOutlineCollection } from "./sdk/deleteOutlineCollection.gen.js";

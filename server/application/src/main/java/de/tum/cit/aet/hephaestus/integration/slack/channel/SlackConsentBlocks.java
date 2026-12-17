@@ -39,8 +39,7 @@ public final class SlackConsentBlocks {
     private static final String ACTIVATION_LINE_2 =
             "Hephaestus may use the messages and thread replies in this channel as context, including recent ones "
                     + "from before this notice. This context helps Hephaestus give each person private feedback on "
-                    + "software practices "
-                    + "and helps Hephaestus answer them in direct messages. "
+                    + "software practices and answer them in the app. "
                     + "Examples are code reviews, tests, issues, questions, and collaboration.";
 
     /**
@@ -56,30 +55,30 @@ public final class SlackConsentBlocks {
 
     private static final String LATE_JOIN_LINE_1 = "*You joined a channel where Hephaestus is active.*";
 
-    private static final String LATE_JOIN_LINE_2 =
+    private static final String LATE_JOIN_CONTEXT =
             "Hephaestus may use your messages and thread replies in this channel as context. "
                     + "This context helps Hephaestus give you private feedback on software practices "
-                    + "and helps Hephaestus answer you in direct messages. "
-                    + "You can manage this at any time in App Home.";
+                    + "and answer you in the app.";
+
+    private static final String MANAGE_LINE = "You can manage this at any time in App Home.";
 
     /** Plain-text fallback for the notice (no mrkdwn), shown in notifications + by accessibility tools. */
-    private static final String FALLBACK_TEXT =
-            "Hephaestus is now active in this channel. Hephaestus may use the messages and thread replies in this "
-                    + "channel as context, including recent ones from before this notice. This context helps Hephaestus "
-                    + "give each person private feedback on "
-                    + "software practices and helps Hephaestus answer them in direct messages. Examples are code reviews, tests, issues, questions, and collaboration. "
-                    + CAN_BE_WRONG_LINE
-                    + " Hephaestus will not reply in this channel. "
-                    + "To stop the use of your own channel messages, select Do not use my channel messages. "
-                    + "This also deletes the channel-message data that Hephaestus already collected from you.";
+    private static final String FALLBACK_TEXT = String.join(
+            " ",
+            "Hephaestus is now active in this channel.",
+            ACTIVATION_LINE_2,
+            CAN_BE_WRONG_LINE,
+            "Hephaestus will not reply in this channel.",
+            "To stop the use of your own channel messages, select Do not use my channel messages.",
+            "This also deletes the channel-message data that Hephaestus already collected from you.");
 
-    private static final String LATE_JOIN_FALLBACK_TEXT =
-            "You joined a channel that Hephaestus monitors. Hephaestus may use your messages and "
-                    + "thread replies in this channel as context. This context helps Hephaestus give you private feedback on "
-                    + "software practices and helps Hephaestus answer you in direct messages. "
-                    + CAN_BE_WRONG_LINE
-                    + " Hephaestus will not reply in this channel. "
-                    + "You can manage this at any time in App Home.";
+    private static final String LATE_JOIN_FALLBACK_TEXT = String.join(
+            " ",
+            "You joined a channel that Hephaestus monitors.",
+            LATE_JOIN_CONTEXT,
+            CAN_BE_WRONG_LINE,
+            "Hephaestus will not reply in this channel.",
+            MANAGE_LINE);
 
     /** Ephemeral confirmation shown to a member right after they opt out via the in-message button. */
     private static final String CONFIRMATION_TEXT =
@@ -97,7 +96,7 @@ public final class SlackConsentBlocks {
     }
 
     public static List<LayoutBlock> lateJoinNotice() {
-        return List.of(noticeText(LATE_JOIN_LINE_1, LATE_JOIN_LINE_2), optOutAction());
+        return List.of(noticeText(LATE_JOIN_LINE_1, LATE_JOIN_CONTEXT + " " + MANAGE_LINE), optOutAction());
     }
 
     private static LayoutBlock noticeText(String line1, String line2) {

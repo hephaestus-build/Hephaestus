@@ -2519,7 +2519,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         for (long userId : List.of(target.getId(), githubUser.getId())) {
             assertThat(jdbc.queryForObject("""
-                SELECT login='erased-'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
+                SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
                 FROM "user" WHERE id=?
                 """, Boolean.class, userId)).isTrue();
         }
