@@ -3,11 +3,14 @@ package de.tum.cit.aet.hephaestus.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -16,12 +19,19 @@ import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 
 /** Which sources of a team message the database admits, how a source changes, and how it goes (ADR 0165). */
 class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStorageIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private TeamPlaceRepository store;
+
+    @Autowired
+    private TeamStorageData guidance;
 
     @Test
     void shouldAdmitEachKindOfSourceOfTheMessagesTeam() {
@@ -128,6 +138,73 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
         UUID gone = insert(composed("ANSWER", 3));
         redact(gone);
         assertSourceRefused(source(answer, 0, "MESSAGE", gone));
+    }
+
+    /**
+     * The writer's check before a post and the admission at the source's insert apply one rule: for each kind, a target
+     * that stands, one of another team or workspace, and one that ended or lost its content.
+     */
+    @Test
+    void shouldStandInTheWritersCheckExactlyWhereTheDatabaseAdmitsTheSource() {
+        long classmate = account(place, Account.Status.ACTIVE);
+        UUID otherTeam = team(place, classmate);
+        Place elsewhere = place();
+        long stranger = account(elsewhere, Account.Status.ACTIVE);
+        UUID theirTeam = team(elsewhere, stranger);
+        var cases = new ArrayList<Map.Entry<String, UUID>>();
+        for (var targets : List.of(
+                targets(place, team, author, 1),
+                targets(place, otherTeam, classmate, 1),
+                targets(elsewhere, theirTeam, stranger, 1))) {
+            cases.addAll(targets.entrySet());
+        }
+        var ended = teamProblem(place, team, author);
+        end(ended.version(), "state = 'WITHDRAWN', title = NULL");
+        cases.add(Map.entry("VERSION", ended.version()));
+        UUID redacted = insert(composed("ANSWER", 2));
+        redact(redacted);
+        cases.add(Map.entry("MESSAGE", redacted));
+        var seen = teamProblem(place, team, author);
+        UUID advice = guidance.advice(place.workspace(), team, seen.practice());
+        UUID replaced = guidance.revision(place.workspace(), team, advice);
+        UUID emptied = guidance.revision(place.workspace(), team, advice);
+        jdbc.update("UPDATE team_advice_revision SET text = NULL, stale_at = now() WHERE id = ?", emptied);
+        UUID theirAdvice = guidance.advice(place.workspace(), otherTeam, seen.practice());
+        cases.add(Map.entry("ADVICE", replaced));
+        cases.add(Map.entry("ADVICE", emptied));
+        cases.add(Map.entry("ADVICE", guidance.revision(place.workspace(), otherTeam, theirAdvice)));
+        cases.add(Map.entry("ADVICE", UUID.randomUUID()));
+        UUID answer = insert(composed("ANSWER", 3));
+
+        var answers = new ArrayList<Boolean>();
+        for (var target : cases) {
+            boolean stands = store.findNotStanding(
+                            place.id(),
+                            team,
+                            "[{\"kind\": \"%s\", \"refId\": \"%s\"}]".formatted(target.getKey(), target.getValue()))
+                    .isEmpty();
+            assertThat(stands).as("%s %s", target.getKey(), target.getValue()).isEqualTo(admitted(answer, target));
+            answers.add(stands);
+        }
+        assertThat(answers).contains(true, false);
+        // A kind without a rule is a defect, not a source that went: the check leaves it to the insert, which fails.
+        assertThat(store.findNotStanding(
+                        place.id(), team, "[{\"kind\": \"SUMMARY\", \"refId\": \"%s\"}]".formatted(redacted)))
+                .isEmpty();
+    }
+
+    /** Whether the database admits the source, which is then rolled back. Only the admission rule may refuse it. */
+    private boolean admitted(UUID message, Map.Entry<String, UUID> target) {
+        try {
+            transactions.executeWithoutResult(status -> {
+                insertSource(source(message, 0, target.getKey(), target.getValue()));
+                status.setRollbackOnly();
+            });
+            return true;
+        } catch (DataIntegrityViolationException refused) {
+            assertThat(refused.getMostSpecificCause().getMessage()).contains("a source names a standing target");
+            return false;
+        }
     }
 
     @Test

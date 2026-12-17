@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797527184090-1" author="hephaestus">
+        <comment>One rule says which target a team message source can name, and both the admission trigger and the post writer use it. A guidance revision stands while it keeps its text, also after the guidance is replaced or retired: that is the rule of redaction. Only functions change: no table is locked.</comment>
+        <createProcedure>
+-- VOLATILE, not STABLE: a version stops standing when the clock passes its expiry, and the trigger reads the rule after
+-- its lock, so the rule must see the rows as they are after that wait. PL/pgSQL refuses a parameter name that a later
+-- column also has; SQL would read the column instead.
+CREATE FUNCTION public.team_message_source_stands(source_workspace bigint, source_team uuid, source_kind text,
+        source_id uuid) RETURNS boolean LANGUAGE plpgsql AS $$
+BEGIN
+    RETURN CASE source_kind
+    WHEN 'MESSAGE' THEN EXISTS (SELECT 1 FROM public.team_message m
+        WHERE m.id = source_id AND m.team_id = source_team AND m.workspace_id = source_workspace
+            AND m.redacted_at IS NULL)
+    WHEN 'VERSION' THEN EXISTS (SELECT 1 FROM public.team_item_version v
+        JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+        WHERE v.id = source_id AND v.workspace_id = source_workspace AND i.team_id = source_team
+            AND i.removed_at IS NULL AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp())
+    WHEN 'RESULT' THEN EXISTS (SELECT 1 FROM public.result r
+        JOIN public.team_result l ON l.result_id = r.id AND l.workspace_id = r.workspace_id
+        WHERE r.id = source_id AND r.workspace_id = source_workspace AND l.team_id = source_team)
+    WHEN 'PROBLEM' THEN EXISTS (SELECT 1 FROM public.problem p
+        JOIN public.team_result l ON l.result_id = p.result_id AND l.workspace_id = p.workspace_id
+        WHERE p.id = source_id AND p.workspace_id = source_workspace AND l.team_id = source_team)
+    WHEN 'REVIEW' THEN EXISTS (SELECT 1 FROM public.review r
+        WHERE r.id = source_id AND r.workspace_id = source_workspace
+            AND r.audience = 'TEAM' AND r.audience_team_id = source_team)
+    WHEN 'DECISION' THEN EXISTS (SELECT 1 FROM public.team_decision d
+        WHERE d.id = source_id AND d.team_id = source_team AND d.workspace_id = source_workspace)
+    -- A revision of the team's guidance with its text. Retired or replaced guidance keeps its text, so a message
+    -- that read it stays as written; freshness is the writer's own basis check.
+    WHEN 'ADVICE' THEN EXISTS (SELECT 1 FROM public.team_advice_revision r
+        JOIN public.team_advice a ON a.id = r.advice_id AND a.team_id = r.team_id AND a.workspace_id = r.workspace_id
+        WHERE r.id = source_id AND r.workspace_id = source_workspace AND r.team_id = source_team
+            AND r.text IS NOT NULL)
+    END;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.admit_team_message_source() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    target uuid;
+BEGIN
+    PERFORM 1 FROM public.team_message m
+        WHERE m.id = NEW.message_id AND m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id
+            AND m.status = 'COMPOSED' AND m.redacted_at IS NULL
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source belongs to a composed mentor message of its team that has its content'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NEW.ref_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        RAISE EXCEPTION 'a source names its target by the canonical id' USING ERRCODE = '23514';
+    END IF;
+    target := NEW.ref_id::uuid;
+    -- The share lock comes before the rule, so a redaction beside the insert waits or wins: the rule is read in its
+    -- own statement, after the wait.
+    CASE NEW.kind
+    WHEN 'MESSAGE' THEN
+        PERFORM 1 FROM public.team_message m WHERE m.id = target AND m.workspace_id = NEW.workspace_id FOR SHARE;
+    WHEN 'VERSION' THEN
+        PERFORM 1 FROM public.team_item_version v WHERE v.id = target AND v.workspace_id = NEW.workspace_id FOR SHARE;
+    WHEN 'RESULT' THEN
+        PERFORM 1 FROM public.result r WHERE r.id = target AND r.workspace_id = NEW.workspace_id FOR SHARE;
+    WHEN 'PROBLEM' THEN
+        PERFORM 1 FROM public.problem p WHERE p.id = target AND p.workspace_id = NEW.workspace_id FOR SHARE;
+    WHEN 'REVIEW' THEN
+        PERFORM 1 FROM public.review r WHERE r.id = target AND r.workspace_id = NEW.workspace_id FOR SHARE;
+    WHEN 'DECISION' THEN
+        PERFORM 1 FROM public.team_decision d WHERE d.id = target AND d.workspace_id = NEW.workspace_id FOR SHARE;
+    WHEN 'ADVICE' THEN
+        PERFORM 1 FROM public.team_advice_revision r
+            WHERE r.id = target AND r.workspace_id = NEW.workspace_id FOR SHARE;
+    ELSE
+        RAISE EXCEPTION 'this kind of team message source has no admission rule' USING ERRCODE = '23514';
+    END CASE;
+    IF NOT public.team_message_source_stands(NEW.workspace_id, NEW.team_id, NEW.kind, target) THEN
+        RAISE EXCEPTION 'a source names a standing target of the team of its message' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.admit_team_message_source() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    target uuid;
+BEGIN
+    PERFORM 1 FROM public.team_message m
+        WHERE m.id = NEW.message_id AND m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id
+            AND m.status = 'COMPOSED' AND m.redacted_at IS NULL
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source belongs to a composed mentor message of its team that has its content'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NEW.ref_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        RAISE EXCEPTION 'a source names its target by the canonical id' USING ERRCODE = '23514';
+    END IF;
+    target := NEW.ref_id::uuid;
+    CASE NEW.kind
+    WHEN 'MESSAGE' THEN
+        PERFORM 1 FROM public.team_message m
+            WHERE m.id = target AND m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id
+                AND m.redacted_at IS NULL
+            FOR SHARE;
+    WHEN 'VERSION' THEN
+        PERFORM 1 FROM public.team_item_version v
+            JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+            WHERE v.id = target AND v.workspace_id = NEW.workspace_id AND i.team_id = NEW.team_id
+                AND i.removed_at IS NULL AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()
+            FOR SHARE OF v;
+    WHEN 'RESULT' THEN
+        PERFORM 1 FROM public.result r
+            JOIN public.team_result l ON l.result_id = r.id AND l.workspace_id = r.workspace_id
+            WHERE r.id = target AND r.workspace_id = NEW.workspace_id AND l.team_id = NEW.team_id
+            FOR SHARE OF r;
+    WHEN 'PROBLEM' THEN
+        PERFORM 1 FROM public.problem p
+            JOIN public.team_result l ON l.result_id = p.result_id AND l.workspace_id = p.workspace_id
+            WHERE p.id = target AND p.workspace_id = NEW.workspace_id AND l.team_id = NEW.team_id
+            FOR SHARE OF p;
+    WHEN 'REVIEW' THEN
+        PERFORM 1 FROM public.review r
+            WHERE r.id = target AND r.workspace_id = NEW.workspace_id
+                AND r.audience = 'TEAM' AND r.audience_team_id = NEW.team_id
+            FOR SHARE;
+    WHEN 'DECISION' THEN
+        PERFORM 1 FROM public.team_decision d
+            WHERE d.id = target AND d.team_id = NEW.team_id AND d.workspace_id = NEW.workspace_id
+            FOR SHARE;
+    WHEN 'ADVICE' THEN
+        -- Only the team's current guidance: the latest revision of a current entry, with its text.
+        PERFORM 1 FROM public.team_advice_revision r
+            JOIN public.team_advice a ON a.id = r.advice_id AND a.team_id = r.team_id AND a.workspace_id = r.workspace_id
+            WHERE r.id = target AND r.workspace_id = NEW.workspace_id AND r.team_id = NEW.team_id
+                AND r.text IS NOT NULL AND a.state = 'CURRENT' AND a.latest_revision = r.number
+            FOR SHARE OF r;
+    ELSE
+        RAISE EXCEPTION 'this kind of team message source has no admission rule' USING ERRCODE = '23514';
+    END CASE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source names a standing target of the team of its message' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+            </createProcedure>
+            <sql>DROP FUNCTION public.team_message_source_stands(bigint, uuid, text, uuid);</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

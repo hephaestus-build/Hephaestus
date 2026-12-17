@@ -134,7 +134,7 @@ public class TeamQuestionHandler implements TeamQuestionWork {
         }
         var post = TeamQuestionReply.post(
                 lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), accepted);
-        var committed = attempts.commit(lease, new Outcome.TeamAnswered(post));
+        var committed = TeamSealHandler.commitStanding(attempts, lease, new Outcome.TeamAnswered(post));
         if (committed instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED) {
             counts.increment(
                     accepted.cannotSay() ? MentorCount.TEAM_QUESTION_CANNOT_SAY : MentorCount.TEAM_QUESTION_ANSWERED);

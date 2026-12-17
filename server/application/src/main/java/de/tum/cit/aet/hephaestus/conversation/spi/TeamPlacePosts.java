@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.conversation.spi;
 
+import java.io.Serial;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Writes Hephaestus's messages into the review discussions of project teams (ADR 0165). Every method requires the
@@ -32,6 +34,7 @@ public interface TeamPlacePosts {
      * {@link org.springframework.dao.CannotAcquireLockException}, and the caller repeats its transaction.
      *
      * @throws IllegalStateException for a composed message of a team that is removed or unknown
+     * @throws SourceNotStanding when a source no longer names a standing target of the post's team
      */
     TeamPostResult post(TeamPost post);
 
@@ -41,6 +44,21 @@ public interface TeamPlacePosts {
      * be unusable, and tries again later.
      *
      * @throws IllegalArgumentException for a composed message
+     * @throws SourceNotStanding as {@link #post}
      */
     TeamPostResult tryPost(TeamPost post);
+
+    /**
+     * A source of the post no longer names a standing target of its team: the target went, lost its content or left the
+     * team. The writer finds it before the message, or the database refuses it at the source's insert when a change
+     * commits in between. Nothing of the post stays, and the caller's transaction must roll back.
+     */
+    final class SourceNotStanding extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        public SourceNotStanding(String detail, @Nullable Throwable cause) {
+            super(detail, cause);
+        }
+    }
 }
