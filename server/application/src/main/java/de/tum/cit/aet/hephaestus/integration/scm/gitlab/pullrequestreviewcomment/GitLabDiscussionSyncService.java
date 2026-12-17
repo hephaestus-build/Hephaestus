@@ -186,7 +186,8 @@ public class GitLabDiscussionSyncService {
                                         whole || unstored != UnstoredNotes.NONE ? unstored : null))
                         .orElse(0)
                 == 1;
-        if (pages == Outcome.WHOLE && recorded) {
+        // Thread state follows a whole read even where the read-progress row was not updated.
+        if (pages == Outcome.WHOLE) {
             try {
                 admission.runWrite(
                         read,
