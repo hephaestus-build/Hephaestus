@@ -39,7 +39,8 @@ class MentorAttemptsControlTest {
             mock(OwnerScope.class),
             mock(MentorAuthorization.class),
             mock(MentorSourceEvidence.class),
-            List.of());
+            List.of(),
+            mock(MentorReviewSignals.class));
 
     @Test
     void shouldEndNothingWhenTheRequestMovedToANewerVersionAfterTheOverdueRead() {

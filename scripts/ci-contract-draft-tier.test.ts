@@ -1,0 +1,538 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { describe, test } from "node:test";
+
+import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
+import { minimatch } from "minimatch";
+import { type Document, isMap } from "yaml";
+
+import {
+	type Completion,
+	bashRunsRunnerSteps,
+	expandExpressions,
+	jobRuns,
+	jobsOf,
+	namedStep,
+	needsOf,
+	parseDocument,
+	render,
+	runScript,
+	runStep,
+	step,
+} from "./ci-contract-support.ts";
+import { asArray, asRecord, asString } from "./lib/json.ts";
+import { DRAFT_TIER_STEP } from "./report-ci-latency.ts";
+
+// docs/contributor/ci-cd.mdx § Draft tier owns the reasons for these tests. They evaluate the
+// workflow's own conditions for one pull request, from its changed paths to the leaf jobs of the
+// reusable workflows whose legs the tier selects, so a condition that lets a heavy leg back onto a
+// draft fails here and not on the shared runners.
+
+const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+
+/** The reusable workflows whose own jobs the tier selects; any other caller is one leg. */
+const EXPANDED: Record<string, string> = {
+	Quality: ".github/workflows/ci-quality-gates.yml",
+	Build: ".github/workflows/ci-build.yml",
+	Test: ".github/workflows/ci-tests.yml",
+	"Browser-tests": ".github/workflows/ci-browser-tests.yml",
+};
+const called = new Map<string, Document>(
+	await Promise.all(
+		Object.entries(EXPANDED).map(
+			async ([caller, file]) => [caller, parseDocument(await readFile(file, "utf8"))] as const,
+		),
+	),
+);
+
+/** The jobs that report on the run rather than verify it. */
+const REPORTING = /^(?:all-ci-passed|report-|fail-fast-)/u;
+
+const filters = asRecord(
+	parseDocument(
+		String(step(cicd, ["jobs", "detect-changes"], "dorny/paths-filter").get("filters")),
+	).toJSON(),
+	"filters",
+);
+
+/** The filter outputs for `files`, as `dorny/paths-filter` with `some-with-excludes` decides. */
+function filterOutputs(files: readonly string[]): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(filters).map(([name, value]) => {
+			const patterns = asArray(value, name).map((pattern) => asString(pattern, "path pattern"));
+			const matches = files.some(
+				(file) =>
+					patterns
+						.filter((pattern) => !pattern.startsWith("!"))
+						.some((pattern) => minimatch(file, pattern, { dot: true })) &&
+					patterns
+						.filter((pattern) => pattern.startsWith("!"))
+						.every((pattern) => !minimatch(file, pattern.slice(1), { dot: true })),
+			);
+			return [name, String(matches)];
+		}),
+	);
+}
+
+// A server change with its unit test, a web app change that also changes the Storybook setup, an
+// extension change and a release note. None of them reaches the chart, the sandbox or the drills.
+const CHANGE = filterOutputs([
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/PracticeService.java",
+	"server/application/src/test/java/de/tum/cit/aet/hephaestus/practices/PracticeServiceTest.java",
+	"webapp/src/components/practice/PracticeCard.tsx",
+	"webapp/.storybook/preview.tsx",
+	"extension/src/background/index.ts",
+	".changeset/draft-tier.md",
+]);
+
+interface PullRequest {
+	/** The draft state in the event payload, which a re-run replays. */
+	readonly draft: boolean;
+	/** The live `ci:full` read. */
+	readonly full: "true" | "false";
+	/** The live draft read, when it differs from the payload: a re-run after `ready_for_review`. */
+	readonly liveDraft?: boolean;
+	/** The opt-in step failed before it wrote any output. */
+	readonly readFailed?: boolean;
+}
+
+/** What the opt-in step wrote: the live labels, base and draft state, or nothing after a failed read. */
+function optIn(pullRequest: PullRequest): Record<string, string> {
+	if (pullRequest.readFailed === true) {
+		return {};
+	}
+	const draft = String(pullRequest.liveDraft ?? pullRequest.draft);
+	return { full: pullRequest.full, images: "false", light: "false", base: "main", draft };
+}
+
+function dictionary(context: Record<string, unknown>): data.Dictionary {
+	const converted: unknown = JSON.parse(JSON.stringify(context), data.reviver);
+	assert.ok(converted instanceof data.Dictionary);
+	return converted;
+}
+
+function github(pullRequest: PullRequest, event = "pull_request") {
+	if (event === "merge_group") {
+		return {
+			event_name: event,
+			repository: "hephaestus-build/Hephaestus",
+			head_ref: "",
+			ref_name: "gh-readonly-queue/main/pr-1-head",
+			event: {
+				repository: { default_branch: "main" },
+				merge_group: { head_sha: "head", base_sha: "base", base_ref: "refs/heads/main" },
+			},
+		};
+	}
+	return {
+		event_name: event,
+		repository: "hephaestus-build/Hephaestus",
+		head_ref: "feature",
+		ref_name: "1/merge",
+		event: {
+			repository: { default_branch: "main" },
+			pull_request: {
+				draft: pullRequest.draft,
+				number: 1,
+				head: { sha: "head", repo: { full_name: "hephaestus-build/Hephaestus" } },
+				base: { sha: "base", ref: "main" },
+			},
+		},
+	};
+}
+
+/** Every `detect-changes` output for a same-repository pull request into the default branch. */
+function detect(
+	pullRequest: PullRequest,
+	change = CHANGE,
+	event = "pull_request",
+): Record<string, string> {
+	const context = dictionary({
+		github: github(pullRequest, event),
+		inputs: {},
+		steps: {
+			filter: { outputs: change },
+			// The opt-in step runs only for a pull request, so a merge group has none of its outputs.
+			opt_in: { outputs: event === "pull_request" ? optIn(pullRequest) : {} },
+			release_candidate: { outputs: { "release-candidate": "false" } },
+			rename_only: { outputs: { "rename-only": "false" } },
+			alias_base: { outputs: { commit: "base" } },
+			queue_run: { outputs: {} },
+			version_bump: { outputs: {} },
+			version: { outputs: { version: "1.0.0" } },
+			group_base: { outputs: {} },
+		},
+	});
+	const declared = cicd.getIn(["jobs", "detect-changes", "outputs"]);
+	assert.ok(isMap(declared));
+	return Object.fromEntries(
+		declared.items.map((item) => {
+			const body = /^\$\{\{ (?<body>.+) \}\}$/su.exec(String(item.value))?.groups?.body;
+			assert.ok(body !== undefined, `${String(item.key)} is one expression`);
+			const parsed = new Parser(new Lexer(body).lex().tokens, ["github", "steps", "inputs"], []);
+			return [
+				String(item.key),
+				new Evaluator(parsed.parse(), context).evaluate().coerceString(),
+			] as const;
+		}),
+	);
+}
+
+/** A `detect-changes` output or step condition, with or without its `${{ }}`, for one event and its steps. */
+function evaluate(source: unknown, event: string, steps: Record<string, unknown>): string {
+	const body = asString(source, "condition").replace(/^\$\{\{ (?<body>.+) \}\}$/su, "$<body>");
+	const parsed = new Parser(new Lexer(body).lex().tokens, ["github", "steps"], []).parse();
+	const context = dictionary({ github: { event_name: event, event: {} }, steps });
+	return new Evaluator(parsed, context).evaluate().coerceString();
+}
+
+/** The jobs of `workflow` in an order where each follows what it needs. */
+function ordered(workflow: Document, include: (name: string) => boolean): string[] {
+	const jobs = workflow.get("jobs");
+	assert.ok(isMap(jobs));
+	const order: string[] = [];
+	const visit = (name: string): void => {
+		if (order.includes(name)) {
+			return;
+		}
+		for (const need of needsOf(workflow, name)) {
+			visit(need);
+		}
+		order.push(name);
+	};
+	for (const item of jobs.items) {
+		if (include(String(item.key))) {
+			visit(String(item.key));
+		}
+	}
+	return order;
+}
+
+/** A reusable workflow's inputs as its caller passes them, with the declared defaults. */
+function callerInputs(
+	caller: string,
+	workflow: Document,
+	context: Record<string, unknown>,
+): Record<string, string> {
+	const declared = workflow.getIn(["on", "workflow_call", "inputs"]);
+	assert.ok(isMap(declared));
+	const defaults = Object.fromEntries(
+		declared.items.map((item) => {
+			assert.ok(isMap(item.value));
+			const fallback = item.value.get("default");
+			return [
+				String(item.key),
+				fallback === undefined ? "" : asString(fallback, "default"),
+			] as const;
+		}),
+	);
+	const passed = cicd.getIn(["jobs", caller, "with"]);
+	assert.ok(isMap(passed));
+	for (const item of passed.items) {
+		assert.ok(String(item.key) in defaults, `${caller} passes ${String(item.key)}, undeclared`);
+	}
+	return {
+		...defaults,
+		...Object.fromEntries(
+			passed.items.map((item) => [String(item.key), expandExpressions(item.value, context)]),
+		),
+	};
+}
+
+/** Whether a step of `job` in `workflow` runs for `inputs`, its condition read alone. */
+function stepRuns(workflow: Document, job: string, name: string, inputs: Record<string, string>) {
+	const condition = namedStep(workflow, ["jobs", job], name).get("if");
+	if (condition === undefined) {
+		return true;
+	}
+	const parsed = new Parser(
+		new Lexer(asString(condition, `${name} condition`)).lex().tokens,
+		["inputs"],
+		[],
+	).parse();
+	return new Evaluator(parsed, dictionary({ inputs })).evaluate().coerceString() === "true";
+}
+
+/** The Webapp stories steps that need a browser. The job itself still runs, to build Storybook. */
+const STORY_BROWSER_CHECKS = [
+	"Run story tests and generated-asset check",
+	"Check affected story renders",
+];
+
+/**
+ * The legs that one pull-request run starts, every job it needs succeeding, as display names. A
+ * caller of an expanded reusable workflow is its jobs, and Webapp stories also names its browser
+ * checks, which its steps select.
+ */
+function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_request") {
+	const outputs = detect(pullRequest, change, eventName);
+	const event = github(pullRequest, eventName);
+	const completions: Record<string, Completion> = {
+		"detect-changes": { result: "success", outputs },
+	};
+	const legs: string[] = ["Changes"];
+	for (const name of ordered(cicd, (job) => !REPORTING.test(job))) {
+		if (name === "detect-changes") {
+			continue;
+		}
+		const runs = jobRuns(cicd, name, eventName, completions);
+		// A leg that published an image reports its digest, as the image build does.
+		const digests = { "server-digest": "sha256:server", "postgres-digest": "sha256:postgres" };
+		completions[name] = {
+			result: runs ? "success" : "skipped",
+			outputs: name === "Docker" && runs ? digests : {},
+		};
+		if (!runs) {
+			continue;
+		}
+		const display = asString(cicd.getIn(["jobs", name, "name"]) ?? name, `${name} name`);
+		const workflow = called.get(name);
+		if (workflow === undefined) {
+			legs.push(display);
+			continue;
+		}
+		const inputs = callerInputs(name, workflow, { github: event, needs: completions });
+		const inner: Record<string, Completion> = {};
+		for (const job of ordered(workflow, () => true)) {
+			const selected = jobRuns(workflow, job, eventName, inner, false, inputs);
+			inner[job] = { result: selected ? "success" : "skipped" };
+			if (selected) {
+				legs.push(`${display} / ${String(workflow.getIn(["jobs", job, "name"]))}`);
+				if (job === "webapp-stories") {
+					legs.push(
+						...STORY_BROWSER_CHECKS.filter((check) => stepRuns(workflow, job, check, inputs)).map(
+							(check) => `${display} / Webapp stories / ${check}`,
+						),
+					);
+				}
+			}
+		}
+	}
+	return {
+		legs: legs.toSorted(),
+		outputs,
+		results: Object.fromEntries(
+			Object.entries(completions).map(([name, completion]) => [name, completion.result]),
+		),
+	};
+}
+
+// What every one of these pull requests runs: Changes, the cheap quality legs and their own tests, the
+// affected unit and route tests, the server package and its unit and architecture tests, the
+// generated-artifact check, Security, Release notes and the Visual review, which is evidence for a
+// reviewer and no gate. Workflow lint runs for a workflow change.
+const DRAFT_TIER = [
+	"Build / Generated API",
+	"Changes",
+	"Quality / Extension",
+	"Quality / Server",
+	"Quality / Tooling and docs",
+	"Quality / Tooling and docs tests (1 of 2)",
+	"Quality / Tooling and docs tests (2 of 2)",
+	"Quality / Clean install",
+	"Quality / Webapp",
+	"Quality / Webapp stories",
+	"Quality / Webapp test report",
+	"Quality / Webapp tests (1 of 3)",
+	"Quality / Webapp tests (2 of 3)",
+	"Quality / Webapp tests (3 of 3)",
+	"Release notes",
+	"Security",
+	"Server package",
+	"Server tests / Architecture",
+	"Server tests / Unit",
+	"Visual-review",
+].toSorted();
+
+/** What a ready pull request adds: the shared heavy suites that a draft leaves to its ready run. */
+const READY_ONLY = [
+	"Build / Database migrations",
+	"Quality / Webapp stories / Check affected story renders",
+	"Quality / Webapp stories / Run story tests and generated-asset check",
+	"Quality / Webapp story plays",
+	"Quality / Windows",
+	"Server tests / Integration (review)",
+	...Array.from({ length: 8 }, (_, index) => `Server tests / Integration (${index + 1} of 8)`),
+];
+
+/** What `ci:full` adds to a ready pull request: the queue tier's browser suites and drills. */
+const QUEUE_ONLY = [
+	"Browser tests / Extension",
+	"Browser tests / Webapp",
+	"Build / PostgreSQL drills",
+];
+
+void describe("ci-contract: draft tier", () => {
+	void test("the change selects the server, the web app, the extension and nothing that installs an image", () => {
+		for (const name of [
+			"server",
+			"webapp",
+			"extension",
+			"e2e",
+			"extension-e2e",
+			"tooling",
+			"story-plays",
+		]) {
+			assert.equal(CHANGE[name], "true", name);
+		}
+		for (const name of [
+			"kubernetes",
+			"chart-upgrade",
+			"sandbox-qualification",
+			"migrations",
+			"postgres-drill",
+		]) {
+			assert.equal(CHANGE[name], "false", name);
+		}
+	});
+
+	void test("a draft runs exactly the draft tier, and a ready pull request adds the heavy suites", () => {
+		const draft = simulate({ draft: true, full: "false" });
+		assert.equal(draft.outputs["draft-tier"], "true");
+		assert.deepEqual(draft.legs, DRAFT_TIER);
+
+		const ready = simulate({ draft: false, full: "false" });
+		assert.equal(ready.outputs["draft-tier"], "false");
+		assert.deepEqual(ready.legs, [...DRAFT_TIER, ...READY_ONLY].toSorted());
+	});
+
+	void test("a draft leaves the database tests and the drills of a migration to its ready run", () => {
+		const change = filterOutputs([
+			"server/application/src/main/resources/db/changelog/next/20260101000000.xml",
+			"docker/postgres/Dockerfile",
+		]);
+		assert.equal(change.migrations, "true");
+		assert.equal(change["postgres-drill"], "true");
+		const heavy = ["Build / Database migrations", "Build / PostgreSQL drills"];
+		const draft = simulate({ draft: true, full: "false" }, change).legs;
+		assert.ok(draft.includes("Build / Generated API"), "the migration chain is still replayed");
+		assert.deepEqual(
+			draft.filter((leg) => heavy.includes(leg)),
+			[],
+		);
+		const ready = simulate({ draft: false, full: "false" }, change).legs;
+		assert.deepEqual(
+			ready.filter((leg) => heavy.includes(leg)),
+			heavy,
+		);
+	});
+
+	void test("`ci:full` on a draft runs the tests that it runs on a ready pull request", () => {
+		const draft = simulate({ draft: true, full: "true" });
+		assert.equal(draft.outputs["draft-tier"], "false");
+		assert.deepEqual(draft.legs, [...DRAFT_TIER, ...READY_ONLY, ...QUEUE_ONLY].toSorted());
+		assert.deepEqual(draft.legs, simulate({ draft: false, full: "true" }).legs);
+	});
+
+	void test("the live draft state decides, so a re-run after `ready_for_review` runs the ready tier", () => {
+		const rerun = simulate({ draft: true, full: "false", liveDraft: false });
+		assert.equal(rerun.outputs["draft-tier"], "false");
+		assert.deepEqual(rerun.legs, simulate({ draft: false, full: "false" }).legs);
+	});
+
+	// The merge group is the only full gate, so every leg that a draft defers must run there.
+	void test("a merge group runs every leg that a draft leaves to a later run", () => {
+		const group = simulate({ draft: false, full: "false" }, CHANGE, "merge_group");
+		assert.equal(group.outputs["draft-tier"], "false");
+		assert.deepEqual(
+			[...READY_ONLY, ...QUEUE_ONLY].filter((leg) => !group.legs.includes(leg)),
+			[],
+		);
+	});
+
+	void test("a failed pull-request read leaves the draft tier for the fuller tier", () => {
+		const unread = simulate({ draft: true, full: "false", readFailed: true });
+		assert.equal(unread.outputs["draft-tier"], "false");
+		assert.equal(unread.outputs["full-integration"], "true");
+		assert.deepEqual(unread.legs, [...DRAFT_TIER, ...READY_ONLY, ...QUEUE_ONLY].toSorted());
+	});
+
+	// The other tests supply what the opt-in step wrote, so this one runs the step: without its `draft`
+	// output every draft would quietly run the full tier.
+	void test(
+		"the opt-in step reads the live draft state from the pull request",
+		{ skip: !bashRunsRunnerSteps() },
+		async () => {
+			const script = runScript(cicd, ["jobs", "detect-changes"], "Read the opt-in labels");
+			for (const draft of [true, false]) {
+				const run = await runStep(`gh() { printf '%s' "$PULL_REQUEST"; }\n${script}`, {
+					PULL_REQUEST: JSON.stringify({ draft, labels: [], base: { ref: "main" } }),
+					GITHUB_REPOSITORY: "hephaestus-build/Hephaestus",
+					PR_NUMBER: "1",
+					DEFAULT_BRANCH: "main",
+					RELEASE_CANDIDATE: "false",
+				});
+				assert.equal(run.failed, false, run.diagnosis);
+				assert.deepEqual(run.outputs, optIn({ draft, full: "false" }));
+			}
+		},
+	);
+
+	// One draft decision: `draft-tier`, the shards' clause in `full-integration` and the record step that
+	// the latency report reads must agree on every read, because outputs cannot read each other.
+	void test("the draft decision has one shape in every place that reads it", () => {
+		const outputs = cicd.getIn(["jobs", "detect-changes", "outputs"]);
+		assert.ok(isMap(outputs));
+		const record = namedStep(cicd, ["jobs", "detect-changes"], DRAFT_TIER_STEP).get("if");
+		for (const event of ["pull_request", "merge_group", "push", "workflow_dispatch"]) {
+			for (const draft of ["true", "false", undefined]) {
+				for (const full of ["true", "false", undefined]) {
+					for (const candidate of ["true", "false"]) {
+						const steps = {
+							opt_in: {
+								outputs: {
+									light: "false",
+									...(draft === undefined ? {} : { draft }),
+									...(full === undefined ? {} : { full }),
+								},
+							},
+							release_candidate: { outputs: { "release-candidate": candidate } },
+						};
+						const label = JSON.stringify({ event, draft, full, candidate });
+						const tier = evaluate(outputs.get("draft-tier"), event, steps);
+						assert.equal(
+							tier,
+							String(
+								event === "pull_request" &&
+									draft === "true" &&
+									full === "false" &&
+									candidate === "false",
+							),
+							label,
+						);
+						assert.equal(evaluate(record, event, steps), tier, `record: ${label}`);
+						assert.equal(
+							evaluate(outputs.get("full-integration"), event, steps),
+							String(tier !== "true"),
+							`full integration: ${label}`,
+						);
+					}
+				}
+			}
+		}
+	});
+
+	void test(
+		"the CI Status Gate passes a draft whose selected legs passed",
+		{ skip: !bashRunsRunnerSteps() },
+		async () => {
+			const draft = simulate({ draft: true, full: "false" });
+			const needed = needsOf(cicd, "all-ci-passed");
+			const results = Object.fromEntries(needed.map((name) => [name, draft.results[name] ?? ""]));
+			for (const [name, result] of Object.entries(results)) {
+				assert.ok(result === "success" || result === "skipped", `${name}: ${result}`);
+			}
+			assert.equal(results.Test, "success", "the draft runs its server unit tests");
+			const run = await runStep(
+				render(
+					runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results"),
+					results,
+					draft.outputs,
+				),
+				{ NEEDS: JSON.stringify(jobsOf(results)), MERGE_GROUP: "false" },
+			);
+			assert.equal(run.failed, false, run.diagnosis);
+			assert.equal(run.outputs.status, "success");
+		},
+	);
+});

@@ -81,6 +81,7 @@ class ScheduledJobLockTest {
             Map.entry("ConversationFeedbackTtlSweeper#sweep", "ROW"),
             Map.entry("MentorReviewPass#run", "ROW"),
             Map.entry("MentorReviewRunner#tick", "ROW"),
+            Map.entry("MentorReviewWaiting#sample", "LOCAL"),
             Map.entry("FilingService#fileDue", "ROW"),
             Map.entry("FilingService#measureWaiting", "LOCAL"),
             Map.entry("RoutingService#routeAnswered", "ROW"),

@@ -30,7 +30,6 @@ import {
 	type LineageRecords,
 	lineageRecords,
 	reachedDeveloper,
-	silentNotMet,
 } from "./lineage-chain";
 import type { TraceStage } from "./lineage-story";
 import type { TraceNode } from "./review-trace";
@@ -190,7 +189,7 @@ export function traceSpans(
 		),
 		span(
 			"delivery",
-			"From when the review finished to when its feedback first reached the developer",
+			"From the end of the review to the first delivery listed here",
 			review.completedAt,
 			delivered,
 		),
@@ -295,9 +294,6 @@ function lost(losses: readonly FeedbackLoss[]): { tone: LossTone; icon: LucideIc
 	}
 	return { tone, icon: EyeOffIcon };
 }
-
-// Missing feedback for a Not met result warrants attention; it does not prove a delivery failure.
-const NOT_TOLD = { tone: "warning", icon: EyeOffIcon } as const;
 
 function runtimeFailure(detail: ReviewDetail | undefined): { error?: string; latest?: number } {
 	const jobs = detail?.runtime?.jobs ?? [];
@@ -418,16 +414,6 @@ function reviewBottleneck(
 	}
 }
 
-function silentOnPath(records: LineageRecords, review: ReviewRef, here: TraceNode | undefined) {
-	if (here?.kind === "feedback") {
-		return [];
-	}
-	const silent = silentNotMet(records);
-	return here?.kind === "result"
-		? silent.filter((entry) => entry.id === here.id)
-		: silent.filter((entry) => entry.reviewId === review.id);
-}
-
 /** What of the path's feedback was lost: one piece, all of them, or some. */
 function lossBottleneck(
 	records: LineageRecords,
@@ -436,20 +422,10 @@ function lossBottleneck(
 ): TraceBottleneck | undefined {
 	const pieces = feedbackOnPath(records, review, here);
 	const losses = pieces.map(feedbackLoss).filter((loss) => loss !== undefined);
-	const reached = pieces.filter(reachedDeveloper).length;
 	if (losses.length === 0) {
-		const silent = silentOnPath(records, review, here);
-		if (pieces.length > 0 || silent.length === 0) {
-			return undefined;
-		}
-		return {
-			kind: "lost",
-			stage: "review",
-			title: "Not told",
-			text: `${silent.length === 1 ? "One practice was" : `${silent.length} practices were`} not met, but the review composed no feedback from ${silent.length === 1 ? "that observation" : "those observations"}, so the developer was not told.`,
-			...NOT_TOLD,
-		};
+		return undefined;
 	}
+	const reached = pieces.filter(reachedDeveloper).length;
 	const [first] = losses;
 	if (losses.length === 1 && first !== undefined && (here?.kind === "feedback" || reached === 0)) {
 		return {
@@ -465,8 +441,8 @@ function lossBottleneck(
 		return {
 			kind: "lost",
 			stage: "feedback",
-			title: "None arrived",
-			text: `${countOf(losses.length, "piece", "pieces")} of feedback did not reach the developer: ${lossesByReason(losses)}.`,
+			title: "Delivery losses",
+			text: `${countOf(losses.length, "listed piece", "listed pieces")} of feedback did not reach the developer — ${lossesByReason(losses)}.`,
 			...lost(losses),
 		};
 	}
@@ -474,7 +450,7 @@ function lossBottleneck(
 		kind: "lost",
 		stage: "feedback",
 		title: "Partly lost",
-		text: `${reached} of ${pieces.length} pieces reached the developer; ${losses.length} did not: ${lossesByReason(losses)}.`,
+		text: `${reached} of ${pieces.length} listed pieces reached the developer, with ${countOf(losses.length, "recorded loss", "recorded losses")} — ${lossesByReason(losses)}.`,
 		...lost(losses),
 	};
 }
@@ -613,11 +589,11 @@ export function traceBottleneck(
 
 function noneText(pieces: number, reached: number): string {
 	if (pieces === 0) {
-		return "Nothing on this path had to be sent.";
+		return "This trace lists no feedback on this path.";
 	}
 	return reached > 0
-		? "Nothing was lost and no wait took half an hour or more."
-		: "Nothing was lost on this path.";
+		? "The listed feedback has no recorded losses or waits of half an hour or more."
+		: "No losses are recorded for the listed feedback.";
 }
 
 const SLOW_TITLE: Record<MeasuredSpanKind, string> = {
@@ -631,8 +607,7 @@ const SLOW_TEXT: Record<MeasuredSpanKind, (duration: string) => string> = {
 	asked: (duration) => `The review was asked for ${duration} after the event that started it.`,
 	queue: (duration) => `The review waited ${duration} in the queue for capacity.`,
 	run: (duration) => `The review ran for ${duration}.`,
-	delivery: (duration) =>
-		`Its feedback reached the developer ${duration} after the review finished.`,
+	delivery: (duration) => `The first listed delivery came ${duration} after the review finished.`,
 };
 
 function plain(text: string): string {

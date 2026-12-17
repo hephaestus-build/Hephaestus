@@ -44,11 +44,11 @@ Two path groups need attention:
 A PR outside the [light tier](../../../docs/contributor/ci-cd.mdx#light-tier-for-stacked-layers) uses the fast tier.
 For PRs and merge groups, `server` or `test-config` must match to select server suites.
 A selected PR outside the light tier runs `review`, the numbered integration shards and the database tests.
-A draft runs them only after it is marked ready, or with `ci:full`.
+A draft runs the [draft tier](../../../docs/contributor/ci-cd.mdx#draft-tier) until it is marked ready, or until it carries `ci:full`.
 
 The PR's own CI is the server check: do not validate the server suites again on another machine before you queue.
 Drills and browser suites have their own path conditions.
-Migration changes also select the drills on PRs outside the light tier.
+Migration changes also select the drills on PRs outside the light tier and the draft tier.
 
 Use the `ci:full` label to reproduce a queue-tier failure.
 It enables the queue tier but keeps path selection

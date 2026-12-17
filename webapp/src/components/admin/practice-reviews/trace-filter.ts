@@ -1,7 +1,7 @@
 import type { ReviewLineage } from "@/api/types.gen";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 
-import { type LineageRecords, lineageRecords, silentNotMet, verdictCounts } from "./lineage-chain";
+import { type LineageRecords, lineageRecords, verdictCounts } from "./lineage-chain";
 import { feedbackLoss } from "./trace-bottleneck";
 
 /**
@@ -69,7 +69,7 @@ export function tracePractices(lineage: ReviewLineage): { slug: string; name: st
 
 /** What an active filter leaves out, in the words a rail says where a stage is empty under it. */
 export function hiddenByFilter(filter: TraceFilter): string {
-	return filter.kind === "losses" ? "Nothing lost on this path." : "Hidden by the filter.";
+	return filter.kind === "losses" ? "No losses listed on this path." : "Hidden by the filter.";
 }
 
 /**
@@ -127,11 +127,8 @@ function kept(
 		case "losses": {
 			const lost = records.feedback.filter((entry) => feedbackLoss(entry) !== undefined);
 			const behind = new Set(lost.flatMap((entry) => entry.basis));
-			const silent = ids(silentNotMet(records));
 			return {
-				results: ids(
-					records.results.filter((result) => behind.has(result.id) || silent.has(result.id)),
-				),
+				results: behind,
 				feedback: ids(lost),
 			};
 		}

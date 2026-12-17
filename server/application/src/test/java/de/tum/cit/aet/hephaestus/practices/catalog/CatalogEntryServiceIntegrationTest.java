@@ -277,7 +277,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         entries.saveAndFlush(row);
         var pending = catalog.practice(original.slug());
         assertThat(pending.state()).isEqualTo(CatalogEntryState.UPDATE_WAITING);
-        assertThat(pending.changeKind()).isEqualTo(CatalogChangeKind.WORDING);
+        assertThat(pending.changeKind()).isEqualTo(CatalogChangeKind.REVIEW);
         customization.acknowledge(CatalogEntryType.PRACTICE, original.slug(), tag(pending.etag()));
         var acknowledged = catalog.practice(original.slug());
         assertThat(acknowledged.effective().definition()).isEqualTo(local);

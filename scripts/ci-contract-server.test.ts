@@ -262,7 +262,7 @@ void describe("ci-contract: server", () => {
 			);
 			assert.equal(
 				caller.getIn(["jobs", "Build", "with", "migrations_changed"]),
-				`\${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}`,
+				`\${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}`,
 			);
 			const server = output("server-tests") === "true";
 			// Every server pull request runs the numbered shards, as the merge group does.
@@ -353,17 +353,25 @@ void describe("ci-contract: server", () => {
 				results["server-package"] = { result: "success" };
 				assert.ok(jobRuns(caller, "Build", event, results), `Build: ${label}`);
 			}
-			// A draft waits for its ready run, which runs the drills.
-			assert.equal(
-				expandExpressions(caller.getIn(["jobs", "Build", "with", "drill_inputs_changed"]), {
-					github: { event_name: event, event: { pull_request: { draft: true } } },
-					needs: {
-						"detect-changes": { outputs: { "rename-only": "false", "postgres-drill": "true" } },
-					},
-				}),
-				"false",
-				"a draft does not run the drills for their inputs",
-			);
+			// A draft waits for its ready run, which runs the drills and the database tests.
+			for (const input of ["drill_inputs_changed", "migrations_changed"]) {
+				assert.equal(
+					expandExpressions(caller.getIn(["jobs", "Build", "with", input]), {
+						needs: {
+							"detect-changes": {
+								outputs: {
+									"rename-only": "false",
+									"draft-tier": "true",
+									"postgres-drill": "true",
+									"migrations-changed": "true",
+								},
+							},
+						},
+					}),
+					"false",
+					`a draft does not run the database tests or the drills for ${input}`,
+				);
+			}
 			assert.equal(
 				expandExpressions(caller.getIn(["jobs", "Build", "with", "database_tier"]), {
 					needs: {
@@ -400,7 +408,7 @@ void describe("ci-contract: server", () => {
 		}
 	});
 
-	void test("migration caller conditions preserve draft and fork checks and the stacked light tier", async () => {
+	void test("migration caller conditions preserve fork checks, the draft tier and the stacked light tier", async () => {
 		const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const build = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
 		for (const [draft, light, fork] of [
@@ -416,6 +424,7 @@ void describe("ci-contract: server", () => {
 				full: "false",
 				images: "false",
 				light,
+				draft: String(draft),
 				filter: { server: "true", migrations: "true", "non-migration": "false" },
 				pullRequest: { draft, head: { repo: { full_name: fork ? "fork/repo" : "owner/repo" } } },
 			};
@@ -428,6 +437,7 @@ void describe("ci-contract: server", () => {
 				"queue-tier",
 				"light-tier",
 				"draft",
+				"draft-tier",
 				"head-images",
 				"images",
 				"any-code",
@@ -461,10 +471,11 @@ void describe("ci-contract: server", () => {
 					}),
 				]),
 			);
+			// A draft leaves the database tests and the drills to its ready run: ci-cd.mdx § Draft tier.
 			for (const name of ["server-database", "postgres-drill"]) {
 				assert.equal(
 					packaged && jobRuns(build, name, "pull_request", {}, false, inputs),
-					packaged,
+					packaged && !draft,
 					`${name}: ${JSON.stringify(run)}`,
 				);
 			}

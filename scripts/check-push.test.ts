@@ -331,6 +331,7 @@ void test("focused Node tests include changed tests and existing source companio
 
 void test("a split suite runs whole when its shared helpers or a workflow change", () => {
 	const contract = [
+		"scripts/ci-contract-draft-tier.test.ts",
 		"scripts/ci-contract-images.test.ts",
 		"scripts/ci-contract-kubernetes.test.ts",
 		"scripts/ci-contract-merge-queue.test.ts",

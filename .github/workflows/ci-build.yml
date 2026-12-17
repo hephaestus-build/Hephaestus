@@ -22,7 +22,7 @@ on:
         required: true
         type: string
       drill_inputs_changed:
-        description: "Whether a pull request that is not a draft changes what the PostgreSQL drills read"
+        description: "Whether a pull request outside the draft tier changes what the PostgreSQL drills read"
         required: true
         type: string
       queue_tier:

@@ -119,8 +119,8 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         restsOnTeam = rows.feedbackAcrossTheBoundary(shown.getReviewId(), ofTeam, "ON_WORK", "DELIVERED", null, true);
         shownPage = rows.feedback(shown.getReviewId(), shown, "PRACTICE_PAGE", "READY", null, false);
         teamPage = rows.feedback(ofTeam.getReviewId(), ofTeam, "PRACTICE_PAGE", "READY", null, false);
-        rows.feedback(shown.getReviewId(), shown, "CONVERSATION", "WITHHELD", "WORKSPACE_DELIVERY_PAUSED", false);
-        rows.feedback(ofTeam.getReviewId(), ofTeam, "CONVERSATION", "WITHHELD", "VOLUME_CAPPED", false);
+        rows.feedback(shown.getReviewId(), shown, "PRACTICE_PAGE", "WITHHELD", "WORKSPACE_DELIVERY_PAUSED", false);
+        rows.feedback(ofTeam.getReviewId(), ofTeam, "PRACTICE_PAGE", "WITHHELD", "VOLUME_CAPPED", false);
     }
 
     @Test
@@ -314,6 +314,55 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(resultHistory.recordedBetween(ws, other, Instant.EPOCH, Instant.now()))
                 .isFalse();
+    }
+
+    @Test
+    void shouldKeepConversationDeliveryOutOfReviewCountsAndLineageForEveryRole() {
+        long admin = Objects.requireNonNull(data.member(ws).getId());
+        role(admin, "ADMIN");
+        var staff = List.of(ReviewIntegrationData.memberToken(scm), "mock-jwt-member-" + admin);
+        var before = staff.stream().map(this::reviewAnswers).toList();
+        var delivered = rows.feedback(shown.getReviewId(), shown, "CONVERSATION", "DELIVERED", null, true);
+        rows.feedback(shown.getReviewId(), shown, "CONVERSATION", "WITHHELD", "VOLUME_CAPPED", false);
+
+        assertThat(staff.stream().map(this::reviewAnswers).toList()).isEqualTo(before);
+        for (String token : staff) {
+            assertThat(body("/practices/reviews/feedback", token)).contains(shownOnWork.toString());
+            get("/practices/reviews/feedback/" + delivered, token)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+            get("/practices/reviews/lineage?kind=FEEDBACK&feedbackId=" + delivered, token)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+        var response = "/practices/feedback/" + delivered + "/response";
+        get(response).expectStatus().isOk().expectBody(Void.class);
+        var member = "mock-jwt-member-" + data.member(ws).getId();
+        get("/practices/reviews/feedback/" + delivered, member)
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        for (var token : List.of(member, "mock-jwt-member-" + admin))
+            get(response, token).expectStatus().isNotFound().expectBody(Void.class);
+    }
+
+    private List<String> reviewAnswers(String token) {
+        return List.of(
+                        "",
+                        "/" + shown.getReviewId(),
+                        "/tab-counts",
+                        "/results?reviewId=" + shown.getReviewId(),
+                        "/results/" + shown.getId(),
+                        "/lineage?kind=REVIEW&reviewId=" + shown.getReviewId(),
+                        "/lineage?kind=RESULT&resultId=" + shown.getId(),
+                        "/feedback",
+                        "/feedback/reasons",
+                        "/feedback/locations")
+                .stream()
+                .map(path -> body("/practices/reviews" + path, token))
+                .toList();
     }
 
     /**

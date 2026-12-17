@@ -544,6 +544,8 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewWaiting
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewWaitingRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwnerRepository

@@ -57,7 +57,7 @@ Nothing makes them agree before they continue, and nothing they must read leaves
 A surface that shows or collects information about a person says who can see it.
 It says so before the person writes, shares, or publishes.
 
-- Do: the disagreement band says "Workspace admins read your sentence, not the card".
+- Do: the disagreement band says "Only you can see your disagreement and your reason".
 - Do not: show the Practice profile without a sentence on who else can see it.
 - Rests on: [Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy), [Design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles).
 
