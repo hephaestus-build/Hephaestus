@@ -637,7 +637,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         long repositoryId = Objects.requireNonNull(
                 Objects.requireNonNull(mirror.getRepository()).getId());
         boolean recordedWhole = Boolean.TRUE.equals(whole);
-        assertThat(jdbc.queryForObject("SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id)).isEqualTo(recordedWhole);
+        assertThat(jdbc.queryForObject(
+                        "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
+                .isEqualTo(recordedWhole);
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionRead(repositoryId))
                 .isEqualTo(!recordedWhole);
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionReadSince(

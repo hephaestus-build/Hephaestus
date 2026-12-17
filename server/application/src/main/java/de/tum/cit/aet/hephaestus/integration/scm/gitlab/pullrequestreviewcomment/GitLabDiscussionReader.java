@@ -75,12 +75,11 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
                     boolean refused = false;
                     for (var node : nodes) {
                         if (Boolean.TRUE.equals(node.get("internal"))) internal = true;
-                        else if (!notes.processNoteNode(node, work, read.connection().providerId(), workspaceId))
-                            refused = true;
+                        else if (!notes.processNoteNode(
+                                node, work, read.connection().providerId(), workspaceId)) refused = true;
                     }
                     var unstored = UnstoredNotes.observed(internal, refused);
-                    if (issues.recordIssueDiscussion(
-                                    workspaceId, target.id(), work.getCommentsCount(), count, unstored)
+                    if (issues.recordIssueDiscussion(workspaceId, target.id(), work.getCommentsCount(), count, unstored)
                             != 1) return Outcome.NOT_ADMITTED;
                     return Outcome.forNotes(unstored);
                 })

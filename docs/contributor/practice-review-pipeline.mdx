@@ -566,6 +566,7 @@ Admission can withhold the result as `source_unavailable` with the recorded limi
 A complete GitLab discussion needs both a read that reached the end and `NONE`.
 After a read reaches the end, a known note gap alone triggers neither another read before capture nor a backfill restart.
 A webhook can report an internal note. Only a later whole sync can clear a gap, even if the provider now reports zero notes.
+
 GitHub has no internal notes and leaves the column null. A refused GitHub node keeps the read incomplete.
 Only manual GitHub repair checks unfinished discussions.
 

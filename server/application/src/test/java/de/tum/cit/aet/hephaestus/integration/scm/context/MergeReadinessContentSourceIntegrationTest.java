@@ -994,11 +994,15 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
 
     @ParameterizedTest
     @NullSource
-    @EnumSource(value = UnstoredNotes.class, names = {"INTERNAL", "REFUSED"})
+    @EnumSource(
+            value = UnstoredNotes.class,
+            names = {"INTERNAL", "REFUSED"})
     void shouldKeepDiscussionListsPartialAfterAWholeReadWithoutProofOfStorage(@Nullable UnstoredNotes notes) {
         var mr = mergeRequest(course, 88, false, MergeStateStatus.UNSTABLE, CheckState.SUCCESS, HEAD);
-        jdbcTemplate.update("UPDATE issue SET discussion_unstored_notes = ? WHERE id = ?",
-                notes == null ? null : notes.name(), mr.getId());
+        jdbcTemplate.update(
+                "UPDATE issue SET discussion_unstored_notes = ? WHERE id = ?",
+                notes == null ? null : notes.name(),
+                mr.getId());
         var entry = source.inspect(workspace.getId(), accountId(student), mr.getId())
                 .path("pullRequests")
                 .get(0);
@@ -1032,7 +1036,8 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         mr.setCreatedAt(Instant.now());
         mr.setUpdatedAt(Instant.now());
         pullRequestRepository.saveAndFlush(mr);
-        jdbcTemplate.update("UPDATE issue SET discussion_read_whole = TRUE, discussion_unstored_notes = 'NONE' WHERE id = ?",
+        jdbcTemplate.update(
+                "UPDATE issue SET discussion_read_whole = TRUE, discussion_unstored_notes = 'NONE' WHERE id = ?",
                 mr.getId());
         return mr;
     }

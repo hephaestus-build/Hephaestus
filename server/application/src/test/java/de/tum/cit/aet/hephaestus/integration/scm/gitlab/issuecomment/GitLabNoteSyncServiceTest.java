@@ -155,7 +155,9 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         var issue = parent();
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment()).thenReturn(null);
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any()))
+                .thenReturn(new IssueComment())
+                .thenReturn(null);
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, issue)).isOne();
 
@@ -168,7 +170,8 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(page(false));
         when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
 
-        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent())).isOne();
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent()))
+                .isOne();
 
         verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any());
     }
@@ -235,13 +238,20 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
     /** One page of issue #3's notes, holding one user comment. */
     private static ClientGraphQlResponse page(boolean hasNextPage) {
         List<Map<String, Object>> nodes = List.of(Map.of(
-                "id", hasNextPage ? "gid://gitlab/Note/501" : "gid://gitlab/Note/502",
-                "body", "Please add a regression test.",
-                "system", false,
-                "internal", false,
-                "createdAt", "2026-04-15T10:23:58.766+02:00",
-                "updatedAt", "2026-04-15T10:23:58.766+02:00",
-                "author", Map.of("id", "gid://gitlab/User/90002", "username", "erika.maria.sample")));
+                "id",
+                hasNextPage ? "gid://gitlab/Note/501" : "gid://gitlab/Note/502",
+                "body",
+                "Please add a regression test.",
+                "system",
+                false,
+                "internal",
+                false,
+                "createdAt",
+                "2026-04-15T10:23:58.766+02:00",
+                "updatedAt",
+                "2026-04-15T10:23:58.766+02:00",
+                "author",
+                Map.of("id", "gid://gitlab/User/90002", "username", "erika.maria.sample")));
         assertVendorCouldReturn(GITLAB, DOCUMENT, "project.issue.notes.nodes", nodes);
         Map<String, @Nullable Object> pageInfo = new HashMap<>();
         pageInfo.put("hasNextPage", hasNextPage);

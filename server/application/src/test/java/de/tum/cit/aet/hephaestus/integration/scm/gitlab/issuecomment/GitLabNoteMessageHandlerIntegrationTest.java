@@ -316,10 +316,12 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
         if (mergeRequest)
             assertThat(pullRequestRepository.recordMergeRequestDiscussion(workspaceId, id, true, before))
                     .isOne();
-        else assertThat(issueRepository.recordIssueDiscussion(workspaceId, id, null, 0, before)).isOne();
+        else
+            assertThat(issueRepository.recordIssueDiscussion(workspaceId, id, null, 0, before))
+                    .isOne();
         String file = mergeRequest ? "note.mergerequest.create" : "note.issue.create";
-        var payload = (ObjectNode) objectMapper.readTree(new ClassPathResource("gitlab/" + file + ".json")
-                .getContentAsString(StandardCharsets.UTF_8));
+        var payload = (ObjectNode) objectMapper.readTree(
+                new ClassPathResource("gitlab/" + file + ".json").getContentAsString(StandardCharsets.UTF_8));
         ((ObjectNode) payload.get("object_attributes")).put("internal", true);
 
         handleOnRoute(objectMapper.treeToValue(payload, GitLabNoteEventDTO.class));

@@ -199,7 +199,9 @@ public class IssueDetailSource implements ContentSource {
         var provider = providers.findById(scope.providerId()).orElse(null);
         var kind = provider == null ? null : provider.kind();
         var limitation = ScmDiscussionSource.limitation(
-                kind, expectedComments != null && expectedComments <= latest.size(), issue.getDiscussionUnstoredNotes());
+                kind,
+                expectedComments != null && expectedComments <= latest.size(),
+                issue.getDiscussionUnstoredNotes());
         node.put("commentsStatus", commentsCut ? "TRUNCATED" : limitation == null ? "COMPLETE" : "PARTIAL");
         node.put("commentsTotal", issue.getCommentsCount());
 

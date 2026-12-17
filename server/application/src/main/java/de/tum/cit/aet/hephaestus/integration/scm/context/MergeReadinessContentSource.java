@@ -282,8 +282,9 @@ public class MergeReadinessContentSource implements ContentSource {
     private ObjectNode describe(long workspaceId, long developerId, long providerId, PullRequest pr, boolean change) {
         // Only a whole provider read can establish what is absent from a discussion.
         var kind = pr.getProvider().kind();
-        boolean notReadWhole = ScmDiscussionSource.limitation(
-                kind, pr.getDiscussionReadWhole(), pr.getDiscussionUnstoredNotes()) != null;
+        boolean notReadWhole =
+                ScmDiscussionSource.limitation(kind, pr.getDiscussionReadWhole(), pr.getDiscussionUnstoredNotes())
+                        != null;
         ObjectNode node = objectMapper.createObjectNode();
         node.put("pullRequestId", pr.getId());
         node.put("resource", resourceOf(pr.getId()));

@@ -250,14 +250,19 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     @ParameterizedTest
     @NullSource
-    @EnumSource(value = UnstoredNotes.class, names = {"INTERNAL", "REFUSED"})
+    @EnumSource(
+            value = UnstoredNotes.class,
+            names = {"INTERNAL", "REFUSED"})
     void shouldKeepLinkedIssueCommentsPartialWithoutProofOfStorage(@Nullable UnstoredNotes notes) {
         var work = issue(course, 14, student, "Work");
         work.setCommentsCount(0);
         issueRepository.saveAndFlush(work);
-        if (notes != null) assertThat(issueRepository.recordIssueDiscussion(
-                workspace.getId(), work.getId(), 0, 0, notes)).isOne();
-        var detail = issueDetail.inspect(workspace.getId(), accountId(student), work.getId()).path("issue");
+        if (notes != null)
+            assertThat(issueRepository.recordIssueDiscussion(workspace.getId(), work.getId(), 0, 0, notes))
+                    .isOne();
+        var detail = issueDetail
+                .inspect(workspace.getId(), accountId(student), work.getId())
+                .path("issue");
         assertThat(detail.path("commentsStatus").asString()).isEqualTo("PARTIAL");
     }
 
@@ -266,8 +271,8 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         var work = issue(course, 14, student, "Work");
         work.setCommentsCount(0);
         issueRepository.saveAndFlush(work);
-        assertThat(issueRepository.recordIssueDiscussion(
-                workspace.getId(), work.getId(), 0, 0, UnstoredNotes.NONE)).isOne();
+        assertThat(issueRepository.recordIssueDiscussion(workspace.getId(), work.getId(), 0, 0, UnstoredNotes.NONE))
+                .isOne();
         var empty = issueDetail
                 .inspect(workspace.getId(), accountId(student), work.getId())
                 .path("issue");

@@ -414,7 +414,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
             answerRecordingTheTransaction(
                     spec, GraphQlResponses.of(Map.of("repository", Map.of("pullRequest", incomplete)), List.of()));
             reader.read(workspaceId, target);
-            assertThat(jdbc.queryForObject("SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id)).isFalse();
+            assertThat(jdbc.queryForObject(
+                            "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
+                    .isFalse();
         }
 
         var complete = Map.of("comments", empty, "reviews", empty, "reviewThreads", empty);
@@ -422,7 +424,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 spec, GraphQlResponses.of(Map.of("repository", Map.of("pullRequest", complete)), List.of()));
         reader.read(workspaceId, target);
 
-        assertThat(jdbc.queryForObject("SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id)).isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
+                .isTrue();
         assertThat(threadCapture(id).completeness())
                 .containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.COMPLETE);
         assertThat(askedInTransaction).isNotEmpty().containsOnly(false);
@@ -522,7 +526,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(storedPull.getDiscussionUnstoredNotes()).isNull();
         if (expected == Outcome.NOTE_NOT_STORED)
             assertThat(storedPull.getDiscussionReadWhole()).isFalse();
-        assertThat(jdbc.queryForObject("SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id)).isEqualTo(complete);
+        assertThat(jdbc.queryForObject(
+                        "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
+                .isEqualTo(complete);
         assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
                 .containsExactlyElementsOf(storedComments == 1 ? List.of("Run both examples") : List.of());
         assertThat(jdbc.queryForList("SELECT body FROM pull_request_review WHERE pull_request_id=?", String.class, id))

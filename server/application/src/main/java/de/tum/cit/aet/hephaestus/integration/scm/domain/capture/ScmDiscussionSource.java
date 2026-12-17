@@ -50,7 +50,8 @@ public interface ScmDiscussionSource {
     /** Only GitLab reports unstored notes separately from read progress. Older rows have no observation. */
     static @Nullable String limitation(
             @Nullable IntegrationKind kind, @Nullable Boolean readWhole, @Nullable UnstoredNotes notes) {
-        if (notes != null && notes != UnstoredNotes.NONE) return Outcome.forNotes(notes).name();
+        if (notes != null && notes != UnstoredNotes.NONE)
+            return Outcome.forNotes(notes).name();
         if (!Boolean.TRUE.equals(readWhole) || (kind != IntegrationKind.GITHUB && notes == null))
             return ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE;
         return null;

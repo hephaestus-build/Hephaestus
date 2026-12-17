@@ -243,7 +243,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         fixture(IdentityProviderType.GITLAB);
         long id = issue("PULL_REQUEST", 1, null);
         if (whole != null)
-            assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, id, whole, missing)).isOne();
+            assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, id, whole, missing))
+                    .isOne();
         var pr = pullRequests.findByIdForReviewContext(id).orElseThrow();
         var repository = Objects.requireNonNull(pr.getRepository());
         var clients = mock(GitLabGraphQlClientProvider.class);
@@ -308,13 +309,16 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(SyncResult.Status.COMPLETED);
 
         verify(client).documentName("GetMergeRequestDiscussions");
-        assertThat(pullRequests.findById(id).orElseThrow().getDiscussionUnstoredNotes()).isEqualTo(UnstoredNotes.NONE);
+        assertThat(pullRequests.findById(id).orElseThrow().getDiscussionUnstoredNotes())
+                .isEqualTo(UnstoredNotes.NONE);
         assertThat(jdbc.queryForObject("SELECT discussion_read_whole FROM issue WHERE id = ?", Boolean.class, id))
                 .isTrue();
     }
 
     @ParameterizedTest
-    @EnumSource(value = UnstoredNotes.class, names = {"INTERNAL", "REFUSED"})
+    @EnumSource(
+            value = UnstoredNotes.class,
+            names = {"INTERNAL", "REFUSED"})
     void shouldClearTheGapWhenTheLastUnstoredIssueNoteIsDeleted(UnstoredNotes missing) {
         fixture(IdentityProviderType.GITLAB);
         long id = issue("ISSUE", 1, null);
@@ -322,8 +326,19 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var parent = issues.findDiscussionTarget(workspaceId, id).orElseThrow();
         var clients = mock(GitLabGraphQlClientProvider.class);
         var end = Map.of("hasNextPage", false);
-        var node = Map.of("id", "gid://gitlab/Issue/1", "iid", "1", "title", "Work",
-                "state", "opened", "confidential", false, "userNotesCount", 0);
+        var node = Map.of(
+                "id",
+                "gid://gitlab/Issue/1",
+                "iid",
+                "1",
+                "title",
+                "Work",
+                "state",
+                "opened",
+                "confidential",
+                false,
+                "userNotesCount",
+                0);
         var listing = Map.of("issues", Map.of("nodes", List.of(node), "pageInfo", end, "count", 1));
         var empty = Map.of("issue", Map.of("notes", Map.of("nodes", List.of(), "pageInfo", end, "count", 0)));
         when(clients.forScope(workspaceId)).thenReturn(ScriptedGraphQlClient.of(request -> {
@@ -335,16 +350,27 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             return Mono.just(GraphQlResponses.of(Map.of("project", data), List.of()));
         }));
         when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
-        var properties = new GitLabProperties("https://example.com", Duration.ofSeconds(3),
-                Duration.ofSeconds(3), Duration.ZERO, Duration.ofMinutes(5));
+        var properties = new GitLabProperties(
+                "https://example.com",
+                Duration.ofSeconds(3),
+                Duration.ofSeconds(3),
+                Duration.ZERO,
+                Duration.ofMinutes(5));
         var responses = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
-        var notes = new GitLabNoteSyncService(clients, responses, mock(), properties,
-                new TransactionTemplate(transactions), projectAdmission, issues);
+        var notes = new GitLabNoteSyncService(
+                clients,
+                responses,
+                mock(),
+                properties,
+                new TransactionTemplate(transactions),
+                projectAdmission,
+                issues);
         var processor = mock(GitLabIssueProcessor.class);
         when(processor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(parent));
         var sync = new GitLabIssueSyncService(clients, responses, processor, notes, properties, projectAdmission);
 
-        assertThat(sync.syncIssues(workspaceId, parent.requireRepository(), null).status())
+        assertThat(sync.syncIssues(workspaceId, parent.requireRepository(), null)
+                        .status())
                 .isEqualTo(SyncResult.Status.COMPLETED);
 
         var stored = issues.findById(id).orElseThrow();

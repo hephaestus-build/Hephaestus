@@ -238,11 +238,16 @@ public class GitLabNoteSyncService {
             admission.runWrite(
                     read,
                     () -> issues.recordIssueDiscussion(
-                            scopeId, Objects.requireNonNull(parent.getId()), parent.getCommentsCount(), received, unstored));
+                            scopeId,
+                            Objects.requireNonNull(parent.getId()),
+                            parent.getCommentsCount(),
+                            received,
+                            unstored));
         } else if (unstored != UnstoredNotes.NONE) {
             admission.runWrite(
                     read,
-                    () -> issues.recordUnstoredNote(scopeId, read.repositoryId(), parent.getNumber(), Issue.class, unstored));
+                    () -> issues.recordUnstoredNote(
+                            scopeId, read.repositoryId(), parent.getNumber(), Issue.class, unstored));
         }
 
         if (reportedTotalCount >= 0 && totalSynced + totalSkipped < reportedTotalCount) {
