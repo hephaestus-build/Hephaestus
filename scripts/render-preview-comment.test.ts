@@ -782,6 +782,15 @@ void test("names the changes that a capped review found", () => {
 		description,
 		"Visual diff: 109 changed in 150 of 4728 affected, capped. Evidence, not approval.",
 	);
+	const added = {
+		...report,
+		added: [{ ...storyRow("button--new"), presence: "added" }],
+		unchanged: 40,
+	};
+	assert.equal(
+		previewStatus(parseVisualReview(added, reportHead)).description,
+		"Visual diff: 109 changed, 1 added in 150 of 4728 affected, capped. Evidence, not approval.",
+	);
 });
 
 void test("posts success for a preview-only review", () => {

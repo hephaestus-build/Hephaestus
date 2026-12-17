@@ -2307,8 +2307,10 @@ Chromatic hosts the Storybook and its `visual-review/index.html` page.
 The **Visual review** job supplies the images.
 Use the [review steps](./local-development.mdx#review-a-ui-change) to open the page and check the changes.
 
-**Preview / Storybook** shows success with the diff counts, the story limit, or the preview-only message.
+**Preview / Storybook** shows success with the diff counts or the preview-only message.
+If the review reached the story limit, the counts name what it found in the stories that it diffed.
 The counts include unstable stories.
+
 If a story could not render, the diff is not complete, and the status shows an error with the counts.
 If the preview or diff fails, the status shows an error with the cause.
 The visual review gives evidence to the reviewer.
