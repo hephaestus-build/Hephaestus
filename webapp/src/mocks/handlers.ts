@@ -103,6 +103,9 @@ export const handlers = [
 		HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 	),
 	reviewCoverageHandler,
+	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
+	// page shows no copy.
+	http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", notFound),
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),

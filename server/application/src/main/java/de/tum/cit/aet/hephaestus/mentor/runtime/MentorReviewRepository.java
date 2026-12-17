@@ -12,8 +12,8 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * The review intake's SQL: it opens a sealed review's request and attempt, or records why it opened none. Row-level
- * security scopes every statement but the owner list to the bound account. Its locks are {@code SKIP LOCKED}, so the
- * pass never waits.
+ * security scopes every statement but the owner and due lists to the bound account. Its locks are
+ * {@code SKIP LOCKED}, so the pass never waits.
  */
 @WorkspaceAgnostic(
         "The mentor's rows are owned by an account or a team; row-level security scopes them to the bound owner")

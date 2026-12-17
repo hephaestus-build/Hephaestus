@@ -92,6 +92,9 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     private ConversationFeedbackErasure conversationFeedbackErasure;
 
     @Autowired
+    private ConversationContextFence contextFence;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -166,7 +169,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                         conversationFeedbackErasure,
                         messages,
                         mock(ConversationEntryService.class),
-                        mock(ConversationContextFence.class),
+                        contextFence,
                         event -> {},
                         (kind, refs) -> {}),
                 true,

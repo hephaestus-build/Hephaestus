@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.sync;
 import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -49,6 +50,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.organization.GitHubOrgan
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubCollaboratorSyncService;
+import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
 import de.tum.cit.aet.hephaestus.integration.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubWorkspaceDataSyncTrigger;
@@ -345,7 +347,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 teams,
                 mock(GitHubOrganizationSyncService.class),
                 metadata,
-                mock(GitHubCollaboratorSyncService.class),
+                collaboratorsThatListNoOne(),
                 mock(GitHubCommitBackfillService.class),
                 mock(CommitAuthorEnrichmentService.class),
                 mock(CommitMetadataEnrichmentService.class),
@@ -532,5 +534,13 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .filter(candidate -> candidate.getNameWithOwner().equals(repository.getNameWithOwner()))
                 .findFirst()
                 .orElseThrow();
+    }
+
+    /** The collaborator service as a sync of a repository with no collaborators finds it: a complete, empty listing. */
+    private static GitHubCollaboratorSyncService collaboratorsThatListNoOne() {
+        GitHubCollaboratorSyncService collaborators = mock(GitHubCollaboratorSyncService.class);
+        when(collaborators.listCollaborators(any(), any(), anyLong()))
+                .thenReturn(new CollaboratorListing(CollaboratorListing.Outcome.COMPLETE, List.of(), Instant.now()));
+        return collaborators;
     }
 }

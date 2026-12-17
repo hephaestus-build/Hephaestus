@@ -6,16 +6,20 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.handler.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -23,6 +27,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.ProcessingContextFactory;
+import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.dto.GitHubMemberEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -34,12 +39,21 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -48,6 +62,10 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     // The handler reads GitHub's current collaborator access; a plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
+    private final RepositoryAccessNarrowing readers = mock(RepositoryAccessNarrowing.class);
+
+    @Autowired
+    private IdentityProviderLookup providerLookup;
 
     private GitHubMemberMessageHandler handler;
 
@@ -76,6 +94,12 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private RepositoryRepository repositoryRepository;
 
     @Autowired
+    private RepositoryObservationStore observations;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -101,8 +125,10 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 contextFactory,
                 userProcessor,
                 collaboratorRepository,
+                observations,
                 scopeIdResolver,
                 accessReader,
+                new GitHubReaderRemovals(readers, repositoryRepository, providerLookup),
                 deserializer,
                 transactionTemplate);
         githubReportsCollaborator("write");
@@ -205,13 +231,19 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
             userRepository.save(member);
         }
 
-        // Load remove event
+        // Load remove event; GitHub reports the person without access
         GitHubMemberEventDTO removeEvent = loadPayload("member.removed");
+        githubReportsCollaborator(null);
 
         handler.dispatchEvent(removeEvent);
 
-        // Then - handler processes without error
+        // Then - the removal reaches the monitors' readers, though the mirror held no collaborator row for the person
         assertThat(removeEvent.action()).isEqualTo("removed");
+        verify(readers)
+                .recordReaderRemoved(
+                        Objects.requireNonNull(gitProvider.getId()),
+                        required(removeEvent.member().getDatabaseId()),
+                        List.of(required(removeEvent.repository().id())));
     }
 
     @Test
@@ -244,6 +276,89 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
         handler.dispatchEvent(loadPayload("member.removed"));
 
         assertThat(storedCollaborator()).isPresent();
+    }
+
+    /**
+     * A single grant is no complete listing: after it, the stored collaborators prove nothing about who may read the
+     * repository until the next complete listing. A removal only narrows, so the proof stays.
+     */
+    @Test
+    void shouldStopProvingTheReadersWhenAGrantArrivesButNotWhenOneIsRemoved() throws Exception {
+        listedNow();
+        handler.dispatchEvent(loadPayload("member.added"));
+        assertThat(storedCollaborator()).isPresent();
+        assertThat(readersListed()).as("after a grant").isFalse();
+
+        listedNow();
+        githubReportsCollaborator(null);
+        handler.dispatchEvent(loadPayload("member.removed"));
+        assertThat(storedCollaborator()).isEmpty();
+        assertThat(readersListed()).as("after a removal").isTrue();
+    }
+
+    /**
+     * A grant that arrives while a complete listing holds the repository row waits for that listing, then clears its
+     * time: the listing named the readers before the grant, so together they prove nothing. The time starts empty, as
+     * after the update.
+     */
+    @Test
+    void shouldClearTheTimeOfAListingThatCommitsWhileAGrantWaitsForIt() throws Exception {
+        long repositoryId = Objects.requireNonNull(testRepository.getId());
+        CountDownLatch stamped = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger listingBackend = new AtomicInteger();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> listing = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                observations.readersListed(repositoryId, Instant.now());
+                listingBackend.set(
+                        Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                stamped.countDown();
+                try {
+                    assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+            }));
+            Future<?> grant;
+            try {
+                assertThat(stamped.await(30, TimeUnit.SECONDS)).isTrue();
+                GitHubMemberEventDTO added = loadPayload("member.added");
+                grant = executor.submit(() -> handler.dispatchEvent(added));
+                awaitBlockedBy(listingBackend.get(), grant);
+            } finally {
+                release.countDown();
+            }
+            listing.get(30, TimeUnit.SECONDS);
+            grant.get(30, TimeUnit.SECONDS);
+        }
+
+        assertThat(storedCollaborator()).isPresent();
+        assertThat(readersListed()).isFalse();
+    }
+
+    /** Until a session waits on a lock that the backend {@code pid} holds, or {@code waiting} ends without waiting. */
+    private void awaitBlockedBy(int pid, Future<?> waiting) {
+        Awaitility.await().atMost(20, TimeUnit.SECONDS).until(() -> {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            return waiting.isDone()
+                    || Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class,
+                            pid));
+        });
+    }
+
+    private void listedNow() {
+        jdbc.update(
+                "UPDATE repository SET readers_listed_at = statement_timestamp() WHERE id = ?", testRepository.getId());
+    }
+
+    private boolean readersListed() {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT readers_listed_at IS NOT NULL FROM repository WHERE id = ?",
+                Boolean.class,
+                testRepository.getId()));
     }
 
     @Test

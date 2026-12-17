@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.core.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
@@ -17,6 +18,8 @@ import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +48,7 @@ public class AccountService {
     private final LoginProviderRepository loginProviders;
 
     private final PrivacyJournal journal;
+    private final AuthIntentCookie authIntentCookie;
 
     public AccountService(
             AccountRepository accountRepository,
@@ -55,7 +59,9 @@ public class AccountService {
             Clock clock,
             GitProviderRegistry providers,
             PrivacyJournal journal,
-            LoginProviderRepository loginProviders) {
+            LoginProviderRepository loginProviders,
+            AuthIntentCookie authIntentCookie) {
+        this.authIntentCookie = authIntentCookie;
         this.journal = journal;
         this.loginProviders = loginProviders;
         this.accountRepository = accountRepository;
@@ -65,6 +71,11 @@ public class AccountService {
         this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.providers = providers;
+    }
+
+    public AuthIntentCookie.@Nullable Confirmation takeLinkConfirmation(
+            HttpServletRequest request, HttpServletResponse response, long accountId) {
+        return authIntentCookie.takeConfirmation(request, response, accountId);
     }
 
     public Account requireById(Long id) {

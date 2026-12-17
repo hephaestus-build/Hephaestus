@@ -85,13 +85,14 @@ Research exports keep their own rules. See [Research program](./research-program
 ## No per-person views for admins
 
 On this page, admins are instance admins, workspace admins and workspace owners.
-No admin view names the person of a practice result, a problem or a piece of feedback ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
+Practice reviews have no filter by person ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
 
-- Admins see results, problems and feedback on practice pages and in conversations with no names.
+- Admins see results, problems and the delivery status of feedback on practice pages without names.
   Each result still shows the work it is about, and the provider shows who wrote that work.
-  The Practice reviews lists have no filter by person.
+- Practice reviews omit feedback for conversations, including its delivery status and time.
 - Feedback on the work always names its developer, because the work names its developer.
   Hephaestus posts it only when a workspace admin has turned on work copies.
+- You can mark an observation incorrect and give your own reason.
 - No admin screen shows a developer's answer to feedback, and no filter selects by one.
   This includes a disagreement, its note, its time and the fact that it exists (ADR 0164, amendment of 2026-12-05).
   A Disagree or Not applicable answer keeps that point out of later feedback on the same work.

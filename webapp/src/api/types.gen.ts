@@ -1241,7 +1241,7 @@ export type Conversation = {
 	/**
 	 * The conversation tree generation. A removal advances it and invalidates older partial answers.
 	 */
-	scopeEpoch?: number;
+	scopeEpoch: number;
 	/**
 	 * The newest threads, latest activity first
 	 */
@@ -1555,7 +1555,7 @@ export type ConversationTurn = {
 	/**
 	 * The conversation tree generation. A removal advances it and invalidates older partial answers.
 	 */
-	scopeEpoch?: number;
+	scopeEpoch: number;
 	status: ConversationTurnStatus;
 	surface: ConversationTurnSurface;
 	/**
@@ -2478,6 +2478,17 @@ export type FeedbackCard =
 			copyState: "WITHHELD";
 	  } & WithheldCard);
 
+export type FeedbackCardCopyState =
+	| "NONE"
+	| "STAGED"
+	| "APPROVAL_REQUIRED"
+	| "POSTING"
+	| "READBACK_FAILED"
+	| "POSTED"
+	| "WITHDRAWN"
+	| "DEADLINE_PASSED"
+	| "WITHHELD";
+
 export type FeedbackCheck = {
 	allowed: boolean;
 	checkedAt: Date;
@@ -2506,10 +2517,6 @@ export type FeedbackClosedBy = "WORK" | "DEVELOPER" | "PRACTICE_CHANGED";
 
 export type FeedbackCopy = {
 	body: string | null;
-	/**
-	 * The Hephaestus answer that showed a conversation copy
-	 */
-	conversationEntryId: string | null;
 	endLine: null | number;
 	externalRef: string | null;
 	externalUrl: string | null;
@@ -2550,6 +2557,14 @@ export type FeedbackCopyState =
 	| "FAILED"
 	| "WITHHELD"
 	| "RETRACTED";
+
+/**
+ * What a practice-page card says about its copy on the work before the person opens the copy.
+ */
+export type FeedbackCopySummary = {
+	deadline: Date | null;
+	state: FeedbackCardCopyState;
+};
 
 export type FeedbackDecision = {
 	action: FeedbackDecisionAction;
@@ -3487,6 +3502,8 @@ export type IdentityView = {
 	displayName?: string;
 	id: number;
 	lastLoginAt?: Date;
+	linkConfirmation?: string;
+	linkedAt?: Date;
 	providerType: string;
 	subject: string;
 	username?: string;
@@ -5563,6 +5580,7 @@ export type PracticePageFeedback = {
 	cleanWork: Array<PracticePageCleanWork>;
 	closedAt: Date | null;
 	closedBy: FeedbackClosedBy | null;
+	copy: FeedbackCopySummary | null;
 	evidence: Array<PracticePageEvidence>;
 	groupName: string | null;
 	groupSlug: string | null;

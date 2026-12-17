@@ -15,6 +15,10 @@ public record FigmaProperties(
         @DefaultValue("https://api.figma.com") String apiBaseUrl) {
 
     String origin(Environment environment) {
+        return origin(apiBaseUrl, environment, "hephaestus.integration.figma.api-base-url");
+    }
+
+    static String origin(String apiBaseUrl, Environment environment, String property) {
         try {
             var uri = new URI(apiBaseUrl);
             String host = uri.getHost();
@@ -35,7 +39,6 @@ public record FigmaProperties(
         } catch (URISyntaxException invalid) {
             // The parser's message repeats the input, which can contain credentials.
         }
-        throw new IllegalArgumentException(
-                "hephaestus.integration.figma.api-base-url requires an HTTPS origin or a local HTTP origin in dev");
+        throw new IllegalArgumentException(property + " requires an HTTPS origin or a local HTTP origin in dev");
     }
 }

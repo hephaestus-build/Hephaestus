@@ -264,6 +264,10 @@ Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and n
   It references a `practice_case` row and has no item.
 - **The item is a GitHub or GitLab item with roles, or a `team.*` item whose descriptor is reviewable.**
   A trial of a team item reads one submitted version, and only the admin who started it reads what it found (the coordinator, 2026-12-11).
+- **Only the admin who started a trial learns that it exists.**
+  To another admin, the trial reads as unknown in the trial detail, the review list and detail, coverage, lineage, item history, feedback checks, and the review queue.
+  This includes the MCP tools `list_reviews`, `get_review`, `get_review_queue`, and `get_review_health` (the coordinator, 2026-12-11).
+  Queue totals and stall detection count all jobs in the workspace. The queue head and the oldest wait in the queue and health reports use only reviews that the reader can see.
 - **A case trial runs only on a synthetic case.**
   A synthetic case is invented work that names no person.
   A labeled case about real work (decision 12) cannot run as a case trial.
@@ -311,11 +315,11 @@ This amends decisions 7 and 10 and the write tools in ADR 0110.
 - `create_practice` returns a draft, as a new folder does. Undo it with `remove_practice_draft`.
   Only a complete trial with a finished practice assignment (`TRIAL`, `COMPLETE`, `DONE`) on the exact current version permits `put_practice_in_use`.
   A matching digest alone does not qualify. Clearing the report does not undo a trial.
-- For a practice in use, `update_practice` saves the whole edit beside the current version when it changes the criteria, applicability, attribution, reads, script, scan or review limits.
+- For a practice in use, `update_practice` saves the whole edit beside the current version when it changes the name, `guidance.whyItMatters`, criteria, applicability, attribution, reads, script, scan or review limits.
   These fields decide which evidence counts and what judgement to make.
   The tool returns the current definition and a `proposedVersionId` to try.
-  Name, guidance, timing, line notes, reviewer choice and feedback mode can change directly.
-  The agent receives the name and `guidance.whyItMatters` as context. The review digest excludes both.
+  The agent receives the name and `guidance.whyItMatters` as context. The review digest includes both (ADR 0085 decision 3).
+  Other guidance, timing, line notes, reviewer choice and feedback mode can change directly.
 - A workspace admin can create, edit or put a practice in use directly in the web app.
   Show whether the version finished a trial. Only its requester can read the outcome.
   Approval of a proposed definition appends a new current version. The immutable trial version stays out of history.

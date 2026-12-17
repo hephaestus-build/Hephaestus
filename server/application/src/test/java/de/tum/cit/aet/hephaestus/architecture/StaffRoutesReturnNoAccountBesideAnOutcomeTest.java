@@ -151,7 +151,7 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
      * into a list of people. No filter selects by a developer's answer either (ADR 0164, amendment of 2026-12-05).
      */
     @Test
-    void shouldGiveStaffNoWayToListOrGroupCorrectionsByAuthor() {
+    void shouldGiveStaffNoWayToSelectResultsOrProblemsByAuthorOrDisagreement() {
         assertThat(parameters(ReviewResultFilterParams.class))
                 .containsExactly(
                         "reviewId",

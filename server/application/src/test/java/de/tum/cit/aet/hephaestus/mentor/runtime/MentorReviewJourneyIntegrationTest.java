@@ -255,6 +255,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private MentorAttemptRepository attemptRows;
 
     @Autowired
+    private MentorReviewSignals signals;
+
+    @Autowired
     private MentorReviewRepository reviewRows;
 
     @Autowired
@@ -339,7 +342,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
-                List.of(rules));
+                List.of(rules),
+                signals);
         // The runner holds no transaction: each step of the attempt store runs in its own, as the server's bean does.
         var proxy = new ProxyFactory(store);
         proxy.setProxyTargetClass(true);
@@ -700,7 +704,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
             assertThat(reviewItems(review)).containsExactly("TRIED null");
             assertThat(resultOutcomes(review)).isEmpty();
-            assertThat(producer(review)).containsExactly("LEGACY", null, null);
+            assertThat(producer(review)).hasSize(3).containsOnlyNulls();
             assertThat(handoffs(review)).isZero();
             assertThat(events(review)).isEmpty();
             assertThat(intake.admit(review.developerId(), 20)).isZero();

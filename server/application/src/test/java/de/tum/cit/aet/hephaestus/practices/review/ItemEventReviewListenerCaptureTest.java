@@ -102,7 +102,7 @@ class ItemEventReviewListenerCaptureTest {
     @ParameterizedTest
     @EnumSource(
             value = ItemCaptureCode.class,
-            names = {"SOURCE_NOT_READY", "CONSENT_WITHHELD", "CAPTURE_FAILED", "CHECKOUT_UNVERIFIED"})
+            names = {"SOURCE_NOT_READY", "CAPTURE_FAILED", "CHECKOUT_UNVERIFIED"})
     void shouldFailThePublicationOfACaptureFaultAndDecideNothing(ItemCaptureCode code) {
         offer(code);
 
@@ -184,6 +184,72 @@ class ItemEventReviewListenerCaptureTest {
                         ItemEventState.WITHHELD,
                         ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
         verify(events, never()).decide(eq(WORKSPACE), eq(older), any(), any(), any());
+    }
+
+    @Test
+    void shouldWaitOnlyOnTheOccasionWhosePinRefusedConsent() {
+        var older = twoOccasionWindow(ItemCaptureCode.CONSENT_WITHHELD);
+
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+                .doesNotThrowAnyException();
+
+        verify(events)
+                .decide(
+                        WORKSPACE,
+                        occasion,
+                        ItemEventState.RECORDED,
+                        ItemEventState.WAITING,
+                        ReviewRequestReason.CONSENT_WITHHELD);
+        verify(events, never()).decide(eq(WORKSPACE), eq(older), any(), any(), any());
+    }
+
+    @Test
+    void shouldRetryAnOccasionThatWaitsForConsentAtItsOwnReadinessEdge() {
+        offer(ItemCaptureCode.CONSENT_WITHHELD);
+        when(itemOptions.occasion(KIND, PUSHED)).thenReturn(OccasionKind.MILESTONE);
+        when(events.find(WORKSPACE, occasion))
+                .thenReturn(Optional.of(new ItemEventView(PUSHED, "head", ItemEventState.WAITING, NOW)));
+        when(events.open(WORKSPACE, ITEM))
+                .thenReturn(List.of(new ItemEventService.Open(
+                        occasion,
+                        PUSHED,
+                        "head",
+                        ItemEventState.WAITING,
+                        ReviewRequestReason.CONSENT_WITHHELD,
+                        NOW,
+                        NOW)));
+        doReturn(UUID.randomUUID()).when(reviews).request(any());
+
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+
+        verify(events, never()).windowCloses(any(), any());
+        verify(reviews)
+                .request(argThat(request -> occasion.equals(request.eventId())
+                        && request.coalesced().isEmpty()));
+    }
+
+    @Test
+    void shouldKeepAnOlderConsentReasonWhileTheNewerOccasionJoinsTheQuietWindow() {
+        var older = twoOccasionWindow(ItemCaptureCode.CONSENT_WITHHELD);
+        var newest = new ItemEventService.Open(occasion, PUSHED, "head", ItemEventState.RECORDED, null, NOW, NOW);
+        when(events.open(WORKSPACE, ITEM))
+                .thenReturn(List.of(
+                        new ItemEventService.Open(
+                                older,
+                                PUSHED,
+                                "earlier",
+                                ItemEventState.WAITING,
+                                ReviewRequestReason.CONSENT_WITHHELD,
+                                NOW.minusSeconds(60),
+                                NOW),
+                        newest));
+        var closes = NOW.plusSeconds(60);
+        when(events.windowCloses(KIND, List.of(newest))).thenReturn(closes);
+
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+
+        verify(events).hold(WORKSPACE, ITEM, List.of(newest), ReviewRequestReason.QUIET_WINDOW, closes);
+        verify(reviews, never()).request(any());
     }
 
     @Test

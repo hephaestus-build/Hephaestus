@@ -115,8 +115,9 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
 
     /**
      * The seal's own rule ({@link WorkPlaceScope#saysNothing}) over the job's admitted results, then whether a Not met
-     * result stays private only for its missing linked author. It reads only each result's outcome, author and public
-     * flag, so no text leaves and no copy is indexed.
+     * result stays private only for its missing linked author, or only for its practice's feedback mode or the work
+     * copy setting. It reads only each result's outcome, author and public flag, so no text leaves and no copy is
+     * indexed.
      */
     @Override
     public Optional<Silence> silence(SealedReviewRef review) {
@@ -128,14 +129,16 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
             if (!WorkPlaceScope.saysNothing(projection.results(job, rows).stream()
                     .<JsonNode>map(mapper::valueToTree)
                     .toList())) return Optional.<Silence>empty();
-            var unlinked = projection.unlinkedAuthorResultIds(job, rows);
-            return Optional.of(
-                    rows.stream()
-                                    .anyMatch(row -> unlinked.contains(row.id())
-                                            && row.candidate().outcome() == ResultOutcome.NOT_MET)
-                            ? Silence.NO_LINKED_AUTHOR
-                            : Silence.NOTHING_TO_SAY);
+            if (anyNotMet(rows, projection.unlinkedAuthorResultIds(job, rows)))
+                return Optional.of(Silence.NO_LINKED_AUTHOR);
+            if (anyNotMet(rows, projection.placeWithheldResultIds(job, rows))) return Optional.of(Silence.NOT_ENABLED);
+            return Optional.of(Silence.NOTHING_TO_SAY);
         }));
+    }
+
+    private static boolean anyNotMet(List<AdmittedResultSnapshot> rows, Set<UUID> ids) {
+        return rows.stream()
+                .anyMatch(row -> ids.contains(row.id()) && row.candidate().outcome() == ResultOutcome.NOT_MET);
     }
 
     @Override

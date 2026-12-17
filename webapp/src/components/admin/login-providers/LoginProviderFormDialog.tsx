@@ -26,13 +26,14 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 
-type ProviderType = "GITHUB" | "GITLAB" | "OIDC" | "SLACK" | "OUTLINE";
+type ProviderType = "GITHUB" | "GITLAB" | "OIDC" | "SLACK" | "OUTLINE" | "FIGMA";
 
 const PROVIDER_TYPE_ITEMS: { value: ProviderType; label: string }[] = [
 	{ value: "GITHUB", label: "GitHub" },
 	{ value: "GITLAB", label: "GitLab / self-hosted GitLab" },
 	{ value: "OIDC", label: "OpenID Connect (single sign-on)" },
 	{ value: "SLACK", label: "Slack / Sign in with Slack" },
+	{ value: "FIGMA", label: "Figma (connect-only)" },
 	{ value: "OUTLINE", label: "Outline (connect-only)" },
 ];
 
@@ -121,6 +122,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 
 	const needsBaseUrl = type === "GITLAB" || type === "OUTLINE" || type === "OIDC";
 	const isSlack = type === "SLACK";
+	const providerTypes = PROVIDER_TYPE_ITEMS.filter((item) => item.value !== "FIGMA" || isEdit);
 	const isOutline = type === "OUTLINE";
 	const isOidc = type === "OIDC";
 	// The issuer keys every identity that the provider signed in, so the server refuses to change it.
@@ -168,8 +170,9 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 			<DialogHeader>
 				<DialogTitle>{isEdit ? "Edit login provider" : "Add login provider"}</DialogTitle>
 				<DialogDescription>
-					Configure sign-in and connected-account providers. Slack and Outline are connect-only:
-					they appear in User settings, under Connected accounts, not on the public sign-in page.
+					Configure sign-in and connected-account providers. Slack, Outline, and Figma are
+					connect-only: they appear in User settings, under Connected accounts, not on the public
+					sign-in page.
 				</DialogDescription>
 			</DialogHeader>
 
@@ -197,7 +200,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 				<Field>
 					<FieldLabel id="lp-type-label">Provider type</FieldLabel>
 					<Select
-						items={PROVIDER_TYPE_ITEMS}
+						items={providerTypes}
 						value={type}
 						onValueChange={(v) => setType(toProviderType(v))}
 						disabled={isEdit}
@@ -206,7 +209,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent aria-labelledby="lp-type-label">
-							{PROVIDER_TYPE_ITEMS.map((item) => (
+							{providerTypes.map((item) => (
 								<SelectItem key={item.value} value={item.value}>
 									{item.label}
 								</SelectItem>
@@ -225,6 +228,12 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 							confidential client that uses the authorization code flow with PKCE (S256), the scopes{" "}
 							<code>openid profile email</code>, and this redirect URI:{" "}
 							<code className="break-all">{redirectUri}</code>
+						</FieldDescription>
+					)}
+					{type === "FIGMA" && editing && (
+						<FieldDescription>
+							Register this redirect URI in your Figma app.{" "}
+							<code className="break-all">{editing.redirectUri}</code>
 						</FieldDescription>
 					)}
 					{isOutline && (
@@ -297,6 +306,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 					<FieldLabel>Scopes</FieldLabel>
 					<Input
 						name="scopes"
+						disabled={type === "FIGMA"}
 						defaultValue={editing?.scopes ?? undefined}
 						placeholder={scopesPlaceholder(type)}
 					/>

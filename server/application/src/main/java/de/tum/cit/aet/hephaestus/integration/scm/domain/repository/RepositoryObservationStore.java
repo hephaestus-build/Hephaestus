@@ -139,6 +139,27 @@ public class RepositoryObservationStore implements Observations {
         return apply(read, observation);
     }
 
+    /**
+     * A complete collaborator listing, read from {@code listedFrom} on, replaced the stored collaborators of the
+     * repository: they prove who may read it. Call it first in the transaction that writes them: it takes the row
+     * lock, so listings replace the collaborators one at a time. A slow listing that commits after a newer one moves
+     * the time back with its rows, never ahead of them.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void readersListed(long repositoryId, Instant listedFrom) {
+        queries.markReadersListed(repositoryId, listedFrom);
+    }
+
+    /**
+     * The stored collaborators of the repository no longer prove who may read it. It always writes the row, even when
+     * the time is already empty, so it waits for a listing that holds the row lock: a grant written after it can then
+     * never share that listing's time.
+     */
+    @Transactional
+    public void readersUnlisted(long repositoryId) {
+        queries.clearReadersListed(repositoryId);
+    }
+
     /** Narrows a known mirror after a public check that the caller verified under the connection lifecycle lock. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void restrictPublicAccess(long providerId, long repositoryId, Instant checkedAt) {

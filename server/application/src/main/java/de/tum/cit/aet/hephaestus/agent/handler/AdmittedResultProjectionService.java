@@ -126,6 +126,11 @@ public class AdmittedResultProjectionService {
         return publicEligibility.unlinkedAuthorResultIds(job, admitted);
     }
 
+    /** See {@link PublicReviewEligibility#placeWithheldResultIds}. */
+    public Set<UUID> placeWithheldResultIds(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
+        return publicEligibility.placeWithheldResultIds(job, admitted);
+    }
+
     public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(ReviewJob job, List<AdmittedResultSnapshot> rows) {
         return anchors(rows, inlineAnchors.placement(job));
     }

@@ -31,6 +31,12 @@ public interface AccountIdentityQuery {
     Optional<Long> resolveAccountId(Long providerId, String subject, @Nullable String teamId);
 
     /**
+     * The account that holds the link of this provider, subject and team, enabled or disabled. A disconnect disables
+     * the link but leaves it on its account, so an erasure that follows a person still finds them after it.
+     */
+    Optional<Long> resolveHolderAccountId(Long providerId, String subject, String teamId);
+
+    /**
      * Like {@link #resolveAccountId}, but requires an active account for admission to a new
      * interaction.
      */

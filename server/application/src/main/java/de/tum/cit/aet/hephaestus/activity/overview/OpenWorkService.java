@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRe
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceRepositoryMonitors;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -31,6 +32,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.SliceImpl;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** What is open for one member right now. */
@@ -56,8 +58,11 @@ public class OpenWorkService {
 
     private final WorkItemQueryRepository workItems;
     private final ActivityScopeResolver scopes;
+    private final ActivityPeopleService people;
+    private final WorkspaceRepositoryMonitors monitors;
 
-    @Transactional(readOnly = true)
+    // One snapshot: which repositories every member reads and their open work must come from the same commit.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OpenWorkDTO openWork(long workspaceId, String login) {
         User member = scopes.member(workspaceId, login);
         long userId = member.getId();
@@ -65,11 +70,16 @@ public class OpenWorkService {
         Set<Long> teamIds = scopes.memberTeams(workspaceId, member).stream()
                 .map(Team::getId)
                 .collect(Collectors.toSet());
-        Slice<PullRequest> reviewRequests = workItems.findReviewRequests(workspaceId, userId, first);
+        Set<Long> repositoryIds = people.readable(workspaceId, monitors.workspaceSourceRepositoryIds(workspaceId));
+        if (repositoryIds.isEmpty()) {
+            WorkItemListDTO none = list(new SliceImpl<Issue>(List.of()), Map.of(), Map.of());
+            return new OpenWorkDTO(none, none, none, none);
+        }
+        Slice<PullRequest> reviewRequests = workItems.findReviewRequests(workspaceId, repositoryIds, userId, first);
         Slice<PullRequest> teamReviewRequests = teamIds.isEmpty()
                 ? new SliceImpl<>(List.of())
-                : workItems.findTeamReviewRequests(workspaceId, userId, teamIds, first);
-        Slice<PullRequest> pullRequests = workItems.findOpenPullRequests(workspaceId, userId, first);
+                : workItems.findTeamReviewRequests(workspaceId, repositoryIds, userId, teamIds, first);
+        Slice<PullRequest> pullRequests = workItems.findOpenPullRequests(workspaceId, repositoryIds, userId, first);
         Map<Long, List<ReviewerDTO>> reviewers = reviewers(Stream.of(reviewRequests, teamReviewRequests, pullRequests)
                 .flatMap(slice -> slice.getContent().stream())
                 .toList());
@@ -78,7 +88,7 @@ public class OpenWorkService {
                 list(reviewRequests, reviewers, Map.of()),
                 list(teamReviewRequests, reviewers, requestedTeams),
                 list(pullRequests, reviewers, Map.of()),
-                list(workItems.findAssignedIssues(workspaceId, userId, first), Map.of(), Map.of()));
+                list(workItems.findAssignedIssues(workspaceId, repositoryIds, userId, first), Map.of(), Map.of()));
     }
 
     private Map<Long, List<TeamRefDTO>> requestedTeams(List<PullRequest> pullRequests, Set<Long> teamIds) {

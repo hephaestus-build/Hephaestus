@@ -456,7 +456,7 @@ class ScanCallGuardTest extends BaseUnitTest {
 
     /**
      * A mentor attempt has no review job: its call is budgeted on the review its attempt answers, and is served while
-     * the epoch's calls stay within twice the one call that its runner makes.
+     * the epoch's calls stay within twice the two calls that its runner makes: the first and the lean one after a cut.
      */
     @Test
     void shouldServeAMentorCallOnItsOwnReviewWithoutAReviewJob() {
@@ -466,6 +466,16 @@ class ScanCallGuardTest extends BaseUnitTest {
         assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .isEmpty();
         verify(jobs, never()).findCall(any(), anyLong());
+    }
+
+    /** A person's lean call after a cut answer is served while the epoch holds the first call and one retried call. */
+    @Test
+    void shouldServeAPersonsLeanCallAfterTwoCallsOfItsEpoch() {
+        ordinaryReview();
+        mentorAnswers(1L, 2);
+
+        assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+                .isEmpty();
     }
 
     @Test
