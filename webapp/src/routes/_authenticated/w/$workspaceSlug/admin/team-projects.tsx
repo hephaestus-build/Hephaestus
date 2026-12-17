@@ -7,12 +7,16 @@ import {
 	createTeamProjectMutation,
 	getWorkspaceOptions,
 	listMembershipsOptions,
+	listPracticesOptions,
 	listTeamProjectsOptions,
 	listTeamProjectsQueryKey,
+	offerTeamReviewSetupMutation,
 	removeTeamProjectMemberMutation,
 	removeTeamProjectMutation,
+	withdrawTeamReviewSetupMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceMembership } from "@/api/types.gen";
+import type { Practice, WorkspaceMembership } from "@/api/types.gen";
+import { OfferReviewSetupDialog } from "@/components/admin/team-projects/OfferReviewSetupDialog";
 import {
 	RemoveTeamMemberDialog,
 	type TeamMemberRemoval,
@@ -21,11 +25,13 @@ import { RemoveTeamProjectDialog } from "@/components/admin/team-projects/Remove
 import type {
 	TeamProjectPerson,
 	TeamProjectRow,
+	TeamReviewPractice,
 } from "@/components/admin/team-projects/team-projects";
 import {
 	TeamProjectsPage,
 	type TeamProjectsState,
 } from "@/components/admin/team-projects/TeamProjectsPage";
+import { WithdrawReviewSetupDialog } from "@/components/admin/team-projects/WithdrawReviewSetupDialog";
 import { pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
 import { workspaceAdminHead } from "@/lib/page-title";
@@ -61,6 +67,25 @@ function personOf(membership: WorkspaceMembership): TeamProjectPerson {
 	};
 }
 
+/** The prefix of every kind of work that a team project owns (ADR 0165). The server refuses a practice of another kind. */
+const TEAM_WORK_PREFIX = "team.";
+
+/** A practice without a definition has no reviewer to name, so a setup cannot offer it. */
+function reviewPractices(all: Practice[]): TeamReviewPractice[] {
+	return all.flatMap(({ id, slug, kind, currentVersion }) =>
+		currentVersion.definition === null
+			? []
+			: {
+					id: Number(id),
+					slug,
+					name: currentVersion.definition.name,
+					kind,
+					teamWork: kind.startsWith(TEAM_WORK_PREFIX),
+					reviewedBy: currentVersion.definition.reviewedBy.by,
+				},
+	);
+}
+
 function TeamProjectsRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const queryClient = useQueryClient();
@@ -86,9 +111,14 @@ function TeamProjectsRoute() {
 			enabled: mentorOn,
 		})),
 	});
+	const practices = useQuery({
+		...listPracticesOptions({ path: { workspaceSlug } }),
+		enabled: mentorOn,
+		select: reviewPractices,
+	});
 	const teamPages = [firstTeams, ...moreTeams];
 	const memberPages = [firstMembers, ...moreMembers];
-	const reads = [workspace, ...teamPages, ...memberPages];
+	const reads = [workspace, ...teamPages, ...memberPages, practices];
 
 	const rereadTeams = async () =>
 		queryClient.invalidateQueries({
@@ -98,6 +128,8 @@ function TeamProjectsRoute() {
 	const [failedTeamIds, setFailedTeamIds] = useState<ReadonlySet<string>>(new Set());
 	const [memberRemoval, setMemberRemoval] = useState<TeamMemberRemoval | null>(null);
 	const [teamRemoval, setTeamRemoval] = useState<TeamProjectRow | null>(null);
+	const [offering, setOffering] = useState<TeamProjectRow | null>(null);
+	const [withdrawing, setWithdrawing] = useState<TeamProjectRow | null>(null);
 
 	const updateFeatures = useUpdateWorkspaceFeatures(workspaceSlug, {
 		success: "Team mentor setting saved.",
@@ -109,7 +141,8 @@ function TeamProjectsRoute() {
 			toast.error("The team project was not created.", { description: problemDetailOf(error) }),
 		onSettled: rereadTeams,
 	});
-	const teamChange = (failure: string) => ({
+	// `failure` is the toast. A change that reports its refusal elsewhere passes none. `done` runs with the team once its change is made.
+	const teamChange = (failure: string | undefined, done?: (teamId: string) => void) => ({
 		mutationKey: TEAM_CHANGE,
 		// A team's next change clears only that team's failure.
 		onMutate: (variables: { path: { teamId: string } }) =>
@@ -119,11 +152,16 @@ function TeamProjectsRoute() {
 		onError: (error: unknown, variables: { path: { teamId: string } }) => {
 			// The change is made and only its recovery record waits, so the team shows it as done.
 			if (isProblemType(error, "journal-pending")) {
+				done?.(variables.path.teamId);
 				return;
 			}
 			setFailedTeamIds((failed) => new Set(failed).add(variables.path.teamId));
-			toast.error(failure, { description: problemDetailOf(error) });
+			if (failure !== undefined) {
+				toast.error(failure, { description: problemDetailOf(error) });
+			}
 		},
+		onSuccess: (_data: unknown, variables: { path: { teamId: string } }) =>
+			done?.(variables.path.teamId),
 		onSettled: rereadTeams,
 	});
 	const addMember = useMutation({
@@ -137,6 +175,19 @@ function TeamProjectsRoute() {
 	const removeTeam = useMutation({
 		...removeTeamProjectMutation(),
 		...teamChange("The team project was not removed."),
+	});
+
+	// The dialog shows the server's reason beside the choice, and the team shows that the change was not saved.
+	const offer = useMutation({
+		...offerTeamReviewSetupMutation(),
+		...teamChange(undefined, (teamId) =>
+			// A result closes the dialog of the team that offered, not one that opened since.
+			setOffering((open) => (open?.id === teamId ? null : open)),
+		),
+	});
+	const withdraw = useMutation({
+		...withdrawTeamReviewSetupMutation(),
+		...teamChange("The review setup was not withdrawn."),
 	});
 
 	const pendingTeamIds = usePendingMutationIds(TEAM_CHANGE, teamIdOf);
@@ -178,7 +229,7 @@ function TeamProjectsRoute() {
 				},
 			};
 		}
-		if ([...teamPages, ...memberPages].some((read) => read.data === undefined)) {
+		if ([...teamPages, ...memberPages, practices].some((read) => read.data === undefined)) {
 			return { status: "loading", rows: 2 };
 		}
 		return {
@@ -191,6 +242,7 @@ function TeamProjectsRoute() {
 					(membership) => membership.leftAt === null && membership.account.status === "ACTIVE",
 				)
 				.map(personOf),
+			practices: practices.data ?? [],
 		};
 	})();
 
@@ -220,6 +272,11 @@ function TeamProjectsRoute() {
 				}
 				onRemoveMember={(team, member) => setMemberRemoval({ team, member })}
 				onRemoveTeam={setTeamRemoval}
+				onOfferSetup={(team) => {
+					offer.reset();
+					setOffering(team);
+				}}
+				onWithdrawSetup={setWithdrawing}
 				pendingTeamIds={pendingTeamIds}
 				failedTeamIds={failedTeamIds}
 			/>
@@ -236,6 +293,24 @@ function TeamProjectsRoute() {
 				team={teamRemoval}
 				onConfirm={(team) => removeTeam.mutate({ path: { workspaceSlug, teamId: team.id } })}
 				onClose={() => setTeamRemoval(null)}
+			/>
+			<OfferReviewSetupDialog
+				team={offering}
+				practices={practices.data ?? []}
+				pending={offer.isPending}
+				error={offer.isError ? problemDetailOf(offer.error) : null}
+				onOffer={(team, practiceIds) =>
+					offer.mutate({
+						path: { workspaceSlug, teamId: team.id },
+						body: { practiceIds: [...practiceIds], requestKey: crypto.randomUUID() },
+					})
+				}
+				onClose={() => setOffering(null)}
+			/>
+			<WithdrawReviewSetupDialog
+				team={withdrawing}
+				onConfirm={(team) => withdraw.mutate({ path: { workspaceSlug, teamId: team.id } })}
+				onClose={() => setWithdrawing(null)}
 			/>
 		</>
 	);
