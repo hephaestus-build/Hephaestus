@@ -117,8 +117,22 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldDiscardAListingAfterTheRepositoryAccessChanged() {
+        Repository project = project();
+        var users = mock(GitLabUserService.class);
+        when(graphQlClientProvider.forScope(2L)).thenReturn(productionCodecClient(page(STUDENT)));
+        when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(false);
+
+        var result = service(users).syncCollaboratorsForRepository(2L, project);
+
+        assertThat(result).isEqualTo(SyncResult.completed(0));
+        verifyNoInteractions(users, collaboratorRepository);
+    }
+
+    @Test
     void shouldGrantOnlyTheNamedMemberWhenTheProductionCodecsReadAPendingInvitationBesideThem() {
         Repository project = project();
+        when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(true);
         User student = user(21L, "student");
         List<RepositoryCollaborator> stored = stored(
                 project,
@@ -144,7 +158,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 .extracting(collaborator -> collaborator.getUser().getLogin(), RepositoryCollaborator::getPermission)
                 .as("the complete listing grants the member and removes whom it no longer lists")
                 .containsExactly(tuple("student", RepositoryCollaborator.Permission.WRITE));
-        verify(observations).readersListed(eq(11L), notNull());
+        verify(observations).readersListed(eq(11L), notNull(), eq(0L));
     }
 
     @ParameterizedTest(name = "{index}: {0}")
@@ -173,7 +187,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                         tuple("former", RepositoryCollaborator.Permission.WRITE));
         verifyNoInteractions(users);
         verify(observations).readersUnlisted(11L);
-        verify(observations, never()).readersListed(anyLong(), any());
+        verify(observations, never()).readersListed(anyLong(), any(), anyLong());
     }
 
     /**
@@ -184,6 +198,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
     @CsvSource({"10, false", "15, false", "20, true", "30, true"})
     void shouldProveAReaderOnlyWhenTheRoleGitLabListsReadsCode(int accessLevel, boolean readsCode) {
         Repository project = project();
+        when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(true);
         User student = user(21L, "student");
         List<RepositoryCollaborator> stored =
                 stored(project, new RepositoryCollaborator(project, student, RepositoryCollaborator.Permission.TRIAGE));
@@ -230,7 +245,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 .containsExactly(tuple("former", RepositoryCollaborator.Permission.WRITE));
         verifyNoInteractions(users);
         verify(observations).readersUnlisted(11L);
-        verify(observations, never()).readersListed(anyLong(), any());
+        verify(observations, never()).readersListed(anyLong(), any(), anyLong());
     }
 
     private GitLabCollaboratorSyncService service(GitLabUserService users) {
