@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -162,6 +163,9 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == byte[].class) return new byte[0];
         if (type == JsonNode.class) return JsonNodeFactory.instance.objectNode();
         if (type == ItemKind.class) return new ItemKind("source.kind");
+        // A `TYPE(x) = :type` parameter needs a mapped class, so the placeholder is the declared bound.
+        if (type == Class.class)
+            return Objects.requireNonNull(declared.getGeneric(0).resolve(), declared::toString);
         if (type.isEnum()) return type.getEnumConstants()[0];
         if (type.isArray()) return Array.newInstance(type.getComponentType(), 0);
         if (type == Review.class) return review();
