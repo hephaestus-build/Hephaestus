@@ -235,8 +235,9 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
                 review,
                 TeamMessageKind.REVIEW_FEEDBACK,
                 new TeamPost.Composed("Look at the label", null, List.of()),
-                source(0, TeamMessageSourceKind.VERSION, seen.version(), false, null),
-                source(1, TeamMessageSourceKind.REVIEW, earlier, false, null));
+                source(0, TeamMessageSourceKind.RESULT, seen.result(), true, null),
+                source(1, TeamMessageSourceKind.VERSION, seen.version(), false, null),
+                source(2, TeamMessageSourceKind.REVIEW, earlier, false, null));
         var deleting = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.update("DELETE FROM review WHERE id = ?", earlier));
 
@@ -249,21 +250,25 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         assertThat(threadsOf(review)).isZero();
     }
 
-    /** Only a target that does not stand fails as one: every other refusal of a source stays the database's own. */
+    /**
+     * Only a target that does not stand fails as one: every other refusal of a source stays the database's own. A kind
+     * without an admission rule is a defect, so the writer's check leaves it to the insert, which refuses it loudly.
+     */
     @Test
     void shouldKeepEveryOtherRefusalOfASource() {
         var seen = teamProblem(place, team, author);
         UUID review = teamReview(place, team);
-        var line = new TeamPost(
-                place.id(),
-                team,
+        var unruled = post(
                 review,
-                UUID.randomUUID(),
                 TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.NotComposed(),
-                List.of(source(0, TeamMessageSourceKind.VERSION, seen.version(), false, null)));
+                new TeamPost.Composed("Look at the label", null, List.of()),
+                source(0, TeamMessageSourceKind.RESULT, seen.result(), true, null),
+                source(1, TeamMessageSourceKind.VERSION, seen.version(), false, null),
+                source(2, TeamMessageSourceKind.SUMMARY, UUID.randomUUID(), false, null));
 
-        assertThatThrownBy(() -> post(line)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> post(unruled))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("has no admission rule");
         assertThat(threadsOf(review)).isZero();
     }
 
