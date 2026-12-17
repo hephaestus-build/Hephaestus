@@ -3,8 +3,6 @@ import {
 	useMutation,
 	useMutationState,
 	useQuery,
-	type MutationStatus,
-	type QueryClient,
 	useQueryClient,
 	type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
@@ -35,8 +33,10 @@ import {
 	cancelScope,
 	entriesOf,
 	forgetConversation,
+	forgetSends,
 	hasUnreadAnswer,
 	inOrder,
+	isHiddenSend,
 	conversationOptions,
 	conversationEntriesOptions,
 	conversationThreadOptions,
@@ -45,6 +45,7 @@ import {
 	rereadConversation,
 	rereadInOrder,
 	scopeEpochOf,
+	submitKey,
 } from "@/hooks/conversation-cache";
 import { usePageVisible } from "@/hooks/use-page-visible";
 
@@ -55,23 +56,6 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 const READ_RETRIES = 3;
 
 const NOT_SENT = "Hephaestus did not get this message.";
-
-const submitKey = (workspaceSlug: string) => ["submitConversationTurn", workspaceSlug] as const;
-
-/** Removes the workspace's sends that `matches` names from the unsent messages, every attempt of each. */
-function forgetSends(
-	queryClient: QueryClient,
-	workspaceSlug: string,
-	matches: (send: { requestId: string | undefined; status: MutationStatus }) => boolean,
-) {
-	const sends = queryClient.getMutationCache();
-	for (const mutation of sends.findAll({ mutationKey: submitKey(workspaceSlug) })) {
-		const { variables, status } = mutation.state;
-		if (matches({ requestId: turnRequestOf(variables)?.requestId, status })) {
-			sends.remove(mutation);
-		}
-	}
-}
 
 function earlierOf<TData, TError>(
 	query: Pick<
@@ -107,18 +91,20 @@ function usePendingMessages(
 	const queryClient = useQueryClient();
 	const sends = useMutationState({
 		filters: { mutationKey: submitKey(workspaceSlug) },
-		select: ({ state }) => ({
-			request: turnRequestOf(state.variables),
-			status: state.status,
-			error: state.error,
-			submittedAt: state.submittedAt,
+		select: (send) => ({
+			// Whether the page still shows a send changes without a write to the mutation cache, so it is read at render.
+			send,
+			request: turnRequestOf(send.state.variables),
+			status: send.state.status,
+			error: send.state.error,
+			submittedAt: send.state.submittedAt,
 		}),
 	});
 	const storedRequests = new Set(stored.map(({ requestId }) => requestId));
 	const latest = new Map<string, PendingMessage>();
 	const storedSends = new Set<string>();
-	for (const { request, status, error, submittedAt } of sends) {
-		if (request === undefined || request.parentEntryId !== parentEntryId) {
+	for (const { send, request, status, error, submittedAt } of sends) {
+		if (request === undefined || request.parentEntryId !== parentEntryId || isHiddenSend(send)) {
 			continue;
 		}
 		const { requestId, text } = request;
@@ -146,7 +132,7 @@ function usePendingMessages(
 			forgetSends(
 				queryClient,
 				workspaceSlug,
-				({ requestId }) => requestId !== undefined && storedSends.has(requestId),
+				(requestId) => requestId !== undefined && storedSends.has(requestId),
 			);
 		}
 	});
@@ -279,7 +265,7 @@ function useVote(workspaceSlug: string) {
 export function useConversationActions(workspaceSlug: string): ConversationActions {
 	const queryClient = useQueryClient();
 	const forgetSend = (requestId: string) => {
-		forgetSends(queryClient, workspaceSlug, (sent) => sent.requestId === requestId);
+		forgetSends(queryClient, workspaceSlug, (sent) => sent === requestId);
 	};
 	const submit = useMutation({
 		...submitConversationTurnMutation(),
@@ -367,7 +353,7 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 
 /**
  * Deletes the developer's whole conversation. Everything the pages held leaves the cache and is read
- * again, and every send that has ended is forgotten, so no deleted words stay on screen.
+ * again, and every send made before it is forgotten, so no deleted words stay on screen.
  * `onDeleted` runs while the caller is still mounted.
  */
 export function useDeleteConversation(
@@ -388,10 +374,6 @@ export function useDeleteConversation(
 		},
 		onSuccess: (epoch) => {
 			observeScopeEpoch(queryClient, workspaceSlug, epoch);
-			// A send whose response was lost may have been stored, and then this delete erased it. One
-			// still in flight stays: if it fails, the words the developer typed must not just vanish.
-			// That holds for the main conversation only: a thread's reply goes with its thread.
-			forgetSends(queryClient, workspaceSlug, ({ status }) => status !== "pending");
 			rereadInOrder(queryClient, workspaceSlug, async () =>
 				forgetConversation(queryClient, workspaceSlug),
 			);
