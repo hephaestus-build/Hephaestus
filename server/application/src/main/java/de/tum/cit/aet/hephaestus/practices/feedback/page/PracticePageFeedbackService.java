@@ -5,10 +5,8 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCardService;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackStoreService;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.feedback.PracticePageFeedbackBody;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
@@ -24,14 +22,8 @@ import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.practices.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackClosedBy;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -45,7 +37,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -62,7 +53,7 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 public class PracticePageFeedbackService {
 
-    /** How long the page shows a closed card, and a replaced card after its newest command was refused. */
+    /** How long the page shows a closed card, and any card after the newest command on its copy was refused. */
     public static final Duration CLOSED_CARD_STAYS = Duration.ofDays(30);
 
     /** Newest first, as {@link FeedbackRepository#findReadablePracticePage} orders the feedback. */
@@ -74,13 +65,12 @@ public class PracticePageFeedbackService {
     private final FeedbackRepository feedbackRepository;
     private final PracticePageFeedbackBasis basis;
     private final FeedbackResponseRepository responses;
-    private final FeedbackVisibilityService visibility;
     private final ResultVisibilityPolicy resultVisibility;
     private final ProductReferenceQuery items;
     private final CurrentDeveloperLookup currentDeveloperLookup;
     private final Clock clock;
-    private final FeedbackGate gate;
     private final PersonDataWriteFence privacy;
+    private final PracticePageWords words;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -90,9 +80,10 @@ public class PracticePageFeedbackService {
 
     /**
      * The person's cards, newest first. A card whose words the page shows is {@code FEEDBACK}, or {@code REPLACED} when
-     * the page keeps replaced feedback for its answer. A card whose words it cannot show, but whose copy on the work is
-     * live, shows only that copy ({@code COPY_ONLY}): no card leaves the page while its copy offers a command. Only a
-     * card that shows its words records a first read.
+     * the page keeps replaced feedback for its answer. A card whose words it cannot show ({@link PracticePageWords}),
+     * but whose copy on the work stays ({@link FeedbackCardService.CardCopy#stays}), shows only that copy
+     * ({@code COPY_ONLY}): no card leaves the page while its copy offers a command, or while the page still shows why
+     * its newest command was refused. Only a card that shows its words records a first read.
      */
     @Transactional
     public List<PracticePageCardDTO> getOwnPracticePageFeedback(long workspaceId) {
@@ -109,14 +100,14 @@ public class PracticePageFeedbackService {
         // Also the replaced feedback that only its copy keeps on the page, read without a lock: it records nothing.
         var copies = cards.copies(
                 workspaceId, developerId, locked.stream().map(Feedback::getId).toList(), true);
-        var live = copies.cards().entrySet().stream()
-                .filter(entry -> entry.getValue().live())
+        var stays = copies.cards().entrySet().stream()
+                .filter(entry -> entry.getValue().stays())
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toUnmodifiableSet());
         Instant now = clock.instant();
         // The gate and the page check the same evidence, so they share one read of its sources.
         var page = resultVisibility.asOneRead(
-                workspaceId, () -> page(workspaceId, eligibleReady(workspaceId, locked, true), now, live));
+                workspaceId, () -> page(workspaceId, words.worded(workspaceId, locked, true), now, stays));
         var itemIds = page.stream()
                 .flatMap(card -> Stream.concat(
                         card.evidence().stream().map(Result::getItemId),
@@ -134,7 +125,7 @@ public class PracticePageFeedbackService {
             var copy = copies.cards().get(card.feedback().getId());
             shown.put(card.feedback().getId(), toCard(card, references, readAt, copy == null ? null : copy.summary()));
         }
-        Stream.concat(locked.stream().filter(piece -> live.contains(piece.getId())), copies.copyOnly().stream())
+        Stream.concat(locked.stream().filter(piece -> stays.contains(piece.getId())), copies.copyOnly().stream())
                 .filter(piece -> !shown.containsKey(piece.getId()))
                 .forEach(piece -> {
                     var copy = Objects.requireNonNull(copies.cards().get(piece.getId()));
@@ -173,9 +164,10 @@ public class PracticePageFeedbackService {
         if (developerIds.isEmpty()) {
             return Map.of();
         }
-        var feedback = eligibleReady(
+        var feedback = words.worded(
                 workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, developerIds), false);
-        var byDeveloper = feedback.stream().collect(Collectors.groupingBy(Feedback::getDeveloperId));
+        var byDeveloper = feedback.stream()
+                .collect(Collectors.groupingBy(worded -> worded.feedback().getDeveloperId()));
         Map<Long, Integer> counts = new LinkedHashMap<>();
         for (long developerId : developerIds) {
             counts.put(developerId, (int)
@@ -193,7 +185,7 @@ public class PracticePageFeedbackService {
      */
     @Transactional(readOnly = true)
     public List<Instant> unreadCreatedAt(long workspaceId, long developerId) {
-        var feedback = eligibleReady(
+        var feedback = words.worded(
                 workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId)), false);
         return page(workspaceId, feedback, clock.instant(), Set.of()).stream()
                 .filter(card -> !card.withdrawn() && card.feedback().getState() == FeedbackState.READY)
@@ -213,20 +205,20 @@ public class PracticePageFeedbackService {
 
     /**
      * The cards that show their words. A card leaves once it has been closed for longer than {@link #CLOSED_CARD_STAYS},
-     * unless its ID is in {@code stays}: its copy on the work is live.
+     * unless its ID is in {@code stays}: its copy on the work stays.
      */
-    private List<Card> page(long workspaceId, List<Feedback> feedback, Instant now, Set<UUID> stays) {
-        if (feedback.isEmpty()) {
+    private List<Card> page(
+            long workspaceId, List<PracticePageWords.Worded> worded, Instant now, Set<UUID> stays) {
+        if (worded.isEmpty()) {
             return List.of();
         }
+        var feedback = worded.stream().map(PracticePageWords.Worded::feedback).toList();
         var ids = feedback.stream().map(Feedback::getId).toList();
-        var evidence = basis.cardEvidence(workspaceId, feedback);
-        var practices = basis.practices(
-                workspaceId,
-                evidence.values().stream().flatMap(Collection::stream).toList());
+        var evidence = worded.stream()
+                .collect(Collectors.toMap(
+                        piece -> piece.feedback().getId(), PracticePageWords.Worded::evidence));
         var changed = basis.practiceChangedAt(evidence);
         var resolutions = basis.workResolutions(workspaceId, feedback, evidence, changed, now);
-        var withdrawn = visibility.withdrawnAt(workspaceId, ids);
         var answers = responses.findCurrentForFeedbackIds(workspaceId, ids).stream()
                 .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
         var replaced = feedback.stream()
@@ -237,23 +229,10 @@ public class PracticePageFeedbackService {
                 ? Map.<UUID, FeedbackResponseDTO>of()
                 : responses.findAtReplacement(workspaceId, replaced).stream()
                         .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
-        FeedbackMode workspaceMode = basis.workspaceFeedbackMode(workspaceId);
-        return feedback.stream()
-                .filter(piece -> evidence.containsKey(piece.getId()))
-                .map(piece -> {
-                    var support = Objects.requireNonNull(evidence.get(piece.getId()));
-                    Practice practice = practices.get(support.getFirst().getPracticeId());
-                    // A card shows only while its practice's mode allows the page unasked, so a narrowing hides
-                    // cards already read (ADR 0137 decision 13).
-                    if (practice == null
-                            || !FeedbackPlaces.of(FeedbackModeResolver.effectiveModeOf(practice, workspaceMode))
-                                    .allowsUnasked(FeedbackDestination.PRACTICE_PAGE)) {
-                        return null;
-                    }
-                    boolean hidden = withdrawn.containsKey(piece.getId());
-                    if (hidden && piece.getDeliveredAt() == null) {
-                        return null;
-                    }
+        return worded.stream()
+                .map(shown -> {
+                    var piece = shown.feedback();
+                    boolean hidden = shown.withdrawn();
                     var resolution = resolutions.getOrDefault(piece.getId(), WorkResolution.NONE);
                     var answer = answers.get(piece.getId());
                     var closureAnswer = piece.getState() == FeedbackState.REPLACED
@@ -271,8 +250,8 @@ public class PracticePageFeedbackService {
                     }
                     return new Card(
                             piece,
-                            support,
-                            practice,
+                            shown.evidence(),
+                            shown.practice(),
                             resolution,
                             answer,
                             closure == null ? null : closure.at(),
@@ -343,22 +322,5 @@ public class PracticePageFeedbackService {
         JsonNode value =
                 practice.getCurrentVersion().getDefinition().path("guidance").get(key);
         return value != null && value.isString() ? value.asString() : null;
-    }
-
-    /** The pieces the page may show: every one already delivered, and each unread one the egress gate admits now. */
-    private List<Feedback> eligibleReady(long workspaceId, List<Feedback> pieces, boolean record) {
-        var unread = pieces.stream()
-                .filter(piece -> piece.getState() == FeedbackState.READY)
-                .toList();
-        if (unread.isEmpty()) return pieces;
-        var checks = record
-                ? store.checkAll(workspaceId, unread, false)
-                : gate.evaluateAll(workspaceId, unread, FeedbackCheckStage.EGRESS, false);
-        return pieces.stream()
-                .filter(piece -> piece.getState() != FeedbackState.READY
-                        || Optional.ofNullable(checks.get(piece.getId()))
-                                .map(FeedbackCheck::allowed)
-                                .orElse(false))
-                .toList();
     }
 }

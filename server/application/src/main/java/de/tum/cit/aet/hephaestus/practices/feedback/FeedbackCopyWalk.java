@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
@@ -34,6 +37,15 @@ class FeedbackCopyWalk {
 
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
+    private final ItemDescriptorRegistry catalog;
+
+    /** Whether the work takes a copy: a chat thread or a document has no copy on the work, so no card reads one. */
+    boolean takesCopy(ItemKind kind) {
+        return catalog.descriptorFor(kind)
+                .map(descriptor -> descriptor.copyCapabilities().contains(CopyCapability.SUMMARY)
+                        || descriptor.copyCapabilities().contains(CopyCapability.LINE_NOTE))
+                .orElse(false);
+    }
 
     /**
      * The practice-page feedback of {@code pages} that reads the copy of its row. {@code rowOf} names the row of each

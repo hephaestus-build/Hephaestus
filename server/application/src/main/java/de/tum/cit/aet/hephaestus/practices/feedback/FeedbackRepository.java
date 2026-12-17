@@ -343,9 +343,9 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     /**
      * The practice-page feedback of the person, current or replaced, about the work of these reviews. With {@code
-     * withLiveCopies}, also about each work where the person has a copy that reached the work: posted, retracted, or
-     * written with an unknown result. Only such a copy can offer a command that takes it off the work or puts it back.
-     * The read locks nothing, so it holds no replaced feedback.
+     * withLiveCopies}, also about each work where the person has a copy in any state: a copy keeps its card while a send
+     * of it runs, while it offers a command, and while the page shows why its newest command was refused, and the card
+     * service decides that from its rows. The read locks nothing, so it holds no replaced feedback.
      */
     @Query(value = """
         SELECT f.* FROM feedback f JOIN review r ON r.workspace_id = f.workspace_id AND r.id = f.review_id
@@ -359,7 +359,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
                 JOIN review work ON work.workspace_id = w.workspace_id AND work.id = w.review_id
                 JOIN feedback_copy c ON c.workspace_id = w.workspace_id AND c.feedback_id = w.id
                 WHERE w.workspace_id = :workspaceId AND w.person_account_id = :developerId
-                  AND w.destination = 'ON_WORK' AND c.state IN ('POSTED','RETRACTED','WRITE_STARTED'))))
+                  AND w.destination = 'ON_WORK')))
           AND\s""" + TeamAudience.FEEDBACK + """
         ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)
