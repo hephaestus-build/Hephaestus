@@ -84,7 +84,7 @@ Course staff support a team, so they read its work and feedback. Students are to
 6. **A comparison keeps today's rules and names three independent changes.** Its baseline is the newest earlier closed review of the same setup, item and branch.
    - `version`: same, or changed (another commit, or another submitted version).
    - `evidence`: same, changed or unknown.
-   - `setup`: same, or changed. The setup changes when the selector or review digest of a practice changes, or its method. An edit that keeps the review digest, such as new guidance, keeps the setup the same.
+   - `setup`: same, or changed. The setup changes when the selector or review digest of a practice changes, or its method. An edit that keeps the review digest, such as a new guide image, keeps the setup the same.
    - Two reviews of one commit with different pinned evidence read "Same commit, evidence changed", never "Code changed".
    - A problem is Absent only by today's rule. The practice is comparable, and the baseline's listing was complete. The newer review judged its pair of a changed version from a complete, trusted read with a decided outcome. Neither observation is marked, and the reader may read both. When the newer review did not review a pair, the pair is Not reviewed. Missing coverage is never improvement.
 7. **At seal, the audience chooses one producer** (ADR 0160 decision 1).

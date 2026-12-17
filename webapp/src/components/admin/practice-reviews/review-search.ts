@@ -10,7 +10,7 @@ import { statusValues } from "@/components/common/status-def";
 import { REVIEW_FILTER_MAX_LENGTH } from "@/components/practice-trace/trace-format";
 import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";
 import { DELIVERY_STATE_DEFS } from "@/components/practice-vocabulary/delivery-state-defs";
-import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/components/practice-vocabulary/feedback-location-defs";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
@@ -115,7 +115,7 @@ export const feedbackSearchSchema = z
 	.object({
 		...scope,
 		state: enumValues(statusValues(DELIVERY_STATE_DEFS)),
-		destination: enumValues(statusValues(FEEDBACK_DESTINATION_DEFS)),
+		destination: enumValues(statusValues(REVIEW_FEEDBACK_DESTINATION_DEFS)),
 		withheldFamily: enumValues(statusValues(WITHHOLDING_FAMILY_DEFS)),
 		location: z.enum(statusValues(FEEDBACK_LOCATION_DEFS)).optional().catch(undefined),
 		withdrawn: flag,

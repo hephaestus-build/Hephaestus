@@ -68,7 +68,7 @@ export const ResultStory = meta.story({
 		const verdict = verdictOf(canvasElement);
 		await expect(verdict).not.toBeNull();
 		await expect(visibleText(verdict ?? canvasElement)).toBe(
-			"This observation led to 4 pieces of feedback; two were delivered, and two did not arrive.",
+			"This trace lists 4 pieces of feedback for the observation, of which two were delivered, and two did not arrive.",
 		);
 		await expect(hereOf(canvasElement)).toHaveAttribute(
 			"data-lineage-node",
@@ -94,6 +94,21 @@ export const ResultStory = meta.story({
 		);
 		// The trace links nowhere: a step opens its record over it.
 		await expect(within(stepsOf(canvasElement)).queryAllByRole("link")).toHaveLength(0);
+	},
+});
+
+export const NoListedFeedback = meta.story({
+	args: { lineage: lineageStateCase("not-met-silent").lineage, here: { kind: "review" } },
+	play: async ({ canvas, canvasElement }) => {
+		await expect(verdictOf(canvasElement)).toHaveTextContent("with no feedback listed here");
+		await expect(endOf(canvasElement)).toHaveAttribute("data-end", "none");
+		await expect(
+			canvas.getByText("Practice reviews omit feedback for private conversations."),
+		).toBeVisible();
+		await expect(
+			stepsOf(canvasElement).querySelector('[data-step="no-feedback"]'),
+		).toHaveTextContent("No feedback listed for this review.");
+		await expect(canvas.queryByText(/Not told|Lost here/u)).toBeNull();
 	},
 });
 
@@ -181,7 +196,7 @@ export const AllShown = meta.story({
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Expand all" }));
 		await expect(verdictOf(canvasElement)).toHaveTextContent(
-			"This review completed after 5 min and composed 9 pieces of feedback; 6 reached the developer.",
+			"This review completed after 5 min, and 6 of the 9 listed pieces of feedback reached the developer.",
 		);
 		// The partial package adds two basis edges; the earlier review’s comment has none here.
 		await waitFor(async () => {
@@ -357,7 +372,7 @@ export const OnlyLosses = meta.story({
 			await expect(piece).not.toHaveTextContent(/^Delivered/u);
 		}
 		// The verdict still speaks of the whole review.
-		await expect(verdictOf(canvasElement)).toHaveTextContent(/composed 9 pieces of feedback/u);
+		await expect(verdictOf(canvasElement)).toHaveTextContent(/9 listed pieces of feedback/u);
 	},
 });
 

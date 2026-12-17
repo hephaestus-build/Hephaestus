@@ -213,11 +213,18 @@ export function previewStatus(
 		return { state: "success", description: "Preview only: no component or story change." };
 	}
 	const { groups, affected, selected, cap } = report;
-	const parts = [
-		cap.omitted > 0
-			? `${selected} of ${affected} affected stories (cap)`
-			: `${groups.changed.length} changed, ${groups.added.length} added, ${groups.removed.length} removed of ${affected} affected stories`,
+	// At the cap, the counts still name what was found. Zero added and removed are left out to keep
+	// the description inside GitHub's 140 characters.
+	const counts = [
+		`${groups.changed.length} changed`,
+		...(groups.added.length > 0 ? [`${groups.added.length} added`] : []),
+		...(groups.removed.length > 0 ? [`${groups.removed.length} removed`] : []),
 	];
+	const found =
+		cap.omitted > 0
+			? `${counts.join(", ")} in ${selected} of ${affected} affected, capped`
+			: `${groups.changed.length} changed, ${groups.added.length} added, ${groups.removed.length} removed of ${affected} affected stories`;
+	const parts = [found];
 	if (groups.unstable.length > 0) {
 		parts.push(`${groups.unstable.length} unstable`);
 	}

@@ -242,6 +242,9 @@ export function ReviewLineageGraph({
 						<p data-trace-verdict className="text-sm font-medium text-balance">
 							<TermSentence text={verdict.sentence} />
 						</p>
+						<p className="text-xs text-muted-foreground">
+							Practice reviews omit feedback for private conversations.
+						</p>
 						<TraceBottleneckLine
 							bottleneck={bottleneck}
 							spans={display.times ? spans : []}
