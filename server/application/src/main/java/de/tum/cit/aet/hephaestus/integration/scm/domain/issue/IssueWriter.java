@@ -1,0 +1,81 @@
+package de.tum.cit.aet.hephaestus.integration.scm.domain.issue;
+
+import java.time.Instant;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+/**
+ * Writes and reloads an issue in the processor's transaction. The atomic upsert also covers concurrent inserts
+ * when there was no row to lock.
+ */
+@Component
+@RequiredArgsConstructor
+public class IssueWriter {
+    private final IssueRepository issues;
+
+    public record Snapshot(
+            long nativeId,
+            long providerId,
+            long repositoryId,
+            int number,
+            String title,
+            @Nullable String body,
+            Issue.State state,
+            @Nullable String stateReason,
+            @Nullable String htmlUrl,
+            @Nullable Boolean locked,
+            @Nullable Instant closedAt,
+            @Nullable Integer commentsCount,
+            Instant lastSyncAt,
+            @Nullable Instant createdAt,
+            @Nullable Instant updatedAt,
+            @Nullable Long authorId,
+            @Nullable Long milestoneId,
+            @Nullable Long issueTypeId) {}
+
+    /** A refused write can still return a newer issue or a different issue at the same number. */
+    public record Result(Optional<Issue> stored, boolean applied) {}
+
+    /** GitHub keeps the number even when two sources report different IDs. */
+    public Result writeGitHub(Snapshot issue) {
+        return write(issue, /* sameItemOnly= */ false);
+    }
+
+    /** GitLab can reuse a deleted issue's number for a different issue. */
+    public Result writeGitLab(Snapshot issue) {
+        return write(issue, /* sameItemOnly= */ true);
+    }
+
+    private Result write(Snapshot issue, boolean sameItemOnly) {
+        int written = issues.upsertCore(
+                issue.nativeId(),
+                issue.providerId(),
+                issue.number(),
+                issue.title(),
+                issue.body(),
+                issue.state().name(),
+                issue.stateReason(),
+                issue.htmlUrl(),
+                issue.locked(),
+                issue.closedAt(),
+                issue.commentsCount(),
+                issue.lastSyncAt(),
+                issue.createdAt(),
+                issue.updatedAt(),
+                issue.authorId(),
+                issue.repositoryId(),
+                issue.milestoneId(),
+                issue.issueTypeId(),
+                // Dependency and sub-issue sync own the parent and progress fields.
+                null,
+                null,
+                null,
+                null,
+                sameItemOnly);
+
+        // The native write clears the persistence context. Relationship updates need a managed issue.
+        return new Result(issues.findByRepositoryIdAndNumber(issue.repositoryId(), issue.number()), written != 0);
+    }
+}
