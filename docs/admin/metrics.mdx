@@ -850,7 +850,9 @@ Then a runner claims the request's attempt and decides.
 A review whose seal chose the mentor closes at the seal and has no feedback until the request answers.
 The next metrics show where that work waits or ends.
 
-They cover the reviews of a person's own mentor only. A review for a team is not counted here.
+The waiting age and the count of requests that ended cover only reviews by a person's own mentor.
+The intake counter also counts team reviews.
+None of these metrics covers work place reviews.
 
 `mentor_review_waiting_seconds` reads the mentor's tables through a database function, because row-level security hides them from the server's own role.
 It runs on each server whether or not the review pass is on.

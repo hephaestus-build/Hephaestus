@@ -704,7 +704,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
             assertThat(reviewItems(review)).containsExactly("TRIED null");
             assertThat(resultOutcomes(review)).isEmpty();
-            assertThat(producer(review)).containsExactly("LEGACY", null, null);
+            assertThat(producer(review)).hasSize(3).containsOnlyNulls();
             assertThat(handoffs(review)).isZero();
             assertThat(events(review)).isEmpty();
             assertThat(intake.admit(review.developerId(), 20)).isZero();
