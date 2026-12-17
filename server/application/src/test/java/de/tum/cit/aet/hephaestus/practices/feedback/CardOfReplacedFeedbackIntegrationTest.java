@@ -665,6 +665,23 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(children()).noneSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
     }
 
+    /**
+     * A newer send of the same person in the same copy lane outruns the send of the replaced card's copy: the fence stops
+     * that send before it writes, so the copy is not live and the card leaves the page and the card read.
+     */
+    @Test
+    void shouldDropTheReplacedCardWhoseSendWaitsWhenTheNewerGenerationIsOfTheSameLane() {
+        var first = replacedWhileItsSendWaits();
+        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        long writes = writes();
+
+        newerGeneration(developerId, true);
+
+        assertThat(onThePage(first).isMissingNode()).isTrue();
+        assertThat(notFound(card(path(first)))).isEqualTo(notFound(card(path(UUID.randomUUID()))));
+        assertThat(writes()).isEqualTo(writes);
+    }
+
     /** A newer send of another copy lane does not outrun the send of the replaced card's copy, so the card stays. */
     @Test
     void shouldKeepTheReplacedCardWhoseSendWaitsWhenTheNewerGenerationIsOfAnotherLane() {
