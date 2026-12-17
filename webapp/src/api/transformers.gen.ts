@@ -223,7 +223,6 @@ import type {
 	SetTeamProjectWorkEndResponse,
 	SetTeamWorkRetentionResponse,
 	StagedCard,
-	StartPracticeTrialResponse,
 	StartScanResponse,
 	SubmitConversationTurnResponse,
 	SubmitHostVersionResponse,
@@ -2518,13 +2517,6 @@ const trialSchemaResponseTransformer = (data: any) => {
 		data.completedAt = new Date(data.completedAt);
 	}
 	data.createdAt = new Date(data.createdAt);
-	return data;
-};
-
-export const startPracticeTrialResponseTransformer = async (
-	data: any,
-): Promise<StartPracticeTrialResponse> => {
-	data = trialSchemaResponseTransformer(data);
 	return data;
 };
 

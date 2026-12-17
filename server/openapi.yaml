@@ -14494,12 +14494,15 @@ paths:
               $ref: "#/components/schemas/StartTrialRequest"
         required: true
       responses:
-        "200":
+        "422":
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Trial"
-          description: OK
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus cannot try this version on this item (trial-refused).\
+            \ The label code names the cause: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus,\
+            \ trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads.\
+            \ Accept codes that the client does not know"
         "4XX":
           content:
             application/problem+json:

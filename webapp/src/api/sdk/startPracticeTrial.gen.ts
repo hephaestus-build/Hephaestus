@@ -3,12 +3,7 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
-import { startPracticeTrialResponseTransformer } from "../transformers.gen.js";
-import type {
-	StartPracticeTrialData,
-	StartPracticeTrialErrors,
-	StartPracticeTrialResponses,
-} from "../types.gen.js";
+import type { StartPracticeTrialData, StartPracticeTrialErrors } from "../types.gen.js";
 
 /**
  * Try a practice on one item
@@ -17,13 +12,8 @@ import type {
  */
 export const startPracticeTrial = <ThrowOnError extends boolean = false>(
 	options: Options<StartPracticeTrialData, ThrowOnError>,
-): RequestResult<StartPracticeTrialResponses, StartPracticeTrialErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		StartPracticeTrialResponses,
-		StartPracticeTrialErrors,
-		ThrowOnError
-	>({
-		responseTransformer: startPracticeTrialResponseTransformer,
+): RequestResult<unknown, StartPracticeTrialErrors, ThrowOnError> =>
+	(options.client ?? client).post<unknown, StartPracticeTrialErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",

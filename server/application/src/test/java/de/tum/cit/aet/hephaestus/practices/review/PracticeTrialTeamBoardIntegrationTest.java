@@ -761,12 +761,13 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private void redefine(String path, String value) {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = replica");
-            jdbc.update(
+            int rewritten = jdbc.update(
                     "UPDATE practice_version SET definition = jsonb_set(definition, CAST(? AS text[]), CAST(? AS jsonb))"
                             + " WHERE id = ?",
                     path,
                     value,
                     course.practice().getCurrentVersion().getId());
+            assertThat(rewritten).isEqualTo(1);
         });
     }
 

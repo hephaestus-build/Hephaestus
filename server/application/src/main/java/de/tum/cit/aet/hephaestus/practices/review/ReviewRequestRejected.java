@@ -83,12 +83,17 @@ public final class ReviewRequestRejected extends ErrorResponseException {
      * text gives the next step.
      */
     public static ReviewRequestRejected trialRefused(TrialRefusal refusal) {
-        var rejected = new ReviewRequestRejected(
-                Reason.ITEM_INELIGIBLE, refusal.label().text(), ReviewRequestReason.NO_ACTIVE_PRACTICE);
-        rejected.getBody().setType(ProblemType.TRIAL_REFUSED.uri());
-        rejected.getBody().setTitle("Trial refused");
-        rejected.getBody().setProperty("label", refusal.label());
-        return rejected;
+        return new ReviewRequestRejected(
+                Reason.ITEM_INELIGIBLE,
+                ProblemType.TRIAL_REFUSED.labelledProblem(
+                        status(Reason.ITEM_INELIGIBLE), "Trial refused", refusal.label()),
+                ReviewRequestReason.NO_ACTIVE_PRACTICE);
+    }
+
+    private ReviewRequestRejected(Reason reason, ProblemDetail body, ReviewRequestReason eventReason) {
+        super(status(reason), body, null);
+        this.eventReason = eventReason;
+        this.reason = reason;
     }
 
     private static HttpStatus status(Reason reason) {
