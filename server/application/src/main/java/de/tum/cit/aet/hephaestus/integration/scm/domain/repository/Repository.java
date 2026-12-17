@@ -28,6 +28,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -127,6 +128,7 @@ public class Repository extends BaseGitServiceEntity {
 
     /** A listing must still hold the generation it saw before the provider read. */
     @Column(nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("0")
     @Setter(AccessLevel.NONE)
     private long readersGeneration;
 
