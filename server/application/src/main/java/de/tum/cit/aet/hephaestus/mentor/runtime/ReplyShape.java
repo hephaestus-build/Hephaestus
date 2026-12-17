@@ -85,7 +85,10 @@ public record ReplyShape(Path path, Rule rule) {
     public enum Rule {
         /** The reply does not parse as JSON. */
         NOT_JSON,
-        /** The object holds a key that the schema does not list. Reported before a missing key. */
+        /**
+         * The object holds a key that the schema does not list. Reported before a missing key, except for the key that
+         * names the entry, a revisit's decision or a guidance change's practice, which is checked first.
+         */
         UNKNOWN_KEY,
         /** The object lacks a key that the schema requires. */
         MISSING_KEY,
