@@ -9332,6 +9332,10 @@ export type TeamProject = {
 	id: string;
 	members: Array<TeamProjectMember>;
 	name: string;
+	/**
+	 * The team's standing review setup, left out while it has none
+	 */
+	reviewSetup?: TeamProjectReviewSetup;
 };
 
 /**
@@ -9429,6 +9433,20 @@ export type TeamProjectMember = {
 export type TeamProjectRef = {
 	id: string;
 	name: string;
+};
+
+/**
+ * The review setup that a team project is offered
+ */
+export type TeamProjectReviewSetup = {
+	/**
+	 * The slugs of the setup's practices that are in use, sorted. A practice that Hephaestus does not review stays named, and a review request of the team skips it.
+	 */
+	practiceSlugs: Array<string>;
+	/**
+	 * The setup. A review of the team's work keeps it.
+	 */
+	setupId: string;
 };
 
 /**

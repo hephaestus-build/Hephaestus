@@ -20537,6 +20537,10 @@ export const TeamProjectSchema = {
 		name: {
 			type: "string",
 		},
+		reviewSetup: {
+			$ref: "#/components/schemas/TeamProjectReviewSetup",
+			description: "The team's standing review setup, left out while it has none",
+		},
 	},
 	required: ["id", "members", "name"],
 } as const;
@@ -20697,6 +20701,27 @@ export const TeamProjectRefSchema = {
 		},
 	},
 	required: ["id", "name"],
+} as const;
+
+export const TeamProjectReviewSetupSchema = {
+	type: "object",
+	description: "The review setup that a team project is offered",
+	properties: {
+		practiceSlugs: {
+			type: "array",
+			description:
+				"The slugs of the setup's practices that are in use, sorted. A practice that Hephaestus does not review stays named, and a review request of the team skips it.",
+			items: {
+				type: "string",
+			},
+		},
+		setupId: {
+			type: "string",
+			format: "uuid",
+			description: "The setup. A review of the team's work keeps it.",
+		},
+	},
+	required: ["practiceSlugs", "setupId"],
 } as const;
 
 export const TeamProjectViewSchema = {
