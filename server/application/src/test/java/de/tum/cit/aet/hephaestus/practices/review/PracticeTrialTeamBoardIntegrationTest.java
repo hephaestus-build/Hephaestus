@@ -516,14 +516,15 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     /** A trial that has not ended, or that was cancelled, was not completed, so it never reads as complete. */
     @Test
     void shouldKeepTheStatusOfATrialThatDidNotEndWhileWithholdingWhatItFoundFromAnAdminOutsideTheTeam() {
-        var running = started(trialOf(board(submit(student, team, null)), null)).id();
-        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running);
+        // A workspace runs a limited number of trials at once, so the cancelled trial ends before the open one starts.
         var cancelled =
                 started(trialOf(board(submit(student, team, null)), null)).id();
         jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, cancelled);
         jdbc.update(
                 "UPDATE review SET status = 'CANCELLED', stop_reason = 'CANCELLED', completed_at = now() WHERE id = ?",
                 cancelled);
+        var running = started(trialOf(board(submit(student, team, null)), null)).id();
+        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running);
         String runningStatus = web(running).path("status").asString();
         assertThat(runningStatus).isNotEqualTo("COMPLETE");
         assertThat(web(running).path("withheldReason").asString()).isEqualTo(REFUSAL);
