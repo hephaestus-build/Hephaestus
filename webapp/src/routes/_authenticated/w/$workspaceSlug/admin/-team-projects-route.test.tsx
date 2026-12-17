@@ -524,7 +524,7 @@ describe("team projects admin page", () => {
 			expect(within(list).queryByText("Reviewed by People")).toBeNull();
 		});
 
-		it("lets no practice of another kind join an offer, and sends no request that the server would refuse", async () => {
+		it("lets no practice of another kind join an offer, and never sends two kinds in one offer", async () => {
 			const user = userEvent.setup();
 			serveAcme({
 				mentorOn: true,
@@ -532,14 +532,12 @@ describe("team projects admin page", () => {
 				members: [[ADA]],
 				practices: [CLARITY, MODEL_FIT],
 			});
-			let posts = 0;
+			const posted: number[][] = [];
 			server.use(
-				http.post(REVIEW_SETUP, () => {
-					posts += 1;
-					return HttpResponse.json(
-						{ status: 422, detail: "Choose practices that review the same kind of team work." },
-						{ status: 422 },
-					);
+				http.post(REVIEW_SETUP, async ({ request }) => {
+					const body = OfferBody.parse(await request.json());
+					posted.push(body.practiceIds);
+					return HttpResponse.json({ id: SETUP, practiceIds: body.practiceIds }, { status: 201 });
 				}),
 			);
 			renderRouteAt(PATH);
@@ -560,7 +558,10 @@ describe("team projects admin page", () => {
 				/It reviews another kind of team work than the practices you chose\./u,
 			);
 			within(dialog).getByText("You offer Board clarity.");
-			expect(posts).toBe(0);
+			await user.click(within(dialog).getByRole("button", { name: "Offer review setup" }));
+
+			// The offer holds the board practice only, so the server has no mixed kinds to refuse.
+			await waitFor(() => expect(posted).toStrictEqual([[11]]), ROUTE_RENDER_WAIT);
 		});
 
 		it("sends one offer when Enter is pressed twice, and holds the dialog open while it is out", async () => {

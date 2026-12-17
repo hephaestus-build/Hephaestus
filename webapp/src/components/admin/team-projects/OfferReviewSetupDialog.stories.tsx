@@ -111,7 +111,9 @@ export const OtherKindCannotJoin = meta.story({
 		await userEvent.click(offer.getByRole("checkbox", { name: BOARD_CLARITY.name }));
 		await expect(offer.getByRole("checkbox", { name: MODEL_FIT.name })).toBeDisabled();
 		await expect(
-			offer.getByText(/It reviews another kind of team work than the practices you chose\./u),
+			offer.getByText(
+				/It reviews another kind of team work than the practices you chose\. One offer holds one kind\. Clear your choice to pick it\./u,
+			),
 		).toBeVisible();
 		await userEvent.click(offer.getByRole("checkbox", { name: BOARD_CLARITY.name }));
 		await expect(offer.getByRole("checkbox", { name: MODEL_FIT.name })).toBeEnabled();
@@ -125,6 +127,25 @@ export const StoppedPracticeLeavesTheSetup = meta.story({
 		const offer = await dialog();
 		await expect(
 			offer.getByText("Facilitation notes leaves the setup: Hephaestus gives no review for it."),
+		).toBeVisible();
+	},
+});
+
+/** A practice of the setup that is no longer active leaves it too, and the dialog names it. */
+export const RemovedPracticeLeavesTheSetup = meta.story({
+	args: {
+		team: {
+			...WAYFINDING,
+			reviewSetup: {
+				setupId: "d1000000-0000-4000-8000-000000000008",
+				practiceSlugs: ["board-clarity", "retired-practice"],
+			},
+		},
+	},
+	play: async () => {
+		const offer = await dialog();
+		await expect(
+			offer.getByText("retired-practice leaves the setup: it is no longer an active practice."),
 		).toBeVisible();
 	},
 });

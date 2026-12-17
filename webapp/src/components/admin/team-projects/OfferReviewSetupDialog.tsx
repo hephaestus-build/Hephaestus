@@ -91,11 +91,25 @@ function OfferContent({
 	const offeredKind = offered[0]?.kind;
 	const full = offered.length >= MAX_OFFERED;
 	// A replace offers only practices that Hephaestus reviews, so a stopped practice of the current setup leaves it.
-	const leaving = teamPractices.filter(
-		(practice) =>
-			!isReviewedByHephaestus(practice) &&
-			team.reviewSetup?.practiceSlugs.includes(practice.slug) === true,
-	);
+	const leaving = teamPractices
+		.filter(
+			(practice) =>
+				!isReviewedByHephaestus(practice) &&
+				team.reviewSetup?.practiceSlugs.includes(practice.slug) === true,
+		)
+		.map((practice) => ({
+			key: practice.slug,
+			text: `${practice.name} leaves the setup: Hephaestus gives no review for it.`,
+		}));
+	// A practice that is no longer active cannot be offered either.
+	for (const slug of team.reviewSetup?.practiceSlugs ?? []) {
+		if (!practices.some((practice) => practice.slug === slug)) {
+			leaving.push({
+				key: slug,
+				text: `${slug} leaves the setup: it is no longer an active practice.`,
+			});
+		}
+	}
 
 	/** Why a practice that is not chosen cannot be chosen, in plain words. */
 	function refusal(practice: TeamReviewPractice): string | null {
@@ -103,7 +117,7 @@ function OfferContent({
 			return "Hephaestus gives no review for it, so it cannot join a setup.";
 		}
 		if (offeredKind !== undefined && practice.kind !== offeredKind) {
-			return "It reviews another kind of team work than the practices you chose. One offer holds one kind.";
+			return "It reviews another kind of team work than the practices you chose. One offer holds one kind. Clear your choice to pick it.";
 		}
 		return full ? `One offer holds at most ${MAX_OFFERED} practices.` : null;
 	}
@@ -171,9 +185,9 @@ function OfferContent({
 							{error !== null && <FieldError match>{error}</FieldError>}
 						</FieldSet>
 					)}
-					{leaving.map((practice) => (
-						<p key={practice.id} className="mt-3 text-sm text-warning">
-							{practice.name} leaves the setup: Hephaestus gives no review for it.
+					{leaving.map(({ key, text }) => (
+						<p key={key} className="mt-3 text-sm text-warning">
+							{text}
 						</p>
 					))}
 					<p className="mt-3 text-sm" aria-live="polite">
