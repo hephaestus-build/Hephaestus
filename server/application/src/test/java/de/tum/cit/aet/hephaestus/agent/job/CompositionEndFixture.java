@@ -73,7 +73,6 @@ public final class CompositionEndFixture {
                 reviewStart,
                 repairs,
                 meters,
-                mock(ReviewProducerPin.class),
                 events,
                 mock(ReviewJobLifecycleService.class));
         var continuation = new ReviewCompositionContinuation(
@@ -84,7 +83,8 @@ public final class CompositionEndFixture {
                 mock(ReviewAssignmentStore.class),
                 repairs,
                 capacity,
-                reviewRuns);
+                new ReviewCompositionResume(
+                        receipts, jobs, mock(ReviewProducerPin.class), capacity, runs, reviewStart));
         var release = new CompositionInputsRelease(jobs, continuation);
         doAnswer(call -> {
                     release.ended(call.getArgument(0));

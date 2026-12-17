@@ -10,10 +10,10 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class FeedbackRepairWake {
-    private final ReviewRunKind reviewRuns;
+    private final ReviewCompositionResume resume;
 
     @ApplicationModuleListener
     public void observed(FeedbackReadbackObservedEvent event) {
-        reviewRuns.resumeComposition(event.workspaceId(), event.reviewId());
+        resume.resumeComposition(event.workspaceId(), event.reviewId());
     }
 }

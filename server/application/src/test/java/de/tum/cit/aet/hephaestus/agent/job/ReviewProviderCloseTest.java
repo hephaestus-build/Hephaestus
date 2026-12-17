@@ -71,7 +71,6 @@ class ReviewProviderCloseTest {
                 mock(ReviewStart.class),
                 repairs,
                 new SimpleMeterRegistry(),
-                mock(ReviewProducerPin.class),
                 events,
                 mock(ReviewJobLifecycleService.class));
         var continuation = new ReviewCompositionContinuation(
@@ -82,7 +81,8 @@ class ReviewProviderCloseTest {
                 mock(ReviewAssignmentStore.class),
                 repairs,
                 capacity,
-                reviewRuns);
+                new ReviewCompositionResume(
+                        receipts, jobs, mock(ReviewProducerPin.class), capacity, runs, mock(ReviewStart.class)));
         var release = new CompositionInputsRelease(jobs, continuation);
         doAnswer(call -> {
                     release.ended(call.getArgument(0));

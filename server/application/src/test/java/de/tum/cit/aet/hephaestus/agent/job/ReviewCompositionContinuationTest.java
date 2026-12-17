@@ -60,7 +60,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
-                mock(ReviewRunKind.class));
+                mock(ReviewCompositionResume.class));
         assertThatThrownBy(() -> continuation.restore(job))
                 .isInstanceOfSatisfying(
                         ReviewCompositionContinuation.InputsUnavailableException.class,
@@ -100,7 +100,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
-                mock(ReviewRunKind.class));
+                mock(ReviewCompositionResume.class));
         assertThatThrownBy(() -> continuation.restore(job))
                 .isInstanceOfSatisfying(
                         ReviewCompositionContinuation.InputsUnavailableException.class,
@@ -140,7 +140,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
-                mock(ReviewRunKind.class));
+                mock(ReviewCompositionResume.class));
 
         assertThatThrownBy(() -> continuation.requireRetained(job))
                 .isInstanceOfSatisfying(
@@ -177,7 +177,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
-                mock(ReviewRunKind.class));
+                mock(ReviewCompositionResume.class));
 
         assertThatThrownBy(() -> continuation.requireRetained(job))
                 .isInstanceOfSatisfying(
@@ -231,7 +231,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
-                mock(ReviewRunKind.class));
+                mock(ReviewCompositionResume.class));
         var noHold = new ReviewAttemptCustody(mock(AgentRuns.class));
         var attempt = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 1, UUID.randomUUID());
 
