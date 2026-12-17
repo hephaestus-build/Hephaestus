@@ -149,6 +149,15 @@ export const CHOICE_POINT: TeamChoicePoint = {
 	citations: CITATIONS.slice(0, 1),
 };
 
+/** Hephaestus's feedback on a review, with a choice for the team on the problem that the review stories list. */
+export const CHOICE_MESSAGE: TeamMentorMessageData = {
+	...ANSWER,
+	id: "a1000000-0000-4000-8000-000000000013",
+	kind: "REVIEW_FEEDBACK",
+	createdAt: minutesBefore(125),
+	choicePoint: CHOICE_POINT,
+};
+
 export const REVISIT: TeamRevisit = {
 	decisionId: "p1000000-0000-4000-8000-000000000001",
 	decisionRecordId: "d1000000-0000-4000-8000-000000000002",

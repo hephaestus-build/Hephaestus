@@ -3044,3 +3044,215 @@ describe("taking back a question", () => {
 		within(region).getByText("Did we test the lane?");
 	});
 });
+
+const OPTION_ONE = "Verify the current step-free route to the return point.";
+const OPTION_TWO = "Compare another return point that has a documented route.";
+const OPTIONS = [
+	{ id: "0d000000-0000-4000-8000-000000000001", text: OPTION_ONE },
+	{ id: "0d000000-0000-4000-8000-000000000002", text: OPTION_TWO },
+];
+const OPTION_TEXTS = [OPTION_ONE, OPTION_TWO, ...OPTIONS.map(({ id }) => id)];
+
+/** Hephaestus's feedback, with a choice for the team on one problem. */
+const decisionBody = z.strictObject({ note: z.string(), problemId: z.string(), state: z.string() });
+
+function choiceEntry(problemId = PROBLEM) {
+	return mentorEntry(1, "REVIEW_FEEDBACK", {
+		choicePoint: {
+			problemId,
+			options: OPTIONS,
+			citations: [
+				{
+					observationId: observation.id,
+					available: true,
+					anchor: {
+						versionId: "v-2",
+						versionSequence: 2,
+						snapshotId: "0e000000-0000-4000-8000-000000000001",
+						elementId: "12:40",
+						label: "Students × Define",
+					},
+				},
+			],
+		},
+	});
+}
+
+/** The options of a choice, not its cited places. */
+const optionsOf = (choice: HTMLElement) =>
+	[...choice.querySelectorAll(":scope > ul > li")].map((item) => item.textContent);
+
+async function openChoice() {
+	renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+	return screen.findByRole("region", { name: "A choice for the team" }, ROUTE_RENDER_WAIT);
+}
+
+describe("the choice that Hephaestus offers the team", () => {
+	it("shows its options and its cited places under the message of Hephaestus", async () => {
+		serve([choiceEntry()]);
+		const choice = await openChoice();
+
+		const message = choice.closest("[role=listitem]");
+		expect(message?.textContent).toContain("Hephaestus wrote this.");
+		expect(optionsOf(choice)).toStrictEqual([OPTION_ONE, OPTION_TWO]);
+		const places = within(choice).getByRole("group", { name: "Cited in the work" });
+		expect(places.textContent).toContain("Students × Define in version 2");
+		within(choice).getByText(
+			"Hephaestus proposes these options. A member records the team’s decision.",
+		);
+	});
+
+	it("shows no choice under a message that has none", async () => {
+		serve([mentorEntry(1, "REVIEW_FEEDBACK")]);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await screen.findByText("Hephaestus wrote this.", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("region", { name: "A choice for the team" })).toBeNull();
+	});
+
+	it("opens the form of its problem with the prompt, and puts no option in the note or the request", async () => {
+		const user = userEvent.setup();
+		serve([choiceEntry()]);
+		const bodies: string[] = [];
+		server.use(
+			http.get(DECISIONS, () => HttpResponse.json([]), { once: true }),
+			http.get(DECISIONS, () => HttpResponse.json([RECORDED]), { once: true }),
+			http.post(
+				DECISIONS,
+				async ({ request }) => {
+					bodies.push(await request.text());
+					return HttpResponse.json(RECORDED, { status: 201 });
+				},
+				{ once: true },
+			),
+		);
+		const choice = await openChoice();
+		expect(screen.queryByRole("form", { name: "Record a team decision" })).toBeNull();
+
+		await user.click(await within(choice).findByRole("button", { name: "Record a decision" }));
+
+		const form = await screen.findByRole("form", { name: "Record a team decision" });
+		// The form is the problem's own, under the problem, and focus moves to that problem.
+		expect(form.closest("li")?.textContent).toContain("The caregiver has no lane.");
+		expect(document.activeElement?.textContent).toBe("The caregiver has no lane.");
+		const note = within(form).getByRole("textbox", { name: "Note" });
+		expect(note.getAttribute("placeholder")).toBe(
+			"What will you try, why, and what would you look for in the next version?",
+		);
+		within(form).getByRole("button", { name: "Use the template" });
+		expect(note).toHaveProperty("value", "");
+		await user.click(within(form).getByRole("button", { name: "Use the template" }));
+		await user.type(note, "We will check the route.");
+		await user.click(within(form).getByRole("radio", { name: /^Acted on/u }));
+		expect(bodies).toStrictEqual([]);
+		await user.click(within(form).getByRole("button", { name: "Record" }));
+
+		await waitFor(() => expect(bodies).toHaveLength(1), ROUTE_RENDER_WAIT);
+		for (const text of OPTION_TEXTS) {
+			expect(note).not.toHaveProperty("value", expect.stringContaining(text));
+			expect(bodies[0]).not.toContain(text);
+		}
+		// Only the member's choices travel: no option, and no id of one.
+		decisionBody.parse(JSON.parse(bodies.join("")));
+	});
+
+	it("sends the problem of the choice and the decision that the page shows", async () => {
+		const user = userEvent.setup();
+		serve([choiceEntry()]);
+		const sent: unknown[] = [];
+		server.use(
+			http.get(DECISIONS, () => HttpResponse.json([RECORDED])),
+			http.post(
+				DECISIONS,
+				async ({ request }) => {
+					sent.push(await request.json());
+					return HttpResponse.json(NEWER, { status: 201 });
+				},
+				{ once: true },
+			),
+		);
+		const choice = await openChoice();
+
+		await user.click(await within(choice).findByRole("button", { name: "Record a decision" }));
+		const form = await screen.findByRole("form", { name: "Record a team decision" });
+		// The form starts on the state that the team's decision has, and names it as the one it replaces.
+		expect(
+			within(form)
+				.getByRole("radio", { name: /^Acted on/u })
+				.getAttribute("aria-checked"),
+		).toBe("true");
+		await user.type(within(form).getByRole("textbox", { name: "Note" }), "Version 2 has a lane.");
+		await user.click(within(form).getByRole("button", { name: "Record" }));
+
+		await waitFor(() => expect(sent).toHaveLength(1), ROUTE_RENDER_WAIT);
+		expect(sent[0]).toStrictEqual({
+			problemId: PROBLEM,
+			state: "ACTED_ON",
+			note: "Version 2 has a lane.",
+			supersedes: RECORDED.id,
+		});
+	});
+
+	it("keeps the words of a form that is already open", async () => {
+		const user = userEvent.setup();
+		serve([choiceEntry()]);
+		const choice = await openChoice();
+		await user.click(await within(choice).findByRole("button", { name: "Record a decision" }));
+		const form = await screen.findByRole("form", { name: "Record a team decision" });
+		await user.type(within(form).getByRole("textbox", { name: "Note" }), "Our own words.");
+
+		await user.click(within(choice).getByRole("button", { name: "Record a decision" }));
+
+		expect(within(form).getByRole("textbox", { name: "Note" })).toHaveProperty(
+			"value",
+			"Our own words.",
+		);
+	});
+
+	it("shows its options and no button for a problem that the page does not list", async () => {
+		serve([choiceEntry("0c000000-0000-4000-8000-0000000000ff")]);
+		const choice = await openChoice();
+
+		expect(optionsOf(choice)).toStrictEqual([OPTION_ONE, OPTION_TWO]);
+		expect(within(choice).queryByRole("button")).toBeNull();
+	});
+
+	it("shows its options and no button for a problem that the server will not show", async () => {
+		serve([choiceEntry()]);
+		server.use(decisionsOf(new Map([[PROBLEM, notFound]])));
+		const choice = await openChoice();
+
+		await screen.findByText(
+			"Hephaestus cannot show decisions for this problem.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(optionsOf(choice)).toStrictEqual([OPTION_ONE, OPTION_TWO]);
+		expect(within(choice).queryByRole("button")).toBeNull();
+	});
+
+	it.each([
+		{
+			cause: "the reader may not read the discussion",
+			setup: () => server.use(http.get(DISCUSSION, notFound)),
+		},
+		{
+			cause: "the reader may not read the review",
+			setup: () => server.use(http.get(REVIEW, notFound)),
+		},
+		{
+			cause: "the review is of another team project",
+			setup: () => server.use(http.get(REVIEW, () => HttpResponse.json(detail(elsewhere)))),
+		},
+	])("gives a reader the same not-found view, with no choice, when $cause", async ({ setup }) => {
+		serve([choiceEntry()]);
+		setup();
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("region", { name: "A choice for the team" })).toBeNull();
+		for (const text of [...OPTION_TEXTS, "Hephaestus wrote this."]) {
+			expect(document.body.textContent).not.toContain(text);
+		}
+	});
+});

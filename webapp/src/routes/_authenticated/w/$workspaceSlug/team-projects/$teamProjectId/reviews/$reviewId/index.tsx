@@ -14,7 +14,10 @@ import { LazyRecordTeamDecisionForm } from "@/components/team-place/LazyRecordTe
 import { ProblemDecisionAction } from "@/components/team-place/ProblemDecisionAction";
 import { ProblemDecisionUnavailable } from "@/components/team-place/ProblemDecisionUnavailable";
 import {
+	problemAnchorId,
+	type ProjectDiscussionState,
 	ProjectReviewPage,
+	type ProjectReviewPageProps,
 	type ProjectObservationsState,
 	type ProjectReviewState,
 	REVIEW_HEADING_ID,
@@ -142,6 +145,8 @@ function ProjectReviewRoute() {
 		}
 	}, [hasObservationAnchors, hash]);
 
+	const choiceProblemIds = choiceProblemIdsOf(discussion);
+
 	const problemFacts = new Map<string, ReviewProblemFacts>();
 	if (observations.status === "ready") {
 		for (const { practiceName, problems } of observations.observations) {
@@ -163,6 +168,17 @@ function ProjectReviewRoute() {
 	);
 	// A form names the team that reads the record.
 	const teamName = team.data?.name;
+	// A form opens from its problem's button or from the choice that Hephaestus offers on that problem. Either way it
+	// starts on the decision that the page shows, with no note: only the member writes one.
+	const openForm = (problemId: string) => {
+		record.setDraft(problemId, {
+			state: currentDecisions.get(problemId)?.state ?? "OPEN",
+			note: "",
+		});
+		if (record.sentFor === problemId && !record.busy) {
+			record.reset();
+		}
+	};
 
 	if (!valid || gate.status === "off" || refused || unnamed) {
 		return <PageError cause="not-found" />;
@@ -213,18 +229,21 @@ function ProjectReviewRoute() {
 									hasDecision={current !== undefined}
 									open={draft !== undefined}
 									onOpenChange={(opened) => {
-										record.setDraft(
-											problem.id,
-											opened ? { state: current?.state ?? "OPEN", note: "" } : undefined,
-										);
-										if (recording && !record.busy) {
-											record.reset();
+										if (opened) {
+											openForm(problem.id);
+										} else {
+											record.setDraft(problem.id, undefined);
+											if (recording && !record.busy) {
+												record.reset();
+											}
 										}
 									}}
 								>
 									{draft !== undefined && (
 										<LazyRecordTeamDecisionForm
 											problemSummary={problem.summary}
+											// The answer leaves the team a choice, so the note offers the prompt and the template.
+											prompt={choiceProblemIds.has(problem.id)}
 											teamName={teamName}
 											draft={draft}
 											onDraftChange={(next) => record.setDraft(problem.id, next)}
@@ -253,6 +272,13 @@ function ProjectReviewRoute() {
 							);
 						}
 			}
+			recordChoice={choiceRecorder({
+				open: teamName !== undefined,
+				hasForm: (problemId) =>
+					problemFacts.has(problemId) && !unavailable.has(problemId) && answered.has(problemId),
+				hasDraft: (problemId) => record.draftOf(problemId) !== undefined,
+				openForm,
+			})}
 			withdraw={
 				<WithdrawReviewedVersion key={reviewId} review={detail.data} withdrawal={withdrawal} />
 			}
@@ -274,6 +300,49 @@ function ProjectReviewRoute() {
 			)}
 		/>
 	);
+}
+
+/**
+ * What opens the form of a choice's problem, or nothing when the page has no form for it. The gates are those of the
+ * problem's own button: the review lists the problem, the server shows its decisions, and the page has read them. An
+ * open form keeps the member's words, and focus moves to the problem, where its form is.
+ */
+function choiceRecorder({
+	open,
+	hasForm,
+	hasDraft,
+	openForm,
+}: {
+	open: boolean;
+	hasForm: (problemId: string) => boolean;
+	hasDraft: (problemId: string) => boolean;
+	openForm: (problemId: string) => void;
+}): ProjectReviewPageProps["recordChoice"] {
+	if (!open) {
+		return undefined;
+	}
+	return ({ problemId }) =>
+		hasForm(problemId)
+			? () => {
+					if (!hasDraft(problemId)) {
+						openForm(problemId);
+					}
+					document.getElementById(problemAnchorId(problemId))?.focus();
+				}
+			: undefined;
+}
+
+/** The problems that a composed message of Hephaestus offers the team a choice on. */
+function choiceProblemIdsOf(discussion: ProjectDiscussionState): ReadonlySet<string> {
+	const ids = new Set<string>();
+	if (discussion.status === "ready") {
+		for (const entry of discussion.entries) {
+			if (entry.kind === "MENTOR" && entry.message.choicePoint !== undefined) {
+				ids.add(entry.message.choicePoint.problemId);
+			}
+		}
+	}
+	return ids;
 }
 
 function WithdrawReviewedVersion({
