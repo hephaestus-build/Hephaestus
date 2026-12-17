@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.core.web;
+package de.tum.cit.aet.hephaestus.core;
 
 import java.nio.charset.StandardCharsets;
 

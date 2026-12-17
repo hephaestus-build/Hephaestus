@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.integration.submission;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.INVALID_INPUT;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
 
+import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.web.StorableText;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndexer;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal;

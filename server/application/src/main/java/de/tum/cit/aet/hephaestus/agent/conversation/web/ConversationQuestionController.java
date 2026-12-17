@@ -49,7 +49,7 @@ public class ConversationQuestionController {
             responseCode = "400",
             description =
                     "The request is not valid, such as blank text or a character that cannot be stored. Nothing is stored. "
-                            + "errors names each field.",
+                            + "A field that breaks a rule is named in errors.",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

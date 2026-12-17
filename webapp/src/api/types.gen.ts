@@ -20642,7 +20642,7 @@ export type SubmitConversationTurnData = {
 
 export type SubmitConversationTurnErrors = {
 	/**
-	 * The request is not valid, such as blank text or a character that cannot be stored. Nothing is stored. errors names each field.
+	 * The request is not valid, such as blank text or a character that cannot be stored. Nothing is stored. A field that breaks a rule is named in errors.
 	 */
 	400: ProblemDetail;
 	/**

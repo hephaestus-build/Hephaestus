@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.web;
 
+import de.tum.cit.aet.hephaestus.core.StorableText;
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;

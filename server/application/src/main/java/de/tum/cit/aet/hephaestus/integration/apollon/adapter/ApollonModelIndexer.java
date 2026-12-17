@@ -8,8 +8,8 @@ import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.UNK
 import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.UNSUPPORTED_CONTENT;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.UNSUPPORTED_VERSION;
 
+import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.web.StorableText;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndexer;

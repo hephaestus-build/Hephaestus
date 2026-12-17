@@ -10828,7 +10828,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "The request is not valid, such as blank text or a character\
-            \ that cannot be stored. Nothing is stored. errors names each field."
+            \ that cannot be stored. Nothing is stored. A field that breaks a rule\
+            \ is named in errors."
         "409":
           content:
             application/problem+json:

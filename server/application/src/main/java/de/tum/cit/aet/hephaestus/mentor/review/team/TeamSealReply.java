@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
+import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoicePoint;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -191,10 +191,7 @@ public final class TeamSealReply {
 
     /** Not blank, within {@code max} code points, and stored as it is: no NUL and no unpaired surrogate. */
     static boolean storable(String text, int max) {
-        return !text.isBlank()
-                && text.codePointCount(0, text.length()) <= max
-                && text.indexOf('\0') < 0
-                && StandardCharsets.UTF_8.newEncoder().canEncode(text);
+        return !text.isBlank() && text.codePointCount(0, text.length()) <= max && StorableText.isStorable(text);
     }
 
     /** Why the text may not reach the shared discussion, or null: a member's name, or a grade. */
