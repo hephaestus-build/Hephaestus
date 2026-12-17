@@ -87,8 +87,8 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 EmbeddedReviewsDTO.fromConnection(decisions.toEntity(GHPullRequestReviewConnection.class), path);
         var inline = EmbeddedReviewThreadsDTO.fromConnection(
                 discussion.toEntity(GHPullRequestReviewThreadConnection.class), path);
-        if (submitted.reviews().size() != submitted.totalCount() || inline.threads().size() != inline.totalCount())
-            return;
+        if (submitted.reviews().size() != submitted.totalCount()
+                || inline.threads().size() != inline.totalCount()) return;
         transactions.executeWithoutResult(status -> {
             var current = pulls.findByIdWithRepository(target.id()).orElseThrow();
             if (!target.equals(Target.of(current)) || !storeComments(workspaceId, current, messages)) return;

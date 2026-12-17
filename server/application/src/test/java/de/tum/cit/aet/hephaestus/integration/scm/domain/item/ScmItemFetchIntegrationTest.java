@@ -302,8 +302,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldCaptureTheOpenedDiscussionWholeOnlyWhenTheProviderReachedTheEnd(boolean success) {
         var item = pullRequestItem(fixture());
         var version = sources.pin(item, null).version();
-        var event = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status ->
-                events.record(new ItemEventInput(
+        var event = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> events.record(new ItemEventInput(
                         item.workspaceId(),
                         item.itemId(),
                         ScmItemEvents.PULL_REQUEST_OPENED,
@@ -330,7 +330,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var captured = sources.capture(pinned, request);
 
         assertThat(transactionAtProvider).containsExactly(false);
-        assertThat(pulls.isDiscussionReadWhole(Objects.requireNonNull(item.sourceId()))).isEqualTo(success);
+        assertThat(pulls.isDiscussionReadWhole(Objects.requireNonNull(item.sourceId())))
+                .isEqualTo(success);
         assertThat(captured.completeness())
                 .containsOnlyKeys(
                         PullRequestContentSource.COMMENTS,
@@ -353,16 +354,25 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldReadTheNextDiscussionPageAndKeepPartialCoverageWhenRepliesAreCutShort(boolean moreReplies) {
         var item = pullRequestItem(fixture());
         var note = Map.of(
-                "id", "gid://gitlab/Note/" + ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                "body", "Run the import twice.",
-                "system", false,
-                "internal", false,
-                "url", URL + "/group/source/-/merge_requests/7#note_1",
-                "createdAt", "2026-01-02T03:04:05Z",
-                "updatedAt", "2026-01-02T03:04:05Z");
+                "id",
+                "gid://gitlab/Note/" + ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "body",
+                "Run the import twice.",
+                "system",
+                false,
+                "internal",
+                false,
+                "url",
+                URL + "/group/source/-/merge_requests/7#note_1",
+                "createdAt",
+                "2026-01-02T03:04:05Z",
+                "updatedAt",
+                "2026-01-02T03:04:05Z");
         var discussion = Map.of(
-                "id", "gid://gitlab/Discussion/" + UUID.randomUUID(),
-                "notes", Map.of("nodes", List.of(note), "pageInfo", Map.of("hasNextPage", moreReplies)));
+                "id",
+                "gid://gitlab/Discussion/" + UUID.randomUUID(),
+                "notes",
+                Map.of("nodes", List.of(note), "pageInfo", Map.of("hasNextPage", moreReplies)));
         var first = Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", true, "endCursor", "next"));
         var last = Map.of("nodes", List.of(discussion), "pageInfo", Map.of("hasNextPage", false));
         answer(item.workspaceId(), "GetMergeRequestDiscussions", call -> {
@@ -399,12 +409,18 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         issue.setUpdatedAt(Instant.now());
         issue.setHtmlUrl(fixture.repository().getHtmlUrl() + "/-/issues/9");
         long id = issues.saveAndFlush(issue).getId();
-        var item = writer.upsert(
-                new ItemRegistration(root.workspaceId(), ScmItemEvents.ISSUE, id, root.itemId(), null));
+        var item =
+                writer.upsert(new ItemRegistration(root.workspaceId(), ScmItemEvents.ISSUE, id, root.itemId(), null));
         var version = sources.pin(item, null).version();
         var event = events.record(new ItemEventInput(
-                item.workspaceId(), item.itemId(), ScmItemEvents.ISSUE_OPENED, version.value(),
-                Instant.now(), FoundBy.WEBHOOK, null, null));
+                item.workspaceId(),
+                item.itemId(),
+                ScmItemEvents.ISSUE_OPENED,
+                version.value(),
+                Instant.now(),
+                FoundBy.WEBHOOK,
+                null,
+                null));
         var empty = Map.of("count", 0, "nodes", List.of(), "pageInfo", Map.of("hasNextPage", false));
         answer(
                 item.workspaceId(),

@@ -391,15 +391,15 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 Map.of("comments", empty, "reviewThreads", empty),
                 Map.of("comments", empty, "reviews", more, "reviewThreads", empty),
                 Map.of("comments", empty, "reviews", empty, "reviewThreads", unfinishedThread))) {
-            answerRecordingTheTransaction(spec, GraphQlResponses.of(
-                    Map.of("repository", Map.of("pullRequest", incomplete)), List.of()));
+            answerRecordingTheTransaction(
+                    spec, GraphQlResponses.of(Map.of("repository", Map.of("pullRequest", incomplete)), List.of()));
             reader.read(workspaceId, target);
             assertThat(pullRequests.isDiscussionReadWhole(id)).isFalse();
         }
 
         var complete = Map.of("comments", empty, "reviews", empty, "reviewThreads", empty);
-        answerRecordingTheTransaction(spec, GraphQlResponses.of(
-                Map.of("repository", Map.of("pullRequest", complete)), List.of()));
+        answerRecordingTheTransaction(
+                spec, GraphQlResponses.of(Map.of("repository", Map.of("pullRequest", complete)), List.of()));
         reader.read(workspaceId, target);
 
         assertThat(pullRequests.isDiscussionReadWhole(id)).isTrue();
