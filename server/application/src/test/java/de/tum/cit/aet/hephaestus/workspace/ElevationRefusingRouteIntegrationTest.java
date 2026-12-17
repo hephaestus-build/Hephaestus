@@ -115,7 +115,8 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
         var answered = new ArrayList<String>();
         refusingOnlyPaths().forEach((path, mapped) -> {
             String uri = path.replace("{workspaceSlug}", slug);
-            var unmapped = Stream.of(HttpMethod.PATCH, HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.POST, HttpMethod.GET)
+            var unmapped = Stream.of(
+                            HttpMethod.PATCH, HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.POST, HttpMethod.GET)
                     .filter(method -> !mapped.contains(method))
                     .findFirst()
                     .orElseThrow();
@@ -241,7 +242,9 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
                     continue;
                 }
                 var methods = refusing.computeIfAbsent(path, any -> new HashSet<>());
-                info.getMethodsCondition().getMethods().forEach(method -> methods.add(HttpMethod.valueOf(method.name())));
+                info.getMethodsCondition()
+                        .getMethods()
+                        .forEach(method -> methods.add(HttpMethod.valueOf(method.name())));
                 if (info.getMethodsCondition().getMethods().isEmpty()) {
                     methods.add(HttpMethod.GET);
                 }
