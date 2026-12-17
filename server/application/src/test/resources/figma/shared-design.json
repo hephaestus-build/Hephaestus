@@ -1,0 +1,32 @@
+{
+  "version": "42",
+  "nodes": {
+    "0:1": {
+      "document": {
+        "id": "0:1", "type": "CANVAS", "name": "Private page",
+        "children": [
+          {"id": "1:1", "type": "SECTION", "name": "Other team", "children": [
+            {"id": "1:2", "type": "TEXT", "characters": "LEAK-MARKER-7"}
+          ]},
+          {"id": "2:1", "type": "FRAME", "name": "Screen flow", "children": [
+            {"id": "2:2", "type": "INSTANCE", "componentId": "3:2",
+             "overrides": [{"id": "I2:2;3:3", "overriddenFields": ["characters"]}],
+             "componentProperties": {"Label#3:3": {"type": "TEXT", "value": "Book"}},
+             "children": [{"id": "I2:2;3:3", "type": "TEXT", "characters": "Book", "styles": {"text": "4:1"}}]},
+            {"id": "2:3", "type": "COMPONENT_SET", "children": [
+              {"id": "2:4", "type": "COMPONENT", "name": "Local button", "children": []}
+            ]}
+          ]},
+          {"id": "3:1", "type": "COMPONENT_SET", "children": [
+            {"id": "3:2", "type": "COMPONENT", "children": [
+              {"id": "3:3", "type": "TEXT", "characters": "LEAK-MARKER-7"}
+            ]}
+          ]}
+        ]
+      },
+      "components": {"3:2": {"name": "Other button", "componentSetId": "3:1"}, "2:4": {"name": "Local button"}},
+      "componentSets": {"3:1": {"name": "Private set", "description": "Private description"}, "2:3": {"name": "Local set"}},
+      "styles": {"4:1": {"name": "Private style", "description": "Private text"}}
+    }
+  }
+}

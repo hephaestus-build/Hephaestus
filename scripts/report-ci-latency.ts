@@ -542,23 +542,33 @@ export function failedJobNames(jobs: readonly unknown[]): string[] {
 /** The `Changes` step that runs only when a pull request's run verifies the queue tier. */
 export const QUEUE_TIER_STEP = "Record that this run verifies the queue tier";
 
+/** The `Changes` step that runs only when a pull request's run uses the draft tier. */
+export const DRAFT_TIER_STEP = "Record that this run uses the draft tier";
+
 /**
  * The tier that a pull request's run verified, read from the run's own `Changes` job, so the labels
- * the pull request carries later do not move the run. `unknown` is a run from before that job
- * recorded its tier; the fast-tier sample leaves it out.
+ * and the draft state the pull request has later do not move the run. `unknown` is a run from before
+ * that job recorded both tiers; the fast-tier sample leaves it out, as it leaves out a draft run.
  */
-export function pullRequestTier(jobs: unknown): "queue" | "fast" | "unknown" {
+export function pullRequestTier(jobs: unknown): "queue" | "draft" | "fast" | "unknown" {
 	for (const value of asArray(asRecord(jobs, "jobs response").jobs, "jobs")) {
 		const job = asRecord(value, "job");
 		if (job.name !== "Changes") {
 			continue;
 		}
-		for (const stepValue of asArray(job.steps ?? [], "steps")) {
-			const { name, conclusion } = asRecord(stepValue, "step");
-			if (name === QUEUE_TIER_STEP) {
-				return conclusion === "success" ? "queue" : "fast";
-			}
+		const recorded = new Map(
+			asArray(job.steps ?? [], "steps").map((stepValue) => {
+				const { name, conclusion } = asRecord(stepValue, "step");
+				return [name, conclusion] as const;
+			}),
+		);
+		if (!recorded.has(QUEUE_TIER_STEP) || !recorded.has(DRAFT_TIER_STEP)) {
+			return "unknown";
 		}
+		if (recorded.get(DRAFT_TIER_STEP) === "success") {
+			return "draft";
+		}
+		return recorded.get(QUEUE_TIER_STEP) === "success" ? "queue" : "fast";
 	}
 	return "unknown";
 }

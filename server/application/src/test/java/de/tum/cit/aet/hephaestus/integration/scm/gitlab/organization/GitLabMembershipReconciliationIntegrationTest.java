@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organizatio
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -188,6 +189,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private RepositoryRepository repositories;
 
     @Autowired
+    private RepositoryObservationStore observations;
+
+    @Autowired
     private RepositoryCollaboratorRepository collaborators;
 
     @Autowired
@@ -325,6 +329,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 teamMembershipListener);
         collaboratorSync = new GitLabCollaboratorSyncService(
                 collaborators,
+                observations,
                 clients,
                 responseHandler,
                 gitLabUserService,
@@ -574,7 +579,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setWorkspace(workspace);
         monitors.save(monitor);
         answer("GetProjectMembers " + path, """
-            {"data":{"project":{"projectMembers":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+            {"data":{"project":{"id":"gid://gitlab/Project/7001","projectMembers":{"pageInfo":{"hasNextPage":false,
+             "endCursor":null},"nodes":[
              {"user":null,"accessLevel":{"stringValue":"DEVELOPER","integerValue":30}},%s]}}}}
             """.formatted(member(STUDENT, "student", 30)));
 

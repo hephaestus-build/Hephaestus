@@ -14,6 +14,7 @@ import {
 } from "./check-affected.ts";
 import {
 	type ChangelogSnapshot,
+	LEGACY_OWNER_POLICIES,
 	MASTER_CHANGELOG,
 	snapshot,
 	violations,
@@ -288,7 +289,7 @@ function run(program: string, args: string[]): number {
 
 /**
  * What the changelog guard in ci-security-scan.yml would refuse: a change to a released change set, or a new raw
- * SQL or custom change set without a rollback. A push that touches no changelog reads nothing.
+ * SQL or custom change set without a rollback, or a new exception to the owner policy rule.
  */
 export function changelogProblems(
 	paths: readonly string[],
@@ -296,7 +297,12 @@ export function changelogProblems(
 	read: (revision: string) => ChangelogSnapshot = snapshot,
 ): string[] {
 	if (
-		!paths.some((file) => file.startsWith(`${CHANGELOG_DIRECTORY}/`) || file === MASTER_CHANGELOG)
+		!paths.some(
+			(file) =>
+				file.startsWith(`${CHANGELOG_DIRECTORY}/`) ||
+				file === MASTER_CHANGELOG ||
+				file === LEGACY_OWNER_POLICIES,
+		)
 	) {
 		return [];
 	}

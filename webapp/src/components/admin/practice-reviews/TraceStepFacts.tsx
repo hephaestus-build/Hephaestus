@@ -146,6 +146,7 @@ export const PROVIDER_NAMES = {
 	GITLAB: "GitLab",
 	SLACK: "Slack",
 	OUTLINE: "Outline",
+	FIGMA: "Figma",
 } satisfies Record<string, string>;
 
 function ItemFacts({ item }: { item: ItemRef }) {

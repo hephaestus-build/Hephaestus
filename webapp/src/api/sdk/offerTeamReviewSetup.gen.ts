@@ -10,9 +10,9 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Offer a team project one practice as its review setup
+ * Offer a team project a set of practices as its review setup
  *
- * Each offer is a new setup and replaces the team's last one. A review that already started keeps the setup it started with.
+ * Offer a set of practices that review the same kind of team work. Each new offer replaces the team's last setup. A review that already started keeps its setup.
  */
 export const offerTeamReviewSetup = <ThrowOnError extends boolean = false>(
 	options: Options<OfferTeamReviewSetupData, ThrowOnError>,

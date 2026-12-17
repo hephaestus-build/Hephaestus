@@ -47,8 +47,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * timeouts or the team endings. Each tick takes the accounts that have a review attempt to claim now, then the work
  * places, in each the one whose request ends first leading, and runs at most {@link #SLOTS} owners at once, each on its
  * own virtual thread. An owner that still runs is not started again. The slots that they leave free run the project
- * teams' review attempts, one per team, through {@link TeamReviewWork}. A failed listing is counted as the step
- * {@code run} and tried again at the next tick.
+ * teams' work, one team per slot: first a member's question in a team review's discussion, through
+ * {@link TeamQuestionWork}, then the team's review attempt, through {@link TeamReviewWork}. A failed listing is counted
+ * as the step {@code run} and tried again at the next tick.
  *
  * <p>Both owners take the same decision. A work place's runs with no personal context: it is bound to the work place
  * alone, reads only the review's work-place handoff and the work's public history, and records no advice and no
@@ -59,11 +60,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * for minutes and deadlock with an erasure.
  *
  * <p>The work outcome is the one code that the commit records: {@code SUBMITTED} when preparation took the checked
- * feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still submitted),
- * or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
+ * feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still submitted)
+ * or when the developer answered every point it could raise (its quiet drafts are submitted, and no model is
+ * called), or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
  * contact outcome is {@code NO_CHECK_IN}. A call that the gateway refused for good, such as a spent budget, ends the
  * attempt at once with its refusal. A call that it could not make for a passing reason commits nothing: the lease
- * lapses, and a later claim tries the attempt again until its claims run out.
+ * lapses, and a later claim tries the attempt again until its claims run out. An answer that the output limit cut is
+ * asked once more with a lean call; when that one is cut too, the outcome is {@code OUTPUT_LIMIT}.
  *
  * <p>Each request that one of its transactions settles counts its work outcome ({@link MentorMetrics#REVIEW_OUTCOME}):
  * the decision's code, or {@code NOT_RUN} for a request that failed.
@@ -91,6 +94,7 @@ class MentorReviewRunner {
     private final MeterRegistry meters;
     private final MentorTeamAttempts teamAttempts;
     private final TeamReviewWork teamWork;
+    private final TeamQuestionWork questionWork;
     private final Set<ReviewScope> running = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -110,7 +114,8 @@ class MentorReviewRunner {
             MentorReviewProperties properties,
             MeterRegistry meters,
             MentorTeamAttempts teamAttempts,
-            TeamReviewWork teamWork) {
+            TeamReviewWork teamWork,
+            TeamQuestionWork questionWork) {
         this.attempts = attempts;
         this.places = places;
         this.intake = intake;
@@ -122,6 +127,7 @@ class MentorReviewRunner {
         this.meters = meters;
         this.teamAttempts = teamAttempts;
         this.teamWork = teamWork;
+        this.questionWork = questionWork;
         this.counts = new MentorCounts(meters);
         this.refusals = new ReviewCallRefusals(counts);
     }
@@ -167,8 +173,10 @@ class MentorReviewRunner {
     }
 
     /**
-     * Starts the next project teams' review attempts in the slots that the accounts left free: for each team with
-     * mentor work, at most one attempt, claimed and run on its own thread through {@link TeamReviewWork}.
+     * Starts the next project teams' work in the slots that the accounts left free: for each team with mentor work, on
+     * its own thread, at most one member's question through {@link TeamQuestionWork}, then at most one review attempt
+     * through {@link TeamReviewWork}. The question goes first, because a member waits for its answer. The team's claim
+     * allows the two leases side by side.
      */
     private void teams() {
         ReviewScope.@Nullable Team after = null;
@@ -186,16 +194,19 @@ class MentorReviewRunner {
                 if (!running.add(team)) continue;
                 threads.execute(() -> {
                     try {
+                        for (var lease : teamAttempts.claim(team, WorkClass.INTERACTIVE, 1, LEASE)) {
+                            var _ = questionWork.run(lease);
+                        }
                         for (var lease : teamAttempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)) {
                             var _ = teamWork.run(lease);
                         }
                     } catch (TeamReviewEndings.Busy _) {
-                        log.debug("A team's refused review found its rows held; the next tick tries it again");
+                        log.debug("A team's refused work found its rows held; the next tick tries it again");
                     } catch (RuntimeException failed) {
                         counts.increment(MentorCount.REVIEW_RUN_FAILED);
                         log.warn(
-                                "The mentor's review attempt failed for one team; its lease lapses and a later claim"
-                                        + " tries it again",
+                                "The mentor's review or question attempt failed for one team; its lease lapses and a"
+                                        + " later claim tries it again",
                                 new TextlessFailure(failed));
                     } finally {
                         running.remove(team);
@@ -271,18 +282,36 @@ class MentorReviewRunner {
         if (!(prepared instanceof PrepareResult.Prepared(FrozenRoute route, var ignored))) return null;
         @Nullable SealedReviewRef review = lease.sealed().get().orElse(null);
         if (review == null) return decide(lease, ReviewOutcome.HANDOFF_EXPIRED);
-        WorkPlaceCompositions.@Nullable Prompt prompt =
+        WorkPlaceCompositions.@Nullable Session session =
                 workPlaces.prompt(review).orElse(null);
-        if (prompt == null) return decide(lease, withoutHandoff(review));
-        // A newer review of the same work speaks for it now, so this one makes no paid call (V6).
+        if (session == null) return decide(lease, withoutHandoff(review));
+        // A newer review of the same work speaks for it now, so this one makes no paid call (V6), open or quiet.
         if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
-        var call = new ReviewModelCalls.Call(
-                lease.attemptId(), lease.leaseEpoch(), lease.leasedUntil(), lease.scope(), route, review, prompt);
-        return switch (calls.ask(call)) {
+        return switch (session) {
+            case WorkPlaceCompositions.Session.Quiet(List<FeedbackDraft> drafts) ->
+                submit(lease, ReviewOutcome.NOTHING_TO_SAY, drafts);
+            case WorkPlaceCompositions.Session.Open(WorkPlaceCompositions.Prompt prompt) ->
+                call(lease, route, review, prompt);
+        };
+    }
+
+    /** The model call of an open session, then the check of its answer. */
+    private @Nullable CommitResult call(
+            Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.Prompt prompt) {
+        var call = modelCall(lease, route, review, prompt, false);
+        var answer = calls.ask(call);
+        if (answer instanceof ReviewModelCalls.Answer.Cut) {
+            // A reasoning model that spent the output limit on its reasoning would spend it again on the same
+            // prompt, so the second call is lean. The limit itself never grows.
+            call = modelCall(lease, route, review, prompt, true);
+            answer = calls.ask(call);
+        }
+        return switch (answer) {
             // After a passing refusal the lease lapses, and a later claim calls again.
             case ReviewModelCalls.Answer.Refused refused ->
                 refusals.end(call, refused, outcome -> commit(lease, outcome));
-            case ReviewModelCalls.Answer.NoCall ignoredCall -> decide(lease, ReviewOutcome.ANSWER_INVALID);
+            case ReviewModelCalls.Answer.NoCall _ -> decide(lease, ReviewOutcome.ANSWER_INVALID);
+            case ReviewModelCalls.Answer.Cut _ -> decide(lease, ReviewOutcome.OUTPUT_LIMIT);
             case ReviewModelCalls.Answer.Called(String arguments, String model) ->
                 switch (workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments)) {
                     case WorkPlaceCompositions.Check.Refused refused -> checkRefused(lease, review, refused.reason());
@@ -297,6 +326,12 @@ class MentorReviewRunner {
                                                 .toList());
                 };
         };
+    }
+
+    private static ReviewModelCalls.Call modelCall(
+            Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.Prompt prompt, boolean lean) {
+        return new ReviewModelCalls.Call(
+                lease.attemptId(), lease.leaseEpoch(), lease.leasedUntil(), lease.scope(), route, review, prompt, lean);
     }
 
     /**
@@ -421,14 +456,16 @@ class MentorReviewRunner {
     /**
      * Why a review has no work-place handoff to read. Only a handoff that the seal had to write is HANDOFF_EXPIRED, also
      * when it could not build it: no record keeps that failure apart from an expiry. "Had to" reads today's feedback
-     * settings, as no record keeps the seal's, and a refused read of the public history lands here too. A Not met result that stays private
-     * only for its missing linked author is withheld feedback, and a partial review's silence is no pass: a capture or
-     * evidence failure is never a claim about the work.
+     * settings, as no record keeps the seal's, and a refused read of the public history lands here too. A Not met
+     * result that stays private only for its missing linked author, or only for its practice's feedback mode or the
+     * work copy setting, is withheld feedback. A partial review's silence is no pass: a capture or evidence failure is
+     * never a claim about the work.
      */
     private ReviewOutcome withoutHandoff(SealedReviewRef review) {
         var silence = workPlaces.silence(review).orElse(null);
         if (silence == null) return ReviewOutcome.HANDOFF_EXPIRED;
         if (silence == WorkPlaceCompositions.Silence.NO_LINKED_AUTHOR) return ReviewOutcome.NO_LINKED_AUTHOR;
+        if (silence == WorkPlaceCompositions.Silence.NOT_ENABLED) return ReviewOutcome.NOT_ENABLED;
         return partial(review) ? ReviewOutcome.REVIEW_PARTIAL : ReviewOutcome.NOTHING_TO_SAY;
     }
 

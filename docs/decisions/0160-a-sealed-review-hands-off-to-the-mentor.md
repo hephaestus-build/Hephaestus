@@ -11,7 +11,7 @@
 
 **Relates to:** [ADR 0139](0139-the-contact-policy-decides-whether-hephaestus-may-interrupt-a-person-now.md) (contact)
 
-**Amended by:** [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) (proposed) adds a `TEAM` producer for team items and guidance for the `TEAM` audience. [ADR 0167](0167-a-project-has-one-reviews-workflow.md) proposes that the seal chooses the producer by audience.
+**Amended by:** [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) (proposed) adds a `TEAM` producer for team items and guidance for the `TEAM` audience. [ADR 0167](0167-a-project-has-one-reviews-workflow.md) decides that the seal chooses the producer by audience.
 
 ## Context
 

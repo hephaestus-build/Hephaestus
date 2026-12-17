@@ -8,4 +8,6 @@ public enum IntegrationFamily {
     SCM,
     MESSAGING,
     DOCUMENTATION,
+    /** Team submissions do not gate practice availability. */
+    SUBMISSION,
 }

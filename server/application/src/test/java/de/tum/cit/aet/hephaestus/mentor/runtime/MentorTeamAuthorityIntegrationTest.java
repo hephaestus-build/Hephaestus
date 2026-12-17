@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -144,7 +145,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 id,
                 seeds.account());
         team = new ReviewScope.Team(seeds.workspace(), id);
-        route = FrozenRoute.workspace(seeds.workspace(), 11L, 12L);
+        route = FrozenRoute.workspace(seeds.workspace(), ModelCatalog.WORKSPACE, 11L, 12L);
         admission = new RouteAdmission.Admitted(route);
         admissions = 0;
         ReviewRouteAdmission routes = new ReviewRouteAdmission() {

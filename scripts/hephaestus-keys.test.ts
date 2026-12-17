@@ -89,6 +89,29 @@ if (has("pvc")) {
 }
 `;
 
+/**
+ * Programs that the script starts, such as openssl and jq, and node, which runs the fake kubectl. A
+ * timed-out run is killed, but a child that hangs outlives it, so the programs still running name
+ * the one that hung. On Windows, `-W` adds the native programs, such as jq, that Git's `ps` leaves
+ * out. On Linux, node names its main thread MainThread, and `ps` shows that name. Neither listing
+ * prints arguments.
+ */
+const SCRIPT_PROGRAMS =
+	/[\\/ ](?:openssl|jq|grep|tr|sh|bash|node|MainThread|env|mktemp|printenv)(?:\.exe)?\s*$/iu;
+
+function stillRunning(): string {
+	const listing = spawnSync(
+		"ps",
+		process.platform === "win32" ? ["-W"] : ["-eo", "pid,ppid,etime,comm"],
+		{ encoding: "utf8", timeout: 5000 },
+	);
+	if (listing.error !== undefined || listing.status !== 0) {
+		return `(ps failed: ${listing.error?.message ?? `ended with ${String(listing.status ?? listing.signal)}`})\n`;
+	}
+	const lines = listing.stdout.split("\n").filter((line) => SCRIPT_PROGRAMS.test(line));
+	return lines.length > 0 ? `${lines.join("\n")}\n` : "(none)\n";
+}
+
 interface Cluster {
 	secret?: Record<string, string>;
 	volume?: boolean;
@@ -136,7 +159,8 @@ function run({ cluster = {}, args = [], env = {}, tools = {} }: Run = {}) {
 		if (result.status === null) {
 			throw new Error(
 				`hephaestus-keys.sh ${howItEnded(result)} after ${Math.round(performance.now() - started)} ms. ` +
-					`Its kubectl calls:\n${argv || "(none)\n"}Its output:\n${result.stdout}${result.stderr}`,
+					`Its kubectl calls:\n${argv || "(none)\n"}Its output:\n${result.stdout}${result.stderr}\n` +
+					`Programs still running:\n${stillRunning()}`,
 			);
 		}
 		const after = asRecord(parseJson(readFileSync(statePath, "utf8")), "fake cluster state");

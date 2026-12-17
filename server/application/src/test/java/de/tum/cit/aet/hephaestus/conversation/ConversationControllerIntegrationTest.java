@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationReplicaStreams;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -115,6 +117,9 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private AccountDirectory accounts;
+
     private User developer;
     private Workspace workspace;
     private WorkspaceModelAssignment binding;
@@ -125,8 +130,10 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         workspace = createWorkspace("ask-api", "Hephaestus API", "ask-api", AccountType.ORG, persistUser("ask-owner"));
         ensureMembership(workspace, developer, WorkspaceRole.MEMBER);
         var connection = connections.save(LlmCatalogTestFixtures.connection("ask-api"));
-        var model = models.save(LlmCatalogTestFixtures.model(connection, "ask-api", "ask-model"));
+        var model = models.save(LlmCatalogTestFixtures.cloudModel(connection, "ask-api", "ask-model"));
         binding = bindings.save(LlmCatalogTestFixtures.conversationBinding(workspace, model));
+        // Hephaestus answers nobody who has not chosen an AI.
+        accounts.setAiChoice(accountId(developer), AiChoice.CLOUD);
     }
 
     private WebTestClient.ResponseSpec ask(UUID requestId, String text, @Nullable UUID parentEntryId) {

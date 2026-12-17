@@ -55,6 +55,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("core.privacy.LeftoverOutlineErasureIntegrationTest", "outline-enabled"),
             assignment("conversation.OutlineSourceErasureIntegrationTest", "outline-enabled"),
             assignment("conversation.TeamQuestionIntegrationTest", "team-question-answers"),
+            assignment("mentor.runtime.TeamQuestionAnswerIntegrationTest", "team-question-answer-turn"),
             assignment("core.privacy.PrivacyJournalOutageIntegrationTest", "privacy-journal-bucket"),
             assignment("core.privacy.PrivacyJournalReplyIntegrationTest", "privacy-journal-bucket"),
             assignment(
@@ -84,6 +85,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("practices.mcp.McpWriteToolsIntegrationTest", "dev-login"),
             assignment("core.auth.webauthn.PasskeyLifecycleIntegrationTest", "required-passkeys"),
             assignment("core.auth.webauthn.TestInstanceAssuranceIntegrationTest", "test-instance-assurance"),
+            assignment("integration.core.consumer.ProviderEventContentionIntegrationTest", "outline-enabled"),
             assignment("integration.core.oauth.SlackOAuthCallbackConflictIntegrationTest", "slack-signed"),
             assignment("integration.core.sync.api.SyncControllerIntegrationTest", "sync-controller-focused"),
             assignment("practices.repository.PracticeRepositorySyncIntegrationTest", "practice-repository-checkout"),
@@ -122,6 +124,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("integration.slack.item.SlackThreadProjectionIntegrationTest", "slack-ingest"),
             assignment("integration.slack.item.ThreadItemSourceIntegrationTest", "slack-enabled"),
             assignment("integration.slack.preferences.SlackPersonalContextGrantIntegrationTest", "slack-signed"),
+            assignment("agent.conversation.host.SlackTurnReadsNoAppEntryIntegrationTest", "slack-signed"),
             assignment("integration.slack.webhook.SlackMentorIngressIntegrationTest", "slack-signed"),
             assignment("notification.AccountSecurityEmailIntegrationTest", "email-capture"),
             assignment("notification.RoleChangeEmailIntegrationTest", "email-capture"),
@@ -135,6 +138,11 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("agent.handler.PublicReviewEligibilityIntegrationTest", "review-feedbackgate"),
             assignment("practices.feedback.FeedbackPreparationReceiptIntegrationTest", "review-preparation-receipt"),
             assignment("practices.feedback.TeamReviewJobPathsIntegrationTest", "review-preparation-receipt"),
+            assignment("practices.feedback.CardOfReplacedFeedbackIntegrationTest", "review-preparation-receipt"),
+            assignment("practices.feedback.CardCommandNotYetAvailableIntegrationTest", "review-preparation-receipt"),
+            assignment("practices.feedback.CardCommandPostExactIntegrationTest", "review-preparation-receipt"),
+            assignment("practices.feedback.CardCommandReverseIntegrationTest", "review-preparation-receipt"),
+            assignment("practices.feedback.CardReadStatesIntegrationTest", "feedback-card-evidence"),
             assignment("practices.feedback.FeedbackHistoryQueryIntegrationTest", "review-feedbackhistoryquery"),
             assignment("practices.feedback.FeedbackPrivateHistoryIntegrationTest", "review-privatehistory"),
             assignment("practices.feedback.FeedbackReviewControllerIntegrationTest", "review-feedbackreviewcontroller"),
@@ -199,8 +207,12 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "real recovery profile, manifest binding and lifecycle ordering before scheduler and consumer startup"),
             Map.entry(
                     "team-question-answers",
-                    "real question route, tenancy, locks and erasure with a recording mentor port, which no module"
-                            + " implements yet"),
+                    "real question route, tenancy, locks and erasure with a recording mentor port in place of the"
+                            + " mentor's own"),
+            Map.entry(
+                    "team-question-answer-turn",
+                    "real claim, read, send fence and commit of a team question's answer, with one fixed review route"
+                            + " and a discussion port that hides a chosen result from the members"),
             Map.entry(
                     "review-detail-version-race",
                     "real review detail route with person-data suppression spied to end the submitted version between"
@@ -349,6 +361,10 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                             + " provider merge facts controlled"),
             Map.entry("feedback-source-facts", "real feedback rows and delivery with controlled current source facts"),
             Map.entry(
+                    "feedback-card-evidence",
+                    "real card reads, egress gate and practice modes with controlled current source facts and shown"
+                            + " result evidence"),
+            Map.entry(
                     "requested-source-reuse",
                     "real requested-review reuse with runtime, custody and current source facts controlled"),
             Map.entry(
@@ -361,7 +377,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             Map.entry("provider-event-receiver-spy", "the provider event receiver spied to fail the inbox write"),
             Map.entry(
                     "scrape-contract", "the series of a server with backups at start, before other classes add meters"),
-            Map.entry("slack-enabled", "real Slack item resolution with the configured provider adapter"),
+            Map.entry("slack-enabled", "real Slack item resolution with a fixed review model binding"),
             Map.entry("slack-ingest", "enabled Slack ingest wiring with its review-submission spy"),
             Map.entry("slack-lifecycle", "agent submission boundary override"),
             Map.entry("slack-signed", "enabled signed Slack HTTP wiring"),
@@ -440,6 +456,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "practices.mcp.McpInsightToolsIntegrationTest",
             "practices.mcp.McpPracticeToolsIntegrationTest",
             "practices.mcp.McpWriteToolsIntegrationTest",
+            "integration.core.consumer.ProviderEventContentionIntegrationTest",
             "integration.core.oauth.SlackOAuthCallbackConflictIntegrationTest",
             "integration.outline.OutlineFrameworkRegistrationIntegrationTest",
             "integration.outline.collection.OutlineCollectionAdminControllerIntegrationTest",
@@ -455,6 +472,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "integration.slack.item.SlackThreadProjectionIntegrationTest",
             "integration.slack.item.ThreadItemSourceIntegrationTest",
             "integration.slack.preferences.SlackPersonalContextGrantIntegrationTest",
+            "agent.conversation.host.SlackTurnReadsNoAppEntryIntegrationTest",
             "integration.slack.webhook.SlackMentorIngressIntegrationTest",
             "notification.AccountSecurityEmailIntegrationTest",
             "notification.RoleChangeEmailIntegrationTest",
@@ -531,11 +549,16 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "integration.scm.gitlab.workspace.GitLabWorkspaceEventRoutingIntegrationTest",
             "integration.scm.workspace.gitlab.GitLabStoppedProjectServiceIntegrationTest",
             "integration.slack.SlackConsentLifecycleE2EIntegrationTest",
+            "integration.slack.item.ThreadItemSourceIntegrationTest",
             "practices.acrossworkspace.PracticesAcrossWorkspaceIntegrationTest",
             "practices.feedback.AbstractFeedbackDeliveryIntegrationTest",
             "practices.feedback.FeedbackGateIntegrationTest",
             "practices.feedback.FeedbackPreparationReceiptIntegrationTest",
             "practices.feedback.TeamReviewJobPathsIntegrationTest",
+            "practices.feedback.CardOfReplacedFeedbackIntegrationTest",
+            "practices.feedback.CardCommandNotYetAvailableIntegrationTest",
+            "practices.feedback.CardCommandPostExactIntegrationTest",
+            "practices.feedback.CardCommandReverseIntegrationTest",
             "practices.feedback.FeedbackHistoryQueryIntegrationTest",
             "practices.feedback.FeedbackPrivateHistoryIntegrationTest",
             "practices.feedback.FeedbackReviewControllerIntegrationTest",

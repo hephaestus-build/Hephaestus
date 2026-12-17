@@ -88,8 +88,8 @@ public final class ReviewCallRefusals {
             case NOT_ADMITTED -> MentorCount.REVIEW_CALL_REFUSED_NOT_ADMITTED;
             case LIMITS_CHANGED -> MentorCount.REVIEW_CALL_REFUSED_LIMITS_CHANGED;
             case STALE_ATTEMPT -> MentorCount.REVIEW_CALL_REFUSED_STALE_ATTEMPT;
-            case PROVIDER_UNAVAILABLE -> MentorCount.REVIEW_CALL_REFUSED_PROVIDER_UNAVAILABLE;
-            case PERSON_UNAVAILABLE, OPERATOR_STOPPED, UNBOUNDED, CAPACITY ->
+            case PROVIDER_REFUSED -> MentorCount.REVIEW_CALL_REFUSED_PROVIDER_REFUSED;
+            case PERSON_UNAVAILABLE, OPERATOR_STOPPED, UNBOUNDED, CAPACITY, ANSWER_INVALID ->
                 throw new IllegalArgumentException("A review call has no refusal " + refusal.name());
         };
     }

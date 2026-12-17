@@ -43,6 +43,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,10 @@ import tools.jackson.databind.node.JsonNodeFactory;
  */
 @Transactional
 class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
+
+    /** Every surface, as the app reads the thread list. */
+    private static final List<String> EVERY_SURFACE =
+            Stream.of(ConversationEntry.Surface.values()).map(Enum::name).toList();
 
     @BeforeEach
     void clearOtherTestsRuns() {
@@ -191,7 +196,7 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         assertThat(entryRepository.findShownBefore(shared.getId(), thread.getId(), Long.MAX_VALUE, 50))
                 .extracting(ConversationEntry::getId)
                 .containsExactly(reply);
-        assertThat(entryRepository.findThreadSummariesOfMain(shared.getId(), kept.getId(), 50))
+        assertThat(entryRepository.findThreadSummariesOfMain(shared.getId(), kept.getId(), EVERY_SURFACE, true, 50))
                 .hasSize(1);
 
         var fact = jdbc.queryForMap(

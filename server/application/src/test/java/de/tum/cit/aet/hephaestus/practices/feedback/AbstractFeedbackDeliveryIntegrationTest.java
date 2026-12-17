@@ -182,6 +182,10 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** A sender like {@link #newSender(LineNoteWriter)} that reads Silent Mode from {@code silentMode}. */
     protected Sender newSender(LineNoteWriter notes, SilentModeQuery silentMode) {
+        return newSender(notes, silentMode, mock(FeedbackOwnCopyEditor.class));
+    }
+
+    protected Sender newSender(LineNoteWriter notes, SilentModeQuery silentMode, FeedbackOwnCopyEditor editor) {
         var targets = spy(context.getBean(FeedbackTargetResolver.class));
         doReturn(target).when(targets).resolve(any());
         doReturn(target).when(targets).resolveExisting(any());
@@ -193,7 +197,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 corrector,
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
                 mock(FeedbackProviderReadback.class),
-                mock(FeedbackOwnCopyEditor.class),
+                editor,
                 gate,
                 silentMode,
                 Clock.systemUTC()));

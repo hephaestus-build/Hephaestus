@@ -11,6 +11,7 @@ import type {
 	ReviewDetail,
 	ReviewResult,
 	ReviewSummary,
+	TeamDiscussion,
 	TeamEntry,
 } from "@/api/types.gen";
 import { type PanelState, panelState, readInFlight } from "@/components/common/panel-state";
@@ -143,10 +144,10 @@ export function teamDiscussionEntry(entry: TeamEntry): TeamEntryData | undefined
 		if (member.deleted) {
 			return { kind: "MEMBER", message: { id, createdAt, deleted: true } };
 		}
-		const { author, text } = member;
+		const { author, text, answerState } = member;
 		return author === undefined || text === undefined
 			? undefined
-			: { kind: "MEMBER", message: { id, createdAt, deleted: false, author, text } };
+			: { kind: "MEMBER", message: { id, createdAt, deleted: false, author, text, answerState } };
 	}
 	if (mentor === undefined || member !== undefined) {
 		return undefined;
@@ -154,29 +155,43 @@ export function teamDiscussionEntry(entry: TeamEntry): TeamEntryData | undefined
 	return { kind: "MENTOR", message: { id, createdAt, kind: entry.kind, ...mentor } };
 }
 
+/** How often the discussion reads again while a question waits for Hephaestus's answer. */
+export const WAITING_QUESTION_REFRESH_MS = 10_000;
+
+/** A question in these pages still waits for its answer, which arrives in the discussion. */
+function waitsForAnswer(pages: readonly TeamDiscussion[] | undefined): boolean {
+	return (pages ?? []).some(({ entries }) =>
+		entries.content.some(({ member }) => member?.answerState === "WAITING"),
+	);
+}
+
 /**
  * The review's discussion, every page of it, oldest first, and whether a read of it is running. The server redacts what
  * this reader may not read, so the page maps what arrives and filters nothing by itself. A refetch keeps the cached
  * messages as `ready`, so `fetching` says that the discussion may still change. A retry that waits for the tab to
- * regain focus is paused, not fetching, and still counts.
+ * regain focus is paused, not fetching, and still counts. `open`: the review has a discussion, so a member can ask in
+ * it. While a question waits, the discussion reads again until its answer is there.
  */
 export function useTeamDiscussion(
 	workspaceSlug: string,
 	reviewId: string,
 	enabled: boolean,
-): { discussion: ProjectDiscussionState; fetching: boolean } {
+): { discussion: ProjectDiscussionState; fetching: boolean; open: boolean } {
 	const path = { workspaceSlug, reviewId };
 	const discussion = useInfiniteQuery({
 		...getTeamDiscussionInfiniteOptions({ path, query: { size: TEAM_REVIEW_PAGE_SIZE } }),
 		enabled,
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: ({ entries }) => nextCursorOf(entries),
+		refetchInterval: (query) =>
+			waitsForAnswer(query.state.data?.pages) ? WAITING_QUESTION_REFRESH_MS : false,
 	});
 	const { hasNextPage, isFetching, isError, fetchNextPage } = discussion;
 	useEveryPage({ hasNextPage: enabled && hasNextPage, isFetching, isError, fetchNextPage });
 
 	return {
 		fetching: enabled && readInFlight(discussion),
+		open: discussion.data?.pages[0]?.threadId !== undefined,
 		discussion: panelState(discussion, (data): ProjectDiscussionState =>
 			hasNextPage
 				? { status: "loading" }

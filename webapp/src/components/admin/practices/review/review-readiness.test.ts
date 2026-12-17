@@ -5,8 +5,8 @@ import type { ModelAssignment } from "@/api/types.gen";
 import {
 	availableReviewBinding,
 	reviewModelRunnable,
+	reviewModelServes,
 	reviewReadinessDescription,
-	unservedReviewTiers,
 } from "./review-readiness";
 
 const undeclared: ModelAssignment = {
@@ -21,14 +21,14 @@ const inHouse: ModelAssignment = {
 	dataHandlingTier: "IN_HOUSE",
 	enabled: true,
 	ready: true,
-	servedTiers: ["IN_HOUSE"],
+	servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 };
 const cloud: ModelAssignment = {
 	purpose: "PRACTICE_REVIEW",
 	dataHandlingTier: "CLOUD",
 	enabled: true,
 	ready: true,
-	servedTiers: ["CLOUD"],
+	servedTiers: [],
 };
 
 describe("workspace review model readiness", () => {
@@ -60,37 +60,28 @@ describe("workspace review model readiness", () => {
 		expect(
 			reviewReadinessDescription({ enabled: true, model: { status: "ready", binding: inHouse } }),
 		).toBe(
-			"Practice reviews are on and a review model declared as In-house is ready. Each developer’s AI choice still decides whether it runs for them. Feedback mode decides separately where observations become feedback.",
+			"Practice reviews are on and a review model declared as In-house is ready. It reviews the work of every member except those who chose No AI. Feedback mode decides separately where observations become feedback.",
 		);
 		expect(
 			reviewReadinessDescription({
 				enabled: true,
 				model: { status: "ready", binding: { ...undeclared, ready: true } },
 			}),
-		).toMatch(/ready for members who have not chosen/u);
+		).toMatch(/a review model with no declared data handling is ready/u);
 		expect(reviewReadinessDescription({ enabled: true, model: { status: "ready" } })).toMatch(
 			/no review model is ready/u,
 		);
 	});
 });
 
-describe("member tiers without a review model", () => {
-	it("names each AI choice that no review binding serves, by the server's served tiers", () => {
-		expect(unservedReviewTiers([undeclared, inHouse], false)).toStrictEqual([
-			"CLOUD",
-			"UNDECLARED",
-		]);
-		expect(unservedReviewTiers([inHouse, cloud], false)).toStrictEqual(["UNDECLARED"]);
-	});
-
-	it("leaves out the members who have not chosen once the workspace requires the choice", () => {
-		expect(unservedReviewTiers([inHouse, cloud], true)).toStrictEqual([]);
+describe("whether a review model serves members", () => {
+	it("follows the served tiers of any review binding", () => {
+		expect(reviewModelServes([undeclared, inHouse])).toBe(true);
+		expect(reviewModelServes([undeclared, cloud])).toBe(false);
+		expect(reviewModelServes([])).toBe(false);
 	});
 
 	it("counts no other purpose as a review model", () => {
-		expect(unservedReviewTiers([{ ...cloud, purpose: "CONVERSATION" }], true)).toStrictEqual([
-			"IN_HOUSE",
-			"CLOUD",
-		]);
+		expect(reviewModelServes([{ ...inHouse, purpose: "CONVERSATION" }])).toBe(false);
 	});
 });

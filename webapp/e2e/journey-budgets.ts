@@ -10,6 +10,7 @@ export const budgets = {
 		reads: [
 			"GET /user",
 			"GET /user/features",
+			"GET /user/restore-notice",
 			"GET /w/conversation",
 			"GET /w/members/me",
 			"GET /w/onboarding/me",
@@ -27,6 +28,7 @@ export const budgets = {
 		reads: [
 			"GET /user",
 			"GET /user/features",
+			"GET /user/restore-notice",
 			"GET /w/conversation",
 			"GET /w/conversation/entries",
 			"GET /w/members/me",
@@ -40,6 +42,7 @@ export const budgets = {
 		reads: [
 			"GET /user",
 			"GET /user/features",
+			"GET /user/restore-notice",
 			"GET /w/connections/catalog",
 			"GET /w/members/me",
 			"GET /w/onboarding/me",

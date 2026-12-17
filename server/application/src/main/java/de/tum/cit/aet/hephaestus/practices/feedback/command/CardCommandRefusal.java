@@ -10,7 +10,7 @@ public enum CardCommandRefusal {
     DEADLINE,
     /** The work merged, closed or moved to a new version before the write. */
     WORK_MOVED_ON,
-    /** A restore put the copy back on the work before the withdrawal took it off. */
+    /** A restore undid the withdrawal, so the copy stays on the work. */
     RESTORED;
 
     /** The open code on the wire; its label code is {@code card-command.refused.<code>}. */

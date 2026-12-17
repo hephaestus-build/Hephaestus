@@ -71,7 +71,9 @@ class TeamReviewRequestServiceTest {
         var offered = mock(ReviewSetupRepository.Offered.class);
         when(offered.getId()).thenReturn(setup);
         when(setups.findStandingOfTeam(WORKSPACE, team)).thenReturn(List.of(offered));
-        when(setups.findPracticeVersions(WORKSPACE, setup)).thenReturn(List.of("1:10"));
+        when(requests.practicesOf(WORKSPACE, setup))
+                .thenReturn(new SetupReviewRequests.SetupPractices(
+                        List.of(new SetupReviewRequests.SetupPractice(1, 10)), List.of()));
     }
 
     @Test

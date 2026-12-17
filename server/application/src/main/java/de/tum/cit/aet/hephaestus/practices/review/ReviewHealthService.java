@@ -42,9 +42,9 @@ public class ReviewHealthService {
     private final ObjectProvider<ReviewDispatchHolds> dispatchHolds;
 
     @Transactional(readOnly = true)
-    public List<Problem> health(WorkspaceContext context) {
+    public List<Problem> health(WorkspaceContext context, long readerAccountId) {
         long workspaceId = context.id();
-        var totals = queue.totals(workspaceId);
+        var totals = queue.totals(workspaceId, readerAccountId);
         var snapshot = totals.all();
         var config = settings.getSettings(context);
         var problems = new ArrayList<Problem>();

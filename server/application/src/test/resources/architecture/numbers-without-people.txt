@@ -233,6 +233,7 @@ PracticeFileProblemDTO.line
 PracticeGroupDTO.position
 PracticeGroupStandingDTO.feedbackSpanDays
 PracticePageFeedbackDTO.cleanNeeded
+PracticeProposalDTO.versionNumber
 PracticeReviewScopeSummaryDTO.estimateWindowDays
 PracticeReviewScopeSummaryDTO.monitoredRepositories
 PracticeReviewScopeSummaryDTO.recentReviewVolume
@@ -453,7 +454,7 @@ TeamInfoDTO.parentId  # identifier
 TeamInfoDTO.repoPermissionCount  # repositories
 TeamProjectMemberDTO.accountId  # identifier
 TeamRefDTO.id  # identifier
-TeamReviewSetupDTO.practiceId  # identifier
+TeamReviewSetupDTO.practiceIds  # identifiers
 TeamSummaryDTO.id  # identifier
 TeamSummaryDTO.parentId  # identifier
 TeamVersionDTO.itemId  # identifier

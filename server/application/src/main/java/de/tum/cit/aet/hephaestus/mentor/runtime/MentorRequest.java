@@ -82,7 +82,10 @@ public class MentorRequest {
     /** The team's workspace, which a team's row always names. */
     private @Nullable Long workspaceId;
 
-    /** A message request names its source and route; a review request names its event and review instead. */
+    /**
+     * A message request names its source and route; a review request names its event and review instead. A question in
+     * a team's thread also names the review that the thread discusses, so only the kind tells the two apart.
+     */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     @ColumnDefault("'MESSAGE'")
@@ -267,7 +270,7 @@ public class MentorRequest {
         /** The workspace's budget or the call bound refused the model call. */
         LIMIT_REACHED,
         /** The provider refused the model call with a final client error, such as a revoked key. */
-        PROVIDER_UNAVAILABLE,
+        PROVIDER_REFUSED,
         /** Another Slack post already answers the question's source (reply coverage), so this request posts none. */
         ALREADY_ANSWERED,
         /** The sealed review failed or was cancelled, so there is nothing final to decide. */

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -42,7 +43,8 @@ class McpTrialTest extends BaseUnitTest {
                 Instant.parse("2026-11-18T01:01:00Z"),
                 withheldReason,
                 outcome,
-                false);
+                false,
+                ReviewAudience.OPERATIONAL);
     }
 
     private static TrialOutcomeDTO notMet() {

@@ -253,6 +253,11 @@ spec:
             {{- include "hephaestus.secretEnv" (dict "root" . "env" "GH_APP_CLIENT_SECRET" "optional" true) | nindent 12 }}
             - name: GH_APP_INSTALLATION_URL
               value: {{ $config.github.appInstallationUrl | quote }}
+            {{- with $config.figma.oauthClientId | trim }}
+            - name: FIGMA_OAUTH_CLIENT_ID
+              value: {{ . | quote }}
+            {{- include "hephaestus.secretEnv" (dict "root" $ "env" "FIGMA_OAUTH_CLIENT_SECRET" "optional" true) | nindent 12 }}
+            {{- end }}
             - name: GITLAB_OAUTH_CLIENT_ID
               value: {{ $config.gitlab.oauthClientId | quote }}
             {{- include "hephaestus.secretEnv" (dict "root" . "env" "GITLAB_OAUTH_CLIENT_SECRET" "optional" true) | nindent 12 }}

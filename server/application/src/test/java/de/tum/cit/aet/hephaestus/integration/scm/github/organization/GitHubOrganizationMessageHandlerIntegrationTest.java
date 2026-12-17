@@ -15,15 +15,19 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderTyp
 import de.tum.cit.aet.hephaestus.integration.core.handler.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.integration.scm.github.organization.dto.GitHubOrganizationEventDTO;
+import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
@@ -46,6 +50,16 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
 
     // The handler reads GitHub's current membership; a plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
+    private final RepositoryAccessNarrowing readers = mock(RepositoryAccessNarrowing.class);
+
+    @Autowired
+    private RepositoryObservationStore observations;
+
+    @Autowired
+    private IdentityProviderLookup providerLookup;
+
+    @Autowired
+    private RepositoryRepository repositories;
 
     private GitHubOrganizationMessageHandler handler;
 
@@ -107,6 +121,7 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
                 membershipListener,
                 scopeIdResolver,
                 accessReader,
+                new GitHubReaderRemovals(readers, repositories, providerLookup, observations),
                 deserializer,
                 transactionTemplate);
         githubReportsMembership("member");

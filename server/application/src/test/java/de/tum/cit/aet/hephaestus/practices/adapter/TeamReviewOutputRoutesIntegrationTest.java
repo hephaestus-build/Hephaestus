@@ -25,6 +25,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,6 +49,31 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     private static final Instant SECOND = FIRST.plus(Duration.ofDays(4));
     /** The stored label of each cited element; the citations' own label at capture is another text. */
     private static final String LABEL = "Who returns the mugs";
+
+    /** Every workspace table that a review read could touch: the review, its output, feedback and the audit logs. */
+    private static final List<String> REVIEW_READ_STATE = List.of(
+            "review",
+            "review_batch",
+            "review_practice",
+            "review_item",
+            "result",
+            "team_result",
+            "problem",
+            "problem_lineage",
+            "membership",
+            "conversation",
+            "team_thread",
+            "feedback",
+            "feedback_basis",
+            "feedback_copy",
+            "feedback_decision",
+            "feedback_response",
+            "agent_action",
+            "feedback_thread_resolution",
+            "team_feedback",
+            "result_mark",
+            "config_audit_event",
+            "auth_event");
 
     @Autowired
     private WebTestClient client;
@@ -409,6 +436,87 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         pair(secondReview, first, "REUSED");
 
         assertThat(ids(results(a, secondReview).expectStatus().isOk())).containsExactly(first.toString());
+    }
+
+    private enum ReviewRead {
+        TEAM_RESULTS,
+        TEAM_COMPARE,
+        TEAM_HISTORY,
+        TEAM_DETAIL,
+        TEAM_COVERAGE,
+        STAFF_RESULTS,
+        STAFF_RESULT,
+        STAFF_PROBLEMS,
+        STAFF_PROBLEM,
+        STAFF_MARKS,
+        STAFF_LINEAGE
+    }
+
+    /**
+     * A read of a team review writes nothing, for a member of the team and for staff who are members too. The member
+     * is refused on the staff routes, and the refusal writes nothing either.
+     */
+    @ParameterizedTest
+    @EnumSource(ReviewRead.class)
+    void shouldLeaveReviewRowsUnchangedWhenReading(ReviewRead route) {
+        pair(secondReview, second, "JUDGED");
+        long staff = account(WorkspaceRole.ADMIN);
+        join(staff, JOINED);
+        for (long reader : List.of(a, staff)) {
+            jdbc.update("""
+                    INSERT INTO conversation (id, workspace_id, account_id, created_at, last_activity_at)
+                    VALUES (gen_random_uuid(), ?, ?, now(), now())
+                    """, id(), reader);
+        }
+        var delivered = teams.resultWithProblem(
+                scenario, "TEAM", team, "SUBMITTED_VERSION", item, v1.toString(), a, FIRST.minusSeconds(1));
+        feedback(delivered, "DELIVERED", null);
+        jdbc.update("""
+                INSERT INTO result_mark (id, workspace_id, result_id, kind, reason, created_by_id)
+                VALUES (gen_random_uuid(), ?, ?, 'ACCEPTED', 'Known tradeoff', ?)
+                """, id(), second, staff);
+
+        var staffPath = "/practices/reviews";
+        var teamPath = "/team-projects/" + team + "/reviews";
+        var path = switch (route) {
+            case TEAM_RESULTS -> "/reviews/" + secondReview + "/results?size=1";
+            case TEAM_COMPARE -> "/reviews/" + secondReview + "/compare";
+            case TEAM_HISTORY -> teamPath + "?size=1";
+            case TEAM_DETAIL -> "/reviews/" + secondReview;
+            case TEAM_COVERAGE -> teamPath + "/" + secondReview + "/coverage";
+            case STAFF_RESULTS -> staffPath + "/results?reviewId=" + secondReview;
+            case STAFF_RESULT -> staffPath + "/results/" + second;
+            case STAFF_PROBLEMS -> staffPath + "/problems?openOnly=false&resultId=" + second;
+            case STAFF_PROBLEM -> staffPath + "/problems/" + teams.problemOf(second);
+            case STAFF_MARKS -> staffPath + "/results/" + second + "/marks";
+            case STAFF_LINEAGE -> staffPath + "/lineage?kind=RESULT&resultId=" + second;
+        };
+        var before = reviewReadState();
+        var memberStatus = path.startsWith(staffPath) ? HttpStatus.FORBIDDEN : HttpStatus.OK;
+        read(a, path).expectStatus().isEqualTo(memberStatus).expectBody(Void.class);
+        assertThat(reviewReadState()).as("after a team member reads %s", route).isEqualTo(before);
+
+        read(staff, path).expectStatus().isOk().expectBody(Void.class);
+        assertThat(reviewReadState()).as("after staff read %s", route).isEqualTo(before);
+    }
+
+    private List<String> reviewReadState() {
+        var state = new ArrayList<String>();
+        for (var table : REVIEW_READ_STATE) {
+            state.addAll(jdbc.queryForList(
+                    "SELECT '" + table + " ' || to_jsonb(t)::text FROM " + table
+                            + " t WHERE workspace_id = ? ORDER BY 1",
+                    String.class,
+                    id()));
+        }
+        return state;
+    }
+
+    private WebTestClient.ResponseSpec read(long reader, String path) {
+        return client.get()
+                .uri("/workspaces/" + course.getWorkspaceSlug() + path)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + reader))
+                .exchange();
     }
 
     @Test

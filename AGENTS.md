@@ -111,6 +111,8 @@ State which entries applied:
 - `server/` — Spring Boot 4, Java 25, Spring Modulith 2, PostgreSQL with Liquibase. Guide: `server/AGENTS.md`.
 - `webapp/` — React 19, TanStack Router/Query, Tailwind 4. Guides: `webapp/AGENTS.md` and `webapp/DESIGN.md`.
 - `extension/` — the Chrome extension. Guide: `extension/AGENTS.md`.
+- `ios/` — the iOS app in SwiftUI. Guide: `ios/AGENTS.md`.
+- `android/` — the Android app in Jetpack Compose. Guide: `android/AGENTS.md`.
 - `docs/` — user, admin and contributor docs on GitHub Pages.
 - `scripts/` — repository tooling in TypeScript: `docs/contributor/local-verification.mdx` § Repository tooling.
 

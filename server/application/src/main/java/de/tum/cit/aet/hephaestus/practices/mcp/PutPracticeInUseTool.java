@@ -47,14 +47,16 @@ class PutPracticeInUseTool implements McpTool {
                 new McpTools.Text(
                         "put_practice_in_use",
                         "Put a draft practice in use",
-                        "Puts a draft practice in use, so that reviews can select it. Use it after try_practice showed"
-                                + " the result that you want. The practice starts in feedback mode Off: nobody receives"
+                        "Puts a draft practice in use, so that reviews can select it. The current version must finish try_practice with"
+                                + " a result. The practice starts in feedback mode Off: nobody receives"
                                 + " feedback from it until you choose a mode with set_practice_feedback_mode. Reviews"
                                 + " still run it, and each run counts against the workspace's AI budget. A practice in"
                                 + " use cannot become a draft again. To stop it, set_practice_feedback_mode OFF stops"
                                 + " its feedback, and update_practice to reviewed by nobody stops its reviews and"
                                 + " their AI use; it stays in use. Only a draft practice is accepted:"
-                                + " list_practice_drafts lists them."),
+                                + " list_practice_drafts lists them. Its trial counts as review history, so"
+                                + " remove_practice refuses it: stop it as above instead. A practice for a team board reviews a team's boards only when that"
+                                + " team's review setup offers it."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
                 McpTools.Effect.ADDS);
@@ -75,7 +77,7 @@ class PutPracticeInUseTool implements McpTool {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         String slug = McpTools.requiredString(arguments, "slug");
-        drafts.activate(WorkspaceContextHolder.getContext(), slug);
+        drafts.activateAfterTrial(WorkspaceContextHolder.getContext(), slug);
         return McpTools.result(new Result(slug, "ACTIVE", "OFF"));
     }
 

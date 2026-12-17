@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.check;
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.integration.core.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.integration.scm.github.GitHubProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
@@ -53,13 +54,13 @@ public class GitHubCommitCheckRuns {
         if (name == null) return Optional.empty();
         try {
             Instant observedAt = Instant.now();
-            ClientGraphQlResponse response = clients.forScope(scopeId)
-                    .documentName(QUERY_DOCUMENT)
-                    .variable("owner", name.owner())
-                    .variable("name", name.name())
-                    .variable("oid", sha)
-                    .execute()
-                    .block(syncProperties.graphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                    clients.forScope(scopeId)
+                            .documentName(QUERY_DOCUMENT)
+                            .variable("owner", name.owner())
+                            .variable("name", name.name())
+                            .variable("oid", sha),
+                    syncProperties.graphqlTimeout());
             if (response == null || !response.isValid() || !response.getErrors().isEmpty()) {
                 log.warn("Check run read got no whole answer: repoName={}, sha={}", sanitizeForLog(nameWithOwner), sha);
                 return Optional.empty();

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
@@ -79,6 +80,7 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -211,6 +213,62 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** #4968 U5: the recovery tells each client that the data it cached may be from before the restore. */
+    @Test
+    void shouldRecordTheRestoreWhenRecoveryCompletes() throws Exception {
+        clearRestore();
+        Instant before = Instant.now().minusSeconds(1);
+
+        recover(restoreManifest("2026-01-01T00:00:00Z"), service);
+
+        var row = jdbc.queryForMap("SELECT restored_at, restore_point FROM instance_settings WHERE id = 1");
+        assertThat(((Timestamp) Objects.requireNonNull(row.get("restored_at"))).toInstant())
+                .isAfter(before);
+        assertThat(((Timestamp) Objects.requireNonNull(row.get("restore_point"))).toInstant())
+                .isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+    }
+
+    /** #4968 case 52: a start after the run completed leaves the recorded restore alone. */
+    @Test
+    void shouldKeepRestoredAtWhenRecoveryStartsAgainAfterCompletion() throws Exception {
+        clearRestore();
+        Path manifest = restoreManifest("2026-01-01T00:00:00Z");
+        recover(manifest, service);
+        Timestamp recorded = restoredAt();
+
+        recover(manifest, service);
+
+        assertThat(restoredAt()).isEqualTo(recorded);
+    }
+
+    @Test
+    void shouldRecordANewRestoredAtWhenALaterRestoreHasAnotherRecoveryPoint() throws Exception {
+        clearRestore();
+        recover(restoreManifest("2026-01-01T00:00:00Z"), service);
+        Timestamp first = restoredAt();
+
+        recover(restoreManifest("2026-01-02T00:00:00Z"), service);
+
+        assertThat(restoredAt()).isAfter(first);
+        assertThat(Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT restore_point FROM instance_settings WHERE id = 1", Timestamp.class))
+                        .toInstant())
+                .isEqualTo(Instant.parse("2026-01-02T00:00:00Z"));
+    }
+
+    @Test
+    void shouldRecordNoRestoreWhenRecoveryFails() throws Exception {
+        clearRestore();
+
+        assertBlocked(manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[]}
+                """));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM instance_settings WHERE id = 1 AND restored_at IS NOT NULL", Long.class))
+                .isZero();
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
@@ -318,6 +376,31 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
+    /**
+     * A runtime role that cannot move an ID sequence stops the recovery before its first fact. The monitor sequence
+     * stands for every sequence that a fact can name: the application role keeps its use of the sequence meanwhile.
+     */
+    @Test
+    void shouldReplayNothingWhenTheRuntimeRoleCannotMoveAnIdSequence(CapturedOutput output) throws Exception {
+        long blocked = account("Blocked after the recovery point, before a sequence that cannot move");
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ACCOUNT_SUSPENDED","refs":{"accountId":%d}}]}
+                """.formatted(blocked));
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute("REVOKE UPDATE ON SEQUENCE public.repository_to_monitor_id_seq FROM "
+                + PostgreSQLTestContainer.APP_USER);
+        try {
+            assertBlocked(manifest);
+        } finally {
+            owner.execute("GRANT UPDATE ON SEQUENCE public.repository_to_monitor_id_seq TO "
+                    + PostgreSQLTestContainer.APP_USER);
+        }
+
+        assertThat(output).contains("ID_SEQUENCES").doesNotContain("ERASURE_INCOMPLETE");
+        assertThat(accounts.findById(blocked).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+    }
+
     /** #4968 B1: a self-deletion after the recovery point is erased before the first read, with no administrator. */
     @Test
     void shouldEraseAnAccountAgainWithoutAnAdministrator() throws Exception {
@@ -372,11 +455,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldStartWhenTheRestoreLacksTheAccountOrTheProviderOfAnErasure() throws Exception {
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"ACCOUNT_ERASED","refs":{"accountId":987654321987}},
+                 {"kind":"ACCOUNT_ERASED","refs":{"accountId":%d}},
                  {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
-                  "serverUrl":"https://gitlab.added-after-the-restore.example.test","subject":"4242"}],
+                  "serverUrl":"https://gitlab.added-after-the-restore.example.test","subject":"4242"},
+                  {"providerType":"FIGMA","serverUrl":"https://figma.example.test","subject":"opaque-42"}],
                   "externalCopiesRemoved":false}}]}
-                """);
+                """.formatted(absentAccount()));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
@@ -432,7 +516,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .isEmpty())
             inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
-        long accountId = accountRestored ? account("Restored account with an unlinked identity") : 987654321989L;
+        long accountId = accountRestored ? account("Restored account with an unlinked identity") : absentAccount();
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
@@ -556,6 +640,94 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
             assertThat(waitingForAdministrator(events)).isEqualTo(1);
         }
+    }
+
+    /**
+     * A replayed account erasure that meets a copy whose provider write is unresolved is admitted and waits for an
+     * administrator with its hold. Only a running server can check the copy's delivery, so startup goes on. The request
+     * page names the copy, Resume names it again while it is unresolved, and the erasure finishes once it is settled.
+     */
+    @Test
+    void shouldStartAndHoldARestoredAccountErasureThatMeetsAnUnresolvedCopy() throws Exception {
+        var store = new GrowingStore();
+        var growing = growingService(store);
+        store.add("before the restore", null);
+        store.unresolved(true);
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long person = account("Person with an unresolved copy");
+        long provider = githubProvider();
+        String subject = Long.toString(7_000_000 + person % 1_000_000);
+        jdbc.update(
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                        + " VALUES (?,?,?,'',now(),'MANUAL')",
+                person,
+                provider,
+                subject);
+
+        var events = recover(
+                manifest(personFacts(
+                        administratorId,
+                        "{\"accountId\":%d,\"identities\":[],\"externalCopiesRemoved\":false}".formatted(person))),
+                growing);
+
+        UUID request = jdbc.queryForObject(
+                "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
+                UUID.class,
+                Long.toString(person));
+        var stopped = new StoppedErasure(Objects.requireNonNull(request), administratorId, person, provider, subject);
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+        assertThat(waitingForAdministrator(events)).isEqualTo(1);
+        assertThat(store.erased()).isEmpty();
+        assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
+        assertThat(growing.get(stopped.request()).copies())
+                .as("the request page names the copy for the administrator")
+                .contains(new PersonDataService.ListedCopy(
+                        0, GrowingStore.UNRESOLVED_COPY, PersonDataService.CopyHandler.ADMINISTRATOR));
+
+        assertThatThrownBy(() -> growing.requestErasure(stopped.request(), administratorId, false, true))
+                .isInstanceOf(PersonDataCopyUnresolved.class)
+                .hasMessageContaining(GrowingStore.UNRESOLVED_REASON);
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+
+        store.unresolved(false);
+        growing.requestErasure(stopped.request(), administratorId, false, false);
+        growing.run(stopped.request());
+
+        assertStopped(stopped, "COMPLETE", null, false);
+        assertThat(store.erased()).extracting(row -> row.columns().get("key")).containsExactly("before the restore");
+    }
+
+    /** A replayed erasure of identities without an account waits the same way, and startup goes on. */
+    @Test
+    void shouldStartAndHoldARestoredIdentityErasureThatMeetsAnUnresolvedCopy() throws Exception {
+        var store = new GrowingStore();
+        var growing = growingService(store);
+        store.add("before the restore", null);
+        store.unresolved(true);
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long provider = githubProvider();
+        String subject = Long.toString(5_000_000 + administratorId % 1_000_000);
+
+        var events = recover(factsManifest(administratorId, """
+                        {"kind":"PERSON_ERASED","refs":{"identities":[
+                         {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                         "externalCopiesRemoved":false}}""".formatted(subject)), growing);
+
+        UUID request = jdbc.queryForObject(
+                "SELECT id FROM person_data_request WHERE administrator_account_id = ?", UUID.class, administratorId);
+        var stopped = new StoppedErasure(Objects.requireNonNull(request), administratorId, 0, provider, subject);
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+        assertThat(waitingForAdministrator(events)).isEqualTo(1);
+        assertThat(store.erased()).isEmpty();
+        assertThat(growing.get(stopped.request()).copies())
+                .contains(new PersonDataService.ListedCopy(
+                        0, GrowingStore.UNRESOLVED_COPY, PersonDataService.CopyHandler.ADMINISTRATOR));
     }
 
     /**
@@ -1132,9 +1304,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
-                 "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":987654321990,"identities":[],
+                 "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],
                   "externalCopiesRemoved":true}}]}
-                """.formatted(administratorId));
+                """.formatted(administratorId, absentAccount()));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
@@ -2128,6 +2300,17 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(accounts.saveAndFlush(new Account(name)).getId());
     }
 
+    /**
+     * An account ID that no row holds, just above the account sequence and table. Recovery moves the shared sequence
+     * past every account that a fact names, so a far ID would move the account IDs of every later test with it.
+     */
+    private long absentAccount() {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT GREATEST((SELECT last_value FROM public.account_id_seq),
+                                (SELECT COALESCE(max(id), 0) FROM public.account)) + 10000
+                """, Long.class));
+    }
+
     /** A new version with a note in a new team of the workspace, written as a submission writes it. */
     private UUID teamVersion(long workspace, long account) {
         return teamVersion(workspace, account, null);
@@ -2539,7 +2722,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     /** An erasure of an account that the restore lacks needs no administrator: nothing is erased under the account. */
     @Test
     void shouldStartWithoutAnAdministratorWhenTheRestoreLacksTheErasedAccount() throws Exception {
-        long absentAccountId = 987654321991L;
+        long absentAccountId = absentAccount();
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":-1,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
@@ -2867,10 +3050,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @PersonDataStores({"recovery_growing_store"})
     private record GrowingStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
-    /** A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. */
+    /**
+     * A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. While a test
+     * marks a copy unresolved, the store refuses as a copy whose provider write nothing settled does.
+     */
     private static final class GrowingStore implements PersonDataContributor {
+        static final String UNRESOLVED_COPY = "Copy 1: unresolved provider write. Check its delivery.";
+        static final String UNRESOLVED_REASON = "Copy 1 has an unresolved provider write.";
+
         private final List<PersonDataSelection.RowKey> rows = new CopyOnWriteArrayList<>();
         private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
+        private final AtomicBoolean unresolved = new AtomicBoolean();
+
+        void unresolved(boolean unresolved) {
+            this.unresolved.set(unresolved);
+        }
 
         void add(String key, @Nullable String locator) {
             rows.add(new PersonDataSelection.RowKey(
@@ -2903,12 +3097,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         @Override
+        public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+            if (unresolved.get()) throw new PersonDataCopyUnresolved(UNRESOLVED_REASON, List.of());
+        }
+
+        @Override
         public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
-            return selection.rows().stream()
+            var copies = selection.rows().stream()
                     .map(row -> row.columns().get("locator"))
                     .filter(Objects::nonNull)
                     .map(locator -> new ExternalDelivery(0, locator))
                     .toList();
+            if (!unresolved.get()) return copies;
+            var listed = new ArrayList<>(copies);
+            listed.add(new ExternalDelivery(0, UNRESOLVED_COPY));
+            throw new PersonDataCopyUnresolved(UNRESOLVED_REASON, listed);
         }
     }
 
@@ -3008,6 +3211,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 Arrays.stream(refs)
                                         .map(person -> "{\"kind\":\"PERSON_ERASED\",\"refs\":" + person + "}")
                                         .toList()));
+    }
+
+    private Path restoreManifest(String restorePoint) throws Exception {
+        return manifest("""
+                {"version":6,"restorePoint":"%s","noLaterFacts":true,"facts":[]}
+                """.formatted(restorePoint));
+    }
+
+    private void clearRestore() {
+        jdbc.update("UPDATE instance_settings SET restored_at = NULL, restore_point = NULL");
+    }
+
+    private Timestamp restoredAt() {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT restored_at FROM instance_settings WHERE id = 1", Timestamp.class));
     }
 
     private Path manifest(String content) throws Exception {

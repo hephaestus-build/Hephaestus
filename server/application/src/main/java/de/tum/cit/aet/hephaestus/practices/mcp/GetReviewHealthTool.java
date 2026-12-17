@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewHealthService;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewOverviewController;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.Problem;
@@ -13,7 +14,9 @@ import io.modelcontextprotocol.spec.McpSchema;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
@@ -38,7 +41,7 @@ class GetReviewHealthTool implements McpTool {
                       "waiting": {"type": "integer"},
                       "oldestWaitSeconds": {"type": ["number", "null"], "description": "How long the oldest waiting review has waited, among the reviews you may read. Null when none of them waits. A waiting team review that you may not read counts in waiting, but not here."},
                       "finishedLastHour": {"type": "integer"},
-                      "queueP90Seconds": {"type": ["number", "null"], "description": "Queue wait at the 90th percentile over the last 7 days, in seconds."},
+                      "queueP90Seconds": {"type": ["number", "null"], "description": "Queue wait at the 90th percentile over the last 7 days, in seconds. Null when no queue wait was measured in that time, or when the figure is withheld: it rests on 1 to 4 reviews, or it differs from another timing figure by 1 to 4 reviews."},
                       "dispatch": {"type": ["object", "null"], "additionalProperties": false,
                         "description": "This workspace's due reviews that the dispatch holds, counted by reason. The reason can come from load on a review pool that other workspaces share. Null when the server has no dispatch facts.",
                         "required": ["starting", "admitted", "full", "congested", "spacing"],
@@ -86,7 +89,10 @@ class GetReviewHealthTool implements McpTool {
     @Override
     @RequireAtLeastWorkspaceAdmin
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-        return McpTools.result(new Result(health.health(WorkspaceContextHolder.getContext())));
+        return McpTools.result(new Result(health.health(
+                WorkspaceContextHolder.getContext(),
+                SecurityUtils.getCurrentAccountId()
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)))));
     }
 
     record Result(List<Problem> problems) {}

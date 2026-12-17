@@ -1,8 +1,9 @@
 # ADR 0167: A project has one Reviews workflow
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
+**Accepted by:** the coordinator, on 2026-12-16, after review in [#6612](https://github.com/hephaestus-build/Hephaestus/pull/6612)
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
 
@@ -83,7 +84,7 @@ Course staff support a team, so they read its work and feedback. Students are to
 6. **A comparison keeps today's rules and names three independent changes.** Its baseline is the newest earlier closed review of the same setup, item and branch.
    - `version`: same, or changed (another commit, or another submitted version).
    - `evidence`: same, changed or unknown.
-   - `setup`: same, or changed. The setup changes when the selector or review digest of a practice changes, or its method. An edit that keeps the review digest, such as new guidance, keeps the setup the same.
+   - `setup`: same, or changed. The setup changes when the selector or review digest of a practice changes, or its method. An edit that keeps the review digest, such as a new guide image, keeps the setup the same.
    - Two reviews of one commit with different pinned evidence read "Same commit, evidence changed", never "Code changed".
    - A problem is Absent only by today's rule. The practice is comparable, and the baseline's listing was complete. The newer review judged its pair of a changed version from a complete, trusted read with a decided outcome. Neither observation is marked, and the reader may read both. When the newer review did not review a pair, the pair is Not reviewed. Missing coverage is never improvement.
 7. **At seal, the audience chooses one producer** (ADR 0160 decision 1).
@@ -130,7 +131,15 @@ Course staff support a team, so they read its work and feedback. Students are to
 
 ## Confirmation
 
-Not enforced yet. Each step adds its check:
+These checks exist:
+
+- `ReviewsContractTest`: the contract of decision 4, as a JSON fixture.
+- `ReviewAudienceRequiredMigrationTest` and `ReviewAudienceStorageIntegrationTest`: the audience and the kind of version of decision 2, for reviews from before the audience columns and after.
+- `ContentAudienceGuardIntegrationTest`, `TeamAudienceIntegrationTest` and `TeamAudienceReadersArchTest`: the current-member rule of decision 3 for the content of a `TEAM` review. They do not check that each cited source still allows the read.
+- `TeamReviewRequestIntegrationTest` and `SetupReviewRequestsIntegrationTest`: the request of decision 1.
+- `TeamReviewFeedbackReadersIntegrationTest`: the counts by location and by reason of the [update of 2026-12-15](#update--2026-12-15-counts-by-location-and-by-reason).
+
+The list below is the plan from when this ADR was proposed. Where no check above covers an item, a reviewer compares changes to `review`, the scheduler, the scan routes and the review DTOs with decisions 1 to 10.
 
 - The contract: a test serializes a `REQUEST` and a `SCHEDULE` review of a repository commit and of a submitted version into the extended DTOs, and compares them with a JSON fixture.
 - The migration: a test that each review from before the audience columns gets `OPERATIONAL` or `PERSONAL`, never `TEAM`, and that every review then names its audience and kind of version.
@@ -140,8 +149,6 @@ Not enforced yet. Each step adds its check:
 - The guard: no read compares a join time with a seal. The ceiling code of #5630 is removed.
 - The seal: a test for each audience and origin that the seal records the producer of decision 7.
 - The cutover: exactly one scheduled review for each due time, and a rollback.
-
-Until each check exists, a reviewer compares changes to `review`, the scheduler, the scan routes and the review DTOs with decisions 1 to 10.
 
 ## Revisit trigger
 
@@ -154,7 +161,7 @@ A reviewed item needs readers that its audience cannot express, a second writer 
 
 ## Amendment of 2026-12-07: only current team members read team reviews
 
-**Status of this amendment:** Accepted (Felix, 2026-12-07, voice). The rest of this ADR stays proposed.
+**Status of this amendment:** Accepted (Felix, 2026-12-07, voice). The rest of this ADR stayed proposed until 2026-12-16.
 
 - **Decision 3, `TEAM` audience.** A person reads the content of a `TEAM` review only if both checks pass at the read:
   - The person is a current member of the team project now.
@@ -199,3 +206,15 @@ Each review that contributes to an outcome, feedback or timing figure is one tha
 - The outcome, feedback, and marked incorrect queries apply the team and ended-review filters. [`ReviewOverviewRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewOverviewRepository.java)
 - The timing query leaves out hidden reviews, and the timing service leaves out ended reviews. [`ReviewTimingRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewTimingRepository.java) and [`ReviewTimingFactsQueryService.window`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewTimingFactsQueryService.java)
 - `waitingLong` is operational status. A `HIDDEN` review already shows its operational status. [`ReviewContentState`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/dto/ReviewContentState.java)
+
+## Update — 2026-12-15: counts by location and by reason
+
+The counts of feedback by location (`/practices/reviews/feedback/locations`) and by reason (`/practices/reviews/feedback/reasons`) stay exact, also for fewer than 5 reviews.
+The [practice review figures rule](0125-hephaestus-is-never-a-performance-instrument.md#update--2026-12-12-practice-review-figures) does not withhold them.
+
+- Each count groups the rows of the feedback list, with the same filter and for the same reader. The list total with that filter gives the same number. [`FeedbackQueryRepository.counts`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/feedback/FeedbackQueryRepository.java)
+- A floor on these counts would thus hide nothing from the reader.
+- In the API, an exact count can stand beside an overview total that the floor withholds. The overview page then shows **Not shown** in place of the rows of that total.
+- If the list stops showing a row to a reader, these counts must also leave it out, or get the floor.
+
+**Confirmation:** `TeamReviewFeedbackReadersIntegrationTest` checks that each count by location and by reason equals the list total with the same filter. It checks this for a workspace owner outside the team and again after the owner joins the team.

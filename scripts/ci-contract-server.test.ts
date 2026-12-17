@@ -36,6 +36,47 @@ const pluginRepositories = async (file: string) => {
 	return block.replaceAll(/\s*\/\/.*$/gmu, "");
 };
 
+void test("Android checks shared build inputs and only iOS paths start the simulator", async () => {
+	const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+	const quality = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+	for (const event of ["pull_request", "merge_group"]) {
+		for (const [changed, runAndroid, runIos] of [
+			["ios", false, true],
+			["android", true, false],
+			["quality-config", true, false],
+			["unfiltered", true, false],
+			["neither", false, false],
+		] as const) {
+			const outputs = {
+				ios: String(changed === "ios"),
+				android: String(changed === "android"),
+				"quality-config": String(changed === "quality-config"),
+				unfiltered: String(changed === "unfiltered"),
+				should_skip: "false",
+			};
+			const needs = {
+				"detect-changes": { result: "success", outputs },
+				Security: { result: "skipped" },
+			} as const;
+			assert.equal(jobRuns(caller, "Quality", event, needs), changed !== "neither");
+			const input = (name: string) =>
+				expandExpressions(caller.getIn(["jobs", "Quality", "with", name]), { needs });
+			const inputs = {
+				ios_changed: input("ios_changed"),
+				android_changed: input("android_changed"),
+				should_skip: "false",
+			};
+			for (const name of ["ios", "swift-format", "android"]) {
+				assert.equal(
+					jobRuns(quality, name, event, {}, false, inputs),
+					name === "android" ? runAndroid : runIos,
+					`${event} ${changed} → ${name}`,
+				);
+			}
+		}
+	}
+});
+
 void describe("ci-contract: server", () => {
 	void test("server CI uses native Gradle caching and verifies JUnit selection", async () => {
 		const action = await readFile(".github/actions/setup-caches/action.yml", "utf8");
@@ -221,7 +262,7 @@ void describe("ci-contract: server", () => {
 			);
 			assert.equal(
 				caller.getIn(["jobs", "Build", "with", "migrations_changed"]),
-				`\${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}`,
+				`\${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}`,
 			);
 			const server = output("server-tests") === "true";
 			// Every server pull request runs the numbered shards, as the merge group does.
@@ -312,17 +353,25 @@ void describe("ci-contract: server", () => {
 				results["server-package"] = { result: "success" };
 				assert.ok(jobRuns(caller, "Build", event, results), `Build: ${label}`);
 			}
-			// A draft waits for its ready run, which runs the drills.
-			assert.equal(
-				expandExpressions(caller.getIn(["jobs", "Build", "with", "drill_inputs_changed"]), {
-					github: { event_name: event, event: { pull_request: { draft: true } } },
-					needs: {
-						"detect-changes": { outputs: { "rename-only": "false", "postgres-drill": "true" } },
-					},
-				}),
-				"false",
-				"a draft does not run the drills for their inputs",
-			);
+			// A draft waits for its ready run, which runs the drills and the database tests.
+			for (const input of ["drill_inputs_changed", "migrations_changed"]) {
+				assert.equal(
+					expandExpressions(caller.getIn(["jobs", "Build", "with", input]), {
+						needs: {
+							"detect-changes": {
+								outputs: {
+									"rename-only": "false",
+									"draft-tier": "true",
+									"postgres-drill": "true",
+									"migrations-changed": "true",
+								},
+							},
+						},
+					}),
+					"false",
+					`a draft does not run the database tests or the drills for ${input}`,
+				);
+			}
 			assert.equal(
 				expandExpressions(caller.getIn(["jobs", "Build", "with", "database_tier"]), {
 					needs: {
@@ -359,7 +408,7 @@ void describe("ci-contract: server", () => {
 		}
 	});
 
-	void test("migration caller conditions preserve draft and fork checks and the stacked light tier", async () => {
+	void test("migration caller conditions preserve fork checks, the draft tier and the stacked light tier", async () => {
 		const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const build = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
 		for (const [draft, light, fork] of [
@@ -375,6 +424,7 @@ void describe("ci-contract: server", () => {
 				full: "false",
 				images: "false",
 				light,
+				draft: String(draft),
 				filter: { server: "true", migrations: "true", "non-migration": "false" },
 				pullRequest: { draft, head: { repo: { full_name: fork ? "fork/repo" : "owner/repo" } } },
 			};
@@ -387,6 +437,7 @@ void describe("ci-contract: server", () => {
 				"queue-tier",
 				"light-tier",
 				"draft",
+				"draft-tier",
 				"head-images",
 				"images",
 				"any-code",
@@ -420,10 +471,11 @@ void describe("ci-contract: server", () => {
 					}),
 				]),
 			);
+			// A draft leaves the database tests and the drills to its ready run: ci-cd.mdx § Draft tier.
 			for (const name of ["server-database", "postgres-drill"]) {
 				assert.equal(
 					packaged && jobRuns(build, name, "pull_request", {}, false, inputs),
-					packaged,
+					packaged && !draft,
 					`${name}: ${JSON.stringify(run)}`,
 				);
 			}
@@ -588,31 +640,25 @@ void describe("ci-contract: server", () => {
 					reporters.add(`${file}: ${name}`);
 					for (const status of ["success", "failure", "cancelled"]) {
 						for (const tests of ["success", "failure", "skipped"]) {
-							for (const chromatic of ["success", "failure", "skipped"]) {
-								const context: unknown = JSON.parse(
-									JSON.stringify({
-										job: { status },
-										steps: { tests: { outcome: tests }, chromatic: { outcome: chromatic } },
-									}),
-									data.reviver,
-								);
-								assert.ok(context instanceof data.Dictionary);
-								const failed =
-									status === "failure" ||
-									(name === "Test Results - Webapp stories" && tests === "failure") ||
-									(name === "Test Results - Chromatic" && chromatic === "failure");
-								assert.equal(
-									new Evaluator(parsed, context).evaluate().coerceString(),
-									failed ? "50" : "0",
-									`${file}: ${name}, ${status}, tests=${tests}, chromatic=${chromatic}`,
-								);
-							}
+							const context: unknown = JSON.parse(
+								JSON.stringify({ job: { status }, steps: { tests: { outcome: tests } } }),
+								data.reviver,
+							);
+							assert.ok(context instanceof data.Dictionary);
+							const failed =
+								status === "failure" ||
+								(name === "Test Results - Webapp stories" && tests === "failure");
+							assert.equal(
+								new Evaluator(parsed, context).evaluate().coerceString(),
+								failed ? "50" : "0",
+								`${file}: ${name}, ${status}, tests=${tests}`,
+							);
 						}
 					}
 				},
 			});
 		}
-		assert.equal(reporters.size, 6);
+		assert.equal(reporters.size, 5);
 	});
 
 	void test("security mutation checks follow their Gradle inputs and compile the tests once", async () => {
@@ -1000,6 +1046,7 @@ void describe("ci-contract: server", () => {
 				":(glob)**/*.gradle.kts",
 				":(glob)**/*gradle.lockfile",
 				":(glob)server/gradle/**",
+				":(glob)android/gradle/**",
 				":(glob).github/workflows/**",
 				":(glob).github/actions/**",
 			],
@@ -1017,6 +1064,9 @@ void describe("ci-contract: server", () => {
 			["pnpm-workspace.yaml", true],
 			["docker/agents/pi/pnpm-workspace.yaml", true],
 			["server/gradle.properties", true],
+			["android/gradle.properties", true],
+			["android/gradle/libs.versions.toml", true],
+			["android/app/src/main/AndroidManifest.xml", false],
 			[".github/dependency-review-config.yml", true],
 			[".changeset/review-progress.md", false],
 			["docs/user/reviews.mdx", false],
@@ -1025,6 +1075,26 @@ void describe("ci-contract: server", () => {
 			["webapp/src/main.tsx", false],
 		] as const) {
 			assert.equal(requiresReport(file), expected, file);
+		}
+	});
+
+	// A merge group on a new Gradle version downloads the distribution before any cache can hold it,
+	// so one slow read must not fail the build.
+	void test("the Gradle wrapper retries a slow or failed distribution download", async () => {
+		for (const file of [
+			"server/gradle/wrapper/gradle-wrapper.properties",
+			"android/gradle/wrapper/gradle-wrapper.properties",
+		]) {
+			const text = await readFile(file, "utf8");
+			const properties = new Map(
+				text
+					.split("\n")
+					.filter((line) => line.includes("="))
+					.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+			);
+			assert.ok(Number(properties.get("retries")) >= 3, `${file} retries`);
+			assert.ok(Number(properties.get("retryBackOffMs")) >= 1000, `${file} retryBackOffMs`);
+			assert.ok(Number(properties.get("networkTimeout")) >= 30_000, `${file} networkTimeout`);
 		}
 	});
 });

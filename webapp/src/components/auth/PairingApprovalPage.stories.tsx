@@ -40,6 +40,8 @@ export const Request = meta.story({
 		await expect(
 			canvas.getByText(/Only current members of your team can see what it submits\./u),
 		).toBeVisible();
+		await expect(canvas.getByText(/read your feedback and your team’s feedback/u)).toBeVisible();
+		await expect(canvas.queryByText(/talk with the mentor/u)).toBeNull();
 		const approve = canvas.getByRole("button", { name: "Approve" });
 		await expect(approve).toBeDisabled();
 		await userEvent.click(canvas.getByRole("radio", { name: "LMNP-QRST" }));

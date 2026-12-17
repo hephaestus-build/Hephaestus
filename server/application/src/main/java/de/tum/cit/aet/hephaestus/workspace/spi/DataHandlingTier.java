@@ -4,8 +4,8 @@ package de.tum.cit.aet.hephaestus.workspace.spi;
  * Where a model's work goes, derived from the one fact an admin declares: systems the organisation
  * runs itself, or a provider under terms the organisation accepted. Strictest first; {@code rank}
  * is the ordering a developer's {@link AiChoice} ceiling is compared against, declared so
- * reordering the constants cannot widen a ceiling. {@code UNDECLARED} sits outside every ceiling
- * and serves only members who have not chosen.
+ * reordering the constants cannot widen a ceiling. {@code UNDECLARED} sits outside every ceiling,
+ * so it serves nobody's own scope: only the work of a team workspace.
  */
 public enum DataHandlingTier {
     IN_HOUSE(0),

@@ -30,10 +30,11 @@ describe("filteredLineage", () => {
 		expect(records.reviews).toHaveLength(1);
 	});
 
-	it("keeps a not-met result that led to no feedback among the losses", () => {
+	it("excludes observations with no listed feedback from the losses", () => {
 		const { lineage } = lineageStateCase("not-met-silent");
 		const records = lineageRecords(filteredLineage(lineage, { kind: "losses" }));
-		expect(records.results.map((entry) => entry.id)).toStrictEqual([STATE_RESULT_ID]);
+		expect(records.results).toStrictEqual([]);
+		expect(records.feedback).toStrictEqual([]);
 	});
 
 	it("keeps one practice's results and the feedback written from them", () => {

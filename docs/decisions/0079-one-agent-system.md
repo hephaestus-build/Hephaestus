@@ -845,4 +845,4 @@ The driver itself does not refuse a lower scope, because local k3d clusters on D
 
 ## Update — 2026-12-09: the weekly digest is retired
 
-The weekly digest no longer runs. No code enqueues a `DIGEST` run. The kind stays in `AgentRunKind` for finished runs and for the erasure of a queued run that an earlier server left. Every other run kind and rule here stands.
+The weekly digest no longer runs. No code enqueues a `DIGEST` run. The kind stays in `AgentRunKind` for finished runs. The retirement migration ends every queued or leased `DIGEST` run and stops its turn, so no later step stops one. Every other run kind and rule here stands.

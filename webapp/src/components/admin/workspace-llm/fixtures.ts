@@ -1,10 +1,24 @@
 import type { ModelAssignment, AvailableLlmModel } from "@/api/types.gen";
 
-export const SERVED_ALONE = {
+const CONVERSATION_SERVED_ALONE = {
 	IN_HOUSE: ["IN_HOUSE", "CLOUD"],
 	CLOUD: ["CLOUD"],
-	UNDECLARED: ["UNDECLARED"],
+	UNDECLARED: [],
 } as const satisfies Record<ModelAssignment["dataHandlingTier"], ModelAssignment["servedTiers"]>;
+
+/**
+ * The members one ready assignment serves when it is the only one of its purpose, as the server
+ * reports it: a review assignment serves every member, a conversation one only the choices within
+ * its tier.
+ */
+export function servedAlone(
+	purpose: ModelAssignment["purpose"],
+	tier: ModelAssignment["dataHandlingTier"],
+): ModelAssignment["servedTiers"] {
+	return purpose === "PRACTICE_REVIEW"
+		? ["IN_HOUSE", "CLOUD", "UNDECLARED"]
+		: [...CONVERSATION_SERVED_ALONE[tier]];
+}
 
 export const mockAvailableModels: AvailableLlmModel[] = [
 	{

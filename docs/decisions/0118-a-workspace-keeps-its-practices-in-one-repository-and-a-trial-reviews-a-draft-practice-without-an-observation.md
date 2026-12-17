@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing skips observations sealed in feedback mode Off), [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (trial output, and practices that a repository writes)
 
-**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial.
+**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits.
 
 **Builds on:** [ADR 0028](0028-source-synced-practice-catalog.md) (catalog layers), [ADR 0055](0055-practice-scripts-use-one-result-contract.md) (the script contract), [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (purses, caps and the AI ceiling), [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (review stages), [ADR 0105](0105-generated-text-carries-a-signed-provenance-record.md) (signed records)
 
@@ -263,7 +263,12 @@ Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and n
   A case trial is a review with origin `TRIAL` and kind `CASE`.
   It references a `practice_case` row and has no item.
 - **The item is a GitHub or GitLab item with roles, or a `team.*` item whose descriptor is reviewable.**
-  A trial of a team item reads one submitted version, and only the admin who started it reads what it found (the coordinator, 2026-12-11).
+  A trial of a team item reads one submitted version.
+  Only the admin who started it reads what it found, and only while that admin belongs to the team and the course rule permits it ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07).
+- **Only the admin who started a trial learns that it exists.**
+  To another admin, the trial reads as unknown in the trial detail, the review list and detail, coverage, lineage, item history, feedback checks, and the review queue.
+  This includes the MCP tools `list_reviews`, `get_review`, `get_review_queue`, and `get_review_health` (the coordinator, 2026-12-11).
+  Queue totals and stall detection count all jobs in the workspace. The queue head and the oldest wait in the queue and health reports use only reviews that the reader can see.
 - **A case trial runs only on a synthetic case.**
   A synthetic case is invented work that names no person.
   A labeled case about real work (decision 12) cannot run as a case trial.
@@ -291,10 +296,9 @@ The audience is the team that owns the item, as in a team review.
 Origin `TRIAL` seals nothing for a team item too: no observation, no feedback, no standing and no team decision reference.
 The team AI rule decides whether a model reads the board, as in a team review.
 With the rule off, the trial ends with `TEAM_AI_NOT_PERMITTED` before a model call.
-The same rule decides whether the admin's MCP client gets the problems and citations.
+The web app and the admin's MCP client show the outcome, problems and citations only while that rule permits it and the admin still belongs to the team.
 Each member's AI choice does not apply, because the board is the team's shared work.
 ADR 0110 asks each person's **Cloud** choice because it is that person's own work.
-A board is the team's shared submitted work, and the team AI rule that the workspace set governs it, so that rule decides the detail too.
 The team's own review pages do not list the trial or open it, because a trial is the admin's experiment and no review of the team.
 When the version ends, the trial shows nothing that it found, as with the results of a team review ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
 The cleanup of ended versions then clears the trial report, because the report can quote the version.
@@ -302,6 +306,31 @@ The cleanup of ended versions then clears the trial report, because the report c
 Not enforced yet. The pull request that runs a case as a trial adds these checks:
 the CHECK row tests, EnumCheckConstraintsMigrationTest, SchemaIndexIntegrationTest and DataIsolationArchitectureTest.
 It also adds a refusal test for each write on a `CASE` review, and a test that a case trial never seals.
+
+## Amendment of 2026-12-15: an MCP client proposes changes to review criteria
+
+A client receives write access when it connects. An admin can miss a change to the evidence or the judgement in a later call.
+This amends decisions 7 and 10 and the write tools in ADR 0110.
+
+- `create_practice` returns a draft, as a new folder does. Undo it with `remove_practice_draft`.
+  Only a complete trial with a finished practice assignment (`TRIAL`, `COMPLETE`, `DONE`) on the exact current version permits `put_practice_in_use`.
+  A matching digest alone does not qualify. Clearing the report does not undo a trial.
+- For a practice in use, `update_practice` saves the whole edit beside the current version when it changes the name, `guidance.whyItMatters`, criteria, applicability, attribution, reads, script, scan or review limits.
+  These fields decide which evidence counts and what judgement to make.
+  The tool returns the current definition and a `proposedVersionId` to try.
+  The agent receives the name and `guidance.whyItMatters` as context. The review digest includes both (ADR 0085 decision 3).
+  Other guidance, timing, line notes, reviewer choice and feedback mode can change directly.
+- A workspace admin can create, edit or put a practice in use directly in the web app.
+  Show whether the version finished a trial. Only its requester can read the outcome.
+  Approval of a proposed definition appends a new current version. The immutable trial version stays out of history.
+  Show saved proposals that differ from the current definition, even after later edits.
+  A client that submits the same definition again gets the same version to try.
+  The workspace lock serializes draft saves and activation. The web app names the version the admin saw.
+- Repository review authorizes the merged folder. Sync keeps its digest warning.
+  Catalog adoption, reset and releases use the catalog's review. Existing practices, seeds and team review setup need no conversion.
+
+`McpWriteToolsIntegrationTest` checks the version, isolation of trial details and the live definition.
+`PracticeDraftControllerIntegrationTest` checks workspace isolation and stale approval.
 
 ## Revisit trigger
 

@@ -21,8 +21,10 @@ import {
 } from "react";
 
 import { cn } from "cn";
+
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
+import { highlightedItem } from "@/components/ui/part-class";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -70,6 +72,14 @@ interface MultipleComboboxProps<Item> extends ComboboxBaseProps<Item> {
 }
 
 /**
+ * **Use it** to find one or more choices by typing.
+ * **Not for** a short list without search. Use Select.
+ *
+ * **Do** give the search field and the list separate names.
+ * **Don't** use the display name as an identifier when two options can share it.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/components/combobox) · [ARIA pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
+ *
  * A button that opens a list with a search field in it, over object items.
  *
  * UI SDK's combobox is an input with a list; this is its "input in the popup" form, which its docs
@@ -150,6 +160,7 @@ function ComboboxIcon({ className, ...props }: ComponentProps<"span">) {
 	);
 }
 
+/** Opens the search field and displays the current selection. */
 function ComboboxTrigger({
 	className,
 	size = "default",
@@ -261,6 +272,7 @@ function ComboboxList<Item>({ className, children, ...props }: ComboboxListProps
 	);
 }
 
+/** Shows a message when the search has no matches. */
 function ComboboxEmpty({
 	className,
 	...props
@@ -273,6 +285,7 @@ function ComboboxEmpty({
 	);
 }
 
+/** One matching choice with its original item as the value. */
 function ComboboxItem<Item>({
 	className,
 	children,
@@ -282,6 +295,7 @@ function ComboboxItem<Item>({
 		<ComboboxItemPrimitive<Item>
 			className={cn(
 				"relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:**:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				highlightedItem,
 				className,
 			)}
 			{...props}
@@ -291,6 +305,7 @@ function ComboboxItem<Item>({
 	);
 }
 
+/** Shows a check beside a selected option. */
 function ComboboxItemIndicator({
 	className,
 	...props

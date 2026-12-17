@@ -773,7 +773,7 @@ The request has four parts, in this order:
 1. The system prompt `agent/conversation/system.md` and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
    `ConversationTurnContexts.SYSTEM_PROMPT` joins them, and `GET context` returns it. `ConversationTurnControllerIntegrationTest` keeps the two together at 15 KiB or less, because each model call sends them again.
 2. The tools. They are the same for each turn.
-3. The path from the server (`ConversationContextPathBuilder`). It is the same bytes for each turn of one conversation, until it changes.
+3. The path from the server (`ConversationContextPathBuilder`). It is the same bytes for each turn of one conversation on one surface, until it changes.
 4. The situation (`ConversationSituation`). The loop adds it as the last message and never stores it.
 
 The first three parts form a stable prefix for the prompt cache.
@@ -785,12 +785,33 @@ The Pi session id is the conversation id, so each thread has its own cache key.
 The server groups entries by turn and orders the groups by their first `seq`.
 A thread's path is the main conversation up to and including its parent entry, then the thread's own entries.
 
-The path starts at the newest summary at or before the leaf.
+A turn reads only the entries of the surfaces it can read (`ConversationTurn.Surface.readable()`, ADR 0123 decision 4).
+An app turn reads every surface.
+A Slack turn reads only Slack entries, and starts only at a summary written in Slack.
+
+The path starts at the newest summary that the turn can read, at or before the leaf.
 For a thread, that is the newest summary at or before the parent.
 The path leaves out erased entries.
 An erased answer or tool result keeps a Pi skeleton, so no tool call loses its result.
 An erased question keeps its Pi entry id, so a summary that keeps the conversation from that question still finds its start.
 The path also leaves out each entry of unknown basis ([The basis](#the-basis)).
+
+The path leaves out the model's reasoning: the `thinking` blocks of each assistant message (`withoutReasoning`).
+A turn keeps its own reasoning in Pi's session between its tool calls.
+No later turn reads it.
+An assistant message that held only reasoning is not in the path.
+
+The provider item ids that were paired with the reasoning leave with it.
+The OpenAI Responses API rejects such an id when its reasoning item is missing.
+The path cuts the `fc_…` part from a tool call id and from its result's call id.
+It clears the id in a text signature and keeps the phase.
+It also removes the `thoughtSignature` of a tool call, which is reasoning too.
+
+A redaction or an edit also removes stored reasoning (`dropReasoningInTreesOf`).
+It removes the reasoning of every assistant message in each conversation tree where it erases words.
+Reasoning written after a turn read an entry can hold the entry's words.
+A turn that ends after an edit of a message in its path removes the reasoning of its tree too.
+The stored reasoning includes the thought signature of a tool call.
 
 The server renders each question as a Pi user message with a prefix, for example `[Thu 2026-10-08 09:12 Europe/Berlin · Slack]`.
 The time zone is the developer's `account.time_zone`, or UTC.
@@ -897,6 +918,10 @@ The situation message gives these facts:
 - The line "Start with `read INDEX.md`: it lists what this turn can read."
   Apart from the elements that the developer attached, the situation holds no other content of the work.
   So Hephaestus must read the folder before it answers about the work.
+
+A Slack turn's situation counts, dates and orders only Slack entries.
+It lists only threads with a Slack reply and does not say when a thread opened.
+Its documents give delivered conversation feedback without the words that an answer showed: that answer can be in the app.
 
 ### Context documents
 
@@ -1007,6 +1032,7 @@ The server stores it as a `SUMMARY` entry, with `fromSeq` and `toSeq` of the ent
 
 Erasure of an entry erases every summary that covers it.
 An edit of a Slack message keeps the message, but erases every summary that covers it and every `search_conversation` result that quotes it.
+It also removes the stored reasoning of its conversation tree.
 A turn that ran during an erasure or an edit erases the same copies when it ends (`ConversationRedaction.eraseStaleCopies`).
 The next turn then pays for one new compaction.
 
@@ -1024,7 +1050,7 @@ The GIN index `ix_conversation_entry_text_search` covers that column.
 An edit replaces the words, and an erasure clears them.
 The personal-data export reads the same column.
 
-It searches the main conversation, this thread, or the whole tree.
+It searches the main conversation, this thread, or the whole tree, on the surfaces that the turn can read.
 It returns questions, answers, and retired weekly digests only, never tool results, summaries, erased entries, or answers of unknown basis.
 Each hit is bound to the basis of the attempt that searched ([The basis](#the-basis)).
 It returns a bounded number of hits ([Limits](#limits)), each with an entry id that Hephaestus can cite.

@@ -5,13 +5,20 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +33,7 @@ public class PublicReviewEligibility {
     private final ReviewSnapshotQuery reviews;
     private final ItemDescriptorRegistry catalog;
     private final FeedbackModeQuery feedbackModes;
+    private final AnsweredProblems answeredProblems;
 
     public Set<UUID> publicResultIds(ReviewJob job, List<AdmittedResultSnapshot> results) {
         return publishable(job, results).stream()
@@ -42,8 +50,28 @@ public class PublicReviewEligibility {
                 .collect(Collectors.toSet());
     }
 
+    /**
+     * The results of a linked author that only their practice's feedback places keep off the work: the practice is Off
+     * or On request, or the workspace turned work copies off.
+     */
+    public Set<UUID> placeWithheldResultIds(ReviewJob job, List<AdmittedResultSnapshot> results) {
+        return authorResults(job, results, false).stream()
+                .filter(result -> result.candidate().developerId() != null)
+                .map(AdmittedResultSnapshot::id)
+                .collect(Collectors.toSet());
+    }
+
     /** The results that every rule but the linked author lets reach the work. */
     private List<AdmittedResultSnapshot> publishable(ReviewJob job, List<AdmittedResultSnapshot> results) {
+        return authorResults(job, results, true);
+    }
+
+    /**
+     * The results about the reviewed item's author, at the pinned practice version, on an item that takes a copy on the
+     * work, whose feedback places let them reach the work unasked, or, with {@code onWork} false, do not.
+     */
+    private List<AdmittedResultSnapshot> authorResults(
+            ReviewJob job, List<AdmittedResultSnapshot> results, boolean onWork) {
         var review = reviews.find(job.getWorkspaceId(), job.getReviewId());
         if (review.isEmpty() || review.get().kind() != ReviewKind.ITEM) return List.of();
         var snapshot = review.get();
@@ -66,7 +94,26 @@ public class PublicReviewEligibility {
                                                 == result.candidate().practiceVersionId()
                                         && practice.definition().about() == AboutRole.AUTHOR)
                         && places.getOrDefault(result.candidate().practiceId(), FeedbackPlaces.of(FeedbackMode.OFF))
-                                .allowsUnasked(FeedbackDestination.ON_WORK))
+                                        .allowsUnasked(FeedbackDestination.ON_WORK)
+                                == onWork)
                 .toList();
+    }
+
+    /** After destination policy, the plan uses this same per-problem exclusion on the work and in private. */
+    Set<UUID> answeredProblems(ReviewJob job, List<AdmittedResultSnapshot> results, Instant asOf) {
+        var candidates = new HashMap<Long, List<UUID>>();
+        for (var result : results) {
+            Long developer = result.candidate().developerId();
+            if (developer == null || result.candidate().outcome() != ResultOutcome.NOT_MET) continue;
+            result.problems().stream()
+                    .map(AdmittedProblemSnapshot::id)
+                    .forEach(id -> candidates
+                            .computeIfAbsent(developer, ignored -> new ArrayList<>())
+                            .add(id));
+        }
+        var excluded = new HashSet<UUID>();
+        candidates.forEach((developer, ids) -> excluded.addAll(
+                answeredProblems.answered(job.getWorkspaceId(), developer, ids, asOf, job.getReviewId())));
+        return Set.copyOf(excluded);
     }
 }

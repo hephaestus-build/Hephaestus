@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.agent.config;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.catalog.ResolvedLlmModel;
+import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -17,10 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The model route of a sealed review's mentor work: the workspace's practice review model, as it routes for the scope
- * now. A person's review routes as that person's own review job does, within their AI choice. A team's review routes
- * only to the course-approved model, the workspace's team model ({@link MemberAiRoutingAdapter#isTeamModel}); any other
- * model is refused, so no call is made. A work place's review routes to the workspace's practice review model with no
- * member. All are refused when the team AI rule keeps the review from every model.
+ * now. Mentor work for one person stays within their AI choice and has no route without one. A team's review routes
+ * only to the course-approved model, the workspace's team model ({@link MemberAiRoutingAdapter#isTeamModel}).
+ * A work place's review uses the workspace's practice review model without a member. The team AI rule can refuse
+ * all three routes before the mentor makes a call.
  */
 @Component
 @ConditionalOnServerRole
@@ -44,6 +46,7 @@ public class MentorReviewRouteAdapter implements ReviewRouteAdmission {
         var ref = routed.ref();
         return new RouteAdmission.Admitted(FrozenRoute.workspace(
                 review.workspaceId(),
+                catalog(Objects.requireNonNull(ref.scope())),
                 Objects.requireNonNull(ref.modelId()),
                 Objects.requireNonNull(ref.connectionId())));
     }
@@ -82,8 +85,17 @@ public class MentorReviewRouteAdapter implements ReviewRouteAdmission {
                 || !Objects.equals(frozen.workspaceId(), review.workspaceId())
                 || !teamAi.permits(review.workspaceId(), review.reviewId())) return Optional.empty();
         return routed(scope, review.workspaceId())
-                .filter(found -> Objects.equals(found.ref().modelId(), frozen.modelId())
+                .filter(found -> catalog(Objects.requireNonNull(found.ref().scope())) == frozen.catalog()
+                        && Objects.equals(found.ref().modelId(), frozen.modelId())
                         && Objects.equals(found.ref().connectionId(), frozen.connectionId()));
+    }
+
+    /** The catalog that numbers a connection of this scope and its models. */
+    public static ModelCatalog catalog(UsageFundingSource scope) {
+        return switch (scope) {
+            case INSTANCE -> ModelCatalog.INSTANCE;
+            case WORKSPACE -> ModelCatalog.WORKSPACE;
+        };
     }
 
     private Optional<Routed> routed(ReviewScope scope, long workspace) {

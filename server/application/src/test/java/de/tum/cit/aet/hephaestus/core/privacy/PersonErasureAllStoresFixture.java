@@ -28,7 +28,8 @@ final class PersonErasureAllStoresFixture {
     static final String CANARY = "person-all-stores-canary";
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
-    private static final Set<String> OWNER_READ = Set.of("account_export", "reply_coverage");
+    private static final Set<String> OWNER_READ =
+            Set.of("account_export", "reply_coverage", "card_command", "resource_reader");
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final SchemaRowSeeder rows;
@@ -529,6 +530,7 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("review", Map.of("id", priorReview)));
         seeded.add(new SeededRow("result", Map.of("id", priorResult)));
         seeded.add(new SeededRow("problem", Map.of("id", priorProblem)));
+        seedMigratedResult(person);
         row(
                 "problem_lineage",
                 "workspace_id",
@@ -752,6 +754,19 @@ final class PersonErasureAllStoresFixture {
                 CANARY);
     }
 
+    /** A review for the team, of the work that the person's own review read. */
+    private UUID teamReview(Subject person, UUID team) {
+        UUID review = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
+                  'id', ?::text, 'origin', 'REQUEST', 'event_id', NULL, 'batch_id', NULL, 'requested_by_id', NULL,
+                  'request_key', NULL, 'request_digest', NULL, 'audience', 'TEAM', 'audience_team_id', ?::text,
+                  'version_kind', 'ITEM_REVISION'))).*
+                FROM review v WHERE v.id = ?
+                """, review.toString(), team.toString(), person.review());
+        return review;
+    }
+
     /** The person's own words in their team's discussion of a review. */
     private void seedTeamMessage(Subject person) {
         UUID team = UUID.randomUUID();
@@ -765,14 +780,7 @@ final class PersonErasureAllStoresFixture {
                 person.workspace(),
                 team,
                 person.account());
-        UUID review = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
-                  'id', ?::text, 'origin', 'REQUEST', 'event_id', NULL, 'batch_id', NULL, 'requested_by_id', NULL,
-                  'request_key', NULL, 'request_digest', NULL, 'audience', 'TEAM', 'audience_team_id', ?::text,
-                  'version_kind', 'ITEM_REVISION'))).*
-                FROM review v WHERE v.id = ?
-                """, review.toString(), team.toString(), person.review());
+        UUID review = teamReview(person, team);
         UUID thread = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO team_thread(id, workspace_id, team_id, kind, review_id, last_seq, created_at)"
@@ -1159,8 +1167,8 @@ final class PersonErasureAllStoresFixture {
                 "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Mentor', now())",
                 team,
                 workspace);
-        UUID own = mentorSource(account, workspace, "SLACK", 7L, "PERSONAL", null);
-        UUID ownRequest = mentorRequest(account, own, "PERSONAL", null, null);
+        UUID own = mentorSource(account, workspace, "SLACK", 7L, "PERSONAL", null, null);
+        UUID ownRequest = mentorRequest(account, own, "PERSONAL", null, null, null);
         mentorAttempt(ownRequest);
         mentorEffect(account, workspace, ownRequest, "PERSONAL", null);
         mentorPlace(account, workspace, ownRequest);
@@ -1174,8 +1182,9 @@ final class PersonErasureAllStoresFixture {
         replyCoverage(account, workspace, ownRequest, CANARY + "-coverage-" + account);
         owner.update("INSERT INTO mentor_owner(account_id, created_at) VALUES (?, now())", account);
         seeded.add(new SeededRow("mentor_owner", Map.of("account_id", account)));
-        UUID asked = mentorSource(account, workspace, "APP", null, "TEAM", team);
-        UUID askedRequest = mentorRequest(account, asked, "TEAM", team, workspace);
+        UUID review = teamReview(person, team);
+        UUID asked = mentorSource(account, workspace, "APP", null, "TEAM", team, review);
+        UUID askedRequest = mentorRequest(account, asked, "TEAM", team, workspace, review);
         mentorAttempt(askedRequest);
         mentorEffect(account, workspace, askedRequest, "TEAM", team);
     }
@@ -1231,8 +1240,8 @@ final class PersonErasureAllStoresFixture {
 
     /** Another person's own mentor question, with the Slack post that answers it. */
     void seedReplyCoverage(long account, long workspace, String sourceKey) {
-        UUID source = mentorSource(account, workspace, "APP", null, "PERSONAL", null);
-        replyCoverage(account, workspace, mentorRequest(account, source, "PERSONAL", null, null), sourceKey);
+        UUID source = mentorSource(account, workspace, "APP", null, "PERSONAL", null, null);
+        replyCoverage(account, workspace, mentorRequest(account, source, "PERSONAL", null, null, null), sourceKey);
     }
 
     /** The Slack post that answers a mentor question. Row-level security hides it from an unbound application role. */
@@ -1250,13 +1259,14 @@ final class PersonErasureAllStoresFixture {
             String transport,
             @Nullable Long binding,
             String ownerKind,
-            @Nullable UUID team) {
+            @Nullable UUID team,
+            @Nullable UUID review) {
         UUID source = UUID.randomUUID();
         owner.update(
                 """
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind, team_id)
-                VALUES (?, ?, ?, ?, ?, ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?)
+                    producer, revision, state, transport, owner_kind, team_id, review_id)
+                VALUES (?, ?, ?, ?, ?, ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?, ?)
                 """,
                 source,
                 account,
@@ -1266,22 +1276,28 @@ final class PersonErasureAllStoresFixture {
                 CANARY + "-" + source,
                 transport,
                 ownerKind,
-                team);
+                team,
+                review);
         seeded.add(new SeededRow("mentor_source", Map.of("id", source)));
         return source;
     }
 
     private UUID mentorRequest(
-            long account, UUID source, String ownerKind, @Nullable UUID team, @Nullable Long workspace) {
+            long account,
+            UUID source,
+            String ownerKind,
+            @Nullable UUID team,
+            @Nullable Long workspace,
+            @Nullable UUID review) {
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
                     audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
                     scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, owner_kind, team_id,
-                    workspace_id)
+                    workspace_id, review_id)
                 VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'app-message:1', ?, ?, ?)
-                """, request, account, source, ownerKind, team, workspace);
+                    '1700000000.000100', 'app-message:1', ?, ?, ?, ?)
+                """, request, account, source, ownerKind, team, workspace, review);
         seeded.add(new SeededRow("mentor_request", Map.of("id", request)));
         return request;
     }
@@ -1596,6 +1612,32 @@ final class PersonErasureAllStoresFixture {
         row("commit_file_change", "commit_id", base + 9, "filename", CANARY, "change_type", "MODIFIED");
     }
 
+    /** A monitored repository of the workspace whose last listing names the person as a reader. */
+    void seedResourceReader(long workspace, long provider, long readerNativeId, long base) {
+        row(
+                "repository_to_monitor",
+                "id",
+                base,
+                "workspace_id",
+                workspace,
+                "name_with_owner",
+                "readers/repository-" + base,
+                "native_id",
+                base,
+                "generated_paths",
+                "[]");
+        row(
+                "resource_reader",
+                "workspace_id",
+                workspace,
+                "repository_to_monitor_id",
+                base,
+                "provider_id",
+                provider,
+                "reader_native_id",
+                readerNativeId);
+    }
+
     /** A dead GitHub delivery whose sender is the person with {@code githubUserId}. */
     void seedProviderEvent(long workspace, long githubUserId, String login) {
         row(
@@ -1733,12 +1775,45 @@ final class PersonErasureAllStoresFixture {
                         owner.queryForList(ReadyExportFence.LOCK, values.get("account_id"));
                         new SchemaRowSeeder(owner).insert(table, values);
                     });
+        } else if ("card_command".equals(table) || "resource_reader".equals(table)) {
+            new SchemaRowSeeder(owner).insert(table, values);
         } else {
             rows.insert(table, values);
         }
         Map<String, Object> keys = new HashMap<>();
         for (String key : keyNames) keys.put(key, Objects.requireNonNull(values.get(key)));
         seeded.add(new SeededRow(table, Map.copyOf(keys)));
+    }
+
+    /**
+     * A result of migrated history, of no developer, in the person's workspace, with a mark. It has no copy record,
+     * so the erasure clears its text and its mark's text and keeps the rows.
+     */
+    private void seedMigratedResult(Subject person) {
+        UUID migrated = UUID.randomUUID();
+        UUID mark = UUID.randomUUID();
+        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())))
+                .executeWithoutResult(status -> {
+                    // Only the 1.0 upgrade wrote migrated results, past the guard that refuses a new one.
+                    jdbc.execute("SET LOCAL session_replication_role=replica");
+                    jdbc.update("""
+                            INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
+                              || jsonb_build_object('id', ?::text, 'person_account_id', NULL, 'outcome', 'MET',
+                                'severity', NULL, 'summary', ?::text, 'explanation', ?::text,
+                                'evidence', jsonb_build_object('quote', ?::text), 'example', NULL,
+                                'evidence_version', 0, 'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
+                            FROM result r WHERE r.id=? AND r.workspace_id=?
+                            """, migrated.toString(), CANARY, CANARY, CANARY, person.result(), person.workspace());
+                    jdbc.update(
+                            "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_at)"
+                                    + " VALUES (?,?,?,'INCORRECT',?,now())",
+                            mark,
+                            person.workspace(),
+                            migrated,
+                            CANARY);
+                });
+        seeded.add(new SeededRow("result", Map.of("id", migrated)));
+        seeded.add(new SeededRow("result_mark", Map.of("id", mark)));
     }
 
     private List<String> strings(String sql, Object... arguments) {
@@ -1756,7 +1831,7 @@ final class PersonErasureAllStoresFixture {
             predicates.add("t.\"" + key + "\"=?");
             arguments.add(value);
         });
-        // Row-level security hides an export, a mentor row and reply coverage from the unbound application role.
+        // The unbound application role cannot see protected rows.
         boolean hidden = row.table().startsWith("mentor_") || OWNER_READ.contains(row.table());
         JdbcTemplate reader = hidden ? owner : jdbc;
         return reader.query(

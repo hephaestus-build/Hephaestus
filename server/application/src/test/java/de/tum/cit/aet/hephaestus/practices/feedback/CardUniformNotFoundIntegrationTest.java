@@ -32,6 +32,9 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
     @Autowired
     WebTestClient client;
 
+    @Autowired
+    FeedbackCardService cards;
+
     @Test
     void shouldAnswerTheSameNotFoundForEveryFeedbackThatIsNotTheCallersOwnOnWork() {
         var own = page(workspace.getId(), developerId, reviewId);
@@ -82,12 +85,23 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
             requests.add(command(id, UUID.randomUUID()));
             requests.add(send(id, "WITHDRAW", null));
         }
-        // The caller's own card has no such command and no such problem.
+        // The caller's own card has no such command and no such problem, and a card without a copy has no command.
         requests.add(command(own, UUID.randomUUID()));
+        requests.add(
+                command(page(workspace.getId(), developerId, review(workspace.getId(), itemId)), UUID.randomUUID()));
         requests.add(send(own, "EXCLUDE_PROBLEM", UUID.randomUUID()));
         var bodies = requests.stream().map(this::notFound).toList();
         assertThat(bodies).allSatisfy(body -> assertThat(body).isEqualTo(bodies.getFirst()));
         assertThat(bodies.getFirst().path("status").asInt()).isEqualTo(404);
+
+        // The practice page's summary knows the same one card and no other. The person's practice page of the other
+        // workspace knows only that workspace's card.
+        var asked = List.of(own, anotherPersons, anotherWorkspaces, slack, outline, onWork, team, replaced);
+        assertThat(cards.copies(workspace.getId(), developerId, asked, false).summaries())
+                .containsOnlyKeys(own);
+        assertThat(cards.copies(otherWorkspace.getId(), developerId, asked, false)
+                        .summaries())
+                .containsOnlyKeys(anotherWorkspaces);
     }
 
     private int status(UUID feedbackId) {

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.project;
 
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedExcep
 import de.tum.cit.aet.hephaestus.project.HostSessionPrincipal.HostTeamScope;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -35,7 +37,7 @@ public class HostSessionAuthenticator {
     private final WorkspaceSummaryQuery workspaces;
 
     public sealed interface Outcome {
-        record Granted(HostSessionPrincipal principal) implements Outcome {}
+        record Granted(HostSessionPrincipal principal, List<HostScope> scopes) implements Outcome {}
 
         record Invalid() implements Outcome {}
 
@@ -57,7 +59,8 @@ public class HostSessionAuthenticator {
         }
         if (team == null) {
             return new Outcome.Granted(
-                    new HostSessionPrincipal(session.sessionId(), session.accountId(), session.kind(), null));
+                    new HostSessionPrincipal(session.sessionId(), session.accountId(), session.kind(), null),
+                    session.scopes());
         }
         UUID teamId = team.teamId();
         // Only the current slug names the workspace: an old slug answers like an unknown team, so no redirect tells
@@ -72,8 +75,13 @@ public class HostSessionAuthenticator {
         if (workspaceId == null) {
             return new Outcome.NotMember();
         }
-        return new Outcome.Granted(new HostSessionPrincipal(
-                session.sessionId(), session.accountId(), session.kind(), new HostTeamScope(workspaceId, teamId)));
+        return new Outcome.Granted(
+                new HostSessionPrincipal(
+                        session.sessionId(),
+                        session.accountId(),
+                        session.kind(),
+                        new HostTeamScope(workspaceId, teamId)),
+                session.scopes());
     }
 
     /** Every 401 of the host API, one body, so it does not tell a missing, unknown, ended or inactive session apart. */

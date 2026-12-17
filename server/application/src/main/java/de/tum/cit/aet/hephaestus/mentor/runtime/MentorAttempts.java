@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
+
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -55,6 +57,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private final MentorAuthorization authorization;
     private final MentorSourceEvidence evidence;
     private final List<MentorRequestKindRules> kinds;
+    private final MentorReviewSignals signals;
 
     /**
      * Leases up to {@code limit} due attempts of the class for one account. A claim never waits: a held owner row, request
@@ -211,6 +214,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     : MentorRequest.State.FAILED;
             int ended = attempts.settle(account, request, state.name(), reason.name(), null);
             settled += ended;
+            if (ended == 1 && kind == MentorRequest.Kind.REVIEW)
+                signals.requestEnded(account, request, state, reason, null);
             if (ended == 1 && writable && rules != null) {
                 rules.settled(
                         attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow(), state);
@@ -329,6 +334,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 throw new IllegalStateException("The held request " + lease.requestId() + " did not settle");
             }
             state = settled;
+            if (request.getKind() == MentorRequest.Kind.REVIEW)
+                signals.requestEnded(account, lease.requestId(), settled, reason, decision);
         }
         if (rules != null) rules.committed(request, attempt, outcome, state);
         return new CommitResult.Settled(end.attempt(), state);
@@ -375,6 +382,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 || attempts.endHeld(lease, end.attempt().name()) != 1) {
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
         }
+        if (request.getKind() == MentorRequest.Kind.REVIEW)
+            signals.requestEnded(lease.accountId(), lease.requestId(), state, reason, null);
         if (rules != null) rules.settled(request, state);
         return new PrepareResult.Refused(end.attempt(), state);
     }
@@ -388,6 +397,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         @Nullable End refused = authority(rules, request, attempt);
         if (refused != null) return refused;
         boolean read = outcome instanceof Outcome.Answered
+                || outcome instanceof Outcome.TeamAnswered
                 || outcome instanceof Outcome.Reviewed
                 || outcome instanceof Outcome.TeamReviewed;
         if (read && !rules.basisCurrent(request, attempt, outcome))
@@ -412,7 +422,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     private @Nullable MentorRequestKindRules rules(MentorRequest.Kind kind) {
-        return kinds.stream().filter(rules -> rules.kind() == kind).findFirst().orElse(null);
+        return kinds.stream()
+                .filter(rules -> rules.kind() == kind && rules.serves(OwnerKind.PERSONAL))
+                .findFirst()
+                .orElse(null);
     }
 
     /** The route that the attempt froze, or null before its first prepare. */
@@ -430,6 +443,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return new FrozenRoute(
                 FrozenRoute.Payer.valueOf(payer.name()),
                 attempt.getRouteWorkspaceId(),
+                Objects.requireNonNull(attempt.getRouteModelCatalog()),
                 Objects.requireNonNull(attempt.getRouteModelId()),
                 Objects.requireNonNull(attempt.getRouteConnectionId()),
                 personal);
@@ -449,8 +463,9 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 case BASIS_CHANGED -> MentorAttempt.EndReason.BASIS_CHANGED;
                 case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
                 case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
-                case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
+                case PROVIDER_REFUSED -> MentorAttempt.EndReason.PROVIDER_REFUSED;
                 case REVIEW_NOT_COMPLETED -> MentorAttempt.EndReason.REVIEW_NOT_COMPLETED;
+                case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
             };
             return new End(attempt, MentorRequest.State.FAILED, reason);
@@ -466,7 +481,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
 
         static End of(Outcome outcome) {
             return switch (outcome) {
-                case Outcome.Answered ignored ->
+                case Outcome.Answered _, Outcome.TeamAnswered _ ->
                     new End(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED, null);
                 // A team's seal post ends its request as any review decision does; its writes are the team commit's.
                 case Outcome.Reviewed _, Outcome.TeamReviewed _ ->
@@ -483,7 +498,9 @@ public class MentorAttempts implements PersonalAttemptLeases {
                                 case AUTHORIZATION_CHANGED -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
                                 case NOT_ADMITTED -> MentorRequest.EndReason.NOT_ADMITTED;
                                 case LIMITS_CHANGED -> MentorRequest.EndReason.LIMIT_REACHED;
-                                case PROVIDER_UNAVAILABLE -> MentorRequest.EndReason.PROVIDER_UNAVAILABLE;
+                                case PROVIDER_REFUSED -> MentorRequest.EndReason.PROVIDER_REFUSED;
+                                // Both calls were made and neither reply passed: no later claim calls again.
+                                case ANSWER_INVALID -> MentorRequest.EndReason.ATTEMPTS_EXHAUSTED;
                                 default -> MentorRequest.EndReason.TEMPORARY;
                             });
             };
@@ -547,11 +564,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
     /**
      * {@link #current} for the model call of a personal review attempt that the proxy names by its id and lease epoch:
      * the credential takes the lease token from the attempt row. A new claim always takes a new epoch, so the epoch
-     * alone names one claim. The payer is the review's workspace. False when the attempt holds no lease.
+     * alone names one claim. The payer is the review's workspace, named by the workspace route. False when the attempt
+     * holds no lease.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean currentReview(
-            long account, UUID attemptId, long leaseEpoch, long modelId, long connectionId, long workspaceId) {
+    public boolean currentReview(long account, UUID attemptId, long leaseEpoch, FrozenRoute route) {
         owners.ofJob(account);
         @Nullable
         MentorAttempt held =
@@ -563,10 +580,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
                         attemptId,
                         leaseEpoch,
                         token,
-                        modelId,
-                        connectionId,
+                        route.catalog(),
+                        route.modelId(),
+                        route.connectionId(),
                         AttemptCredential.PayerKind.WORKSPACE,
-                        workspaceId));
+                        Objects.requireNonNull(route.workspaceId())));
     }
 
     /**
@@ -652,9 +670,5 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 request.getScopeReaderEpoch(),
                 request.getScopeConsentEpoch(),
                 authority);
-    }
-
-    private static double seconds(Duration duration) {
-        return duration.toMillis() / 1000.0;
     }
 }

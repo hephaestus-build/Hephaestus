@@ -67,6 +67,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
@@ -255,6 +256,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private MentorAttemptRepository attemptRows;
 
     @Autowired
+    private MentorReviewSignals signals;
+
+    @Autowired
     private MentorReviewRepository reviewRows;
 
     @Autowired
@@ -322,7 +326,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         ReviewRouteAdmission routes = new ReviewRouteAdmission() {
             @Override
             public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {
-                return new RouteAdmission.Admitted(FrozenRoute.workspace(review.workspaceId(), 11L, 12L));
+                return new RouteAdmission.Admitted(
+                        FrozenRoute.workspace(review.workspaceId(), ModelCatalog.WORKSPACE, 11L, 12L));
             }
 
             @Override
@@ -339,7 +344,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
-                List.of(rules));
+                List.of(rules),
+                signals);
         // The runner holds no transaction: each step of the attempt store runs in its own, as the server's bean does.
         var proxy = new ProxyFactory(store);
         proxy.setProxyTargetClass(true);
@@ -360,7 +366,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 new MentorReviewProperties(true),
                 meters,
                 mock(MentorTeamAttempts.class),
-                mock(TeamReviewWork.class));
+                mock(TeamReviewWork.class),
+                mock(TeamQuestionWork.class));
     }
 
     @AfterEach
@@ -699,7 +706,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
             assertThat(reviewItems(review)).containsExactly("TRIED null");
             assertThat(resultOutcomes(review)).isEmpty();
-            assertThat(producer(review)).containsExactly("LEGACY", null, null);
+            assertThat(producer(review)).hasSize(3).containsOnlyNulls();
             assertThat(handoffs(review)).isZero();
             assertThat(events(review)).isEmpty();
             assertThat(intake.admit(review.developerId(), 20)).isZero();

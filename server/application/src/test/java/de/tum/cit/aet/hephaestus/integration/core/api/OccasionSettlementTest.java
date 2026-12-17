@@ -39,6 +39,10 @@ class OccasionSettlementTest {
                 "RECORDED, OLDER, WAIT, BUDGET_EXHAUSTED, DECIDE:WAITING:BUDGET_EXHAUSTED",
                 "WAITING, NEWEST, WAIT, BUDGET_EXHAUSTED, DECIDE:WAITING:BUDGET_EXHAUSTED",
                 "WAITING, OLDER, WAIT, BUDGET_EXHAUSTED, DECIDE:WAITING:BUDGET_EXHAUSTED",
+                "RECORDED, NEWEST, WAIT_NEWEST, CONSENT_WITHHELD, DECIDE:WAITING:CONSENT_WITHHELD",
+                "RECORDED, OLDER, WAIT_NEWEST, CONSENT_WITHHELD, NONE",
+                "WAITING, NEWEST, WAIT_NEWEST, CONSENT_WITHHELD, DECIDE:WAITING:CONSENT_WITHHELD",
+                "WAITING, OLDER, WAIT_NEWEST, CONSENT_WITHHELD, NONE",
                 "RECORDED, NEWEST, HOLD, -, HOLD:REVIEW_IN_PROGRESS",
                 "RECORDED, OLDER, HOLD, -, HOLD:REVIEW_IN_PROGRESS",
                 "WAITING, NEWEST, HOLD, -, HOLD:REVIEW_IN_PROGRESS",
@@ -75,6 +79,8 @@ class OccasionSettlementTest {
                 "RECORDED, OLDER, EXPIRED, -, DECIDE:EXPIRED:PENDING_DEADLINE_EXCEEDED",
                 "WAITING, NEWEST, EXPIRED, -, DECIDE:EXPIRED:PENDING_DEADLINE_EXCEEDED",
                 "WAITING, OLDER, EXPIRED, -, DECIDE:EXPIRED:PENDING_DEADLINE_EXCEEDED",
+                "WAITING, NEWEST, EXPIRED, CONSENT_WITHHELD, DECIDE:EXPIRED:CONSENT_WITHHELD",
+                "WAITING, OLDER, EXPIRED, CONSENT_WITHHELD, DECIDE:EXPIRED:CONSENT_WITHHELD",
             })
     void shouldSettleAnOpenOccasionAsTheTableSays(
             ItemEventState state,
@@ -91,7 +97,7 @@ class OccasionSettlementTest {
     @Test
     void shouldListEveryOpenCellInTheTable() {
         // 2 open states x 2 roles x every outcome: a new outcome needs its rows above.
-        assertThat(OccasionSettlement.Outcome.values()).hasSize(13);
+        assertThat(OccasionSettlement.Outcome.values()).hasSize(14);
     }
 
     @ParameterizedTest(name = "{0} {1} after {2} stays")

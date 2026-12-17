@@ -86,6 +86,9 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     private MentorAttemptRepository attemptRows;
 
     @Autowired
+    private MentorReviewSignals signals;
+
+    @Autowired
     private MentorSourceEvidence sourceEvidence;
 
     @Autowired
@@ -176,9 +179,10 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                 new StaticListableBeanFactory().getBeanProvider(PersonalModelAdmission.class),
                 mock(PersonalTurnCommitments.class),
                 effects);
-        intake = new MentorIntake(rows, fence, owners, authorization, effects);
-        attempts =
-                new MentorAttempts(attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules));
+        intake = new MentorIntake(
+                rows, fence, owners, authorization, effects, mock(MentorTeamAttempts.class), Clock.systemUTC());
+        attempts = new MentorAttempts(
+                attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules), signals);
     }
 
     @Test
@@ -247,6 +251,25 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
             });
             assertThat(allowed.intent().basis()).isNotNull();
         });
+    }
+
+    /**
+     * The window between commit and post: the answer is committed and could go out, then the person edits the question
+     * into text that the transport's guard diverts. The answer to the earlier text is no longer posted.
+     */
+    @Test
+    void shouldNotPostACommittedAnswerOnceItsQuestionIsEditedIntoDivertedText() {
+        String message = message();
+        UUID request = answered(ask(message));
+        answerText(request, "Use a guard clause.");
+        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
+        UUID answer = id(answerKey(message));
+        assertThat(check(proofs(Duration.ZERO), answer)).isInstanceOf(Proof.Allowed.class);
+
+        assertThat(admitDiverted(IngressKind.MESSAGE_EDITED, "d" + message, message, "1700000002.000100"))
+                .isInstanceOf(Admission.Admitted.class);
+
+        assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.STOPPED));
     }
 
     @Test
@@ -576,7 +599,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = leases.getFirst();
         assertThat(lease.requestId()).isEqualTo(request);
         owner.update("""
-                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ?, route_model_id = 7,
+                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_model_catalog = 'WORKSPACE', route_workspace_id = ?, route_model_id = 7,
                     route_connection_id = 9 WHERE id = ?
                 """, workspace, lease.attemptId());
         owner.update("""
@@ -608,6 +631,24 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                 "provider-event:1",
                 now,
                 now);
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> intake.admit(envelope, Producer.MENTOR)));
+    }
+
+    /** The event as the transport hands it over when its input guard kept the text from the mentor. */
+    private Admission admitDiverted(IngressKind kind, String event, String message, String revision) {
+        Instant now = Instant.now();
+        var envelope = new IngressEnvelope(
+                kind,
+                new ProviderEventKey(binding, event),
+                new VerifiedActor("U" + account, account),
+                new Binding(workspace, binding, "T" + binding),
+                new Audience(Transport.SLACK, binding, "D" + binding, null),
+                new MessageRef(message, revision),
+                "provider-event:1",
+                now,
+                now,
+                true);
         return Objects.requireNonNull(
                 new TransactionTemplate(transactions).execute(status -> intake.admit(envelope, Producer.MENTOR)));
     }

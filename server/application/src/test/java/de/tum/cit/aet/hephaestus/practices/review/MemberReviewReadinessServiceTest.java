@@ -177,15 +177,6 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReportChoiceRequiredWhenTheMemberHasNotChosen() {
-        lenient()
-                .when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT))
-                .thenReturn(Optional.of(AiRefusalReason.CHOICE_REQUIRED));
-
-        assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.CHOICE_REQUIRED);
-    }
-
-    @Test
     void shouldReportNoModelBeforeNoPracticeWhenNoModelServesTheMember() {
         stored.clear();
         lenient()

@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,10 @@ import tools.jackson.databind.node.ObjectNode;
  * restore delete it again.
  */
 class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    /** Every surface, as the app reads the thread list. */
+    private static final List<String> EVERY_SURFACE =
+            Stream.of(ConversationEntry.Surface.values()).map(Enum::name).toList();
 
     @Autowired
     private ConversationTurnClaims claims;
@@ -173,7 +178,7 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(entryRepository.findShownBefore(
                         workspace.getId(), tree.thread().getId(), Long.MAX_VALUE, 50))
                 .isEmpty();
-        assertThat(entryRepository.findThreadSummariesOfMain(workspace.getId(), main.getId(), 50))
+        assertThat(entryRepository.findThreadSummariesOfMain(workspace.getId(), main.getId(), EVERY_SURFACE, true, 50))
                 .as("the thread of a deleted conversation is not listed")
                 .isEmpty();
     }
@@ -388,7 +393,7 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         assertThat(entryRepository.hasShownInTree(workspace.getId(), main.getId()))
                 .isFalse();
-        assertThat(entryRepository.findThreadSummariesOfMain(workspace.getId(), main.getId(), 50))
+        assertThat(entryRepository.findThreadSummariesOfMain(workspace.getId(), main.getId(), EVERY_SURFACE, true, 50))
                 .isEmpty();
         // The leading clock does not reach the marker, so the journal never holds a time still to come.
         assertThat(journalThrough(workspace, developerAccountId)).isBeforeOrEqualTo(turnRepository.databaseClock());

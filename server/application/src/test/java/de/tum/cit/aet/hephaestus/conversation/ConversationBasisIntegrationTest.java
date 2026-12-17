@@ -181,14 +181,27 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     /**
      * The walk passes through an entry that an earlier, non-transitive redaction erased: an app thread repeated a Slack
-     * answer that a redaction without its derived entries erased later, and the delete of the app question that the
-     * Slack answer read still reaches the thread's answer.
+     * answer that a redaction without its derived entries erased later, and the delete of the earlier Slack question
+     * that the Slack answer read still reaches the thread's answer.
      */
     @Test
     void shouldEraseAnAnswerDerivedThroughAnAnswerThatAnEarlierRedactionErased() {
         Answered opening = answer(main, "Hello", "How can I help?");
         Conversation thread = conversations.openThread(workspace.getId(), opening.answer());
-        Answered source = answer(main, "My private project is named Finch", "I understand.");
+        ConversationTurnService.Submission sourceAsked = turns.submit(
+                workspace.getId(),
+                main.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.SLACK,
+                        "My private project is named Finch",
+                        "slack:" + UUID.randomUUID(),
+                        "8.0",
+                        null));
+        ConversationTurn sourceTurn = claim(sourceAsked);
+        Answered source = new Answered(
+                sourceTurn.getId(),
+                sourceAsked.question().getId(),
+                end(sourceTurn, context(sourceTurn).prompt(), "I understand."));
         ConversationTurn slackTurn = claim(turns.submit(
                 workspace.getId(),
                 main.getId(),
@@ -562,7 +575,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         ConversationTurn running = claim(ask(main, "What threads are open?"));
         context(running);
 
-        assertThat(situation(running)).doesNotContain(marker).contains("a deleted message");
+        assertThat(situation(running)).doesNotContain(marker).contains("a message whose words are not available");
         assertThat(sources(running)).doesNotContain(anchored.answer());
     }
 

@@ -113,6 +113,7 @@ export class ConversationFake {
 			createdAt: new Date(BASE_TIME).toISOString(),
 			attempt: fields.status === "QUEUED" ? 0 : 1,
 			maxAttempts: 2,
+			scopeEpoch: this.scopeEpoch,
 			...fields,
 		};
 		this.turns.push(turn);

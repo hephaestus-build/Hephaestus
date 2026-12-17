@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -163,7 +164,7 @@ public class ConversationEntryService {
         ConversationEntry entry = entries.findByWorkspaceIdAndConversationIdAndSlackTs(
                         workspaceId, conversationId, slackTs)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationEntry", slackTs));
-        if (entry.getKind() != ConversationEntry.Kind.USER || entry.getSurface() != ConversationEntry.Surface.SLACK) {
+        if (!isSlackQuestion(entry)) {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.NOT_EDITABLE);
         }
         if (!entry.isRedacted() && entry.getText().equals(text)) {
@@ -195,11 +196,15 @@ public class ConversationEntryService {
         return entries.findByWorkspaceIdAndConversationIdAndSlackTs(workspaceId, conversationId, slackTs);
     }
 
-    /** The Slack message's entry in a main conversation or one of its threads, if Hephaestus stored it. */
+    /** The original Slack question, including a thread reply, under its unique submission key. */
     @Transactional(readOnly = true)
-    public Optional<ConversationEntry> findSlackMessage(long workspaceId, UUID mainConversationId, String slackTs) {
-        return entries.findInTreeBySlackTs(workspaceId, mainConversationId, slackTs).stream()
-                .findFirst();
+    public Optional<ConversationEntry> findSlackMessage(long workspaceId, String requestId) {
+        return entries.findByWorkspaceIdAndRequestId(workspaceId, requestId)
+                .filter(ConversationEntryService::isSlackQuestion);
+    }
+
+    private static boolean isSlackQuestion(ConversationEntry entry) {
+        return entry.getKind() == ConversationEntry.Kind.USER && entry.getSurface() == ConversationEntry.Surface.SLACK;
     }
 
     /**
@@ -271,7 +276,8 @@ public class ConversationEntryService {
     }
 
     /**
-     * {@code search_conversation} of a turn's started attempt: {@link #search} in the turn's conversation, with each hit
+     * {@code search_conversation} of a turn's started attempt: {@link #search} in the turn's conversation, over the
+     * surfaces the turn can read ({@link ConversationTurn.Surface#readable}), with each hit
      * bound to the attempt's basis before the hits leave ({@link ConversationBasis}). It reads under a shared lock of
      * the tree's main conversation row, as the turn's context does, so no redaction commits between the read and the
      * binding. An attempt that started before attempts recorded their basis has none: it searches unbound, and what it
@@ -287,7 +293,8 @@ public class ConversationEntryService {
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Conversation", turn.getConversationId().toString()));
         conversations.shareByIdAndWorkspaceId(conversation.rootId(), workspaceId);
-        List<SearchHit> hits = search(workspaceId, turn.getConversationId(), search);
+        List<SearchHit> hits = search(
+                workspaceId, turn.getConversationId(), search, turn.getSurface().readable());
         if (attemptBasis != null) {
             basis.bind(
                     workspaceId,
@@ -298,10 +305,12 @@ public class ConversationEntryService {
     }
 
     /**
-     * Full-text search over a conversation tree ({@link ConversationEntryRepository#searchByWorkspaceId}). It reads in the
-     * caller's transaction, if there is one: {@link #searchForTurn} holds the tree's lock through it.
+     * Full-text search over the entries on these surfaces of a conversation tree ({@link
+     * ConversationEntryRepository#searchByWorkspaceId}). It reads in the caller's transaction, if there is one: {@link
+     * #searchForTurn} holds the tree's lock through it.
      */
-    public List<SearchHit> search(long workspaceId, UUID conversationId, SearchQuery search) {
+    public List<SearchHit> search(
+            long workspaceId, UUID conversationId, SearchQuery search, Set<ConversationEntry.Surface> surfaces) {
         Conversation conversation = conversations
                 .findByIdAndWorkspaceId(conversationId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
@@ -322,11 +331,12 @@ public class ConversationEntryService {
                 .searchByWorkspaceId(
                         workspaceId,
                         scoped,
+                        surfaces.stream().map(Enum::name).toList(),
                         query,
                         search.before(),
-                        search.after(),
-                        Math.clamp(search.limit(), 1, MAX_SEARCH_HITS))
+                        search.after())
                 .stream()
+                .limit(Math.clamp(search.limit(), 1, MAX_SEARCH_HITS))
                 .map(hit -> new SearchHit(
                         hit.getId(),
                         hit.getConversationId(),

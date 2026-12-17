@@ -74,4 +74,31 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
             @Param("providerId") long providerId,
             @Param("repositoryId") long repositoryId,
             @Param("checkedAt") Instant checkedAt);
+
+    @WorkspaceAgnostic("Collaborator sync stamps the shared mirror row whose collaborators it has just replaced")
+    @Modifying
+    @Query(
+            "UPDATE Repository r SET r.readersListedAt = :listedFrom, r.readersGeneration = r.readersGeneration + 1 WHERE r.id = :repositoryId AND r.readersGeneration = :generation")
+    int markReadersListed(
+            @Param("repositoryId") long repositoryId,
+            @Param("listedFrom") Instant listedFrom,
+            @Param("generation") long generation);
+
+    @WorkspaceAgnostic("A provider access change invalidates listings of the affected shared repositories")
+    @Modifying
+    @Query("""
+            UPDATE Repository r SET r.readersGeneration = r.readersGeneration + 1,
+                r.readersListedAt = CASE WHEN :clearProof = true THEN NULL ELSE r.readersListedAt END
+            WHERE r.provider.id = :providerId AND r.nativeId IN :nativeIds
+            """)
+    void invalidateReaderListings(
+            @Param("providerId") long providerId,
+            @Param("nativeIds") List<Long> nativeIds,
+            @Param("clearProof") boolean clearProof);
+
+    @WorkspaceAgnostic("Collaborator sync clears the proof on the shared mirror row it could not list completely")
+    @Modifying
+    @Query(
+            "UPDATE Repository r SET r.readersListedAt = NULL, r.readersGeneration = r.readersGeneration + 1 WHERE r.id = :repositoryId")
+    void clearReadersListed(@Param("repositoryId") long repositoryId);
 }

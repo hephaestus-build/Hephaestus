@@ -60,9 +60,9 @@ export const FEEDBACK_COLUMNS: readonly RecordTableColumn[] = [
 const FEEDBACK_WORDS: RecordResultsWords = {
 	errorTitle: "We could not load feedback",
 	icon: MessageSquareTextIcon,
-	emptyTitle: "No feedback yet",
+	emptyTitle: "No feedback listed",
 	filteredTitle: "No feedback matches these filters",
-	emptyDescription: "Delivered and withheld feedback appears here after reviews run.",
+	emptyDescription: "This list covers feedback on the work and on practice pages.",
 };
 
 /** Feedback by day, drawn as the Reviews table draws reviews. */

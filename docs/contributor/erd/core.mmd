@@ -31,6 +31,7 @@ erDiagram
         TIMESTAMPTZ ai_personal_scope_at
         BIGINT authority_generation "NOT NULL"
         TIMESTAMPTZ first_agreement_answered_at
+        TIMESTAMPTZ restore_notice_dismissed_at
     }
 
     AccountExport {
@@ -196,6 +197,8 @@ erDiagram
         VARCHAR(2000) operator_statement_url
         BOOLEAN operator_not_employer "NOT NULL"
         VARCHAR(4000) support_resources
+        TIMESTAMPTZ restore_point
+        TIMESTAMPTZ restored_at
     }
 
     IssuedJwt {

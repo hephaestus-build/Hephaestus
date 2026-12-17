@@ -34,6 +34,9 @@ export function citableTextIndex(value: unknown): CitableText[] {
 		.citableTexts;
 }
 
+/** The limitation codes of content that a capture counts but does not read: `evidence.UnreadContent` owns them. */
+const UNREAD_CONTENT: ReadonlySet<string> = new Set(["IMAGE", "MEDIA", "EMBED", "WIDGET"]);
+
 /** Primary readiness is not the file inventory: a folder also holds permitted work from other areas. */
 export function folderCitationIndex(value: unknown): {
 	availableSourceKinds: Set<string>;
@@ -41,6 +44,11 @@ export function folderCitationIndex(value: unknown): {
 	completeSourceKinds: Set<string>;
 	/** Sources that the capture marks as less than whole. A source known only from its files is not one. */
 	partialSourceKinds: Set<string>;
+	/**
+	 * Partial sources whose capture left out only content it does not read as text. A search of one can bound its claim
+	 * to the text; admission checks that the result names that content as the limit.
+	 */
+	unreadOnlySourceKinds: Set<string>;
 	sourceFileSources: Map<string, string>;
 	citationCapabilities: Map<string, CitationCapabilities>;
 } {
@@ -49,7 +57,11 @@ export function folderCitationIndex(value: unknown): {
 			sources: z.array(
 				z.looseObject({
 					kind: z.string(),
-					state: z.looseObject({ availability: z.string(), completeness: z.string().optional() }),
+					state: z.looseObject({
+						availability: z.string(),
+						completeness: z.string().optional(),
+						limitations: z.array(z.string()).optional(),
+					}),
 					citation: z.strictObject({
 						side: z.enum(["REQUIRED", "OPTIONAL", "FORBIDDEN"]),
 						commit: z.enum(["REQUIRED", "OPTIONAL", "FORBIDDEN"]),
@@ -64,6 +76,7 @@ export function folderCitationIndex(value: unknown): {
 	const availableSourceKinds = new Set<string>();
 	const completeSourceKinds = new Set<string>();
 	const partialSourceKinds = new Set<string>();
+	const unreadOnlySourceKinds = new Set<string>();
 	const sourceFileSources = new Map<string, string>();
 	const citationCapabilities = new Map<string, CitationCapabilities>();
 	for (const source of manifest.sources) {
@@ -74,6 +87,14 @@ export function folderCitationIndex(value: unknown): {
 				completeSourceKinds.add(source.kind);
 			} else if (source.state.completeness !== undefined) {
 				partialSourceKinds.add(source.kind);
+				const limitations = source.state.limitations ?? [];
+				if (
+					source.state.completeness === "PARTIAL" &&
+					limitations.length > 0 &&
+					limitations.every((code) => UNREAD_CONTENT.has(code))
+				) {
+					unreadOnlySourceKinds.add(source.kind);
+				}
 			}
 		}
 	}
@@ -92,6 +113,7 @@ export function folderCitationIndex(value: unknown): {
 		availableSourceKinds,
 		completeSourceKinds,
 		partialSourceKinds,
+		unreadOnlySourceKinds,
 		sourceFileSources,
 		citationCapabilities,
 	};

@@ -84,6 +84,7 @@ interface FauxModule {
 		options?: { stopReason?: string; errorMessage?: string },
 	) => unknown;
 	fauxText: (text: string) => unknown;
+	fauxThinking: (thinking: string) => unknown;
 	fauxToolCall: (name: string, args: Record<string, unknown>) => unknown;
 }
 
@@ -650,6 +651,34 @@ void test("search_conversation asks the worker in the shape the worker binds", a
 
 	assert.equal(end.outcome, "DONE");
 	assert.deepEqual(worker.searched, [query]);
+});
+
+void test("a turn keeps its own reasoning for the model calls after its tool calls", async () => {
+	// The path that seeds a turn holds no earlier turn's reasoning (ConversationContextPathBuilder).
+	const requests: FauxRequest[] = [];
+	const worker = fakeWorker(contextOf([], "Is the release ready?"));
+
+	const end = await runTurn(
+		worker,
+		fauxModels([
+			() =>
+				faux.fauxAssistantMessage(
+					[
+						faux.fauxThinking("Weigh the release notes first."),
+						faux.fauxToolCall("search_conversation", { query: "release" }),
+					],
+					{ stopReason: "toolUse" },
+				),
+			(context) => {
+				requests.push(context);
+				return faux.fauxAssistantMessage("The release is ready.");
+			},
+		]),
+	);
+
+	assert.equal(end.outcome, "DONE");
+	assert.equal(requests.length, 1);
+	assert.ok(JSON.stringify(requests[0]).includes("Weigh the release notes first."));
 });
 
 /** Whether a model request offered a tool, as its definition or as one Pi added in a system message. */

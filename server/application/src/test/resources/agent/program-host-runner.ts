@@ -773,9 +773,9 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	const capture = (name: string, value: unknown) => {
 		appendFileSync(nodePath.join(cwd, "captured", `${name}.jsonl`), `${JSON.stringify(value)}\n`);
 	};
-	// PI_HOST_HOLD_UNTIL_STARTED={"slow":"quick-three"}: a practice's model call lasts until the named practice's
-	// call has started, or 5 s at most. A test can then order two sessions without racing a wall clock. The bound
-	// stays below the runner's 10 s start credit, so that credit cannot start the named practice in time.
+	// PI_HOST_HOLD_UNTIL_STARTED={"slow":"quick-three"} or {"a":["b","c"]}: a practice's model call lasts until every
+	// named practice's call has started, or 5 s at most. A test can then order sessions without racing a wall clock.
+	// The bound stays below the runner's 10 s start credit, so that credit cannot start a named practice in time.
 	const holds = parseJson(process.env.PI_HOST_HOLD_UNTIL_STARTED ?? "{}");
 	const starts = new Map<string, PromiseWithResolvers<undefined>>();
 	const startOf = (slug: string) => {
@@ -785,8 +785,13 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	};
 	const holdUntilStarted = async (slug: string) => {
 		const until = field(holds, slug);
-		if (typeof until === "string") {
-			await Promise.race([startOf(until).promise, sleep(5000)]);
+		if (until !== undefined) {
+			const slugs = typeof until === "string" ? [until] : until;
+			assert.ok(Array.isArray(slugs) && slugs.every((name: unknown) => typeof name === "string"));
+			await Promise.race([
+				Promise.all(slugs.map(async (name) => startOf(name).promise)),
+				sleep(5000),
+			]);
 		}
 	};
 
@@ -1130,10 +1135,10 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 						capture("model-events", { slug, event: "start" });
 						emit({ type: "turn_start" });
 						await firstProviderEvent(slug);
+						await holdUntilStarted(slug);
 						if (typeof delay === "number") {
 							await sleep(delay);
 						}
-						await holdUntilStarted(slug);
 						if (behaviour === "budget") {
 							while (!isAborted()) {
 								const response = await agent.streamFunction(

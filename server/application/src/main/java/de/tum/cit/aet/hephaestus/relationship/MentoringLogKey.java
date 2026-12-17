@@ -18,6 +18,15 @@ public enum MentoringLogKey {
     WORKSPACE_ID("workspace.id", CORRELATION_HANDLE, Long.class, Pattern.compile("[0-9]{1,19}")),
     RUN_ID("run.id", CORRELATION_HANDLE, UUID.class, Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")),
     RUN_EPOCH("run.epoch", OPERATIONAL_CLASS, Integer.class, Pattern.compile("[0-9]{1,10}")),
+    REVIEW_ID("review.id", CORRELATION_HANDLE, UUID.class, null),
+    JOB_ID("job.id", CORRELATION_HANDLE, UUID.class, null),
+    EVENT_DISPOSITION("mentor.event.disposition", OPERATIONAL_CLASS, Enum.class, null),
+    EVENT_REASON("mentor.event.reason", OPERATIONAL_CLASS, Enum.class, null),
+    REQUEST_STATE("mentor.request.state", OPERATIONAL_CLASS, Enum.class, null),
+    REQUEST_END_REASON("mentor.request.end_reason", OPERATIONAL_CLASS, Enum.class, null),
+    REQUEST_WORK("mentor.request.work", OPERATIONAL_CLASS, Enum.class, null),
+    REQUEST_ADVICE("mentor.request.advice", OPERATIONAL_CLASS, Enum.class, null),
+    REQUEST_CONTACT("mentor.request.contact", OPERATIONAL_CLASS, Enum.class, null),
     DURATION("mentoring.duration_ms", OPERATIONAL_CLASS, Duration.class, null),
     KIND("kind", OPERATIONAL_CLASS, MentoringLogEvent.class, null);
 

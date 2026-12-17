@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OccasionKind;
@@ -63,13 +64,9 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String recordSchemaResource() {
-        return "contracts/items/chat.thread.schema.json";
-    }
-
-    @Override
-    public SourceKind recordSource() {
-        return RECORD_SOURCE;
+    public ItemEvidence evidence() {
+        // The thread record holds the opening message and its replies.
+        return ItemEvidence.record("contracts/items/chat.thread.schema.json", RECORD_SOURCE);
     }
 
     @Override

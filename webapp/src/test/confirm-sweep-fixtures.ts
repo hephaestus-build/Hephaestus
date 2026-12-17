@@ -78,7 +78,7 @@ import {
 	reviewSettings,
 } from "@/components/admin/practices/review/fixtures";
 import { usageReport } from "@/components/admin/usage/fixtures";
-import { mockAvailableModels, SERVED_ALONE } from "@/components/admin/workspace-llm/fixtures";
+import { mockAvailableModels, servedAlone } from "@/components/admin/workspace-llm/fixtures";
 import { myReports } from "@/components/product-feedback/fixtures";
 import { receivedShares } from "@/components/support-share/fixtures";
 import type { Wire } from "@/lib/dates";
@@ -702,7 +702,7 @@ function assignment(purpose: ModelAssignment["purpose"], instanceModelId: number
 		enabled: true,
 		ready: true,
 		timeoutSeconds: 600,
-		servedTiers: [...SERVED_ALONE.IN_HOUSE],
+		servedTiers: servedAlone(purpose, "IN_HOUSE"),
 	} satisfies ModelAssignment;
 }
 
@@ -724,7 +724,6 @@ const feedbackModes = {
 } satisfies FeedbackModeRollup;
 
 const onboarding = {
-	aiChoiceRequired: false,
 	enabled: true,
 	requiredConnectionIds: [],
 	revision: 1,
@@ -887,6 +886,7 @@ export function workspaceHandlers() {
 		),
 		http.get("*/workspaces/:workspaceSlug/llm/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(usageReport())),
+		http.get("*/workspaces/:workspaceSlug/practice-drafts/proposals", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(sweptPractices)),
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
 			HttpResponse.json(practiceGroups),
@@ -994,7 +994,23 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/discussion`, () =>
 			HttpResponse.json({
-				entries: { content: [] },
+				// The reader's own question, so the sweep reaches its Take back.
+				entries: {
+					content: [
+						{
+							id: "7b000000-0000-4000-8000-000000000002",
+							seq: 1,
+							kind: "MEMBER",
+							createdAt: "2026-01-01T00:00:00Z",
+							member: {
+								author: { accountId: 1, displayName: "Ada", you: true, former: false },
+								text: "Which part should we test first?",
+								deleted: false,
+								answerState: "WAITING",
+							},
+						},
+					],
+				},
 				threadId: "7b000000-0000-4000-8000-000000000001",
 			} satisfies Wire<TeamDiscussion>),
 		),
@@ -1006,6 +1022,17 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}`, () =>
 			HttpResponse.json({ id: TEAM_PROJECT_ID, name: "Wayfinding", members: [] }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/team-projects`, () =>
+			HttpResponse.json(
+				page([
+					{
+						id: TEAM_PROJECT_ID,
+						name: "Wayfinding",
+						members: [{ accountId: 1, displayName: "Ada Lovelace", login: "ada" }],
+					},
+				]),
+			),
 		),
 		http.get(
 			`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/reviews/${TEAM_REVIEW_ID}/coverage`,

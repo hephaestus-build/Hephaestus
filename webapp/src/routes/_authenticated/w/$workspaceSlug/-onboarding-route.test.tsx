@@ -51,7 +51,6 @@ function mockWorkspace(data: WorkspaceOnboarding, practicesEnabled = false) {
 const firstVisit = {
 	...workspaceOnboarding(),
 	enabled: true,
-	aiChoiceRequired: true,
 	needsSetup: true,
 } satisfies WorkspaceOnboarding;
 const aiOptions = [
@@ -610,7 +609,6 @@ describe("onboarding mutations across workspace navigation", () => {
 			http.get("*/workspaces/acme/onboarding/settings", () =>
 				HttpResponse.json({
 					enabled: false,
-					aiChoiceRequired: false,
 					revision: 0,
 					requiredConnectionIds: [],
 				}),
@@ -618,7 +616,6 @@ describe("onboarding mutations across workspace navigation", () => {
 			http.get("*/workspaces/other/onboarding/settings", () =>
 				HttpResponse.json({
 					enabled: false,
-					aiChoiceRequired: false,
 					revision: 0,
 					requiredConnectionIds: [slack.connectionId],
 				}),
@@ -631,7 +628,6 @@ describe("onboarding mutations across workspace navigation", () => {
 				await response;
 				return HttpResponse.json({
 					enabled: true,
-					aiChoiceRequired: true,
 					revision: 1,
 					requiredConnectionIds: [],
 				});

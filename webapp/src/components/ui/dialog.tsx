@@ -17,8 +17,8 @@ import { DIALOG_MOTION } from "@/components/ui/popup-motion";
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
-/**
- * ⚠️ Diverges from the shadcn registry — `shadcn add dialog` drops the following; re-apply them.
+/*
+ * Deliberate choices:
  *
  * 1. `DialogContent` is height-bound and scrollable: upstream's popup is `fixed` with no
  *    `max-height`, and a fixed element taller than the viewport cannot be scrolled back into view
@@ -32,14 +32,29 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  *    marked `data-autofocus`, and a touch open still focuses the dialog itself, so no on-screen
  *    keyboard appears. A caller's own `initialFocus` wins.
  */
+/**
+ * **Use it** for one short task, such as copying a workspace link, without leaving the page.
+ * **Not for** a decision that could lose work. Use AlertDialog for that. Give a longer workflow its own route.
+ *
+ * Trigger opens Content. Header holds the Title and Description that name and describe the dialog.
+ * Body scrolls between Header and Footer. Keyboard focus starts on the first field in Body.
+ * For a submit action, wrap those three parts in DialogForm.
+ *
+ * Do: name the task, for example “Copy workspace link”.
+ * Don't: hide the corner close button unless another visible button closes the dialog.
+ *
+ * [APG modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/components/dialog)
+ */
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive>) {
 	return <DialogPrimitive {...props} />;
 }
 
+/** Opens the dialog and receives focus again when it closes. */
 function DialogTrigger(props: React.ComponentProps<typeof DialogTriggerPrimitive>) {
 	return <DialogTriggerPrimitive {...props} />;
 }
 
+/** Closes the dialog without submitting a form. */
 function DialogClose(props: React.ComponentProps<typeof DialogClosePrimitive>) {
 	return <DialogClosePrimitive {...props} />;
 }
@@ -55,6 +70,7 @@ function markFirstField(content: HTMLDivElement | null) {
 	}
 }
 
+/** Displays the dialog over a backdrop and bounds its height to the viewport. */
 function DialogContent({
 	className,
 	children,
@@ -98,6 +114,7 @@ function DialogContent({
 	);
 }
 
+/** Groups the title and description above the actions. */
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		// `shrink-0`: `DialogBody` is `flex-1` off a zero basis, so the header is what would be squashed.
@@ -109,11 +126,12 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-/**
+/*
  * The scrollable middle of a tall dialog; its presence switches {@link DialogContent} to "only the
  * body scrolls". `min-h-0` is load-bearing — a flex item's automatic minimum size is its content,
  * so without it the body refuses to shrink and the popup overflows again.
  */
+/** Keeps long content scrollable by keyboard while the header and footer stay in view. */
 function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -126,15 +144,17 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-/**
+/*
  * `display: contents` keeps header, body and footer as {@link DialogContent}'s own flex children; a
  * form with a box of its own would defeat the pinned-header/scrolling-body column. `noValidate`
  * because these forms report their own errors: the browser's bubble announces nothing.
  */
+/** Connects fields and submit actions without adding a box to the dialog layout. */
 function DialogForm({ className, ...props }: React.ComponentProps<"form">) {
 	return <form className={cn("contents", className)} noValidate {...props} />;
 }
 
+/** Groups the actions below the dialog body. */
 function DialogFooter({
 	className,
 	showCloseButton = false,
@@ -160,6 +180,7 @@ function DialogFooter({
 	);
 }
 
+/** Gives the dialog its accessible name. */
 function DialogTitle({
 	className,
 	...props
@@ -172,6 +193,7 @@ function DialogTitle({
 	);
 }
 
+/** Explains the task or consequence to readers and screen readers. */
 function DialogDescription({
 	className,
 	...props

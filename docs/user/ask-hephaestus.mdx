@@ -24,7 +24,7 @@ These conditions apply in each workspace:
 
 - **Ask Hephaestus is not set up in this workspace yet.** A workspace admin needs to set up a conversation model.
 - **Ask Hephaestus is off for you.** You chose **No AI**. Select **Change your AI choice** to let Hephaestus answer again.
-- **Choose which AI may handle your work.** This workspace needs your AI choice first.
+- **Choose which AI may answer your questions.** Hephaestus answers after you choose. Select **Make your AI choice**.
 - **Ask Hephaestus is not set up for your AI choice yet.** No workspace conversation model meets your choice.
 
 For the last condition, a workspace admin can add a model, or you can change your choice.
@@ -282,6 +282,9 @@ To stop an answer that Hephaestus writes in Slack, use [Stop answer](#stop-an-an
 The app shows the whole conversation.
 Messages written in Slack carry a **Slack** marker there.
 Questions you ask in the app are never posted to Slack.
+When you ask in the app, Hephaestus reads the whole conversation, your Slack messages included.
+When you ask in Slack, Hephaestus reads only your Slack messages and its answers there.
+It does not read what you asked in the app, its answers there, or the feedback words that it showed you there.
 
 If you edit a message in Slack, Hephaestus stores the new text and the app marks it *(edited)*.
 Hephaestus does not answer the edited message again.

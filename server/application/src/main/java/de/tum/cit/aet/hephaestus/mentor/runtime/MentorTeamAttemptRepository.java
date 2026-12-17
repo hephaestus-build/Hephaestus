@@ -192,8 +192,8 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("lease") double leaseSeconds);
 
     /**
-     * The team's live requests that a precedence rule ends, with the rule's request reason and the review a review
-     * request answers, as {@link MentorAttemptRepository#OVERDUE} is a person's. A renew that extended the lease before
+     * The team's live requests that a precedence rule ends, with the rule's request reason and the request's
+     * review, as {@link MentorAttemptRepository#OVERDUE} is a person's. A renew that extended the lease before
      * it lapsed can still commit after a read without a lock, so only {@link #overdueHeld} decides.
      */
     String OVERDUE = """
@@ -321,6 +321,20 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             """, nativeQuery = true)
     Optional<UUID> lockOwner(@Param("workspace") long workspace, @Param("team") UUID team);
 
+    /** The request that answers the asker's question in the team's discussion. It takes no lock. */
+    @Query(value = """
+            SELECT r.id FROM mentor_source s
+            JOIN mentor_request r ON r.source_id = s.id AND r.workspace_id = s.workspace_id AND r.team_id = s.team_id
+            WHERE s.workspace_id = :workspace AND s.team_id = :team AND s.owner_kind = 'TEAM' AND s.transport = 'APP'
+                AND s.native_message_id = :message AND s.account_id = :asker
+                AND r.owner_kind = 'TEAM' AND r.kind = 'MESSAGE'
+            """, nativeQuery = true)
+    Optional<UUID> questionRequest(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("message") String message,
+            @Param("asker") long asker);
+
     /** The request, whatever its state, held against every other transition. */
     @Query(value = """
             SELECT id FROM mentor_request
@@ -395,7 +409,8 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
     @Modifying
     @Query(value = """
             UPDATE mentor_attempt SET route_payer = :#{#r.payer().name()},
-                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint), route_model_id = :#{#r.modelId()},
+                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint),
+                route_model_catalog = :#{#r.catalog().name()}, route_model_id = :#{#r.modelId()},
                 route_connection_id = :#{#r.connectionId()}
             WHERE workspace_id = :#{#l.team().workspaceId()} AND team_id = :#{#l.team().teamId()}
                 AND owner_kind = 'TEAM' AND id = :#{#l.attemptId()}
@@ -446,13 +461,11 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
 
         String getKind();
 
-        @Nullable
         UUID getReview();
     }
 
-    /** A due attempt, with the review that its request answers, or null for a question. */
+    /** A due attempt, with the review that its request answers or, for a question, the one its thread discusses. */
     interface Due extends MentorAttemptRepository.Due {
-        @Nullable
         UUID getReview();
     }
 
@@ -465,7 +478,6 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
     interface Overdue {
         UUID getRequest();
 
-        @Nullable
         UUID getReview();
 
         String getReason();

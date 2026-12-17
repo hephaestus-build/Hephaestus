@@ -12,6 +12,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
@@ -278,25 +279,27 @@ public class GitHubPullRequestReviewCommentSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = fetchedPages;
 
-                ClientGraphQlResponse response = Mono.defer(() -> client.documentName(GET_THREAD_COMMENTS_DOCUMENT)
-                                .variable("threadId", threadNodeId)
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", currentCursor)
-                                .execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying thread comments fetch after transport error: threadId={}, page={}, attempt={}, error={}",
-                                        threadNodeId,
-                                        currentPage,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(syncProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(GET_THREAD_COMMENTS_DOCUMENT)
+                                        .variable("threadId", threadNodeId)
+                                        .variable(
+                                                "first",
+                                                adaptPageSize(
+                                                        LARGE_PAGE_SIZE,
+                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                        .variable("after", currentCursor)
+                                        .execute())
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying thread comments fetch after transport error: threadId={}, page={}, attempt={}, error={}",
+                                                threadNodeId,
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        syncProperties.graphqlTimeout());
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
@@ -831,8 +834,8 @@ public class GitHubPullRequestReviewCommentSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = pageCount;
 
-                ClientGraphQlResponse graphQlResponse = Mono.defer(
-                                () -> client.documentName(GET_PR_REVIEW_COMMENTS_DOCUMENT)
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(GET_PR_REVIEW_COMMENTS_DOCUMENT)
                                         .variable("owner", owner)
                                         .variable("name", name)
                                         .variable("number", pullRequest.getNumber())
@@ -843,17 +846,17 @@ public class GitHubPullRequestReviewCommentSyncService {
                                                         graphQlClientProvider.getRateLimitRemaining(scopeId)))
                                         .variable("after", currentCursor)
                                         .execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying remaining thread sync after transport error: prNumber={}, page={}, attempt={}, error={}",
-                                        pullRequest.getNumber(),
-                                        currentPage,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(syncProperties.extendedGraphqlTimeout());
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying remaining thread sync after transport error: prNumber={}, page={}, attempt={}, error={}",
+                                                pullRequest.getNumber(),
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        syncProperties.extendedGraphqlTimeout());
 
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     log.warn(

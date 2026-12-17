@@ -42,7 +42,12 @@ async function bundle(entry: string, name: string): Promise<string> {
 }
 
 const scriptTag = '<script type="module" src="./ui.ts"></script>';
-const template = await readFile(path.join(root, "src", "ui.html"), "utf8");
+const mark = await readFile(path.join(root, "../webapp/brand/hephaestus-mark.svg"), "base64");
+const layer = await readFile(new URL(import.meta.resolve("@ui-sdk/core/layer.css")), "utf8");
+const html = await readFile(path.join(root, "src", "ui.html"), "utf8");
+const template = html
+	.replace("hephaestus-mark.svg", `data:image/svg+xml;base64,${mark}`)
+	.replace("@layer ui-sdk;", () => layer);
 if (!template.includes(scriptTag)) {
 	throw new Error(`src/ui.html must load its script with ${scriptTag}.`);
 }

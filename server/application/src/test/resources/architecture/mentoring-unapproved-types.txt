@@ -13,6 +13,13 @@ Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.pause(
 Static Initializer <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1
 de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization -> org.slf4j.Logger x1
 
+# Owner: mentor.review.team.TeamSealHandler
+Method <de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealHandler.refusedAll(de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Call, java.util.List)> calls method <org.slf4j.Logger.atWarn()> x1 | the silent team post warning names only the reasons and ids, never reply text; mentor has no typed log until #6310
+Method <de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealHandler.refusedAll(de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Call, java.util.List)> calls method <org.slf4j.spi.LoggingEventBuilder.addKeyValue(java.lang.String, java.lang.Object)> x6 | the silent team post warning names only the reasons and ids, never reply text; mentor has no typed log until #6310
+Method <de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealHandler.refusedAll(de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Call, java.util.List)> calls method <org.slf4j.spi.LoggingEventBuilder.log(java.lang.String)> x1 | the silent team post warning names only the reasons and ids, never reply text; mentor has no typed log until #6310
+Static Initializer <de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealHandler.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1 | the silent team post warning names only the reasons and ids, never reply text; mentor has no typed log until #6310
+de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealHandler -> org.slf4j.Logger x1 | the silent team post warning names only the reasons and ids, never reply text; mentor has no typed log until #6310
+
 # Owner: mentor.runtime.MentorEffectProofs
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs.check(de.tum.cit.aet.hephaestus.mentor.spi.EffectRef, de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation)> calls method <org.slf4j.Logger.atError()> x1 | the missing answer error record carries only its event name and the effect ID; mentor has no typed log until #6310
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs.check(de.tum.cit.aet.hephaestus.mentor.spi.EffectRef, de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation)> calls method <org.slf4j.spi.LoggingEventBuilder.addKeyValue(java.lang.String, java.lang.Object)> x2 | the missing answer error record carries only its event name and the effect ID; mentor has no typed log until #6310
@@ -42,6 +49,10 @@ Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.teams()> cal
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick()> calls method <org.slf4j.Logger.warn(java.lang.String, java.lang.Throwable)> x2
 Static Initializer <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner -> org.slf4j.Logger x1
+
+# Owner: mentor.runtime.MentorReviewSignals
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSignals.eventTaken(de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository$Pending, de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent$Reason)> calls method <de.tum.cit.aet.hephaestus.core.TransactionCallbacks.afterCommit(java.lang.Runnable)> x1 | An intake rollback must publish neither the event count nor its log record.
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSignals.requestEnded(long, java.util.UUID, de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest$State, de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest$EndReason, de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision)> calls method <de.tum.cit.aet.hephaestus.core.TransactionCallbacks.afterCommit(java.lang.Runnable)> x1 | A settlement rollback must keep the request open without reporting an end.
 
 # Owner: mentor.runtime.ReviewCallRefusals
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.ReviewCallRefusals.end(de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Call, de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Answer$Refused, java.util.function.Function)> calls method <org.slf4j.Logger.atLevel(org.slf4j.event.Level)> x1 | the refused review call record moved here from MentorReviewRunner, so a team's call writes it too; mentor has no typed log until #6310

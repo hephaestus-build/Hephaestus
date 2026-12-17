@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.figma.client;
 
 import de.tum.cit.aet.hephaestus.core.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -12,9 +12,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.buffer.DataBufferLimitException;
 import org.springframework.http.HttpHeaders;
@@ -29,10 +30,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 @ConditionalOnServerRole
-@ConditionalOnProperty(name = "hephaestus.integration.figma.enabled", havingValue = "true")
-public class FigmaClient {
+public class FigmaClient implements PinnedOAuthApp {
+    private final Environment environment;
 
-    private static final String API_BASE_URL = "hephaestus.integration.figma.api-base-url";
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -42,8 +42,9 @@ public class FigmaClient {
     private final WebClient client;
     private final Clock clock;
 
-    public FigmaClient(WebClient.Builder builder, Clock clock, Environment environment) {
-        this.base = origin(environment);
+    public FigmaClient(WebClient.Builder builder, Clock clock, FigmaProperties properties, Environment environment) {
+        this.environment = environment;
+        this.base = properties.origin(environment);
         this.client = builder.baseUrl(base)
                 .clientConnector(WebClientConnectors.systemDns())
                 .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(16 * 1024 * 1024))
@@ -51,32 +52,33 @@ public class FigmaClient {
         this.clock = clock;
     }
 
-    static String origin(Environment environment) {
-        String value = environment.getProperty(API_BASE_URL, "https://api.figma.com");
-        try {
-            var uri = new URI(value);
-            String host = uri.getHost();
-            boolean development = "http".equalsIgnoreCase(uri.getScheme())
-                    && ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host))
-                    && environment.matchesProfiles("dev & !prod");
-            if (host != null
-                    && ("https".equalsIgnoreCase(uri.getScheme()) || development)
-                    && uri.getPort() != 0
-                    && uri.getPort() <= 65535
-                    && !value.endsWith(":")
-                    && uri.getRawUserInfo() == null
-                    && "".equals(uri.getRawPath())
-                    && uri.getRawQuery() == null
-                    && uri.getRawFragment() == null) {
-                return value;
-            }
-        } catch (URISyntaxException invalid) {
-            // The parser's message repeats the input, which can contain credentials.
-        }
-        throw new IllegalArgumentException(API_BASE_URL + " requires an HTTPS origin or a local HTTP origin in dev");
+    @Override
+    public String registrationId() {
+        return "figma";
     }
 
-    public record Me(String id, String handle) {}
+    @Override
+    public Registration registration(@Nullable String consentOrigin) {
+        String origin = consentOrigin == null
+                ? ""
+                : FigmaProperties.origin(consentOrigin, environment, "hephaestus.auth.login-providers.figma.base-url");
+        return new Registration(
+                registrationId(),
+                origin,
+                "current_user:read file_content:read file_versions:read",
+                origin + "/oauth",
+                base + "/v1/oauth/token",
+                base + "/v1/me");
+    }
+
+    @Override
+    public Optional<Profile> profile(String accessToken) {
+        if (!(me(accessToken) instanceof FigmaReply.Ok<Me> ok)) return Optional.empty();
+        String handle = ok.value().handle();
+        return Optional.of(new Profile(ok.value().id(), handle == null || handle.isBlank() ? "Figma account" : handle));
+    }
+
+    public record Me(String id, @Nullable String handle) {}
 
     public record Meta(
             @Nullable String version,
@@ -94,7 +96,7 @@ public class FigmaClient {
             @Nullable String nextPage) {}
 
     /** Raw dependencies can include other teams' work. Filter before storage, logging or use as evidence. */
-    public record Node(JsonNode document, JsonNode components, JsonNode styles) {
+    public record Node(JsonNode document, JsonNode components, JsonNode styles, Set<String> componentSetIds) {
         @Override
         public String toString() {
             return "Node[redacted]";
@@ -104,10 +106,11 @@ public class FigmaClient {
     public record Nodes(Map<String, Node> nodes) {}
 
     public FigmaReply<Me> me(String token) {
-        return get(
-                token,
-                client.get().uri("/v1/me"),
-                body -> new FigmaReply.Ok<>(new Me(text(body, "id"), text(body, "handle"))));
+        return get(token, client.get().uri("/v1/me"), body -> {
+            String id = text(body, "id");
+            if (id.isBlank() || id.length() > 255) throw new IllegalArgumentException();
+            return new FigmaReply.Ok<>(new Me(id, optional(body, "handle")));
+        });
     }
 
     public FigmaReply<Meta> meta(String token, String key) {
@@ -123,10 +126,11 @@ public class FigmaClient {
     }
 
     public FigmaReply<Versions> versions(String token, String key, @Nullable String page) {
-        var request = client.get()
-                .uri(
-                        "/v1/files/{key}/versions",
-                        builder -> builder.replaceQuery(page).build(key));
+        var request = client.get().uri("/v1/files/{key}/versions", builder -> {
+            URI file = builder.build(key);
+            // The provider already escaped its cursor. URI templates would escape each percent sign again.
+            return page == null ? file : URI.create(file + "?" + page);
+        });
         return get(token, request, body -> {
             var items = body.path("versions");
             var pagination = body.path("pagination");
@@ -136,7 +140,7 @@ public class FigmaClient {
                 versions.add(new Version(
                         text(item, "id"),
                         Instant.parse(text(item, "created_at")),
-                        item.path("label").isNull() ? null : text(item, "label"),
+                        optional(item, "label"),
                         text(item.path("user"), "id")));
             }
             return new FigmaReply.Ok<>(new Versions(
@@ -160,12 +164,12 @@ public class FigmaClient {
     }
 
     public FigmaReply<Nodes> nodes(String token, String key, List<String> ids, String version) {
+        if (ids.isEmpty()) return new FigmaReply.Ok<>(new Nodes(Map.of()));
         var request = client.get()
                 .uri("/v1/files/{key}/nodes?ids={ids}&version={version}", key, String.join(",", ids), version);
         return get(token, request, body -> {
-            if (ids.isEmpty()
-                    || !version.equals(text(body, "version"))
-                    || !body.path("nodes").isObject()) throw new IllegalArgumentException();
+            if (!version.equals(text(body, "version")) || !body.path("nodes").isObject())
+                throw new IllegalArgumentException();
             var nodes = new HashMap<String, Node>();
             for (String id : ids) {
                 var node = body.path("nodes").path(id);
@@ -173,7 +177,12 @@ public class FigmaClient {
                 var document = node.path("document");
                 if (!id.equals(text(document, "id")) || !document.path("type").isString())
                     throw new IllegalArgumentException();
-                nodes.put(id, new Node(document, metadata(node, "components"), metadata(node, "styles")));
+                var componentSetIds = node.has("componentSets")
+                        ? Set.copyOf(metadata(node, "componentSets").propertyNames())
+                        : Set.<String>of();
+                nodes.put(
+                        id,
+                        new Node(document, metadata(node, "components"), metadata(node, "styles"), componentSetIds));
             }
             return new FigmaReply.Ok<>(new Nodes(Map.copyOf(nodes)));
         });
@@ -195,7 +204,7 @@ public class FigmaClient {
     }
 
     private static @Nullable String optional(JsonNode node, String field) {
-        return node.has(field) ? text(node, field) : null;
+        return node.hasNonNull(field) ? text(node, field) : null;
     }
 
     private <T> FigmaReply<T> get(
@@ -225,6 +234,7 @@ public class FigmaClient {
 
     private <T> FigmaReply<T> failure(int status, HttpHeaders headers) {
         return switch (status) {
+            case 401 -> new FigmaReply.Unauthorized<>();
             case 403 -> new FigmaReply.AccessLost<>();
             case 404 -> new FigmaReply.FileGone<>();
             case 429 -> {

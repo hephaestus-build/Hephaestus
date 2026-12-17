@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -154,6 +154,30 @@ describe("useBulkReviewerChange", () => {
 
 		expect(saved.size).toBe(0);
 		await screen.findByText("We could not change 1 practice.");
+	});
+
+	it("clears the progress and offers Retry when the source contract cannot be read", async () => {
+		const saved = serve();
+		server.use(
+			http.get(
+				"*/workspaces/acme/practices/definition-options",
+				() => HttpResponse.json({ detail: "The catalog is unavailable." }, { status: 503 }),
+				{ once: true },
+			),
+		);
+		const { result } = renderChange();
+
+		await act(async () => {
+			await result.current.setManyReviewers([practice("one"), practice("two")], { by: "NOBODY" });
+		});
+
+		expect(saved.size).toBe(0);
+		expect(result.current.bulk).toBeNull();
+		await screen.findByText("We could not change 2 practices. Nothing was saved.");
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+		await screen.findByText("Changed 2 practices.");
+		expect([...saved.keys()]).toStrictEqual(["one", "two"]);
 	});
 
 	it("saves nothing when every selected practice already has the reviewer", async () => {

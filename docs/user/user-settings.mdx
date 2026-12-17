@@ -20,6 +20,10 @@ If GitHub or GitLab already makes that account a member of a workspace, the work
 Connecting needs a recent sign-in.
 For Slack, connect the account of the Slack workspace where you want to send Hephaestus direct messages.
 
+For Figma, check the name in the confirmation.
+Hephaestus keeps your Figma ID and shows **Figma account** with the date you connected it.
+It discards the name, email address, and profile image URL.
+
 To stop using an account, select **Disconnect** next to it.
 Disconnecting needs a recent sign-in.
 You cannot disconnect your only sign-in account.
@@ -35,7 +39,7 @@ You cannot disconnect your only sign-in account.
 **This device** marks your current session.
 
 An editor's row names the product, such as **Figma plugin**, and quotes the name that the editor calls itself.
-It also shows what the editor can do for you: submit work, read feedback, and talk with the mentor.
+The row also shows that the editor can submit work and read feedback for you.
 It can do this for every team project that you belong to, and for no team project that you left.
 An editor needs a new connection after 30 days without use, and after 90 days in all.
 
@@ -76,22 +80,25 @@ It does not change an answer that Hephaestus already gave.
 
 ## Your AI choice
 
-Your AI choice decides which AI models may review your work and answer you in Hephaestus.
+Your AI choice decides which AI models may answer your own questions to Hephaestus.
 You give one answer for every workspace on this instance, also in Slack.
 It does not pick a model.
 
+Practice reviews in a team workspace use the model that the workspace chose.
+If you choose **No AI**, Hephaestus stops new reviews and feedback about you.
+
 | Answer | What it allows |
 | --- | --- |
-| **In-house** | Only models that your organization declares it runs |
-| **Cloud** | In-house models, and models that your organization declares a cloud provider runs |
+| **In-house** | For your own questions, only models that your organization declares it runs |
+| **Cloud** | For your own questions, also models that your organization declares a cloud provider runs |
 | **No AI** | No new practice reviews about you, no new questions to Hephaestus, and no new feedback delivery |
 
 1. Under **Your AI choice**, select **In-house**, **Cloud**, or **No AI**.
 2. Select **Save AI choice**.
 
 No answer starts selected.
-Until you answer, a workspace that requires an answer uses no AI for you.
-A workspace that does not require one may use a model that does not declare how it handles data.
+Until you answer, Hephaestus does not answer your questions.
+You can join a team workspace and get its practice reviews without an answer.
 
 Hephaestus never changes your answer to allow more AI processing.
 It checks your saved answer on each request, also when a workspace adds models.
@@ -110,7 +117,7 @@ Research participation is a separate choice.
 
 User settings show no models.
 To see them, open **Your AI choice** in a workspace sidebar.
-Each answer’s card there shows the first model for a new request, its maker’s logo, and the service that receives requests.
+Each answer’s card there shows the first model for a new question to Hephaestus, its maker’s logo, and the service that receives requests.
 If more models are ready, the card shows their count.
 
 A workspace owner declares who operates each model.
@@ -304,6 +311,14 @@ Deletion does not delete your original work on connected services.
 
 Ask a workspace admin to repair the connection, or a workspace owner to remove the requirement.
 An unavailable account does not block setup.
+
+### A banner says that Hephaestus was restored
+
+An admin restored Hephaestus from a backup.
+Settings, disagreements and mutes that you changed after the date on the banner may be lost.
+Check them, and change them again if you still want them.
+Select **Dismiss** to hide the banner on every device.
+Your browser also reads your data again, so a page can show older values until it has loaded.
 
 ### A card says Not set up in … yet
 

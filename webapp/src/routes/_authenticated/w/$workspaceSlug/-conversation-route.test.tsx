@@ -1529,6 +1529,7 @@ it("shows what the live stream reports: Hephaestus's answer as it arrives and a 
 		createdAt: "2026-10-09T09:10:00Z",
 		attempt: 1,
 		maxAttempts: 2,
+		scopeEpoch: fake.scopeEpoch,
 	};
 	act(() => {
 		stream.open();

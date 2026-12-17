@@ -10,6 +10,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
@@ -171,26 +172,27 @@ public class GitHubTeamSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = pageCount;
 
-                ClientGraphQlResponse graphQlResponse = Mono.defer(() -> client.documentName(
-                                        GET_ORGANIZATION_TEAMS_DOCUMENT)
-                                .variable("login", organizationLogin)
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", currentCursor)
-                                .execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying team sync after transport error: scopeId={}, page={}, attempt={}, error={}",
-                                        logScopeId,
-                                        currentPage,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(syncProperties.graphqlTimeout());
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(GET_ORGANIZATION_TEAMS_DOCUMENT)
+                                        .variable("login", organizationLogin)
+                                        .variable(
+                                                "first",
+                                                adaptPageSize(
+                                                        LARGE_PAGE_SIZE,
+                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                        .variable("after", currentCursor)
+                                        .execute())
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying team sync after transport error: scopeId={}, page={}, attempt={}, error={}",
+                                                logScopeId,
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        syncProperties.graphqlTimeout());
 
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
@@ -688,26 +690,28 @@ public class GitHubTeamSyncService {
             final String currentCursor = cursor;
             final int currentPage = pageCount;
 
-            ClientGraphQlResponse graphQlResponse = Mono.defer(() -> client.documentName(GET_TEAM_MEMBERS_DOCUMENT)
-                            .variable("orgLogin", organizationLogin)
-                            .variable("teamSlug", teamSlug)
-                            .variable(
-                                    "first",
-                                    adaptPageSize(
-                                            LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                            .variable("after", currentCursor)
-                            .execute())
-                    .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                            .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                            .jitter(JITTER_FACTOR)
-                            .filter(ScmTransportErrors::isTransportError)
-                            .doBeforeRetry(signal -> log.warn(
-                                    "Retrying team members fetch after transport error: teamSlug={}, page={}, attempt={}, error={}",
-                                    teamSlug,
-                                    currentPage,
-                                    signal.totalRetries() + 1,
-                                    signal.failure().getClass().getSimpleName())))
-                    .block(syncProperties.graphqlTimeout());
+            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
+                    Mono.defer(() -> client.documentName(GET_TEAM_MEMBERS_DOCUMENT)
+                                    .variable("orgLogin", organizationLogin)
+                                    .variable("teamSlug", teamSlug)
+                                    .variable(
+                                            "first",
+                                            adaptPageSize(
+                                                    LARGE_PAGE_SIZE,
+                                                    graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                    .variable("after", currentCursor)
+                                    .execute())
+                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                    .jitter(JITTER_FACTOR)
+                                    .filter(ScmTransportErrors::isTransportError)
+                                    .doBeforeRetry(signal -> log.warn(
+                                            "Retrying team members fetch after transport error: teamSlug={}, page={}, attempt={}, error={}",
+                                            teamSlug,
+                                            currentPage,
+                                            signal.totalRetries() + 1,
+                                            signal.failure().getClass().getSimpleName()))),
+                    syncProperties.graphqlTimeout());
 
             if (graphQlResponse == null || !graphQlResponse.isValid()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
@@ -803,26 +807,28 @@ public class GitHubTeamSyncService {
             final String currentCursor = cursor;
             final int currentPage = pageCount;
 
-            ClientGraphQlResponse graphQlResponse = Mono.defer(() -> client.documentName(GET_TEAM_REPOSITORIES_DOCUMENT)
-                            .variable("orgLogin", organizationLogin)
-                            .variable("teamSlug", teamSlug)
-                            .variable(
-                                    "first",
-                                    adaptPageSize(
-                                            LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                            .variable("after", currentCursor)
-                            .execute())
-                    .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                            .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                            .jitter(JITTER_FACTOR)
-                            .filter(ScmTransportErrors::isTransportError)
-                            .doBeforeRetry(signal -> log.warn(
-                                    "Retrying team repositories fetch after transport error: teamSlug={}, page={}, attempt={}, error={}",
-                                    teamSlug,
-                                    currentPage,
-                                    signal.totalRetries() + 1,
-                                    signal.failure().getClass().getSimpleName())))
-                    .block(syncProperties.graphqlTimeout());
+            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
+                    Mono.defer(() -> client.documentName(GET_TEAM_REPOSITORIES_DOCUMENT)
+                                    .variable("orgLogin", organizationLogin)
+                                    .variable("teamSlug", teamSlug)
+                                    .variable(
+                                            "first",
+                                            adaptPageSize(
+                                                    LARGE_PAGE_SIZE,
+                                                    graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                    .variable("after", currentCursor)
+                                    .execute())
+                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                    .jitter(JITTER_FACTOR)
+                                    .filter(ScmTransportErrors::isTransportError)
+                                    .doBeforeRetry(signal -> log.warn(
+                                            "Retrying team repositories fetch after transport error: teamSlug={}, page={}, attempt={}, error={}",
+                                            teamSlug,
+                                            currentPage,
+                                            signal.totalRetries() + 1,
+                                            signal.failure().getClass().getSimpleName()))),
+                    syncProperties.graphqlTimeout());
 
             if (graphQlResponse == null || !graphQlResponse.isValid()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
