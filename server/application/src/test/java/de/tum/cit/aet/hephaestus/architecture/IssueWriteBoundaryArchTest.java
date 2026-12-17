@@ -17,7 +17,8 @@ class IssueWriteBoundaryArchTest extends HephaestusArchitectureTest {
                 .that()
                 .doNotHaveFullyQualifiedName(IssueWriter.class.getName())
                 .should()
-                .accessTargetWhere(targetOwner(assignableTo(IssueRepository.class)).and(target(name("upsertCore"))))
+                .accessTargetWhere(
+                        targetOwner(assignableTo(IssueRepository.class)).and(target(name("upsertCore"))))
                 .because("the issue writer decides when a reused number must match the stored native ID")
                 .check(classes);
     }

@@ -193,7 +193,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         }
 
         Instant now = Instant.now();
-        var write = issueWriter.writeGitHub(new IssueWriter.Snapshot(
+        var write = issueWriter.writeStableNumber(new IssueWriter.Snapshot(
                 dbId,
                 providerId,
                 repository.getId(),

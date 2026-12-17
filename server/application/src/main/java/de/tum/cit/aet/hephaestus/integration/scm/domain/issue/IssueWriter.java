@@ -4,13 +4,18 @@ import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Writes and reloads an issue in the processor's transaction. The atomic upsert also covers concurrent inserts
  * when there was no row to lock.
  */
 @Component
+@NamedInterface("spi")
+@Transactional(propagation = Propagation.MANDATORY)
 @RequiredArgsConstructor
 public class IssueWriter {
     private final IssueRepository issues;
@@ -39,12 +44,12 @@ public class IssueWriter {
     public record Result(Optional<Issue> stored, boolean applied) {}
 
     /** GitHub keeps the number even when two sources report different IDs. */
-    public Result writeGitHub(Snapshot issue) {
+    public Result writeStableNumber(Snapshot issue) {
         return write(issue, /* sameItemOnly= */ false);
     }
 
     /** GitLab can reuse a deleted issue's number for a different issue. */
-    public Result writeGitLab(Snapshot issue) {
+    public Result writeReusableNumber(Snapshot issue) {
         return write(issue, /* sameItemOnly= */ true);
     }
 

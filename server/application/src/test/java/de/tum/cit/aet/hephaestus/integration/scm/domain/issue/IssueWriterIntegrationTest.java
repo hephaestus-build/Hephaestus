@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.issue;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
@@ -14,6 +15,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
@@ -33,20 +36,29 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
     private RepositoryRepository repositories;
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldRequireTheSameTransactionForWritingAndReloading() {
+        var issue = new Fixture(1L, 2L).snapshot(101, UPDATED, 7);
+        assertThatThrownBy(() -> writer.writeStableNumber(issue)).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> writer.writeReusableNumber(issue))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
     void shouldKeepTheGitLabTombstoneWhenAnotherIssueReusesTheNumber() {
         var repo = repository(IdentityProviderType.GITLAB);
         var original = repo.snapshot(101, UPDATED, 7);
-        assertThat(writer.writeGitLab(original).applied()).isTrue();
+        assertThat(writer.writeReusableNumber(original).applied()).isTrue();
         assertThat(issues.tombstoneIssueOfNativeId(repo.repositoryId(), 42, repo.providerId(), 101, UPDATED))
                 .isOne();
 
-        var refused = writer.writeGitLab(repo.snapshot(102, UPDATED.plusSeconds(1), 0));
+        var refused = writer.writeReusableNumber(repo.snapshot(102, UPDATED.plusSeconds(1), 0));
         assertThat(refused.applied()).isFalse();
         var stored = refused.stored().orElseThrow();
         assertThat(stored.getNativeId()).isEqualTo(101L);
         assertThat(stored.getDeletedAt()).isEqualTo(UPDATED);
 
-        var restored = writer.writeGitLab(repo.snapshot(101, UPDATED, null));
+        var restored = writer.writeReusableNumber(repo.snapshot(101, UPDATED, null));
         assertThat(restored.applied()).isTrue();
         var issue = restored.stored().orElseThrow();
         assertThat(issue.getDeletedAt()).isNull();
@@ -56,13 +68,14 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldUseTheGitHubNumberButKeepTheNewerVersionWhenPayloadIdsDiffer() {
         var repo = repository(IdentityProviderType.GITHUB);
-        assertThat(writer.writeGitHub(repo.snapshot(101, UPDATED, 7)).applied()).isTrue();
+        assertThat(writer.writeStableNumber(repo.snapshot(101, UPDATED, 7)).applied())
+                .isTrue();
 
-        var stale = writer.writeGitHub(repo.snapshot(102, UPDATED.minusSeconds(1), 3));
+        var stale = writer.writeStableNumber(repo.snapshot(102, UPDATED.minusSeconds(1), 3));
         assertThat(stale.applied()).isFalse();
         assertThat(stale.stored().orElseThrow().getCommentsCount()).isEqualTo(7);
 
-        var newer = writer.writeGitHub(repo.snapshot(102, UPDATED.plusSeconds(1), 0));
+        var newer = writer.writeStableNumber(repo.snapshot(102, UPDATED.plusSeconds(1), 0));
         assertThat(newer.applied()).isTrue();
         var issue = newer.stored().orElseThrow();
         assertThat(issue.getNativeId()).isEqualTo(101L);
@@ -81,7 +94,9 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
         repo.setHtmlUrl("https://scm.example/owner/repo");
         repo.setVisibility(Repository.Visibility.PRIVATE);
         repo.setPushedAt(UPDATED);
-        return new Fixture(Objects.requireNonNull(provider.getId()), repositories.save(repo).getId());
+        return new Fixture(
+                Objects.requireNonNull(provider.getId()),
+                repositories.save(repo).getId());
     }
 
     private record Fixture(long providerId, long repositoryId) {
