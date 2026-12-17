@@ -59,9 +59,10 @@ export interface PracticeProfilePageProps {
 	ratingProps?: (feedbackId: string) => FeedbackRatingProps;
 	/**
 	 * The copy of one piece of feedback on the work, drawn in its card. The route supplies it, since
-	 * only the feedback's owner reads it; without it the cards show none.
+	 * only the feedback's owner reads it; without it the cards show none. `copyOnly` is set for a card
+	 * that shows only its copy, whose section then says nothing of the page keeping the feedback.
 	 */
-	renderCopy?: (feedbackId: string) => ReactNode;
+	renderCopy?: (feedbackId: string, copyOnly?: boolean) => ReactNode;
 	renderCopyWhileClosed?: (feedbackId: string) => ReactNode;
 	onOpenGroup?: (group: GroupRef) => void;
 	/**
@@ -260,7 +261,7 @@ export function PracticeProfilePage({
 										<PracticeFeedbackCard
 											key={card.feedbackId}
 											card={card}
-											copy={renderCopy?.(card.feedbackId)}
+											copy={renderCopy?.(card.feedbackId, true)}
 											copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
 										/>
 									) : (

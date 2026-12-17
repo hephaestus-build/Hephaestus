@@ -32,6 +32,12 @@ export const COMMAND_LABEL: Record<CopyCommand, string> = {
 	REQUEST_NEW_COPY: "Request a new copy",
 };
 
+/**
+ * What a withdrawal leaves on a card that shows the feedback's words. A card that shows only its copy
+ * leaves it out: the page no longer shows that feedback.
+ */
+export const PAGE_KEEPS_FEEDBACK = "Your practice page keeps this feedback.";
+
 /** What a command does, said before the person confirms it, with the way back. */
 export const COMMAND_PREVIEW: Record<
 	CopyCommand,
@@ -39,7 +45,7 @@ export const COMMAND_PREVIEW: Record<
 > = {
 	WITHDRAW: {
 		title: "Withdraw the copy from the work?",
-		result: "These copies are removed from the work. Your practice page keeps this feedback.",
+		result: "These copies are removed from the work.",
 		reverse: "Later, you may be able to post the same words again. The card shows it when you can.",
 	},
 	POST_EXACT: {

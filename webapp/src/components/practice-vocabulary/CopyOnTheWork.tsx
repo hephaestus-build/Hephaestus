@@ -16,6 +16,7 @@ import { formatDayTime } from "@/lib/dates";
 import {
 	COMMAND_LABEL,
 	COMMAND_PREVIEW,
+	PAGE_KEEPS_FEEDBACK,
 	type CopyCommandChoice,
 	type CopyCommandOutcome,
 	type CopyCommands,
@@ -59,6 +60,12 @@ export interface CopyOnTheWorkProps {
 	/** The command that runs is in a state that this build does not know; the card then says only that it runs. */
 	commandUnknown?: boolean;
 	/**
+	 * The card shows only its copy, because the page no longer shows the feedback. The section shows
+	 * none of the copy's words or problems, which the card read does not carry, and says nothing of
+	 * the page keeping the feedback.
+	 */
+	copyOnly?: boolean;
+	/**
 	 * Called once the person confirms a command after its preview, with the card's revision that the
 	 * preview showed.
 	 */
@@ -77,6 +84,7 @@ export function CopyOnTheWork({
 	sending = false,
 	checking = false,
 	commandUnknown = false,
+	copyOnly = false,
 	onConfirm,
 }: CopyOnTheWorkProps) {
 	return (
@@ -103,6 +111,7 @@ export function CopyOnTheWork({
 					sending={sending}
 					checking={checking}
 					commandUnknown={commandUnknown}
+					copyOnly={copyOnly}
 					onConfirm={onConfirm}
 				/>
 			)}
@@ -121,11 +130,15 @@ function ReadyCopy({
 	sending,
 	checking,
 	commandUnknown,
+	copyOnly,
 	onConfirm,
-}: { copy: CopyCard; sending: boolean; checking: boolean; commandUnknown: boolean } & Pick<
-	CopyOnTheWorkProps,
-	"outcome" | "onConfirm"
->) {
+}: {
+	copy: CopyCard;
+	sending: boolean;
+	checking: boolean;
+	commandUnknown: boolean;
+	copyOnly: boolean;
+} & Pick<CopyOnTheWorkProps, "outcome" | "onConfirm">) {
 	const [previewed, setPreviewed] = useState<{
 		choice: CopyCommandChoice;
 		revision: string;
@@ -157,7 +170,7 @@ function ReadyCopy({
 	}
 	return (
 		<>
-			<CopyBody copy={copy} onChoose={idle ? choose : undefined} />
+			<CopyBody copy={copy} copyOnly={copyOnly} onChoose={idle ? choose : undefined} />
 			{/* Mounted empty and kept in the accessibility tree (hidden visually, not removed), so a screen
 			    reader announces the text when a command starts. */}
 			<p role="status" className="text-sm text-muted-foreground empty:sr-only">
@@ -179,12 +192,14 @@ function ReadyCopy({
 			)}
 			<ConfirmDialog
 				subject={choice}
-				title={(chosen) => previewOf(copy, chosen).title}
-				description={(chosen) => <CommandPreview copy={copy} choice={chosen} />}
+				title={(chosen) => previewOf(copy, chosen, copyOnly).title}
+				description={(chosen) => <CommandPreview copy={copy} choice={chosen} copyOnly={copyOnly} />}
 				details={(chosen) =>
-					chosen.command === "POST_EXACT" && "words" in copy ? <Words words={copy.words} /> : null
+					chosen.command === "POST_EXACT" && "words" in copy && !copyOnly ? (
+						<Words words={copy.words} />
+					) : null
 				}
-				confirmLabel={(chosen) => previewOf(copy, chosen).confirm}
+				confirmLabel={(chosen) => previewOf(copy, chosen, copyOnly).confirm}
 				confirmVariant={(chosen) => (chosen.command === "WITHDRAW" ? "destructive" : "default")}
 				onConfirm={(confirmed) => onConfirm(confirmed, previewed?.revision ?? revision)}
 				onClose={() => setPreviewed(null)}
@@ -193,11 +208,19 @@ function ReadyCopy({
 	);
 }
 
-function previewOf(copy: CopyCard, choice: CopyCommandChoice) {
+function previewOf(copy: CopyCard, choice: CopyCommandChoice, copyOnly: boolean) {
 	if (choice.command === "EXCLUDE_PROBLEM" || choice.command === "INCLUDE_PROBLEM") {
 		return problemPreview(choice.command, copy.copyState === "POSTED");
 	}
-	return { ...COMMAND_PREVIEW[choice.command], confirm: COMMAND_LABEL[choice.command] };
+	const preview = COMMAND_PREVIEW[choice.command];
+	return {
+		...preview,
+		result:
+			choice.command === "WITHDRAW" && !copyOnly
+				? `${preview.result} ${PAGE_KEEPS_FEEDBACK}`
+				: preview.result,
+		confirm: COMMAND_LABEL[choice.command],
+	};
 }
 
 /** What a command acts on, from the card's own fields. */
@@ -215,8 +238,16 @@ function previewScope(copy: CopyCard, choice: CopyCommandChoice): string | undef
 }
 
 /** The scope of a command, then its result and its reverse. */
-function CommandPreview({ copy, choice }: { copy: CopyCard; choice: CopyCommandChoice }) {
-	const { result, reverse } = previewOf(copy, choice);
+function CommandPreview({
+	copy,
+	choice,
+	copyOnly,
+}: {
+	copy: CopyCard;
+	choice: CopyCommandChoice;
+	copyOnly: boolean;
+}) {
+	const { result, reverse } = previewOf(copy, choice, copyOnly);
 	const scope = previewScope(copy, choice);
 	return (
 		<span className="flex flex-col gap-2">
@@ -229,9 +260,12 @@ function CommandPreview({ copy, choice }: { copy: CopyCard; choice: CopyCommandC
 
 function CopyBody({
 	copy,
+	copyOnly,
 	onChoose,
 }: {
 	copy: CopyCard;
+	/** The card shows only its copy: no words, no problems, and nothing of the page keeping the feedback. */
+	copyOnly: boolean;
 	/** Absent while a command runs: nothing else applies then. */
 	onChoose?: (choice: CopyCommandChoice) => void;
 }) {
@@ -245,7 +279,7 @@ function CopyBody({
 			return (
 				<>
 					<Lead text={COPY_STATE_TEXT.PENDING} detail={`It is due by ${at(copy.deadlineAt)}.`} />
-					<Problems problems={copy.problems} onChoose={onChoose} />
+					{!copyOnly && <Problems problems={copy.problems} onChoose={onChoose} />}
 				</>
 			);
 		}
@@ -258,8 +292,8 @@ function CopyBody({
 							copy.deadlineAt === undefined ? undefined : stagedDeadlineText(at(copy.deadlineAt))
 						}
 					/>
-					<Words words={copy.words} />
-					<Problems problems={copy.problems} onChoose={onChoose} />
+					{!copyOnly && <Words words={copy.words} />}
+					{!copyOnly && <Problems problems={copy.problems} onChoose={onChoose} />}
 				</>
 			);
 		}
@@ -289,22 +323,26 @@ function CopyBody({
 								</li>
 							))}
 					</ul>
-					<Problems problems={copy.problems} onChoose={onChoose} />
+					{!copyOnly && <Problems problems={copy.problems} onChoose={onChoose} />}
 				</>
 			);
 		}
 		case "WITHDRAWN": {
+			const taken = `Taken off ${at(copy.withdrawnAt)}.`;
 			return (
 				<>
 					<Lead
 						text={withdrawnText(copy.withdrawnBy)}
-						detail={`Taken off ${at(copy.withdrawnAt)}. Your practice page keeps this feedback.`}
+						detail={copyOnly ? taken : `${taken} ${PAGE_KEEPS_FEEDBACK}`}
 					/>
-					<Words words={copy.words} />
+					{!copyOnly && <Words words={copy.words} />}
 				</>
 			);
 		}
 		case "DEADLINE_PASSED": {
+			if (copyOnly) {
+				return <Lead text={COPY_STATE_TEXT.DEADLINE_PASSED} />;
+			}
 			return copy.composed ? (
 				<>
 					<Lead
