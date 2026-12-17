@@ -87,6 +87,30 @@ class PracticeFilesTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRoundTripTheQuestionsInTheirOrder() {
+        var practice = catalog.catalog().practices().stream()
+                .filter(candidate -> candidate.definition().definition().scan() == null)
+                .findFirst()
+                .orElseThrow();
+        ObjectNode tree = json.valueToTree(practice.definition().definition());
+        var questions = tree.putArray("questions");
+        questions.addObject().put("key", "names-change").put("text", "Does the description name the change?");
+        // Text that a YAML writer could misread as a mapping or a boolean.
+        questions.addObject().put("key", "says-why").put("text", "Does it say why: yes or no?");
+        questions.addObject().put("key", "no").put("text", "no");
+        var document = new CatalogPracticeDocument(
+                practice.definition().kind(), null, json.treeToValue(tree, PracticeDefinition.class));
+
+        var read = files.read(practice.slug(), files.write(document));
+
+        assertThat(read.problems()).isEmpty();
+        assertThat(read.document()).isEqualTo(document);
+        assertThat(Objects.requireNonNull(read.document()).definition().questions())
+                .extracting(PracticeQuestion::key)
+                .containsExactly("names-change", "says-why", "no");
+    }
+
+    @Test
     void shouldKeepATrailingNewlineOfTheCriteria() {
         var practice = catalog.catalog().practices().getFirst();
         ObjectNode tree = json.valueToTree(practice.definition().definition());
