@@ -136,13 +136,13 @@ An issue or pull request refresh cannot link the person to the item again.
 It assigns them to nothing, asks them for no review, and names them as no merger, thread resolver or item event actor.
 Text that the person wrote is a separate case ([issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208)).
 
-An earlier release can have stored such a link again after an erasure.
-The first passes of the restricted-identity sweep after the upgrade remove it.
-
 One case remains: a sync that began before the admission and finishes after it.
 The sweep pass that starts after such a write commits removes it, normally within seconds.
 At the latest, the next scheduled pass removes it, 15 minutes later.
 This also holds while the erasure is still running or stopped.
+
+An earlier release can have linked an erased person to an issue or pull request again.
+The first passes of the restricted-identity sweep after the upgrade remove such a link.
 
 The alert `HephaestusPersonDataReerased` reports each such repair, and `HephaestusPersonDataSweepStale` reports a sweep that cannot finish a pass ([Alert rules](./alert-rules)).
 The sweep removes the stored profile, memberships and item links.

@@ -668,27 +668,31 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                     .isZero();
     }
 
-    /** The sweep selects by person and erases by row key: a row that moved to another person meanwhile stays. */
+    /**
+     * The sweep selects by person and erases by row key: a row that moved to another person meanwhile stays. The
+     * restriction commits only with the erasure, so no scheduled pass sees it first.
+     */
     @Test
     void shouldLeaveARowThatMovedToAnotherPersonBetweenSelectionAndErasure() {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
         seedLinks(960_004L, List.of(erased));
-        restrict(ERASED_ID);
         var identity = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(ERASED_ID), null);
         var scope = new PersonScope(null, List.of(identity), List.of(erased));
         PersonDataContributor merger = catalog.contributors().stream()
                 .filter(store -> store.store().equals("issue_merger"))
                 .findFirst()
                 .orElseThrow();
-        var selected = merger.select(scope);
-        assertThat(selected.rows())
-                .as("the erased person's merger row is selected")
-                .hasSize(1);
-        jdbc.update("UPDATE issue SET merged_by_id = ? WHERE merged_by_id = ?", other, erased);
 
-        long erasedRows = Objects.requireNonNull(
-                transactions.execute(status -> ((StillMatchingErasure) merger).eraseStillMatching(selected, scope)));
+        long erasedRows = Objects.requireNonNull(transactions.execute(status -> {
+            restrict(ERASED_ID);
+            var selected = merger.select(scope);
+            assertThat(selected.rows())
+                    .as("the erased person's merger row is selected")
+                    .hasSize(1);
+            jdbc.update("UPDATE issue SET merged_by_id = ? WHERE merged_by_id = ?", other, erased);
+            return ((StillMatchingErasure) merger).eraseStillMatching(selected, scope);
+        }));
 
         assertThat(erasedRows).isZero();
         assertThat(count("issue", "merged_by_id", other))
