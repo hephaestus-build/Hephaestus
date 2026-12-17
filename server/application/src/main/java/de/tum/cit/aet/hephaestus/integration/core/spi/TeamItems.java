@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,12 @@ public interface TeamItems {
      * team, then by creation, newest first. A new version of an item does not move it. A removed item, an item of another workspace and an item of a team that is not named are left out.
      */
     List<StandingItem> newestStandingItems(long workspaceId, Collection<UUID> teamIds, int perTeam);
+
+    /**
+     * When each named team last submitted a version of one of its standing items, in any state. A team without such a
+     * version is left out. The answer names no submitter.
+     */
+    Map<UUID, Instant> newestSubmissions(long workspaceId, Collection<UUID> teamIds);
 
     /**
      * A standing item of a team, with its stored kind. {@code itemId} is its id in the item index, which a review and a

@@ -49,8 +49,8 @@ class TryPracticeTool implements McpTool {
                            "description": "The address of a GitHub pull request or issue, or a GitLab merge request or issue. Give it or itemId"},
                "itemId": {"type": "string", "pattern": "^[1-9][0-9]*$",
                           "description": "The item to try it on: a pull request, merge request or issue, or a team's board. Give it or itemUrl"},
-               "versionId": {"type": "string", "format": "uuid",
-                             "description": "For a team's board, the submitted version to try; without it the newest version that can still be read"},
+               "submittedVersionId": {"type": "string", "format": "uuid",
+                                      "description": "For a team's board, the submitted version of the board to try; without it the newest version that can still be read. Not a practice version: that is practiceVersionId"},
                "waitSeconds": {"type": "integer", "minimum": 0, "maximum": %d,
                                "description": "How long to wait for the trial to end before the tool returns it still running. Default 30"}}}
             """.formatted(MAX_WAIT_SECONDS);
@@ -73,7 +73,7 @@ class TryPracticeTool implements McpTool {
                         "Try a practice on one item",
                         "Runs one version of a practice on one pull request, merge request or issue, or on one"
                                 + " submitted version of a team's board, as a review does, and returns the trial. Save the version first with save_practice_draft."
-                                + " For a team's board, give itemId. Its versionId is optional: without it the trial"
+                                + " For a team's board, give itemId. submittedVersionId is optional: without it the trial"
                                 + " reads the newest submitted version that can still be read. practiceVersionId still"
                                 + " names the practice version to try, such as a draft or a proposal. Without it the"
                                 + " trial runs the current version."
@@ -103,6 +103,10 @@ class TryPracticeTool implements McpTool {
         int waitSeconds = Math.clamp(McpTools.optionalInt(arguments, "waitSeconds", 30), 0, MAX_WAIT_SECONDS);
         var request = new HashMap<>(arguments);
         request.remove("waitSeconds");
+        // The handler's field is versionId. The tool names it submittedVersionId, so that a client never confuses it
+        // with practiceVersionId.
+        Object submitted = request.remove("submittedVersionId");
+        if (submitted != null) request.put("versionId", submitted);
         var start = McpTools.input(jsonMapper, validator, request, StartTrialRequestDTO.class);
         long workspaceId = WorkspaceContextHolder.getContext().id();
         long account = SecurityUtils.getCurrentAccountId()

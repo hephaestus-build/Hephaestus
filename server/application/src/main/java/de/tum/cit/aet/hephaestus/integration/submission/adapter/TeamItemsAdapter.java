@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.ItemKindRow;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.StandingItemRow;
+import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.TeamSubmission;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,14 @@ class TeamItemsAdapter implements TeamItems {
         if (teamItemIds.isEmpty()) return Map.of();
         return items.findStandingItemKinds(workspaceId, teamItemIds).stream()
                 .collect(Collectors.toMap(ItemKindRow::itemId, ItemKindRow::kind));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Instant> newestSubmissions(long workspaceId, Collection<UUID> teamIds) {
+        if (teamIds.isEmpty()) return Map.of();
+        return items.findNewestSubmissions(workspaceId, teamIds).stream()
+                .collect(Collectors.toMap(TeamSubmission::getTeamId, TeamSubmission::getSubmittedAt));
     }
 
     @Override

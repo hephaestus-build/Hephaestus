@@ -126,7 +126,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         JsonNode row = row(team);
 
         assertThat(row.propertyNames())
-                .containsExactlyInAnyOrder("teamId", "name", "reviewSetup", "items", "moreItems");
+                .containsExactlyInAnyOrder("teamId", "name", "newestSubmittedAt", "reviewSetup", "items", "moreItems");
         assertThat(row.path("name").asString()).isEqualTo("Cups");
         assertThat(row.path("reviewSetup").propertyNames()).containsExactlyInAnyOrder("setupId", "practiceSlugs");
         assertThat(row.path("reviewSetup").path("setupId").asString())
@@ -160,6 +160,41 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         assertThat(row.path("reviewSetup").isNull()).isTrue();
         assertThat(row.path("items").isEmpty()).isTrue();
         assertThat(row.path("moreItems").asBoolean(true)).isFalse();
+    }
+
+    @Test
+    void shouldGiveEachTeamTheTimeOfItsNewestSubmissionOfAnOpenItem() {
+        UUID team = team(course, "Mugs");
+        member(course, team);
+        long first = teamItem(course, team);
+        long second = teamItem(course, team);
+        long removed = teamItem(course, team);
+        version(course, first, 1, "2026-12-01T09:00:00Z");
+        version(course, first, 2, "2026-12-03T10:15:30Z");
+        version(course, second, 1, "2026-12-02T08:00:00Z");
+        // A removed item's versions are withdrawn with it, and its time does not count.
+        version(course, removed, 1, "2026-12-05T00:00:00Z");
+        jdbc.sql("UPDATE team_item SET removed_at = now() WHERE id = :id")
+                .param("id", removed)
+                .update();
+        UUID other = team(course, "Bowls");
+        member(course, other);
+        version(course, teamItem(course, other), 1, "2026-12-04T00:00:00Z");
+
+        assertThat(row(team).path("newestSubmittedAt").asString()).isEqualTo("2026-12-03T10:15:30Z");
+        assertThat(row(other).path("newestSubmittedAt").asString()).isEqualTo("2026-12-04T00:00:00Z");
+    }
+
+    @Test
+    void shouldGiveNoSubmissionTimeToATeamWhoseItemsHaveNoVersionYet() {
+        UUID team = team(course, "Jugs");
+        item(course, team);
+
+        JsonNode row = row(team);
+
+        assertThat(row.path("items").size()).isOne();
+        assertThat(row.has("newestSubmittedAt")).isTrue();
+        assertThat(row.path("newestSubmittedAt").isNull()).isTrue();
     }
 
     @Test
@@ -786,6 +821,30 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
                 .param("kind", BOARD)
                 .query(Long.class)
                 .single();
+    }
+
+    /** The admin as a member of the team: only a member of an item's team submits a version of it. */
+    private void member(Scenario s, UUID team) {
+        jdbc.sql("INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), :workspace, :team, :account, now())")
+                .param("workspace", workspace(s))
+                .param("team", team)
+                .param("account", accountId)
+                .update();
+    }
+
+    /** A version of a team item, submitted by the admin as the team's member, as a submission stores it. */
+    private void version(Scenario s, long teamItem, int sequence, String submittedAt) {
+        jdbc.sql("INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at) VALUES (:id, :workspace, :item, :sequence, :account,"
+                        + " CAST(:at AS timestamptz), gen_random_uuid(), 'AVAILABLE', now() + interval '30 days')")
+                .param("id", UUID.randomUUID())
+                .param("workspace", workspace(s))
+                .param("item", teamItem)
+                .param("sequence", sequence)
+                .param("account", accountId)
+                .param("at", submittedAt)
+                .update();
     }
 
     private void teamMentor(Scenario s, boolean enabled) {
