@@ -479,22 +479,20 @@ public class ScmItemService implements ItemSource {
             if (request.sources().contains(PullRequestContentSource.DIFF))
                 workCapture.fetchDiffVersion(reviewed, preparation);
         }
-        if (workCapture.readsDiscussion(item.kind(), request))
-            transactions
-                    .read(() -> missingDiscussion(pinned))
-                    .ifPresent(work -> workLookup.readDiscussion(item.workspaceId(), work));
+        if (workCapture.readsDiscussion(item.kind(), request)) {
+            var target = transactions.read(() -> {
+                items.require(item);
+                // A submitted review shares its pull request's discussion, even for a retained occasion.
+                var parent = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
+                        ? items.parent(item, ScmItemEvents.PULL_REQUEST)
+                        : item;
+                var work = workLookup.current(parent).work();
+                if (!authorize(parent, work).equals(pinned.integration())) throw invisible();
+                return workCapture.missingDiscussion(work);
+            });
+            target.ifPresent(work -> workLookup.readDiscussion(item.workspaceId(), pinned.integration().kind(), work));
+        }
         return captureEach(pinned, List.of(request), preparation).getFirst();
-    }
-
-    /** A submitted review shares its pull request's discussion, read at capture time even for a retained occasion. */
-    private Optional<Issue> missingDiscussion(ItemSnapshot pinned) {
-        var item = items.require(pinned.item());
-        var parent = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
-                ? items.parent(item, ScmItemEvents.PULL_REQUEST)
-                : item;
-        var work = workLookup.current(parent).work();
-        if (!authorize(parent, work).equals(pinned.integration())) throw invisible();
-        return workCapture.discussionComplete(work) ? Optional.empty() : Optional.of(work);
     }
 
     /**

@@ -3,14 +3,28 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import java.util.Set;
 
-/** Reads one page before capture. Only a whole read can close the gap in the mirror. */
+/** Reads the discussion before capture. Only a whole read can close the gap in the mirror. */
 public interface ScmDiscussionSource {
     Set<SourceKind> PULL_REQUEST = Set.of(
             PullRequestContentSource.COMMENTS, ReviewThreadContentSource.KIND, GeneralReviewCommentContentSource.KIND);
 
     IntegrationKind kind();
 
-    void read(long workspaceId, Issue work);
+    /** Only the authorized work's identity crosses the transaction boundary. */
+    record Target(long id, int number, boolean pullRequest, String repositoryPath, long repositoryId) {
+        public static Target of(Issue work) {
+            var repository = work.requireRepository();
+            return new Target(
+                    work.getId(),
+                    work.getNumber(),
+                    work instanceof PullRequest,
+                    repository.getNameWithOwner(),
+                    repository.getId());
+        }
+    }
+
+    void read(long workspaceId, Target target);
 }

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSou
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabNoteSyncService;
@@ -28,6 +29,7 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
     private final GitLabDiscussionSyncService discussions;
     private final GitLabNoteSyncService notes;
     private final IssueRepository issues;
+    private final PullRequestRepository pulls;
 
     @Override
     public IntegrationKind kind() {
@@ -35,36 +37,39 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
     }
 
     @Override
-    public void read(long workspaceId, Issue work) {
+    public void read(long workspaceId, Target target) {
+        if (clients.isRateLimitCritical(workspaceId)) return;
+        // The merge request sync needs the repository and its provider after the query closes.
+        Issue work = target.pullRequest()
+                ? pulls.findByIdWithAuthorAndRepository(target.id()).orElseThrow()
+                : issues.findByIdWithRepository(target.id()).orElseThrow();
+        if (!target.equals(Target.of(work))) return;
         var repository = work.requireRepository();
         var read = admission.capture(workspaceId, repository).orElse(null);
-        if (read == null || clients.isRateLimitCritical(workspaceId)) return;
-        boolean mergeRequest = work instanceof PullRequest;
-        var requestedAt = GitLabDiscussionSyncService.readStart();
+        if (read == null) return;
+        if (work instanceof PullRequest pull) {
+            discussions.syncDiscussionsForMergeRequest(workspaceId, repository, target.number(), pull, read);
+            return;
+        }
         var response = clients.forScope(workspaceId)
-                .documentName(mergeRequest ? "GetMergeRequestDiscussions" : "GetIssueNotes")
-                .variable("fullPath", repository.getNameWithOwner())
-                .variable("iid", String.valueOf(work.getNumber()))
+                .documentName("GetIssueNotes")
+                .variable("fullPath", target.repositoryPath())
+                .variable("iid", String.valueOf(target.number()))
                 .variable("first", 50)
                 .execute()
                 .block(properties.graphqlTimeout());
         if (response == null || !response.isValid() || !response.getErrors().isEmpty()) return;
-        String path = mergeRequest ? "project.mergeRequest.discussions" : "project.issue.notes";
+        String path = "project.issue.notes";
         if (!Boolean.FALSE.equals(response.field(path + ".pageInfo.hasNextPage").getValue())) return;
         var field = response.field(path + ".nodes");
         if (!(field.getValue() instanceof List<?>)) return;
         var nodes = field.toEntityList(new ParameterizedTypeReference<Map<String, Object>>() {});
-        if (work instanceof PullRequest pull) {
-            admission.runWrite(read, () -> discussions.storeForCapture(workspaceId, pull, nodes, requestedAt));
-        } else {
-            if (!(response.field(path + ".count").getValue() instanceof Integer count) || count != nodes.size())
-                return;
-            admission.runWrite(read, () -> {
-                for (var node : nodes) {
-                    if (!notes.processNoteNode(node, work, read.connection().providerId(), workspaceId)) return;
-                }
-                issues.supplyCommentCount(work.getId(), count);
-            });
-        }
+        if (!(response.field(path + ".count").getValue() instanceof Integer count) || count != nodes.size()) return;
+        admission.runWrite(read, () -> {
+            for (var node : nodes) {
+                if (!notes.processNoteNode(node, work, read.connection().providerId(), workspaceId)) return;
+            }
+            issues.supplyCommentCount(target.id(), count);
+        });
     }
 }

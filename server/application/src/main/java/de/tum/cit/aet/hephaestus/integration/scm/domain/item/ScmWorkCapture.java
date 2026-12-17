@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -59,10 +60,11 @@ public class ScmWorkCapture {
         return retains(kind) && request.sources().stream().anyMatch(ScmDiscussionSource.PULL_REQUEST::contains);
     }
 
-    boolean discussionComplete(Issue work) {
-        return work instanceof PullRequest pull
+    Optional<ScmDiscussionSource.Target> missingDiscussion(Issue work) {
+        boolean complete = work instanceof PullRequest pull
                 ? Boolean.TRUE.equals(pull.getDiscussionReadWhole())
                 : issueContent.commentsComplete(work);
+        return complete ? Optional.empty() : Optional.of(ScmDiscussionSource.Target.of(work));
     }
 
     /** The item kinds whose event reviews read only what their occasion retained. */

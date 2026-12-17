@@ -194,30 +194,6 @@ public class GitLabDiscussionSyncService {
         return totalSynced;
     }
 
-    /** Capture has one page and one admitted write. A missing note must not certify the discussion. */
-    void storeForCapture(long workspaceId, PullRequest pull, List<Map<String, Object>> nodes, Instant requestedAt) {
-        var repository = pull.requireRepository();
-        var provider = repository.getProvider();
-        var resolutions = new ArrayList<ThreadResolution>();
-        for (var node : nodes) {
-            if (!(node.get("notes") instanceof Map<?, ?> notes)
-                    || !(notes.get("pageInfo") instanceof Map<?, ?> page)
-                    || !Boolean.FALSE.equals(page.get("hasNextPage"))
-                    || !(notes.get("nodes") instanceof List<?> messages)) return;
-            long expected = messages.stream()
-                    .filter(message -> !(message instanceof Map<?, ?> note)
-                            || (!Boolean.TRUE.equals(note.get("system")) && !Boolean.TRUE.equals(note.get("internal"))))
-                    .count();
-            var stored = processDiscussion(
-                    node, pull, repository, provider, Objects.requireNonNull(provider.getId()), workspaceId);
-            if (stored[2] != 0 || stored[0] + stored[1] != expected) return;
-            var resolution = threadResolution(node);
-            if (resolution != null) resolutions.add(resolution);
-        }
-        applyThreadResolutions(repository, pull.getNumber(), new DiscussionRead(requestedAt, resolutions), workspaceId);
-        pullRequests.recordDiscussionRead(pull.getId(), true);
-    }
-
     /**
      * What a read of a diff discussion said: its thread, whose resolution is null where the read did not state it, and
      * who resolved it.
@@ -269,7 +245,7 @@ public class GitLabDiscussionSyncService {
     }
 
     /** Now, to the microsecond the database stores, so that a read compares with the one recorded exactly. */
-    static Instant readStart() {
+    private static Instant readStart() {
         return Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 

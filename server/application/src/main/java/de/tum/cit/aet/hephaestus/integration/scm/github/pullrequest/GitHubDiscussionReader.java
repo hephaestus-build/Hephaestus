@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSou
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser;
@@ -48,17 +47,17 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
     }
 
     @Override
-    public void read(long workspaceId, Issue work) {
+    public void read(long workspaceId, Target target) {
         if (clients.isRateLimitCritical(workspaceId)) return;
-        String path = work.requireRepository().getNameWithOwner();
+        String path = target.repositoryPath();
         var repository = GitHubRepositoryNameParser.parse(path).orElseThrow();
         // Neither webhook count includes a review with no inline comments.
-        boolean pull = work instanceof PullRequest;
+        boolean pull = target.pullRequest();
         var response = clients.forScope(workspaceId)
                 .documentName(pull ? "GetPullRequestDiscussion" : "GetIssueComments")
                 .variable("owner", repository.owner())
                 .variable("name", repository.name())
-                .variable("number", work.getNumber())
+                .variable("number", target.number())
                 .variable("first", 50)
                 .execute()
                 .block(properties.graphqlTimeout());
@@ -71,8 +70,9 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         if (messages.comments().size() != messages.totalCount()) return;
         if (!pull) {
             transactions.executeWithoutResult(status -> {
-                if (storeComments(workspaceId, work, messages))
-                    issues.supplyCommentCount(work.getId(), messages.totalCount());
+                var issue = issues.findByIdWithRepository(target.id()).orElseThrow();
+                if (target.equals(Target.of(issue)) && storeComments(workspaceId, issue, messages))
+                    issues.supplyCommentCount(target.id(), messages.totalCount());
             });
             return;
         }
@@ -90,8 +90,8 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         if (submitted.reviews().size() != submitted.totalCount() || inline.threads().size() != inline.totalCount())
             return;
         transactions.executeWithoutResult(status -> {
-            var current = pulls.findByIdWithRepository(work.getId()).orElseThrow();
-            if (!storeComments(workspaceId, current, messages)) return;
+            var current = pulls.findByIdWithRepository(target.id()).orElseThrow();
+            if (!target.equals(Target.of(current)) || !storeComments(workspaceId, current, messages)) return;
             var context = ProcessingContext.forSync(workspaceId, current.requireRepository());
             for (var review : submitted.reviews()) {
                 if (reviews.process(review, current.getId(), context) == null) return;

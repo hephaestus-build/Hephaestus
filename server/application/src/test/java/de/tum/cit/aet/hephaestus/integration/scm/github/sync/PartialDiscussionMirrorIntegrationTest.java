@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCaptureFixtures;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
@@ -369,6 +370,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         pull.setUpdatedAt(AT.toInstant());
         pull = pullRequests.saveAndFlush(pull);
         long id = pull.getId();
+        var target = ScmDiscussionSource.Target.of(pull);
         var reader = new GitHubDiscussionReader(
                 clients,
                 context.getBean(GitHubSyncProperties.class),
@@ -391,14 +393,14 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 Map.of("comments", empty, "reviews", empty, "reviewThreads", unfinishedThread))) {
             answerRecordingTheTransaction(spec, GraphQlResponses.of(
                     Map.of("repository", Map.of("pullRequest", incomplete)), List.of()));
-            reader.read(workspaceId, pull);
+            reader.read(workspaceId, target);
             assertThat(pullRequests.isDiscussionReadWhole(id)).isFalse();
         }
 
         var complete = Map.of("comments", empty, "reviews", empty, "reviewThreads", empty);
         answerRecordingTheTransaction(spec, GraphQlResponses.of(
                 Map.of("repository", Map.of("pullRequest", complete)), List.of()));
-        reader.read(workspaceId, pull);
+        reader.read(workspaceId, target);
 
         assertThat(pullRequests.isDiscussionReadWhole(id)).isTrue();
         assertThat(threadCapture(id).completeness())

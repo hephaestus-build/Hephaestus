@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
@@ -29,20 +30,19 @@ public class ScmWorkLookup {
     private final List<ScmDiscussionSource> discussions;
 
     /** A failed provider read leaves capture to report the gap from the mirror. */
-    void readDiscussion(long workspaceId, Issue work) {
+    void readDiscussion(long workspaceId, IntegrationKind kind, ScmDiscussionSource.Target target) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("A discussion is fetched only outside a database transaction");
-        var kind = work.requireRepository().getProvider().kind();
         try {
             discussions.stream()
                     .filter(source -> source.kind() == kind)
                     .findFirst()
-                    .ifPresent(source -> source.read(workspaceId, work));
+                    .ifPresent(source -> source.read(workspaceId, target));
         } catch (RuntimeException failure) {
             log.warn(
                     "Discussion read before capture failed: provider={}, issueId={}, error={}",
                     kind,
-                    work.getId(),
+                    target.id(),
                     failure.getClass().getSimpleName());
         }
     }
