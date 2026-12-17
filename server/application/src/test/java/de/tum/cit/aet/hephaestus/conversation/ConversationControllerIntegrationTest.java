@@ -673,6 +673,30 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isEmpty();
     }
 
+    @Test
+    void shouldRefuseARetryOfAnErasedQuestionWhoseAnchorsDifferAndStoreNothing() {
+        UUID team = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        ConversationTurnService.Submission first =
+                submitAnchored(requestId, "What does this show?", List.of(work(team, "101")));
+        write("DELETE", "/entries/" + first.question().getId(), null)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        // The words are gone, but the anchors are ids and still tell another message from a repeat.
+        expectRequestIdReused(ask(requestId, "What does this show?", null, List.of(work(team, "202"))));
+
+        assertThat(turnRepository
+                        .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                        .orElseThrow()
+                        .getId())
+                .isEqualTo(first.turn().getId());
+        assertThat(ConversationAnchors.of(
+                        turnRepository.findById(first.turn().getId()).orElseThrow()))
+                .containsExactly(work(team, "101"));
+    }
+
     /** A turn as the API sends it, so a test can tell an absent property from a null one. */
     private static final ParameterizedTypeReference<Map<String, Object>> TURN_JSON =
             new ParameterizedTypeReference<>() {};
