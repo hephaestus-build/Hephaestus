@@ -42,6 +42,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateParser;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
@@ -654,5 +656,28 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.MALFORMED_CANDIDATE));
+    }
+
+    @Test
+    void shouldAcceptADutyQuoteThatIsExactlyAPinnedQuestion() {
+        var definition = DefinitionTestFixtures.withQuestions(
+                DefinitionTestFixtures.definition("Describe the change", "Explain the change and its purpose."),
+                List.of(new PracticeQuestion("names-goal", "Does the description name the goal of the change?")));
+
+        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified("its purpose", definition))
+                .isTrue();
+        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(
+                        "Does the description name the goal of the change?", definition))
+                .isTrue();
+        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified("name the goal", definition))
+                .as("a question counts only by its exact text")
+                .isFalse();
+        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(
+                        "Does the description name the goal of the change?",
+                        DefinitionTestFixtures.definition(
+                                "Describe the change", "Explain the change and its purpose.")))
+                .as("a question of another version is not pinned")
+                .isFalse();
+        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(" ", definition)).isFalse();
     }
 }

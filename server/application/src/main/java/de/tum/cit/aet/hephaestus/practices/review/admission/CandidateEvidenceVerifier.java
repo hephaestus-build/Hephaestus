@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationVerificationStatus;
@@ -214,12 +215,11 @@ public class CandidateEvidenceVerifier {
                     }
                 }
                 case DutyBasis duty -> {
-                    String quote = duty.criterionQuote();
-                    if (quote.isBlank()
-                            || !assignment.practice().definition().criteria().contains(quote)) {
+                    if (!dutyQuoteVerified(
+                            duty.criterionQuote(), assignment.practice().definition())) {
                         throw new Unverified(
                                 CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
-                                "The duty quote is absent from the pinned criteria",
+                                "The duty quote is absent from the pinned criteria and questions",
                                 null);
                     }
                 }
@@ -290,6 +290,18 @@ public class CandidateEvidenceVerifier {
                     && startLine <= other.endLine
                     && other.startLine <= endLine;
         }
+    }
+
+    /**
+     * A duty quote holds verbatim in the pinned criteria, or it is the exact text of one of the pinned questions: a
+     * guarded review names the question that was not answered yes as the duty.
+     */
+    static boolean dutyQuoteVerified(String quote, PracticeDefinition definition) {
+        if (quote.isBlank()) return false;
+        if (definition.criteria().contains(quote)) return true;
+        var questions = definition.questions();
+        return questions != null
+                && questions.stream().anyMatch(question -> question.text().equals(quote));
     }
 
     private static void requireChangeVerifier(@Nullable CitationVerifier verifier) {

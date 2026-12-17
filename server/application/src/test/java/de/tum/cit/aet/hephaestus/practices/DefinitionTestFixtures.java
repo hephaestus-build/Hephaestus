@@ -229,4 +229,21 @@ public final class DefinitionTestFixtures {
                 original.guidance(),
                 original.questions());
     }
+
+    public static PracticeDefinition withQuestions(
+            PracticeDefinition original, @Nullable List<PracticeQuestion> questions) {
+        return new PracticeDefinition(
+                original.name(),
+                original.reviewOn(),
+                original.appliesWhen(),
+                original.about(),
+                original.reads(),
+                original.reviewedBy(),
+                original.criteria(),
+                original.script(),
+                original.scan(),
+                original.lineNotes(),
+                original.guidance(),
+                questions);
+    }
 }
