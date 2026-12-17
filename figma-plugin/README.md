@@ -66,8 +66,9 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
 - Before you connect, the panel reads only counts of the selection.
 - The local preview captures a FigJam selection as a `figma-selection/1` document with sections, tables and their cells, sticky notes, shapes, text and connectors.
   The member sees that document, and Hephaestus stores exactly those bytes.
-  Hidden layers, the contents of a hidden section, and images, media, embeds, stamps, widgets and drawings, are counted and left out.
-  Colour, authors, comments and plugin data are never read, and a note gets no table position from where it sits.
+  The panel shows how many items it leaves out for each reason. The stored copy also counts them by Figma node type. These counts include no names, text or IDs.
+  For a hidden section, the plugin counts the types of its direct children and reads nothing below them.
+  The plugin reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
 - The only thing the plugin writes into a file is the **Review with Hephaestus** relaunch button, on an instructor's act.
 

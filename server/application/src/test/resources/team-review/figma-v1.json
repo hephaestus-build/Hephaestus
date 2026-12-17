@@ -126,11 +126,13 @@
   "limitations": [
     {
       "code": "HIDDEN",
-      "count": 1
+      "count": 1,
+      "nodeTypes": { "STICKY": 1 }
     },
     {
       "code": "NOT_CAPTURED",
-      "count": 1
+      "count": 1,
+      "nodeTypes": { "CODE_BLOCK": 1 }
     }
   ]
 }

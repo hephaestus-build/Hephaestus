@@ -44,6 +44,8 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
     /** A node id, or a table's id with a cell's row and column. Nothing else, so an id never holds a name or a path. */
     private static final Pattern ELEMENT_ID = Pattern.compile("[0-9I:;/-]+");
 
+    private static final Pattern NODE_TYPE = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
+
     private static final ItemKind BOARD = new ItemKind("team.board");
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -348,14 +350,31 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         var read = new ArrayList<SnapshotIndex.Limitation>();
         for (JsonNode limitation : limitations) {
             if (!limitation.isObject()) throw refused(SnapshotRefusal.MALFORMED);
-            requireKeys(limitation, Set.of("code", "count"));
+            requireKeys(limitation, Set.of("code", "count"), Set.of("nodeTypes"));
             String code = string(limitation, "code");
             int count = count(limitation, "count");
             if (!LIMITATION_CODES.contains(code) || count < 1 || !seen.add(code))
                 throw refused(SnapshotRefusal.MALFORMED);
+            if (limitation.has("nodeTypes")) checkNodeTypes(limitation.path("nodeTypes"), count);
             if (!STAMP.equals(code)) read.add(new SnapshotIndex.Limitation(code, count));
         }
         return read;
+    }
+
+    /**
+     * Older captures have totals only. The stored breakdown explains the total, but only the limitation code
+     * determines what a review may conclude. An unfamiliar node type must not weaken that limit.
+     */
+    private static void checkNodeTypes(JsonNode nodeTypes, int expected) {
+        if (!nodeTypes.isObject()) throw refused(SnapshotRefusal.MALFORMED);
+        long total = 0;
+        for (String type : nodeTypes.propertyNames()) {
+            if (!NODE_TYPE.matcher(type).matches()) throw refused(SnapshotRefusal.MALFORMED);
+            int amount = count(nodeTypes, type);
+            if (amount < 1) throw refused(SnapshotRefusal.MALFORMED);
+            total += amount;
+        }
+        if (total != expected) throw refused(SnapshotRefusal.MALFORMED);
     }
 
     /** Exactly these keys: a missing one is malformed, an unpublished one is an unknown field. */
