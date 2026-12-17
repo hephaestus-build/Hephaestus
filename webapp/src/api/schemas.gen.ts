@@ -21200,7 +21200,7 @@ export const TrialSchema = {
 		},
 		withheldReason: {
 			type: "string",
-			description: "why the practice ended without an outcome, when it did",
+			description: "why the outcome is unavailable",
 		},
 	},
 	required: [
