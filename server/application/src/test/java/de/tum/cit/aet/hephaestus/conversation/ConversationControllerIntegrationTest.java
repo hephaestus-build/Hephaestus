@@ -435,16 +435,31 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     void shouldReturnTheErasedQuestionWithoutItsWordsWhenARetryReusesItsRequestIdAndAdmissionRefusesNow() {
         UUID requestId = UUID.randomUUID();
         ask(requestId, "Asked before the delete", null).expectStatus().isOk().expectBody(Void.class);
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
         write("DELETE", "", null).expectStatus().isNoContent().expectBody(Void.class);
+        ConversationTurn.Status statusBeforeTheRetry =
+                turnRepository.findById(stored.getId()).orElseThrow().getStatus();
         switchHephaestusOff();
 
         ask(requestId, "Asked before the delete", null)
                 .expectStatus()
                 .isOk()
-                .expectBody(String.class)
-                .value(body -> assertThat(body)
-                        .doesNotContain("Asked before the delete")
-                        .contains("\"deleted\":true"));
+                .expectBody()
+                .jsonPath("$.turn.id")
+                .isEqualTo(stored.getId().toString())
+                .jsonPath("$.question.deleted")
+                .isEqualTo(true)
+                .consumeWith(result -> assertThat(
+                                new String(Objects.requireNonNull(result.getResponseBody()), StandardCharsets.UTF_8))
+                        .doesNotContain("Asked before the delete"));
+
+        ConversationTurn after = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+        assertThat(after.getId()).isEqualTo(stored.getId());
+        assertThat(after.getStatus()).isEqualTo(statusBeforeTheRetry);
     }
 
     private void expectRequestIdReused(WebTestClient.ResponseSpec response) {
@@ -561,6 +576,42 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         expectRequestIdReused(ask(requestId, "Who reviewed it?", answer.getId()));
 
         assertOnlyTheFirstQuestionIsStored(requestId, stored.getId(), "Why did it hold up?");
+    }
+
+    @Test
+    void shouldRefuseAMainQuestionRequestIdReusedAsAThreadReplyAndStoreNothing() {
+        ConversationEntry answer = entryService.append(
+                workspace.getId(), main().getId(), ConversationLedgerFixtures.hephaestus("Your review held up."));
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Did the review hold up?", null).expectStatus().isOk().expectBody(Void.class);
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+
+        expectRequestIdReused(ask(requestId, "Did the review hold up?", answer.getId()));
+
+        assertOnlyTheFirstQuestionIsStored(requestId, stored.getId(), "Did the review hold up?");
+        assertThat(conversationRepository.findByWorkspaceIdAndParentEntryId(workspace.getId(), answer.getId()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAThreadReplyRequestIdReusedAsAMainQuestionAndStoreNothing() {
+        ConversationEntry answer = entryService.append(
+                workspace.getId(), main().getId(), ConversationLedgerFixtures.hephaestus("Your review held up."));
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Why did it hold up?", answer.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        ConversationTurn stored = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+
+        expectRequestIdReused(ask(requestId, "Why did it hold up?", null));
+
+        assertOnlyTheFirstQuestionIsStored(requestId, stored.getId(), "Why did it hold up?");
+        assertThat(stored.getConversationId()).isNotEqualTo(main().getId());
     }
 
     @Test
