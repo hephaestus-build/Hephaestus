@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.mcp;
 
 import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
-import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.practices.review.PracticeTrialService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -9,7 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 public final class McpTrialFixtures {
     private McpTrialFixtures() {}
 
-    public static JsonNode response(JsonMapper mapper, TrialDTO trial, boolean detail) {
-        return McpTools.withNulls(mapper).valueToTree(McpTrial.of(trial, detail));
+    public static JsonNode response(JsonMapper mapper, PracticeTrialService.ClientTrial read) {
+        return McpTools.withNulls(mapper).valueToTree(McpTrial.of(read));
     }
 }
