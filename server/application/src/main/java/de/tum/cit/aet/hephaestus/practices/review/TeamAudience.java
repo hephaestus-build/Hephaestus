@@ -15,7 +15,7 @@ import org.springframework.data.jpa.domain.Specification;
  * {@code :endedReviews}. The version's state belongs to another module, so the read asks for it once and binds the
  * answer. Readers of other audiences use the fragments below to exclude team content.
  *
- * <p>Each fragment drops only {@code TEAM}: a review of every other audience is shown as before. The fragments are
+ * <p>Shared feedback reads also exclude private conversations before selecting or counting pieces. The fragments are
  * constants, so a {@code @Query} can concatenate them. A correlated subquery has to name the row it guards, so
  * {@link #RESULT} reads result alias {@code r} and {@link #FEEDBACK} reads feedback alias {@code f}; a statement with
  * another alias renames it. The correlated {@code NOT EXISTS} reads one review by its key;
@@ -94,13 +94,17 @@ public final class TeamAudience {
             + " WHERE team_audience_basis.feedback_id = f.id AND team_audience_basis.workspace_id = f.workspace_id"
             + " AND team_audience_review.audience = 'TEAM'";
 
+    // A copy in a person's conversation is private, including its existence and delivery time (ADR 0125).
+    // Apply this before any shared projection, including counts on an already authorized review or result.
+    private static final String SHARED_DESTINATIONS = "f.destination IN ('ON_WORK','PRACTICE_PAGE') AND ";
+
     /** Native SQL for a shared feedback read, on alias {@code f}. */
-    public static final String FEEDBACK_READABLE =
-            "(" + FEEDBACK_REVIEW + NOT_READABLE + ") AND " + FEEDBACK_BASIS_REVIEW + NOT_READABLE + "))";
+    public static final String FEEDBACK_READABLE = SHARED_DESTINATIONS + "(" + FEEDBACK_REVIEW + NOT_READABLE + ") AND "
+            + FEEDBACK_BASIS_REVIEW + NOT_READABLE + "))";
 
     /** Native SQL on alias {@code f}, for availability on a read that already decides the audience. */
-    public static final String FEEDBACK_AVAILABLE = "(CAST(:endedReviews AS uuid[]) = '{}' OR (" + FEEDBACK_REVIEW
-            + " AND " + ENDED + ") AND " + FEEDBACK_BASIS_REVIEW + " AND " + ENDED + ")))";
+    public static final String FEEDBACK_AVAILABLE = SHARED_DESTINATIONS + "(CAST(:endedReviews AS uuid[]) = '{}' OR ("
+            + FEEDBACK_REVIEW + " AND " + ENDED + ") AND " + FEEDBACK_BASIS_REVIEW + " AND " + ENDED + ")))";
 
     private static final String TEAM = "de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience.TEAM";
 

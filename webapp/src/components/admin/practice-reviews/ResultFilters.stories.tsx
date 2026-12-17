@@ -214,6 +214,19 @@ export const OnlyResultsMarkedIncorrect = meta.story({
 	},
 });
 
+export const MarkOnAPhone = meta.story({
+	args: { search: { ...UNFILTERED, markedIncorrect: true }, total: 2 },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.queryByRole("button", { name: "Disagreement" })).toBeNull();
+		await canvas.findByTitle("Marked incorrect: Only");
+		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		await expect(args.onReset).toHaveBeenCalledTimes(1);
+		await expect(canvas.queryByTitle("Marked incorrect: Only")).not.toBeInTheDocument();
+	},
+});
+
 /** A developer's answer is theirs (ADR 0164), so no facet selects observations by a disagreement. */
 export const NoDisagreementFacet = meta.story({
 	play: async ({ canvas }) => {

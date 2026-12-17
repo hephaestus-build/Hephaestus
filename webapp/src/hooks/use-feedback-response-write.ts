@@ -42,12 +42,6 @@ const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"listOwnItemReviews",
 	"listOwnResults",
 	"getOwnResult",
-	"listReviewFeedback",
-	"getReviewTabCounts",
-	"getReviewFeedback",
-	"listReviewResults",
-	"getReviewResult",
-	"listReviewProblems",
 ]);
 
 export type FeedbackResponseWrite = FeedbackResponseControls;

@@ -419,9 +419,9 @@
 		{
 			"description": "Track the isolated Semgrep scanner image",
 			"customType": "regex",
-			"managerFilePatterns": ["/^\\.github/workflows/semgrep\\.yml$/"],
+			"managerFilePatterns": ["/^\\.github/workflows/(semgrep|cache-images)\\.yml$/"],
 			"matchStrings": [
-				"SEMGREP_IMAGE: (?<depName>semgrep/semgrep):(?<currentValue>[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+				"(?:SEMGREP_IMAGE|images): (?<depName>semgrep/semgrep):(?<currentValue>[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
 			],
 			"datasourceTemplate": "docker"
 		},

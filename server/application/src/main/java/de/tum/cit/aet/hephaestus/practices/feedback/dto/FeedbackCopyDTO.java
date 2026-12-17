@@ -43,12 +43,6 @@ public record FeedbackCopyDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String externalRef,
 
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The Hephaestus answer that showed a conversation copy")
-        @Nullable
-        UUID conversationEntryId,
-
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         Instant postedAt,
 

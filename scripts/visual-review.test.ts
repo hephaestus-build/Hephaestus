@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createContext, runInContext } from "node:vm";
 
 import type { LifecycleEvent, OpenContext } from "./check-story-plays.ts";
 import {
@@ -7,6 +8,7 @@ import {
 	comparedCommits,
 	comparePair,
 	comparePixels,
+	openCaptureContext,
 	pngCodec,
 	reviewRow,
 	selectStories,
@@ -269,4 +271,43 @@ void test("the report names the commits it compared, and takes only full SHAs", 
 	assert.deepEqual(comparedCommits(base, head), { base, head });
 	assert.throws(() => comparedCommits("abc1234", head), /base commit must be a full SHA/u);
 	assert.throws(() => comparedCommits(base, "HEAD"), /head commit must be a full SHA/u);
+});
+
+void test("a picture's page reads a fixed date and keeps its own animation clocks", async () => {
+	const page = createContext({ setTimeout: () => 0 });
+	runInContext(
+		`var window = globalThis;
+		var performance = { now: () => 5 };
+		var requestAnimationFrame = () => 7;
+		var clocks = [performance, performance.now, requestAnimationFrame];`,
+		page,
+	);
+	await openCaptureContext(
+		{
+			// A stand-in with init scripts only: a call to Playwright's `context.clock` fails here.
+			newContext: async () => ({
+				addInitScript: async (script: unknown, argument: unknown) => {
+					runInContext(`(${String(script)})(${JSON.stringify(argument)})`, page);
+					return {
+						dispose: async () => undefined,
+						[Symbol.asyncDispose]: async () => undefined,
+					};
+				},
+			}),
+		},
+		false,
+	);
+
+	const read = (source: string): unknown => runInContext(source, page);
+	const fixed = Date.parse("2026-12-02T10:00:00Z");
+	assert.equal(read("Date.now()"), fixed);
+	assert.equal(read("new Date().getTime()"), fixed);
+	assert.equal(read("new Date(0).getTime()"), 0);
+	assert.equal(read("new Date() instanceof Date"), true);
+	assert.equal(
+		read(
+			"[performance, performance.now, requestAnimationFrame].every((each, i) => each === clocks[i])",
+		),
+		true,
+	);
 });
