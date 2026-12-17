@@ -223,6 +223,7 @@ Not enforced yet. Before the team mentor is enabled, tests must add these checks
   Each cited source must still allow the read. The date of a join does not limit the read.
 - **Coaches.** A coach who belongs to the team is a member. A workspace admin who is a member reads as a member.
 - **A workspace admin outside the team reads no team content.** The admin sets up the team and sees the run status of its reviews, with no content.
+  A practice trial on the team's work follows this rule ([ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md), amendment of 2026-12-09).
 - **This replaces these clauses:**
   - § Decision drivers: "and the workspace's staff".
   - § What this does not decide: staff visibility is no longer one of the open questions.

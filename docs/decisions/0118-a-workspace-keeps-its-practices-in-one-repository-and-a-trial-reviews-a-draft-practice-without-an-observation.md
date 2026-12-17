@@ -263,7 +263,8 @@ Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and n
   A case trial is a review with origin `TRIAL` and kind `CASE`.
   It references a `practice_case` row and has no item.
 - **The item is a GitHub or GitLab item with roles, or a `team.*` item whose descriptor is reviewable.**
-  A trial of a team item reads one submitted version, and only the admin who started it reads what it found (the coordinator, 2026-12-11).
+  A trial of a team item reads one submitted version.
+  Only the admin who started it reads what it found, and only while that admin belongs to the team and the course rule permits it ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07).
 - **Only the admin who started a trial learns that it exists.**
   To another admin, the trial reads as unknown in the trial detail, the review list and detail, coverage, lineage, item history, feedback checks, and the review queue.
   This includes the MCP tools `list_reviews`, `get_review`, `get_review_queue`, and `get_review_health` (the coordinator, 2026-12-11).
@@ -295,10 +296,9 @@ The audience is the team that owns the item, as in a team review.
 Origin `TRIAL` seals nothing for a team item too: no observation, no feedback, no standing and no team decision reference.
 The team AI rule decides whether a model reads the board, as in a team review.
 With the rule off, the trial ends with `TEAM_AI_NOT_PERMITTED` before a model call.
-The same rule decides whether the admin's MCP client gets the problems and citations.
+The web app and the admin's MCP client show the outcome, problems and citations only while that rule permits it and the admin still belongs to the team.
 Each member's AI choice does not apply, because the board is the team's shared work.
 ADR 0110 asks each person's **Cloud** choice because it is that person's own work.
-A board is the team's shared submitted work, and the team AI rule that the workspace set governs it, so that rule decides the detail too.
 The team's own review pages do not list the trial or open it, because a trial is the admin's experiment and no review of the team.
 When the version ends, the trial shows nothing that it found, as with the results of a team review ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
 The cleanup of ended versions then clears the trial report, because the report can quote the version.

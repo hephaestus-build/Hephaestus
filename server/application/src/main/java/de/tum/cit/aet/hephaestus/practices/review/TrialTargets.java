@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.review;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Service;
 class TrialTargets {
     private final ItemDescriptorRegistry descriptors;
     private final TeamItems teams;
+    private final ContentAudienceGuard audience;
     private final SubmittedVersions submittedVersions;
     private final TeamAiReviewCheck teamAi;
 
@@ -40,7 +42,12 @@ class TrialTargets {
      * @param versionId the submitted version to try; null tries the newest that can still be read
      * @return whether the trial pins a submitted version
      */
-    boolean target(long workspaceId, ItemRef item, @Nullable UUID versionId, ReviewRequest.ReviewRequestBuilder trial) {
+    boolean target(
+            long workspaceId,
+            long accountId,
+            ItemRef item,
+            @Nullable UUID versionId,
+            ReviewRequest.ReviewRequestBuilder trial) {
         var descriptor = descriptors.descriptorFor(item.kind());
         boolean teamWork = item.kind().isTeamWork()
                 && descriptor.map(ItemDescriptor::reviewable).orElse(false);
@@ -61,19 +68,24 @@ class TrialTargets {
         }
         long teamItem = Objects.requireNonNull(item.sourceId());
         var team = teams.teamOf(workspaceId, teamItem)
-                .orElseThrow(() -> new EntityNotFoundException("Item", Long.toString(item.itemId())));
+                .filter(id -> audience.mayReadTeam(workspaceId, id, accountId))
+                .orElseThrow(() -> unknownVersion(versionId));
         trial.version(new ItemVersion(version(workspaceId, teamItem, versionId).toString(), null))
                 .audience(ReviewAudience.TEAM)
                 .audienceTeamId(team);
         return true;
     }
 
-    /**
-     * Whether the team AI rule lets a model read the trial's team work. It governs the detail that an MCP client reads,
-     * not each member's AI choice, because the work is the team's shared work.
-     */
-    boolean teamRulePermits(long workspaceId, UUID trialId) {
-        return teamAi.permits(workspaceId, trialId);
+    /** The review guard excludes private trials. Check membership in their receiving team directly. */
+    boolean mayReadTeamDetail(long workspaceId, Review trial, long accountId) {
+        var team = trial.getAudienceTeamId();
+        return team != null
+                && audience.mayReadTeam(workspaceId, team, accountId)
+                && teamAi.permits(workspaceId, trial.getId());
+    }
+
+    private static EntityNotFoundException unknownVersion(@Nullable UUID version) {
+        return new EntityNotFoundException("Submitted version", version == null ? "newest" : version.toString());
     }
 
     /**
@@ -109,14 +121,14 @@ class TrialTargets {
                             "The team has no submitted version of this work that can still be read."));
         if (!Objects.equals(
                 submittedVersions.itemsOf(workspaceId, List.of(named)).get(named), teamItem))
-            throw new EntityNotFoundException("Submitted version", named.toString());
+            throw unknownVersion(named);
         var ref = new SubmittedVersions.Ref(teamItem, named);
         switch (submittedVersions
                 .states(workspaceId, List.of(ref))
                 .getOrDefault(ref, SubmittedVersions.State.UNKNOWN)) {
             case AVAILABLE -> {}
             case ENDED -> throw ended(null);
-            case UNKNOWN -> throw new EntityNotFoundException("Submitted version", named.toString());
+            case UNKNOWN -> throw unknownVersion(named);
         }
         return named;
     }

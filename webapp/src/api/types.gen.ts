@@ -9667,7 +9667,7 @@ export type Trial = {
 	status: ReviewStatus;
 	stopReason?: ReviewStopReason;
 	/**
-	 * why the practice ended without an outcome, when it did
+	 * why the outcome is unavailable
 	 */
 	withheldReason?: string;
 };
