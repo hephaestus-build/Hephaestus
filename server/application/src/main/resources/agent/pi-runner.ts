@@ -2281,20 +2281,20 @@ async function runReview(): Promise<void> {
 		}
 	}
 
-	/** Submits the result that a practice's answers decided, through submit_result's own path. */
-	async function submitDerived(
-		review: ActiveReview,
-		raw: Record<string, unknown>,
-	): Promise<string | null> {
+	/**
+	 * Submits the result that a practice's answers decided, through submit_result's own path. The review's draft shows
+	 * whether it was kept; a refusal is logged there.
+	 */
+	async function submitDerived(review: ActiveReview, raw: Record<string, unknown>): Promise<void> {
 		const submit = submitTool(review);
 		let prepared: unknown;
 		try {
 			prepared = submit.prepareArguments?.(raw) ?? raw;
 		} catch (error) {
-			return errorText(error);
+			logRefusal(review.slug, errorText(error));
+			return;
 		}
-		const result = await submitFor(review)(`${ANSWER_TOOL}-${review.slug}`, prepared);
-		return result.terminate === true ? null : toolResultText(result);
+		await submitFor(review)(`${ANSWER_TOOL}-${review.slug}`, prepared);
 	}
 
 	function submitTool(review: ActiveReview) {

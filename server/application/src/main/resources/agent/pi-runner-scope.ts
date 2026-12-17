@@ -128,8 +128,8 @@ export interface ScopePractices {
 	buildAnswerTools: (onAnswer: (answer: QuestionAnswer | null) => void) => CustomTools;
 	/** Checks a derived result as submit_result would. Null: it holds; else why not. */
 	checkDerived: (review: ActiveReview, raw: Record<string, unknown>) => Promise<string | null>;
-	/** Submits a derived result through submit_result's path. Null: it was kept; else why not. */
-	submitDerived: (review: ActiveReview, raw: Record<string, unknown>) => Promise<string | null>;
+	/** Submits a derived result through submit_result's path. The review's draft shows whether it was kept. */
+	submitDerived: (review: ActiveReview, raw: Record<string, unknown>) => Promise<void>;
 	citedSourceKinds: (slug: string, citations: readonly Record<string, unknown>[]) => string[];
 	/** The pinned criteria of a practice, as staged. */
 	criteriaTextOf: (slug: string) => string;
@@ -596,13 +596,14 @@ export async function runScope(
 			throw new UnratedError(outcome.reason, `an answer of ${slug} failed its check`);
 		}
 		review.forcedTool = undefined;
-		const refused = await submitDerived(review, outcome.submission);
+		await submitDerived(review, outcome.submission);
 		if (review.draft !== null) {
 			return review.draft;
 		}
+		// The refusal quotes the work; practice.result_refused already logs what may be kept of it.
 		throw new UnratedError(
 			"unchecked-answer",
-			`the result that the answers of ${slug} decided was refused: ${refused ?? "no reason"}`,
+			`the result that the answers of ${slug} decided was refused when submitted`,
 		);
 	}
 	/** A scan has no questions: the server refuses them, and this keeps a scan's review its own. */
