@@ -396,16 +396,16 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(people.findHuman(identity)).contains(accountId);
     }
 
-    /** A provider's removal of a disabled identity changes no grant: skip-only, as for an added role (#6185). */
+    /** A provider's removal of a disabled identity still reaches its owner, so the removal ends their grant. */
     @Test
-    void shouldFindNoAccountToActOnForADisabledIdentity() {
+    void shouldFindTheOwnerOfADisabledIdentity() {
         var identity = identity(null);
         long accountId = people.ensureHuman(identity, "Developer").requireAccountId();
         var row = identities.findByAccount_Id(accountId).getFirst();
         row.setDisabledAt(Instant.now());
         identities.saveAndFlush(row);
 
-        assertThat(people.findHuman(identity)).isEmpty();
+        assertThat(people.findHuman(identity)).contains(accountId);
     }
 
     private PersonIdentity identity(@Nullable String team) {

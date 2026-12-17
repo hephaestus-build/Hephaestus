@@ -109,6 +109,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
@@ -852,6 +853,81 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
                 .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
         assertThat(identityRows(STUDENT)).as("no second account").isEqualTo(1L);
+    }
+
+    @Test
+    void shouldEndTheGrantOfAPersonWithADisconnectedLinkWhenTheProviderRemovesThem() {
+        answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        long studentAccount = accountId(userId(STUDENT));
+        disable(STUDENT);
+
+        reportNoAccess(STUDENT, COURSE_ID);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
+                .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
+        assertThat(identityRows(STUDENT)).as("no second account").isEqualTo(1L);
+
+        // A role for the disconnected link changes nothing: the membership stays ended.
+        membershipService.applyProviderGrant(workspace, userId(STUDENT), WorkspaceRole.MEMBER);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
+                .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
+    }
+
+    @ParameterizedTest(name = "second link disconnected: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheMembershipWhileAnotherLinkOfThePersonIsListedAndEndItWithTheLastOne(boolean secondDisconnected) {
+        answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30), member(TA, "ta", 30)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        long personAccount = accountId(userId(STUDENT));
+        disable(STUDENT);
+        // The person signs in with a second GitLab account, which the group also lists.
+        assertThat(jdbc.update(
+                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND team_key=''",
+                        personAccount,
+                        gitLab.getId(),
+                        Long.toString(TA)))
+                .isEqualTo(1);
+        if (secondDisconnected) disable(TA);
+
+        reportNoAccess(STUDENT, COURSE_ID);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), personAccount))
+                .as("the second link is still listed")
+                .hasValueSatisfying(member -> {
+                    assertThat(member.getLeftAt()).isNull();
+                    assertThat(member.getRole()).isEqualTo(WorkspaceRole.MEMBER);
+                });
+
+        reportNoAccess(TA, COURSE_ID);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), personAccount))
+                .as("the last grant is gone")
+                .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
+    }
+
+    @Test
+    void shouldEndTheMembershipWhenTheOnlyOtherListedLinkIsNoLongerAPerson() {
+        answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30), member(TA, "ta", 30)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        long personAccount = accountId(userId(TA));
+        // The person's other GitLab account is disconnected, and GitLab now reports it as a bot. It stays listed.
+        disable(STUDENT);
+        assertThat(jdbc.update(
+                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND team_key=''",
+                        personAccount,
+                        gitLab.getId(),
+                        Long.toString(STUDENT)))
+                .isEqualTo(1);
+        assertThat(jdbc.update("UPDATE \"user\" SET type='BOT' WHERE id=?", userId(STUDENT)))
+                .isEqualTo(1);
+
+        reportNoAccess(TA, COURSE_ID);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), personAccount))
+                .as("a listed bot holds no grant for the person")
+                .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
     }
 
     @Test
