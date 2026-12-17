@@ -107,7 +107,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
             // Another post already answers the request's source (reply coverage): no attempt starts, and the kind
             // writes what it writes for an answered request, which for a question is no answer.
             if (rules != null && rules.answeredElsewhere(request)) {
-                if (endAnsweredElsewhere(account, request.getId(), false)) {
+                if (endAnsweredElsewhere(account, request.getId())) {
                     rules.settled(request, MentorRequest.State.ANSWERED);
                 }
                 continue;
@@ -141,21 +141,19 @@ public class MentorAttempts implements PersonalAttemptLeases {
     /**
      * Ends the person's question that another post answers (reply coverage). It locks the request, then ends its live
      * attempts {@code ALREADY_ANSWERED} and the request {@code ANSWERED} with that reason. An attempt that another
-     * transition holds leaves the request live: the next claim finds the coverage again. A request that settled answered
-     * records the reason only when its own answer was withdrawn; any other settled request keeps its end. It runs in the
-     * caller's transaction, which has bound the person.
+     * transition holds leaves the request live: the next claim finds the coverage again. A settled request keeps its
+     * end. It runs in the caller's transaction, which has bound the person.
      *
-     * @return whether the request ended or recorded the reason now
+     * @return whether the request ended now
      */
-    boolean endAnsweredElsewhere(long account, UUID request, boolean answerWithdrawn) {
+    private boolean endAnsweredElsewhere(long account, UUID request) {
         if (attempts.lockRequest(account, request).isEmpty()) return false;
         String reason = MentorRequest.EndReason.ALREADY_ANSWERED.name();
         int live = attempts.liveAttempts(account, request);
         if (attempts.endLiveOrSkip(account, request, MentorAttempt.EndReason.ALREADY_ANSWERED.name()) < live) {
             return false;
         }
-        if (attempts.settle(account, request, MentorRequest.State.ANSWERED.name(), reason, null) == 1) return true;
-        return answerWithdrawn && attempts.recordAnsweredReason(account, request, reason) == 1;
+        return attempts.settle(account, request, MentorRequest.State.ANSWERED.name(), reason, null) == 1;
     }
 
     /**

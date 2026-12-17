@@ -186,7 +186,6 @@ de/tum/cit/aet/hephaestus/mentor/runtime/MentorIntake.java SLACK x2
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorRequest.java SLACK x1
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorSource.java SLACK x2
 de/tum/cit/aet/hephaestus/mentor/runtime/MessageKindRules.java SLACK x1
-de/tum/cit/aet/hephaestus/mentor/runtime/ReplyCoverageRepository.java SLACK x1
 de/tum/cit/aet/hephaestus/mentor/spi/Transport.java SLACK x1
 de/tum/cit/aet/hephaestus/notification/WorkspaceAlertEmailListener.java FIGMA x1 | Name the provider in the existing exhaustive alert labels.
 de/tum/cit/aet/hephaestus/notification/WorkspaceAlertEmailListener.java GITHUB x1
