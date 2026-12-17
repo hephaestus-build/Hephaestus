@@ -28,6 +28,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -39,6 +42,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -60,6 +64,7 @@ import tools.jackson.databind.node.ObjectNode;
 class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind BOARD = new ItemKind("team.board");
     private static final String QUOTE = "Return the cup at counter 0";
+    private static final String REFUSAL = "malformed_candidate";
 
     @Autowired
     private ReviewIntegrationData data;
@@ -393,20 +398,176 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     /** A refusal code of team work hints at the outcome, so it leaves with the outcome. */
     @Test
     void shouldWithholdTheRefusalOfATeamTrialFromAnAdminOutsideTheTeam() {
-        var running = started(trialOf(board(submit(student, team, null)), null));
-        jdbc.update(
-                "UPDATE review_item SET state = 'WITHHELD', reason = 'malformed_candidate' WHERE review_id = ?",
-                running.id());
-        jdbc.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", running.id());
-        var loaded = trials.get(workspace(), running.id(), requester());
+        var loaded = trials.get(workspace(), refused(), requester());
         assertThat(loaded.outcome()).isNull();
-        assertThat(loaded.withheldReason()).isEqualTo("malformed_candidate");
+        assertThat(loaded.withheldReason()).isEqualTo(REFUSAL);
 
         leave();
 
         var body = mcp(loaded);
         assertMcpWithheld(body);
-        assertThat(body.toString()).doesNotContainIgnoringCase("malformed_candidate");
+        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+    }
+
+    /** The web read and the MCP read agree: a member sees the reason, someone outside the team sees neither it nor why. */
+    @Test
+    void shouldWithholdTheRefusalOfATeamTrialFromTheWebReadOnceTheRequesterLeaves() {
+        UUID id = refused();
+        assertThat(web(id).path("withheldReason").asString()).isEqualTo(REFUSAL);
+
+        leave();
+
+        var body = web(id);
+        assertWithheldBody(body);
+        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+    }
+
+    @Test
+    void shouldWithholdTheRefusalOfATeamTrialFromTheWebReadWhileTheTeamMentorIsOff() {
+        UUID id = refused();
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
+
+        var body = web(id);
+        assertWithheldBody(body);
+        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+    }
+
+    /**
+     * Someone outside the team cannot tell a trial that found an outcome, and lost it, from a trial that was refused:
+     * the removal flag would show it.
+     */
+    @Test
+    void shouldAnswerAnAdminOutsideTheTeamTheSameForARefusedTrialAndForOneWhoseOutcomeWasRemoved() {
+        var first = submit(student, team, null);
+        var newest = submit(student, team, first.itemId());
+        UUID refused = refused();
+        UUID cleared = completed(started(trialOf(board(submit(student, team, null)), null)));
+        UUID ended = completed(started(trialOf(board(first), first.versionId())));
+        UUID kept = completed(started(trialOf(board(newest), null)));
+        jdbc.update("UPDATE review SET report = NULL WHERE id = ?", cleared);
+        withdraw(first);
+        assertThat(web(cleared).path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(web(ended).path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(web(refused).path("status").asString()).isEqualTo("PARTIAL");
+        assertThat(web(refused).path("stopReason").asString()).isEqualTo(ReviewStopReason.EXECUTION_INCOMPLETE.name());
+
+        leave();
+
+        // Admission ends a refused trial as PARTIAL; the trial that found an outcome ends as COMPLETE.
+        assertThat(web(cleared).path("status").asString()).isEqualTo("COMPLETE");
+        var expected = withoutIdentity(web(refused));
+        assertWithheldBody(expected);
+        for (UUID id : List.of(cleared, ended, kept)) {
+            assertThat(withoutIdentity(web(id))).isEqualTo(expected);
+        }
+        var expectedMcp = withoutIdentity(mcp(trials.get(workspace(), refused, requester())));
+        assertMcpWithheld(expectedMcp);
+        for (UUID id : List.of(cleared, ended, kept)) {
+            assertThat(withoutIdentity(mcp(trials.get(workspace(), id, requester()))))
+                    .isEqualTo(expectedMcp);
+        }
+    }
+
+    /**
+     * A run that measured nothing says why, whoever reads it: a capture failure is no claim about the work, and the
+     * team rule withholds only what an admission refusal or an outcome would show.
+     */
+    @Test
+    void shouldKeepWhyARunMeasuredNothingForAnAdminOutsideTheTeam() {
+        // ReviewJobCompletionService closes a review that the readiness check refused as PARTIAL with this reason.
+        UUID notReady = unmeasured(ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED);
+        // A run that failed after it started: its job closes the review as PARTIAL with the stop of the run.
+        UUID failed = unmeasured(ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_FAILED);
+        var notReadyBefore = web(notReady);
+        var failedBefore = web(failed);
+        var notReadyMcpBefore = mcp(trials.get(workspace(), notReady, requester()));
+        var failedMcpBefore = mcp(trials.get(workspace(), failed, requester()));
+        assertThat(notReadyBefore.path("status").asString()).isEqualTo("PARTIAL");
+        assertThat(notReadyBefore.path("stopReason").asString()).isEqualTo("READINESS_REFUSED");
+        assertThat(notReadyBefore.path("withheldReason").asString()).isEqualTo("READINESS_REFUSED");
+        assertThat(failedBefore.path("stopReason").asString()).isEqualTo("EXECUTION_FAILED");
+
+        leave();
+
+        assertThat(web(notReady)).isEqualTo(notReadyBefore);
+        assertThat(web(failed)).isEqualTo(failedBefore);
+        assertThat(mcp(trials.get(workspace(), notReady, requester()))).isEqualTo(notReadyMcpBefore);
+        assertThat(mcp(trials.get(workspace(), failed, requester()))).isEqualTo(failedMcpBefore);
+        assertThat(notReadyMcpBefore.path("status").asString()).isEqualTo("PARTIAL");
+        assertThat(notReadyMcpBefore.path("withheldReason").asString()).isEqualTo("READINESS_REFUSED");
+        assertThat(failedMcpBefore.path("stopReason").asString()).isEqualTo("EXECUTION_FAILED");
+    }
+
+    /** A trial of the board that ended without a result, as the stop of its run leaves it. */
+    private UUID unmeasured(ReviewStatus status, ReviewStopReason stop) {
+        var running = started(trialOf(board(submit(student, team, null)), null));
+        jdbc.update(
+                "UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?",
+                ReviewWithholdings.unmeasured(stop).name(),
+                running.id());
+        jdbc.update(
+                "UPDATE review SET status = ?, stop_reason = ?, completed_at = now() WHERE id = ?",
+                status.name(),
+                stop.name(),
+                running.id());
+        return running.id();
+    }
+
+    /** A trial that has not ended, or that was cancelled, was not completed, so it never reads as complete. */
+    @Test
+    void shouldKeepTheStatusOfATrialThatDidNotEndWhileWithholdingWhatItFoundFromAnAdminOutsideTheTeam() {
+        // A workspace runs a limited number of trials at once, so the cancelled trial ends before the open one starts.
+        var cancelled =
+                started(trialOf(board(submit(student, team, null)), null)).id();
+        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, cancelled);
+        jdbc.update(
+                "UPDATE review SET status = 'CANCELLED', stop_reason = 'CANCELLED', completed_at = now() WHERE id = ?",
+                cancelled);
+        var running = started(trialOf(board(submit(student, team, null)), null)).id();
+        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running);
+        String runningStatus = web(running).path("status").asString();
+        assertThat(runningStatus).isNotEqualTo("COMPLETE");
+        assertThat(web(running).path("withheldReason").asString()).isEqualTo(REFUSAL);
+
+        leave();
+
+        var openBody = web(running);
+        assertThat(openBody.path("status").asString()).isEqualTo(runningStatus);
+        assertThat(openBody.hasNonNull("withheldReason")).isFalse();
+        assertThat(openBody.path("outcomeRemoved").asBoolean(true)).isFalse();
+        var cancelledBody = web(cancelled);
+        assertThat(cancelledBody.path("status").asString()).isEqualTo("CANCELLED");
+        assertThat(cancelledBody.path("stopReason").asString()).isEqualTo("CANCELLED");
+        assertThat(cancelledBody.hasNonNull("withheldReason")).isFalse();
+        for (JsonNode body : List.of(openBody, cancelledBody)) {
+            assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+        }
+        assertThat(mcp(trials.get(workspace(), running, requester()))
+                        .path("nextStep")
+                        .isNull())
+                .isTrue();
+    }
+
+    /** What differs between two trials of the same practice, even when they read the same. */
+    private static JsonNode withoutIdentity(JsonNode body) {
+        var copy = ((ObjectNode) body).deepCopy();
+        copy.remove(List.of("id", "createdAt", "completedAt", "itemId", "itemVersion"));
+        return copy;
+    }
+
+    /**
+     * A trial of the board that ended with a candidate refusal and no outcome. Admission withholds the member, and
+     * {@code ReviewTermination.complete} closes such a review as PARTIAL with the reason that
+     * {@code ReviewTermination.unmeasuredReason} gives, which these columns copy.
+     */
+    private UUID refused() {
+        var running = started(trialOf(board(submit(student, team, null)), null));
+        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running.id());
+        jdbc.update(
+                "UPDATE review SET status = 'PARTIAL', stop_reason = ?, completed_at = now() WHERE id = ?",
+                ReviewTermination.unmeasuredReason(Set.of(REFUSAL)).name(),
+                running.id());
+        return running.id();
     }
 
     private void leave() {
