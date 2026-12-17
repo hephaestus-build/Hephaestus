@@ -90,7 +90,8 @@ public class SlackParticipantConsentService {
         List<String> withdrawn = new ArrayList<>();
         for (String slackUserId : slackUserIds) {
             boolean recorded = record(workspaceId, slackTeamId, slackUserId, true, decidedAt);
-            // A repeated opt-out stores nothing, but its reply still waits for the fact of the first one.
+            // An opt-out that is not later than the stored decision stores nothing. Its reply still waits for the fact
+            // of the earlier one.
             if (queueConfirmation == null && slackUserId != null && !slackUserId.isBlank()) {
                 journal.confirmPending(
                         PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,

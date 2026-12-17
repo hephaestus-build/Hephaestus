@@ -1024,6 +1024,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long linked = slackAccount("U-opted-out");
         slackMessageBy("1700000201.000100", "U-opted-out", "Words of a participant who opted out");
         slackMessageBy("1700000202.000100", "U-staying", "Words of a participant who stays");
+        slackMessageBy("1700000204.000100", "U-also-opted-out", "Words of a second participant who opted out");
         long thread = slackThread("1700000203." + System.nanoTime() % 1_000_000, linked);
         var conversation = SlackThreadTestSupport.seedBoundConversation(
                 reviews,
@@ -1040,7 +1041,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
-                  "slackUserIds":["U-opted-out"],"scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
+                  "slackUserIds":["U-opted-out","U-also-opted-out"],"scope":"MONITORED_CHANNELS",
+                  "decidedAt":"2026-01-02T00:00:00Z"}}]}
                 """.formatted(workspace.getId());
         assertThat(slackMessagesOf("U-opted-out"))
                 .as("the restore brought the words back")
@@ -1052,14 +1054,17 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest);
 
         assertThat(slackMessagesOf("U-opted-out")).isZero();
+        assertThat(slackMessagesOf("U-also-opted-out"))
+                .as("recovery withdraws every Slack user that the fact lists")
+                .isZero();
         assertThat(slackMessagesOf("U-staying")).isOne();
         assertThat(jdbc.queryForList(
-                        "SELECT ingestion_opted_out FROM slack_participant_consent"
-                                + " WHERE workspace_id = ? AND slack_user_id = 'U-opted-out'",
-                        Boolean.class,
+                        "SELECT slack_user_id FROM slack_participant_consent"
+                                + " WHERE workspace_id = ? AND ingestion_opted_out",
+                        String.class,
                         workspace.getId()))
-                .as("the opt-out is stored again, so ingestion skips the participant")
-                .containsExactly(true);
+                .as("the opt-outs are stored again, so ingestion skips the participants")
+                .containsExactlyInAnyOrder("U-opted-out", "U-also-opted-out");
         assertThat(feedbacks.findById(conversation.feedbackId()))
                 .as("the feedback about the linked account is erased, as the live opt-out erases it")
                 .isEmpty();

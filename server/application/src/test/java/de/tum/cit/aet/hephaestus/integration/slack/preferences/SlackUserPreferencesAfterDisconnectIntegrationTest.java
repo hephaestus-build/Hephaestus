@@ -229,6 +229,9 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
                 .isTrue();
         assertThat(messageTimestamps()).isEmpty();
+        assertThat(withdrawalsInTheJournal())
+                .as("the earlier fact names UNEWER, and the fact of this decision names only the user that it withdrew")
+                .containsExactlyInAnyOrder("UNEWER", SLACK_USER);
         assertThat(preferencesOfTeam())
                 .singleElement()
                 .satisfies(entry -> assertThat(entry.channelMessagesAllowed()).isFalse());
@@ -279,6 +282,9 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .isTrue();
         assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
                 .isFalse();
+        assertThat(withdrawalsInTheJournal())
+                .as("the fact names only the Slack user that this decision withdrew")
+                .containsExactly(SLACK_USER);
         assertThat(preferencesOfTeam())
                 .singleElement()
                 .satisfies(entry -> assertThat(entry.channelMessagesAllowed()).isTrue());
