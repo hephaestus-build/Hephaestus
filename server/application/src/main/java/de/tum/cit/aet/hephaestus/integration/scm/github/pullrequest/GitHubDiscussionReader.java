@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -47,8 +48,8 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
     }
 
     @Override
-    public void read(long workspaceId, Target target) {
-        if (clients.isRateLimitCritical(workspaceId)) return;
+    public Outcome read(long workspaceId, Target target) {
+        if (clients.isRateLimitCritical(workspaceId)) return Outcome.RATE_LIMITED;
         String path = target.repositoryPath();
         var repository = GitHubRepositoryNameParser.parse(path).orElseThrow();
         // Neither webhook count includes a review with no inline comments.
@@ -61,49 +62,61 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 .variable("first", 50)
                 .execute()
                 .block(properties.graphqlTimeout());
-        if (response == null || !response.isValid() || !response.getErrors().isEmpty()) return;
+        if (response == null) return Outcome.PROVIDER_ERROR;
+        if (!response.isValid() || !response.getErrors().isEmpty())
+            return ScmGraphQlRead.rateLimited(response) ? Outcome.RATE_LIMITED : Outcome.PROVIDER_ERROR;
         clients.trackRateLimit(workspaceId, response);
         String root = pull ? "repository.pullRequest" : "repository.issue";
         var conversation = response.field(root + ".comments");
-        if (!whole(conversation.getValue())) return;
+        var coverage = page(conversation.getValue());
+        if (coverage != Outcome.WHOLE) return coverage;
         var messages = EmbeddedCommentsDTO.fromConnection(conversation.toEntity(GHIssueCommentConnection.class), path);
-        if (messages.comments().size() != messages.totalCount()) return;
+        if (messages.comments().size() != messages.totalCount()) return Outcome.COUNT_MISMATCH;
         if (!pull) {
-            transactions.executeWithoutResult(status -> {
-                var issue = issues.findByIdWithRepository(target.id()).orElseThrow();
-                if (target.equals(Target.of(issue)) && storeComments(workspaceId, issue, messages))
-                    issues.supplyCommentCount(target.id(), messages.totalCount());
-            });
-            return;
+            return Objects.requireNonNull(transactions.execute(status -> {
+                var issue = issues.findByIdWithRepository(target.id()).orElse(null);
+                if (issue == null || !target.equals(Target.of(issue))) return Outcome.NOT_ADMITTED;
+                if (!storeComments(workspaceId, issue, messages)) return Outcome.NOTE_NOT_STORED;
+                issues.supplyCommentCount(target.id(), messages.totalCount());
+                return Outcome.WHOLE;
+            }));
         }
         var decisions = response.field(root + ".reviews");
         var discussion = response.field(root + ".reviewThreads");
-        if (!whole(decisions.getValue()) || !whole(discussion.getValue())) return;
-        if (!(response.field(root + ".reviewThreads.nodes").getValue() instanceof List<?> nodes)) return;
+        coverage = page(decisions.getValue());
+        if (coverage != Outcome.WHOLE) return coverage;
+        coverage = page(discussion.getValue());
+        if (coverage != Outcome.WHOLE) return coverage;
+        if (!(response.field(root + ".reviewThreads.nodes").getValue() instanceof List<?> nodes))
+            return Outcome.PROVIDER_ERROR;
         for (var node : nodes) {
-            if (!(node instanceof Map<?, ?> thread) || !whole(thread.get("comments"))) return;
+            if (!(node instanceof Map<?, ?> thread)) return Outcome.PROVIDER_ERROR;
+            coverage = page(thread.get("comments"));
+            if (coverage != Outcome.WHOLE) return coverage;
         }
         var submitted =
                 EmbeddedReviewsDTO.fromConnection(decisions.toEntity(GHPullRequestReviewConnection.class), path);
         var inline = EmbeddedReviewThreadsDTO.fromConnection(
                 discussion.toEntity(GHPullRequestReviewThreadConnection.class), path);
         if (submitted.reviews().size() != submitted.totalCount()
-                || inline.threads().size() != inline.totalCount()) return;
-        transactions.executeWithoutResult(status -> {
-            var current = pulls.findByIdWithRepository(target.id()).orElseThrow();
-            if (!target.equals(Target.of(current)) || !storeComments(workspaceId, current, messages)) return;
+                || inline.threads().size() != inline.totalCount()) return Outcome.COUNT_MISMATCH;
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var current = pulls.findByIdWithRepository(target.id()).orElse(null);
+            if (current == null || !target.equals(Target.of(current))) return Outcome.NOT_ADMITTED;
+            if (!storeComments(workspaceId, current, messages)) return Outcome.NOTE_NOT_STORED;
             var context = ProcessingContext.forSync(workspaceId, current.requireRepository());
             for (var review : submitted.reviews()) {
-                if (reviews.process(review, current.getId(), context) == null) return;
+                if (reviews.process(review, current.getId(), context) == null) return Outcome.NOTE_NOT_STORED;
             }
             for (var thread : inline.threads()) {
                 var replies = Objects.requireNonNull(thread.commentsConnection());
-                if (replies.getTotalCount() == 0) return;
+                if (replies.getTotalCount() == 0) return Outcome.NOTE_NOT_STORED;
                 var stored = threads.processThread(thread, current, workspaceId, SyncResult.Status.COMPLETED);
-                if (!stored.whole() || stored.comments() != replies.getTotalCount()) return;
+                if (!stored.whole() || stored.comments() != replies.getTotalCount()) return Outcome.NOTE_NOT_STORED;
             }
             pulls.recordDiscussionRead(current.getId(), true);
-        });
+            return Outcome.WHOLE;
+        }));
     }
 
     private boolean storeComments(long workspaceId, Issue work, EmbeddedCommentsDTO messages) {
@@ -115,13 +128,14 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
     }
 
     // Missing fields can decode to zero or false. Require an explicit last page and every node it counts.
-    private static boolean whole(@Nullable Object value) {
-        return value instanceof Map<?, ?> connection
-                && connection.get("pageInfo") instanceof Map<?, ?> page
-                && Boolean.FALSE.equals(page.get("hasNextPage"))
-                && connection.get("nodes") instanceof List<?> nodes
-                && connection.get("totalCount") instanceof Integer count
-                && count == nodes.size()
-                && nodes.stream().allMatch(node -> node instanceof Map<?, ?>);
+    private static Outcome page(@Nullable Object value) {
+        if (!(value instanceof Map<?, ?> connection)
+                || !(connection.get("pageInfo") instanceof Map<?, ?> page)
+                || !(page.get("hasNextPage") instanceof Boolean more)) return Outcome.PROVIDER_ERROR;
+        if (more) return Outcome.PARTIAL_MORE_PAGES;
+        if (!(connection.get("nodes") instanceof List<?> nodes)
+                || !(connection.get("totalCount") instanceof Integer count)
+                || nodes.stream().anyMatch(node -> !(node instanceof Map<?, ?>))) return Outcome.PROVIDER_ERROR;
+        return count == nodes.size() ? Outcome.WHOLE : Outcome.COUNT_MISMATCH;
     }
 }

@@ -4,13 +4,19 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.metrics.ScmMetrics;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -28,23 +34,37 @@ public class ScmWorkLookup {
     private final PullRequestRepository pullRequests;
     private final PullRequestReviewRepository reviews;
     private final List<ScmDiscussionSource> discussions;
+    private final MeterRegistry meters;
 
     /** A failed provider read leaves capture to report the gap from the mirror. */
     void readDiscussion(long workspaceId, IntegrationKind kind, ScmDiscussionSource.Target target) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("A discussion is fetched only outside a database transaction");
+        Outcome outcome;
         try {
-            discussions.stream()
+            outcome = discussions.stream()
                     .filter(source -> source.kind() == kind)
                     .findFirst()
-                    .ifPresent(source -> source.read(workspaceId, target));
+                    .map(source -> source.read(workspaceId, target))
+                    .orElse(Outcome.NOT_ADMITTED);
         } catch (RuntimeException failure) {
-            log.warn(
-                    "Discussion read before capture failed: provider={}, issueId={}, error={}",
-                    kind,
-                    target.id(),
-                    failure.getClass().getSimpleName());
+            outcome = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class) != null
+                    ? Outcome.RATE_LIMITED
+                    : Outcome.PROVIDER_ERROR;
         }
+        Counter.builder(ScmMetrics.DISCUSSION_READS)
+                .description("Provider discussion reads before evidence capture")
+                .tag("provider", kind.name().toLowerCase(Locale.ROOT))
+                .tag("outcome", outcome.name().toLowerCase(Locale.ROOT))
+                .register(meters)
+                .increment();
+        (outcome == Outcome.WHOLE ? log.atInfo() : log.atWarn())
+                .log(
+                        "Discussion read before capture: provider={}, outcome={}, workspaceId={}, issueId={}",
+                        kind,
+                        outcome,
+                        workspaceId,
+                        target.id());
     }
 
     Optional<Issue> find(ItemKind kind, long sourceId) {

@@ -26,5 +26,16 @@ public interface ScmDiscussionSource {
         }
     }
 
-    void read(long workspaceId, Target target);
+    enum Outcome {
+        WHOLE,
+        PARTIAL_MORE_PAGES,
+        COUNT_MISMATCH,
+        RATE_LIMITED,
+        PROVIDER_ERROR,
+        NOTE_NOT_STORED,
+        INTERNAL_NOTE,
+        NOT_ADMITTED
+    }
+
+    Outcome read(long workspaceId, Target target);
 }

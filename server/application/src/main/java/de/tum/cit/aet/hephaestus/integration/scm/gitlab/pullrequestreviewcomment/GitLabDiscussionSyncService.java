@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcommen
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
@@ -119,11 +121,14 @@ public class GitLabDiscussionSyncService {
     public int syncDiscussionsForMergeRequest(Long scopeId, Repository repository, int mrIid, PullRequest pr) {
         return admission
                 .capture(scopeId, repository)
-                .map(read -> syncDiscussionsForMergeRequest(scopeId, repository, mrIid, pr, read))
+                .map(read -> syncDiscussionsForMergeRequest(scopeId, repository, mrIid, pr, read)
+                        .notes())
                 .orElse(0);
     }
 
-    public int syncDiscussionsForMergeRequest(
+    public record Sync(int notes, Outcome outcome) {}
+
+    public Sync syncDiscussionsForMergeRequest(
             Long scopeId, Repository repository, int mrIid, PullRequest pr, GitLabProjectAdmission.ProjectRead read) {
         String projectPath = repository.getNameWithOwner();
         String safeContext = sanitizeForLog(projectPath) + "!" + mrIid;
@@ -134,40 +139,44 @@ public class GitLabDiscussionSyncService {
         // diff notes, general notes, skipped
         int[] totals = new int[3];
         Instant requestedAt = readStart();
-        boolean[] everyNoteRead = {true};
-        boolean whole = readDiscussions(scopeId, projectPath, mrIid, safeContext, nodes -> {
+        Outcome[] notes = {Outcome.WHOLE};
+        Outcome pages = readDiscussions(scopeId, projectPath, mrIid, safeContext, nodes -> {
             for (Map<String, Object> discussionNode : nodes) {
                 ThreadResolution resolution = threadResolution(discussionNode);
                 if (resolution != null) {
                     resolutions.add(resolution);
                 }
                 try {
-                    int[] result = admission
-                            .write(
-                                    read,
-                                    () -> processDiscussion(
-                                            discussionNode, pr, repository, provider, providerId, scopeId))
-                            .orElseGet(() -> new int[] {0, 0, 1});
+                    var stored = admission.write(
+                            read,
+                            () -> processDiscussion(discussionNode, pr, repository, provider, providerId, scopeId));
+                    if (stored.isEmpty()) {
+                        notes[0] = Outcome.NOT_ADMITTED;
+                        continue;
+                    }
+                    int[] result = stored.get();
                     totals[0] += result[0];
                     totals[1] += result[1];
                     totals[2] += result[2];
-                    // A note that was not stored leaves the discussion unread, so capture cannot call it whole.
-                    if (result[2] > 0) everyNoteRead[0] = false;
+                    if (result[2] > 0) notes[0] = Outcome.NOTE_NOT_STORED;
                 } catch (ConcurrencyFailureException conflict) {
                     throw conflict;
                 } catch (Exception e) {
                     log.warn(
-                            "Error processing discussion: context={}, id={}", safeContext, discussionNode.get("id"), e);
+                            "Error processing discussion: context={}, error={}",
+                            safeContext,
+                            e.getClass().getSimpleName());
                     totals[2]++;
-                    everyNoteRead[0] = false;
+                    notes[0] = Outcome.NOTE_NOT_STORED;
                 }
-                if (notesCutShort(discussionNode)) everyNoteRead[0] = false;
+                if (notes[0] == Outcome.WHOLE) notes[0] = noteCoverage(discussionNode);
             }
         });
-        boolean readWhole = whole && everyNoteRead[0];
-        admission.runWrite(
-                read, () -> pullRequests.recordDiscussionRead(Objects.requireNonNull(pr.getId()), readWhole));
-        if (whole) {
+        Outcome outcome = pages == Outcome.WHOLE ? notes[0] : pages;
+        boolean recorded = admission.runWrite(
+                read,
+                () -> pullRequests.recordDiscussionRead(Objects.requireNonNull(pr.getId()), outcome == Outcome.WHOLE));
+        if (pages == Outcome.WHOLE && recorded) {
             try {
                 admission.runWrite(
                         read,
@@ -176,7 +185,10 @@ public class GitLabDiscussionSyncService {
             } catch (ConcurrencyFailureException conflict) {
                 throw conflict;
             } catch (Exception e) {
-                log.warn("Error recording discussion resolution: context={}", safeContext, e);
+                log.warn(
+                        "Error recording discussion resolution: context={}, error={}",
+                        safeContext,
+                        e.getClass().getSimpleName());
             }
         }
         int totalDiffNotes = totals[0];
@@ -193,7 +205,7 @@ public class GitLabDiscussionSyncService {
                     totalSkipped);
         }
 
-        return totalSynced;
+        return new Sync(totalSynced, recorded ? outcome : Outcome.NOT_ADMITTED);
     }
 
     /**
@@ -216,7 +228,7 @@ public class GitLabDiscussionSyncService {
         String safeContext = sanitizeForLog(projectPath) + "!" + mrIid;
         List<ThreadResolution> read = new ArrayList<>();
         Instant requestedAt = readStart();
-        boolean whole = readDiscussions(scopeId, projectPath, mrIid, safeContext, nodes -> {
+        Outcome pages = readDiscussions(scopeId, projectPath, mrIid, safeContext, nodes -> {
             for (Map<String, Object> discussionNode : nodes) {
                 ThreadResolution resolution = threadResolution(discussionNode);
                 if (resolution != null) {
@@ -224,7 +236,7 @@ public class GitLabDiscussionSyncService {
                 }
             }
         });
-        return whole ? new DiscussionRead(requestedAt, read) : null;
+        return pages == Outcome.WHOLE ? new DiscussionRead(requestedAt, read) : null;
     }
 
     /**
@@ -322,11 +334,17 @@ public class GitLabDiscussionSyncService {
                 workspaceId, Objects.requireNonNull(repository.getId()), since);
     }
 
-    /** A discussion's notes come as one page with no cursor of their own, so a longer discussion is read in part. */
-    private static boolean notesCutShort(Map<String, Object> discussionNode) {
-        return discussionNode.get("notes") instanceof Map<?, ?> notes
-                && notes.get("pageInfo") instanceof Map<?, ?> page
-                && Boolean.TRUE.equals(page.get("hasNextPage"));
+    /** A note hidden from feedback readers cannot support a claim about what the whole discussion lacks. */
+    private static Outcome noteCoverage(Map<String, Object> discussion) {
+        if (!(discussion.get("notes") instanceof Map<?, ?> notes)
+                || !(notes.get("nodes") instanceof List<?> nodes)
+                || !(notes.get("pageInfo") instanceof Map<?, ?> page)
+                || !(page.get("hasNextPage") instanceof Boolean more)) return Outcome.PROVIDER_ERROR;
+        for (var node : nodes) {
+            if (node instanceof Map<?, ?> note && Boolean.TRUE.equals(note.get("internal")))
+                return Outcome.INTERNAL_NOTE;
+        }
+        return more ? Outcome.PARTIAL_MORE_PAGES : Outcome.WHOLE;
     }
 
     /** The resolution a diff discussion's node states; null for a discussion that is not on the diff. */
@@ -347,9 +365,9 @@ public class GitLabDiscussionSyncService {
     /**
      * Reads the merge request's discussions page by page, handing each page to {@code onPage}.
      *
-     * @return whether every page was read whole, to the one that says none follows
+     * @return how the read ended, independently of whether each note was stored
      */
-    private boolean readDiscussions(
+    private Outcome readDiscussions(
             Long scopeId,
             String projectPath,
             int mrIid,
@@ -363,7 +381,7 @@ public class GitLabDiscussionSyncService {
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Discussion sync reached max pages: context={}", safeContext);
-                    return false;
+                    return Outcome.PARTIAL_MORE_PAGES;
                 }
 
                 graphQlClientProvider.acquirePermission();
@@ -373,7 +391,7 @@ public class GitLabDiscussionSyncService {
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     log.warn("Discussion sync interrupted: context={}", safeContext);
-                    return false;
+                    return Outcome.PROVIDER_ERROR;
                 }
 
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
@@ -396,15 +414,18 @@ public class GitLabDiscussionSyncService {
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
                     graphQlClientProvider.recordFailure(
                             new GitLabSyncException("Invalid GraphQL response: context=" + safeContext));
-                    return false;
+                    return response != null && ScmGraphQlRead.rateLimited(response)
+                            ? Outcome.RATE_LIMITED
+                            : Outcome.PROVIDER_ERROR;
                 }
 
+                if (response == null || !response.getErrors().isEmpty()) return Outcome.PROVIDER_ERROR;
                 graphQlClientProvider.recordSuccess();
 
                 String discussionsPath = "project.mergeRequest.discussions";
-                if (!responseHandler.isWholePage(Objects.requireNonNull(response), discussionsPath)) {
+                if (!responseHandler.isWholePage(response, discussionsPath)) {
                     log.warn("Discussion page not whole: context={}, page={}", safeContext, page);
-                    return false;
+                    return Outcome.PROVIDER_ERROR;
                 }
 
                 @SuppressWarnings("rawtypes")
@@ -419,15 +440,15 @@ public class GitLabDiscussionSyncService {
                 GitLabPageInfo pageInfo = Objects.requireNonNull(
                         response.field(discussionsPath + ".pageInfo").toEntity(GitLabPageInfo.class));
                 if (!pageInfo.hasNextPage()) {
-                    return true;
+                    return Outcome.WHOLE;
                 }
                 cursor = pageInfo.endCursor();
                 if (cursor == null) {
                     log.warn("Discussion pagination cursor null despite hasNextPage=true: context={}", safeContext);
-                    return false;
+                    return Outcome.PROVIDER_ERROR;
                 }
                 if (responseHandler.isPaginationLoop(cursor, previousCursor, "discussions for " + safeContext, log)) {
-                    return false;
+                    return Outcome.PROVIDER_ERROR;
                 }
                 previousCursor = cursor;
                 page++;
@@ -436,16 +457,21 @@ public class GitLabDiscussionSyncService {
                     Thread.sleep(gitLabProperties.paginationThrottle().toMillis());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    return false;
+                    return Outcome.PROVIDER_ERROR;
                 }
             } while (true);
+        } catch (ProviderReply.ThrottleException throttle) {
+            return Outcome.RATE_LIMITED;
         } catch (ConcurrencyFailureException conflict) {
             // A page's local write conflict is not a provider failure; the parent sync aborts on it.
             throw conflict;
         } catch (Exception e) {
             graphQlClientProvider.recordFailure(e);
-            log.error("Discussion sync failed: context={}", safeContext, e);
-            return false;
+            log.error(
+                    "Discussion sync failed: context={}, error={}",
+                    safeContext,
+                    e.getClass().getSimpleName());
+            return Outcome.PROVIDER_ERROR;
         }
     }
 
@@ -658,13 +684,11 @@ public class GitLabDiscussionSyncService {
         int missed = 0;
 
         for (Map<String, Object> noteNode : noteNodes) {
+            if (Boolean.TRUE.equals(noteNode.get("internal"))) continue;
             // A system note is not a comment, but the ones that record a review decision are the only
             // place GitLab says who approved, withdrew an approval or requested changes, and when.
             if (Boolean.TRUE.equals(noteNode.get("system"))) {
                 recordReviewDecisionFromSystemNote(noteNode, pr, providerId);
-                continue;
-            }
-            if (Boolean.TRUE.equals(noteNode.get("internal"))) {
                 continue;
             }
 
@@ -705,7 +729,7 @@ public class GitLabDiscussionSyncService {
                 // Swallowed, it leaves the enclosing write rollback-only and its commit fails untyped.
                 throw conflict;
             } catch (Exception e) {
-                log.warn("Error processing general note: gid={}", globalId, e);
+                log.warn("Error processing general note: error={}", e.getClass().getSimpleName());
                 missed++;
             }
         }

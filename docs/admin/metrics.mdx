@@ -141,6 +141,24 @@ histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_buc
 `stage-result` runs once for each practice, and `admit-results` runs once at the end of the sandbox.
 `check-result` runs once for each practice, before it stages, and once more when the first check gets no answer.
 
+## Discussion reads before capture
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `evidence_discussion_reads_total` | Counter | `provider`, `outcome` | Attempts to complete a discussion before capture, once per attempt across all pages |
+
+The provider is `github` or `gitlab`.
+A read that reaches the end and stores all required notes has outcome `whole`.
+A capture that already has the whole discussion needs no read and adds no count.
+
+For a partial read, check `outcome` in the log entry `Discussion read before capture`.
+The provider can stop a read with `rate_limited` or `provider_error`.
+The page limit gives `partial_more_pages`, and a difference between the count and the list gives `count_mismatch`.
+
+An internal GitLab note gives `internal_note`.
+Another note that the server could not store gives `note_not_stored`.
+A read or write without access to the work gives `not_admitted`.
+
 ## Practice review outcome metrics
 
 The server role counts each review once, when its end commits.

@@ -391,10 +391,10 @@ public class ReviewOutputService {
     /**
      * A duty problem says the item lacks something. It speaks for each source it cites and each of the item's own
      * sources ({@link ItemEvidence#itemSources()}) that the capture lists, if the practice reads it, and always for the
-     * record. A session can read the diff and tree through Git. For other undeclared sources, admission refuses
-     * citations and searches, so a search cannot bound a claim about a partial, undeclared record.
-     * A partial capture supports absence only when a search bounds the claim to its text and names all
-     * {@link UnreadContent} left out ({@link UnreadBoundary}). A could-not-determine result makes no claim about the work.
+     * record. Git exposes the diff and tree to every session. A partial record that the practice does
+     * not declare withholds the result. As for an explicit search, a partial capture supports
+     * absence only when a search of that source bounds the claim to its text and names all {@link UnreadContent}
+     * left out ({@link UnreadBoundary}). A could-not-determine result makes no claim about the work.
      *
      * <p>The checkout has a separate rule (ADR 0064 § Absence). Naming it as searched or saying the repository lacks
      * something beyond the citations ({@link AbsenceClaims}) requires a search of the whole checkout to the end.

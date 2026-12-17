@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiffVersionSo
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
@@ -62,7 +64,9 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.integration.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ScmTokenSource;
+import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -93,6 +97,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -186,6 +191,11 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private IssueRepository issues;
 
     @Autowired
+    private IssueCommentRepository issueComments;
+
+    private final SimpleMeterRegistry discussionMeters = new SimpleMeterRegistry();
+
+    @Autowired
     private ScmCaptureConsent consent;
 
     @Autowired
@@ -256,7 +266,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 admission,
                 pulls);
         var discussion = new GitLabDiscussionReader(clients, properties, admission, discussions, notes, issues, pulls);
-        var workLookup = new ScmWorkLookup(issues, pulls, reviews, List.of(discussion));
+        var workLookup = new ScmWorkLookup(issues, pulls, reviews, List.of(discussion), discussionMeters);
         var capture = new ScmWorkCapture(
                 pullContent,
                 issueContent,
@@ -347,11 +357,42 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             for (var kind : selected)
                 assertThat(captured.captureLimitations()).containsEntry(kind, List.of("DISCUSSION_NOT_READ_WHOLE"));
         }
+        assertDiscussionOutcome(success ? "whole" : "provider_error");
+    }
+
+    @Test
+    void shouldReportARateLimitOnceWithoutRequestingTheDiscussion() {
+        var item = pullRequestItem(fixture());
+        when(clients.isRateLimitCritical(item.workspaceId())).thenReturn(true);
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.1.0", 3);
+        try (var logs = new LogCapture(ScmWorkLookup.class)) {
+            var captured = sources.capture(sources.pin(item, null), request);
+
+            assertThat(captured.captureLimitations())
+                    .containsEntry(PullRequestContentSource.COMMENTS, List.of("DISCUSSION_NOT_READ_WHOLE"));
+            assertThat(logs.messagesAtLeast(Level.WARN))
+                    .containsExactly(
+                            "Discussion read before capture: provider=GITLAB, outcome=RATE_LIMITED, workspaceId="
+                                    + item.workspaceId() + ", issueId=" + item.sourceId());
+        }
+        assertThat(transactionAtProvider).isEmpty();
+        assertDiscussionOutcome("rate_limited");
+    }
+
+    private void assertDiscussionOutcome(String outcome) {
+        var counters = discussionMeters.find(ScmMetrics.DISCUSSION_READS).counters();
+        assertThat(counters).singleElement().satisfies(counter -> {
+            assertThat(counter.getId().getTag("provider")).isEqualTo("gitlab");
+            assertThat(counter.getId().getTag("outcome")).isEqualTo(outcome);
+            assertThat(counter.count()).isEqualTo(1);
+        });
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldReadTheNextDiscussionPageAndKeepPartialCoverageWhenRepliesAreCutShort(boolean moreReplies) {
+    @CsvSource({"complete, whole", "more, partial_more_pages", "missing_id, note_not_stored", "internal, internal_note"
+    })
+    void shouldCaptureOnlyStoredNotesAndRequireEveryReplyForWholeCoverage(String replies, String outcome) {
         var item = pullRequestItem(fixture());
         var note = Map.of(
                 "id",
@@ -368,11 +409,28 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 "2026-01-02T03:04:05Z",
                 "updatedAt",
                 "2026-01-02T03:04:05Z");
+        var notesOnPage = switch (replies) {
+            case "internal" ->
+                List.of(
+                        note,
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Note/"
+                                        + ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                                "internal",
+                                true,
+                                "system",
+                                false,
+                                "body",
+                                "Internal reply"));
+            case "missing_id" -> List.of(note, Map.of("internal", false, "system", false, "body", "No identity"));
+            default -> List.of(note);
+        };
         var discussion = Map.of(
                 "id",
                 "gid://gitlab/Discussion/" + UUID.randomUUID(),
                 "notes",
-                Map.of("nodes", List.of(note), "pageInfo", Map.of("hasNextPage", moreReplies)));
+                Map.of("nodes", notesOnPage, "pageInfo", Map.of("hasNextPage", replies.equals("more"))));
         var first = Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", true, "endCursor", "next"));
         var last = Map.of("nodes", List.of(discussion), "pageInfo", Map.of("hasNextPage", false));
         answer(item.workspaceId(), "GetMergeRequestDiscussions", call -> {
@@ -387,15 +445,22 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.1.0", 3));
 
         assertThat(transactionAtProvider).containsExactly(false, false);
+        boolean whole = replies.equals("complete");
+        long id = Objects.requireNonNull(item.sourceId());
+        assertThat(issueComments.countByIssueId(id)).isOne();
+        assertThat(pulls.isDiscussionReadWhole(id)).isEqualTo(whole);
         assertThat(captured.completeness())
-                .containsEntry(kind, moreReplies ? SourceCompleteness.PARTIAL : SourceCompleteness.COMPLETE);
+                .containsEntry(kind, whole ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
+        if (!whole) assertThat(captured.captureLimitations()).containsEntry(kind, List.of("DISCUSSION_NOT_READ_WHOLE"));
+        assertDiscussionOutcome(outcome);
         var comments = mapper.readTree(Objects.requireNonNull(captured.files().get("context/general_comments.json")))
                 .path("comments");
         assertThat(comments.path(0).path("body").asString()).isEqualTo("Run the import twice.");
     }
 
-    @Test
-    void shouldCaptureEmptyCommentsWhenAGitLabIssueOpensWithoutACount() {
+    @ParameterizedTest
+    @CsvSource({"0, false, whole", "2, false, count_mismatch", "1, true, internal_note"})
+    void shouldCompleteGitLabIssueCommentsOnlyWhenEveryNoteCanBeRead(int count, boolean internal, String outcome) {
         var fixture = fixture();
         var root = repositoryItem(fixture);
         var issue = new Issue();
@@ -421,12 +486,27 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 FoundBy.WEBHOOK,
                 null,
                 null));
-        var empty = Map.of("count", 0, "nodes", List.of(), "pageInfo", Map.of("hasNextPage", false));
+        var note = Map.of(
+                "id",
+                "gid://gitlab/Note/" + ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "body",
+                "An issue note",
+                "internal",
+                internal,
+                "system",
+                false);
+        var page = Map.of(
+                "count",
+                count,
+                "nodes",
+                count == 0 ? List.of() : List.of(note),
+                "pageInfo",
+                Map.of("hasNextPage", false));
         answer(
                 item.workspaceId(),
                 "GetIssueNotes",
                 call -> Mono.just(GraphQlResponses.of(
-                        Map.of("project", Map.of("issue", Map.of("notes", empty))), List.of())));
+                        Map.of("project", Map.of("issue", Map.of("notes", page))), List.of())));
         var selected = Set.of(IssueContentSource.COMMENTS);
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.1.0", 3, null, selected, event);
@@ -434,8 +514,18 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var captured = sources.capture(sources.pinOccasion(item, version, event), request);
 
         assertThat(transactionAtProvider).containsExactly(false);
-        assertThat(issues.findById(id).orElseThrow().getCommentsCount()).isZero();
-        assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.COMPLETE);
+        assertDiscussionOutcome(outcome);
+        assertThat(issueComments.countByIssueId(id)).isZero();
+        var storedCount = issues.findById(id).orElseThrow().getCommentsCount();
+        if (count == 0) {
+            assertThat(storedCount).isZero();
+            assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.COMPLETE);
+        } else {
+            assertThat(storedCount).isNull();
+            assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.PARTIAL);
+            assertThat(captured.captureLimitations())
+                    .containsEntry(IssueContentSource.COMMENTS, List.of("COMMENT_COUNT_UNKNOWN"));
+        }
         assertThat(captured.contentStates()).containsEntry(IssueContentSource.COMMENTS, SourceContentState.EMPTY);
     }
 

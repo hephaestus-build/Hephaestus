@@ -18,8 +18,10 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier;
@@ -240,11 +242,38 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldRecordTheDiscussionAsReadWholeWhenEveryPageAndNoteArrived() {
         GitLabDiscussionSyncService pages = pageDrivenService();
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), false));
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
         verify(pullRequests).recordDiscussionRead(pr.getId(), true);
+    }
+
+    @Test
+    void shouldKeepTheDiscussionPartialWhenTheDiffCommentProcessorRefusesTheNote() {
+        var pages = pageDrivenService();
+        scriptedResponses.add(discussionPage(List.of(diffDiscussion("a1", "601")), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+        when(reviewCommentProcessor.findOrCreateComment(any(), any())).thenReturn(null);
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        verify(pullRequests).recordDiscussionRead(pr.getId(), false);
+    }
+
+    @Test
+    void shouldWithholdWholeCoverageForAnInternalDiffNoteWithoutStoringIt() {
+        var pages = pageDrivenService();
+        var hidden = note("601", Map.of("filePath", "src/App.java", "newLine", 12));
+        hidden.put("internal", true);
+        scriptedResponses.add(discussionPage(List.of(discussion("a1", hidden)), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        verifyNoInteractions(reviewCommentProcessor);
+        verify(pullRequests).recordDiscussionRead(pr.getId(), false);
     }
 
     @Test

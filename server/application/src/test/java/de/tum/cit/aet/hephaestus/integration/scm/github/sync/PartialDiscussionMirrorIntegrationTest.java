@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.sync;
 
+import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValidator.Vendor.GITHUB;
+import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,15 +24,21 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.BackfillStateProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCommentContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.IssueContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCaptureFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.IssueEvidenceVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator;
@@ -76,6 +84,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -87,6 +96,8 @@ import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -349,8 +360,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         return connection;
     }
 
-    @Test
-    void shouldRequireEveryDiscussionListWhenTheWebhookReportsNoComments() {
+    private PullRequest openedPullRequest() {
         var repository = context.getBean(RepositoryRepository.class)
                 .findByIdWithOrganization(repositoryId)
                 .orElseThrow();
@@ -360,6 +370,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         pull.setNativeId(base);
         pull.setNumber(NUMBER);
         pull.setTitle("Work");
+        pull.setHtmlUrl("https://example.com/repo/pull/42");
         pull.setState(Issue.State.OPEN);
         pull.setHeadRefName("topic");
         pull.setBaseRefName("main");
@@ -368,10 +379,11 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         pull.setCommentsCount(0);
         pull.setCreatedAt(AT.toInstant());
         pull.setUpdatedAt(AT.toInstant());
-        pull = pullRequests.saveAndFlush(pull);
-        long id = pull.getId();
-        var target = ScmDiscussionSource.Target.of(pull);
-        var reader = new GitHubDiscussionReader(
+        return pullRequests.saveAndFlush(pull);
+    }
+
+    private GitHubDiscussionReader discussionReader() {
+        return new GitHubDiscussionReader(
                 clients,
                 context.getBean(GitHubSyncProperties.class),
                 context.getBean(GitHubIssueCommentProcessor.class),
@@ -380,6 +392,14 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 pullRequests,
                 context.getBean(IssueRepository.class),
                 new TransactionTemplate(transactionManager));
+    }
+
+    @Test
+    void shouldRequireEveryDiscussionListWhenTheWebhookReportsNoComments() {
+        var pull = openedPullRequest();
+        long id = pull.getId();
+        var target = ScmDiscussionSource.Target.of(pull);
+        var reader = discussionReader();
         var empty = Map.of("nodes", List.of(), "totalCount", 0, "pageInfo", Map.of("hasNextPage", false));
         var more = Map.of("nodes", List.of(), "totalCount", 1, "pageInfo", Map.of("hasNextPage", true));
         var unfinishedThread = Map.of(
@@ -406,6 +426,173 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(threadCapture(id).completeness())
                 .containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.COMPLETE);
         assertThat(askedInTransaction).isNotEmpty().containsOnly(false);
+    }
+
+    private static Map<String, Object> message(long id, String body) {
+        return new HashMap<>(Map.of(
+                "id",
+                "node_" + id,
+                "fullDatabaseId",
+                id,
+                "body",
+                body,
+                "createdAt",
+                AT.toString(),
+                "updatedAt",
+                AT.toString(),
+                "url",
+                "https://example.com/repo/discussion/" + id));
+    }
+
+    private static Map<String, Object> pageOf(List<?> nodes) {
+        return new HashMap<>(
+                Map.of("nodes", nodes, "totalCount", nodes.size(), "pageInfo", Map.of("hasNextPage", false)));
+    }
+
+    private void answerDiscussion(String document, String field, Map<String, ?> result) {
+        assertVendorCouldReturn(GITHUB, document, "repository." + field, result);
+        var spec = mock(RequestSpec.class);
+        when(client.documentName(document)).thenReturn(spec);
+        when(spec.variable(anyString(), any())).thenReturn(spec);
+        answerRecordingTheTransaction(
+                spec, GraphQlResponses.of(Map.of("repository", Map.of(field, result)), List.of()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRequireTheWholeThreadBeforeCertifyingAllThreeDiscussionSources(boolean complete) {
+        var pull = openedPullRequest();
+        long id = pull.getId();
+        var review = message(base + 2, "Ready to merge");
+        review.put("state", "APPROVED");
+        review.put("submittedAt", AT.toString());
+        var comments = IntStream.rangeClosed(3, 5)
+                .mapToObj(index -> {
+                    var comment = message(base + index, "Inline comment " + index);
+                    comment.put("path", "src/App.java");
+                    comment.put("line", 1);
+                    comment.put("diffHunk", "@@ -1 +1 @@");
+                    if (index > 3)
+                        comment.put("replyTo", Map.of("id", "node_" + (base + 3), "fullDatabaseId", base + 3));
+                    return comment;
+                })
+                .toList();
+        var replies = pageOf(comments);
+        if (!complete) replies.put("totalCount", comments.size() + 1);
+        var thread = Map.of(
+                "id",
+                "thread_" + base,
+                "path",
+                "src/App.java",
+                "line",
+                1,
+                "isResolved",
+                false,
+                "isOutdated",
+                false,
+                "isCollapsed",
+                false,
+                "comments",
+                replies);
+        answerDiscussion(
+                "GetPullRequestDiscussion",
+                "pullRequest",
+                Map.of(
+                        "comments", pageOf(List.of(message(base + 1, "Run both examples"))),
+                        "reviews", pageOf(List.of(review)),
+                        "reviewThreads", pageOf(List.of(thread))));
+
+        var outcome = discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(pull));
+
+        assertThat(outcome).isEqualTo(complete ? Outcome.WHOLE : Outcome.COUNT_MISMATCH);
+        assertThat(pullRequests.isDiscussionReadWhole(id)).isEqualTo(complete);
+        assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
+                .containsExactlyElementsOf(complete ? List.of("Run both examples") : List.of());
+        assertThat(jdbc.queryForList("SELECT body FROM pull_request_review WHERE pull_request_id=?", String.class, id))
+                .containsExactlyElementsOf(complete ? List.of("Ready to merge") : List.of());
+        assertThat(threads.findRecentIdsByPullRequestId(id, Pageable.unpaged())).hasSize(complete ? 1 : 0);
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? ORDER BY native_id",
+                        String.class,
+                        id))
+                .containsExactlyElementsOf(
+                        complete ? List.of("Inline comment 3", "Inline comment 4", "Inline comment 5") : List.of());
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM pull_request_review_comment WHERE pull_request_id=?"
+                                + " AND in_reply_to_id IS NOT NULL",
+                        Long.class,
+                        id))
+                .isEqualTo(complete ? 2L : 0L);
+        var metadata = JsonMapper.builder().build().createObjectNode();
+        metadata.put("repository_id", repositoryId);
+        metadata.put("repository_full_name", repositoryName);
+        metadata.put("pull_request_id", id);
+        metadata.put("pr_number", NUMBER);
+        var capture = ScmCaptureFixtures.context(metadata, workspaceId, false);
+        var sources = ScmDiscussionSource.PULL_REQUEST;
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var inline = context.getBean(PullRequestContentSource.class)
+                    .capture(capture, Set.of(PullRequestContentSource.COMMENTS));
+            var general =
+                    context.getBean(GeneralReviewCommentContentSource.class).capture(capture, sources);
+            var threadsRead = threadSource.capture(capture, sources);
+            for (var part : List.of(inline, general, threadsRead)) {
+                assertThat(part.completeness().values())
+                        .containsExactly(complete ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
+                if (!complete)
+                    assertThat(part.captureLimitations().values())
+                            .containsExactly(List.of("DISCUSSION_NOT_READ_WHOLE"));
+            }
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSupplyTheGitHubIssueCountOnlyAfterTheLastCommentPage(boolean more) {
+        var repository = context.getBean(RepositoryRepository.class)
+                .findByIdWithOrganization(repositoryId)
+                .orElseThrow();
+        var issues = context.getBean(IssueRepository.class);
+        var issue = new Issue();
+        issue.setProvider(repository.getProvider());
+        issue.setRepository(repository);
+        issue.setNativeId(base);
+        issue.setNumber(NUMBER);
+        issue.setTitle("Work");
+        issue.setState(Issue.State.OPEN);
+        issue.setCreatedAt(AT.toInstant());
+        issue.setUpdatedAt(AT.toInstant());
+        issue.setHtmlUrl("https://example.com/repo/issues/42");
+        var saved = issues.saveAndFlush(issue);
+        long id = saved.getId();
+        var page = pageOf(List.of(message(base + 1, "Run both examples")));
+        if (more) {
+            page.put("totalCount", 2);
+            page.put("pageInfo", Map.of("hasNextPage", true));
+        }
+        answerDiscussion("GetIssueComments", "issue", Map.of("comments", page));
+
+        var outcome = discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(saved));
+
+        assertThat(outcome).isEqualTo(more ? Outcome.PARTIAL_MORE_PAGES : Outcome.WHOLE);
+        assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
+                .containsExactlyElementsOf(more ? List.of() : List.of("Run both examples"));
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var stored = issues.findByIdWithRepository(id).orElseThrow();
+            if (more) assertThat(stored.getCommentsCount()).isNull();
+            else assertThat(stored.getCommentsCount()).isOne();
+            var metadata = JsonMapper.builder().build().createObjectNode();
+            metadata.put("repository_id", repositoryId);
+            metadata.put("issue_id", id);
+            var version = context.getBean(IssueEvidenceVersion.class).of(ScmEventPayload.IssueData.from(stored));
+            var capture =
+                    ScmCaptureFixtures.withVersion(ScmCaptureFixtures.context(metadata, workspaceId, true), version);
+            var kind = IssueContentSource.COMMENTS;
+            var result = context.getBean(IssueContentSource.class).capture(capture, Set.of(kind));
+            assertThat(result.completeness())
+                    .containsEntry(kind, more ? SourceCompleteness.PARTIAL : SourceCompleteness.COMPLETE);
+            if (more) assertThat(result.captureLimitations()).containsEntry(kind, List.of("COMMENT_COUNT_UNKNOWN"));
+        });
     }
 
     /** A provider with six threads: the first page holds five resolved ones. The sixth, still open, never arrives. */

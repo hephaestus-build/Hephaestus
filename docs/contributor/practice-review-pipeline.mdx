@@ -539,9 +539,15 @@ For GitHub work and GitLab issues, this read covers one page.
 
 For a pull request or a submitted review, GitHub supplies comments, reviews and threads.
 A review can have no inline comments, so the two webhook counts cannot prove that the discussion is empty.
-For a GitLab merge request, the sync reads successive pages of discussions up to its page limit.
-The discussion stays partial if a read fails, a rate limit stops it or any page or reply is missing.
-A later sync can complete the read.
+A GitHub pull request with more than 50 comments, reviews or threads stays partial until a full sync.
+The read covers 10 comments per thread, including the first comment. Further replies also need a full sync.
+
+For a GitLab merge request, each capture attempt that needs a partial discussion runs the full discussion sync.
+The sync waits when GitLab limits the rate and reads successive pages up to its page limit.
+A failed read, a stop at a rate limit or a missing page or reply leaves the discussion partial.
+
+Some readers of feedback cannot see internal notes on a GitLab issue or merge request, so capture skips these notes.
+The discussion stays partial and admission records `source_unavailable` to prevent a false claim that nobody discussed a topic.
 
 `discussion_read_whole` on a pull request is false when the last provider read did not reach the end of its threads, reviews or comments.
 The review-thread, inline-comment and general-comment sources are then `PARTIAL`, with the limitation `DISCUSSION_NOT_READ_WHOLE`.
@@ -851,8 +857,9 @@ Every session can also read the change and the checkout through Git.
 
 The runner gives each submission one deadline for verification. If a check exceeds its time limit, the runner returns a [verification timeout](./practice-review-glossary.mdx#runtime-terms) to the session. The session can continue.
 
+Thus, a session that uses only these tools reads and cites only its declared sources.
 `bash` and code in the session can still read every captured file. So these tools keep a session on its sources, but they are not a boundary.
-Freshness records only the sources that decide the practice's result.
+Admission refuses an undeclared citation. Freshness records only the sources that decide the practice's result.
 [ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md#update--2026-11-17-freshness-reads-a-practices-own-sources) accepts this gap and names its residual risk.
 
 An omitted source requires continuous reads from line 1 through EOF.
@@ -970,7 +977,8 @@ A check of the same result again gets the same answer, so an answer that a timeo
 The runner also records the codes in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
-Admission withholds a result that names any other source as `undeclared_source_cited`.
+Every session reads the change and the checkout through Git.
+Otherwise admission withholds the result as `undeclared_source_cited`.
 The runner refuses such a result first and gives the session a repair turn, so this reason guards against a runner defect.
 [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) decides it.
 

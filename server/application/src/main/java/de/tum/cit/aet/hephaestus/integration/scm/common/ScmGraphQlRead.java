@@ -14,6 +14,11 @@ public final class ScmGraphQlRead {
 
     private ScmGraphQlRead() {}
 
+    public static boolean rateLimited(ClientGraphQlResponse response) {
+        return ProviderReply.classify(ProviderReply.graphQlSignal(response, null, error -> false), Instant.now())
+                instanceof ProviderReply.Throttled;
+    }
+
     public static @Nullable ClientGraphQlResponse execute(GraphQlClient.RequestSpec request, Duration timeout) {
         return execute(Mono.defer(request::execute), timeout);
     }
