@@ -48,7 +48,7 @@ import {
 import { assessmentCacheExtension } from "./pi-assessment-cache.ts";
 import { CHANGE_ROOT, pinnedCheckout, readChange, safeRepositoryPath } from "./pi-change.ts";
 import { type DiagnosticValue, diagnose, errorKind, ms } from "./pi-diagnostics.ts";
-import { errorText } from "./pi-error-text.ts";
+import { errorText, HostCheckError } from "./pi-error-text.ts";
 import { waitForGateway } from "./pi-gateway-wait.ts";
 import {
 	type ModelWait,
@@ -498,7 +498,13 @@ type Recorded =
 			filled: string[];
 	  })
 	| { kind: "duplicate"; slug: string }
-	| { kind: "refused"; slug: string; reason: string; timedOutStep?: VerificationStep };
+	| { kind: "refused"; slug: string; reason: string; unfinished?: UnfinishedCheck };
+
+/** A check that the host could not finish. It names no fault in the result, so it spends no refusal. */
+interface UnfinishedCheck {
+	reason: "verification_timeout" | "host_check_failed";
+	step: VerificationStep;
+}
 
 const SUBMIT_VERIFICATION_MS = 25_000;
 
@@ -2008,7 +2014,12 @@ async function runReview(): Promise<void> {
 			validated = await validateFor(review, raw, deadline.signal);
 		} catch (error) {
 			if (error instanceof VerificationTimeoutError) {
-				return { kind: "refused", slug, reason: error.message, timedOutStep: error.step };
+				const unfinished = { reason: "verification_timeout", step: error.step } as const;
+				return { kind: "refused", slug, reason: error.message, unfinished };
+			}
+			if (error instanceof HostCheckError) {
+				const unfinished = { reason: "host_check_failed", step: error.step } as const;
+				return { kind: "refused", slug, reason: error.message, unfinished };
 			}
 			countRefusal(slug);
 			const reason = errorText(error);
@@ -2157,14 +2168,14 @@ async function runReview(): Promise<void> {
 			.join("\n");
 	}
 
-	function logRefusal(slug: string, reason: string, timedOutStep?: VerificationStep): void {
+	function logRefusal(slug: string, reason: string, unfinished?: UnfinishedCheck): void {
 		const state = sessionState();
 		// The reason quotes the model's result and the reviewed file, so the line names only its length.
 		diagnose("practice.result_refused", {
 			practice: practiceAt(slug),
 			reason_chars: reason.length,
-			reason: timedOutStep === undefined ? undefined : "verification_timeout",
-			verification_step: timedOutStep,
+			reason: unfinished?.reason,
+			verification_step: unfinished?.step,
 		});
 		if (state.currentTurn) {
 			state.currentTurn.refused += 1;
@@ -2205,7 +2216,7 @@ async function runReview(): Promise<void> {
 			const outcome = await record(params);
 			const stored = outcome.kind === "stored" || outcome.kind === "revised" ? 1 : 0;
 			if (outcome.kind === "refused") {
-				logRefusal(outcome.slug, outcome.reason, outcome.timedOutStep);
+				logRefusal(outcome.slug, outcome.reason, outcome.unfinished);
 			}
 			if (state.currentTurn) {
 				state.currentTurn.stored += stored;

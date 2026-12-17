@@ -173,6 +173,7 @@
 		"ratio": "ratio",
 		"reason": [
 			"ceiling_before_start",
+			"host_check_failed",
 			"identity",
 			"no_practice",
 			"off_format",

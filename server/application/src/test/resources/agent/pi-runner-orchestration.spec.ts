@@ -499,6 +499,30 @@ if (scenario !== undefined && scenario !== "") {
 			},
 		});
 	}
+	// The host cannot read its pinned Git objects while the first practice is reviewed.
+	let hostReadsFail = scenario === "verification-host-read";
+	if (scenario === "verification-host-read") {
+		const file = new URL("../../../main/resources/agent/pi-pinned-object.ts", import.meta.url);
+		const objects = await import("../../../main/resources/agent/pi-pinned-object.ts");
+		mock.module(file.href, {
+			exports: {
+				...objects,
+				repositoryObjects(repository: string) {
+					const source = objects.repositoryObjects(repository);
+					return {
+						...source,
+						async read(...args: Parameters<typeof source.read>) {
+							if (hostReadsFail) {
+								record("verification:host-read-failed");
+								throw new Error("EIO: i/o error, read");
+							}
+							return source.read(...args);
+						},
+					};
+				},
+			},
+		});
+	}
 	if (scenario === "verification-worker") {
 		class StuckWorker extends Worker {
 			override async terminate() {
@@ -1482,6 +1506,33 @@ if (scenario !== undefined && scenario !== "") {
 							assert.ok(currentSlug !== undefined && currentSlug !== "", text.slice(0, 400));
 							const report = tool("submit_result");
 							measuredTool = report;
+							if (scenario === "verification-host-read") {
+								const result = quotedProblem("Unsafe authentication call", {
+									sourceKind: "scm.repository.tree",
+									sourcePath: "repos/primary/.git/HEAD",
+									path: "src/Auth.java",
+									commit: readFileSync(nodePath.join(cwd, "history-sha"), "utf8"),
+									startLine: 2,
+									quote: "insecure();",
+								});
+								if (currentSlug === "second-practice") {
+									await report.execute("next-practice", result);
+									return;
+								}
+								if (prompts === 1) {
+									// More sends than the refusal limit allows. Each is checked again, because a host
+									// failure is not a refusal that an identical send can repeat.
+									for (let attempt = 1; attempt <= 9; attempt += 1) {
+										await assert.rejects(report.execute(`host-read-${attempt}`, result), {
+											message:
+												"test-practice: refused — host_check_failed (verify_citation). The host could not finish this check.",
+										});
+									}
+									hostReadsFail = false;
+									record("verification:refused");
+								}
+								return;
+							}
 							if (scenario === "verification-git" || scenario === "verification-worker") {
 								const result =
 									scenario === "verification-git"
@@ -2374,6 +2425,7 @@ if (scenario !== undefined && scenario !== "") {
 		"tree-citation",
 		"verification-worker",
 		"verification-git",
+		"verification-host-read",
 		"model-error",
 		"model-recovered-error",
 		"model-retry-failed",
@@ -2500,6 +2552,8 @@ if (scenario !== undefined && scenario !== "") {
 					"refuses a submission when its search worker never stops and measures the next practice",
 				"verification-git":
 					"refuses a submission when its Git read never returns and lets the next practice read history",
+				"verification-host-read":
+					"answers a failed host read without counting a refusal and leaves the practice not reached",
 				"measure-context-compact":
 					"restores the exact criterion before illustrations and leads when native turn preparation compacts",
 				"measure-context-missing":
@@ -4130,6 +4184,36 @@ for (const item of nullableCases) {
 								),
 							);
 							reached({ "test-practice": "NOT_REACHED", "second-practice": "EVALUATED" });
+							assert.equal(
+								candidatesIn(nodePath.join(cwd, "out/result.json")).get("second-practice")?.outcome,
+								"NOT_MET",
+							);
+							break;
+						}
+						case "verification-host-read": {
+							assert.equal(child.status, 0, child.stderr);
+							assert.deepEqual(
+								events.filter(
+									(event) =>
+										event.startsWith("verification:") || event.startsWith("stage:second-practice"),
+								),
+								[
+									...Array.from({ length: 9 }, () => "verification:host-read-failed"),
+									"verification:refused",
+									"verification:repair-turn",
+									"stage:second-practice",
+								],
+								child.stderr,
+							);
+							assert.match(
+								child.stderr,
+								/practice\.result_refused practice=0 reason_chars=\d+ reason=host_check_failed verification_step=verify_citation/u,
+							);
+							assert.doesNotMatch(child.stderr, /turn\.stopped .*stopped_by=loop/u);
+							reached({ "test-practice": "NOT_REACHED", "second-practice": "EVALUATED" });
+							// As after a timeout: the practice stays open for the repair turn, and ends only because
+							// the session sends nothing more.
+							ran({ "second-practice": "ok", "test-practice": "failed (off-format)" });
 							assert.equal(
 								candidatesIn(nodePath.join(cwd, "out/result.json")).get("second-practice")?.outcome,
 								"NOT_MET",
