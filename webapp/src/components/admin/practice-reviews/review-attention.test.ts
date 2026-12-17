@@ -46,6 +46,11 @@ describe("practiceMarker", () => {
 		expect(practiceMarker(counted(11, 4, 0, 5))).toBeUndefined();
 	});
 
+	it("marks nothing over a split with a withheld count", () => {
+		expect(practiceMarker({ ...counted(1, 0, 40, 0), notMet: null })).toBeUndefined();
+		expect(practiceMarker(null)).toBeUndefined();
+	});
+
 	it("marks nothing below 20 results", () => {
 		expect(practiceMarker(counted(0, 0, 19, 0))).toBeUndefined();
 	});
@@ -93,5 +98,13 @@ describe("needsALookFirst", () => {
 	it("keeps the order it was given when nothing needs a look", () => {
 		const rows = [row("a", counted(5, 0, 0, 0)), row("b", counted(3, 1, 0, 0))];
 		expect(needsALookFirst(rows).map(({ name }) => name)).toStrictEqual(["a", "b"]);
+	});
+});
+
+describe("needsALookFirst with withheld rows", () => {
+	it("keeps a withheld row after the shown rows", () => {
+		const withheld = { name: "withheld", results: null, resultsMarkedIncorrect: null };
+		const rows = needsALookFirst([withheld, row("shown", counted(30, 0, 0, 0))]);
+		expect(rows.map(({ name }) => name)).toStrictEqual(["shown", "withheld"]);
 	});
 });

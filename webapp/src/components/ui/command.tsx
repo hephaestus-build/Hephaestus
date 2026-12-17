@@ -1,11 +1,5 @@
-/**
- * ⚠️ Not a registry install. Hephaestus owns this file, and `shadcn add command` would replace it with
- * the cmdk version. UI SDK supplies the behavior: filtering, the highlight, keyboard and ARIA. This
- * file supplies shadcn's command look in our tokens, and the props. DESIGN.md § Behavior layer allows
- * UI SDK here, because Command is not an overlay; `CommandDialog` puts it in our own `ui/dialog`.
- *
- * Three parts differ from shadcn:
- *
+/* UI SDK handles filtering, highlighting, keyboard input and ARIA. CommandDialog owns the overlay.
+ * Deliberate choices:
  * 1. `CommandItemText` marks the segments that the search matched, which cmdk cannot.
  * 2. `CommandShortcut` shows a key cap that the caller formats, such as `SIDEBAR_SHORTCUT_LABEL`. It
  *    registers nothing: an item's `shortcut` prop would run the command a second time beside the
@@ -29,6 +23,7 @@ import { SearchIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "cn";
+
 import {
 	Dialog,
 	DialogContent,
@@ -36,10 +31,20 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { highlightedItem } from "@/components/ui/part-class";
 
 /** Only a string: UI SDK also takes a function of the part's state, which our parts do not. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
+/**
+ * **Use it** to find a page or run an action by name.
+ * **Not for** choosing a form value. Use Combobox.
+ *
+ * **Do** give each action a unique value and a short verb or page name.
+ * **Don't** register a shortcut twice. CommandShortcut only displays the keys.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/components/command) · [ARIA pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
+ */
 function Command({ className, ...props }: Styled<ComponentProps<typeof CommandPrimitive>>) {
 	return (
 		<CommandPrimitive
@@ -61,18 +66,21 @@ function CommandDialog({
 	description,
 	children,
 	className,
+	finalFocus,
 	...props
 }: Omit<ComponentProps<typeof Dialog>, "children"> & {
 	title: string;
 	description: string;
 	children: ReactNode;
 	className?: string;
+	finalFocus?: ComponentProps<typeof DialogContent>["finalFocus"];
 }) {
 	return (
 		<Dialog {...props}>
 			<DialogContent
 				showCloseButton={false}
 				motion="none"
+				finalFocus={finalFocus}
 				className={cn("top-[15svh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl", className)}
 			>
 				<DialogHeader className="sr-only">
@@ -85,6 +93,7 @@ function CommandDialog({
 	);
 }
 
+/** Filters commands and moves the highlight with the arrow keys. */
 function CommandInput({
 	className,
 	...props
@@ -103,6 +112,7 @@ function CommandInput({
 	);
 }
 
+/** Contains the matching commands and groups. */
 function CommandList({ className, ...props }: Styled<ComponentProps<typeof CommandListPrimitive>>) {
 	return (
 		<CommandListPrimitive
@@ -136,6 +146,7 @@ function CommandEmpty({
 	);
 }
 
+/** Collects related commands under one label. */
 function CommandGroup({
 	className,
 	...props
@@ -148,6 +159,7 @@ function CommandGroup({
 	);
 }
 
+/** Names the group of related commands. */
 function CommandGroupLabel({
 	className,
 	...props
@@ -160,6 +172,7 @@ function CommandGroupLabel({
 	);
 }
 
+/** Divides groups visually. */
 function CommandSeparator({
 	className,
 	...props
@@ -167,11 +180,13 @@ function CommandSeparator({
 	return <CommandSeparatorPrimitive className={cn("-mx-1 h-px bg-border", className)} {...props} />;
 }
 
+/** An action with a unique value and a searchable label. */
 function CommandItem({ className, ...props }: Styled<ComponentProps<typeof CommandItemPrimitive>>) {
 	return (
 		<CommandItemPrimitive
 			className={cn(
 				"relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
+				highlightedItem,
 				className,
 			)}
 			{...props}
@@ -179,6 +194,7 @@ function CommandItem({ className, ...props }: Styled<ComponentProps<typeof Comma
 	);
 }
 
+/** Places an icon beside the command name. */
 function CommandItemIcon({
 	className,
 	...props
@@ -229,3 +245,5 @@ export {
 	CommandSeparator,
 	CommandShortcut,
 };
+
+export { createCommandController } from "@ui-sdk/react/command";

@@ -2,10 +2,11 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
-/** Java checks each list against the code. This gate checks the reasons for changes against the PR base. */
+/** Java checks each list against the code. This gate checks the reasons for changes against the base. */
 export const BASELINE_DIRECTORY = "server/application/src/test/resources/architecture";
 
 /** Unexplained entries may only shrink. Other lists in this directory have their own approval rules. */
@@ -57,19 +58,6 @@ function git(args: readonly string[], cwd: string): string {
 	});
 }
 
-function baseRevision(cwd: string): string {
-	const configured = process.env.PR_BASE_SHA;
-	const base = configured === undefined || configured === "" ? "origin/main" : configured;
-	try {
-		return git(["rev-parse", "--verify", "--end-of-options", `${base}^{commit}`], cwd).trim();
-	} catch (error) {
-		throw new Error(
-			`${BASELINE_DIRECTORY}: base ${base} is unavailable. Run git fetch origin main, or set PR_BASE_SHA to the checked-out base commit.`,
-			{ cause: error },
-		);
-	}
-}
-
 export function baselineCount(name: string, source: string, base?: string): DebtCount[] {
 	if (!isDebt(source)) {
 		if (base !== undefined && isDebt(base)) {
@@ -93,7 +81,7 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 }
 
 export function measure(cwd: string): DebtCount[] {
-	const revision = baseRevision(cwd);
+	const revision = debtBase(BASELINE_DIRECTORY, cwd);
 	const listed = new Set(
 		git(["ls-tree", "--name-only", `${revision}:${BASELINE_DIRECTORY}`], cwd)
 			.split("\n")

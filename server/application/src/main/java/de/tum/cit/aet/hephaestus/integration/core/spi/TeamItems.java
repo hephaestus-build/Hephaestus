@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,4 +24,19 @@ public interface TeamItems {
      * and an item of another workspace.
      */
     Optional<UUID> newestAvailableVersion(long workspaceId, long teamItemId);
+
+    /** The stored kinds of the items, with the same scope and removal checks as {@link #teamOf}. */
+    Map<Long, String> kindsOf(long workspaceId, Collection<Long> teamItemIds);
+
+    /**
+     * The most recently created standing items of each named team, at most {@code perTeam} for each, in one read: by
+     * team, then by creation, newest first. A new version of an item does not move it. A removed item, an item of another workspace and an item of a team that is not named are left out.
+     */
+    List<StandingItem> newestStandingItems(long workspaceId, Collection<UUID> teamIds, int perTeam);
+
+    /**
+     * A standing item of a team, with its stored kind. {@code itemId} is its id in the item index, which a review and a
+     * trial name, not the team item's own id. An item that the index lacks is left out.
+     */
+    record StandingItem(UUID teamId, long itemId, String kind) {}
 }

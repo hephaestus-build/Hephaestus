@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.agent.config;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.workspace.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
@@ -36,9 +35,7 @@ class MemberAiReadinessAdapter implements MemberAiReadiness {
     @Transactional(readOnly = true)
     public Optional<AiRefusalReason> practiceReviewRefusal(long workspaceId, long accountId) {
         if (suppression.isAccountSuppressed(accountId)) return Optional.of(AiRefusalReason.PERSON_ERASED);
-        var decision = preferences.forDeveloper(workspaceId, accountId);
-        if (decision.choice() == AiChoice.NO_AI) return Optional.of(AiRefusalReason.NO_AI);
-        if (!decision.permitsAi()) return Optional.of(AiRefusalReason.CHOICE_REQUIRED);
+        if (!preferences.forDeveloper(accountId).permitsAi()) return Optional.of(AiRefusalReason.NO_AI);
         if (routing.bindingForPeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, List.<@Nullable Long>of(accountId))
                 .isEmpty()) return Optional.of(AiRefusalReason.UNAVAILABLE);
         return Optional.empty();

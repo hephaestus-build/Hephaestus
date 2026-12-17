@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth.ratelimit;
 
 import de.tum.cit.aet.hephaestus.core.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.core.auth.web.PublicActivityReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.core.auth.web.PublicUsageReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.core.security.HostAddresses;
@@ -97,7 +98,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         // limits refuse when the store cannot answer: a request that passed unchecked could guess codes.
         HOST_PAIRING("host-pairing", false, false, true, true),
         // A member's pairing page: the read, the approval and the refusal of a pairing request.
-        HOST_CODE_ENTRY("host-code-entry", true, false, true, true);
+        HOST_CODE_ENTRY("host-code-entry", true, false, true, true),
+        // An editor host's previews and submissions of team work, keyed by the session's account (ADR 0175).
+        HOST_SUBMISSION("host-submission", true, false),
+        // An editor host's reads of a review and of its team's items, which a plugin polls while the review runs.
+        HOST_REVIEW_READ("host-review-read", true, false);
 
         private final String namespace;
         /** Whether the limit keys by account (with IP fallback) vs. always by IP. */
@@ -238,7 +243,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/conversation/turns")) {
             return Endpoint.CONVERSATION_TURNS;
         }
-        if ("POST".equals(method) && path.matches("/workspaces/[^/]+/practices/review-requests")) {
+        // An editor host's review request spends the same budget of the account as a personal one from the app. They
+        // share one bucket only while the app token's subject is the account id, which the host session's key uses.
+        if ("POST".equals(method)
+                && (path.matches("/workspaces/[^/]+/practices/review-requests")
+                        || path.matches("/workspaces/[^/]+/host/teams/[^/]+/reviews"))) {
             return Endpoint.REVIEW_REQUEST;
         }
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/mcp")) {
@@ -261,6 +270,14 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                         && (path.matches("/user/host-pairings/[^/]+/refusal")
                                 || path.matches("/user/host-pairings/[^/]+/approval")))) {
             return Endpoint.HOST_CODE_ENTRY;
+        }
+        if ("POST".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+/(previews|submissions)")) {
+            return Endpoint.HOST_SUBMISSION;
+        }
+        // A plugin polls a review and its team's items, each with the account's own budget of host reads.
+        if (("GET".equals(method) || "HEAD".equals(method))
+                && path.matches("/workspaces/[^/]+/host/teams/[^/]+(/reviews/[^/]+)?")) {
+            return Endpoint.HOST_REVIEW_READ;
         }
         if ("POST".equals(method) && (path.equals("/web-vitals") || path.equals("/browser-faults"))) {
             return Endpoint.BROWSER_REPORTS;
@@ -287,6 +304,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             case HOST_PAIRING -> properties.hostPairing();
             case HOST_CODE_ENTRY -> properties.hostCodeEntry();
             case HOST_SESSION -> properties.hostSession();
+            case HOST_SUBMISSION -> properties.hostSubmission();
+            case HOST_REVIEW_READ -> properties.hostReviewRead();
         };
     }
 
@@ -312,6 +331,10 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if (auth instanceof JwtAuthenticationToken token) {
             Jwt jwt = token.getToken();
             return Optional.ofNullable(jwt.getSubject());
+        }
+        // An editor host's session names its account as a JWT subject does, so one account has one budget.
+        if (auth != null && auth.getPrincipal() instanceof AccountPrincipal account) {
+            return Optional.of(Long.toString(account.accountId()));
         }
         return Optional.empty();
     }

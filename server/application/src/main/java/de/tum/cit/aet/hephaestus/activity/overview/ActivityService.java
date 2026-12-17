@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.activity.overview;
 
 import de.tum.cit.aet.hephaestus.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.activity.overview.ActivityQueryRepository.WorkGroup;
+import de.tum.cit.aet.hephaestus.activity.overview.dto.ActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.core.security.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
@@ -35,16 +36,13 @@ public class ActivityService {
             @Nullable String team,
             Set<String> repositoryKeys,
             ActivityWorkFilterParams page) {
+        var repositories = people.repositories(workspaceId);
         peopleQueries.contributor(
                 workspaceId,
                 userId,
-                CurrentScmIdentityHolder.getAccountActorIds().contains(userId));
-        var selected = people.select(
-                workspaceId,
-                team,
-                repositoryKeys,
-                peopleQueries.teams(workspaceId),
-                peopleQueries.repositories(workspaceId));
+                CurrentScmIdentityHolder.getAccountActorIds().contains(userId),
+                repositories.stream().map(ActivityRepositoryDTO::id).toList());
+        var selected = people.select(workspaceId, team, repositoryKeys, peopleQueries.teams(workspaceId), repositories);
         return work(
                 new ActivityScope(workspaceId, Set.of(userId), selected.teamIds(), selected.repositoryIds()),
                 page.range(params, clock, () -> peopleQueries.findEarliest(selected)),
@@ -63,19 +61,16 @@ public class ActivityService {
             Set<String> repositoryKeys,
             ActivityPeopleRangeParams params,
             ActivityWorkFilterParams page) {
-        var selected = people.select(
-                workspaceId,
-                team,
-                repositoryKeys,
-                peopleQueries.teams(workspaceId),
-                peopleQueries.repositories(workspaceId));
+        var repositories = people.repositories(workspaceId);
+        var selected = people.select(workspaceId, team, repositoryKeys, peopleQueries.teams(workspaceId), repositories);
         Set<Long> actors;
         if (login != null) {
             long userId = scopes.member(workspaceId, login).getId();
             peopleQueries.contributor(
                     workspaceId,
                     userId,
-                    CurrentScmIdentityHolder.getAccountActorIds().contains(userId));
+                    CurrentScmIdentityHolder.getAccountActorIds().contains(userId),
+                    repositories.stream().map(ActivityRepositoryDTO::id).toList());
             actors = Set.of(userId);
         } else {
             actors = Set.copyOf(peopleQueries.findActorIds(selected));

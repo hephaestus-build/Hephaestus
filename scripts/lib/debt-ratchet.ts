@@ -41,6 +41,33 @@ export function ratchetProblems(
 	return problems;
 }
 
+/**
+ * The commit that a debt list is compared with. `PR_BASE_SHA` names it exactly. Without it, the base is where the
+ * branch left main: the tip of main can have fewer entries, and the branch did not add the ones that main removed.
+ */
+export function debtBase(label: string, cwd: string): string {
+	const git = (...args: string[]) =>
+		execFileSync("git", args, {
+			cwd,
+			encoding: "utf8",
+			env: environmentWithoutGitRepository(),
+			maxBuffer: CAPTURE_LIMIT_BYTES,
+		}).trim();
+	const configured = process.env.PR_BASE_SHA;
+	const isConfigured = configured !== undefined && configured !== "";
+	// Fail closed when the base is unavailable, including a shallow CI checkout.
+	try {
+		return isConfigured
+			? git("rev-parse", "--verify", "--end-of-options", `${configured}^{commit}`)
+			: git("merge-base", "HEAD", "origin/main");
+	} catch (error) {
+		throw new Error(
+			`${label}: base ${isConfigured ? configured : "origin/main"} is unavailable. Run git fetch origin main, or set PR_BASE_SHA to the checked-out base commit.`,
+			{ cause: error },
+		);
+	}
+}
+
 /** The first PR establishes a baseline. Later PRs may only remove identities from it. */
 export function checkDebtRatchet(actual: readonly string[], file: string, cwd: string): void {
 	const options = {
@@ -49,19 +76,7 @@ export function checkDebtRatchet(actual: readonly string[], file: string, cwd: s
 		env: environmentWithoutGitRepository(),
 		maxBuffer: CAPTURE_LIMIT_BYTES,
 	} as const;
-	const configuredBase = process.env.PR_BASE_SHA;
-	const base =
-		configuredBase === undefined || configuredBase === "" ? "origin/main" : configuredBase;
-	// Fail closed when the base is unavailable, including a shallow CI checkout.
-	let revision: string;
-	try {
-		revision = execFileSync("git", ["rev-parse", "--verify", `${base}^{commit}`], options).trim();
-	} catch (error) {
-		throw new Error(
-			`${file}: base ${base} is unavailable. Run git fetch origin main, or set PR_BASE_SHA to the checked-out base commit.`,
-			{ cause: error },
-		);
-	}
+	const revision = debtBase(file, cwd);
 	const exists = execFileSync(
 		"git",
 		["ls-tree", "--name-only", revision, "--", file],

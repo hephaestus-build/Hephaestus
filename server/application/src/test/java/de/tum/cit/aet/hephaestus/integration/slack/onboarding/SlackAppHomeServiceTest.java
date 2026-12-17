@@ -122,6 +122,8 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
         assertThat(rendered).contains("Enabled for you"); // conversation-status anchor
         assertThat(rendered)
                 .contains(
+                        "In the Messages tab, ask about your team's practices and ways of working.",
+                        "Ask in the app about your own work and feedback.",
                         "In Slack, Hephaestus replies in direct messages.",
                         "You can also read those replies in the app.");
         assertThat(rendered).contains("Linked as `octocat`"); // identity anchor

@@ -30,8 +30,8 @@ class TeamReviewEndings {
     private final TeamPlacePosts posts;
 
     /**
-     * For a path that never waits. The caller holds the review's key lock and the request. The order is the team, the
-     * record, then the thread, which is the last lock.
+     * For a path that skips held rows: it waits at most 200 ms at the post. The caller holds the review's key lock and
+     * the request. The order is the team, the record, then the thread, which is the last lock.
      *
      * @throws Busy while another transaction holds the team or the thread; the caller's transaction must roll back
      */
@@ -39,7 +39,35 @@ class TeamReviewEndings {
     public void withheldWithoutWaiting(ReviewScope.Team team, UUID review, UUID request, Enum<?> reason) {
         if (teams.tryHold(team.workspaceId(), team.teamId()).isEmpty()) throw new Busy();
         feedback.withheld(team.workspaceId(), review, reason);
-        var line = new TeamPost(
+        switch (posts.tryPost(line(team, review, request))) {
+            case TeamPostResult.Written _ -> {}
+            case TeamPostResult.AlreadyPosted _ -> {}
+            case TeamPostResult.Busy _ -> throw new Busy();
+            case TeamPostResult.Conflict _ ->
+                throw new IllegalStateException("The discussion of review " + review + " holds other feedback");
+        }
+    }
+
+    /**
+     * For a path that waits, such as a prepare or a commit: as {@link #withheldWithoutWaiting}, but it waits at each
+     * lock. The caller already holds the workspace row, the team's members and the request.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withheld(ReviewScope.Team team, UUID review, UUID request, Enum<?> reason) {
+        if (teams.hold(team.workspaceId(), team.teamId()).isEmpty())
+            throw new IllegalStateException("The team of review " + review + " is unknown");
+        feedback.withheld(team.workspaceId(), review, reason);
+        switch (posts.post(line(team, review, request))) {
+            case TeamPostResult.Written _ -> {}
+            case TeamPostResult.AlreadyPosted _ -> {}
+            case TeamPostResult.Busy _ -> throw new IllegalStateException("A waiting post reported a held row");
+            case TeamPostResult.Conflict _ ->
+                throw new IllegalStateException("The discussion of review " + review + " holds other feedback");
+        }
+    }
+
+    private static TeamPost line(ReviewScope.Team team, UUID review, UUID request) {
+        return new TeamPost(
                 team.workspaceId(),
                 team.teamId(),
                 review,
@@ -47,13 +75,6 @@ class TeamReviewEndings {
                 TeamMessageKind.REVIEW_FEEDBACK,
                 new TeamPost.NotComposed(),
                 List.of());
-        switch (posts.tryPost(line)) {
-            case TeamPostResult.Written _ -> {}
-            case TeamPostResult.AlreadyPosted _ -> {}
-            case TeamPostResult.Busy _ -> throw new Busy();
-            case TeamPostResult.Conflict _ ->
-                throw new IllegalStateException("The discussion of review " + review + " holds other feedback");
-        }
     }
 
     /** Another transaction holds a row that the ending needs. The next pass ends the review again. */

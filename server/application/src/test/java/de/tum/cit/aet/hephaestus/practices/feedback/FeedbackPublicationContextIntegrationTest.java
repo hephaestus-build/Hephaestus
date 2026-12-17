@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -25,7 +24,6 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
@@ -41,10 +39,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.dto.CreateFeedbackDecisionRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultMarkService;
@@ -59,7 +55,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
@@ -69,6 +64,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
@@ -133,9 +129,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     FeedbackDecisionService decisionService;
-
-    @Autowired
-    FeedbackContentDigest digests;
 
     @Autowired
     ResultMarkService marks;
@@ -379,7 +372,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                             : allowed(stage);
                 })
                 .when(gate)
-                .evaluate(any(), any(), anyBoolean());
+                .evaluate(any(), any());
     }
 
     /**
@@ -640,7 +633,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                     return allowed(stage);
                 })
                 .when(gate)
-                .evaluate(any(), any(), anyBoolean());
+                .evaluate(any(), any());
         var fences = new ArrayList<CompletableFuture<Boolean>>();
         var firstFence = CompletableFuture.supplyAsync(() -> fence(first));
         fences.add(firstFence);
@@ -680,106 +673,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             release.countDown();
             for (var future : fences) future.get(20, TimeUnit.SECONDS);
         }
-    }
-
-    @Test
-    void shouldCommitAStaleApprovalRefusalAndItsWithholding() {
-        when(gate.requiresApproval(any())).thenReturn(true);
-        UUID firstReview = review();
-        UUID secondReview = review();
-        String firstRead = contextFor(firstReview);
-        String secondRead = contextFor(secondReview);
-        var first = publicPiece(firstReview, "Name the missing failure case.", firstRead);
-        var second = publicPiece(secondReview, "Cover the empty input as well.", secondRead);
-        assertThat(feedback.findById(second).orElseThrow().getState()).isEqualTo(FeedbackState.AWAITING_APPROVAL);
-        assertThat(approve(first).refusal()).isNull();
-        newSender().send(workspace.getId(), first);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-
-        var refused = approve(second);
-        assertThat(refused.refusal()).isEqualTo(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
-        assertThat(refused.state()).isEqualTo(FeedbackState.WITHHELD);
-        var row = feedback.findById(second).orElseThrow();
-        assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
-        var approved = Objects.requireNonNull(row.getChecks().get(FeedbackCheckStage.APPROVED));
-        var check = approved.checks().getFirst();
-        assertThat(check.allowed()).isFalse();
-        assertThat(check.reason()).isEqualTo(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
-        assertThat(decisions.findLatestApproval(workspace.getId(), second)).isEmpty();
-        assertThat(sends.findById(second)).isEmpty();
-        assertThatThrownBy(() -> approve(second)).isInstanceOf(ResponseStatusException.class);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-    }
-
-    @Test
-    void shouldKeepAwaitingApprovalWhileAnotherWriteIsUnresolved() {
-        when(gate.requiresApproval(any())).thenReturn(true);
-        UUID review = review();
-        var piece = publicPiece(review, "Name the missing failure case.", contextFor(review));
-        sibling(developerId, itemId, FeedbackCopyState.WRITE_STARTED);
-        var refused = approve(piece);
-        assertThat(refused.refusal()).isEqualTo(FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED);
-        assertThat(refused.state()).isEqualTo(FeedbackState.AWAITING_APPROVAL);
-        var row = feedback.findById(piece).orElseThrow();
-        assertThat(row.getState()).isEqualTo(FeedbackState.AWAITING_APPROVAL);
-        var approved = Objects.requireNonNull(row.getChecks().get(FeedbackCheckStage.APPROVED));
-        assertThat(approved.checks().getFirst().reason()).isEqualTo(FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED);
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldAnswerConflictWithTheChangedHistoryCodeAndCommitTheWithholdingWhenAnApprovalIsStale() {
-        when(gate.requiresApproval(any())).thenReturn(true);
-        UUID firstReview = review();
-        UUID secondReview = review();
-        String firstRead = contextFor(firstReview);
-        String secondRead = contextFor(secondReview);
-        var first = publicPiece(firstReview, "Name the missing failure case.", firstRead);
-        var second = publicPiece(secondReview, "Cover the empty input as well.", secondRead);
-        assertThat(approve(first).refusal()).isNull();
-        newSender().send(workspace.getId(), first);
-        approveOverHttp(second)
-                .expectStatus()
-                .isEqualTo(409)
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.FEEDBACK_WITHHELD.uri().toString())
-                .jsonPath("$.withholdingReason")
-                .isEqualTo("PUBLIC_HISTORY_CHANGED")
-                .jsonPath("$.state")
-                .isEqualTo("WITHHELD");
-        var row = feedback.findById(second).orElseThrow();
-        assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
-        assertThat(decisions.findLatestApproval(workspace.getId(), second)).isEmpty();
-        assertThat(sends.findById(second)).isEmpty();
-        assertThat(provider.summaryCreates).isEqualTo(1);
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldAnswerConflictWithTheUnresolvedCodeAndKeepAwaitingApprovalWhenAnotherWriteIsUnknown() {
-        when(gate.requiresApproval(any())).thenReturn(true);
-        UUID review = review();
-        var piece = publicPiece(review, "Name the missing failure case.", contextFor(review));
-        sibling(developerId, itemId, FeedbackCopyState.WRITE_STARTED);
-        approveOverHttp(piece)
-                .expectStatus()
-                .isEqualTo(409)
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.FEEDBACK_WITHHELD.uri().toString())
-                .jsonPath("$.withholdingReason")
-                .isEqualTo("PUBLIC_DELIVERY_UNRESOLVED")
-                .jsonPath("$.state")
-                .isEqualTo("AWAITING_APPROVAL");
-        var row = feedback.findById(piece).orElseThrow();
-        assertThat(row.getState()).isEqualTo(FeedbackState.AWAITING_APPROVAL);
-        var approved = Objects.requireNonNull(row.getChecks().get(FeedbackCheckStage.APPROVED));
-        assertThat(approved.checks().getFirst().reason()).isEqualTo(FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED);
-        assertThat(decisions.findLatestApproval(workspace.getId(), piece)).isEmpty();
-        assertThat(sends.findById(piece)).isEmpty();
     }
 
     @ParameterizedTest
@@ -829,8 +722,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 workspace.getId(),
                 feedbackId,
                 developerId,
-                new FeedbackDecisionInput(
-                        FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
         assertThat(visibility.withdrawn(workspace.getId(), feedbackId)).isTrue();
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
         UUID nextReview = review();
@@ -911,7 +803,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                     feedbackId,
                     developerId,
                     new FeedbackDecisionInput(
-                            FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn.", null));
+                            FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
         else markedIncorrect();
         // The retraction replaced the post, and waits until the started note is proved (ADR 0151 decision 2).
         assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
@@ -1113,7 +1005,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                     feedbackId,
                     developerId,
                     new FeedbackDecisionInput(
-                            FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn.", null));
+                            FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
         client.post()
                 .uri(route() + "/" + feedbackId + "/recheck")
                 .headers(TestAuthUtils.withCurrentUser())
@@ -1385,7 +1277,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                             : allowed(stage);
                 })
                 .when(gate)
-                .evaluate(any(), any(), anyBoolean());
+                .evaluate(any(), any());
         marks.create(
                 workspace.getId(),
                 supportingResult.getId(),
@@ -1409,24 +1301,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     private enum Correction {
         WITHDRAWAL,
         INCORRECT_MARK
-    }
-
-    private FeedbackDecisionOutcome approve(UUID piece) {
-        return decisionService.decide(
-                workspace.getId(),
-                piece,
-                developerId,
-                new FeedbackDecisionInput(
-                        FeedbackDecisionAction.APPROVE, null, null, digests.current(workspace.getId(), piece)));
-    }
-
-    private WebTestClient.ResponseSpec approveOverHttp(UUID piece) {
-        return client.post()
-                .uri(route() + "/" + piece + "/decisions")
-                .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(new CreateFeedbackDecisionRequestDTO(
-                        FeedbackDecisionAction.APPROVE, null, null, digests.current(workspace.getId(), piece)))
-                .exchange();
     }
 
     /**
@@ -1535,6 +1409,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 mock(ResultHistoryQuery.class),
                 query,
                 new HistoryCopies(mock(PersonDataCopyRecorder.class)),
+                mock(HistoryCustodyQuery.class),
                 mock(RegisteredItemLabels.class),
                 mapper);
         return new ResultAdmissionService(

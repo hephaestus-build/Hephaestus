@@ -331,7 +331,7 @@ public class ClientSessionService {
             // Within the kind's grace only the secret rotated away last is a second window of the same holder.
             if (!kind.refreshGrace().isZero()
                     && session.isPreviousSecret(presentedHash, now.minus(kind.refreshGrace()))) {
-                metrics.recordClientRotationGrace(kind.name());
+                metrics.recordClientRotationGrace(kind);
                 HephaestusJwtIssuer.Token access = jwtIssuer.issueForClientSession(
                         session.getAccountId(), constraints(session, null), null, request);
                 recordRefresh(session);

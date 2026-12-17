@@ -236,6 +236,43 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     }
 
     @Test
+    void shouldCopyOnlyTheCommunicatedCardsCustodyAndCurrentness() {
+        var kept = negativeResult();
+        var omitted = negativeResult();
+        var shownJob = UUID.randomUUID();
+        var omittedJob = UUID.randomUUID();
+        when(authorize(kept).sourceJobIds()).thenReturn(List.of(shownJob));
+        when(authorize(omitted).sourceJobIds()).thenReturn(List.of(omittedJob));
+        omitted.end(ResultEndReason.REPLACED, AT);
+        results.saveAndFlush(omitted);
+        var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        var mask = JsonNodeFactory.instance.objectNode();
+        mask.putArray(FeedbackDisplayEvidence.OMITTED).add("1");
+        card.setComposition(mask);
+        feedback.saveAndFlush(card);
+        bind(card, kept);
+        basis.saveAndFlush(FeedbackBasis.builder()
+                .id(FeedbackIds.basis(card.getId(), omitted.getId(), null))
+                .workspaceId(workspace.getId())
+                .feedbackId(card.getId())
+                .resultId(omitted.getId())
+                .developerId(developerId)
+                .ordinal(1)
+                .build());
+
+        assertThat(history.forPrivateComposition(workspace.getId(), developerId, routes(kept), 10)
+                        .orElseThrow()
+                        .entries())
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.currentness()).isEqualTo(Currentness.CURRENT);
+                    assertThat(entry.feedback().copyAuthorityComplete()).isTrue();
+                    assertThat(entry.feedback().sourceJobIds()).containsExactly(shownJob);
+                    assertThat(entry.feedback().resultIds()).containsExactly(kept.getId());
+                });
+    }
+
+    @Test
     void shouldWithholdWordsTargetsAndRowsThePrivateHistoryMayNotCarry() {
         var proof = negativeResult();
         authorize(proof);
@@ -531,7 +568,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
             hidden.add(withheld.getId());
         }
 
-        var states = contextFile.buildPayload(workspace.getId(), developerId).get("feedbackStates");
+        var states =
+                contextFile.buildPayload(workspace.getId(), developerId, true).get("feedbackStates");
         assertThat(states.valueStream()
                         .map(row -> UUID.fromString(row.get("feedbackId").asString())))
                 .containsExactlyInAnyOrderElementsOf(visible);
@@ -1410,7 +1448,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .build());
     }
 
-    private void authorize(Result proof) {
+    private ResultHistoryEntry authorize(Result proof) {
         var custody = new HistoryCustody(true, false, List.of(), List.of(), List.of());
         when(publicPermission.custody(argThat(row -> row != null && row.id().equals(proof.getId()))))
                 .thenReturn(custody);
@@ -1428,5 +1466,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         when(permission.find(
                         workspace.getId(), proof.getId(), developerId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Optional.of(retained));
+        return retained;
     }
 }

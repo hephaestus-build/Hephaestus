@@ -16,4 +16,8 @@ public record FeedbackAnchor(
                 || (startLine != null && endLine != null && startLine > endLine))
             throw new IllegalArgumentException("Invalid feedback anchor");
     }
+
+    public boolean ranged() {
+        return startLine != null && endLine != null && startLine < endLine;
+    }
 }

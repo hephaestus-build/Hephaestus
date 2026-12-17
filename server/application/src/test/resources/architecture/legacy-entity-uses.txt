@@ -40,7 +40,6 @@ de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModel -> de.tum.cit.aet.heph
 de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentService -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
 de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
 de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnContexts -> de.tum.cit.aet.hephaestus.conversation.Conversation x1
-de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnContexts -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x2
 de.tum.cit.aet.hephaestus.agent.conversation.host.TurnSandboxRunKind -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x6
 de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x29
 de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x34
@@ -221,7 +220,7 @@ de.tum.cit.aet.hephaestus.integration.scm.workspace.team.TeamService -> de.tum.c
 de.tum.cit.aet.hephaestus.integration.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x13
 de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x2
-de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.conversation.Conversation x7
+de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.conversation.Conversation x5
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x7
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x2
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService$OwnMessage -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x3

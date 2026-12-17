@@ -205,7 +205,7 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
     Optional<SandboxRow> lockLiveToMark(
             @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
 
-    /** Marks a sandbox that received a repository's content; the caller holds it ({@link #lockLiveToMark}). */
+    /** Marks a sandbox that received context or repository content; the caller holds it ({@link #lockLiveToMark}). */
     @Modifying(flushAutomatically = true)
     @Query(value = """
             UPDATE agent_sandbox SET carries_source = true
@@ -222,7 +222,7 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
     boolean otherDeleting(
             @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
 
-    /** Whether the sandbox received a repository's content ({@link #markCarriesSource}). */
+    /** Whether the sandbox received context or repository content ({@link #markCarriesSource}). */
     @Query(value = """
             SELECT carries_source FROM agent_sandbox
              WHERE id = :id AND (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0))

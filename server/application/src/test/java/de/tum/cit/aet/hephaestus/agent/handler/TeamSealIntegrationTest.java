@@ -198,12 +198,21 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         assertThat(events(noAi) + events(unchosen) + events(blocked)).isEqualTo(3);
     }
 
-    /** T5: the team mentor, the workspace's rule for team AI, is off, whatever the members chose. */
+    /**
+     * T5: the team mentor, the workspace's rule for team AI, is off, whatever the members chose. The seal picks the
+     * producer once, so a rule that comes back on later gives this review no team message.
+     */
     @Test
-    void shouldGiveOnlyTheObservationsWhileTheWorkspaceRuleKeepsTeamWorkFromModels() {
+    void shouldGiveOnlyTheObservationsOfAReviewThatSealsWhileTheWorkspaceRuleIsOff() {
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspaceId);
+        var sealing = review(ReviewOrigin.REQUEST, team);
+        assertWithheld(sealing, FeedbackProducerReason.TEAM_AI_NOT_PERMITTED); // T5
 
-        assertWithheld(review(ReviewOrigin.REQUEST, team), FeedbackProducerReason.TEAM_AI_NOT_PERMITTED); // T5
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspaceId);
+
+        assertThat(seal(sealing)).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.INHERITED));
+        assertThat(teamFeedback(sealing)).containsExactly("WITHHELD:TEAM_AI_NOT_PERMITTED");
+        assertThat(events(sealing)).isZero();
     }
 
     @Test

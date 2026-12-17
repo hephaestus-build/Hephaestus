@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A weekly check-in that a person agreed with the mentor. It belongs to the account and has no workspace. A goal
- * Forget deletes the check-ins about the goal, and a check-in's delete takes its occurrences with it.
+ * Forget deletes the check-ins about the goal.
  */
 @Entity
 @PersonOwned

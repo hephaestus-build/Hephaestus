@@ -18,9 +18,7 @@ public enum ReviewReadinessBlocker {
     OUTSIDE_REVIEW_SCOPE,
     /** Review selection cannot take the member as a subject, such as without an enabled identity for the provider. */
     NOT_ELIGIBLE,
-    /** The workspace asks for an AI choice, and the member has not made one. */
-    CHOICE_REQUIRED,
-    /** No ready review model fits the member's AI choice, or the absence of one. */
+    /** No ready review model serves the member. */
     NO_MODEL,
     /** No practice that Hephaestus reviews is about the person who did the work. */
     NO_PRACTICE,

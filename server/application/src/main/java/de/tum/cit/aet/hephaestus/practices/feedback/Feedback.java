@@ -107,6 +107,16 @@ public class Feedback {
     @Setter(AccessLevel.PACKAGE)
     private JsonNode composition = JsonNodeFactory.instance.objectNode();
 
+    /**
+     * Whether {@link FeedbackCopiedIdentity} names every person whose words this feedback's composition read. When not,
+     * the people whom it names are everyone whose words the piece may hold. Only {@link FeedbackCopiedIdentities} sets
+     * it.
+     */
+    @ColumnDefault("false")
+    @Column(name = "copied_identities_recorded", nullable = false)
+    @Setter(AccessLevel.PACKAGE)
+    private boolean copiedIdentitiesRecorded;
+
     @Column(name = "replaces_id", nullable = true, columnDefinition = "UUID")
     private @Nullable UUID replacesId;
 

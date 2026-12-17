@@ -784,18 +784,29 @@ public class SlackMessageService implements AutoCloseable {
 
     private boolean isCurrentFullMember(
             long workspaceId, String teamId, String subject, Supplier<Optional<String>> credential) {
+        return currentFullMember(workspaceId, teamId, subject, credential, true).isPresent();
+    }
+
+    private Optional<JsonNode> currentFullMember(
+            long workspaceId,
+            String teamId,
+            String subject,
+            Supplier<Optional<String>> credential,
+            boolean directMessage) {
         MembershipStatus status;
         @Nullable Throwable cause = null;
+        Optional<JsonNode> member = Optional.empty();
         try {
             var token = credential.get();
-            status = token.isEmpty()
-                    ? MembershipStatus.CREDENTIAL
-                    : SlackMembership.status(
-                            callHonoringRateLimit(
-                                    SlackBackoff.interactive(time, rateLimitTracker, workspaceId),
-                                    () -> readMembership(token.get(), subject)),
-                            teamId,
-                            subject);
+            if (token.isEmpty()) {
+                status = MembershipStatus.CREDENTIAL;
+            } else {
+                var response = callHonoringRateLimit(
+                        SlackBackoff.interactive(time, rateLimitTracker, workspaceId),
+                        () -> readMembership(token.get(), subject));
+                status = SlackMembership.status(response, teamId, subject);
+                if (status == MembershipStatus.CONFIRMED) member = Optional.of(response.path("user"));
+            }
         } catch (CredentialUnreadableException | MissingCredentialKeyException unreadable) {
             status = MembershipStatus.CREDENTIAL;
         } catch (SlackApiException unavailable) {
@@ -815,12 +826,16 @@ public class SlackMessageService implements AutoCloseable {
         } catch (JacksonException malformed) {
             status = MembershipStatus.PAYLOAD;
         }
-        metrics.recordMembershipLookup(status);
+        if (directMessage) metrics.recordMembershipLookup(status);
         if (status.unconfirmed()) {
-            log.warn("Slack DM membership lookup failed: workspace={} reason={}", workspaceId, status.reason());
+            log.warn(
+                    "Slack {} membership lookup failed: workspace={} reason={}",
+                    directMessage ? "DM" : "channel",
+                    workspaceId,
+                    status.reason());
             throw new SlackMembershipUnavailableException(status, cause);
         }
-        return status == MembershipStatus.CONFIRMED;
+        return member;
     }
 
     private JsonNode readMembership(String token, String subject) throws IOException, SlackApiException {
@@ -834,36 +849,16 @@ public class SlackMessageService implements AutoCloseable {
         }
     }
 
-    /**
-     * The display name of a human Slack user of the team, read from Slack now; empty for a bot, an app, a deleted user
-     * or a user of another team.
-     */
+    /** Read the name and full membership from the same Slack response before adding a channel author to the roster. */
     public Optional<String> humanDisplayName(long workspaceId, String teamId, String subject) {
-        var token = resolveToken(workspaceId);
-        if (token.isEmpty()) throw new SlackSendException(workspaceId, subject, "no_active_slack_connection");
-        try {
-            var response = callHonoringRateLimit(
-                    SlackBackoff.interactive(time, rateLimitTracker, workspaceId),
-                    () -> slack.methods(token.get()).usersInfo(request -> request.user(subject)));
-            if (!response.isOk())
-                throw new SlackSendException(
-                        workspaceId, subject, response.getError() == null ? "unknown" : response.getError());
-            var user = response.getUser();
-            if (user == null
-                    || !subject.equals(user.getId())
-                    || !teamId.equals(user.getTeamId())
-                    || user.isBot()
-                    || user.isAppUser()
-                    || user.isDeleted()) return Optional.empty();
-            var profile = user.getProfile();
-            String name = profile == null ? null : profile.getDisplayName();
-            if (name == null || name.isBlank()) name = profile == null ? null : profile.getRealName();
-            if (name == null || name.isBlank()) name = user.getName();
-            if (name == null || name.isBlank()) return Optional.empty();
-            return Optional.of(name);
-        } catch (SlackApiException | IOException e) {
-            throw new SlackSendException(workspaceId, subject, "transport_failure", e);
-        }
+        return currentFullMember(workspaceId, teamId, subject, () -> resolveToken(workspaceId), false)
+                .flatMap(user -> {
+                    var profile = user.path("profile");
+                    String name = profile.path("display_name").asString("");
+                    if (name.isBlank()) name = profile.path("real_name").asString("");
+                    if (name.isBlank()) name = user.path("name").asString("");
+                    return name.isBlank() ? Optional.empty() : Optional.of(name);
+                });
     }
 
     public List<SlackConversationInfo> listConversations(long workspaceId) {

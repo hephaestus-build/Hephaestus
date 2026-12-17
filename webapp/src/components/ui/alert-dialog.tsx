@@ -16,22 +16,37 @@ import { DIALOG_MOTION } from "@/components/ui/popup-motion";
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
-/**
- * ⚠️ Diverges from the shadcn registry — re-vendoring drops the following; re-apply them.
+/*
+ * Deliberate choices:
  *
  * 1. `AlertDialogContent` gets a gutter (upstream's `w-full` runs edge to edge at exactly 320 px,
  *    where `max-w-xs` stops clamping) and the height bound `DialogContent` carries, for the same
  *    reason (WCAG 2.2 SC 1.4.10).
  * 2. `AlertDialogClose` is exported, for callers needing a dismiss outside the Cancel/Action pair.
  */
+/**
+ * **Use it** before someone loses work or changes access.
+ * **Not for** a reversible change. Offer Undo instead. For a form, use Dialog.
+ *
+ * Trigger opens Content over a backdrop. Header groups optional Media with the Title and Description
+ * that name and describe the decision. Put Cancel first in Footer so keyboard focus starts on the safe choice.
+ * Action is a button. The caller closes the dialog when the action succeeds.
+ *
+ * Do: pair “Keep editing” with “Discard” and say what will be lost.
+ * Don't: ask “Are you sure?” with “Yes” and “No”.
+ *
+ * [APG alert dialog](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/) · [UI SDK](https://ui-sdk.dev/docs/components/alert-dialog)
+ */
 function AlertDialog(props: React.ComponentProps<typeof AlertDialogPrimitive>) {
 	return <AlertDialogPrimitive {...props} />;
 }
 
+/** Opens the dialog and receives focus again when it closes. */
 function AlertDialogTrigger(props: React.ComponentProps<typeof AlertDialogTriggerPrimitive>) {
 	return <AlertDialogTriggerPrimitive {...props} />;
 }
 
+/** Displays the dialog over a backdrop and bounds its height to the viewport. */
 function AlertDialogContent({
 	className,
 	size = "default",
@@ -61,6 +76,7 @@ function AlertDialogContent({
 	);
 }
 
+/** Groups the title and description above the actions. */
 function AlertDialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -74,6 +90,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<"div">)
 	);
 }
 
+/** Groups the actions below the dialog body. */
 function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -87,6 +104,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">)
 	);
 }
 
+/** Places an optional illustration beside the decision. */
 function AlertDialogMedia({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -100,6 +118,7 @@ function AlertDialogMedia({ className, ...props }: React.ComponentProps<"div">) 
 	);
 }
 
+/** Gives the dialog its accessible name. */
 function AlertDialogTitle({
 	className,
 	...props
@@ -115,6 +134,7 @@ function AlertDialogTitle({
 	);
 }
 
+/** Explains the task or consequence to readers and screen readers. */
 function AlertDialogDescription({
 	className,
 	...props
@@ -130,10 +150,12 @@ function AlertDialogDescription({
 	);
 }
 
+/** Runs the proposed action. The caller decides when to close the dialog. */
 function AlertDialogAction({ className, ...props }: React.ComponentProps<typeof Button>) {
 	return <Button className={cn(className)} {...props} />;
 }
 
+/** Closes the dialog without taking the proposed action. */
 function AlertDialogCancel({
 	className,
 	variant = "outline",
@@ -150,6 +172,7 @@ function AlertDialogCancel({
 	);
 }
 
+/** Closes the dialog without submitting a form. */
 function AlertDialogClose({
 	className,
 	variant = "default",

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -344,10 +345,34 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         board.workspace(),
                         board.member(),
                         board.team(),
-                        newer.itemId(),
-                        newer.versionId(),
+                        new SubmittedVersions.Ref(newer.itemId(), newer.versionId()),
                         List.of(newerResultId)))
                 .containsKey(newerResultId);
+    }
+
+    @Test
+    void shouldKeepTheLaterReviewsResultWhenAChangedPracticeReviewsTheSameSubmittedVersionAgain() {
+        var board = teamBoard();
+        var version = submit(board, null, "Return cups at the counter");
+        var firstReview = request(board, version);
+        var firstResult = measure(board, firstReview, version);
+        transactions.executeWithoutResult(status -> practiceVersions.append(
+                practices.findById(board.practice()).orElseThrow(),
+                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.teamBoard(), "Return every cup"),
+                null));
+
+        var secondReview = request(board, version);
+        assertThat(secondReview).isNotEqualTo(firstReview);
+        var secondResult = measure(board, secondReview, version);
+
+        assertThat(results.findByIdAndWorkspaceId(firstResult, board.workspace())
+                        .orElseThrow()
+                        .getEndReason())
+                .isEqualTo(ResultEndReason.REPLACED);
+        assertThat(results.findByIdAndWorkspaceId(secondResult, board.workspace())
+                        .orElseThrow()
+                        .getEndedAt())
+                .isNull();
     }
 
     @Test
@@ -480,7 +505,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var setup = client.post()
                 .uri("/workspaces/{slug}/admin/team-projects/{team}/review-setup", slug, team)
                 .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(course)))
-                .bodyValue(Map.of("practiceId", practice, "requestKey", UUID.randomUUID()))
+                .bodyValue(Map.of("practiceIds", List.of(practice), "requestKey", UUID.randomUUID()))
                 .exchange()
                 .expectStatus()
                 .isCreated()

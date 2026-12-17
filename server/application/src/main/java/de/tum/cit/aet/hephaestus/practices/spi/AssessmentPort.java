@@ -24,12 +24,12 @@ public interface AssessmentPort {
     Optional<Observation> observationOfProblem(long workspaceId, long accountId, UUID problemId);
 
     /**
-     * The observations among {@code resultIds} that a review of {@code teamId} recorded on version {@code versionId} of
-     * the team's item {@code teamItemId}, linked to the team, and that the account may read now, by result id (ADR 0165,
-     * ADR 0167 decision 3): the content audience guard admits the account for each, the version is available, the
-     * item and the team stand, and no active erasure froze the observation. It checks no team membership of its own,
-     * so a caller with a narrower audience applies it first. It reads every check again at each call. It never names
-     * why an observation is missing.
+     * Returns observations that the team review recorded on the submitted version, keyed by result id.
+     * The content audience guard must admit the account for each observation (ADR 0165, ADR 0167 decision 3).
+     * The version must be available, the item and team must stand, and no active erasure may have frozen the observation.
+     * The submitters of the item must not be restricted, and the item's kind must have an attribution owner.
+     * The caller applies any narrower audience rule, and checks attribution again after the load and before rendering.
+     * The response gives no reason for an absent observation.
      */
     Map<UUID, TeamObservation> teamObservations(
             long workspaceId, long accountId, UUID teamId, long teamItemId, UUID versionId, Collection<UUID> resultIds);

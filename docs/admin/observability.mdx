@@ -19,6 +19,8 @@ The alert or the objective tells the operator when the answer needs work.
 | Question | Signal | Alert or objective |
 | --- | --- | --- |
 | Can provider activity be recorded? | `activity_events_failed_total` and `activity_events_recorded_total` | Investigate sustained failure increases. A write failure stays queued and retries within minutes. Inspect its exception in server logs. A vanished or unmonitored source ends its pending fact without a write and also increments the failure counter. No workspace or person labels are emitted |
+| Which producer took each sealed review, and why? | `agent_job_feedback_producer_total`, by `producer` and `reason` | None. Read it in [Find stalled or failed mentor review work](./production-operations-runbook#find-stalled-or-failed-mentor-review-work) |
+| Does a review by a person's own mentor wait or end with no decision? | `mentor_review_waiting_seconds`, by `stage`, and `mentor_review_request_ended_total`, by `state`, `end_reason` and `work` | `HephaestusMentorReviewStalled` |
 | Do item reviews end complete? | `practice_review_ended_total` | `HephaestusReviewsIncomplete` |
 | Which items got no result, and why? | `practice_review_items_ended_total`, by `state` and `reason` | `HephaestusReviewsIncomplete` |
 | Does feedback reach each destination, and why was it withheld? | `practice_feedback_settled_total`, by `destination`, `state` and `reason` | `HephaestusFeedbackDeliveriesFailing` |
@@ -58,10 +60,12 @@ The alert or the objective tells the operator when the answer needs work.
 | Do provider events arrive and get processed? | `webhook_publish_total`, `integration_consumer_*` | The webhook and provider event alerts |
 | Does a workspace sync wait for a new credential? | `workspace_sync_paused_total`, by `kind` and `reason` | None. Workspace admins receive the connection alert |
 | Does the GitLab sweep verify each note deletion? | `gitlab_note_reconciliation_unverified_total` counts issues and merge requests whose notes a sweep could not check | None. The next reconciliation checks them again, and the sync job of that workspace ends with a warning |
+| Does a GitLab item keep its stored row? | `scm_item_identity_refusals_total`, by `path`, counts GitLab items that Hephaestus did not store because another item holds their number | None. Only an admin action causes it. The [runbook](production-operations-runbook.mdx) gives the action |
 | Is the data safe? | The WAL archive, backup and volume metrics | The critical alerts |
 | Which release runs in each Pod? | `application_build_info` | None |
 | Did feedback whose write was in doubt reach the work? | `practice_feedback_readback_total` | `HephaestusFeedbackReadbackUnknown` |
 | Did Hephaestus resolve or reopen the threads it asked to? | `practice_feedback_thread_changes_total` | `HephaestusFeedbackThreadChangeFailing` |
+| Did the commands that people confirmed on their feedback cards take effect? | `practice_card_commands_total` | `HephaestusCardCommandsRefused` |
 | Do thread events of Hephaestus's own writes name its account? | `practice_feedback_thread_actor_mismatch_total` | `HephaestusFeedbackThreadActorMismatch` |
 | Is the monitoring itself working? | `up` | `HephaestusWatchdog`, at an outside dead-man check |
 | Does the cluster evaluate the rules of the release that runs? | The [monitoring stack](./monitoring#run-the-monitoring-stack), or the ConfigMap or the PrometheusRule of `observability.alertRules` | None |

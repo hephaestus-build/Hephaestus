@@ -13,10 +13,9 @@ const ready: WorkspaceSetupFacts = {
 	repositories: { status: "synced", repositories: 1 },
 	practiceReviews: { status: "on", automatic: true, onRequest: false },
 	practices: { status: "known", chosen: 3 },
-	reviewModel: { status: "known", unserved: [], memberTiers: 2 },
+	reviewModel: { status: "known", serves: true },
 	feedbackMode: {
 		status: "known",
-		approveFirst: 0,
 		onRequest: 0,
 		automatic: 3,
 		automaticWorkCopyOff: 0,
@@ -37,7 +36,6 @@ const automaticAllOffRow = (defaultWorkCopyEnabled: boolean) =>
 		...ready,
 		feedbackMode: {
 			status: "known",
-			approveFirst: 0,
 			onRequest: 0,
 			automatic: 0,
 			automaticWorkCopyOff: 3,
@@ -72,11 +70,7 @@ describe("workspace setup summary", () => {
 			{ practiceReviews: { status: "on", automatic: false, onRequest: false } },
 		],
 		["practices", "to-do", { practices: { status: "known", chosen: 0 } }],
-		[
-			"reviewModel",
-			"to-do",
-			{ reviewModel: { status: "known", unserved: ["IN_HOUSE", "CLOUD"], memberTiers: 2 } },
-		],
+		["reviewModel", "to-do", { reviewModel: { status: "known", serves: false } }],
 	] satisfies [keyof WorkspaceSetupFacts, string, Partial<WorkspaceSetupFacts>][])(
 		"leaves %s open as %s while members cannot get reviews",
 		(id, status, change) => {
@@ -88,12 +82,8 @@ describe("workspace setup summary", () => {
 		const partial: WorkspaceSetupFacts = {
 			...ready,
 			practiceReviews: { status: "on", automatic: false, onRequest: true },
-			reviewModel: { status: "known", unserved: ["CLOUD"], memberTiers: 2 },
 		};
-		expect(statusOf(partial)).toMatchObject({
-			practiceReviews: "incomplete",
-			reviewModel: "incomplete",
-		});
+		expect(statusOf(partial)).toMatchObject({ practiceReviews: "incomplete" });
 	});
 
 	it("never reads an unknown fact as set up", () => {
@@ -119,7 +109,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
 				automaticWorkCopyOff: 0,
@@ -149,7 +138,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 2,
 				automaticWorkCopyOff: 1,
@@ -167,7 +155,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 3,
 				automatic: 0,
 				automaticWorkCopyOff: 0,
@@ -186,7 +173,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
 				automaticWorkCopyOff: 0,
@@ -205,7 +191,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 2,
 				automaticWorkCopyOff: 1,
@@ -225,7 +210,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
 				automaticWorkCopyOff: 0,

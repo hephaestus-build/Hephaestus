@@ -145,7 +145,29 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE);
         if (!ScmFeedbackFormatter.carries(body, copy.writeMarker()))
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
+        var cited = copy.anchor();
+        if (!outdated && anchor != null && cited != null && cited.ranged() && !anchor.equals(cited)) {
+            if (!shiftedRange(node, anchor, cited))
+                return CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE);
+            return new CopyReadback(
+                    copy.copyId(), CopyReadback.Status.MOVED_BY_PROVIDER, body, rendered, cited, resolved, false);
+        }
         return new CopyReadback(copy.copyId(), CopyReadback.Status.FOUND, body, rendered, anchor, resolved, outdated);
+    }
+
+    /** GitHub reports both ranges on a current thread. A change to the span is not a shift. */
+    private static boolean shiftedRange(JsonNode thread, FeedbackAnchor current, FeedbackAnchor cited) {
+        Integer start = line(thread, "originalStartLine");
+        Integer end = line(thread, "originalLine");
+        return start != null
+                && end != null
+                && current.startLine() != null
+                && current.endLine() != null
+                && current.endLine() - end == current.startLine() - start
+                && current.path().equals(cited.path())
+                && current.side() == cited.side()
+                && start.equals(cited.startLine())
+                && end.equals(cited.endLine());
     }
 
     private static FeedbackAnchor anchor(JsonNode thread, boolean outdated) {

@@ -42,6 +42,7 @@ export function RemoveTeamProjectDialog({
 			confirmLabel="Remove team project"
 			onConfirm={onConfirm}
 			onClose={onClose}
+			agentHidden
 		/>
 	);
 }

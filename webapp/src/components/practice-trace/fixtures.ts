@@ -292,8 +292,6 @@ export const deniedFeedbackCheck: FeedbackCheck = {
 		evaluatedRolloutRevision: "5",
 		inScope: true,
 		evidenceAllowed: true,
-		modelAllowed: true,
-		deliveryEnabled: true,
 		incorrectBasis: false,
 		currentVersion: false,
 		approvalCurrent: true,

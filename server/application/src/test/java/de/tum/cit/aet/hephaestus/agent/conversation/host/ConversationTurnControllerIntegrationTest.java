@@ -373,7 +373,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 .andExpect(jsonPath("$.model.apiProtocol").value("openai-responses"))
                 .andExpect(jsonPath("$.model.modelId").value("test-model"))
                 .andExpect(jsonPath("$.situation").value(containsString(ConversationTurnEvidence.START)))
-                .andExpect(jsonPath("$.contextFolder").value(true))
+                .andExpect(jsonPath("$.loadContext").value(true))
                 .andReturn()
                 .getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);

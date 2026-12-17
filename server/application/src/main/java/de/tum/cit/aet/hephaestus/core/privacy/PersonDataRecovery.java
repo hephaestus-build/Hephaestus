@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -14,6 +16,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,6 +63,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         MANIFEST_INVALID,
         IDENTITY_INVALID,
         JOURNAL_STEP_MISSING,
+        ID_SEQUENCES,
         ERASURE_INCOMPLETE
     }
 
@@ -115,15 +119,27 @@ final class PersonDataRecovery implements SmartLifecycle {
     record TeamMemberRemoval(long workspaceId, UUID teamId, long accountId) {}
 
     /**
-     * A default project end that was set, with the keep-until it shortened versions to, or cleared: both are then null.
+     * A work end that was set, with the keep-until it shortened versions to, or cleared: both are then null. The team
+     * is set for one team project's end, and null for the workspace's end.
      */
     record WorkEndChange(
             long workspaceId,
-            @Nullable LocalDate defaultProjectEndsOn,
+            @Nullable UUID teamId,
+            @Nullable LocalDate endsOn,
             @Nullable Instant keepUntil) {}
 
     /** A conversation message that its developer deleted. */
     record MessageDeletion(long workspaceId, UUID entryId) {}
+
+    /**
+     * A developer's whole conversation in a workspace that they deleted: the entries {@code entryIds} that the delete
+     * erased, or without them every entry created at or before {@code through}.
+     */
+    record ConversationDeletion(
+            long workspaceId,
+            long accountId,
+            Instant through,
+            @Nullable List<UUID> entryIds) {}
 
     record NativeIdentity(
             String providerType,
@@ -175,7 +191,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                 throw new IllegalStateException();
             }
             List<Replay> declared = new ArrayList<>();
-            for (var fact : facts) declared.add(replay(fact, manifest.restorePoint(), strict, now));
+            Map<JournalIdSequence, Long> idMarks = new EnumMap<>(JournalIdSequence.class);
+            for (var fact : facts) {
+                declared.add(replay(fact, manifest.restorePoint(), strict, now));
+                JournalIdSequence.merge(idMarks, fact.idMarks());
+            }
             List<Replay> replays = journal.unapplied(declared);
             reason = FailureReason.JOURNAL_STEP_MISSING;
             if (replays.stream().anyMatch(replay -> !RecoveryOrder.STEPS.contains(replay.kind())))
@@ -189,6 +209,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             Long administrator = manifest.administratorAccountId();
             if (subjects.stream().anyMatch(Subject::needsAdministrator)
                     && (administrator == null || administrator <= 0)) throw new IllegalStateException();
+            reason = FailureReason.ID_SEQUENCES;
+            journal.reserveIds(declared, idMarks);
             reason = FailureReason.ERASURE_INCOMPLETE;
             steps.reapply(replays, manifest.restorePoint());
             int skippedStops = workspaceSteps.reapply(replays, manifest.restorePoint());
@@ -196,7 +218,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             steps.reapplyAccountFacts(replays, manifest.restorePoint());
             int releasesWithoutDisclosure =
                     researchSteps.reapply(replays, manifest.restorePoint()).size();
-            journal.recordReplayed(replays);
+            journal.recordReplayed(replays, manifest.restorePoint());
             running = true;
             log.atInfo()
                     .addKeyValue("event.name", "person_data.recovery.completed")
@@ -240,7 +262,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         Map<String, Object> refs = PrivacyJournalReferences.parse(Objects.requireNonNull(fact.refs()), strict);
         PrivacyJournalReferences.validate(Objects.requireNonNull(fact.kind()), refs);
         Instant recordedAt = fact.recordedAt();
-        // The last default project end of a workspace wins, so its facts need the order the journal recorded them in.
+        // The last end of a workspace or a team project wins, so its facts need the order that the journal recorded.
         if ((recordedAt == null && fact.kind() == PrivacyJournalKind.TEAM_WORK_END_CHANGED)
                 || (recordedAt != null && recordedAt.isAfter(now))
                 || refs.values().stream().anyMatch(value -> value instanceof Instant time && time.isAfter(now))) {
@@ -415,7 +437,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                 // listed it before that confirmation. Only a fact written before #5824, which had no rebuild, did not.
                 if (request.getState() == PersonDataRequest.State.FAILED
                         && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
-                    service.requestErasureInRecovery(
+                    resumeInRecovery(
                             id,
                             Objects.requireNonNull(administrator),
                             subject.externalCopiesRemoved(),
@@ -470,7 +492,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         Set<PersonIdentity> held = new HashSet<>();
         for (UUID id : interrupted) {
             // A replayed resolution covers a copy that recovery's rebuild found, as in reapplyPeople.
-            service.requestErasureInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
+            resumeInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
             var finished = finish(id, true, resolution, settled);
             if (finished.waiting()) held.addAll(scope(id).identities());
             outcome = outcome.plus(finished);
@@ -479,8 +501,22 @@ final class PersonDataRecovery implements SmartLifecycle {
                 identities.stream().filter(identity -> !held.contains(identity)).toList();
         if (rest.isEmpty()) return outcome;
         UUID id = service.preview(administratorId, null, rest).request().getId();
-        service.requestErasureInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
+        resumeInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
         return outcome.plus(finish(id, true, resolution, settled));
+    }
+
+    /**
+     * Starts or resumes a replayed erasure with the administrator's replayed resolution. A copy whose provider write is
+     * unresolved leaves the erasure admitted and waiting for an administrator with its hold: only a running server can
+     * check the copy's delivery, so it does not stop startup.
+     */
+    private void resumeInRecovery(
+            UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
+        try {
+            service.requestErasureInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
+        } catch (PersonDataCopyUnresolved unresolved) {
+            // The request records the wait, and finish counts it as waiting for an administrator.
+        }
     }
 
     private PersonScope scope(UUID request) {
@@ -498,12 +534,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                         && identity.teamId() != null
                         && identity.teamId().matches("T[A-Z0-9]+");
             case "OUTLINE" -> UUID.fromString(identity.subject()).toString().equals(identity.subject());
-            // An OIDC subject is an opaque string that its issuer chose; it has no workspace key.
-            case "OIDC" ->
-                identity.teamId() == null
+            default ->
+                ("OIDC".equals(identity.providerType()) || PersonSourceNamespace.memberOnly(identity.providerType()))
+                        && identity.teamId() == null
                         && !identity.subject().isBlank()
                         && identity.subject().length() <= 255;
-            default -> false;
         };
         if (!nativeSubject) throw new IllegalArgumentException();
         var providers = resolver.providers().stream()

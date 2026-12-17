@@ -44,6 +44,29 @@ await test("only a source captured whole counts as complete", () => {
 	});
 	assert.equal(result.availableSourceKinds.has("scm.repository.tree"), true);
 	assert.deepEqual([...result.completeSourceKinds], ["scm.pull-request.diff"]);
+	assert.deepEqual([...result.unreadOnlySourceKinds], []);
+});
+
+await test("a source whose capture left out only unread content is partial and unread-only", () => {
+	const left = (kind: string, ...limitations: string[]) => ({
+		...available(kind, "PARTIAL"),
+		state: { availability: "AVAILABLE", completeness: "PARTIAL", limitations },
+	});
+	const result = folderCitationIndex({
+		sources: [
+			left("team.work.elements", "IMAGE", "WIDGET"),
+			left("team.work.supporting", "IMAGE", "DRAWING"),
+			available("scm.review-threads", "PARTIAL"),
+		],
+		files: [],
+	});
+	assert.deepEqual([...result.partialSourceKinds].toSorted(), [
+		"scm.review-threads",
+		"team.work.elements",
+		"team.work.supporting",
+	]);
+	// A drawing can draw a relation, and a partial capture without codes names nothing it left out.
+	assert.deepEqual([...result.unreadOnlySourceKinds], ["team.work.elements"]);
 });
 
 await test("missing, duplicate and unsafe folder proofs fail closed", () => {

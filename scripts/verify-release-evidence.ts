@@ -23,6 +23,7 @@ import {
 import { isCommit } from "./commit-image-lock.ts";
 import { asString, readJsonFileSync } from "./lib/json.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
+import { readImageIndex } from "./lib/registry.ts";
 import {
 	releaseAtLeast,
 	releaseCertificateIdentity,
@@ -31,6 +32,7 @@ import {
 	releaseRepository,
 } from "./lib/release-identities.ts";
 import { sbomInventoryVersion } from "./lib/release-sbom-contract.ts";
+import { compareVersions, parseVersion, type Version } from "./lib/release-version.ts";
 import { webAppArtifact, WEB_APP_IMAGE, WEB_APP_STEM } from "./lib/web-app-scan.ts";
 import { assertOwnedCoverage } from "./owned-code-sbom.ts";
 import { scanOwnedSource } from "./owned-source-sbom.ts";
@@ -65,6 +67,15 @@ export const PLATFORM_INVENTORY = "platform-images.json";
 /** This release must include the checksum signature before its version is published. */
 export function requiresSignedEvidence(release: string): boolean {
 	return releaseAtLeast(release, "v0.86.2");
+}
+
+/** The first release whose evidence carries the installer's platform images. */
+const FIRST_PLATFORM_EVIDENCE = { major: 1, minor: 0, patch: 0, rc: 29 } satisfies Version;
+
+/** This release must declare its platform images: evidence that does not is changed, not historical. */
+export function requiresPlatformEvidence(release: string): boolean {
+	const version = parseVersion(release.replace(/^v/u, ""));
+	return version !== undefined && compareVersions(version, FIRST_PLATFORM_EVIDENCE) >= 0;
 }
 
 /** Enforce the inventory and scan that the signed manifest requires. */
@@ -464,7 +475,7 @@ function command(commandName: string, args: string[], capture = false, cwd?: str
 }
 
 /** Authenticate the evidence bytes before archived policy, advisory or native file identities are read. */
-function verifyEvidenceChecksums(directory: string, release: string): Set<string> {
+export function verifyEvidenceChecksums(directory: string, release: string): Set<string> {
 	const checksums = path.resolve(directory, "SHA256SUMS");
 	const bundle = `${checksums}.sigstore.json`;
 	if (!existsSync(bundle)) {
@@ -498,7 +509,7 @@ function verifyEvidenceChecksums(directory: string, release: string): Set<string
 	return files;
 }
 
-function requireChecksumCoverage(
+export function requireChecksumCoverage(
 	files: ReadonlySet<string> | undefined,
 	names: readonly string[],
 ): void {
@@ -558,10 +569,10 @@ function platformInventoryOf(
 	return declared || existsSync(file) ? readJsonFileSync(file) : undefined;
 }
 
-export function verifyReleaseEvidence(
+export async function verifyReleaseEvidence(
 	directory: string,
 	mode: VerificationMode = "verify",
-): Manifest {
+): Promise<Manifest> {
 	const manifestValue = readJsonFileSync(path.join(directory, "manifest.json"));
 	if (
 		!record(manifestValue) ||
@@ -680,13 +691,8 @@ export function verifyReleaseEvidence(
 		if (failed) {
 			throw new Error(`${subject.image} does not satisfy vulnerability policy`);
 		}
-		const index = readJsonFromCommand("docker", [
-			"buildx",
-			"imagetools",
-			"inspect",
-			`${subject.repository}@${subject.indexDigest}`,
-			"--raw",
-		]);
+		// The publisher's own index, not a mirror's copy: the check is that it still holds the digest.
+		const index = await readImageIndex(`${subject.repository}@${subject.indexDigest}`);
 		if (!indexContainsSubject(index, subject)) {
 			throw new Error(`${subject.image} index does not contain ${subject.platform} digest`);
 		}
@@ -714,10 +720,6 @@ export function verifyReleaseEvidence(
 		verifyIndexSignatures(manifest, release, asString(manifestValue.commit, "release commit"));
 	}
 	return manifest;
-}
-
-function readJsonFromCommand(name: string, args: string[]): unknown {
-	return JSON.parse(command(name, args, true)) as unknown;
 }
 
 function verifyIndexSignatures(manifest: Manifest, release: string, commit: string): void {
@@ -804,5 +806,5 @@ if (import.meta.main) {
 			);
 		}
 	}
-	verifyReleaseEvidence(directory, mode);
+	await verifyReleaseEvidence(directory, mode);
 }

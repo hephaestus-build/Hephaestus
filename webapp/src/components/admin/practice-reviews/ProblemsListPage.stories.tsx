@@ -68,6 +68,7 @@ export const NamesNoDeveloper = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText(`${reviewProblems.length} problems.`);
 		await expect(canvas.queryByRole("button", { name: "Developer" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Disagreement" })).toBeNull();
 		await expect(canvas.queryAllByRole("columnheader", { name: "Developer" })).toHaveLength(0);
 		await expect(canvas.queryByText("Unavailable developer")).toBeNull();
 	},

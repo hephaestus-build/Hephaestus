@@ -95,7 +95,8 @@ const shots: Shot[] = [
 		name: "feedback-mode",
 		route: `/w/${WORKSPACE}/admin/practices/review`,
 		role: "ADMIN",
-		ready: (page) => page.getByText("Approve first").first(),
+		ready: (page) => page.getByText("Post on the work", { exact: true }).first(),
+		inView: (page) => page.getByText("Post on the work", { exact: true }).first(),
 	},
 ];
 
@@ -136,7 +137,13 @@ async function open(
 		}
 		return route.fulfill({
 			status: response.status,
-			headers: Object.fromEntries(response.headers),
+			headers: {
+				...Object.fromEntries(response.headers),
+				// The fixture API is another origin than the app, which the server serves from its own.
+				// A cross-origin read sees only the headers a response exposes, and the conversation
+				// fails a read without its scope header.
+				"access-control-expose-headers": [...response.headers.keys()].join(", "),
+			},
 			body: Buffer.from(await response.arrayBuffer()),
 		});
 	});

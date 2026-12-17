@@ -782,7 +782,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldKeepTheItemWithoutAnEventUntilItsProviderVersionCanBeProved(IdentityProviderType type) {
+    void shouldKeepTheItemAndWithholdTheOccasionUntilItsProviderVersionCanBeProved(IdentityProviderType type) {
         var fixture = fixture(type);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
@@ -815,12 +815,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 null));
         var item = writer.upsert(new ItemRegistration(
                 fixture.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
+        // Without a version or a fence, a later read cannot prove it describes this work, so the occasion is withheld.
         assertThat(jdbc.queryForList(
-                        "SELECT item_version FROM item_event WHERE workspace_id=? AND item_id=?",
+                        "SELECT state || '|' || reason FROM item_event WHERE workspace_id=? AND item_id=?"
+                                + " AND item_version IS NULL",
                         String.class,
                         item.workspaceId(),
                         item.itemId()))
-                .isEmpty();
+                .containsExactly("WITHHELD|OCCASION_EVIDENCE_UNAVAILABLE");
         assertThat(jdbc.queryForList(
                         "SELECT (removed_at IS NULL)::text FROM item WHERE workspace_id=? AND id=?",
                         String.class,
@@ -839,12 +841,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         }));
         transactions.executeWithoutResult(status -> publisher.publishEvent(event));
         assertThat(jdbc.queryForList(
-                        "SELECT name || '|' || item_version || '|' || found_by FROM item_event WHERE workspace_id=?"
-                                + " AND item_id=?",
+                        "SELECT name || '|' || COALESCE(item_version, 'none') || '|' || found_by FROM item_event"
+                                + " WHERE workspace_id=? AND item_id=?",
                         String.class,
                         item.workspaceId(),
                         item.itemId()))
-                .containsExactly("scm.pull_request.opened|" + captured.value() + "|SYNC");
+                .containsExactlyInAnyOrder(
+                        "scm.pull_request.opened|none|SYNC", "scm.pull_request.opened|" + captured.value() + "|SYNC");
     }
 
     @Autowired

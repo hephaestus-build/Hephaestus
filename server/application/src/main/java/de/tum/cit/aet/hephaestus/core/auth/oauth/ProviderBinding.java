@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth.oauth;
 
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderClientRegistrationRepository;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Objects;
@@ -26,8 +27,13 @@ public class ProviderBinding {
 
     private final LoginProviderRepository providers;
     private final TransactionTemplate transactions;
+    private final LoginProviderClientRegistrationRepository registrations;
 
-    public ProviderBinding(LoginProviderRepository providers, PlatformTransactionManager transactionManager) {
+    public ProviderBinding(
+            LoginProviderRepository providers,
+            PlatformTransactionManager transactionManager,
+            LoginProviderClientRegistrationRepository registrations) {
+        this.registrations = registrations;
         this.providers = providers;
         this.transactions = new TransactionTemplate(transactionManager);
     }
@@ -37,6 +43,10 @@ public class ProviderBinding {
         return Objects.requireNonNull(transactions.execute(status -> {
             String current = providers
                     .findByRegistrationIdForShare(token.getAuthorizedClientRegistrationId())
+                    .filter(LoginProvider::isEnabled)
+                    .filter(row -> !row.getType().operatorPinned()
+                            || (token.getPrincipal() instanceof LinkedAccountPrincipal
+                                    && registrations.isApproved(row)))
                     .map(LoginProvider::registrationVersion)
                     .orElse(null);
             if (authenticated == null || !authenticated.equals(current)) {

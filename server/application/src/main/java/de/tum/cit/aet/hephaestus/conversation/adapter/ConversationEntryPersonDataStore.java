@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -18,6 +19,10 @@ import tools.jackson.databind.ObjectMapper;
  * Hephaestus put in a link.
  */
 class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
+    /** The selected rows as t and the entries that the app can still show as e. */
+    private static final String SHOWN_ENTRIES = "conversation_entry t JOIN conversation_entry e ON e.id = t.id"
+            + " AND NOT " + ConversationEntryRepository.CLEARED;
+
     private final String projection;
 
     ConversationEntryPersonDataStore(
@@ -40,9 +45,9 @@ class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
 
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-        // The selection names rows as t; the projection reads them as e.
-        return querySelected(projection, "conversation_entry t JOIN conversation_entry e ON e.id = t.id", selection)
-                .stream()
+        // A deleted conversation has no entry to show, erased ones included, so an export leaves out the entries at or
+        // before the marker of their tree. The predicate stays whole: erasure still removes those rows.
+        return querySelected(projection, SHOWN_ENTRIES, selection).stream()
                 .sorted(Comparator.comparing(row -> row.path("id").asString()))
                 .toList();
     }

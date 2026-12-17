@@ -25,6 +25,13 @@ import {
 	EmptyTitle,
 } from "@/components/ui/empty";
 import { TableCell, TableRow } from "@/components/ui/table";
+import {
+	exactCount,
+	REVIEW_FIGURE_WITHHELD,
+	shownFigure,
+	type ShownSum,
+	sumText,
+} from "@/lib/small-counts";
 
 import { OVERVIEW_TYPE } from "./overview-type-scale";
 import {
@@ -273,12 +280,68 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 }
 
 /** A count, muted when there is none of it; with `of`, out of that whole: "19 of 89". */
-function Count({ value, of }: { value: number; of?: number }) {
+function Count({ value, of }: { value: ShownSum; of?: ShownSum }) {
+	if (value.missing > 0) {
+		return <span className={cn("whitespace-normal", OVERVIEW_TYPE.meta)}>{sumText(value)}</span>;
+	}
+	const whole = of === undefined ? undefined : exactCount(of);
 	return (
-		<span className={cn(value === 0 && "text-muted-foreground")}>
-			{value}
-			{of !== undefined && of > 0 && <span className="text-muted-foreground"> of {of}</span>}
+		<span className={cn(value.count === 0 && "text-muted-foreground")}>
+			{value.count}
+			{whole !== undefined && whole > 0 && (
+				<span className="text-muted-foreground"> of {whole}</span>
+			)}
 		</span>
+	);
+}
+
+/** The cells of columns that the server withholds together: one cell that says so once. */
+function WithheldCells({ columns }: { columns: number }) {
+	return (
+		<TableCell colSpan={columns} data-label="Counts" className={cn(COUNT_CELL, OVERVIEW_TYPE.meta)}>
+			{REVIEW_FIGURE_WITHHELD}
+		</TableCell>
+	);
+}
+
+/** How many columns count observations, before the one that counts feedback. */
+const RESULT_COLUMNS = 5;
+
+type CountCell = [label: string, value: ShownSum, of?: ShownSum];
+
+/** The six counts of a row or of the totals, in the order of the columns. */
+function CountCells({
+	results,
+	feedback,
+	className,
+}: Pick<PracticeTotals, "results" | "feedback"> & { className?: string }) {
+	if (results === null && feedback === null) {
+		return <WithheldCells columns={RESULT_COLUMNS + 1} />;
+	}
+	const cells: CountCell[] = [];
+	if (results !== null) {
+		cells.push(
+			["Observations", results.total],
+			[NOT_MET, results.notMet, results.total],
+			[DOES_NOT_APPLY, results.doesNotApply, results.total],
+			[COULD_NOT_DETERMINE, results.couldNotDetermine, results.total],
+			[MARKED_INCORRECT.label, results.markedIncorrect, results.total],
+		);
+	}
+	if (feedback !== null) {
+		cells.push([DELIVERED, feedback.delivered, feedback.composed]);
+	}
+	const drawn = cells.map(([label, value, of]) => (
+		<TableCell key={label} numeric data-label={label} className={cn(COUNT_CELL, className)}>
+			<Count value={value} of={of} />
+		</TableCell>
+	));
+	return (
+		<>
+			{results === null && <WithheldCells columns={RESULT_COLUMNS} />}
+			{drawn}
+			{feedback === null && <WithheldCells columns={1} />}
+		</>
 	);
 }
 
@@ -287,27 +350,10 @@ function Count({ value, of }: { value: number; of?: number }) {
  * so the table and the tiles say the same.
  */
 function TotalsRow({ totals }: { totals: PracticeTotals }) {
-	const cells: [string, number, number?][] = [
-		["Observations", totals.results],
-		[NOT_MET, totals.notMet, totals.results],
-		[DOES_NOT_APPLY, totals.doesNotApply, totals.results],
-		[COULD_NOT_DETERMINE, totals.couldNotDetermine, totals.results],
-		[MARKED_INCORRECT.label, totals.markedIncorrect, totals.results],
-		[DELIVERED, totals.feedbackDelivered, totals.feedbackComposed],
-	];
 	return (
 		<TableRow variant="static" className={STACKED_FULL_WIDTH}>
 			<TableCell className="font-semibold">All practices</TableCell>
-			{cells.map(([label, value, of]) => (
-				<TableCell
-					key={label}
-					numeric
-					data-label={label}
-					className={cn(COUNT_CELL, "font-semibold")}
-				>
-					<Count value={value} of={of} />
-				</TableCell>
-			))}
+			<CountCells results={totals.results} feedback={totals.feedback} className="font-semibold" />
 			<TableCell />
 		</TableRow>
 	);
@@ -380,8 +426,28 @@ function Marker({ counts }: { counts: ReviewPracticeCounts }) {
 	);
 }
 
+/** A practice's counts as the cells draw them; a withheld row has neither. */
+function rowCounts({
+	results,
+	resultsMarkedIncorrect,
+	feedback,
+}: ReviewPracticeCounts): Pick<PracticeTotals, "results" | "feedback"> {
+	return {
+		results: results && {
+			total: slotsTotal(resultSlots(results)),
+			notMet: shownFigure(results.notMet),
+			doesNotApply: shownFigure(results.doesNotApply),
+			couldNotDetermine: shownFigure(results.couldNotDetermine),
+			markedIncorrect: shownFigure(resultsMarkedIncorrect),
+		},
+		feedback: feedback && {
+			delivered: familyCount(feedback, "DELIVERED"),
+			composed: feedbackComposed(feedback),
+		},
+	};
+}
+
 function PracticeCountsRow({ counts }: { counts: ReviewPracticeCounts }) {
-	const results = slotsTotal(resultSlots(counts.results));
 	return (
 		<PracticeTableRow
 			className={STACKED_FULL_WIDTH}
@@ -411,27 +477,7 @@ function PracticeCountsRow({ counts }: { counts: ReviewPracticeCounts }) {
 					<Marker counts={counts} />
 				</span>
 			</TableCell>
-			<TableCell numeric data-label="Observations" className={COUNT_CELL}>
-				<Count value={results} />
-			</TableCell>
-			<TableCell numeric data-label={NOT_MET} className={COUNT_CELL}>
-				<Count value={counts.results.notMet} of={results} />
-			</TableCell>
-			<TableCell numeric data-label={DOES_NOT_APPLY} className={COUNT_CELL}>
-				<Count value={counts.results.doesNotApply} of={results} />
-			</TableCell>
-			<TableCell numeric data-label={COULD_NOT_DETERMINE} className={COUNT_CELL}>
-				<Count value={counts.results.couldNotDetermine} of={results} />
-			</TableCell>
-			<TableCell numeric data-label={MARKED_INCORRECT.label} className={COUNT_CELL}>
-				<Count value={counts.resultsMarkedIncorrect} of={results} />
-			</TableCell>
-			<TableCell numeric data-label={DELIVERED} className={COUNT_CELL}>
-				<Count
-					value={familyCount(counts.feedback, "DELIVERED")}
-					of={feedbackComposed(counts.feedback)}
-				/>
-			</TableCell>
+			<CountCells {...rowCounts(counts)} />
 		</PracticeTableRow>
 	);
 }

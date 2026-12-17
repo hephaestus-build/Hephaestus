@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -55,6 +56,9 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
+    private ConversationContextLocks context;
+
+    @Autowired
     private DocumentFeedbackErasure documents;
 
     @Autowired
@@ -83,14 +87,12 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEraseOnlyThePullRequestRowsWhenTheScmMirrorIsErased() {
-        assertErases(
-                PULL_REQUEST,
-                ws -> transactions.executeWithoutResult(status -> events.publishEvent(new ScmMirrorErasedEvent(ws))));
+        assertErases(PULL_REQUEST, ws -> underTheFence(ws, () -> events.publishEvent(new ScmMirrorErasedEvent(ws))));
     }
 
     @Test
     void shouldEraseOnlyTheThreadRowsWhenSlackIsDisconnected() {
-        assertErases(THREAD, ws -> conversations.eraseAllConversationForWorkspace(ws));
+        assertErases(THREAD, ws -> underTheFence(ws, () -> conversations.eraseAllConversationForWorkspace(ws)));
     }
 
     /** A Slack channel erasure passes the channel's threads (SlackChannelErasure): only their rows go. */
@@ -100,9 +102,11 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         Derived erased = derive(erasedThread);
         Derived kept = derive(on(THREAD));
 
-        conversations.eraseForThreads(
-                scenario.workspace().getId(),
-                List.of(Objects.requireNonNull(erasedThread.item().getSourceId())));
+        long ws = scenario.workspace().getId();
+        underTheFence(
+                ws,
+                () -> conversations.eraseForThreads(
+                        ws, List.of(Objects.requireNonNull(erasedThread.item().getSourceId()))));
 
         assertThat(exists("result", erased.result())).isFalse();
         assertThat(exists("feedback", erased.feedback())).isFalse();
@@ -110,6 +114,14 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("feedback", kept.feedback())).isTrue();
         derived.values()
                 .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
+    }
+
+    /** Each erasure's production caller holds the workspace's context fence in its transaction. */
+    private void underTheFence(long ws, Runnable erasure) {
+        transactions.executeWithoutResult(status -> {
+            context.exclude(List.of(ws));
+            erasure.run();
+        });
     }
 
     private void assertErases(ItemKind erasedKind, Consumer<Long> erasure) {

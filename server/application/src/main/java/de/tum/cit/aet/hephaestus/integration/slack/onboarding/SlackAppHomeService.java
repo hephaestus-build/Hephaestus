@@ -186,7 +186,7 @@ public class SlackAppHomeService {
                 section(
                         s -> s.text(
                                 markdownText(
-                                        "*Context and privacy.* Hephaestus can use your linked project work and the messages you send in monitored channels, including recent ones from before a channel was activated. In Slack, Hephaestus replies in direct messages. You can also read those replies in the app."))));
+                                        "*Context and privacy.* In the app, Hephaestus can use your linked work and messages you allow from monitored channels. These can include recent messages from before a channel was activated. In Slack, Hephaestus replies in direct messages. You can also read those replies in the app."))));
     }
 
     record HomeOverviewState(
@@ -222,7 +222,7 @@ public class SlackAppHomeService {
         if (state.refusal().isPresent()) {
             return state.refusal().get().userMessage();
         }
-        return "*Get better at the work you already do.* Hephaestus is an AI mentor that helps you grow in the engineering practices your team values. In the Messages tab, ask about your feedback, PRs, reviews, issues, or team ways of working. Hephaestus replies in Slack direct messages, and you can also read the replies in the app.";
+        return "*Get better at the work you already do.* Hephaestus is an AI mentor that helps you grow in the engineering practices your team values. In the Messages tab, ask about your team's practices and ways of working. Ask in the app about your own work and feedback.";
     }
 
     private static String stateIcon(boolean ok) {
@@ -231,7 +231,7 @@ public class SlackAppHomeService {
 
     List<LayoutBlock> channelMessageBlocks(boolean allowed) {
         String status = allowed
-                ? "*Channel-message context is allowed.* Hephaestus may use the messages that you send in monitored channels as context for your private feedback and for Hephaestus’s answers. If you turn this off, Hephaestus stops future use and deletes the channel-message data that it collected from you."
+                ? "*Channel-message context is allowed.* Hephaestus may use your messages in monitored channels for your private feedback and for answers in the app. If you turn this off, Hephaestus stops future use and deletes the channel-message data that it collected from you."
                 : "*Channel-message context is not allowed.* Hephaestus does not use your messages in monitored channels.";
         return List.of(
                 section(s -> s.text(markdownText(status))),

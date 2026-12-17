@@ -51,5 +51,10 @@ class AuthEventWriterTest extends BaseUnitTest {
         assertThatCode(() -> writer.write(data)).doesNotThrowAnyException();
         // ...but it is observable.
         assertThat(registry.get("auth.audit.write_failed").counter().count()).isEqualTo(1.0);
+
+        // Inserted now in the caller's transaction, a failure is counted and reported here, not at the commit.
+        when(repository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("boom"));
+        assertThat(writer.writeNowInCurrentTransaction(data)).isFalse();
+        assertThat(registry.get("auth.audit.write_failed").counter().count()).isEqualTo(2.0);
     }
 }

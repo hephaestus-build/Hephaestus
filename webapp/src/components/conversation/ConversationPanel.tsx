@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, SquareArrowOutUpRight, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +25,7 @@ export interface ConversationPanelProps {
 	unread?: boolean;
 	/** Whether the panel is open, for a caller that closes it itself; left out, the panel keeps its own. */
 	open?: boolean;
-	onOpenChange?: (open: boolean) => void;
+	onOpenChange?: ComponentProps<typeof Drawer>["onOpenChange"];
 	/** Set while a thread is pushed over the conversation. Escape then goes back, not out. */
 	thread?: {
 		onBack: () => void;
@@ -69,7 +69,7 @@ export function ConversationPanel({
 					thread.onBack();
 					return;
 				}
-				onOpenChange?.(next);
+				onOpenChange?.(next, details);
 			}}
 		>
 			<Tooltip>

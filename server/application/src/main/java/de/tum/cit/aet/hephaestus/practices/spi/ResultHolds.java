@@ -11,4 +11,15 @@ public interface ResultHolds {
      * result stays unlocked. Requires a transaction.
      */
     void holdInIdOrder(long workspaceId, UUID teamId, Collection<UUID> resultIds, Collection<UUID> problemIds);
+
+    /**
+     * Share-locks the team's submitted versions among {@code versionIds} in id order, then holds the results as {@link
+     * #holdInIdOrder} does: the order in which the team guidance writer needs its sources held. Requires a transaction.
+     */
+    void holdWithVersions(
+            long workspaceId,
+            UUID teamId,
+            Collection<UUID> versionIds,
+            Collection<UUID> resultIds,
+            Collection<UUID> problemIds);
 }

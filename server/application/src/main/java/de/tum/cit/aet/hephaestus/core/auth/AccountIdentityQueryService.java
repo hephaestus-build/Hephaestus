@@ -100,7 +100,20 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
     @Transactional(readOnly = true)
     public Map<Long, List<IdentityView>> activeLinksForAccounts(Collection<Long> accountIds) {
         if (accountIds.isEmpty()) return Map.of();
-        return identityRepository.findActiveByAccountIds(accountIds).stream()
+        return identityRepository.findActiveLinksByAccountIds(accountIds).stream()
+                .collect(Collectors.groupingBy(
+                        IdentityRepository.ActiveLink::accountId,
+                        Collectors.mapping(
+                                link -> new IdentityView(
+                                        link.identityId(), link.providerId(), link.providerUserKey(), link.teamKey()),
+                                Collectors.toList())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, List<IdentityView>> linksForAccounts(Collection<Long> accountIds) {
+        if (accountIds.isEmpty()) return Map.of();
+        return identityRepository.findByAccountIds(accountIds).stream()
                 .collect(Collectors.groupingBy(
                         identity -> Objects.requireNonNull(identity.getAccount().getId()),
                         Collectors.mapping(this::toView, Collectors.toList())));
@@ -114,6 +127,14 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
         }
         return identityRepository
                 .findActiveByProviderSubject(providerId, subject, teamId)
+                .map(link -> link.getAccount().getId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Long> resolveHolderAccountId(Long providerId, String subject, String teamId) {
+        return identityRepository.findByExactKey(providerId, subject, teamId).stream()
+                .findFirst()
                 .map(link -> link.getAccount().getId());
     }
 

@@ -1,17 +1,28 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { AskTeamQuestionForm } from "./AskTeamQuestionForm";
+import { ACTED_ON_RECORD } from "./decision-fixtures";
 import {
 	DISCUSSION,
 	LATER_REVIEW_THREAD,
+	QUESTION,
 	REVIEW_THREAD,
 	UNAVAILABLE_REVIEW_THREAD,
+	YOU,
 } from "./fixtures";
+import { ProblemDecisionAction } from "./ProblemDecisionAction";
 import {
 	type ProjectObservation,
 	ProjectReviewPage,
 	type ProjectReviewState,
+	DISCUSSION_HEADING_ID,
+	REVIEW_HEADING_ID,
 } from "./ProjectReviewPage";
+import { TakeBackTeamQuestion } from "./TakeBackTeamQuestion";
+import type { TeamMemberWords } from "./team-place-entries";
+import { TeamDecisionList } from "./TeamDecisionList";
+import { WithdrawTeamVersion } from "./WithdrawTeamVersion";
 
 const OBSERVATIONS: ProjectObservation[] = [
 	{
@@ -118,6 +129,10 @@ const READY: ProjectReviewState = {
 	},
 };
 
+const WITHDRAW = (
+	<WithdrawTeamVersion versionNumber={2} onWithdraw={fn()} headingId={REVIEW_HEADING_ID} />
+);
+
 const meta = preview.meta({
 	component: ProjectReviewPage,
 	parameters: { layout: "fullscreen" },
@@ -136,7 +151,7 @@ export const Default = meta.story({
 			canvas.getByRole("heading", { level: 1, name: "Journey map, version 2" }),
 		).toBeVisible();
 		await expect(
-			canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li" }),
+			canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li > span" }),
 		).toBeVisible();
 		await expect(
 			canvas.getByRole("link", { name: "See what this review covered" }),
@@ -154,7 +169,7 @@ export const Discussion = meta.story({
 		const discussion = canvas.getByRole("region", { name: "Discussion" });
 		await expect(
 			// Only the messages: a message's own citations and sources are lists too.
-			[...discussion.querySelectorAll(":scope > [role=list] > [role=listitem]")].map(
+			[...discussion.querySelectorAll(":scope > div > [role=list] > [role=listitem]")].map(
 				(item) => item.textContent,
 			),
 		).toStrictEqual([
@@ -186,7 +201,7 @@ export const DiscussionLoading = meta.story({
 		const discussion = canvas.getByRole("region", { name: "Discussion" });
 		await expect(within(discussion).queryByRole("listitem")).toBeNull();
 		await expect(
-			canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li" }),
+			canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li > span" }),
 		).toBeVisible();
 	},
 });
@@ -304,10 +319,11 @@ export const VersionUnavailable = meta.story({
 
 /** The work that the review read ended after the page loaded the review. */
 export const EvidenceGone = meta.story({
-	args: { state: { ...READY, observations: { status: "gone" } } },
+	args: { state: { ...READY, observations: { status: "gone" } }, withdraw: WITHDRAW },
 	play: async ({ canvas }) => {
 		const observations = canvas.getByRole("region", { name: "Observations" });
 		await expect(observations).toHaveTextContent("Evidence no longer available");
+		await expect(canvas.queryByRole("button", { name: "Withdraw this version" })).toBeNull();
 	},
 });
 
@@ -376,5 +392,118 @@ export const SectionError = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Observations could not load")).toBeVisible();
+	},
+});
+
+const DECISION_PROBLEM_ID = "p1000000-0000-4000-8000-000000000001";
+
+/** The team's decisions below the observations, and a button on each problem that opens the form to record one. */
+export const WithDecisions = meta.story({
+	args: {
+		decisions: (
+			<TeamDecisionList
+				state={{
+					status: "ready",
+					records: [{ ...ACTED_ON_RECORD, problemId: DECISION_PROBLEM_ID }],
+				}}
+			/>
+		),
+		problemDecision: (problem) => (
+			<ProblemDecisionAction
+				hasDecision={problem.id === DECISION_PROBLEM_ID}
+				open={false}
+				onOpenChange={fn()}
+			>
+				{null}
+			</ProblemDecisionAction>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Team decisions" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Record a new decision" })).toBeVisible();
+	},
+});
+
+/** A review whose content is gone shows no decisions and no way to record one. */
+export const UnavailableHasNoDecisions = meta.story({
+	args: {
+		state: { ...READY, review: UNAVAILABLE_REVIEW_THREAD },
+		decisions: <TeamDecisionList state={{ status: "ready", records: [ACTED_ON_RECORD] }} />,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("heading", { name: "Team decisions" })).toBeNull();
+	},
+});
+
+/** A member can withdraw the version that the review read, for the whole team. */
+export const WithWithdraw = meta.story({
+	args: { withdraw: WITHDRAW },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Withdraw this version" })).toBeVisible();
+	},
+});
+
+/** A version that has ended cannot be withdrawn again. The page claims no observations and no empty review. */
+export const UnavailableHasNoWithdraw = meta.story({
+	args: {
+		state: { ...READY, review: UNAVAILABLE_REVIEW_THREAD },
+		reviews: { status: "ready", threads: [LATER_REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD] },
+		withdraw: WITHDRAW,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Withdraw this version" })).toBeNull();
+		await expect(
+			canvas.getByText(/Evidence no longer available\. The observations/u),
+		).toBeVisible();
+		await expect(canvas.queryByText("This review recorded no observations.")).toBeNull();
+	},
+});
+
+const OWN_WAITING_QUESTION = {
+	...QUESTION,
+	id: "a1000000-0000-4000-8000-000000000020",
+	author: YOU,
+	text: "Should we test the caregiver lane before the next version?",
+	answerState: "WAITING",
+} satisfies TeamMemberWords;
+
+const NOT_ANSWERED_QUESTION = {
+	...QUESTION,
+	id: "a1000000-0000-4000-8000-000000000021",
+	text: "Which interview should we read again?",
+	answerState: "NOT_ANSWERED",
+} satisfies TeamMemberWords;
+
+/**
+ * A question says where Hephaestus's answer stands, the reader can take back their own question, and the form to ask
+ * comes after the messages.
+ */
+export const WithQuestions = meta.story({
+	args: {
+		state: {
+			...READY,
+			discussion: {
+				status: "ready",
+				entries: [
+					...DISCUSSION,
+					{ kind: "MEMBER", message: NOT_ANSWERED_QUESTION },
+					{ kind: "MEMBER", message: OWN_WAITING_QUESTION },
+				],
+			},
+		},
+		askQuestion: <AskTeamQuestionForm text="" onTextChange={fn()} onAsk={fn()} />,
+		memberMessageAction: (message) =>
+			message.author.you ? (
+				<TakeBackTeamQuestion onTakeBack={fn()} headingId={DISCUSSION_HEADING_ID} />
+			) : null,
+	},
+	play: async ({ canvas }) => {
+		const discussion = canvas.getByRole("region", { name: "Discussion" });
+		await expect(
+			within(discussion).getByText("Hephaestus did not answer this question."),
+		).toBeVisible();
+		await expect(within(discussion).getByText(/Hephaestus has not answered yet/u)).toBeVisible();
+		await expect(within(discussion).getAllByRole("button", { name: "Take back" })).toHaveLength(1);
+		await expect(within(discussion).getByRole("textbox", { name: "Your question" })).toBeVisible();
 	},
 });

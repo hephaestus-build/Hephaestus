@@ -74,7 +74,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
     void shouldStoreOnlyTheVerifiedSourceNamespaceForAnActiveConnection(IntegrationKind kind) {
         Connection connection = candidate(kind, config(kind), IntegrationState.ACTIVE);
         source(kind, connection);
@@ -110,13 +110,14 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     private static Stream<Arguments> inactiveConnections() {
         return Stream.of(IntegrationKind.values())
+                .filter(kind -> kind != IntegrationKind.FIGMA)
                 .flatMap(kind -> Stream.of(IntegrationState.values())
                         .filter(state -> state != IntegrationState.ACTIVE)
                         .map(state -> Arguments.of(kind, state)));
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
     void shouldRefuseAConnectionRetaggedToAnotherProvider(IntegrationKind kind) {
         Connection connection = candidate(kind, config(kind), IntegrationState.ACTIVE);
         source(kind, connection);
@@ -138,7 +139,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
     void shouldRetrySelectionWithoutStoringTheOldRouteWhenConfigurationChangesUnderTheLock(IntegrationKind kind) {
         Connection connection = candidate(kind, config(kind), IntegrationState.ACTIVE);
         source(kind, connection);
@@ -460,6 +461,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     private static ConnectionConfig config(IntegrationKind kind) {
         return switch (kind) {
+            case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
             case GITHUB -> new ConnectionConfig.GitHubAppConfig(17L, "org", null, Set.of());
             case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 31L, 41L, Set.of(), null);
             case SLACK -> new ConnectionConfig.SlackConfig("team", null, null, Set.of());
@@ -470,6 +472,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     private static ConnectionConfig changedConfig(IntegrationKind kind) {
         return switch (kind) {
+            case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
             case GITHUB -> new ConnectionConfig.GitHubAppConfig(17L, "new-org", null, Set.of());
             case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 32L, 41L, Set.of(), null);
             case SLACK -> new ConnectionConfig.SlackConfig("new-team", null, null, Set.of());
@@ -480,6 +483,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     private static String subject(IntegrationKind kind) {
         return switch (kind) {
+            case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
             case GITHUB -> "github.org.repo.issues";
             case GITLAB -> "gitlab.?connection.11.push";
             case SLACK -> "slack.team.message";
@@ -489,6 +493,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     private static String namespace(IntegrationKind kind) {
         return switch (kind) {
+            case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
             case GITHUB -> "https://github.com";
             case GITLAB -> "https://gitlab.example.test";
             case SLACK -> "https://slack.com";
@@ -498,6 +503,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     private static Map<String, String> headers(IntegrationKind kind) {
         return switch (kind) {
+            case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
             case GITHUB -> Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "17");
             case GITLAB ->
                 Map.of(

@@ -79,15 +79,9 @@ final class GitLabDiscussionNotes {
     }
 
     static boolean placesRange(String body, LineNote item) {
-        return ranged(item.anchor())
+        return item.anchor().ranged()
                 && ScmFeedbackFormatter.carries(body, GitLabLineNoteWriter.RANGE_PLACEMENT)
                 && ScmFeedbackFormatter.carries(body, item.writeMarker());
-    }
-
-    static boolean ranged(FeedbackAnchor anchor) {
-        Integer start = anchor.startLine();
-        Integer end = anchor.endLine();
-        return start != null && end != null && start < end;
     }
 
     static String encodedPath(String path) {

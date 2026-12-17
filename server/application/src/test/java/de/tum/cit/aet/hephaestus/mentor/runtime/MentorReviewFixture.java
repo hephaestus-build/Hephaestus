@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderTyp
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -46,6 +48,21 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 workspace,
                 account);
         return new MentorReviewFixture(owner, account, workspace);
+    }
+
+    /** A review of the workspace with no job, for a row that only has to name one. */
+    static UUID reviewRow(JdbcTemplate owner, long workspace) {
+        Long item = owner.queryForObject(
+                """
+                INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'test.item', ?, now())
+                RETURNING id
+                """, Long.class, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        UUID review = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind, audience)
+                VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL')
+                """, review, workspace, item);
+        return review;
     }
 
     /** A pull request review that the seal pinned to {@code producer} and that its job closed, with that job. */
@@ -109,15 +126,23 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         return copy;
     }
 
-    /** The live work-place handoff that the sealed job wrote for the mentor's composer. */
+    /**
+     * The live work-place handoff that the sealed job wrote for the mentor's composer. It keeps no file and names the
+     * job's one ready receipt as its capture. Its keys are in canonical order, so its digest is the scope's.
+     */
     void handoff(UUID job) {
+        UUID receipt = Objects.requireNonNull(owner.queryForObject(
+                "SELECT id FROM person_evidence_copy WHERE job_id = ? AND state = 'READY'", UUID.class, job));
+        String copy = "{\"attempt\":0,\"copyId\":\"" + receipt + "\"}";
+        String payload = "{\"capture\":" + copy + ",\"copies\":[" + copy + "],\"files\":{},\"version\":1}";
         owner.update(
                 "INSERT INTO work_place_handoff(id, workspace_id, review_id, job_id, item_id, producer, payload,"
                         + " payload_digest, expires_at, created_at)"
                         + " SELECT gen_random_uuid(), j.workspace_id, j.review_id, j.id, r.item_id, 'COMPOSER',"
-                        + " '{}'::jsonb, ?, now() + interval '2 hours', now()"
+                        + " CAST(? AS jsonb), ?, now() + interval '2 hours', now()"
                         + " FROM review_job j JOIN review r ON r.id = j.review_id WHERE j.id = ?",
-                "c".repeat(64),
+                payload,
+                ProvenanceDigest.sha256Hex(payload.getBytes(StandardCharsets.UTF_8)),
                 job);
     }
 
@@ -144,7 +169,8 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         return new ReviewScope.WorkPlace(workspace, item);
     }
 
-    private static long linkedAccount(
+    /** An account with a linked GitHub identity, which the person-data write fence admits. */
+    static long linkedAccount(
             AccountRepository accounts, IdentityRepository identities, IdentityProviderRepository providers) {
         Account saved = accounts.saveAndFlush(new Account("Mentor review author"));
         IdentityProvider github = providers

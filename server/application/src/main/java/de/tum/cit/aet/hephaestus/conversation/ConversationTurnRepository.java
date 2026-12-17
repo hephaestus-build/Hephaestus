@@ -62,6 +62,7 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
             WHERE t.workspaceId = :workspaceId AND t.surface = :surface
               AND t.status IN (de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Status.QUEUED,
                                de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Status.RUNNING)
+            ORDER BY t.id
             """)
     List<ConversationTurn> findActiveByWorkspaceIdAndSurface(
             @Param("workspaceId") Long workspaceId, @Param("surface") ConversationTurn.Surface surface);
@@ -178,27 +179,6 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
                     + " FOR UPDATE SKIP LOCKED",
             nativeQuery = true)
     Optional<ConversationTurn> lockClaimedByRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
-
-    interface ErasedTurnRow {
-        UUID getId();
-
-        long getWorkspaceId();
-    }
-
-    /** Queued digests redacted by a replica that did not end their runs. Lock the turns before the runs. */
-    @Query(value = """
-            SELECT t.id AS id, t.workspace_id AS "workspaceId" FROM conversation_turn t
-            WHERE t.workspace_id IN (:workspaceIds)
-              AND (CAST(:conversationId AS uuid) IS NULL OR t.conversation_id = :conversationId)
-              AND t.status = 'QUEUED'
-              AND EXISTS (SELECT 1 FROM conversation_entry e WHERE e.workspace_id = t.workspace_id
-                            AND e.turn_id = t.id AND e.kind = 'DIGEST' AND e.redacted_at IS NOT NULL)
-            ORDER BY t.id LIMIT :limit FOR UPDATE OF t SKIP LOCKED
-            """, nativeQuery = true)
-    List<ErasedTurnRow> lockErasedQueuedDigests(
-            @Param("workspaceIds") Collection<Long> workspaceIds,
-            @Param("conversationId") @Nullable UUID conversationId,
-            @Param("limit") int limit);
 
     @Query("""
             SELECT COUNT(t) FROM ConversationTurn t
@@ -335,6 +315,39 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
     @Query(value = "SELECT set_config('synchronous_commit', 'off', true)", nativeQuery = true)
     String commitWithoutFlushWait();
 
+    /**
+     * Locks every turn of an account in a workspace that can still store an answer, before the caller locks the tree's
+     * main conversation: a turn's end locks its turn first ({@link ConversationTurnService#end}).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT t FROM ConversationTurn t WHERE t.workspaceId = :workspaceId AND t.accountId = :accountId
+              AND (t.status IN (de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Status.QUEUED,
+                                de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Status.RUNNING)
+                   OR (t.status = de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Status.STOPPED AND
+            """ + HELD_RUN + """
+                   ))
+            ORDER BY t.id
+            """)
+    List<ConversationTurn> lockActiveByWorkspaceIdAndAccountId(
+            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
+    /**
+     * The queued turns of an account that ask one of these entries. The ids are one array parameter: a whole
+     * conversation has more entries than a statement takes parameters.
+     */
+    @Query(value = """
+            SELECT t.id FROM conversation_turn t
+            WHERE t.workspace_id = :workspaceId AND t.account_id = :accountId AND t.status = 'QUEUED'
+              AND EXISTS (SELECT 1 FROM conversation_entry e
+                          WHERE e.workspace_id = t.workspace_id AND e.turn_id = t.id
+                            AND e.id = ANY(CAST(:entryIds AS uuid[])))
+            """, nativeQuery = true)
+    List<UUID> findQueuedAsking(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("entryIds") UUID[] entryIds);
+
     /** Running or stopped-but-held attempts can still settle an answer. Lock turns before cancelling their runs. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
@@ -344,14 +357,13 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
             """ + HELD_RUN + """
                    )
                    OR (t.status = de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Status.QUEUED
-                      AND EXISTS (SELECT 1 FROM ConversationEntry e
-                                  WHERE e.workspaceId = t.workspaceId AND e.turnId = t.id AND e.id IN :entryIds)))
+                       AND t.id IN :queuedIds))
             ORDER BY t.id
             """)
     List<ConversationTurn> lockForHistoryRemoval(
             @Param("workspaceId") long workspaceId,
             @Param("accountId") long accountId,
-            @Param("entryIds") List<UUID> entryIds);
+            @Param("queuedIds") List<UUID> queuedIds);
 
     /** Tests the frame against the current scope and attempt, including a normal stop's last partial. */
     @Query(value = """

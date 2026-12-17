@@ -262,10 +262,6 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReportNoModelAndThePracticesEventsWhenNoReviewModelIsSetUp() {
-        jdbc.sql("UPDATE practice SET feedback_mode='APPROVE_FIRST' WHERE id=:id")
-                .param("id", scenario.practice().getId())
-                .update();
-
         get("/practice-profile/overview")
                 .expectStatus()
                 .isOk()
@@ -273,9 +269,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.reviewReadiness.blocker")
                 .isEqualTo("NO_MODEL")
                 .jsonPath("$.reviewReadiness.events[0]")
-                .isEqualTo("scm.pull_request.opened")
-                .jsonPath("$.reviewReadiness.approvalBeforePosting")
-                .isEqualTo(true);
+                .isEqualTo("scm.pull_request.opened");
     }
 
     @Test

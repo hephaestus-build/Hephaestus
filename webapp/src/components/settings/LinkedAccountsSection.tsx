@@ -38,15 +38,14 @@ import { asDate, formatDate } from "@/lib/dates";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { firstNonBlank, hasText } from "@/lib/text";
 
-/** Providers that can only be *linked* from Settings — they are never a sign-in method. */
-const LINK_ONLY_PROVIDER_TYPES = new Set(["SLACK", "OUTLINE"]);
+import { LINK_ONLY_PROVIDER_TYPES } from "@/lib/sign-in-providers";
 
 /**
  * The identities the server counts as a way in when it refuses to disconnect the last one. Named
  * rather than derived from the link-only set: the server counts no other type, so an identity of a
  * type not listed here never holds the account's last sign-in.
  */
-const SIGN_IN_PROVIDER_TYPES = new Set(["GITHUB", "GITLAB", "OIDC"]);
+const SIGN_IN_PROVIDER_TYPES = new Set(["GITHUB", "GITLAB", "OIDC", "FIGMA"]);
 
 const signsIn = (identity: IdentityView) =>
 	SIGN_IN_PROVIDER_TYPES.has(identity.providerType.toUpperCase());
@@ -61,7 +60,7 @@ const PER_INSTANCE_PROVIDER_TYPES = new Set(["GITLAB", "OUTLINE", "OIDC"]);
 type LinkableProvider = IdentityProviderView & { registrationId: string };
 
 /**
- * Why each link-only account is worth connecting. Both are linked, never signed in with, so the copy
+ * Why each link-only account is worth connecting. These accounts are linked, never signed in with, so the copy
  * has to earn the click on its own — the account it links to is not a way into Hephaestus.
  */
 const LINK_ONLY_RATIONALE: Record<string, string> = {
@@ -190,7 +189,7 @@ export function LinkedAccountsSection({
 
 	// Slack and Outline link an identity but are never a way in, so they cannot be offered among the
 	// sign-in providers — they get their own explained CTA instead. An instance can run SEVERAL of
-	// either (Outline is unique on (type, base_url), one row per deployment), so this is a list and
+	// a type (Outline is unique on (type, base_url), one row per deployment), so this is a list and
 	// never a single `find(...)` match; each unconnected one is named by its display name.
 	const linkOnlyProviders = linkableProviders.filter(
 		(provider): provider is LinkableProvider =>
@@ -202,7 +201,7 @@ export function LinkedAccountsSection({
 	);
 
 	const signInCount = identities.filter(signsIn).length;
-	// A GitHub, GitLab or OIDC provider offered below would let the last one go; Slack and Outline would not.
+	// A sign-in provider offered below would let the last one go; Slack and Outline would not.
 	const canConnectSignIn = signInProviders.some(
 		(provider) =>
 			SIGN_IN_PROVIDER_TYPES.has(provider.providerType?.toUpperCase() ?? "") &&
@@ -228,12 +227,15 @@ export function LinkedAccountsSection({
 					{identities.map((identity) => {
 						const Icon = getProviderIcon(identity.providerType);
 						// An OIDC subject is an opaque key, never a name: the server names the identity by its provider.
-						const name =
-							firstNonBlank(
-								identity.displayName,
-								identity.username,
-								identity.providerType.toUpperCase() === "OIDC" ? undefined : identity.subject,
-							) ?? getProviderLabel(identity.providerType, "Account");
+						const figma = identity.providerType === "FIGMA";
+						const linkedAt = asDate(identity.linkedAt);
+						const name = figma
+							? "Figma account"
+							: (firstNonBlank(
+									identity.displayName,
+									identity.username,
+									identity.providerType.toUpperCase() === "OIDC" ? undefined : identity.subject,
+								) ?? getProviderLabel(identity.providerType, "Account"));
 						const lastLogin = asDate(identity.lastLoginAt);
 
 						return (
@@ -250,7 +252,10 @@ export function LinkedAccountsSection({
 											</Badge>
 										)}
 									</ItemTitle>
-									{lastLogin && (
+									{figma && linkedAt && (
+										<ItemDescription>Connected {formatDate(linkedAt)}</ItemDescription>
+									)}
+									{!figma && lastLogin && (
 										<ItemDescription>Last sign-in {formatDate(lastLogin)}</ItemDescription>
 									)}
 								</ItemContent>
@@ -448,7 +453,7 @@ function UnlinkControl({
 					<AlertDialogDescription>
 						{isLinkOnly
 							? `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time from User settings.`
-							: `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can reconnect it at any time by signing in with ${provider} again.`}
+							: `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again in User settings.`}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

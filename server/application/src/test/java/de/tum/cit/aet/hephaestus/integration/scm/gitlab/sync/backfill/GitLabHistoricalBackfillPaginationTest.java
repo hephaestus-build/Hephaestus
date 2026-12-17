@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRep
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueProcessor;
@@ -480,7 +481,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                 GitLabIssueProcessor.SyncIssueData data = invocation.getArgument(0);
                 if (failing.contains(data.globalId())) throw new IllegalStateException("Unstorable work item");
                 storedIds.add(Objects.requireNonNull(data.globalId()));
-                return new Issue();
+                return new GitLabItemWrite.Stored<>(new Issue());
             });
             return new GitLabIssueSyncService(
                     provider, handler, processor, mock(GitLabNoteSyncService.class), properties, admission);
@@ -498,7 +499,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                 storedIds.add(Objects.requireNonNull(data.globalId()));
                 var pullRequest = new PullRequest();
                 pullRequest.setDiscussionReadWhole(true);
-                return pullRequest;
+                return new GitLabItemWrite.Stored<>(pullRequest);
             });
             return new GitLabMergeRequestSyncService(
                     provider,

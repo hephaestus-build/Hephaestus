@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.Reposit
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
@@ -443,7 +444,8 @@ class GitLabRouteAdmissionTest {
             when(users.tryAcquireLoginLock("alice", PROVIDER_ID)).thenReturn(true);
             GitLabProperties properties = mock(GitLabProperties.class);
             when(properties.defaultServerUrl()).thenReturn(ORIGIN);
-            GitLabUserService realUsers = new GitLabUserService(users, properties, mock(), mock());
+            GitLabUserService realUsers =
+                    new GitLabUserService(users, mock(ErasedScmPeople.class), properties, mock(), mock());
             GitLabWebhookUser forged = new GitLabWebhookUser(9L, "bob", "Bob", "https://evil/avatar", "bob@evil");
 
             assertThat(admission.admit(

@@ -115,7 +115,7 @@ public class AgentSandboxes {
          */
         RUN_HELD,
         /**
-         * A conversation turn received a repository's content in it. A later attempt could read that content from a
+         * A conversation turn received context or repository content in it. A later attempt could read that content from a
          * file or a process that the tool user left, with no record of the source, so the next run gets a new sandbox.
          */
         CARRIES_SOURCE;
@@ -300,7 +300,7 @@ public class AgentSandboxes {
 
     /**
      * Holds a live sandbox until the current transaction commits. With {@code carriesSource}, the transaction also
-     * marks that the sandbox receives a repository's content, so it serves no later run ({@link
+     * marks that the sandbox receives context or repository content, so it serves no later run ({@link
      * Revocation#CARRIES_SOURCE}). The caller sends the content only after the commit, so a sandbox that got it is
      * always marked. Such a hold takes the row exclusively: two that shared it and then marked it would deadlock.
      */

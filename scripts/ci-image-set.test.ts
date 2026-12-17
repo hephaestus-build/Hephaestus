@@ -295,13 +295,21 @@ function* cases(): Generator<Case> {
 }
 
 const CONSUMERS = ["Kubernetes", "Release-preflight", "Chart-upgrade", "Sandbox-qualification"];
+const buildInputs = cicd.getIn(["jobs", "Build", "with"]);
+assert.ok(isMap(buildInputs));
 
 // The detect-changes outputs that these jobs read; evaluating only those keeps the test fast.
 const READ = new Set(
 	[
-		...["server-package", "vulnerability-database", "Docker", "Kubernetes", ...CONSUMERS].map(
-			(name) => String(cicd.getIn(["jobs", name, "if"])),
-		),
+		...[
+			"server-package",
+			"vulnerability-database",
+			"Docker",
+			"Database-upgrade",
+			"Server-image",
+			...CONSUMERS,
+		].map((name) => String(cicd.getIn(["jobs", name, "if"]))),
+		JSON.stringify(buildInputs),
 		JSON.stringify(cicd.getIn(["jobs", "Docker", "with"])),
 	]
 		.join("\n")
@@ -497,6 +505,8 @@ function run(entry: Case) {
 	};
 	needs.Kubernetes = { result: job("Kubernetes") ? "success" : "skipped" };
 	return {
+		github,
+		needs,
 		present,
 		published,
 		aliased,
@@ -507,6 +517,67 @@ function run(entry: Case) {
 		expected: needed(entry),
 		consumers: Object.fromEntries(CONSUMERS.map((name) => [name, job(name)])),
 	};
+}
+
+for (const event of ["pull_request", "merge_group"]) {
+	// The container helper also starts the images that the upgrade and startup checks run; the two wait
+	// scripts only reach the drills and the database jobs.
+	for (const [file, changedHelper, imageChecks] of [
+		["scripts/lib/postgres-container.ts", true, true],
+		["scripts/postgres-wait-test.ts", true, false],
+		["scripts/wait-for-postgres.ts", true, false],
+		["docs/contributor/ci-cd.mdx", false, false],
+	] as const) {
+		void test(`${event} selects PostgreSQL checks for ${file}`, async () => {
+			const paths = [file];
+			const result = run({
+				event,
+				paths,
+				filters: filterOutputs(paths),
+				aliasBase: "0123abc",
+				images: "false",
+				releaseCandidate: "false",
+				...NO_QUEUE,
+				preflight: "false",
+				skip: "",
+			});
+			const { github, needs } = result;
+			const job = (name: string) => jobRuns(cicd, name, event, needs);
+			const inputs = Object.fromEntries(
+				buildInputs.items.map(({ key, value }) => [
+					String(key),
+					expandExpressions(String(value), { github, needs }),
+				]),
+			);
+			const build = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
+			const buildJob = (name: string) =>
+				job("Build") && jobRuns(build, name, event, {}, false, inputs);
+			const queueProof = changedHelper && event === "merge_group";
+			const imageProof = imageChecks && queueProof;
+			assert.deepEqual(
+				{
+					package: result.packaged,
+					generatedApi: buildJob("server-api"),
+					databaseMigrations: buildJob("server-database"),
+					postgresDrills: buildJob("postgres-drill"),
+					seededUpgrade: job("Database-upgrade"),
+					startup: job("Server-image"),
+					builtImages: result.built,
+					kubernetes: result.consumers.Kubernetes,
+				},
+				{
+					package: changedHelper,
+					generatedApi: changedHelper,
+					databaseMigrations: queueProof,
+					postgresDrills: changedHelper,
+					seededUpgrade: imageProof,
+					startup: imageProof,
+					builtImages: { server: imageProof, agent: false, postgres: imageProof },
+					kubernetes: false,
+				},
+			);
+		});
+	}
 }
 
 function describeCase(entry: Case): string {

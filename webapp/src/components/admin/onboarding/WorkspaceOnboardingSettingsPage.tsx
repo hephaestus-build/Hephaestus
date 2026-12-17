@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { HandshakeIcon, InfoIcon, Link2Icon } from "lucide-react";
+import { HandshakeIcon, Link2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { hasText } from "@/lib/text";
 
@@ -203,25 +203,12 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 								<FieldDescription>
 									Members see the setup page once. They can finish it later from Your AI choice in
 									the sidebar. Each member answers once for all their workspaces, so members who
-									answered elsewhere are only asked to connect required accounts. Once this is on,
-									every member must choose before AI runs for them. Turning it off does not undo
-									that.
+									answered elsewhere are only asked to connect required accounts. Practice reviews
+									do not wait for an answer.
 								</FieldDescription>
 							</FieldContent>
 						</Field>
 					</FieldGroup>
-					<AlertRegion>
-						{draft.aiChoiceRequired && !draft.enabled && (
-							<Alert>
-								<InfoIcon aria-hidden="true" />
-								<AlertTitle>Members still have to choose</AlertTitle>
-								<AlertDescription>
-									Members who have not chosen get no practice reviews and no conversation answers.
-									Turn the setup page on so they can choose.
-								</AlertDescription>
-							</Alert>
-						)}
-					</AlertRegion>
 				</Section>
 				<Section
 					title="Required account links"

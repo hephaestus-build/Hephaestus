@@ -8,6 +8,10 @@
 		"generate:api": "vp run --filter api-generator generate:figma-plugin",
 		"test": "node --test 'src/**/*.test.ts'"
 	},
+	"dependencies": {
+		"@ui-sdk/core": "0.1.0-beta.25",
+		"@ui-sdk/web": "0.1.0-beta.25"
+	},
 	"devDependencies": {
 		"@figma/plugin-typings": "1.143.0",
 		"@types/node": "24.19.2",

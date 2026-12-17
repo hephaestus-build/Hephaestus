@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.evidence.UnreadContent;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -97,6 +99,29 @@ final class CapturedEvidence {
                         && source.state() instanceof SourceCaptureState.Available available
                         && (available.completeness() != SourceCompleteness.COMPLETE
                                 || !available.limitations().isEmpty()));
+    }
+
+    /**
+     * The kinds of content that are all that the capture of {@code kind} left out, or null when it left out anything
+     * else, nothing, or names no code. A collector that names a code names one for each thing it left out, so a capture
+     * whose codes are all {@link UnreadContent} read the whole text of the source.
+     */
+    @Nullable
+    Set<UnreadContent> unreadOnly(SourceKind kind) {
+        for (var source : manifest.sources())
+            if (source.kind().equals(kind)
+                    && source.state() instanceof SourceCaptureState.Available available
+                    && available.completeness() == SourceCompleteness.PARTIAL
+                    && !available.limitations().isEmpty()) {
+                var kinds = EnumSet.noneOf(UnreadContent.class);
+                for (var code : available.limitations()) {
+                    var unread = UnreadContent.of(code);
+                    if (unread.isEmpty()) return null;
+                    kinds.add(unread.get());
+                }
+                return kinds;
+            }
+        return null;
     }
 
     /**

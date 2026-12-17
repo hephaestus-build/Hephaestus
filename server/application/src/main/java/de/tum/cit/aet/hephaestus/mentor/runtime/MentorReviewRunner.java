@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -11,20 +12,19 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -34,11 +34,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.event.Level;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -48,8 +46,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * (ADR 0160). It has its own schedule, apart from the review pass, so a slow model call never delays intake, the
  * timeouts or the team endings. Each tick takes the accounts that have a review attempt to claim now, then the work
  * places, in each the one whose request ends first leading, and runs at most {@link #SLOTS} owners at once, each on its
- * own virtual thread. An owner that still runs is not started again. A failed listing is counted as the step
- * {@code run} and tried again at the next tick.
+ * own virtual thread. An owner that still runs is not started again. The slots that they leave free run the project
+ * teams' work, one team per slot: first a member's question in a team review's discussion, through
+ * {@link TeamQuestionWork}, then the team's review attempt, through {@link TeamReviewWork}. A failed listing is counted
+ * as the step {@code run} and tried again at the next tick.
  *
  * <p>Both owners take the same decision. A work place's runs with no personal context: it is bound to the work place
  * alone, reads only the review's work-place handoff and the work's public history, and records no advice and no
@@ -60,64 +60,80 @@ import org.springframework.transaction.support.TransactionTemplate;
  * for minutes and deadlock with an erasure.
  *
  * <p>The work outcome is the one code that the commit records: {@code SUBMITTED} when preparation took the checked
- * feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still submitted),
- * or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
+ * feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still submitted)
+ * or when the developer answered every point it could raise (its quiet drafts are submitted, and no model is
+ * called), or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
  * contact outcome is {@code NO_CHECK_IN}. A call that the gateway refused for good, such as a spent budget, ends the
  * attempt at once with its refusal. A call that it could not make for a passing reason commits nothing: the lease
- * lapses, and a later claim tries the attempt again until its claims run out.
+ * lapses, and a later claim tries the attempt again until its claims run out. An answer that the output limit cut is
+ * asked once more with a lean call; when that one is cut too, the outcome is {@code OUTPUT_LIMIT}.
  *
  * <p>Each request that one of its transactions settles counts its work outcome ({@link MentorMetrics#REVIEW_OUTCOME}):
  * the decision's code, or {@code NOT_RUN} for a request that failed.
  */
 @Component
 @ConditionalOnAgentRuntime
-@OwnerScope.StoredOwnerOperation
 @WorkspaceAgnostic("It iterates owners, not workspaces: each owner's work runs bound to that owner alone")
-@RequiredArgsConstructor
 class MentorReviewRunner {
     private static final Logger log = LoggerFactory.getLogger(MentorReviewRunner.class);
 
     /** How long a claim holds an attempt: the work-place read, the model call and the check fit in it. */
     static final Duration LEASE = Duration.ofMinutes(10);
 
-    /** At most this many accounts' review attempts run at once on one replica. */
+    /** At most this many owners' review attempts run at once on one replica. */
     static final int SLOTS = 4;
-
-    /** Ends that a person's own choice or the work's lifecycle causes: the line is information, not a warning. */
-    private static final Set<MentorAttempt.EndReason> EXPECTED_ENDS =
-            Set.of(MentorAttempt.EndReason.CONSENT_CHANGED, MentorAttempt.EndReason.AUTHORIZATION_CHANGED);
-
-    /**
-     * The mentor call guard's gateway reason. The attempt stores it as a changed authorization, but its counter value
-     * stays apart and its line is a warning: a defect in the guard looks the same as work that was removed.
-     */
-    static final String GUARD_REFUSAL = "REVIEW_UNAVAILABLE";
-
-    /** The refusals that {@link #refusal} gives, each a value of the refusal counter's tag. */
-    static final List<Refusal> REFUSALS = List.of(
-            Refusal.CONSENT_CHANGED,
-            Refusal.AUTHORIZATION_CHANGED,
-            Refusal.NOT_ADMITTED,
-            Refusal.LIMITS_CHANGED,
-            Refusal.STALE_ATTEMPT,
-            Refusal.PROVIDER_UNAVAILABLE);
 
     private final MentorAttempts attempts;
     private final MentorWorkPlaceAttempts places;
-    private final MentorReviewRepository reviews;
     private final MentorReviewIntakePass intake;
-    private final OwnerScope owners;
     private final TransactionTemplate transactions;
     private final WorkPlaceCompositions workPlaces;
     private final ReviewModelCalls calls;
     private final OnWorkFeedback onWork;
     private final MentorReviewProperties properties;
     private final MeterRegistry meters;
+    private final MentorTeamAttempts teamAttempts;
+    private final TeamReviewWork teamWork;
+    private final TeamQuestionWork questionWork;
     private final Set<ReviewScope> running = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
+    /** The attempt step's failures. It is bound here, so its alert has a series that reads 0 before a failure. */
+    private final MentorCounts counts;
+
+    private final ReviewCallRefusals refusals;
+
+    MentorReviewRunner(
+            MentorAttempts attempts,
+            MentorWorkPlaceAttempts places,
+            MentorReviewIntakePass intake,
+            TransactionTemplate transactions,
+            WorkPlaceCompositions workPlaces,
+            ReviewModelCalls calls,
+            OnWorkFeedback onWork,
+            MentorReviewProperties properties,
+            MeterRegistry meters,
+            MentorTeamAttempts teamAttempts,
+            TeamReviewWork teamWork,
+            TeamQuestionWork questionWork) {
+        this.attempts = attempts;
+        this.places = places;
+        this.intake = intake;
+        this.transactions = transactions;
+        this.workPlaces = workPlaces;
+        this.calls = calls;
+        this.onWork = onWork;
+        this.properties = properties;
+        this.meters = meters;
+        this.teamAttempts = teamAttempts;
+        this.teamWork = teamWork;
+        this.questionWork = questionWork;
+        this.counts = new MentorCounts(meters);
+        this.refusals = new ReviewCallRefusals(counts);
+    }
+
     /**
-     * Starts the next accounts' review attempts, the account whose request ends first leading, while fewer than
+     * Starts the next owners' review attempts, the owner whose request ends first leading, while fewer than
      * {@link #SLOTS} run. It returns at once: each attempt runs on its own thread, and a failed one is counted and left
      * for a later claim.
      */
@@ -129,12 +145,11 @@ class MentorReviewRunner {
             intake.due(SLOTS * 4).forEach(account -> due.add(new ReviewScope.Personal(account)));
             due.addAll(places.due(SLOTS * 4));
         } catch (RuntimeException failed) {
-            meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run").increment();
+            counts.increment(MentorCount.REVIEW_RUN_FAILED);
             log.warn("The mentor's review runner could not list the due owners; the next tick tries again", failed);
-            if (due.isEmpty()) return;
         }
         for (var owner : due) {
-            if (running.size() >= SLOTS) return;
+            if (busy()) break;
             if (!running.add(owner)) continue;
             threads.execute(() -> {
                 try {
@@ -144,23 +159,67 @@ class MentorReviewRunner {
                         case ReviewScope.Team ignored -> 0;
                     };
                 } catch (RuntimeException failed) {
-                    meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run")
-                            .increment();
+                    counts.increment(MentorCount.REVIEW_RUN_FAILED);
                     log.warn(
                             "The mentor's review attempt failed for one owner; its lease lapses and a later claim"
                                     + " tries it again",
-                            failed);
+                            new TextlessFailure(failed));
                 } finally {
                     running.remove(owner);
                 }
             });
         }
+        teams();
     }
 
-    /** The attempt step reads 0 from start on the runtime that runs it, so its alert has a series before a failure. */
-    @PostConstruct
-    void registerFailures() {
-        var _ = meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run");
+    /**
+     * Starts the next project teams' work in the slots that the accounts left free: for each team with mentor work, on
+     * its own thread, at most one member's question through {@link TeamQuestionWork}, then at most one review attempt
+     * through {@link TeamReviewWork}. The question goes first, because a member waits for its answer. The team's claim
+     * allows the two leases side by side.
+     */
+    private void teams() {
+        ReviewScope.@Nullable Team after = null;
+        List<ReviewScope.Team> page;
+        do {
+            try {
+                page = teamAttempts.teams(after, MentorReviewPass.OWNERS_PER_PAGE);
+            } catch (RuntimeException failed) {
+                counts.increment(MentorCount.REVIEW_RUN_FAILED);
+                log.warn("The mentor's review runner could not list the teams; the next tick tries again", failed);
+                return;
+            }
+            for (var team : page) {
+                if (busy()) return;
+                if (!running.add(team)) continue;
+                threads.execute(() -> {
+                    try {
+                        for (var lease : teamAttempts.claim(team, WorkClass.INTERACTIVE, 1, LEASE)) {
+                            var _ = questionWork.run(lease);
+                        }
+                        for (var lease : teamAttempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)) {
+                            var _ = teamWork.run(lease);
+                        }
+                    } catch (TeamReviewEndings.Busy _) {
+                        log.debug("A team's refused work found its rows held; the next tick tries it again");
+                    } catch (RuntimeException failed) {
+                        counts.increment(MentorCount.REVIEW_RUN_FAILED);
+                        log.warn(
+                                "The mentor's review or question attempt failed for one team; its lease lapses and a"
+                                        + " later claim tries it again",
+                                new TextlessFailure(failed));
+                    } finally {
+                        running.remove(team);
+                    }
+                });
+            }
+            if (!page.isEmpty()) after = page.getLast();
+        } while (page.size() == MentorReviewPass.OWNERS_PER_PAGE);
+    }
+
+    /** Whether every slot runs an account's, a work place's or a team's attempt. */
+    private boolean busy() {
+        return running.size() >= SLOTS;
     }
 
     @PreDestroy
@@ -202,7 +261,7 @@ class MentorReviewRunner {
                 lease.leaseEpoch(),
                 lease.leasedUntil(),
                 () -> attempts.prepare(lease),
-                () -> sealed(lease),
+                () -> intake.sealed(lease),
                 outcome -> attempts.commit(lease, outcome));
     }
 
@@ -223,19 +282,39 @@ class MentorReviewRunner {
         if (!(prepared instanceof PrepareResult.Prepared(FrozenRoute route, var ignored))) return null;
         @Nullable SealedReviewRef review = lease.sealed().get().orElse(null);
         if (review == null) return decide(lease, ReviewOutcome.HANDOFF_EXPIRED);
-        WorkPlaceCompositions.@Nullable Prompt prompt =
+        WorkPlaceCompositions.@Nullable Session session =
                 workPlaces.prompt(review).orElse(null);
-        if (prompt == null) return decide(lease, withoutHandoff(review));
-        // A newer review of the same work speaks for it now, so this one makes no paid call (V6).
+        if (session == null) return decide(lease, withoutHandoff(review));
+        // A newer review of the same work speaks for it now, so this one makes no paid call (V6), open or quiet.
         if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
-        var answer = calls.ask(new ReviewModelCalls.Call(
-                lease.attemptId(), lease.leaseEpoch(), lease.leasedUntil(), lease.scope(), route, review, prompt));
+        return switch (session) {
+            case WorkPlaceCompositions.Session.Quiet(List<FeedbackDraft> drafts) ->
+                submit(lease, ReviewOutcome.NOTHING_TO_SAY, drafts);
+            case WorkPlaceCompositions.Session.Open(WorkPlaceCompositions.Prompt prompt) ->
+                call(lease, route, review, prompt);
+        };
+    }
+
+    /** The model call of an open session, then the check of its answer. */
+    private @Nullable CommitResult call(
+            Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.Prompt prompt) {
+        var call = modelCall(lease, route, review, prompt, false);
+        var answer = calls.ask(call);
+        if (answer instanceof ReviewModelCalls.Answer.Cut) {
+            // A reasoning model that spent the output limit on its reasoning would spend it again on the same
+            // prompt, so the second call is lean. The limit itself never grows.
+            call = modelCall(lease, route, review, prompt, true);
+            answer = calls.ask(call);
+        }
         return switch (answer) {
-            case ReviewModelCalls.Answer.Refused(String reason, boolean ended) -> refused(lease, review, reason, ended);
-            case ReviewModelCalls.Answer.NoCall ignoredCall -> decide(lease, ReviewOutcome.ANSWER_INVALID);
+            // After a passing refusal the lease lapses, and a later claim calls again.
+            case ReviewModelCalls.Answer.Refused refused ->
+                refusals.end(call, refused, outcome -> commit(lease, outcome));
+            case ReviewModelCalls.Answer.NoCall _ -> decide(lease, ReviewOutcome.ANSWER_INVALID);
+            case ReviewModelCalls.Answer.Cut _ -> decide(lease, ReviewOutcome.OUTPUT_LIMIT);
             case ReviewModelCalls.Answer.Called(String arguments, String model) ->
                 switch (workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments)) {
-                    case WorkPlaceCompositions.Check.Refused ignoredCheck -> decide(lease, ReviewOutcome.CHECK_REFUSED);
+                    case WorkPlaceCompositions.Check.Refused refused -> checkRefused(lease, review, refused.reason());
                     case WorkPlaceCompositions.Check.Checked(String ignoredDraftId, List<FeedbackDraft> drafts) ->
                         drafts.isEmpty()
                                 ? decide(lease, ReviewOutcome.NOTHING_TO_SAY)
@@ -247,6 +326,12 @@ class MentorReviewRunner {
                                                 .toList());
                 };
         };
+    }
+
+    private static ReviewModelCalls.Call modelCall(
+            Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.Prompt prompt, boolean lean) {
+        return new ReviewModelCalls.Call(
+                lease.attemptId(), lease.leaseEpoch(), lease.leasedUntil(), lease.scope(), route, review, prompt, lean);
     }
 
     /**
@@ -269,83 +354,38 @@ class MentorReviewRunner {
         }
     }
 
+    private CommitResult decide(Work lease, ReviewOutcome work) {
+        return commit(lease, new Outcome.Reviewed(decision(lease, work)));
+    }
+
     /**
-     * A refused call. One that a later claim would meet again ends the attempt now, as R2 § 2.3 maps the refusal, so
-     * the request settles with its reason on this claim. A passing one commits nothing, so a later claim calls again.
-     * Each refusal is counted by what it became, and its log line names the gateway's reason.
+     * A refused answer: the request stores {@code CHECK_REFUSED} with the step that refused it, when the commit answers
+     * the request. The counter counts only a stored step; the line also says when the commit did not record it, as when
+     * a newer claim holds the attempt.
+     * What the step said can quote the model's answer, so it is not logged.
      */
-    private @Nullable CommitResult refused(Work lease, SealedReviewRef review, String reason, boolean ended) {
-        @Nullable Refusal refusal = ended ? refusal(lease.scope(), reason) : null;
-        meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(reason, refusal))
-                .increment();
-        @Nullable CommitResult result = refusal == null ? null : commit(lease, new Outcome.Failed(refusal));
-        // The line names what the commit stored, not what it was asked to store: a lost lease stores nothing.
-        MentorAttempt.@Nullable EndReason end = result instanceof CommitResult.Settled settled ? settled.end() : null;
-        boolean expected = end == null || (EXPECTED_ENDS.contains(end) && !GUARD_REFUSAL.equals(reason));
-        log.atLevel(expected ? Level.INFO : Level.WARN)
-                .addKeyValue("event.name", "mentor.review.call_refused")
+    private CommitResult checkRefused(Work lease, SealedReviewRef review, CheckRefusal reason) {
+        var result = commit(lease, new Outcome.Reviewed(decision(lease, ReviewOutcome.CHECK_REFUSED, reason)));
+        boolean stored =
+                result instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED;
+        if (stored) counts.checkRefused(reason);
+        log.atWarn()
+                .addKeyValue("event.name", "mentor.review.check_refused")
                 .addKeyValue("workspace.id", review.workspaceId())
                 .addKeyValue("review.id", review.reviewId())
                 .addKeyValue("mentor.attempt.id", lease.attemptId())
                 .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
-                .addKeyValue("mentor.call.reason", reason)
-                .addKeyValue("mentor.attempt.end_reason", end == null ? "NONE" : end.name())
+                .addKeyValue("mentor.check.refusal", reason.name())
+                .addKeyValue(
+                        "mentor.attempt.end_reason",
+                        result instanceof CommitResult.Settled settled
+                                ? settled.end().name()
+                                : "NONE")
                 .log(
-                        refusal == null
-                                ? "The mentor's review call was refused for a passing reason; a later claim calls again"
-                                : end == null
-                                        ? "The mentor's review call was refused after its lease ended; nothing changed"
-                                        : "The mentor's review call was refused; the attempt and its request ended");
+                        stored
+                                ? "The work place refused the mentor's answer; the request records why"
+                                : "The work place refused the mentor's answer; the commit did not record it");
         return result;
-    }
-
-    /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */
-    @PostConstruct
-    void registerRefusals() {
-        var _ = meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(null));
-        for (Refusal refusal : REFUSALS) {
-            var _ = meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(refusal));
-        }
-        var _ = meters.counter(
-                MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(GUARD_REFUSAL, Refusal.AUTHORIZATION_CHANGED));
-    }
-
-    private static String tag(String reason, @Nullable Refusal refusal) {
-        return refusal != null && GUARD_REFUSAL.equals(reason) ? GUARD_REFUSAL.toLowerCase(Locale.ROOT) : tag(refusal);
-    }
-
-    private static String tag(@Nullable Refusal refusal) {
-        return refusal == null ? "passing" : refusal.name().toLowerCase(Locale.ROOT);
-    }
-
-    /**
-     * What a final refusal ends the attempt of this owner with. A work place has no person and no consent: its
-     * {@code AI_CHOICE} means that the workspace no longer allows the model.
-     */
-    static Refusal refusal(ReviewScope scope, String reason) {
-        return scope instanceof ReviewScope.WorkPlace && "AI_CHOICE".equals(reason)
-                ? Refusal.NOT_ADMITTED
-                : refusal(reason);
-    }
-
-    /**
-     * What a final refusal of the gateway ends the attempt with. A spent budget or epoch is a limit, and a review that
-     * the guard no longer admits is a changed authorization, as the request's own authority check records it. An
-     * attempt whose lease or work time already ended can commit nothing. Any other final refusal is the provider's.
-     */
-    static Refusal refusal(String reason) {
-        return switch (reason) {
-            case "AI_CHOICE" -> Refusal.CONSENT_CHANGED;
-            case "TEAM_AI_NOT_PERMITTED", "AUTHORITY_CHANGED", GUARD_REFUSAL -> Refusal.AUTHORIZATION_CHANGED;
-            case "ROUTE_CHANGED", "PROTOCOL_UNSUPPORTED" -> Refusal.NOT_ADMITTED;
-            case "BUDGET", "WORK_SPENT" -> Refusal.LIMITS_CHANGED;
-            case "ATTEMPT_ENDED", "WORK_TIME" -> Refusal.STALE_ATTEMPT;
-            default -> Refusal.PROVIDER_UNAVAILABLE;
-        };
-    }
-
-    private CommitResult decide(Work lease, ReviewOutcome work) {
-        return commit(lease, new Outcome.Reviewed(decision(lease, work)));
     }
 
     /** The commit, counted when it settled the request: a fenced or stale attempt settled nothing. */
@@ -373,9 +413,13 @@ class MentorReviewRunner {
      * contact, so its decision names the work outcome alone.
      */
     private static ReviewDecision decision(Work lease, ReviewOutcome work) {
+        return decision(lease, work, null);
+    }
+
+    private static ReviewDecision decision(Work lease, ReviewOutcome work, @Nullable CheckRefusal refusal) {
         return lease.scope() instanceof ReviewScope.WorkPlace
-                ? new ReviewDecision(work, null, null, null)
-                : new ReviewDecision(work, null, ReviewOutcome.NO_CHECK_IN, null);
+                ? new ReviewDecision(work, null, null, null, refusal)
+                : new ReviewDecision(work, null, ReviewOutcome.NO_CHECK_IN, null, refusal);
     }
 
     /**
@@ -405,20 +449,23 @@ class MentorReviewRunner {
                 draft.checks(),
                 draft.composition(),
                 draft.page(),
-                model);
+                model,
+                draft.copiedPeople());
     }
 
     /**
      * Why a review has no work-place handoff to read. Only a handoff that the seal had to write is HANDOFF_EXPIRED, also
      * when it could not build it: no record keeps that failure apart from an expiry. "Had to" reads today's feedback
-     * settings, as no record keeps the seal's, and a refused read of the public history lands here too. A Not met result that stays private
-     * only for its missing linked author is withheld feedback, and a partial review's silence is no pass: a capture or
-     * evidence failure is never a claim about the work.
+     * settings, as no record keeps the seal's, and a refused read of the public history lands here too. A Not met
+     * result that stays private only for its missing linked author, or only for its practice's feedback mode or the
+     * work copy setting, is withheld feedback. A partial review's silence is no pass: a capture or evidence failure is
+     * never a claim about the work.
      */
     private ReviewOutcome withoutHandoff(SealedReviewRef review) {
         var silence = workPlaces.silence(review).orElse(null);
         if (silence == null) return ReviewOutcome.HANDOFF_EXPIRED;
         if (silence == WorkPlaceCompositions.Silence.NO_LINKED_AUTHOR) return ReviewOutcome.NO_LINKED_AUTHOR;
+        if (silence == WorkPlaceCompositions.Silence.NOT_ENABLED) return ReviewOutcome.NOT_ENABLED;
         return partial(review) ? ReviewOutcome.REVIEW_PARTIAL : ReviewOutcome.NOTHING_TO_SAY;
     }
 
@@ -433,11 +480,17 @@ class MentorReviewRunner {
                 transactions.execute(status -> onWork.superseded(review.workspaceId(), review.reviewId())));
     }
 
-    /** The sealed review that the attempt's request answers, read under the account's owner scope. */
-    private Optional<SealedReviewRef> sealed(AttemptLease lease) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            owners.ofJob(lease.accountId());
-            return reviews.sealedOf(lease.accountId(), lease.requestId()).flatMap(ReviewKindRules::ref);
-        }));
+    /**
+     * An account's or a team's attempt failure with its class and stack only. The attempt sends the model call and
+     * parses its reply, so the message or a cause can quote model, provider or Slack text, which no log may carry.
+     */
+    private static final class TextlessFailure extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        TextlessFailure(Throwable failed) {
+            super(failed.getClass().getName(), null, false, true);
+            setStackTrace(failed.getStackTrace());
+        }
     }
 }

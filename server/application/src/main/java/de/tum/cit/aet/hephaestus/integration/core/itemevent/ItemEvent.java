@@ -57,7 +57,7 @@ public class ItemEvent {
     @Column(name = "name", nullable = false, length = 128, updatable = false)
     private String name;
 
-    /** The exact evidence version, or null while the source cannot pin one for this occasion yet. */
+    /** The exact evidence version, or null when the source has never pinned one for this occasion. */
     @Nullable
     @Column(name = "item_version", columnDefinition = "text")
     private String itemVersion;

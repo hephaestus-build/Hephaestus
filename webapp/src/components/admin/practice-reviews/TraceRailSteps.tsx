@@ -143,7 +143,7 @@ function stageSummary(
 		}
 		return (
 			<span className="text-2xs text-muted-foreground tabular-nums">
-				{`${countOf(counts.feedback, "piece", "pieces")}, ${counts.reached} reached the developer`}
+				{`${countOf(counts.feedback, "listed piece", "listed pieces")}, ${counts.reached} reached the developer`}
 			</span>
 		);
 	}
@@ -225,10 +225,7 @@ export function StageSteps({
 	);
 }
 
-/**
- * What an empty feedback stage says. Only a review that wrote nothing at all has "No feedback from
- * this review"; a filter, or a path that leaves the review's other pieces off, says so instead.
- */
+/** A filter can hide a listed piece. The trace cannot speak for private conversations. */
 function noFeedbackText(full: ReviewLineage, shown: ReviewLineage, filter: TraceFilter): string {
 	const records = lineageRecords(full);
 	const recorded = new Set(ownResults(records).map((entry) => entry.id));
@@ -237,12 +234,9 @@ function noFeedbackText(full: ReviewLineage, shown: ReviewLineage, filter: Trace
 		return hiddenByFilter(filter);
 	}
 	if (any || lineageRecords(shown).feedback.length > 0) {
-		return "No feedback on this path.";
+		return "No feedback listed on this path.";
 	}
-	const status = chainReview(records)?.status;
-	return status === "QUEUED" || status === "RUNNING"
-		? "No feedback yet."
-		: "No feedback from this review.";
+	return "No feedback listed for this review.";
 }
 
 function RailStep(props: RailStepProps) {

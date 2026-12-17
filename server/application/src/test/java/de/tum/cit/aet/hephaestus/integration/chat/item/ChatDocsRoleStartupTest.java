@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.chat.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepos
 import de.tum.cit.aet.hephaestus.integration.outline.item.DocumentItemSource;
 import de.tum.cit.aet.hephaestus.integration.slack.capture.SlackThreadsCaptureSource;
 import de.tum.cit.aet.hephaestus.integration.slack.capture.ThreadCaptureSource;
+import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackPersonErasureService;
@@ -106,6 +108,8 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                         DocumentContentSource.class,
                         () -> new DocumentContentSource(JsonMapper.builder().build(), Clock.systemUTC()));
         runner.withBean(ConversationFeedbackErasure.class, () -> mock(ConversationFeedbackErasure.class))
+                .withBean(ConversationContextFence.class, () -> mock(ConversationContextFence.class))
+                .withBean(SlackConversationIdentityResolver.class, () -> mock(SlackConversationIdentityResolver.class))
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context)

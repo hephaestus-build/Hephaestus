@@ -39,7 +39,7 @@ public record ExportBundle(
         @Nullable String personalGoal,
         List<AccountPersonalContextExport.Grant> slackPersonalContext) {
     /** Current export schema version: the major part changes on a breaking shape change, the minor on a new field. */
-    public static final String SCHEMA_VERSION = "2.5";
+    public static final String SCHEMA_VERSION = "2.6";
 
     /** The sources that another person's erasure can remove, which the worker reads under the owner's export fence. */
     public ExportBundle withErasableSources(
@@ -93,6 +93,8 @@ public record ExportBundle(
             String subject,
             @Nullable String login,
             @Nullable String displayName,
+            // What an OpenID Connect provider's identifier claim said at the last sign-in.
+            @Nullable String identifier,
             Instant linkedAt,
             @Nullable Instant lastLoginAt) {}
 

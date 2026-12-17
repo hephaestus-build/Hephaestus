@@ -48,7 +48,7 @@ function countingReads(workspaceSlug: string) {
 		getOwnReviewQueryKey({ path: { workspaceSlug, reviewId: reviewResultDetail.reviewId } }),
 		getReviewOverviewQueryKey({
 			path: { workspaceSlug },
-			query: { from: new Date("2026-01-01T00:00:00Z"), zone: "UTC" },
+			query: { from: new Date("2026-01-01T00:00:00Z") },
 		}),
 	];
 }

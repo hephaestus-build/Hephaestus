@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
+
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts.End;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -259,9 +262,9 @@ public class MentorWorkPlaceAttempts {
         if (settled != null) {
             MentorRequest.@Nullable EndReason reason = end.reason();
             @Nullable
-            ReviewOutcome work = outcome instanceof Outcome.Reviewed(ReviewDecision decision, var ignored)
+            ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision reviewed, var ignored)
                             && end.attempt() == MentorAttempt.EndReason.ANSWERED
-                    ? decision.work()
+                    ? reviewed
                     : null;
             if (rows.settle(
                             place.workspaceId(),
@@ -269,7 +272,7 @@ public class MentorWorkPlaceAttempts {
                             lease.requestId(),
                             settled.name(),
                             reason == null ? null : reason.name(),
-                            work == null ? null : work.name(),
+                            decision,
                             found.now())
                     != 1) throw new IllegalStateException("The held request " + lease.requestId() + " did not settle");
             state = settled;
@@ -287,7 +290,12 @@ public class MentorWorkPlaceAttempts {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<SealedReviewRef> current(
-            ReviewScope.WorkPlace place, UUID attemptId, long leaseEpoch, long modelId, long connectionId) {
+            ReviewScope.WorkPlace place,
+            UUID attemptId,
+            long leaseEpoch,
+            ModelCatalog catalog,
+            long modelId,
+            long connectionId) {
         long workspace = place.workspaceId();
         long item = place.workPlaceId();
         if (!workspaces.holdActive(workspace)) return Optional.empty();
@@ -301,7 +309,8 @@ public class MentorWorkPlaceAttempts {
         if (request == null
                 || attempt == null
                 || rules.authorityRefusal(request, attempt).isPresent()
-                || !rows.leaseLive(workspace, item, attemptId, leaseEpoch, modelId, connectionId, clock.instant()))
+                || !rows.leaseLive(
+                        workspace, item, attemptId, leaseEpoch, catalog.name(), modelId, connectionId, clock.instant()))
             return Optional.empty();
         return Optional.ofNullable(rules.sealed(request));
     }
@@ -362,10 +371,6 @@ public class MentorWorkPlaceAttempts {
         owners.ofWorkPlaceJob(place.workspaceId(), place.workPlaceId());
         var _ = rows.lock(place.workspaceId(), place.workPlaceId());
         return true;
-    }
-
-    private static double seconds(Duration duration) {
-        return duration.toMillis() / 1000.0;
     }
 
     private record Holding(

@@ -1,9 +1,11 @@
 # The merge request's head on GitLab now, which a send compares with the reviewed head before it writes. GitLab
 # refreshes diffHeadSha after a push, so an unmerged request also needs the branch head. If we cannot read that
-# head, read the merge request again to distinguish a concurrent merge from a missing branch.
+# head, read the merge request again to distinguish a concurrent merge from a missing branch. The id proves that the
+# number still names the reviewed request: GitLab can give a deleted request's number to a new one.
 query GetFeedbackMergeRequestHead($fullPath: ID!, $iid: String!, $checkSourceBranch: Boolean!) {
     project(fullPath: $fullPath) {
         mergeRequest(iid: $iid) {
+            id
             diffHeadSha
             state
             sourceBranch

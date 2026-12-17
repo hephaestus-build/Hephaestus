@@ -19,6 +19,12 @@ export interface TeamMemberRef {
 }
 
 /**
+ * What a member's question can still expect from Hephaestus. `WAITING`: an answer can still come. `NOT_ANSWERED`: none
+ * comes. A question that has its answer, and a message that is no question, have neither.
+ */
+export type TeamQuestionAnswerState = "WAITING" | "NOT_ANSWERED";
+
+/**
  * A member's message, under that member's own identity. A deleted message has no author and no text, so nothing shows
  * it as anyone's.
  */
@@ -26,9 +32,12 @@ export type TeamMemberMessageData = {
 	id: string;
 	createdAt: Date;
 } & (
-	| { deleted: false; author: TeamMemberRef; text: string }
-	| { deleted: true; author?: never; text?: never }
+	| { deleted: false; author: TeamMemberRef; text: string; answerState?: TeamQuestionAnswerState }
+	| { deleted: true; author?: never; text?: never; answerState?: never }
 );
+
+/** A message that a member wrote and that is still there. */
+export type TeamMemberWords = Extract<TeamMemberMessageData, { deleted: false }>;
 
 /** The element of a reviewed version that a citation opens. The server derived it from the cited text. */
 export interface TeamAnchor {
@@ -39,7 +48,10 @@ export interface TeamAnchor {
 	label: string;
 }
 
-/** One place in the work that Hephaestus's message cites. A source that is gone is not `available` and has no anchor. */
+/**
+ * One place in the work that Hephaestus's message cites. A source that is gone is not `available` and has no anchor. An
+ * `available` citation without an anchor names no place, which says nothing about whether the work is still there.
+ */
 export interface TeamCitation {
 	observationId: string;
 	anchor?: TeamAnchor;

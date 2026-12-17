@@ -2,6 +2,7 @@ import { checkPattern } from "@ui-sdk/core/testing";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { changeSourceInput } from "@/stories/change-source-input";
 import { Stateful } from "@/stories/stateful";
 
 import { FilterToggle } from "./FilterToggle";
@@ -24,8 +25,8 @@ const meta = preview.meta({
 				<FilterToggle
 					{...args}
 					value={value}
-					onChange={(next) => {
-						args.onChange(next);
+					onChange={(next, details) => {
+						args.onChange(next, details);
 						setValue(next);
 					}}
 				/>
@@ -38,8 +39,26 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const filter = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
 		await checkPattern(filter, "radio-group");
-		await userEvent.click(within(filter).getByRole("radio", { name: "Issues" }));
-		await expect(args.onChange).toHaveBeenLastCalledWith("scm.issue");
+		const { user, pointerSource } = changeSourceInput(userEvent);
+		await user.click(within(filter).getByRole("radio", { name: "Issues" }));
+		await expect(args.onChange).toHaveBeenLastCalledWith(
+			"scm.issue",
+			expect.objectContaining({ source: pointerSource }),
+		);
+	},
+});
+
+/** A change from the keyboard says so: the caller gets UI SDK's change details, not only the value. */
+export const KeyboardChangeSaysSo = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		const filter = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
+		const { user, keyboardSource } = changeSourceInput(userEvent);
+		within(filter).getByRole("radio", { name: "All work" }).focus();
+		await user.keyboard("{ArrowRight}");
+		await expect(args.onChange).toHaveBeenLastCalledWith(
+			"scm.pull_request",
+			expect.objectContaining({ source: keyboardSource }),
+		);
 	},
 });
 

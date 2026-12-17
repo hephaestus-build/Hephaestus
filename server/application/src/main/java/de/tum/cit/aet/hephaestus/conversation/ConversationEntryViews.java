@@ -326,17 +326,13 @@ class ConversationEntryViews {
         bases.keySet().retainAll(anchors.keySet());
         Map<UUID, List<AnswerSources.Source>> read =
                 sources.of(conversation.getAccountId(), Set.copyOf(bases.values()));
-        // Each read checks the attachments again, as the conversation's owner may read them now.
-        Map<UUID, List<ConversationAnchorUseDTO>> attached = new HashMap<>();
+        // Each page checks the attachments again, as the conversation's owner may read them now.
+        Map<UUID, List<ConversationAnchors.Anchor>> stored = new HashMap<>();
         for (ConversationTurn turn : answered) {
-            var stored = ConversationAnchors.of(turn);
-            if (stored.isEmpty()) continue;
-            attached.put(
-                    turn.getId(),
-                    attachments.check(workspaceId, conversation.getAccountId(), stored).stream()
-                            .map(ConversationAnchorUseDTO::of)
-                            .toList());
+            var anchorsOfTurn = ConversationAnchors.of(turn);
+            if (!anchorsOfTurn.isEmpty()) stored.put(turn.getId(), anchorsOfTurn);
         }
+        var attached = attachments.checkPage(workspaceId, conversation.getAccountId(), stored);
         Map<UUID, ConversationAnswerUseDTO> uses = new HashMap<>();
         anchors.forEach((turnId, anchor) -> {
             UUID basis = bases.get(turnId);
@@ -349,7 +345,9 @@ class ConversationEntryViews {
                                     citing.contains(turnId),
                                     fromPage.contains(turnId),
                                     basis == null ? List.of() : read.getOrDefault(basis, List.of()))
-                            .withAnchors(attached.getOrDefault(turnId, List.of())));
+                            .withAnchors(attached.getOrDefault(turnId, List.of()).stream()
+                                    .map(ConversationAnchorUseDTO::of)
+                                    .toList()));
         });
         return uses;
     }

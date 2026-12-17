@@ -31,19 +31,36 @@ An MCP client with permission to change practices can try a folder on one pull r
    For a practice in use, the folder becomes a version beside the current one, and reviews keep using the current version.
 2. `try_practice` runs the saved version on the work and waits up to 50 seconds.
    A trial records no observation and sends no feedback. It counts against the workspace's AI budget.
-   On a team's board, it reads the newest available submitted version, or the version that `versionId` names.
+   To try a practice on a team's board, you must belong to that team.
+   The trial reads the newest available submitted version, or the version that `versionId` names.
    Only you see what it found. While the team mentor is off, the trial ends and no model reads the board.
    When the version is withdrawn or expires, the trial no longer shows what it found.
 3. `get_practice_trial` reads a trial that is still running.
 4. `list_practice_drafts` lists the draft practices of the workspace, so you can find a draft again.
-5. `put_practice_in_use` puts a draft practice in use with feedback mode **Off**, so nobody receives feedback until you choose a mode. Reviews still run it and use the AI budget.
+5. After a trial of the current version returns a result, `put_practice_in_use` puts a draft practice in use with feedback mode **Off**, so nobody receives feedback until you choose a mode. Reviews still run it and use the AI budget.
    It refuses a version that you saved beside a practice in use.
    A practice in use cannot become a draft again.
 
-A trial always gives its status and outcome.
+A trial always gives its status.
+For a team's board, you can read the outcome, problems and cited lines only while you belong to the team and the team mentor is on.
+For a pull request, merge request or issue, the trial gives its outcome.
 It gives each problem and the cited lines only if every person whose work it read chose **Cloud**.
-For a team's board, it gives them while the team mentor is on.
+When the work is one person's, it gives them only to that person.
 `remove_practice_draft` deletes a draft practice and its trials.
+
+## Review a draft in the web app
+
+1. Open **Practice setup** and select **Review drafts**.
+2. Select **Review version** for the draft or proposed change.
+   Check the criteria and the other fields. Open **Complete definition** to see all settings.
+   If you ran a trial on this version, you can see your latest result while it is available.
+   You can also approve a version without a trial.
+3. For a new practice, select **Put in use**. Feedback starts off.
+   For a practice in use, select **Make current**. Future reviews use the whole definition.
+
+You can leave a proposal in the list without changing the practice.
+Open **Earlier versions** to reuse a saved definition after another edit.
+Compare it with the current version before you select **Restore this definition**. This replaces newer edits.
 
 ## Keep practices in a repository
 

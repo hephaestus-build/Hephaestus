@@ -44,7 +44,7 @@ const isJustificationCategory = (value: unknown): value is JustificationCategory
 
 /**
  * An exception binds to the exact platform manifest (`digest`) it was reviewed against. Only a
- * code-absence claim may also name a reviewed component inventory captured from that manifest and the
+ * code-absence or a never-called claim may also name a reviewed component inventory captured from that manifest and the
  * official Go advisory it was reviewed against; it then follows byte-identical Go binaries into a
  * rebuilt image, and only while the advisory's published bytes are the reviewed ones.
  */
@@ -328,6 +328,13 @@ function jarBindingErrors(
 	return [];
 }
 
+/** The claims that a byte-identical Go binary can carry into a rebuilt image. */
+function rebuildable(category: Exception["justificationCategory"]): boolean {
+	return (
+		category === "vulnerable_code_not_present" || category === "vulnerable_code_not_in_execute_path"
+	);
+}
+
 function bindingErrors(
 	exception: Exception,
 	inventories: ReadonlyMap<string, ComponentInventory>,
@@ -343,14 +350,11 @@ function bindingErrors(
 	if (componentInventory === undefined || goAdvisory === undefined) {
 		return [`componentInventory and goAdvisory are named together: ${vulnerability}`];
 	}
-	// Byte-identical code only shows that code the review found absent is still absent; no other claim
-	// survives a rebuild.
-	if (
-		exception.status !== "not_affected" ||
-		exception.justificationCategory !== "vulnerable_code_not_present"
-	) {
+	// Byte-identical code keeps absent code absent and uncalled code uncalled. A claim about who controls
+	// an input, or about a mitigation outside the binary, does not follow from the bytes.
+	if (exception.status !== "not_affected" || !rebuildable(exception.justificationCategory)) {
 		return [
-			`componentInventory is only for not_affected vulnerable_code_not_present exceptions: ${vulnerability}`,
+			`componentInventory is only for not_affected vulnerable_code_not_present or vulnerable_code_not_in_execute_path exceptions: ${vulnerability}`,
 		];
 	}
 	if (!advisories.has(goAdvisory)) {
@@ -699,7 +703,7 @@ function isExcepted(
 			inventory.platform === subject.platform &&
 			inventory.captureDigest === exception.digest &&
 			exception.status === "not_affected" &&
-			exception.justificationCategory === "vulnerable_code_not_present" &&
+			rebuildable(exception.justificationCategory) &&
 			finding.Type === "gobinary" &&
 			target !== undefined &&
 			inventory.files.some((file) => file.path === target) &&
@@ -952,15 +956,23 @@ if (import.meta.main) {
 		outputPath,
 		`${JSON.stringify({ image, platform, digest, status: result.errors.length === 0 && result.rejected.length === 0 ? "pass" : "fail", ...result }, null, 2)}\n`,
 	);
+	// The run log and the step summary of a public repository are public. A job that sends its findings to
+	// access-controlled code scanning sets this, so the evaluator says only that the output file has them.
+	const findingsPrivate = process.env.VULNERABILITY_FINDINGS_PRIVATE === "true";
 	const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-	if (isSet(summaryPath)) {
+	if (isSet(summaryPath) && !findingsPrivate) {
 		appendFileSync(summaryPath, renderSummary({ digest, image, platform }, result));
 	}
 	if (result.errors.length > 0 || result.rejected.length > 0) {
-		for (const message of [
-			...result.errors,
-			...result.rejected.map((finding) => `undispositioned finding: ${finding}`),
-		]) {
+		const messages = findingsPrivate
+			? [
+					`${result.errors.length} evaluation errors and ${result.rejected.length} undispositioned findings; the policy result file lists them`,
+				]
+			: [
+					...result.errors,
+					...result.rejected.map((finding) => `undispositioned finding: ${finding}`),
+				];
+		for (const message of messages) {
 			process.stderr.write(`${values["no-annotations"] === true ? "" : "::error::"}${message}\n`);
 		}
 		process.exitCode = 1;

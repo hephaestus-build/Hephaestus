@@ -15,6 +15,8 @@ export const Default = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Remove Team Wayfinding?" });
 		await expect(dialog).toHaveTextContent(/All 2 members lose access .* at once\./u);
+		// It names members and changes access, so page tools cannot read or reach it.
+		await expect(dialog).toHaveAttribute("data-agent-hidden");
 		await expect(dialog).toHaveTextContent(
 			/Every version the team sent is withdrawn, and its content is deleted\./u,
 		);

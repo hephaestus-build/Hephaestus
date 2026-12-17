@@ -40,9 +40,13 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -50,6 +54,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -191,7 +196,8 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
     @EnumSource(
             value = Account.Status.class,
             names = {"BLOCKED", "DELETING", "DELETED"})
-    void nonActiveAccountIsRefusedAtLoginWithNoCookie(Account.Status status) throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void nonActiveAccountIsRefusedAtLoginWithNoCookie(Account.Status status, CapturedOutput output) throws Exception {
         Account account = account(status);
         when(provisioningService.resolveOrProvision(any(), any(), any(), any())).thenReturn(provision(account, false));
 
@@ -203,6 +209,10 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
         assertThat(response.getRedirectedUrl()).isEqualTo("/auth/error?code=account_inactive");
         // A refused login must NOT be audited as a successful LOGIN.
         verify(authEventWriter, never()).write(any());
+        // The refusal leaves a server-side signal that names the account and its status, and nothing else.
+        assertThat(output.getAll())
+                .contains("auth.success: rejecting login for non-ACTIVE accountId=42 status=" + status)
+                .doesNotContain("sub-1");
     }
 
     @Test
@@ -254,6 +264,37 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
         verify(authEventWriter).write(event.capture());
         assertThat(event.getValue().type()).isEqualTo(AuthEvent.EventType.IDENTITY_LINKED);
         assertThat(event.getValue().result()).isEqualTo(AuthEvent.Result.SUCCESS);
+    }
+
+    @Test
+    void figmaConfirmationIsBoundToTheLinkedRowWithoutASession() throws Exception {
+        when(provisioningService.resolveOrProvision(any(), any(), any(), any()))
+                .thenReturn(provision(account(Account.Status.ACTIVE), true));
+        when(authIntentCookie.read(any())).thenReturn(AuthIntentCookie.Intent.link(42L, "/settings"));
+        when(identityLinkAuthentication.resolveAuthenticatedAccountId(any())).thenReturn(42L);
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        var user = new LinkedAccountPrincipal("stable-id", "Temporary handle");
+        assertThat(user.toString()).doesNotContain("Temporary handle");
+        handler.onAuthenticationSuccess(
+                request, response, new OAuth2AuthenticationToken(user, user.getAuthorities(), "figma"));
+        assertThat(response.getRedirectedUrl()).isEqualTo("/settings");
+        verify(jwtIssuer, never()).issue(any(), any(), any());
+        verify(authIntentCookie).writeConfirmation(response, 42L, 17L, "Temporary handle");
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"identity_processing_suppressed", "provider_already_linked"})
+    void refusedLinkShowsTheReasonWithoutIssuingASession(String code) throws Exception {
+        when(authIntentCookie.read(any())).thenReturn(AuthIntentCookie.Intent.link(42L, "/settings"));
+        when(identityLinkAuthentication.resolveAuthenticatedAccountId(any())).thenReturn(42L);
+        when(provisioningService.resolveOrProvision(any(), any(), any(), any()))
+                .thenThrow(new OAuth2AuthenticationException(code));
+        var response = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(githubRequest(), response, oauthToken("subject"));
+        assertThat(response.getRedirectedUrl()).isEqualTo("/auth/error?code=" + code);
+        verify(jwtIssuer, never()).issue(any(), any(), any());
     }
 
     @Test
@@ -379,7 +420,7 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
     }
 
     private static AccountProvisioningService.ProvisionResult provision(Account account, boolean identityLinked) {
-        return new AccountProvisioningService.ProvisionResult(account, identityLinked);
+        return new AccountProvisioningService.ProvisionResult(account, identityLinked ? 17L : null);
     }
 
     private static MockHttpServletRequest githubRequest() {

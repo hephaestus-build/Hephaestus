@@ -32,6 +32,14 @@ public interface RestoredTeamWork {
      * period. Team mentoring and the workspace state do not matter: the restore must hold what the live installation
      * held.
      */
-    void changeDefaultProjectEndAgain(
-            long workspaceId, @Nullable LocalDate defaultProjectEndsOn, @Nullable Instant keepUntil);
+    void changeDefaultProjectEndAgain(long workspaceId, @Nullable LocalDate endsOn, @Nullable Instant keepUntil);
+
+    /**
+     * Sets one team project's end again and ends each of that project's available versions no later than the keep-until
+     * it recorded, or clears the project's end when both are null. A sibling project and the workspace's end stay as
+     * they are. A team that the restore does not hold, or that is removed, gets no end. The recorded keep-until counts,
+     * as for the workspace's end.
+     */
+    void changeTeamProjectEndAgain(
+            long workspaceId, UUID teamId, @Nullable LocalDate endsOn, @Nullable Instant keepUntil);
 }

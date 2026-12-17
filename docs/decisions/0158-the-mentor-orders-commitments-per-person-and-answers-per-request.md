@@ -8,7 +8,7 @@
 
 **Amends:** [ADR 0079](0079-one-agent-system.md) § Interactive and proactive work, in place of ADR 0120
 
-**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-shared-thread-turn-uses-review-references-that-fit-its-audience) (accepted, Felix 12-05 call).
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-shared-thread-turn-uses-review-references-that-fit-its-audience) (accepted, Felix 12-05 call). [Amendment of 2026-12-14](#amendment-of-2026-12-14-every-private-conversation-goes-to-the-mentor) (accepted, coordinator decision): every private conversation route moves to the mentor.
 
 **Builds on:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (runs, leases and the outbox), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (delivery identity and readback)
 
@@ -173,3 +173,24 @@ Decisions of this ADR keep the order of commitments per person, of answers per r
 
 **Planned check.** Replay two references for one audience and a third for another audience.
 Only the two compatible references can share one effect.
+
+## Amendment of 2026-12-14: every private conversation goes to the mentor
+
+**Status of this amendment:** Accepted (coordinator decision of 2026-12-14).
+**Basis:** On 2026-12-14, Felix asked that every practice review and every private conversation go through the mentor, with the legacy path removed ([ADR 0160, amendment of 2026-12-14](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-14-the-mentor-is-the-only-producer)).
+
+This amendment updates decision 11. How the routes move and drain is our own decision.
+
+1. **Every private conversation route moves to `MENTOR`.** That is the Slack DM and the app conversation. No flag keeps a route on `LEGACY`.
+   - The app conversation enters through the mentor's intake, as the Slack DM does. It no longer starts a turn of its own.
+   - A route moves only when the mentor can deliver on it. The conditions of decision 11 stay.
+2. **The drain stays as decision 11 states it.** The legacy consumer drains its own rows. Nothing is replayed into the mentor, and no message is sent twice.
+   - The first event of a message still pins its producer. An edit, a delete or a Stop of a message that the mentor admitted goes to the mentor, also after a rollback of the route.
+   - Old conversations stay read-only history.
+3. **The contract removes `LEGACY` from the intake.** When no legacy conversation turn is open, step 5 of ADR 0160 decision 6 removes the `LEGACY` value of the intake, the legacy turn path and its stored values.
+
+**Confirmation of this amendment:**
+
+- A new message of a linked person in a Slack DM or in the app is admitted by the mentor's intake.
+- An edit or a delete of a message that the mentor admitted reaches the mentor after the route changes back.
+- After the contract, no intake can store `LEGACY`, and the database refuses the value.

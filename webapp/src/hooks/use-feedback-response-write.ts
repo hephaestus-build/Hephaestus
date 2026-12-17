@@ -19,7 +19,6 @@ import {
 } from "@/components/profile/reviews";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { problemDetailOf } from "@/lib/problem-detail";
-import { hasText } from "@/lib/text";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 const FEEDBACK_RESPONSE_WRITE_KEY = ["feedback-response", "write"];
@@ -43,18 +42,9 @@ const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"listOwnItemReviews",
 	"listOwnResults",
 	"getOwnResult",
-	"listReviewFeedback",
-	"getReviewTabCounts",
-	"getReviewFeedback",
-	"listReviewResults",
-	"getReviewResult",
-	"listReviewProblems",
 ]);
 
 export type FeedbackResponseWrite = FeedbackResponseControls;
-
-/** Said where the server would refuse it: a disagreement is written for an admin to read. */
-const DISAGREEMENT_NEEDS_REASON = "Add your reason so a workspace admin can read it.";
 
 /**
  * The developer's response to a piece of feedback, written from any surface. The endpoint
@@ -99,10 +89,6 @@ export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackRespons
 			const response = { ...responseOf(feedbackId, recorded), ...change };
 			if (isEmptyFeedbackResponse(response)) {
 				clear(feedbackId);
-				return;
-			}
-			if (response.resolution === "DISAGREE" && !hasText(response.comment?.trim())) {
-				toast.error(DISAGREEMENT_NEEDS_REASON);
 				return;
 			}
 			replaceMutation.mutate({ path: { workspaceSlug, feedbackId }, body: response });

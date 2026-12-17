@@ -107,7 +107,7 @@ public class FeedbackMarkListener {
         if (waiting && target.isEmpty()) return;
         var send = onWork ? sendQueue.current(workspaceId, id) : Optional.<FeedbackSend>empty();
         if (waiting && send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent()) return;
-        var check = policy.check(row, FeedbackCheckStage.EGRESS, correction);
+        var check = policy.check(row, FeedbackCheckStage.EGRESS);
         if (!check.allowed()) {
             if (onWork && check.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE) {
                 if (!waiting) defer(row, correction);
@@ -123,6 +123,7 @@ public class FeedbackMarkListener {
                 if (!waiting) defer(row, true);
             } else {
                 if (waiting) recordWaiting(row, false);
+                copies.requestRestore(workspaceId, id);
                 boolean restoredUnsent = copies.restoreUnsent(workspaceId, id) > 0;
                 if (send.isEmpty() || send.get().getState() == FeedbackSendState.DONE)
                     // Settlement restores posted siblings after the send of any copy that never reached the provider.
@@ -132,7 +133,7 @@ public class FeedbackMarkListener {
             return;
         }
 
-        FeedbackState state = policy.restoredState(row, decisionHistory.findLatestApproval(workspaceId, id));
+        FeedbackState state = policy.restoredState(decisionHistory.findLatestApproval(workspaceId, id));
         if (state == FeedbackState.READY && onWork && target.isEmpty()) {
             if (!waiting) defer(row, false);
             return;

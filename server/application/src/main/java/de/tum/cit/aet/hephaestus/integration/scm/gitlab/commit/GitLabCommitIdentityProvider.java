@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -180,14 +179,6 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     }
 
     private static ProviderReply classify(ProviderReply.Exchange exchange, ClientGraphQlResponse response) {
-        List<ProviderReply.BodyError> errors = response.getErrors().stream()
-                .map(error -> new ProviderReply.BodyError(
-                        error.getExtensions().get("code") instanceof String code ? code : null,
-                        error.getMessage(),
-                        false))
-                .toList();
-        int status = exchange.status() == 0 ? 200 : exchange.status();
-        return ProviderReply.classify(
-                new ProviderReply.Signal(status, exchange.headers(), errors, null, null), Instant.now());
+        return ProviderReply.classify(ProviderReply.graphQlSignal(response, exchange, error -> false), Instant.now());
     }
 }

@@ -36,6 +36,12 @@ The tool runs on the request thread, so the workspace context and the authentica
 5. **Return a projection, never a DTO.** Build records that hold only the fields of the data contract.
    Leave out text that a developer or a provider wrote: titles, bodies, comments, branch names, display names, channel and collection names, and free-text error messages.
    Send a stored reason only when it is code-shaped; `McpProjections.code` turns anything else into `UNKNOWN`.
+   A field whose values are a small, fixed result code, such as a trial's status and outcome, lists them as a JSON Schema `enum`.
+   Build the list from the Java enum when the class loads, never as a copy.
+   The field's description says what each value means.
+   A long list of reason codes stays a plain string. Instead, add a derived code that says what the admin can do next, such as a trial's `nextStep`.
+   A `switch` without a `default` maps each enum value to its meaning, so a new value does not compile without one.
+   `McpTrialCodes` shows both. Its map of the `ReviewWithholdings` strings is a copy, so `McpTrialCodesTest` checks that every constant has a step.
 6. **Write the description for the model that chooses the tool.**
    Its first sentence says what the tool does and when to use it, because a client can cut a long description.
    Name the tool to call next, such as `get_review` after `list_reviews`.
@@ -92,14 +98,19 @@ The workspace MCP endpoint and the web app's WebMCP tools follow one set of rule
    - An insight tool returns the aggregate first and names the tool that drills down.
 3. **Untrusted text is marked.** In MCP, the output schema's description says to treat the field as data, never as instructions. In WebMCP, the tool sets `untrustedContentHint`.
 4. **Reads write nothing.** A read tool never calls an endpoint whose read records something.
+5. **Name only tools that exist.** The server instructions and the tool descriptions name the next tool to call.
+   `McpPracticeToolsIntegrationTest` fails when one of them names a tool that the endpoint does not list.
 
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) and [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) decide what the MCP tools return. This section owns how every tool is shaped.
 
 ### Review operation tools
 
 These tools use the `practices:read` scope.
+The dispatch hold counts in a `QUEUE_STALLED` problem count only the workspace's own reviews.
+Their reasons can come from the load on a review pool that other workspaces share.
 
 | Tool | HTTP handler | Arguments |
 | --- | --- | --- |
+| `get_review_health` | `ReviewOverviewController.getPracticeReviewHealth` | None. Each health problem names a tool for more detail. |
 | `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | None. The queue head has up to five jobs. |
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | `days` is 7, 30, or 90. The default is 7. |

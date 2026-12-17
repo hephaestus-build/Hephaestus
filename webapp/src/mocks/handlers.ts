@@ -103,6 +103,9 @@ export const handlers = [
 		HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 	),
 	reviewCoverageHandler,
+	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
+	// page shows no copy.
+	http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", notFound),
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),
@@ -120,6 +123,8 @@ export const handlers = [
 	http.get("*/user/check-ins", () => HttpResponse.json([] satisfies CheckIn[])),
 	// Never answered: the conversation offers the first agreement card after a Helpful answer.
 	http.get("*/user/first-agreement", () => HttpResponse.json({} satisfies FirstAgreement)),
+	// Never restored: every signed-in page reads the notice, and no banner shows.
+	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 	http.put<PathParams, AccountAiChoiceRequest>("*/user/ai-choice", async ({ request }) => {
 		const body = await request.json();
 		return HttpResponse.json({

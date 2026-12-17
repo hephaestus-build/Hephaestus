@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -62,6 +63,21 @@ public class TeamReviewQueryService {
                         .toList(),
                 more ? HistoryCursor.of(shown.getLast()).encode() : null);
     }
+
+    /**
+     * The newest team review of each version that the team's reviews read, for a reader whom the guard admits to the
+     * team; empty for every other reader.
+     */
+    @Transactional(readOnly = true)
+    public List<VersionReview> newestOfEachVersion(long workspaceId, UUID teamId, long accountId) {
+        if (!guard.mayReadTeam(workspaceId, teamId, accountId)) return List.of();
+        return history.findNewestOfEachVersion(workspaceId, teamId).stream()
+                .map(row -> new VersionReview(row.getReviewId(), row.getItemVersion(), row.getRequestedAt()))
+                .toList();
+    }
+
+    /** @param itemVersion the version that the review read, as the review names it */
+    public record VersionReview(UUID reviewId, String itemVersion, Instant requestedAt) {}
 
     @Transactional(readOnly = true)
     public ReviewDetailDTO detail(long workspaceId, UUID reviewId, long accountId) {

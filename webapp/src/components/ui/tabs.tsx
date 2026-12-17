@@ -9,14 +9,25 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "cn";
 
-/**
- * ⚠️ Diverges from the shadcn registry — `shadcn add tabs` drops the following; re-apply it.
+/*
+ * Deliberate choices:
  *
  * 1. `TabsContent` draws a focus ring: the half-transparent ring and a solid 1 px outline in the
  *    ring colour. A panel with nothing tabbable inside is a tab stop of its own, which
  *    upstream's bare `outline-none` leaves with no sign that it has focus (WCAG 2.2 SC 2.4.7). The
  *    `outline-none` goes too: it sets the outline style to `none`, which voids `outline-1`.
  *    Upstream report: https://github.com/shadcn-ui/ui/issues/7128
+ */
+/**
+ * **Use it** for related views of the same subject, such as a review summary and its files.
+ * **Not for** a choice that a form submits. Use RadioGroup.
+ *
+ * Panels supply their own empty, loading and error messages. Tabs can have no selection.
+ *
+ * Do: give the list an accessible name and each tab a short label.
+ * Don't: use tabs for links that navigate to unrelated pages.
+ *
+ * [APG tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) · [UI SDK](https://ui-sdk.dev/docs/components/tabs)
  */
 function Tabs<Value extends string>({
 	className,
@@ -47,6 +58,7 @@ const tabsListVariants = cva(
 	},
 );
 
+/** Names the group and presents the tabs in a row or column. */
 function TabsList({
 	className,
 	variant = "default",
@@ -62,6 +74,7 @@ function TabsList({
 	);
 }
 
+/** Selects the panel with the same value. */
 function TabsTrigger({
 	className,
 	...props
@@ -74,7 +87,6 @@ function TabsTrigger({
 			// `aria-disabled:`, never `disabled:`: a disabled tab stays focusable, as the tabs pattern asks,
 			// so it carries `aria-disabled` and never the native attribute — a `disabled:` rule compiles
 			// to `&:disabled` and matches nothing.
-			// `data-[selected]:`, not shadcn's `data-selected:`, which matches only `data-selected="true"`.
 			className={cn(
 				"relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-1 focus-visible:outline-ring has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 aria-disabled:pointer-events-none aria-disabled:opacity-50 group-data-[variant=default]/tabs-list:data-[selected]:shadow-sm group-data-[variant=line]/tabs-list:data-[selected]:shadow-none dark:text-muted-foreground dark:hover:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 				"group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[selected]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[selected]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[selected]:bg-transparent",
@@ -87,6 +99,7 @@ function TabsTrigger({
 	);
 }
 
+/** Shows the selected view and takes its name from its tab. */
 function TabsContent({
 	className,
 	...props

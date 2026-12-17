@@ -19,6 +19,19 @@ const meta = preview.meta({
 	parameters: { layout: "centered" },
 });
 
+export const Figma = meta.story({
+	args: {
+		options: {
+			status: "ready",
+			providers: [{ registrationId: "figma", providerType: "FIGMA", displayName: "Figma" }],
+		},
+	},
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Continue with Figma" }));
+		await expect(args.onSignIn).toHaveBeenCalledWith("figma");
+	},
+});
+
 export const Default = meta.story({
 	// What happens on a press is the route's contract, asserted in `-login-route.test.tsx`.
 	play: async () => {

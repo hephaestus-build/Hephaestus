@@ -37,6 +37,11 @@ export const Request = meta.story({
 		await expect(canvas.getByText(/This editor calls itself/u)).toHaveTextContent(
 			"This editor calls itself ‘Ada’s Figma’",
 		);
+		await expect(
+			canvas.getByText(/Only current members of your team can see what it submits\./u),
+		).toBeVisible();
+		await expect(canvas.getByText(/read your feedback and your team’s feedback/u)).toBeVisible();
+		await expect(canvas.queryByText(/talk with the mentor/u)).toBeNull();
 		const approve = canvas.getByRole("button", { name: "Approve" });
 		await expect(approve).toBeDisabled();
 		await userEvent.click(canvas.getByRole("radio", { name: "LMNP-QRST" }));
@@ -159,11 +164,17 @@ export const AccountNotActive = meta.story({
 /** 429 after too many wrong codes, with the time from `Retry-After`. */
 export const AttemptLimit = meta.story({
 	args: {
-		state: { ...ready, refusal: { reason: "ATTEMPT_LIMIT", retryAt: minutesAfter(10) } },
+		state: {
+			...ready,
+			answerDisabled: true,
+			refusal: { reason: "ATTEMPT_LIMIT", retryAt: minutesAfter(10) },
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Too many wrong codes")).toBeVisible();
 		await expect(canvas.getByText(/^Try again after /u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Approve" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Decline" })).toBeDisabled();
 	},
 });
 
@@ -176,7 +187,35 @@ export const RateLimited = meta.story({
 	},
 });
 
-/** Error after an answer: it did not arrive, so the member can send it again. */
+const approveChangedRequest = fn();
+
+/** A conflict clears the code, so approval needs a new pick from the refreshed request. */
+export const RequestChanged = meta.story({
+	args: {
+		state: { ...ready, refusal: { reason: "REQUEST_CHANGED" }, onApprove: approveChangedRequest },
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("This request changed")).toBeVisible();
+		await expect(canvas.getByText("Pick the code again.")).toBeVisible();
+		const approve = canvas.getByRole("button", { name: "Approve" });
+		await expect(approve).toBeDisabled();
+		await userEvent.click(canvas.getByRole("radio", { name: "LMNP-QRST" }));
+		await userEvent.click(approve);
+		await expect(approveChangedRequest).toHaveBeenCalledWith("LMNPQRST");
+	},
+});
+
+/** The page names the account that will answer next. Approval needs a new pick. */
+export const AccountChanged = meta.story({
+	args: { account: { name: "maple on GitLab", refusal: "ACCOUNT_CHANGED" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Your signed-in account changed")).toBeVisible();
+		await expect(canvas.getByText("maple on GitLab")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Approve" })).toBeDisabled();
+	},
+});
+
+/** The page could not confirm the answer. */
 export const AnswerFailed = meta.story({
 	args: { state: { ...ready, refusal: { reason: "FAILED" } } },
 	play: async ({ canvas }) => {
@@ -197,6 +236,7 @@ export const Loading = meta.story({
 });
 
 const onRetry = fn();
+const onRetryDuringBackoff = fn();
 
 /** Error: the request could not be read. */
 export const LoadError = meta.story({
@@ -214,15 +254,18 @@ export const LoadErrorWithRetryAt = meta.story({
 	args: {
 		state: {
 			step: "error",
-			error: new Error("Too many requests"),
+			error: { status: 429 },
 			pending: false,
-			onRetry,
+			onRetry: onRetryDuringBackoff,
 			retryAt: minutesAfter(2),
+			retryDisabled: true,
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load this request")).toBeVisible();
 		await expect(canvas.getByText(/^Try again after /u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeDisabled();
+		await expect(onRetryDuringBackoff).not.toHaveBeenCalled();
 	},
 });
 

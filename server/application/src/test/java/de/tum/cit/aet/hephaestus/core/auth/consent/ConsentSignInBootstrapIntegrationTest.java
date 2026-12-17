@@ -192,6 +192,7 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
         var host = new HostSessionClient(client, cookieName);
         Workspace course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 "host-" + UUID.randomUUID().toString().substring(0, 8)));
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = TRUE WHERE id = ?", course.getId());
         UUID team = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, ?, now())",

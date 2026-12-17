@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.review.dto.MemberReviewReadinessDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewReadinessBlocker;
-import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.workspace.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiReadiness;
@@ -48,7 +46,6 @@ public class MemberReviewReadinessService {
     private final MemberAiReadiness ai;
     private final PracticeRepository practices;
     private final PracticeItemOptions items;
-    private final WorkspaceReviewDefaultsProvider defaults;
 
     public MemberReviewReadinessDTO readiness(long workspaceId, long accountId) {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
@@ -59,11 +56,7 @@ public class MemberReviewReadinessService {
                 .distinct()
                 .sorted()
                 .toList();
-        var mode = defaults.rawDefaultFeedbackMode(workspaceId);
-        boolean approval = reviewing.stream()
-                .anyMatch(practice ->
-                        FeedbackModeResolver.effectiveModeOf(practice.practice(), mode) == FeedbackMode.APPROVE_FIRST);
-        return new MemberReviewReadinessDTO(blocker(workspace, accountId, !reviewing.isEmpty()), events, approval);
+        return new MemberReviewReadinessDTO(blocker(workspace, accountId, !reviewing.isEmpty()), events);
     }
 
     private @Nullable ReviewReadinessBlocker blocker(ReviewWorkspace workspace, long accountId, boolean anyPractice) {
@@ -86,7 +79,6 @@ public class MemberReviewReadinessService {
         if (!coverage.scope(workspace).admitsPerson(accountId)) return ReviewReadinessBlocker.OUTSIDE_REVIEW_SCOPE;
         if (!selection.eligibleAccountIds(workspace.id(), List.of(accountId)).contains(accountId))
             return ReviewReadinessBlocker.NOT_ELIGIBLE;
-        if (aiRefusal == AiRefusalReason.CHOICE_REQUIRED) return ReviewReadinessBlocker.CHOICE_REQUIRED;
         if (aiRefusal == AiRefusalReason.UNAVAILABLE) return ReviewReadinessBlocker.NO_MODEL;
         if (!anyPractice) return ReviewReadinessBlocker.NO_PRACTICE;
         return onRequestOnly ? ReviewReadinessBlocker.ON_REQUEST_ONLY : null;

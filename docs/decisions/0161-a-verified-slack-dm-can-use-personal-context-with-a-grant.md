@@ -5,7 +5,7 @@
 **Authors:** Felix T.J. Dietrich
 
 **Amends:** [ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md) decisions 4–5 and the DM fallback.
-**Amended by:** [ADR 0168](0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versions-that-an-admin-publishes-and-assigns-explicitly.md) (proposed: the grant can cover the person's active plan checkpoints)
+**Amended by:** [ADR 0168](0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versions-that-an-admin-publishes-and-assigns-explicitly.md) (proposed: the grant can cover the person's active plan checkpoints). The [amendment of 2026-12-09](#amendment-of-2026-12-09-one-toggle) (accepted, a coordinator decision): the grant is one toggle.
 
 **Builds on:** [ADR 0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
 
@@ -23,6 +23,14 @@ Already priced and declined are mirrored conversations and bidirectional sync. [
 
 ## Decision
 
+The coordinator accepted decisions 1 and 2 on 2026-12-16.
+The [one-toggle amendment](#amendment-of-2026-12-09-one-toggle) remains accepted.
+Decisions 3–7 remain Proposed except for the changes in that amendment.
+
+On 2026-12-16, the coordinator added the workspace's practice catalog and name to the closed list in decision 2.
+Slack turns use only part of that list today.
+They omit posted feedback, the person's language and the preferred answer length.
+
 1. Keep one mentor relationship and separate places. A Slack ask belongs to its verified team, channel and optional native thread root. Fix that route at intake. Verify the reader set, including applicable export readers. A requested answer stays in the original place unless the person explicitly chooses a permitted handoff. App entries and legacy mixed transcripts stay in the app. Edits and deletes update the exact source message and its basis.
 2. Reply to an explicit question with the default closed list. The provider can use the ask, eligible history from the exact place, the person's language and answer length, and feedback already posted on work that all the destination's readers may read. A fixed **Open in app** pointer can accompany a useful answer or help when the allowed sources are insufficient. Its text, presence and timing depend on the ask and allowed state. Opening it authenticates the person and checks access again.
 3. Confirm delivery of the fixed retention and export notice before the first substantive reply for a person and binding. The notice links to that binding's app settings. Ordinary replies require no grant or acknowledgement action. Retire Notice and Full. A past Full setting, a Slack message, a link and a reaction grant nothing. Keep proactive contact under its own policy.
@@ -37,6 +45,24 @@ The mentor can answer a goal-related question in a DM the person chose. Export r
 
 ## Confirmation
 
+**Decision 1.** These tests cover separate app and Slack histories, edits and deletions.
+
+- `SlackTurnReadsNoAppEntryIntegrationTest` checks the Slack prompt, entries, situation, documents and search results for app content.
+- `ConversationContextPathBuilderIntegrationTest#shouldStartAnAppTurnFromTheAppSummaryAndNotFromASlackOne` checks that an app turn uses the app summary.
+- `ConversationContextPathBuilderIntegrationTest#shouldStartASlackTurnFromTheSlackSummaryAndLeaveEveryAppEntryOut` checks that a Slack turn uses the Slack summary and excludes app entries.
+- `ConversationEntryServiceIntegrationTest#shouldKeepNoCopyOfTheEarlierWordsWhenTheDeveloperEditsASlackMessageAfterItsTurnRan` checks that an edit replaces the old words in the stored message.
+- `SlackEventMessageHandlerTest#shouldRouteADeletionOfTheDevelopersDmWhenSlackReportsMessageDeleted` checks that the deletion identifies the original Slack message.
+
+The 1.0 release walk-through checks the route fixed at intake and the reader set, including export readers.
+
+**Decision 2.** These tests cover what the turn can read.
+
+- `SlackTurnDocumentsIntegrationTest` checks the whole model input, the exact files, fresh sandbox, refused loads, links and feedback claims, and revocation. It also checks that app turns keep full access.
+- `WorkspaceContextBuilderTest#shouldDenyUnlistedSourcesWithOrWithoutAGrant` checks both the archive and detail reads.
+- `SlackTurnGrantAdapterTest` checks a different account, a missing active link and a connection to another team. `SlackSeamDefaultsConfigurationTest` checks the default when Slack is disabled.
+- `TurnContextLoadsTest#shouldNotAskLoadersForARestrictedIndex` checks that loaders supply no index entries.
+- `turn.spec.ts` checks that the model can read the catalog and list the folder with `bash` without `load_context`. `kubernetes-chart-render-sandboxes.test.ts` checks the exact mounts of the conversation template.
+
 The 1.0 release walk-through checks these cases before the grant is enabled.
 
 - A granted DM uses the approved goal and a prior decision. The answer gives a useful conclusion without copying raw text. A candidate that copies a private span uses the default answer.
@@ -45,6 +71,31 @@ The 1.0 release walk-through checks these cases before the grant is enabled.
 - A second binding, another workspace, an unacknowledged notice or an ineligible assignment cannot admit the private item.
 - A channel reply uses project inputs only. A guest or stale audience gets a hold.
 - A slow task runs with a scoped read-only token and no delivery credential. The server checks its result again before commit and delivery.
+
+## Amendment of 2026-12-09: one toggle
+
+**Status of this amendment:** Accepted, a coordinator decision of 2026-12-09 under Felix's instruction of 2026-12-09 to cut privacy machinery that is more cautious than the law and the product need. Felix has not accepted the text himself.
+
+- **Decision 4.** The grant is one toggle in the app: "Use my goals in Slack direct messages". The app shows it with the Slack retention and export notice. To turn it on is the acknowledgement.
+- **Decisions 3, 5 and 6.** These requirements are removed:
+  - the acknowledgement of a notice for each binding before the first reply;
+  - the check of the full proposed reply against private admitted refs;
+  - the independently built default answer;
+  - the discard of the entire granted draft.
+- The composer is told not to quote private records. The existing checks of each item before model use stay.
+- **Decision 7.** A shared channel answers with project inputs only, to the current members of the channel. A channel with a guest or an external organization gets no answer. No separate release proof applies.
+- **§ Confirmation.** These checks no longer apply:
+  - a candidate that copies a private span uses the default answer;
+  - an assignment that loses its eligibility invalidates the entire draft;
+  - an unacknowledged notice cannot admit the private item.
+
+  A guest or stale audience gets no answer instead of a hold. The other checks stay.
+
+**Confirmation of this amendment:** tests before release.
+
+- With the toggle off, a DM answer uses no personal context. With it on, the answer can use the person's goals.
+- Turning the toggle off stops the use of personal context from the next answer on.
+- A shared channel with a guest or an external organization gets no answer.
 
 ## Revisit trigger
 

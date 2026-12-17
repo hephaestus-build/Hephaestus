@@ -34,8 +34,9 @@ class MentorCallSourceReads implements MentorCallSources {
                         Objects.requireNonNull(row.getAccountId(), "A personal attempt names its account"));
             // A work place's attempt reads no person's row: the copy fence is all its call holds.
             case WORK_PLACE -> true;
-            // No team attempt's call is admitted.
-            case TEAM -> false;
+            // A team's call names no account, so the copy fence alone holds an erasure back; one that admits later
+            // selects the row through its review.
+            case TEAM -> true;
         };
     }
 

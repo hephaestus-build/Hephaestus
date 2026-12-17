@@ -12,20 +12,33 @@ import type {
 	CreateHostPairingData,
 	CreateHostPairingErrors,
 	CreateHostPairingResponses,
+	GetHostReviewData,
+	GetHostReviewErrors,
+	GetHostReviewResponses,
 	GetHostTeamData,
 	GetHostTeamErrors,
+	GetHostTeamResponses,
 	ListHostTeamsData,
 	ListHostTeamsErrors,
 	ListHostTeamsResponses,
 	LogoutHostSessionData,
 	LogoutHostSessionErrors,
 	LogoutHostSessionResponses,
+	PreviewHostSubmissionData,
+	PreviewHostSubmissionErrors,
+	PreviewHostSubmissionResponses,
 	RedeemHostPairingData,
 	RedeemHostPairingErrors,
 	RedeemHostPairingResponses,
 	RefreshHostSessionData,
 	RefreshHostSessionErrors,
 	RefreshHostSessionResponses,
+	RequestHostReviewData,
+	RequestHostReviewErrors,
+	RequestHostReviewResponses,
+	SubmitHostVersionData,
+	SubmitHostVersionErrors,
+	SubmitHostVersionResponses,
 } from "./types.gen.js";
 
 export type Options<
@@ -133,7 +146,7 @@ export const refreshHostSession = <ThrowOnError extends boolean = false>(
 /**
  * List the team projects this session may act for
  *
- * The teams of the session's account that are not removed, in active workspaces where the account is still a member, in name order.
+ * The teams of the session's account that are not removed, in active workspaces with the team mentor on where the account is still a member, in name order: each team that the team's own read answers.
  */
 export const listHostTeams = <ThrowOnError extends boolean = false>(
 	options?: Options<ListHostTeamsData, ThrowOnError>,
@@ -151,14 +164,14 @@ export const listHostTeams = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read one team project of this session
+ * Read one team project of this session, with its items
  *
- * Answers like an unknown team when the session's account is not a current member of the team and of its workspace, the team is removed, or the path names another slug than the current one of the team's workspace.
+ * Each item has its newest version and its latest review that the member may read. Answers like an unknown team when the session's account is not a current member of the team and of its workspace, the team is removed, or the path names another slug than the current one of the team's workspace.
  */
 export const getHostTeam = <ThrowOnError extends boolean = false>(
 	options: Options<GetHostTeamData, ThrowOnError>,
-): RequestResult<unknown, GetHostTeamErrors, ThrowOnError> =>
-	(options.client ?? client).get<unknown, GetHostTeamErrors, ThrowOnError>({
+): RequestResult<GetHostTeamResponses, GetHostTeamErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetHostTeamResponses, GetHostTeamErrors, ThrowOnError>({
 		security: [
 			{
 				key: "hostSession",
@@ -168,4 +181,108 @@ export const getHostTeam = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/host/teams/{teamId}",
 		...options,
+	});
+
+/**
+ * Preview work captured in an editor
+ *
+ * Reads the draft as a submission would and stores nothing.
+ */
+export const previewHostSubmission = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewHostSubmissionData, ThrowOnError>,
+): RequestResult<PreviewHostSubmissionResponses, PreviewHostSubmissionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewHostSubmissionResponses,
+		PreviewHostSubmissionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Ask for the review of your team project's version
+ *
+ * Asks for the review of a version that the team project submitted, under the review setup that staff offered the team now. Each version has one review for each setup and set of practice versions: a repeat, or another member's request, returns that review. A refusal answers as it does on the team's review page.
+ */
+export const requestHostReview = <ThrowOnError extends boolean = false>(
+	options: Options<RequestHostReviewData, ThrowOnError>,
+): RequestResult<RequestHostReviewResponses, RequestHostReviewErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RequestHostReviewResponses,
+		RequestHostReviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read a review of your team project
+ *
+ * The review and its newest observations, under the same guard as the team's review page.
+ */
+export const getHostReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostReviewData, ThrowOnError>,
+): RequestResult<GetHostReviewResponses, GetHostReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetHostReviewResponses, GetHostReviewErrors, ThrowOnError>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews/{reviewId}",
+		...options,
+	});
+
+/**
+ * Submit a version of work captured in an editor
+ *
+ * Stores the draft as a version of the team project's item. The same requestKey with the same draft answers the version it stored, with created false. The same requestKey with another draft is refused (request-key-reused).
+ */
+export const submitHostVersion = <ThrowOnError extends boolean = false>(
+	options: Options<SubmitHostVersionData, ThrowOnError>,
+): RequestResult<SubmitHostVersionResponses, SubmitHostVersionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		SubmitHostVersionResponses,
+		SubmitHostVersionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});

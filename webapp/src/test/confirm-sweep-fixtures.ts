@@ -5,6 +5,7 @@ import type {
 	ActivityCounts,
 	ConsentStatus,
 	IdentityView,
+	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
 	ProductFeedbackSharing,
@@ -36,6 +37,7 @@ import type {
 	ReviewFileCoverage,
 	ReviewResult,
 	ReviewSummary,
+	TeamDecision,
 } from "@/api/types.gen";
 import {
 	catalogGroup,
@@ -76,7 +78,7 @@ import {
 	reviewSettings,
 } from "@/components/admin/practices/review/fixtures";
 import { usageReport } from "@/components/admin/usage/fixtures";
-import { mockAvailableModels, SERVED_ALONE } from "@/components/admin/workspace-llm/fixtures";
+import { mockAvailableModels, servedAlone } from "@/components/admin/workspace-llm/fixtures";
 import { myReports } from "@/components/product-feedback/fixtures";
 import { receivedShares } from "@/components/support-share/fixtures";
 import type { Wire } from "@/lib/dates";
@@ -103,6 +105,7 @@ import {
 	ACROSS_WORKSPACE_TILES,
 } from "@/stories/practices-across-the-workspace-story-data";
 import { profileReviews } from "@/stories/profile-reviews-story-mock-data";
+import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { ConversationFake } from "@/test/conversation-server";
 
 /**
@@ -121,6 +124,7 @@ export const GITLAB_WORKSPACE = "lrz";
 
 /** A pending request of an MCP client to act for the reader in `acme`. */
 export const MCP_REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
+export const PAIRING_REQUEST = "4b8f0c1e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 
 /**
  * The join page reads its link's token from this tab, only for the arrival in its URL (`?arrival=`).
@@ -143,6 +147,7 @@ export function seedJoinLink(): void {
 
 export const TEAM_PROJECT_ID = "7a000000-0000-4000-8000-000000000001";
 export const TEAM_REVIEW_ID = "9e000000-0000-4000-8000-000000000001";
+const TEAM_PROBLEM_ID = "0c000000-0000-4000-8000-000000000001";
 
 const CREATED = "2026-07-01T00:00:00Z";
 
@@ -387,6 +392,16 @@ export const accountHandlers = [
 			],
 		} satisfies TeamProjectJoinPreview),
 	),
+	http.get(`*/user/host-pairings/${PAIRING_REQUEST}`, () =>
+		HttpResponse.json({
+			pairingId: PAIRING_REQUEST,
+			clientKind: "FIGMA_PLUGIN",
+			deviceLabel: "Maple’s editor",
+			createdAt: minutesBefore(1).toISOString(),
+			expiresAt: minutesAfter(4).toISOString(),
+			codeChoices: ["BCDFGHJK", "LMNPQRST", "VWXZBCDF"],
+		} satisfies Wire<HostPairingRequest>),
+	),
 	http.get("*/user/slack/preferences", () =>
 		HttpResponse.json({
 			workspaces: [
@@ -400,6 +415,7 @@ export const accountHandlers = [
 					activeMonitoredChannelCount: 2,
 					personalContext: { granted: false, termsVersion: 1 },
 					paused: false,
+					slackAccountConnected: true,
 				},
 			],
 		} satisfies SlackUserPreferences),
@@ -444,7 +460,6 @@ const teamReview = {
 	coverage: [],
 	createdAt: CREATED,
 	feedback: {
-		awaitingApproval: 0,
 		delivered: 0,
 		failed: 0,
 		ready: 0,
@@ -502,8 +517,8 @@ const teamReviewObservation = {
 	outcome: "MET",
 	practiceName: "Name the people the journey serves",
 	practiceSlug: "name-people",
-	problemCount: 0,
-	problems: [],
+	problemCount: 1,
+	problems: [{ id: TEAM_PROBLEM_ID, severity: "MAJOR", summary: "The caregiver has no lane." }],
 	recordedAt: sealedAt,
 	reviewId: teamReview.id,
 	severity: null,
@@ -511,6 +526,19 @@ const teamReviewObservation = {
 	unverifiableReason: null,
 	withheld: false,
 } satisfies Wire<ReviewResult>;
+
+const teamDecision = {
+	chainId: "d1000000-0000-4000-8000-000000000001",
+	decidedAt: sealedAt,
+	id: "d1000000-0000-4000-8000-000000000001",
+	note: "We will add a lane for the caregiver.",
+	problem: {
+		problemId: TEAM_PROBLEM_ID,
+		summary: "The caregiver has no lane.",
+		versionId: "v-1",
+	},
+	state: "ACTED_ON",
+} satisfies Wire<TeamDecision>;
 
 const teamReviewCoverage = {
 	reviewId: teamReview.id,
@@ -674,7 +702,7 @@ function assignment(purpose: ModelAssignment["purpose"], instanceModelId: number
 		enabled: true,
 		ready: true,
 		timeoutSeconds: 600,
-		servedTiers: [...SERVED_ALONE.IN_HOUSE],
+		servedTiers: servedAlone(purpose, "IN_HOUSE"),
 	} satisfies ModelAssignment;
 }
 
@@ -686,10 +714,9 @@ const sweptPractices = workspacePractices.filter(
 );
 
 const feedbackModes = {
-	defaultMode: "APPROVE_FIRST",
+	defaultMode: "AUTOMATIC",
 	defaultModeChosen: true,
 	defaultWorkCopyEnabled: false,
-	approveFirst: 3,
 	automatic: 2,
 	automaticWorkCopyOff: 0,
 	onRequest: 1,
@@ -697,7 +724,6 @@ const feedbackModes = {
 } satisfies FeedbackModeRollup;
 
 const onboarding = {
-	aiChoiceRequired: false,
 	enabled: true,
 	requiredConnectionIds: [],
 	revision: 1,
@@ -860,6 +886,7 @@ export function workspaceHandlers() {
 		),
 		http.get("*/workspaces/:workspaceSlug/llm/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(usageReport())),
+		http.get("*/workspaces/:workspaceSlug/practice-drafts/proposals", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(sweptPractices)),
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
 			HttpResponse.json(practiceGroups),
@@ -967,12 +994,45 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/discussion`, () =>
 			HttpResponse.json({
-				entries: { content: [] },
+				// The reader's own question, so the sweep reaches its Take back.
+				entries: {
+					content: [
+						{
+							id: "7b000000-0000-4000-8000-000000000002",
+							seq: 1,
+							kind: "MEMBER",
+							createdAt: "2026-01-01T00:00:00Z",
+							member: {
+								author: { accountId: 1, displayName: "Ada", you: true, former: false },
+								text: "Which part should we test first?",
+								deleted: false,
+								answerState: "WAITING",
+							},
+						},
+					],
+				},
 				threadId: "7b000000-0000-4000-8000-000000000001",
 			} satisfies Wire<TeamDiscussion>),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/results`, () =>
 			HttpResponse.json({ content: [teamReviewObservation] }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/decisions`, () =>
+			HttpResponse.json([teamDecision]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}`, () =>
+			HttpResponse.json({ id: TEAM_PROJECT_ID, name: "Wayfinding", members: [] }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/team-projects`, () =>
+			HttpResponse.json(
+				page([
+					{
+						id: TEAM_PROJECT_ID,
+						name: "Wayfinding",
+						members: [{ accountId: 1, displayName: "Ada Lovelace", login: "ada" }],
+					},
+				]),
+			),
 		),
 		http.get(
 			`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/reviews/${TEAM_REVIEW_ID}/coverage`,

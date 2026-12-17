@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationReplicaStreams;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -115,6 +117,9 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private AccountDirectory accounts;
+
     private User developer;
     private Workspace workspace;
     private WorkspaceModelAssignment binding;
@@ -125,8 +130,10 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         workspace = createWorkspace("ask-api", "Hephaestus API", "ask-api", AccountType.ORG, persistUser("ask-owner"));
         ensureMembership(workspace, developer, WorkspaceRole.MEMBER);
         var connection = connections.save(LlmCatalogTestFixtures.connection("ask-api"));
-        var model = models.save(LlmCatalogTestFixtures.model(connection, "ask-api", "ask-model"));
+        var model = models.save(LlmCatalogTestFixtures.cloudModel(connection, "ask-api", "ask-model"));
         binding = bindings.save(LlmCatalogTestFixtures.conversationBinding(workspace, model));
+        // Hephaestus answers nobody who has not chosen an AI.
+        accounts.setAiChoice(accountId(developer), AiChoice.CLOUD);
     }
 
     private WebTestClient.ResponseSpec ask(UUID requestId, String text, @Nullable UUID parentEntryId) {
@@ -870,6 +877,67 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
+    void shouldAnswerARepeatedQuestionAndAVoteByWhatTheDeletedConversationStillHolds() {
+        Conversation main = main();
+        ConversationEntry answer =
+                entryService.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Hi"));
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Asked before the delete", null).expectStatus().isOk().expectBody(Void.class);
+        write("DELETE", "", null).expectStatus().isNoContent().expectBody(Void.class);
+
+        // A client that lost the response sends the same request again: its question was stored, and is erased now.
+        ask(requestId, "Asked before the delete", null)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.question.deleted")
+                .isEqualTo(true)
+                .jsonPath("$.question.text")
+                .isEqualTo("")
+                .jsonPath("$.turn.status")
+                .isEqualTo("STOPPED");
+        write("PUT", "/entries/" + answer.getId() + "/vote", Map.of("vote", "HELPFUL"))
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        write("GET", "/entries/" + answer.getId() + "/thread", null)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldReturnTheFirstSubmissionWhenAThreadQuestionIsRepeatedAfterTheDeletion() {
+        Conversation main = main();
+        ConversationEntry answer =
+                entryService.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Hi"));
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Asked in a thread", answer.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        write("DELETE", "", null).expectStatus().isNoContent().expectBody(Void.class);
+
+        ask(requestId, "Asked in a thread", answer.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.question.requestId")
+                .isEqualTo(requestId.toString())
+                .jsonPath("$.question.deleted")
+                .isEqualTo(true)
+                .jsonPath("$.question.text")
+                .isEqualTo("")
+                .jsonPath("$.turn.parentEntryId")
+                .isEqualTo(answer.getId().toString());
+        // A new question has no thread to go to: the parent is gone with the conversation.
+        ask(UUID.randomUUID(), "A new reply", answer.getId())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    @Test
     void shouldEraseTheMessageAndStopItsTurnWhenTheDeveloperDeletesTheirQuestion() {
         Conversation main = main();
         ConversationEntry answer =
@@ -925,6 +993,65 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
 
         reads.forEach(read -> assertThat(scopeEpochOf(read)).as(read).isEqualTo("1"));
         get("").jsonPath("$.scopeEpoch").isEqualTo(1);
+    }
+
+    @Test
+    void shouldDeleteTheWholeConversationAndShowItEmptyWhenTheDeveloperDeletesIt() {
+        Conversation main = main();
+        entryService.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Hi"));
+        ConversationTurnService.Submission question = submit(main, "Never mind this.");
+
+        write("DELETE", "", null)
+                .expectStatus()
+                .isNoContent()
+                .expectHeader()
+                .valueEquals("X-Conversation-Scope-Epoch", "1")
+                .expectBody(Void.class);
+
+        assertThat(entryRepository
+                        .findById(question.question().getId())
+                        .orElseThrow()
+                        .isRedacted())
+                .isTrue();
+        assertThat(turnRepository
+                        .findById(question.turn().getId())
+                        .orElseThrow()
+                        .getStatus())
+                .isEqualTo(ConversationTurn.Status.STOPPED);
+        get("/entries").jsonPath("$.content").isEmpty();
+        write("DELETE", "", null)
+                .expectStatus()
+                .isNoContent()
+                .expectHeader()
+                .valueEquals("X-Conversation-Scope-Epoch", "1")
+                .expectBody(Void.class);
+        ConversationTurnService.Submission later = submit(main, "Asked after the delete");
+        write("DELETE", "/entries/" + later.question().getId(), null)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        write("DELETE", "/entries/" + later.question().getId(), null)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        get("/entries")
+                .jsonPath("$.content.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].id")
+                .isEqualTo(later.question().getId().toString())
+                .jsonPath("$.content[0].deleted")
+                .isEqualTo(true);
+    }
+
+    @Test
+    void shouldAnswerNotFoundWhenTheDeveloperDeletesTheConversationOfAnUnknownWorkspace() {
+        client.delete()
+                .uri("/workspaces/no-such-workspace/conversation")
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     private @Nullable String scopeEpochOf(String path) {

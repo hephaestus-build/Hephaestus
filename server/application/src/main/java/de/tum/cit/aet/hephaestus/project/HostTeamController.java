@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.project.dto.HostTeamDTO;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
@@ -32,14 +34,15 @@ public class HostTeamController {
     private final ProjectTeamMemberRepository members;
     private final WorkspaceMemberships workspaceMembers;
     private final WorkspaceSummaryQuery workspaces;
+    private final TeamSubmissions submissions;
 
     @GetMapping
     @Operation(
             operationId = "listHostTeams",
             summary = "List the team projects this session may act for",
-            description =
-                    "The teams of the session's account that are not removed, in active workspaces where the account"
-                            + " is still a member, in name order.")
+            description = "The teams of the session's account that are not removed, in active workspaces with the team"
+                    + " mentor on where the account is still a member, in name order: each team that the"
+                    + " team's own read answers.")
     public List<HostTeamDTO> list(@AuthenticationPrincipal HostSessionPrincipal session) {
         var standing = members.findStandingTeamsOfAccount(session.accountId()).stream()
                 .filter(team -> workspaceMembers
@@ -48,7 +51,8 @@ public class HostTeamController {
                         && workspaces
                                 .findState(team.workspaceId())
                                 .filter(WorkspaceSummaryQuery.WorkspaceState::active)
-                                .isPresent())
+                                .isPresent()
+                        && submissions.admits(new Sender(team.workspaceId(), team.teamId(), session.accountId())))
                 .toList();
         var names = workspaces.findAllByIds(standing.stream()
                 .map(ProjectTeamMemberRepository.AccountTeam::workspaceId)

@@ -20,7 +20,9 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -34,6 +36,10 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>The path leaves out every entry whose sources are unknown ({@link ConversationEntryRepository#UNPROVEN}), and it
  * binds each entry that it releases, with the question, to the basis of the turn's attempt ({@link ConversationBasis}).
+ *
+ * <p>A turn reads only the entries of the surfaces it can read ({@link ConversationTurn.Surface#readable}), and only the
+ * summaries written on its own surface: a Slack turn's summary covers only Slack entries, and Pi starts the session at
+ * the newest summary in the path.
  */
 @Component
 @RequiredArgsConstructor
@@ -65,6 +71,7 @@ public class ConversationContextPathBuilder {
             UUID conversationId,
             long seq,
             ConversationEntry.Kind kind,
+            ConversationEntry.Surface surface,
             @Nullable UUID turnId,
             String piId,
             @Nullable String firstKeptEntryId,
@@ -87,9 +94,14 @@ public class ConversationContextPathBuilder {
                 .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
         Conversation conversation = conversation(workspaceId, turn.getConversationId());
         conversations.shareByIdAndWorkspaceId(conversation.rootId(), workspaceId);
-        List<Head> visible = visible(conversation);
+        Set<ConversationEntry.Surface> readable = turn.getSurface().readable();
+        ConversationEntry.Surface own = turn.getSurface().entrySurface();
         List<Head> before = new ArrayList<>();
-        for (Head head : visible) {
+        for (Head head : visible(conversation)) {
+            if (!readable.contains(head.surface())
+                    || (head.kind() == ConversationEntry.Kind.SUMMARY && head.surface() != own)) {
+                continue;
+            }
             if (turnId.equals(head.turnId())) {
                 break;
             }
@@ -177,6 +189,7 @@ public class ConversationContextPathBuilder {
                             row.getConversationId(),
                             row.getSeq(),
                             ConversationEntry.Kind.valueOf(row.getKind()),
+                            ConversationEntry.Surface.valueOf(row.getSurface()),
                             row.getTurnId(),
                             piId != null ? piId : row.getId().toString(),
                             row.getFirstKept(),
@@ -277,6 +290,9 @@ public class ConversationContextPathBuilder {
                 }
                 appendText(rendered.path("message"), marker);
             }
+            if (!withoutReasoning(rendered.path("message"))) {
+                continue;
+            }
             if (head.id().equals(selection.summaryId())) {
                 // Pi keeps the entries from the one this names; an erased question there is not in the path.
                 rendered.put(
@@ -350,6 +366,79 @@ public class ConversationContextPathBuilder {
             return rendered;
         }
         return payload != null && payload.isObject() ? ((ObjectNode) payload).deepCopy() : null;
+    }
+
+    /**
+     * Leaves the model's reasoning out of the path: no later turn needs it, and the person never read it. A turn keeps its
+     * own reasoning in Pi's session while it calls tools, and the path holds only the turns before it. A message that held
+     * nothing else is left out.
+     *
+     * <p>The OpenAI Responses API rejects an item id ({@code fc_…} after the {@code |} of a tool call id, {@code msg_…} in
+     * a text signature) whose paired reasoning item is missing, so those ids leave with the reasoning. A tool result keeps
+     * the call id it answers. The text signature keeps its phase, and Pi then names the message itself.
+     *
+     * @return whether the message still holds content
+     */
+    private static boolean withoutReasoning(JsonNode message) {
+        if (!(message instanceof ObjectNode object)) {
+            return true;
+        }
+        String role = object.path("role").asString("");
+        if ("toolResult".equals(role)) {
+            if (object.path("toolCallId").isString()) {
+                object.put("toolCallId", callId(object.path("toolCallId").asString()));
+            }
+            return true;
+        }
+        if (!"assistant".equals(role) || !(object.path("content") instanceof ArrayNode blocks)) {
+            return true;
+        }
+        ArrayNode kept = NODES.arrayNode();
+        for (JsonNode block : blocks) {
+            if (!(block instanceof ObjectNode part)) {
+                kept.add(block);
+                continue;
+            }
+            switch (part.path("type").asString("")) {
+                case "thinking" -> {
+                    continue;
+                }
+                case "toolCall" -> {
+                    if (part.path("id").isString())
+                        part.put("id", callId(part.path("id").asString()));
+                    part.remove("thoughtSignature");
+                }
+                case "text" -> unpairText(part);
+                default -> {}
+            }
+            kept.add(part);
+        }
+        object.set("content", kept);
+        return !kept.isEmpty();
+    }
+
+    /** A tool call id without the provider item id that Pi stores after a {@code |}. */
+    private static String callId(String id) {
+        int bar = id.indexOf('|');
+        return bar < 0 ? id : id.substring(0, bar);
+    }
+
+    private static void unpairText(ObjectNode text) {
+        JsonNode signature = text.remove("textSignature");
+        if (signature == null || !signature.isString()) return;
+        JsonNode parsed;
+        try {
+            parsed = JsonMapper.shared().readTree(signature.asString());
+        } catch (JacksonException e) {
+            return;
+        }
+        if (parsed.path("v").asInt(0) == 1 && parsed.path("phase").isString()) {
+            ObjectNode kept = NODES.objectNode();
+            kept.put("v", 1);
+            kept.put("id", "");
+            kept.put("phase", parsed.path("phase").asString());
+            text.put("textSignature", kept.toString());
+        }
     }
 
     /**

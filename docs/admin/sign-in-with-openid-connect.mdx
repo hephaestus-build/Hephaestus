@@ -53,6 +53,12 @@ Ask the provider's administrator for a client with these values:
 Hephaestus reads the discovery document before it saves the provider. If it cannot read the document, or the document names another issuer or an endpoint that is not HTTPS, it saves nothing and shows the reason.
 
 Use an identifier that only the provider can set. Add any scopes that the provider needs to include the claim in the ID token.
+
+- The value must be text, or a JSON integer from −9223372036854775808 to 9223372036854775807 written without a decimal point or exponent. Hephaestus clears any other value, such as `123.0` or `1e3`. Ask the provider to send other identifiers as text.
+- Hephaestus refuses `sub`, the email claims, the standard profile claims such as `name` or `phone_number`, and the claims that describe the token. A person can often edit their own profile claims.
+- Hephaestus accepts `preferred_username`. Use it only if people cannot change it at the provider.
+- A provider that already uses a claim that Hephaestus now refuses keeps it until you change or clear **Identifier claim**.
+
 Hephaestus updates the identifier at each sign-in and clears it if the claim is missing or invalid.
 If you change or clear **Identifier claim**, Hephaestus clears every stored identifier of the provider. Each person's next sign-in records it again.
 

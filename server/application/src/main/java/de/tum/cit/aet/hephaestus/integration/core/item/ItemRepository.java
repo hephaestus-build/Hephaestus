@@ -41,6 +41,27 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     Optional<Item> findSource(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceId") long sourceId);
 
+    /**
+     * The workspace's items of {@code kinds} whose source id is among {@code sourceIds}, in one read. A kind and a source
+     * id name at most one item of a workspace ({@code uk_item_source}).
+     */
+    @Query(
+            value = "SELECT id AS \"id\", kind AS \"kind\", source_id AS \"sourceId\" FROM item"
+                    + " WHERE workspace_id = :workspaceId AND kind IN (:kinds) AND source_id IN (:sourceIds)",
+            nativeQuery = true)
+    List<SourceItem> findSources(
+            @Param("workspaceId") long workspaceId,
+            @Param("kinds") Collection<String> kinds,
+            @Param("sourceIds") Collection<Long> sourceIds);
+
+    interface SourceItem {
+        long getId();
+
+        String getKind();
+
+        long getSourceId();
+    }
+
     Optional<Item> findByWorkspaceIdAndParentIdAndPath(long workspaceId, long parentId, String path);
 
     @WorkspaceAgnostic(
@@ -57,6 +78,14 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             """, nativeQuery = true)
     List<Long> findWorkspaceIdsHoldingSources(
             @Param("kind") String kind, @Param("sourceIds") Collection<Long> sourceIds);
+
+    @WorkspaceAgnostic(
+            "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
+    @Query(
+            value = "SELECT DISTINCT workspace_id FROM item WHERE kind IN (:kinds) AND source_id IN (:sourceIds)",
+            nativeQuery = true)
+    List<Long> findWorkspaceIdsWithSources(
+            @Param("kinds") Collection<String> kinds, @Param("sourceIds") Collection<Long> sourceIds);
 
     @Modifying
     @Query(

@@ -69,6 +69,7 @@ function result(
 		unverifiableReason: null,
 		capturedAt: null,
 		markedIncorrectAt: null,
+		markedIncorrectReason: null,
 		acceptedAt: null,
 		practiceVersionId: null,
 		practiceVersionNumber: null,

@@ -71,7 +71,6 @@ describe("delivery families", () => {
 		} satisfies Record<CountedDeliveryState, number>;
 		const slots = feedbackSlots(
 			{
-				awaitingApproval: 0,
 				ready: weight.READY,
 				delivered: weight.DELIVERED,
 				unconfirmed: weight.UNCONFIRMED,
@@ -83,7 +82,7 @@ describe("delivery families", () => {
 			{ from: "2026-09-01", to: "2026-09-30" },
 		);
 
-		expect(slotsTotal(slots)).toBe(127);
+		expect(slotsTotal(slots)).toStrictEqual({ count: 127, missing: 0 });
 		expect(slots.map(({ key, count }) => [key, count])).toStrictEqual(
 			slots.map(({ key, target }) => [
 				key,

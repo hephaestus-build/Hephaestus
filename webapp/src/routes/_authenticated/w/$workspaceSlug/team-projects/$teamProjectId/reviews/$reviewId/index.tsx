@@ -7,18 +7,38 @@ import {
 	getTeamReviewOptions,
 	listTeamReviewResultsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
+import type { ReviewDetail } from "@/api/types.gen";
 import { PageError } from "@/components/common/PageError";
 import { panelState } from "@/components/common/panel-state";
+import { LazyRecordTeamDecisionForm } from "@/components/team-place/LazyRecordTeamDecisionForm";
+import { ProblemDecisionAction } from "@/components/team-place/ProblemDecisionAction";
+import { ProblemDecisionUnavailable } from "@/components/team-place/ProblemDecisionUnavailable";
 import {
 	ProjectReviewPage,
 	type ProjectObservationsState,
 	type ProjectReviewState,
+	REVIEW_HEADING_ID,
 } from "@/components/team-place/ProjectReviewPage";
+import { TeamDecisionList } from "@/components/team-place/TeamDecisionList";
+import { WithdrawTeamVersion } from "@/components/team-place/WithdrawTeamVersion";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 
+import {
+	type ReviewProblemFacts,
+	teamDecisionListState,
+	teamDecisionRecords,
+	useRecordDecision,
+	useTeamDecisionReads,
+	versionNumbersOf,
+} from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-decision-reads";
+import {
+	AskTeamQuestion,
+	OwnQuestionAction,
+	useTakeBackTeamQuestion,
+} from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-questions";
 import {
 	isNotFound,
 	isUuid,
@@ -31,6 +51,7 @@ import {
 	useTeamMentorGate,
 	useTeamReviewHistory,
 } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-review-reads";
+import { useWithdrawVersion } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-withdraw-version";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/",
@@ -63,17 +84,15 @@ function ProjectReviewRoute() {
 	useEveryPage({ hasNextPage: shown && hasNextPage, isFetching, isError, fetchNextPage });
 	const comparison = useQuery({ ...compareTeamReviewOptions({ path }), enabled: shown });
 	// The server answers 404 once the reviewed version has ended, so an unavailable review reads no discussion.
-	const { discussion, fetching: discussionFetching } = useTeamDiscussion(
-		workspaceSlug,
-		reviewId,
-		shown,
-	);
+	const {
+		discussion,
+		fetching: discussionFetching,
+		open: discussionOpen,
+	} = useTeamDiscussion(workspaceSlug, reviewId, shown);
 
-	const refused =
-		(history.status === "error" && isNotFound(history.error)) ||
-		[detail, results].some((query) => query.isError && isNotFound(query.error)) ||
-		// A disabled query keeps its last error, so a review that has become unavailable ignores an old 404.
-		(shown && discussion.status === "error" && isNotFound(discussion.error));
+	const record = useRecordDecision(workspaceSlug, teamProjectId, reviewId);
+	const withdrawal = useWithdrawVersion(workspaceSlug, teamProjectId, reviewId);
+	const takeBack = useTakeBackTeamQuestion(workspaceSlug, reviewId);
 	const unnamed = detail.data !== undefined && (!ofThisTeam || thread === undefined);
 	// The version ended: the discussion read answers 404 for it too, and the page then shows not found. A refetch keeps
 	// the cached messages, so the read's own state decides: until it settles, both panels stay loading, and
@@ -92,6 +111,29 @@ function ProjectReviewRoute() {
 							),
 						},
 			);
+	const observationsReady = shown && observations.status === "ready";
+	const problemIds =
+		observations.status === "ready"
+			? [
+					...new Set(
+						observations.observations.flatMap(({ problems }) => problems.map(({ id }) => id)),
+					),
+				]
+			: [];
+	const {
+		team,
+		current: currentDecisions,
+		answered,
+		holds,
+		unavailable,
+		reads,
+	} = useTeamDecisionReads(workspaceSlug, teamProjectId, problemIds, observationsReady);
+	const refused =
+		[record, withdrawal].some((request) => request.refused) ||
+		(history.status === "error" && isNotFound(history.error)) ||
+		[detail, results, team].some((query) => query.isError && isNotFound(query.error)) ||
+		// A disabled query keeps its last error, so a review that has become unavailable ignores an old 404.
+		(shown && discussion.status === "error" && isNotFound(discussion.error));
 	const hasObservationAnchors = shown && !refused && observations.status === "ready";
 	useEffect(() => {
 		// The router's first scroll can run before the observation's page arrives.
@@ -99,6 +141,28 @@ function ProjectReviewRoute() {
 			document.getElementById(hash)?.scrollIntoView();
 		}
 	}, [hasObservationAnchors, hash]);
+
+	const problemFacts = new Map<string, ReviewProblemFacts>();
+	if (observations.status === "ready") {
+		for (const { practiceName, problems } of observations.observations) {
+			for (const { id, summary } of problems) {
+				problemFacts.set(id, { practiceName, summary });
+			}
+		}
+	}
+	const decisionsState = teamDecisionListState(
+		{ ...reads, unavailable: unavailable.size > 0 },
+		teamDecisionRecords(
+			currentDecisions,
+			problemFacts,
+			versionNumbersOf([
+				...(history.status === "ready" ? history.reviews : []),
+				...(detail.data === undefined ? [] : [detail.data]),
+			]),
+		),
+	);
+	// A form names the team that reads the record.
+	const teamName = team.data?.name;
 
 	if (!valid || gate.status === "off" || refused || unnamed) {
 		return <PageError cause="not-found" />;
@@ -127,6 +191,80 @@ function ProjectReviewRoute() {
 	return (
 		<ProjectReviewPage
 			state={state}
+			decisions={
+				observations.status === "ready" ? <TeamDecisionList state={decisionsState} /> : undefined
+			}
+			problemDecision={
+				teamName === undefined
+					? undefined
+					: (problem) => {
+							if (unavailable.has(problem.id)) {
+								return <ProblemDecisionUnavailable />;
+							}
+							// A form replaces the decision that the page shows, so it waits for the problem's own read.
+							if (!answered.has(problem.id)) {
+								return null;
+							}
+							const current = currentDecisions.get(problem.id);
+							const draft = record.draftOf(problem.id);
+							const recording = record.sentFor === problem.id;
+							return (
+								<ProblemDecisionAction
+									hasDecision={current !== undefined}
+									open={draft !== undefined}
+									onOpenChange={(opened) => {
+										record.setDraft(
+											problem.id,
+											opened ? { state: current?.state ?? "OPEN", note: "" } : undefined,
+										);
+										if (recording && !record.busy) {
+											record.reset();
+										}
+									}}
+								>
+									{draft !== undefined && (
+										<LazyRecordTeamDecisionForm
+											problemSummary={problem.summary}
+											teamName={teamName}
+											draft={draft}
+											onDraftChange={(next) => record.setDraft(problem.id, next)}
+											// Whenever the decision that the page shows changes, Record names the new one.
+											replaces={
+												current === undefined
+													? undefined
+													: { id: current.id, decidedAt: current.decidedAt }
+											}
+											pending={record.busy && recording}
+											// One Record runs at a time. A Record names the decision that the page shows, so it waits
+											// for a read that runs again or failed.
+											hold={record.busy && !recording ? "ANOTHER_RECORD" : holds.get(problem.id)}
+											recordError={recording ? record.error : undefined}
+											onRecord={({ state: chosen, note, supersedesId }) =>
+												record.send({
+													problemId: problem.id,
+													state: chosen,
+													note,
+													supersedes: supersedesId,
+												})
+											}
+										/>
+									)}
+								</ProblemDecisionAction>
+							);
+						}
+			}
+			withdraw={
+				<WithdrawReviewedVersion key={reviewId} review={detail.data} withdrawal={withdrawal} />
+			}
+			askQuestion={
+				<AskTeamQuestion
+					key={reviewId}
+					workspaceSlug={workspaceSlug}
+					reviewId={reviewId}
+					open={discussionOpen}
+				/>
+			}
+			memberMessageAction={(message) => <OwnQuestionAction message={message} takeBack={takeBack} />}
 			reviews={teamReviewListState(history)}
 			reviewLink={(review) => (
 				<Link
@@ -134,6 +272,29 @@ function ProjectReviewRoute() {
 					params={{ workspaceSlug, teamProjectId, reviewId: review.reviewId }}
 				/>
 			)}
+		/>
+	);
+}
+
+function WithdrawReviewedVersion({
+	review,
+	withdrawal,
+}: {
+	review: ReviewDetail | undefined;
+	withdrawal: ReturnType<typeof useWithdrawVersion>;
+}) {
+	const version = review?.reviewedVersion;
+	// The page names only reviews of a submitted version, so it always has one here.
+	if (version?.kind !== "SUBMITTED_VERSION") {
+		return null;
+	}
+	return (
+		<WithdrawTeamVersion
+			versionNumber={version.number}
+			pending={withdrawal.pending}
+			error={withdrawal.error}
+			onWithdraw={() => withdrawal.send(version.versionId)}
+			headingId={REVIEW_HEADING_ID}
 		/>
 	);
 }

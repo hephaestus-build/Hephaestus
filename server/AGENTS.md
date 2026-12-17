@@ -151,6 +151,7 @@ Never write cleanup that another test depends on having run.
 
 - Workspace-scoped controllers carry `@WorkspaceScopedController` and take a `WorkspaceContext`.
   Authorization is declared, never assumed: `@RequireAtLeastWorkspaceAdmin`, `@RequireWorkspaceOwner`,
+  `@RequireWorkspaceAdminMembership` for staff reads of review records,
   `@PreAuthorize("hasAuthority('app_admin')")` for instance-admin routes.
   No staff route returns a person's private content: `StaffRoutesReturnNoPrivateContentTest` enforces it,
   and `docs/contributor/instance-admin.mdx` § Support shares has its one exception. Admin mutations declare

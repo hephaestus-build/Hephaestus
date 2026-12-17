@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
+import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
@@ -81,6 +82,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
@@ -487,7 +489,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 // A probe has no review, so it never asks the team AI rule, nor whose mentor attempt it is.
                 mock(TeamAiReviewCheck.class),
                 mock(ReviewJobLifecycleService.class),
-                mock(MentorCallSources.class));
+                mock(MentorCallSources.class),
+                mock(MentorReviewRouteAdapter.class));
     }
 
     private LlmModelProbeGateway probeGateway(LlmConnectionHealth health) {
@@ -562,9 +565,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, workspace.getId(), review)));
             when(sources.holdForCall(attempt, 2)).thenReturn(true, true, false);
             var fence = mock(MentorDispatchFence.class);
-            when(fence.send(eq(attempt), eq(2L), eq(model), eq(connection), any()))
+            when(fence.send(eq(attempt), eq(2L), eq(ModelCatalog.WORKSPACE), eq(model), eq(connection), any()))
                     .thenAnswer(call -> {
-                        call.<Runnable>getArgument(4).run();
+                        call.<Runnable>getArgument(5).run();
                         return MentorDispatchFence.Admission.SENT;
                     })
                     .thenReturn(MentorDispatchFence.Admission.ENDED);

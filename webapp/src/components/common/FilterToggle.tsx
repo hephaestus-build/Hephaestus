@@ -1,3 +1,5 @@
+import type { ChangeDetails } from "@ui-sdk/core";
+
 import { cn } from "cn";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
@@ -23,7 +25,8 @@ export interface FilterToggleProps<TValue extends string> {
 	options: readonly FilterOption<TValue>[];
 	/** Undefined when what the page shows is none of the options, such as a custom date range. */
 	value: TValue | undefined;
-	onChange: (value: TValue) => void;
+	/** `details` is UI SDK's: its `source` says how the change came, and `cancel()` refuses it. */
+	onChange: (value: TValue, details: ChangeDetails) => void;
 	className?: string;
 }
 
@@ -44,9 +47,9 @@ export function FilterToggle<TValue extends string>({
 					label: optionLabel,
 				}))}
 				value={value ?? null}
-				onValueChange={(next) => {
+				onValueChange={(next, details) => {
 					if (hasText(next)) {
-						onChange(next);
+						onChange(next, details);
 					}
 				}}
 			>
@@ -63,9 +66,9 @@ export function FilterToggle<TValue extends string>({
 			</Select>
 			<SegmentedControl
 				value={value ?? null}
-				onValueChange={(next) => {
+				onValueChange={(next, details) => {
 					if (next !== null) {
-						onChange(next);
+						onChange(next, details);
 					}
 				}}
 				aria-label={label}

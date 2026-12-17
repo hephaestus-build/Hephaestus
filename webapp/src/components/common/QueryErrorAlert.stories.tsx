@@ -227,6 +227,14 @@ export const RateLimited = meta.story({
 	},
 });
 
+export const RetryDisabled = meta.story({
+	args: { error: { status: 429 }, retryDisabled: true, onRetry: fn() },
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeDisabled();
+		await expect(args.onRetry).not.toHaveBeenCalled();
+	},
+});
+
 /** 401 — the session lapsed. Nothing to retry; sign in again. */
 export const Unauthorized = meta.story({
 	args: {

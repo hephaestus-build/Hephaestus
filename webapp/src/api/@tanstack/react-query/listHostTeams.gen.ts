@@ -17,7 +17,7 @@ export const listHostTeamsQueryKey = (options?: Options<ListHostTeamsData>) =>
 /**
  * List the team projects this session may act for
  *
- * The teams of the session's account that are not removed, in active workspaces where the account is still a member, in name order.
+ * The teams of the session's account that are not removed, in active workspaces with the team mentor on where the account is still a member, in name order: each team that the team's own read answers.
  */
 export const listHostTeamsOptions = (options?: Options<ListHostTeamsData>) =>
 	queryOptions<

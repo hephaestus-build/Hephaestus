@@ -122,6 +122,25 @@ export const CreateOutline = meta.story({
 	},
 });
 
+export const EditFigma = meta.story({
+	args: {
+		editing: {
+			...editing,
+			registrationId: "figma",
+			type: "FIGMA",
+			displayName: "Figma",
+			baseUrl: "https://www.figma.com",
+			redirectUri: "https://public.example/api/login/oauth2/code/figma",
+			scopes: "current_user:read file_content:read file_versions:read",
+		},
+	},
+	play: async () => {
+		screen.getByText(/People can sign in with Figma/u);
+		screen.getByText("https://public.example/api/login/oauth2/code/figma");
+		await expect(screen.getByLabelText("Scopes")).toBeDisabled();
+	},
+});
+
 export const EditSlack = meta.story({
 	args: { editing: editingSlack },
 	play: async () => {

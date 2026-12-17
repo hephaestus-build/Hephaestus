@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.core.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.core.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
@@ -15,12 +17,14 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -29,6 +33,14 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
 
+    private static final PinnedOAuthApp.Registration FIGMA_APP = new PinnedOAuthApp.Registration(
+            "figma",
+            "https://figma.example",
+            "current_user:read file_content:read file_versions:read",
+            "https://figma.example/oauth",
+            "https://api.example/v1/oauth/token",
+            "https://api.example/v1/me");
+    private static final AuthProperties AUTH = AuthPropertiesFixture.defaults();
     private static final SystemSecrets SECRETS = TestSystemSecrets.systemSecrets("0123456789abcdef0123456789abcdef");
 
     @BeforeAll
@@ -77,7 +89,14 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
                         ""));
 
         ClientRegistration registration = new LoginProviderClientRegistrationRepository(
-                        repo, "https://hephaestus.build/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, discovery)
+                        repo,
+                        "https://hephaestus.build/api",
+                        OUTLINE_ORIGINS,
+                        ENDPOINTS,
+                        SECRETS,
+                        discovery,
+                        FIGMA_APP,
+                        AUTH)
                 .findByRegistrationId("school");
 
         assertNotNull(registration);
@@ -106,7 +125,7 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
         OidcDiscovery discovery = mock(OidcDiscovery.class);
         when(discovery.discover(any())).thenReturn(new OidcDiscovery.Result(null, "unreachable"));
         var registrations = new LoginProviderClientRegistrationRepository(
-                repo, "https://hephaestus.build/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, discovery);
+                repo, "https://hephaestus.build/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, discovery, FIGMA_APP, AUTH);
 
         assertThat(registrations.findByRegistrationId("school")).isNotNull();
         assertThat(registrations.findByRegistrationId("school")).isNull();
@@ -123,7 +142,7 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
         OidcDiscovery discovery = mock(OidcDiscovery.class);
         when(discovery.discover(any())).thenReturn(new OidcDiscovery.Result(null, "unreachable"));
         var registrations = new LoginProviderClientRegistrationRepository(
-                repo, "https://hephaestus.build/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, discovery);
+                repo, "https://hephaestus.build/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, discovery, FIGMA_APP, AUTH);
 
         assertThat(registrations.listRegistrations())
                 .extracting(ClientRegistration::getRegistrationId)
@@ -131,15 +150,43 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
         assertThat(registrations.findByRegistrationId("school")).isNull();
     }
 
+    @Test
+    void shouldOfferOnlyTheEnabledInstanceFigmaAppForSignIn() {
+        var repo = mock(LoginProviderRepository.class);
+        var figma = provider("figma", LoginProvider.ProviderType.FIGMA, "https://figma.example", FIGMA_APP.scopes());
+        when(repo.findByRegistrationId("figma")).thenReturn(Optional.of(figma));
+        var registrations = new LoginProviderClientRegistrationRepository(
+                repo, "https://app.example/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY, FIGMA_APP, AUTH);
+        assertThat(figma.getType().signsIn()).isTrue();
+        assertThat(figma.getType().isLinkOnly()).isFalse();
+        var registration = registrations.findByRegistrationId("figma");
+        assertNotNull(registration);
+        assertThat(registration.getRedirectUri()).isEqualTo("https://app.example/api/login/oauth2/code/figma");
+        assertThat(registration.getProviderDetails().getAuthorizationUri()).isEqualTo("https://figma.example/oauth");
+        assertThat(registration.getProviderDetails().getTokenUri()).isEqualTo("https://api.example/v1/oauth/token");
+        assertThat(registration.getProviderDetails().getUserInfoEndpoint().getUri())
+                .isEqualTo("https://api.example/v1/me");
+        when(repo.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(figma));
+        assertThat(registrations.listRegistrations()).containsExactly(registration);
+        figma.setRegistrationId("workspace-app");
+        assertThat(registrations.listRegistrations()).isEmpty();
+        figma.setRegistrationId("figma");
+        figma.setBaseUrl("https://other.example");
+        assertThat(registrations.findByRegistrationId("figma")).isNull();
+    }
+
     @ParameterizedTest
     // An OIDC registration needs its issuer's discovery document, which the OIDC tests mock.
-    @EnumSource(value = LoginProvider.ProviderType.class, names = "OIDC", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(
+            value = LoginProvider.ProviderType.class,
+            names = {"OIDC", "FIGMA"},
+            mode = EnumSource.Mode.EXCLUDE)
     void shouldPinCallbackToApexWhenAuthorizationRequestUsesTenantHost(LoginProvider.ProviderType type) {
         LoginProviderRepository repo = mock(LoginProviderRepository.class);
         when(repo.findByRegistrationId("provider"))
                 .thenReturn(Optional.of(provider("provider", type, "https://wiki.example.com", "openid profile")));
         var registrations = new LoginProviderClientRegistrationRepository(
-                repo, "https://hephaestus.build/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY);
+                repo, "https://hephaestus.build/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY, FIGMA_APP, AUTH);
         var request = new MockHttpServletRequest("GET", "/oauth2/authorization/provider");
         request.setServletPath("/oauth2/authorization/provider");
         request.setScheme("https");
@@ -170,7 +217,14 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
                                 "openid profile")));
 
         List<ClientRegistration> registrations = new LoginProviderClientRegistrationRepository(
-                        repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY)
+                        repo,
+                        "https://hephaestus.build",
+                        OUTLINE_ORIGINS,
+                        ENDPOINTS,
+                        SECRETS,
+                        DISCOVERY,
+                        FIGMA_APP,
+                        AUTH)
                 .listRegistrations();
 
         assertThat(registrations).hasSize(2);
@@ -203,7 +257,7 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
                         "slack", LoginProvider.ProviderType.SLACK, "https://slack.com", "openid profile email")));
 
         LoginProviderClientRegistrationRepository repository = new LoginProviderClientRegistrationRepository(
-                repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY);
+                repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY, FIGMA_APP, AUTH);
 
         List<ClientRegistration> picker = repository.listRegistrations();
         assertThat(picker).extracting(ClientRegistration::getRegistrationId).containsExactly("github", "slack");
@@ -223,30 +277,47 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
     @Test
     void primaryProviderSatisfiesSignInReadiness() {
         LoginProviderRepository repo = mock(LoginProviderRepository.class);
-        when(repo.existsByEnabledTrueAndTypeIn(Set.of(
-                        LoginProvider.ProviderType.GITHUB,
-                        LoginProvider.ProviderType.GITLAB,
-                        LoginProvider.ProviderType.OIDC)))
-                .thenReturn(true);
+        when(repo.findByEnabledTrueOrderByDisplayNameAsc())
+                .thenReturn(List.of(provider("github", LoginProvider.ProviderType.GITHUB, "https://github.com", "")));
 
-        assertThat(new LoginProviderClientRegistrationRepository(
-                                repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY)
-                        .hasEnabledPrimarySignInProvider())
-                .isTrue();
+        assertThat(registrations(repo, AUTH).hasEnabledPrimarySignInProvider()).isTrue();
     }
 
     @Test
-    void signInReadinessQueriesOnlyPrimaryProviderTypes() {
+    void signInReadinessCountsOnlyProvidersThatCanSignIn() {
         LoginProviderRepository repo = mock(LoginProviderRepository.class);
-        assertThat(new LoginProviderClientRegistrationRepository(
-                                repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY)
+        when(repo.findByEnabledTrueOrderByDisplayNameAsc())
+                .thenReturn(List.of(
+                        provider("slack", LoginProvider.ProviderType.SLACK, "https://slack.com", ""),
+                        provider("outline", LoginProvider.ProviderType.OUTLINE, "https://wiki.example.com", "")));
+
+        assertThat(registrations(repo, AUTH).hasEnabledPrimarySignInProvider()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCountFigmaForSignInReadinessOnlyWhileItMayCreateTheFirstAccount(boolean allowAccountCreation) {
+        LoginProviderRepository repo = mock(LoginProviderRepository.class);
+        when(repo.findByEnabledTrueOrderByDisplayNameAsc())
+                .thenReturn(List.of(provider(
+                        "figma", LoginProvider.ProviderType.FIGMA, "https://figma.example", FIGMA_APP.scopes())));
+        var seed = new AuthProperties.LoginProviderSeed(
+                LoginProvider.ProviderType.FIGMA,
+                "https://figma.example",
+                "client",
+                "secret",
+                "Figma",
+                allowAccountCreation);
+
+        assertThat(registrations(repo, AuthPropertiesFixture.withLoginProviders(Map.of("figma", seed)))
                         .hasEnabledPrimarySignInProvider())
-                .isFalse();
-        verify(repo)
-                .existsByEnabledTrueAndTypeIn(Set.of(
-                        LoginProvider.ProviderType.GITHUB,
-                        LoginProvider.ProviderType.GITLAB,
-                        LoginProvider.ProviderType.OIDC));
+                .isEqualTo(allowAccountCreation);
+    }
+
+    private static LoginProviderClientRegistrationRepository registrations(
+            LoginProviderRepository repo, AuthProperties auth) {
+        return new LoginProviderClientRegistrationRepository(
+                repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY, FIGMA_APP, auth);
     }
 
     @Test
@@ -257,7 +328,14 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
                         provider("outline", LoginProvider.ProviderType.OUTLINE, "https://wiki.example.com", "read")));
 
         ClientRegistration outline = new LoginProviderClientRegistrationRepository(
-                        repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY)
+                        repo,
+                        "https://hephaestus.build",
+                        OUTLINE_ORIGINS,
+                        ENDPOINTS,
+                        SECRETS,
+                        DISCOVERY,
+                        FIGMA_APP,
+                        AUTH)
                 .findByRegistrationId("outline");
 
         assertNotNull(outline);
@@ -284,7 +362,9 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
                         new OutlineOriginPolicy(Set.of()),
                         ENDPOINTS,
                         SECRETS,
-                        DISCOVERY)
+                        DISCOVERY,
+                        FIGMA_APP,
+                        AUTH)
                 .findByRegistrationId("outline");
 
         assertThat(outline).isNull();
@@ -298,7 +378,14 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
                         provider("gitlab-lrz", LoginProvider.ProviderType.GITLAB, "https://gitlab.lrz.de", "openid")));
 
         ClientRegistration reg = new LoginProviderClientRegistrationRepository(
-                        repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY)
+                        repo,
+                        "https://hephaestus.build",
+                        OUTLINE_ORIGINS,
+                        ENDPOINTS,
+                        SECRETS,
+                        DISCOVERY,
+                        FIGMA_APP,
+                        AUTH)
                 .findByRegistrationId("gitlab-lrz");
 
         assertNotNull(reg);
@@ -316,13 +403,27 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
                         provider("github", LoginProvider.ProviderType.GITHUB, "https://github.com", "read:user")));
 
         ClientRegistration prefixed = new LoginProviderClientRegistrationRepository(
-                        repo, "https://hephaestus.build/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY)
+                        repo,
+                        "https://hephaestus.build/api",
+                        OUTLINE_ORIGINS,
+                        ENDPOINTS,
+                        SECRETS,
+                        DISCOVERY,
+                        FIGMA_APP,
+                        AUTH)
                 .findByRegistrationId("github");
         assertNotNull(prefixed);
         assertThat(prefixed.getRedirectUri()).isEqualTo("https://hephaestus.build/api/login/oauth2/code/github");
 
         ClientRegistration root = new LoginProviderClientRegistrationRepository(
-                        repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY)
+                        repo,
+                        "https://hephaestus.build",
+                        OUTLINE_ORIGINS,
+                        ENDPOINTS,
+                        SECRETS,
+                        DISCOVERY,
+                        FIGMA_APP,
+                        AUTH)
                 .findByRegistrationId("github");
         assertNotNull(root);
         assertThat(root.getRedirectUri()).isEqualTo("https://hephaestus.build/login/oauth2/code/github");
@@ -338,12 +439,12 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
                 new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of("10.20.30.40")));
 
         var admitted = new LoginProviderClientRegistrationRepository(
-                repo, "https://hephaestus.build", OUTLINE_ORIGINS, listed, SECRETS, DISCOVERY);
+                repo, "https://hephaestus.build", OUTLINE_ORIGINS, listed, SECRETS, DISCOVERY, FIGMA_APP, AUTH);
         assertNotNull(admitted.findByRegistrationId("corp"));
         assertThat(admitted.listRegistrations()).hasSize(1);
 
         var removed = new LoginProviderClientRegistrationRepository(
-                repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY);
+                repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY, FIGMA_APP, AUTH);
         assertThat(removed.findByRegistrationId("corp")).isNull();
         assertThat(removed.listRegistrations()).isEmpty();
     }

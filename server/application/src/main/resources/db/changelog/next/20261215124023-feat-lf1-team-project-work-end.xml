@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796300100000-1" author="hephaestus">
+        <comment>The end of one team project's work, inside the workspace's end (ADR 0165, policy P4). One row for each team project that has one; it names no person. The team's deletion, and so the workspace's, deletes it.</comment>
+        <createTable tableName="team_project_work_end">
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ends_on" type="DATE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <!-- Hibernate orders the key of an id class by attribute name, as for mentor_team_owner. -->
+        <addPrimaryKey tableName="team_project_work_end" columnNames="team_id, workspace_id" constraintName="team_project_work_endPK"/>
+        <addForeignKeyConstraint baseTableName="team_project_work_end" baseColumnNames="team_id,workspace_id" constraintName="sfk_team_project_work_end_team" onDelete="CASCADE" referencedTableName="project_team" referencedColumnNames="id,workspace_id"/>
+        <!-- A restore can write an end without an audit row, so the rows themselves guard the table. -->
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $team_project_work_end_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE public.team_project_work_end IN ACCESS EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM public.team_project_work_end) THEN
+        RAISE EXCEPTION 'Team projects have their own work ends; keep the table that holds them';
+    END IF;
+    DROP TABLE public.team_project_work_end;
+END
+$team_project_work_end_rollback$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1796300100000-2" author="hephaestus">
+        <comment>A removed team project keeps no end: nothing reads it, and a restore sets none for it.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.delete_work_end_of_removed_project_team() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM public.team_project_work_end e WHERE e.workspace_id = NEW.workspace_id AND e.team_id = NEW.id;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER trg_project_team_removed_work_end
+    AFTER UPDATE OF removed_at ON public.project_team
+    FOR EACH ROW WHEN (OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL)
+    EXECUTE FUNCTION public.delete_work_end_of_removed_project_team();
+        ]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DROP TRIGGER trg_project_team_removed_work_end ON public.project_team;
+DROP FUNCTION public.delete_work_end_of_removed_project_team();
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1796300100000-3" author="hephaestus">
+        <comment>The configuration audit admits a change of a team project's work end.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event DROP CONSTRAINT ck_config_audit_event_entity_type, ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT', 'WORKSPACE_SUPPORT_RESOURCES', 'TEAM_WORK_RETENTION', 'TEAM_PROJECT_WORK_END')) NOT VALID</sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $team_project_work_end_config_audit_event_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE config_audit_event IN SHARE ROW EXCLUSIVE MODE;
+    LOCK TABLE public.team_project_work_end IN SHARE MODE;
+    -- The rows first: a restored end has no audit row, and an audit row can age out while its end stays.
+    IF EXISTS (SELECT 1 FROM public.team_project_work_end) THEN
+        RAISE EXCEPTION 'Team projects have their own work ends; keep the table that holds them';
+    END IF;
+    IF EXISTS (SELECT 1 FROM config_audit_event WHERE entity_type = 'TEAM_PROJECT_WORK_END') THEN
+        RAISE EXCEPTION 'The configuration audit holds team project work end changes; keep the check that admits them';
+    END IF;
+    ALTER TABLE config_audit_event DROP CONSTRAINT ck_config_audit_event_entity_type, ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT', 'WORKSPACE_SUPPORT_RESOURCES', 'TEAM_WORK_RETENTION'));
+END
+$team_project_work_end_config_audit_event_rollback$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1796300100000-4" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the trail is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event VALIDATE CONSTRAINT ck_config_audit_event_entity_type</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>
