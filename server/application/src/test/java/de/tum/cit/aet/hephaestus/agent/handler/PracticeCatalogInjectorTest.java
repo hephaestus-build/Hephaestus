@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.ReviewLimit;
@@ -102,6 +104,37 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                         .get(0)
                         .path("knownLimitations"))
                 .isEqualTo(mapper.valueToTree(List.of(limit.description())));
+    }
+
+    @Test
+    void shouldStageThePinnedQuestionsInOrder() {
+        var original = RuntimeReviewTestData.assignment(null, null);
+        var p = original.practice();
+        var questions = List.of(
+                new PracticeQuestion("names-goal", "Does the description name the goal?"),
+                new PracticeQuestion("names-risk", "Does the description name a risk?"));
+        var assignment = new ReviewAssignmentSnapshot(
+                original.id(),
+                original.item(),
+                original.version(),
+                original.developerId(),
+                original.practiceSlug(),
+                new PinnedPractice(
+                        p.practiceId(),
+                        p.practiceVersionId(),
+                        DefinitionTestFixtures.withQuestions(p.definition(), questions),
+                        p.reviewDigest(),
+                        p.method(),
+                        p.level()));
+        var mapper = JsonMapper.builder().build();
+        var files = new LinkedHashMap<String, byte[]>();
+        new PracticeCatalogInjector(mapper).inject(files, List.of(assignment), Map.of());
+        assertThat(mapper.readTree(files.get(SandboxLayout.PRACTICES_PREFIX + "index.json"))
+                        .get(0)
+                        .path("questions"))
+                .isEqualTo(mapper.valueToTree(List.of(
+                        Map.of("key", "names-goal", "text", "Does the description name the goal?"),
+                        Map.of("key", "names-risk", "text", "Does the description name a risk?"))));
     }
 
     @Test

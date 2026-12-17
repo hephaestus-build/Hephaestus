@@ -14,6 +14,21 @@ export const practiceIndexSchema = z.array(
 		practiceId: decimalIdSchema.optional(),
 		versionId: decimalIdSchema.optional(),
 		contextPaths: z.array(z.string().min(1)).optional(),
+		/** Asked in order, one per model call; the host derives the result from the answers. */
+		questions: z
+			.array(
+				z.strictObject({
+					key: z.string().regex(PRACTICE_SLUG),
+					text: z
+						.string()
+						.min(1)
+						.max(500)
+						.refine((text) => !/[\r\n]/u.test(text), "must be one line"),
+				}),
+			)
+			.min(1)
+			.max(3)
+			.optional(),
 	}),
 );
 export type PracticeIndexEntry = z.infer<typeof practiceIndexSchema>[number];
