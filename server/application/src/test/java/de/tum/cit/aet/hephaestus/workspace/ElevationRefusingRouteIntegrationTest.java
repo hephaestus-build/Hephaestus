@@ -13,9 +13,13 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.lang.reflect.AnnotatedElement;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -95,6 +99,63 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
                 .isEmpty();
     }
 
+    /**
+     * A request that no route of such a path takes, for its method or its media type, answers the same: the dispatcher
+     * would refuse it anyway, and it must not elevate first.
+     */
+    @ParameterizedTest(name = "admin passkey required: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldAnswerNotFoundAndRecordNoElevationForAnUnmatchedRequestToAPathThatRefusesElevation(
+            boolean passkeyRequired) {
+        var workspace = WorkspaceTestFixtures.activeWorkspace("refusing-paths-" + passkeyRequired);
+        workspace.setAdminPasskeyRequired(passkeyRequired);
+        String slug = workspaces.saveAndFlush(workspace).getWorkspaceSlug();
+        String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
+
+        var answered = new ArrayList<String>();
+        refusingOnlyPaths().forEach((path, mapped) -> {
+            String uri = path.replace("{workspaceSlug}", slug);
+            var unmapped = Stream.of(HttpMethod.PATCH, HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.POST, HttpMethod.GET)
+                    .filter(method -> !mapped.contains(method))
+                    .findFirst()
+                    .orElseThrow();
+            var requests = new ArrayList<Map.Entry<String, WebTestClient.RequestHeadersSpec<?>>>();
+            requests.add(Map.entry(
+                    unmapped + " " + path,
+                    webTestClient
+                            .method(unmapped)
+                            .uri(uri)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .bodyValue("{}")));
+            requests.add(Map.entry("OPTIONS " + path, webTestClient.options().uri(uri)));
+            if (mapped.contains(HttpMethod.GET)) {
+                requests.add(Map.entry(
+                        "GET " + path + " accepting XML",
+                        webTestClient.get().uri(uri).accept(MediaType.APPLICATION_XML)));
+            }
+            requests.forEach(request -> {
+                int status = request.getValue()
+                        .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+                        .headers(TestAuthUtils.withCsrf(csrf))
+                        .exchange()
+                        .expectBody(Void.class)
+                        .returnResult()
+                        .getStatus()
+                        .value();
+                if (status != 404) {
+                    answered.add(request.getKey() + " -> " + status);
+                }
+            });
+        });
+
+        assertThat(answered)
+                .as("unmatched requests to paths that refuse elevation and did not answer like for a non-member")
+                .isEmpty();
+        assertThat(authEvents.findByAccountSince(adminId, Instant.EPOCH))
+                .as("auth events of the instance admin")
+                .isEmpty();
+    }
+
     /** The same admin is still elevated on a route that accepts elevation, so the refusal above is the route's. */
     @Test
     void shouldStillElevateTheInstanceAdminOnARouteThatAcceptsElevation() {
@@ -154,6 +215,41 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
                 .as("controllers that refuse elevation")
                 .contains(TeamReviewController.class, TeamProjectReadController.class);
         return routes;
+    }
+
+    /**
+     * Each workspace path whose every mapped route refuses elevation, with the methods mapped on it. A path that a
+     * route accepting elevation shares is left out.
+     */
+    private Map<String, Set<HttpMethod>> refusingOnlyPaths() {
+        var refusing = new TreeMap<String, Set<HttpMethod>>();
+        var accepting = new HashSet<String>();
+        handlerMapping.getHandlerMethods().forEach((info, handler) -> {
+            var patterns = info.getPathPatternsCondition();
+            if (patterns == null) {
+                return;
+            }
+            for (String pattern : patterns.getPatternValues()) {
+                if (!pattern.startsWith(ApiPath.PREFIX + "/workspaces/{workspaceSlug}")) {
+                    continue;
+                }
+                String path = pattern.substring(ApiPath.PREFIX.length())
+                        .replaceAll("\\{(?!workspaceSlug})[^}]*}", "1")
+                        .replace("**", "x");
+                if (!refusesElevation(handler)) {
+                    accepting.add(path);
+                    continue;
+                }
+                var methods = refusing.computeIfAbsent(path, any -> new HashSet<>());
+                info.getMethodsCondition().getMethods().forEach(method -> methods.add(HttpMethod.valueOf(method.name())));
+                if (info.getMethodsCondition().getMethods().isEmpty()) {
+                    methods.add(HttpMethod.GET);
+                }
+            }
+        });
+        refusing.keySet().removeAll(accepting);
+        assertThat(refusing).as("paths that only refuse elevation").isNotEmpty();
+        return refusing;
     }
 
     private static boolean refusesElevation(HandlerMethod handler) {
