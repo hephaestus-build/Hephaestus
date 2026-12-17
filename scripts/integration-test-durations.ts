@@ -5,8 +5,10 @@ import path from "node:path";
 import { XMLParser } from "fast-xml-parser";
 
 import {
+	type ClassMeasure,
 	COMMITTED,
 	drift,
+	measuredSeconds,
 	parseDurations,
 	rebuild,
 	record,
@@ -15,14 +17,37 @@ import {
 import { asArray, asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
 import { output, run } from "./lib/process.ts";
 
+/** What one Gradle JUnit report, which holds one class, says about its top-level class. */
+export interface ClassReport extends ClassMeasure {
+	/** The top-level class, which is what a shard selects. */
+	name: string;
+	/** Whether the report is the top-level class's own, not a `@Nested` class's. */
+	topLevel: boolean;
+}
+
 /**
- * The top-level class and seconds of one Gradle JUnit report, which holds one class. The suite's
- * name is its display name and Gradle shortens long report file names, so the class comes from the
- * test cases. A `@Nested` class (`Outer$Inner`) counts towards its top-level class, which is what a
- * shard selects. A report without test cases measures nothing.
+ * The line that TestContextKeyReporter logs after each class, which names its test context. The
+ * key is a Java class name.
  */
-export function classSeconds(xml: string): [string, number] | undefined {
-	const parsed: unknown = new XMLParser({ ignoreAttributes: false }).parse(xml);
+const CONTEXT =
+	/hephaestus-test-context=(?<key>[\w.$]+) boot=(?:true|false) dirties=(?<dirties>true|false)/u;
+/** Spring Boot's line after it started an application, which names the application class. */
+const STARTED = /Started (?<application>[\w.$]+) in (?<seconds>\d+(?:\.\d+)?) seconds/gu;
+
+/**
+ * The top-level class, seconds and test context of one Gradle JUnit report. The suite's name is its
+ * display name and Gradle shortens long report file names, so the class comes from the test cases.
+ * A `@Nested` class (`Outer$Inner`) counts towards its top-level class. A report without test cases
+ * measures nothing.
+ *
+ * A test context boot logs Spring Boot's started line with the test class as its application, as
+ * `Outer` or `Outer.Inner`. A test that starts an application of its own logs another name, such as
+ * `GradleWorkerMain`, and those seconds stay the class's own.
+ */
+export function classSeconds(xml: string): ClassReport | undefined {
+	const parsed: unknown = new XMLParser({ ignoreAttributes: false, parseTagValue: false }).parse(
+		xml,
+	);
 	if (!isRecord(parsed) || !isRecord(parsed.testsuite)) {
 		throw new Error("Expected a JUnit testsuite");
 	}
@@ -39,16 +64,35 @@ export function classSeconds(xml: string): [string, number] | undefined {
 	if (typeof className !== "string" || className === "") {
 		throw new Error("A JUnit testcase lacks its class");
 	}
-	return [className.split("$")[0] ?? className, time];
+	const name = className.split("$")[0] ?? className;
+	const out = parsed.testsuite["system-out"];
+	const log = typeof out === "string" ? out : "";
+	const application = name.slice(name.lastIndexOf(".") + 1);
+	const boots = [...log.matchAll(STARTED)]
+		.filter(({ groups }) => {
+			const started = groups?.application ?? "";
+			return started === application || started.startsWith(`${application}.`);
+		})
+		.map(({ groups }) => Number(groups?.seconds));
+	const context = CONTEXT.exec(log)?.groups;
+	return {
+		name,
+		topLevel: !className.includes("$"),
+		seconds: Math.max(0, time - boots.reduce((a, b) => a + b, 0)),
+		boots,
+		...(context?.key === undefined ? {} : { context: context.key }),
+		dirties: context?.dirties === "true",
+	};
 }
 
 /**
- * Measured seconds per top-level class below `directory`, or below the downloaded reports of one
- * numbered `shard`. When a run was attempted again, the report of the later attempt
- * (`…-reports-<attempt>/`) replaces the earlier one.
+ * What the reports below `directory`, or below the downloaded reports of one numbered `shard`, say
+ * about each top-level class. When a run was attempted again, the report of the later attempt
+ * (`…-reports-<attempt>/`) replaces the earlier one. A class takes the context of its own report, or
+ * else of its first `@Nested` class.
  */
-async function measure(directory: string, shard?: number): Promise<Map<string, number>> {
-	const latest = new Map<string, { attempt: number; name: string; seconds: number }>();
+async function measure(directory: string, shard?: number): Promise<Map<string, ClassMeasure>> {
+	const latest = new Map<string, { attempt: number; report: ClassReport }>();
 	const reports = shard === undefined ? "" : `server-integration-${shard}-reports-*/`;
 	for await (const file of glob(`${directory}/${reports}**/TEST-*.xml`)) {
 		const attempt = Number(
@@ -58,29 +102,52 @@ async function measure(directory: string, shard?: number): Promise<Map<string, n
 		if (known !== undefined && known.attempt > attempt) {
 			continue;
 		}
-		const measured = classSeconds(await readFile(file, "utf8"));
-		if (measured !== undefined) {
-			latest.set(path.basename(file), { attempt, name: measured[0], seconds: measured[1] });
+		const report = classSeconds(await readFile(file, "utf8"));
+		if (report !== undefined) {
+			latest.set(path.basename(file), { attempt, report });
 		}
 	}
-	const measured = new Map<string, number>();
-	for (const { name, seconds } of latest.values()) {
-		measured.set(name, (measured.get(name) ?? 0) + seconds);
-	}
-	return measured;
+	const byClass = Map.groupBy(
+		[...latest.values()].map(({ report }) => report),
+		({ name }) => name,
+	);
+	return new Map(
+		[...byClass].map(([name, classReports]): [string, ClassMeasure] => {
+			const named = classReports.filter((report) => report.context !== undefined);
+			const context = (named.find((report) => report.topLevel) ?? named[0])?.context;
+			return [
+				name,
+				{
+					seconds: classReports.reduce((total, report) => total + report.seconds, 0),
+					boots: classReports.flatMap(({ boots }) => boots),
+					...(context === undefined ? {} : { context }),
+					dirties: classReports.some(({ dirties }) => dirties),
+				},
+			];
+		}),
+	);
 }
 
 async function summary(shard: string, directory: string): Promise<void> {
-	const measured = [...(await measure(directory))].toSorted(([, a], [, b]) => b - a);
-	const total = measured.reduce((sum, [, seconds]) => sum + seconds, 0);
+	const measured = [...(await measure(directory))]
+		.map(([name, measurement]) => ({
+			name,
+			seconds: measuredSeconds(measurement),
+			boot: measuredSeconds(measurement) - measurement.seconds,
+		}))
+		.toSorted((a, b) => b.seconds - a.seconds);
+	const total = measured.reduce((sum, { seconds }) => sum + seconds, 0);
+	const boots = measured.reduce((sum, { boot }) => sum + boot, 0);
 	const lines = [
-		`### Integration shard ${shard}: ${measured.length} classes, ${(total / 60).toFixed(1)} min`,
+		`### Integration shard ${shard}: ${measured.length} classes, ${(total / 60).toFixed(1)} min, ${(boots / 60).toFixed(1)} min of it test context boots`,
 		"",
 		"Run one class locally: `./gradlew :application:integrationTest --tests <class>` from `server/`.",
 		"",
-		"| Class | Seconds |",
-		"|---|---:|",
-		...measured.map(([name, seconds]) => `| \`${name}\` | ${seconds.toFixed(1)} |`),
+		"| Class | Seconds | Context boot |",
+		"|---|---:|---:|",
+		...measured.map(
+			({ name, seconds, boot }) => `| \`${name}\` | ${seconds.toFixed(1)} | ${boot.toFixed(1)} |`,
+		),
 	];
 	const rendered = `${lines.join("\n")}\n`;
 	if (process.env.GITHUB_STEP_SUMMARY === undefined) {
@@ -205,7 +272,12 @@ async function checkDrift(count: number, write: boolean): Promise<void> {
 			const totals: number[] = [];
 			for (let shard = 1; shard <= committed.shards; shard += 1) {
 				const measured = await measure(reports, shard);
-				totals.push([...measured.values()].reduce((a, b) => a + b, 0));
+				totals.push(
+					[...measured.values()].reduce(
+						(sum, measurement) => sum + measuredSeconds(measurement),
+						0,
+					),
+				);
 			}
 			runs.push({
 				classes: await measure(reports),
@@ -236,7 +308,7 @@ async function checkDrift(count: number, write: boolean): Promise<void> {
 		console.log(`Refresh needed: ${reason}.`);
 	}
 	if (write) {
-		const rebuilt = rebuild(runs, committed.shards, new Date());
+		const rebuilt = rebuild(runs, committed.shards, new Date(), committed);
 		await writeFile(COMMITTED, `${JSON.stringify(rebuilt, null, "\t")}\n`);
 		console.log(`Wrote ${Object.keys(rebuilt.seconds).length} classes from ${runs.length} runs.`);
 	}
