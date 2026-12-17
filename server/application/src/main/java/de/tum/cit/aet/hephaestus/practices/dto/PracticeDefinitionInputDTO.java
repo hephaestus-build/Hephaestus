@@ -39,7 +39,9 @@ public record PracticeDefinitionInputDTO(
         @JsonProperty(required = true) @NotNull @Valid PracticeGuidance guidance,
 
         // Absent or null: the practice asks no questions, and Hephaestus reviews it in one free session.
-        @Valid @Nullable List<PracticeQuestion> questions)
+        // Optional, so a client built before questions existed still sends a valid definition.
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true) @Valid @Nullable
+        List<PracticeQuestion> questions)
         implements ClosedPracticeInput {
     public PracticeDefinition toDefinition() {
         return new PracticeDefinition(

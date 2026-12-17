@@ -4919,6 +4919,7 @@ export type OmissionReason =
 	| "off-format"
 	| "refused"
 	| "error"
+	| "unchecked-answer"
 	| "cancelled";
 
 export type OpenQuestion = {
@@ -5336,7 +5337,7 @@ export type PracticeDefinitionInput = {
 	guidance: PracticeGuidance;
 	lineNotes: boolean;
 	name: string;
-	questions: null | Array<PracticeQuestion>;
+	questions?: null | Array<PracticeQuestion>;
 	reads: PracticeReads;
 	reviewOn: ReviewOn;
 	reviewedBy: ReviewedByInput;

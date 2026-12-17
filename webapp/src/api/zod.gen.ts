@@ -2781,6 +2781,7 @@ export const zOmissionReason = z.enum([
 	"off-format",
 	"refused",
 	"error",
+	"unchecked-answer",
 	"cancelled",
 ]);
 
@@ -5632,7 +5633,7 @@ export const zPracticeDefinitionInput = z.object({
 	guidance: zPracticeGuidance,
 	lineNotes: z.boolean(),
 	name: z.string().min(1),
-	questions: z.array(zPracticeQuestion).nullable(),
+	questions: z.array(zPracticeQuestion).nullish(),
 	reads: zPracticeReads,
 	reviewOn: zReviewOn,
 	reviewedBy: zReviewedByInput,

@@ -12,6 +12,7 @@ public enum OmissionReason {
     OFF_FORMAT("off-format"),
     REFUSED("refused"),
     ERROR("error"),
+    UNCHECKED_ANSWER("unchecked-answer"),
     CANCELLED("cancelled");
 
     private final String wireValue;

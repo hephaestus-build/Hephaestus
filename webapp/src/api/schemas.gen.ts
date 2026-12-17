@@ -9224,6 +9224,7 @@ export const OmissionReasonSchema = {
 		"off-format",
 		"refused",
 		"error",
+		"unchecked-answer",
 		"cancelled",
 	],
 } as const;
@@ -10220,7 +10221,6 @@ export const PracticeDefinitionInputSchema = {
 		"guidance",
 		"lineNotes",
 		"name",
-		"questions",
 		"reads",
 		"reviewOn",
 		"reviewedBy",

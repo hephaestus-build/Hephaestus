@@ -261,7 +261,10 @@ class PracticeResultStagingTest extends BaseUnitTest {
         verifiedWithoutCandidates(request);
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         var copy = UUID.randomUUID();
-        job.setCapture(EvidenceSnapshotFixtures.snapshot(mapper));
+        var capture = EvidenceSnapshotFixtures.snapshot(mapper);
+        var source = EvidenceSnapshotFixtures.availableSource(capture, "docs.document.core", null);
+        EvidenceSnapshotFixtures.file(capture, source, "context/body.txt", "a".repeat(64));
+        job.setCapture(capture);
         when(assignments.review(job))
                 .thenReturn(new ReviewSnapshot(
                         RuntimeReviewTestData.REVIEW,

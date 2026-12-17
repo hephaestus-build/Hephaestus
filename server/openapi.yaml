@@ -29375,6 +29375,7 @@ components:
       - off-format
       - refused
       - error
+      - unchecked-answer
       - cancelled
     OpenQuestion:
       type: object
@@ -30183,7 +30184,6 @@ components:
       - guidance
       - lineNotes
       - name
-      - questions
       - reads
       - reviewOn
       - reviewedBy
