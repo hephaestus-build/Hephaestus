@@ -232,8 +232,9 @@ export const DisconnectedMessageUseOff = meta.story({
 	play: async ({ args, canvas }) => {
 		const messageUse = canvas.getByRole("switch", { name: "Use your channel messages" });
 		await expect(messageUse).toHaveAttribute("aria-readonly", "true");
+		// The field also lends the switch its general description, so the reason is one part of it.
 		await expect(messageUse).toHaveAccessibleDescription(
-			"Connect Slack again to allow your channel messages.",
+			/Connect Slack again to allow your channel messages\./u,
 		);
 
 		await userEvent.click(messageUse);
