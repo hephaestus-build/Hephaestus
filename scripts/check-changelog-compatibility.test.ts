@@ -261,7 +261,10 @@ void test("permits dropping a column, an index or the table that new raw SQL cre
 			`<sql>CREATE TABLE public.reply_coverage (workspace_id BIGINT NOT NULL, post_ts TEXT);
 CREATE INDEX idx_reply_coverage_delivery ON public.reply_coverage (workspace_id);</sql>`,
 		),
-		changeSet("2", `<sql>create unlogged table "public"."probe" (id UUID)</sql>`),
+		changeSet(
+			"2",
+			`<sql>create unlogged table "public"."probe" (id UUID); CREATE TABLE public . spaced(id UUID)</sql>`,
+		),
 		changeSet("3", `<dropColumn tableName="reply_coverage" columnName="post_ts"/>`),
 		changeSet(
 			"4",
@@ -269,6 +272,7 @@ CREATE INDEX idx_reply_coverage_delivery ON public.reply_coverage (workspace_id)
 		),
 		changeSet("5", `<dropTable tableName="reply_coverage"/>`),
 		changeSet("6", `<dropTable tableName="probe"/>`),
+		changeSet("7", `<dropTable tableName="spaced"/>`),
 	);
 	assert.deepEqual(check(xml), []);
 });
@@ -308,7 +312,12 @@ CREATE TEMP TABLE llm_model (id BIGINT);
 /* CREATE TABLE chat_thread (id BIGINT) */
 DO $body$ BEGIN IF to_regclass('public.problem_lineage') IS NULL THEN CREATE TABLE problem_lineage (id UUID); END IF; END $body$;
 SELECT 'CREATE TABLE consent_notice (id BIGINT)';
-CREATE TABLE team_message.copy (id BIGINT);</sql>`,
+CREATE TABLE team_message.copy (id BIGINT);
+CREATE TABLE workspace_member . copy (id BIGINT);
+DO $$ BEGIN RAISE NOTICE 'a -- b'; END $$;
+DO $$ BEGIN CREATE TABLE repository (id BIGINT); END $$;
+SELECT E'a\\' ';
+SELECT 'CREATE TABLE label (id BIGINT)';</sql>`,
 		),
 		changeSet("2", `<dropTable tableName="workspace"/>`),
 		changeSet("3", `<dropTable tableName="problem"/>`),
@@ -317,6 +326,9 @@ CREATE TABLE team_message.copy (id BIGINT);</sql>`,
 		changeSet("6", `<dropTable tableName="problem_lineage"/>`),
 		changeSet("7", `<dropTable tableName="consent_notice"/>`),
 		changeSet("8", `<dropTable tableName="team_message"/>`),
+		changeSet("9", `<dropTable tableName="workspace_member"/>`),
+		changeSet("10", `<dropTable tableName="repository"/>`),
+		changeSet("11", `<dropTable tableName="label"/>`),
 	);
 	assert.deepEqual(
 		check(xml),
@@ -328,6 +340,9 @@ CREATE TABLE team_message.copy (id BIGINT);</sql>`,
 			"problem_lineage",
 			"consent_notice",
 			"team_message",
+			"workspace_member",
+			"repository",
+			"label",
 		].map(
 			(table, index) =>
 				`new.xml change set ${index + 2}: dropTable ${table}, which the previous release still uses. Drop only an object in the pending contractions of the latest release.`,

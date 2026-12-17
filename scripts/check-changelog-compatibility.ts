@@ -93,16 +93,19 @@ function changeSets(file: string, xml: string): ChangeSet[] {
 
 /**
  * Each table in the public schema that raw SQL creates unconditionally. `IF NOT EXISTS`, and a create in a `DO` block
- * or a function body, can leave a released table in place, so they add no table. A string literal creates nothing.
- * PostgreSQL folds an unquoted name to lower case.
+ * or a function body, can leave a released table in place, so they add no table. A comment or a string literal creates
+ * nothing. One pass reads comments, strings and dollar-quoted bodies from left to right, as PostgreSQL does, so that a
+ * `--` inside a string cannot hide the end of a body. PostgreSQL folds an unquoted name to lower case.
  */
 const createdTables = (sql: string): string[] =>
 	[
-		...withoutComments(sql)
-			.replaceAll(/\$(?<tag>\w*)\$[\s\S]*?\$\k<tag>\$/gu, "")
-			.replaceAll(/'(?:[^']|'')*'/gu, "")
+		...sql
+			.replaceAll(
+				/--[^\n]*|\/\*[\s\S]*?\*\/|(?<!\w)[eE]'(?:[^'\\]|\\[\s\S]|'')*'|'(?:[^']|'')*'|\$(?<tag>\w*)\$[\s\S]*?\$\k<tag>\$/gu,
+				" ",
+			)
 			.matchAll(
-				/\bcreate\s+(?:unlogged\s+)?table\s+(?!if\s+not\s+exists\b)(?:"?public"?\.)?"?(?<table>\w+)(?!\w)(?!"?\.)/giu,
+				/\bcreate\s+(?:unlogged\s+)?table\s+(?!if\s+not\s+exists\b)(?:"?public"?\s*\.\s*)?"?(?<table>\w+)(?!\w)(?!"?\s*\.)/giu,
 			),
 	].map((match) => (match.groups?.table ?? "").toLowerCase());
 
