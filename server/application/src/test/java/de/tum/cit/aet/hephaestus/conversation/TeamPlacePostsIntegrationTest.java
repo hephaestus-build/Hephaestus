@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamThreadSequence;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -25,7 +24,7 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -212,13 +211,59 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     @Test
-    void shouldLeaveNothingWhenTheDatabaseRefusesASource() {
+    void shouldLeaveNothingWhenASourceDoesNotStand() {
         var seen = teamProblem(place, team, author);
         UUID review = teamReview(place, team);
         end(seen.version(), "state = 'WITHDRAWN', title = NULL");
 
-        assertRefused(() -> post(resting(review, "Look at the label", seen)));
+        assertThatThrownBy(() -> post(resting(review, "Look at the label", seen)))
+                .isInstanceOf(TeamPlacePosts.SourceNotStanding.class);
 
+        assertThat(threadsOf(review)).isZero();
+    }
+
+    /**
+     * A source whose target goes after the writer checked it meets the same rule at its insert, after the database's
+     * wait: the post fails as a source that does not stand, with the database's refusal as its cause.
+     */
+    @Test
+    void shouldRefuseASourceThatGoesWhileTheInsertWaitsForIt() throws Exception {
+        var seen = teamProblem(place, team, author);
+        UUID earlier = earlierReview(seen);
+        UUID review = teamReview(place, team);
+        var resting = post(
+                review,
+                TeamMessageKind.REVIEW_FEEDBACK,
+                new TeamPost.Composed("Look at the label", null, List.of()),
+                source(0, TeamMessageSourceKind.VERSION, seen.version(), false, null),
+                source(1, TeamMessageSourceKind.REVIEW, earlier, false, null));
+        var deleting = HeldTransaction.holdIn(
+                transactions, jdbc, () -> jdbc.update("DELETE FROM review WHERE id = ?", earlier));
+
+        var refused = CompletableFuture.supplyAsync(() -> post(resting));
+        deleting.commitAfter(refused, () -> assertThat(refused).isNotDone());
+
+        var failure = catchThrowable(refused::join);
+        assertThat(failure).hasCauseInstanceOf(TeamPlacePosts.SourceNotStanding.class);
+        assertThat(failure.getCause()).hasCauseInstanceOf(DataIntegrityViolationException.class);
+        assertThat(threadsOf(review)).isZero();
+    }
+
+    /** Only a target that does not stand fails as one: every other refusal of a source stays the database's own. */
+    @Test
+    void shouldKeepEveryOtherRefusalOfASource() {
+        var seen = teamProblem(place, team, author);
+        UUID review = teamReview(place, team);
+        var line = new TeamPost(
+                place.id(),
+                team,
+                review,
+                UUID.randomUUID(),
+                TeamMessageKind.REVIEW_FEEDBACK,
+                new TeamPost.NotComposed(),
+                List.of(source(0, TeamMessageSourceKind.VERSION, seen.version(), false, null)));
+
+        assertThatThrownBy(() -> post(line)).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(threadsOf(review)).isZero();
     }
 
@@ -379,10 +424,8 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         })));
         holding.commitAfter(tried);
 
-        assertThat(NestedExceptionUtils.getMostSpecificCause(Objects.requireNonNull(tried.join())))
-                .isInstanceOfSatisfying(
-                        SQLException.class,
-                        failure -> assertThat(failure.getSQLState()).isEqualTo("23514"));
+        // The writer checks every source without a lock, so it refuses the source before the database would wait.
+        assertThat(tried.join()).isInstanceOf(TeamPlacePosts.SourceNotStanding.class);
         assertThat(threadsOf(review)).isZero();
     }
 
@@ -394,7 +437,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
                 transactions, jdbc, () -> end(withdrawn.version(), "state = 'WITHDRAWN', title = NULL"));
         var refused = CompletableFuture.supplyAsync(() -> post(resting(late, "Look at the label", withdrawn)));
         withdrawing.commitAfter(refused, () -> assertThat(refused).isNotDone());
-        assertRefusedLater(refused);
+        assertThatThrownBy(refused::join).hasCauseInstanceOf(TeamPlacePosts.SourceNotStanding.class);
         assertThat(threadsOf(late)).isZero();
 
         var seen = teamProblem(place, team, author);

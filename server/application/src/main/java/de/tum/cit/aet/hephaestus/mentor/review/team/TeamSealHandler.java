@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
@@ -174,8 +175,10 @@ public class TeamSealHandler implements TeamReviewWork {
         var post = TeamSealPost.of(lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), best);
         var committed = counted(
                 ReviewOutcome.WRITTEN,
-                attempts.commit(
-                        lease, new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post, best.guidance())));
+                commitStanding(
+                        attempts,
+                        lease,
+                        new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post, best.guidance())));
         if (answered(committed)) {
             for (var refused : best.refusedRevisits()) {
                 counts.increment(refusedRevisit(refused.reason()));
@@ -266,6 +269,25 @@ public class TeamSealHandler implements TeamReviewWork {
 
     private static boolean answered(CommitResult committed) {
         return committed instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED;
+    }
+
+    /**
+     * Commits a post. A source of it that stopped standing after the commit's basis check rolls that commit back, the
+     * guidance that it wrote included. The attempt then ends with a changed basis, so a review's team gets the fixed
+     * line, and no later claim meets the same refusal.
+     */
+    static CommitResult commitStanding(MentorTeamAttempts attempts, TeamAttemptLease lease, Outcome outcome) {
+        try {
+            return attempts.commit(lease, outcome);
+        } catch (TeamPlacePosts.SourceNotStanding gone) {
+            log.atInfo()
+                    .addKeyValue("event.name", "mentor.review.team_source_gone")
+                    .addKeyValue("workspace.id", lease.team().workspaceId())
+                    .addKeyValue("mentor.attempt.id", lease.attemptId())
+                    .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
+                    .log("A source of the team's post stopped standing before its commit; the attempt ends");
+            return attempts.commit(lease, new Outcome.Failed(Refusal.BASIS_CHANGED));
+        }
     }
 
     /** The runner's refusal for a reason that the read's authority check found. */

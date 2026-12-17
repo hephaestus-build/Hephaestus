@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -142,6 +143,16 @@ interface TeamPlaceRepository extends Repository<TeamThread, UUID> {
             @Param("threadId") UUID threadId,
             @Param("messageId") UUID messageId,
             @Param("author") long author);
+
+    /**
+     * The kinds of the sources that do not name a standing target of the team, by the rule that admits a source at its
+     * insert. It takes no lock. {@code sources} is as for {@link #insertSources}.
+     */
+    @NativeQuery("SELECT DISTINCT s.kind FROM jsonb_to_recordset(CAST(:sources AS jsonb))"
+            + " AS s(kind text, \"refId\" uuid)"
+            + " WHERE public.team_message_source_stands(:workspaceId, :teamId, s.kind, s.\"refId\") IS NOT TRUE")
+    List<String> findNotStanding(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("sources") String sources);
 
     /** Inserts the sources in the order of the array. {@code sources} is a JSON array of {@link NewSource}. */
     @Modifying
