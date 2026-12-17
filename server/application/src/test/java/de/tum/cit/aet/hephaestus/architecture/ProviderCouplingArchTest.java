@@ -52,11 +52,13 @@ class ProviderCouplingArchTest {
     void shouldKeepTheIntegrationCoreFreeOfAdapterImports() throws IOException {
         String integration = "de.tum.cit.aet.hephaestus.integration.";
         try (Stream<Path> files = Files.walk(INTEGRATION.resolve("core"))) {
-            var sources = files.filter(path -> path.toString().endsWith(".java")).toList();
+            var sources =
+                    files.filter(path -> path.toString().endsWith(".java")).toList();
             assertThat(sources).isNotEmpty();
             for (var unit : parse(sources)) {
                 assertThat(unit.getImports().stream()
-                                .map(statement -> statement.getQualifiedIdentifier().toString())
+                                .map(statement ->
+                                        statement.getQualifiedIdentifier().toString())
                                 .filter(name -> name.startsWith(integration))
                                 .toList())
                         .as("Imports from %s", unit.getSourceFile().getName())

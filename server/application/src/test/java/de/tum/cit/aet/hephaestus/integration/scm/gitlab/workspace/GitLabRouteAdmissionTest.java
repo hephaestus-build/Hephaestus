@@ -200,8 +200,7 @@ class GitLabRouteAdmissionTest {
         @Test
         void shouldNotAdmitTheSameGroupPathOnAnotherInstance() {
             when(connection.getConfig()).thenReturn(config("https://gitlab.example.com", GROUP_ID));
-            assertNotAdmitted(
-                    WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_ORIGIN, "https://gitlab.example.com"));
+            assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_ORIGIN, "https://gitlab.example.com"));
             assertNotAdmitted(WORKSPACE_ID, h -> {});
         }
 
