@@ -4,8 +4,8 @@ import io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension
 // These dependencies run at build time and do not reach the application image.
 buildscript {
     dependencies {
-        classpath(platform("com.fasterxml.jackson:jackson-bom:2.22.4"))
-        classpath(platform("tools.jackson:jackson-bom:3.1.7"))
+        classpath(platform("com.fasterxml.jackson:jackson-bom:2.23.0"))
+        classpath(platform("tools.jackson:jackson-bom:3.3.0"))
         constraints {
             classpath("com.google.guava:guava:33.7.2-jre") { because("CVE-2026-102554") }
         }

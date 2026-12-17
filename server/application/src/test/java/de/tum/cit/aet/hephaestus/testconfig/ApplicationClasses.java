@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import de.tum.cit.aet.hephaestus.Application;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
-import java.net.URL;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -14,8 +13,12 @@ import org.springframework.util.ClassUtils;
 /** The application's own classes, for rules that read compiled classes without a Spring context. */
 public final class ApplicationClasses {
 
-    private static final URL MAIN_CLASSES =
-            Application.class.getProtectionDomain().getCodeSource().getLocation();
+    // Compared as text: URL.equals resolves host names.
+    private static final String MAIN_CLASSES = Application.class
+            .getProtectionDomain()
+            .getCodeSource()
+            .getLocation()
+            .toExternalForm();
 
     private ApplicationClasses() {}
 
@@ -36,7 +39,7 @@ public final class ApplicationClasses {
                 .<Class<?>>map(candidate ->
                         ClassUtils.resolveClassName(Objects.requireNonNull(candidate.getBeanClassName()), null))
                 .filter(type -> MAIN_CLASSES.equals(
-                        type.getProtectionDomain().getCodeSource().getLocation()))
+                        type.getProtectionDomain().getCodeSource().getLocation().toExternalForm()))
                 .toList();
     }
 }
