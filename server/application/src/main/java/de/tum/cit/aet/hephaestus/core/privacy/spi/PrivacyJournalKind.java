@@ -16,7 +16,7 @@ public enum PrivacyJournalKind {
     CONVERSATION_DELETED("workspaceId", "accountId", "through"),
     SLACK_CHANNEL_ERASED("workspaceId", "channelId"),
     SLACK_MESSAGE_CHANGED("workspaceId", "messageId", "change"),
-    SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "slackUserId", "scope", "decidedAt"),
+    SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "scope", "decidedAt"),
     REPOSITORY_REMOVED("workspaceId"),
     SCOPE_ERASED("workspaceId", "scopeId"),
     RECORD_DELETED("recordId"),
