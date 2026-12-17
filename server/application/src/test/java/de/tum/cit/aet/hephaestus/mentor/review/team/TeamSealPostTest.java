@@ -110,7 +110,7 @@ class TeamSealPostTest {
         var revisit = new TeamSealLoop.Revisit(
                 decision, TeamPost.Conclusion.CHANGE_SHOWN, "The labels now read clearly.", List.of(labelsId, routeId));
         var reply = new TeamSealReply.Accepted(
-                "The route has no fallback.", List.of(routeId), choice, List.of(revisit), List.of(), List.of());
+                "The route has no fallback.", List.of(routeId), choice, null, List.of(revisit), List.of(), List.of());
 
         var post = TeamSealPost.of(TEAM, review, request, packet, reply);
 
@@ -169,6 +169,7 @@ class TeamSealPostTest {
                 "The route has no fallback.",
                 List.of(route.result().id()),
                 choice,
+                null,
                 List.of(revisit),
                 List.of(),
                 List.of());
@@ -224,7 +225,7 @@ class TeamSealPostTest {
 
     private static TeamSealReply.Accepted reply(UUID... citations) {
         return new TeamSealReply.Accepted(
-                "The route has no fallback.", List.of(citations), null, List.of(), List.of(), List.of());
+                "The route has no fallback.", List.of(citations), null, null, List.of(), List.of(), List.of());
     }
 
     private TeamSealPacket packet() {

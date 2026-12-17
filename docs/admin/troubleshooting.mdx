@@ -374,6 +374,25 @@ No row keeps the text of a reply.
 
 **Check:** The next seal of the team's work gets a post, or the reasons show which check refuses it.
 
+## A team post goes out without the team's choice
+
+**Cause:** A team post can offer the team a choice between two or three strategies for one problem.
+The mentor checks the choice apart from the rest of the post.
+The mentor drops a choice that fails its check, and the post goes out without it.
+The team then gets no options on that problem, and the post makes no claim about them.
+A rising count means that the model's choices drift from the tool's schema, or name a problem that leaves no choice.
+No alert fires, because the team still gets its post.
+
+**Fix:**
+
+1. Read `mentor_review_team_choice_dropped_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes. The reason names the check that each choice failed.
+2. For `MALFORMED`, read `mentor_review_team_reply_shape_total` with `part="choice"` by `rule`. The rule names how the choices break the tool's shape.
+3. Find the `mentor.review.team_choice_dropped` warning of a review in the server logs, as [Log records](./log-records) describes. `mentor.reply.shapes` names the field of the choice and the rule that it breaks.
+4. Note the release version. The release fixes the prompt and the tool schema that the model answered.
+5. Report the reasons, the rules, the count and the release version to the maintainers. Do not send the content of the review.
+
+**Check:** The count of the reason stops rising.
+
 ## A team post goes out without some of its guidance changes
 
 **Cause:** A team post can also revise or retire the team's guidance on a practice.
