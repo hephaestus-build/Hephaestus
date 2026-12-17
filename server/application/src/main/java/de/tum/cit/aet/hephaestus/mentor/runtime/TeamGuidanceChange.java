@@ -10,7 +10,6 @@ import org.jspecify.annotations.Nullable;
  * rows and current decisions only. The text is never logged.
  */
 public sealed interface TeamGuidanceChange {
-    long practiceId();
 
     /**
      * Writes or rewrites the guidance.
@@ -30,6 +29,31 @@ public sealed interface TeamGuidanceChange {
     /** Retires the guidance that the call read, revision {@code seen}. */
     record Retire(long practiceId, UUID seen, TeamGuidanceWrites.RetireReason reason) implements TeamGuidanceChange {}
 
-    /** A change that failed its check: it writes nothing, and the advice outcome says {@code TEXT_INVALID}. */
-    record Invalid(long practiceId) implements TeamGuidanceChange {}
+    /**
+     * A change that failed its check: it writes nothing, and the advice outcome says {@code TEXT_INVALID}.
+     *
+     * @param practiceId the practice that the entry names, or null when it names none as an integer
+     */
+    record Invalid(@Nullable Long practiceId, Reason reason) implements TeamGuidanceChange {
+
+        /** Why the check left the change out. A code for the metrics; the entry's text is never kept. */
+        public enum Reason {
+            /** The entry is no object, its fields are not the ones of its change, or a field has the wrong type. */
+            SHAPE,
+            /** The change, or the reason of a retire, is not one that the check knows. */
+            UNKNOWN_VALUE,
+            /** No observation of this review assessed the practice. */
+            NOT_ASSESSED,
+            /** An earlier entry of the reply already changes the practice. */
+            DUPLICATE,
+            /** The text is blank, too long, not storable, names a member or grades. */
+            TEXT,
+            /** The observations or decisions are not the practice's in this review, or none is of this review. */
+            SOURCES,
+            /** The review did not earn the retire's reason: it did not meet the practice, or the practice applies. */
+            UNEARNED,
+            /** The call read no guidance on the practice, so there is none to retire. */
+            NOTHING_TO_RETIRE
+        }
+    }
 }

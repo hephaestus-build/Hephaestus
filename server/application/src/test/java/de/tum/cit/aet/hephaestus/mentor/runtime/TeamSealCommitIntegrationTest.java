@@ -485,6 +485,58 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * The team's guidance came from an earlier seal, and this call read it. The reply's guidance holds a retire with a
+     * text, which a retire does not have, and a revise of a practice that the review did not assess. The check leaves
+     * out each entry and accepts the reply, so the post goes out. The standing guidance stays as it was.
+     */
+    @Test
+    void shouldPostAndKeepTheStandingGuidanceWhenNoGuidanceEntryOfTheReplyCanBeUsed() {
+        UUID seen = guidanceOfAnEarlierSeal();
+        TeamAttemptLease lease = prepared();
+        var packet = packet(Set.of(), guidanceReads.currentForTeam(workspace, team.teamId()));
+        long practice = practice();
+        var checked = TeamSealReply.check(
+                mapper,
+                """
+                {"body": "The route still has no fallback.", "citations": ["%s"], "choice": null, "revisits": [],
+                 "guidance": [
+                   {"practice": %d, "change": "RETIRE", "reason": "RESOLVED", "text": "The route has a fallback."},
+                   {"practice": %d, "change": "REVISE", "text": "Plan a fallback for each route.",
+                    "observations": ["%s"], "decisions": []}]}
+                """.formatted(result, practice, practice + 1_000, result),
+                packet,
+                List.of(),
+                new TeamSealReply.MemberNames(Set.of(), Set.of()));
+
+        assertThat(checked).isInstanceOf(TeamSealReply.Accepted.class);
+        var accepted = (TeamSealReply.Accepted) checked;
+        assertThat(accepted.guidance())
+                .containsExactly(
+                        new TeamGuidanceChange.Invalid(practice, TeamGuidanceChange.Invalid.Reason.SHAPE),
+                        new TeamGuidanceChange.Invalid(
+                                practice + 1_000, TeamGuidanceChange.Invalid.Reason.NOT_ASSESSED));
+        var post = TeamSealPost.of(team, review, request(), packet, accepted);
+        var reviewed = new Outcome.TeamReviewed(
+                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN),
+                post,
+                accepted.guidance());
+
+        assertThat(commit(lease, reviewed))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(row("mentor_request", request()))
+                .containsEntry("post_outcome", "WRITTEN")
+                .containsEntry("advice_outcome", "TEXT_INVALID");
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
+        assertThat(revisions()).containsExactly("1:" + EARLIER_GUIDANCE);
+        assertThat(owner.queryForList("SELECT state FROM team_advice WHERE team_id = ?", String.class, team.teamId()))
+                .containsExactly("CURRENT");
+        assertThat(guidanceReads.currentForTeam(workspace, team.teamId()))
+                .extracting(TeamGuidanceSince::revisionId)
+                .containsExactly(seen);
+    }
+
+    /**
      * A row that the post rests on stops standing after the commit checked its basis: the team link of the cited result
      * goes inside the commit, after its guidance writes. The post checks every source before its message, so the whole
      * commit rolls back and says why. Committed again with a changed basis, the team gets the fixed line, once.
@@ -886,6 +938,16 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
             TeamSealLoop.@Nullable ChoicePoint choice,
             List<TeamSealLoop.Revisit> revisits,
             List<TeamGuidanceSince> guidance) {
+        var packet = packet(dropped, guidance);
+        var reply = new TeamSealReply.Accepted(
+                "The route still has no fallback.", List.of(result), choice, revisits, List.of(), List.of());
+        var post = TeamSealPost.of(team, review, request(), packet, reply);
+        return new Outcome.TeamReviewed(
+                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post, List.of());
+    }
+
+    /** The packet over the review's rows, as far as the call read it: the budget dropped the items of {@code dropped}. */
+    private TeamSealPacket packet(Set<UUID> dropped, List<TeamGuidanceSince> guidance) {
         var rows = reads.forTeam(workspace, team.teamId(), review);
         assertThat(rows).extracting(row -> row.result().id()).containsExactly(result);
         Instant sealedAt = reads.sealedAt(workspace, team.teamId(), review).orElseThrow();
@@ -894,17 +956,12 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 new TeamSealPacket.Input(
                         workspace, team.teamId(), review, sealedAt, rows, previous, List.of(), Set.of(), guidance));
-        var packet = built.read(new ContextPacket.Ready(
+        return built.read(new ContextPacket.Ready(
                 "{}",
                 built.items().stream()
                         .map(ContextPacket.Item::ref)
                         .filter(ref -> !dropped.contains(UUID.fromString(ref.id())))
                         .toList()));
-        var reply = new TeamSealReply.Accepted(
-                "The route still has no fallback.", List.of(result), choice, revisits, List.of(), List.of());
-        var post = TeamSealPost.of(team, review, request(), packet, reply);
-        return new Outcome.TeamReviewed(
-                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post, List.of());
     }
 
     /** The first version with its board of two cells: the database takes a snapshot only with its new version. */

@@ -29,13 +29,14 @@ public final class TeamSealReply {
 
     static final int MAX_CITATIONS = 8;
 
-    private static final Set<String> FIELDS = Set.of("body", "citations", "choice", "revisits");
+    /** The fields of a reply, each required, beside the optional {@link #GUIDANCE}. */
+    static final Set<String> FIELDS = Set.of("body", "citations", "choice", "revisits");
 
     /** A reply may also change the team's guidance; without the field it changes none. */
-    private static final String GUIDANCE = "guidance";
+    static final String GUIDANCE = "guidance";
 
-    private static final Pattern UUID_TEXT =
-            Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    /** One id as the reply writes it: canonical, in lower case. */
+    static final Pattern UUID_TEXT = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
     /** Words that rate the team or its work. Feedback says what to improve and why, never how good someone is. */
     private static final Pattern GRADE = Pattern.compile(
@@ -79,7 +80,8 @@ public final class TeamSealReply {
      * @param choice the one optional choice point, null for none
      * @param revisits the revisits that passed
      * @param refusedRevisits the due revisits that were missing or did not pass; another call may write them (V53)
-     * @param guidance the changes of the team's guidance, at most one for each practice that the review assessed
+     * @param guidance one change of the team's guidance for each entry of the reply: a revise or retire, at most one for
+     *     each practice that the review assessed, or the reason that the check left the entry out
      */
     public record Accepted(
             String body,

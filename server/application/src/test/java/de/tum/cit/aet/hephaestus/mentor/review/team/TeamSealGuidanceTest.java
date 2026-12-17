@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Accepted;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Refused;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
+import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange.Invalid;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.TeamGuidanceSince;
@@ -19,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
@@ -87,33 +89,99 @@ class TeamSealGuidanceTest {
     }
 
     /**
-     * V55: the text of guidance names no member and grades nothing, and rests on an observation of its practice. A
-     * change that fails leaves the post standing, and the advice records it as {@code TEXT_INVALID}.
+     * Each entry stands alone: one that fails any check is left out with its reason, and the reply stands. V55: the text
+     * of guidance names no member and grades nothing, and rests on an observation of its practice. The shape checks
+     * come first, so an entry of the wrong shape is {@code SHAPE} also for a practice that the review did not assess.
      */
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"Alex Morgan plans routes.\",\"observations\":[\"ROUTES\"],\"decisions\":[]}",
-                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"The routes score low.\",\"observations\":[\"ROUTES\"],\"decisions\":[]}",
-                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"   \",\"observations\":[\"ROUTES\"],\"decisions\":[]}",
-                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"Plan routes.\",\"observations\":[],\"decisions\":[]}",
-                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"Plan routes.\",\"observations\":[\"TESTS\"],\"decisions\":[]}",
-                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"Plan routes.\",\"observations\":[\"ROUTES\"],"
-                        + "\"decisions\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"]}",
-                "{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"}",
-                "{\"practice\":5,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"}",
-                "{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"NO_LONGER_APPLIES\"}"
-            })
-    void shouldLeaveOutAChangeThatFailsItsCheck(String entry) {
+    @CsvSource(delimiter = '|', textBlock = """
+                SHAPE             |   | 7
+                SHAPE             |   | {"practice":"3","change":"RETIRE","reason":"RESOLVED"}
+                SHAPE             | 3 | {"practice":3,"change":"RETIRE","reason":"RESOLVED","text":"Done."}
+                SHAPE             | 99 | {"practice":99,"change":"RETIRE","reason":"RESOLVED","text":"Done."}
+                SHAPE             | 3 | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["ROUTES"]}
+                SHAPE             | 3 | {"practice":3,"change":"REVISE","text":7,"observations":[],"decisions":[]}
+                SHAPE             | 3 | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["route"],"decisions":[]}
+                UNKNOWN_VALUE     | 3 | {"practice":3,"change":"REWRITE","text":"Plan routes."}
+                UNKNOWN_VALUE     | 3 | {"practice":3,"change":"RETIRE","reason":"PRACTICE_CHANGED"}
+                NOT_ASSESSED      | 99 | {"practice":99,"change":"RETIRE","reason":"RESOLVED"}
+                TEXT              | 3 | {"practice":3,"change":"REVISE","text":"Alex Morgan plans routes.","observations":["ROUTES"],"decisions":[]}
+                TEXT              | 3 | {"practice":3,"change":"REVISE","text":"The routes score low.","observations":["ROUTES"],"decisions":[]}
+                TEXT              | 3 | {"practice":3,"change":"REVISE","text":"   ","observations":["ROUTES"],"decisions":[]}
+                SOURCES           | 3 | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":[],"decisions":[]}
+                SOURCES           | 3 | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["TESTS"],"decisions":[]}
+                SOURCES           | 3 | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["ROUTES"],"decisions":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"]}
+                UNEARNED          | 3 | {"practice":3,"change":"RETIRE","reason":"RESOLVED"}
+                UNEARNED          | 3 | {"practice":3,"change":"RETIRE","reason":"NO_LONGER_APPLIES"}
+                NOTHING_TO_RETIRE | 5 | {"practice":5,"change":"RETIRE","reason":"RESOLVED"}
+                """)
+    void shouldLeaveOutAnEntryThatFailsItsCheckWithItsReason(
+            Invalid.Reason reason, @Nullable Long practice, String entry) {
         var checked =
                 check(reply("[" + entry.replace("ROUTES", routes.toString()).replace("TESTS", tests.toString()) + "]"));
 
         assertThat(checked)
                 .isInstanceOfSatisfying(
                         Accepted.class,
+                        accepted -> assertThat(accepted.guidance()).containsExactly(new Invalid(practice, reason)));
+    }
+
+    /** A second change of the same practice is left out, and the first stands. */
+    @Test
+    void shouldLeaveOutASecondChangeOfTheSamePractice() {
+        String revise = "{\"practice\":" + NOT_MET + ",\"change\":\"REVISE\",\"text\":\"Plan routes.\","
+                + "\"observations\":[\"" + routes + "\"],\"decisions\":[]}";
+
+        var checked = check(reply("[" + revise + "," + revise + "]"));
+
+        assertThat(checked)
+                .isInstanceOfSatisfying(
+                        Accepted.class,
+                        accepted -> assertThat(accepted.guidance())
+                                .satisfiesExactly(
+                                        first -> assertThat(first).isInstanceOf(TeamGuidanceChange.Revise.class),
+                                        second -> assertThat(second)
+                                                .isEqualTo(new Invalid(NOT_MET, Invalid.Reason.DUPLICATE))));
+    }
+
+    /**
+     * The team already has guidance on both practices, and the reply cites this review. Its guidance holds a retire
+     * that the review earned but that carries a text, which a retire does not have. It also holds a revise of a
+     * practice that no observation of this review assessed. The team still gets its post: each entry is left out with
+     * its own reason.
+     */
+    @Test
+    void shouldAcceptTheReplyAndLeaveOutEachEntryWhenNoGuidanceEntryCanBeUsed() {
+        var both = packet(List.of(
+                guidance(NOT_MET),
+                new TeamGuidanceSince(UUID.randomUUID(), UUID.randomUUID(), MET, "Keep the tests.", SEALED, SEALED)));
+        String retire = "{\"practice\":" + MET + ",\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"%s}";
+        String revise = "{\"practice\":99,\"change\":\"REVISE\",\"text\":\"Plan a fallback for each route.\","
+                + "\"observations\":[\"" + routes + "\"],\"decisions\":[]}";
+
+        var checked = TeamSealReply.check(
+                mapper,
+                reply("[" + retire.formatted(",\"text\":\"The tests cover each route now.\"") + "," + revise + "]"),
+                both,
+                List.of(),
+                MEMBERS);
+        var withoutText =
+                TeamSealReply.check(mapper, reply("[" + retire.formatted("") + "]"), both, List.of(), MEMBERS);
+
+        assertThat(checked).isInstanceOfSatisfying(Accepted.class, accepted -> {
+            assertThat(accepted.body()).isEqualTo("The route has no fallback.");
+            assertThat(accepted.citations()).containsExactly(routes);
+            assertThat(accepted.guidance())
+                    .containsExactly(
+                            new Invalid(MET, Invalid.Reason.SHAPE), new Invalid(99L, Invalid.Reason.NOT_ASSESSED));
+        });
+        // Without its text, the same retire is earned: the text alone left it out.
+        assertThat(withoutText)
+                .isInstanceOfSatisfying(
+                        Accepted.class,
                         accepted -> assertThat(accepted.guidance())
                                 .singleElement()
-                                .isInstanceOf(TeamGuidanceChange.Invalid.class));
+                                .isInstanceOf(TeamGuidanceChange.Retire.class));
     }
 
     /**
@@ -161,8 +229,7 @@ class TeamSealGuidanceTest {
                 .isInstanceOfSatisfying(
                         Accepted.class,
                         accepted -> assertThat(accepted.guidance())
-                                .singleElement()
-                                .isInstanceOf(TeamGuidanceChange.Invalid.class));
+                                .containsExactly(new Invalid(NOT_MET, Invalid.Reason.SOURCES)));
         assertThat(beside)
                 .isInstanceOfSatisfying(
                         Accepted.class,
@@ -195,20 +262,10 @@ class TeamSealGuidanceTest {
                                         MET, revision, TeamGuidanceWrites.RetireReason.RESOLVED)));
     }
 
+    /** Only a guidance field that is no array refuses the reply as a whole. */
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{}",
-                "[7]",
-                "[{\"practice\":99,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"}]",
-                "[{\"practice\":3,\"change\":\"REWRITE\",\"text\":\"Plan routes.\"}]",
-                "[{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\",\"text\":\"Done.\"}]",
-                "[{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"PRACTICE_CHANGED\"}]",
-                "[{\"practice\":3,\"change\":\"REVISE\",\"text\":7,\"observations\":[],\"decisions\":[]}]",
-                "[{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"},"
-                        + "{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"}]"
-            })
-    void shouldRefuseGuidanceOfAnotherShapeAsMalformed(String guidance) {
+    @ValueSource(strings = {"{}", "7", "\"REVISE\""})
+    void shouldRefuseGuidanceThatIsNoArrayAsMalformed(String guidance) {
         assertThat(check(reply(guidance))).isEqualTo(new Refused(Reason.MALFORMED));
     }
 
