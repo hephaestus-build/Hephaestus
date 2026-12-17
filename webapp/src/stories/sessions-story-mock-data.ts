@@ -61,7 +61,7 @@ export const storySessions: SessionView[] = [
 		sessionId: "sess-figma-006",
 		client: "FIGMA_PLUGIN",
 		deviceLabel: "Ada’s Figma",
-		scopes: ["host:submit", "host:feedback:read", "host:mentor:converse"],
+		scopes: ["host:submit", "host:feedback:read"],
 		current: false,
 		ip: "192.0.2.11",
 		issuedAt: hoursBefore(5),
