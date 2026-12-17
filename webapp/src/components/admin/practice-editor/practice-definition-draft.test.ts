@@ -123,7 +123,8 @@ describe("questions", () => {
 		expect(saved({ ...loaded, name: "Explain every change" }).definition.questions).toStrictEqual(
 			questions,
 		);
-		expect("questions" in saved(draft()).definition).toBe(false);
+		// Null is left out of the stored definition by the server.
+		expect(saved(draft()).definition.questions).toBeNull();
 	});
 });
 
