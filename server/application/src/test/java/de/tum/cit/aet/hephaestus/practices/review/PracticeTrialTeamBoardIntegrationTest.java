@@ -428,6 +428,45 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
     }
 
+    /**
+     * Someone outside the team cannot tell a trial that found an outcome, and lost it, from a trial that was refused:
+     * the removal flag would show it.
+     */
+    @Test
+    void shouldAnswerAnAdminOutsideTheTeamTheSameForARefusedTrialAndForOneWhoseOutcomeWasRemoved() {
+        var first = submit(student, team, null);
+        var newest = submit(student, team, first.itemId());
+        UUID refused = refused();
+        UUID cleared = completed(started(trialOf(board(submit(student, team, null)), null)));
+        UUID ended = completed(started(trialOf(board(first), first.versionId())));
+        UUID kept = completed(started(trialOf(board(newest), null)));
+        jdbc.update("UPDATE review SET report = NULL WHERE id = ?", cleared);
+        withdraw(first);
+        assertThat(web(cleared).path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(web(ended).path("outcomeRemoved").asBoolean()).isTrue();
+
+        leave();
+
+        var expected = withoutIdentity(web(refused));
+        assertWithheldBody(expected);
+        for (UUID id : List.of(cleared, ended, kept)) {
+            assertThat(withoutIdentity(web(id))).isEqualTo(expected);
+        }
+        var expectedMcp = withoutIdentity(mcp(trials.get(workspace(), refused, requester())));
+        assertMcpWithheld(expectedMcp);
+        for (UUID id : List.of(cleared, ended, kept)) {
+            assertThat(withoutIdentity(mcp(trials.get(workspace(), id, requester()))))
+                    .isEqualTo(expectedMcp);
+        }
+    }
+
+    /** What differs between two trials of the same practice, even when they read the same. */
+    private static JsonNode withoutIdentity(JsonNode body) {
+        var copy = ((ObjectNode) body).deepCopy();
+        copy.remove(List.of("id", "createdAt", "completedAt", "itemId", "itemVersion"));
+        return copy;
+    }
+
     /** A trial of the board that ended with a candidate refusal and no outcome. */
     private UUID refused() {
         var running = started(trialOf(board(submit(student, team, null)), null));
