@@ -512,6 +512,35 @@ export const CopyOnlyPutBack = meta.story({
 	},
 });
 
+/** While the copy goes back on the work, a card that shows only its copy says so without speaking of words. */
+export const CopyOnlyPuttingBack = meta.story({
+	args: {
+		copyOnly: true,
+		state: {
+			status: "ready",
+			copy: {
+				revision: REVISION,
+				allowedCommands: [],
+				pendingCommand: { command: "POST_EXACT" },
+				copyState: "WITHDRAWN",
+				item: ITEM,
+				words: { notes: [] },
+				withdrawnAt: hoursBefore(2),
+				withdrawnBy: "PERSON",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent(
+			"Putting the copy back on the work…",
+		);
+		await expect(canvas.queryByText(/words/u)).toBeNull();
+		await expect(
+			canvas.queryByRole("button", { name: "Put the copy back on the work" }),
+		).toBeNull();
+	},
+});
+
 /** Withdraw from a card that shows only its copy: the preview says what leaves the work, and nothing of the page. */
 export const CopyOnlyWithdraw = meta.story({
 	args: {

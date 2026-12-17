@@ -34,10 +34,11 @@ export const COMMAND_LABEL: Record<CopyCommand, string> = {
 
 /**
  * A card that shows only its copy offers POST_EXACT only to undo the person's withdrawal. The person
- * never read the words on that card, so its label and preview speak of the copy.
+ * never read the words on that card, so its label, preview and running line speak of the copy.
  */
 export const RESTORE_COPY = {
 	label: "Put the copy back on the work",
+	pending: "Putting the copy back on the work…",
 	preview: {
 		title: "Put the copy back on the work?",
 		result: "Hephaestus posts the same copy on the work again. The card shows whether it is on it.",
@@ -116,7 +117,10 @@ export const SENDING_TEXT = "Sending your command…";
 export const CHECKING_TEXT = "Checking the copy again…";
 
 /** What a running command says; a command that this build does not know says only that it runs. */
-export function pendingText(command: string): string {
+export function pendingText(command: string, copyOnly: boolean): string {
+	if (command === "POST_EXACT" && copyOnly) {
+		return RESTORE_COPY.pending;
+	}
 	return PENDING_TEXT.get(command) ?? "A change to the copy is running…";
 }
 

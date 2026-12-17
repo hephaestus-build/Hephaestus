@@ -167,7 +167,7 @@ function ReadyCopy({
 		// Ahead of a listed command: the card is out of date, so that command may have ended.
 		status = CHECKING_TEXT;
 	} else if (pendingCommand !== undefined) {
-		status = pendingText(commandUnknown ? "" : pendingCommand.command);
+		status = pendingText(commandUnknown ? "" : pendingCommand.command, copyOnly);
 	}
 	return (
 		<>
