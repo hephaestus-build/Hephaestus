@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.project.dto.TeamProjectMemberDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectReviewSetupDTO;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -33,34 +35,41 @@ class TeamProjectRoster {
     /** Each standing team with its current members, by name, and its standing review setup. */
     List<TeamProjectDTO> describe(long workspaceId, List<ProjectTeamRepository.Standing> standing) {
         if (standing.isEmpty()) return List.of();
-        var rows = members.findOfTeams(
-                workspaceId,
-                standing.stream().map(ProjectTeamRepository.Standing::id).toList());
+        var ids = standing.stream().map(ProjectTeamRepository.Standing::id).toList();
+        var byTeam = membersByTeam(workspaceId, ids);
+        var offered = setups.standingOf(workspaceId, ids);
+        return standing.stream()
+                .map(team -> new TeamProjectDTO(
+                        team.id(),
+                        team.name(),
+                        byTeam.getOrDefault(team.id(), List.of()),
+                        setup(offered.get(team.id()))))
+                .toList();
+    }
+
+    /** The team's current members, by name, for a reader who needs no setup. */
+    List<TeamProjectMemberDTO> membersOf(long workspaceId, UUID teamId) {
+        return membersByTeam(workspaceId, List.of(teamId)).getOrDefault(teamId, List.of());
+    }
+
+    private Map<UUID, List<TeamProjectMemberDTO>> membersByTeam(long workspaceId, List<UUID> teamIds) {
+        var rows = members.findOfTeams(workspaceId, teamIds);
         var references = accounts.references(
                 workspaceId,
                 rows.stream()
                         .map(ProjectTeamMemberRepository.TeamAccount::accountId)
                         .distinct()
                         .toList());
-        var byTeam = rows.stream()
-                .collect(Collectors.groupingBy(
-                        ProjectTeamMemberRepository.TeamAccount::teamId,
-                        Collectors.mapping(
-                                row -> member(row.accountId(), references.get(row.accountId())), Collectors.toList())));
-        var offered = setups.standingOf(
-                workspaceId,
-                standing.stream().map(ProjectTeamRepository.Standing::id).toList());
         var order = Comparator.comparing(TeamProjectMemberDTO::displayName, String.CASE_INSENSITIVE_ORDER)
                 .thenComparingLong(TeamProjectMemberDTO::accountId);
-        return standing.stream()
-                .map(team -> new TeamProjectDTO(
-                        team.id(),
-                        team.name(),
-                        byTeam.getOrDefault(team.id(), List.of()).stream()
-                                .sorted(order)
-                                .toList(),
-                        setup(offered.get(team.id()))))
-                .toList();
+        return rows.stream()
+                .collect(Collectors.groupingBy(
+                        ProjectTeamMemberRepository.TeamAccount::teamId,
+                        Collectors.collectingAndThen(
+                                Collectors.mapping(
+                                        row -> member(row.accountId(), references.get(row.accountId())),
+                                        Collectors.toList()),
+                                list -> list.stream().sorted(order).toList())));
     }
 
     private static @Nullable TeamProjectReviewSetupDTO setup(TeamReviewSetups.@Nullable Offered offered) {

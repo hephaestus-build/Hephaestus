@@ -38,12 +38,11 @@ public class TeamProjectReadService {
         if (!teamMentoring(workspaceId)) throw teamNotFound(teamId);
         if (!audience.mayReadTeam(workspaceId, teamId, accountId)) throw teamNotFound(teamId);
         String name = teams.findStandingName(workspaceId, teamId).orElseThrow(() -> teamNotFound(teamId));
-        var team = roster.describe(workspaceId, List.of(new ProjectTeamRepository.Standing(teamId, name)))
-                .getFirst();
+        var members = roster.membersOf(workspaceId, teamId);
         return new TeamProjectViewDTO(
                 teamId,
                 name,
-                team.members().stream()
+                members.stream()
                         .map(member -> new TeamProjectViewMemberDTO(member.displayName()))
                         .toList());
     }
