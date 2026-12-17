@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.PrepareResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Refusal;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewCallRefusals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
@@ -120,6 +121,7 @@ public class TeamSealHandler implements TeamReviewWork {
      * that the output limit cut makes the next call lean: a reasoning model that spent the limit on its reasoning would
      * spend it again on the same prompt. When the last call is cut too, the post stays silent as {@code OUTPUT_LIMIT}.
      * A guidance entry that the check left out gets no other call: the post goes without it, counted by its reason.
+     * Each malformed reply, revisit and guidance entry is also counted by its {@link ReplyShape}.
      */
     private CommitResult post(TeamAttemptLease lease, FrozenRoute route, TeamSealRead.Packet packet) {
         var prompt = new TeamReviewPrompt(SYSTEM, packet.ready().payload(), TOOL, TOOL_DESCRIPTION, TOOL_PARAMETERS);
@@ -128,6 +130,8 @@ public class TeamSealHandler implements TeamReviewWork {
         boolean cut = false;
         // Why each reply was refused, in call order. A reply without the tool call has no reason: it is null here.
         List<TeamSealReply.@Nullable Reason> refusedReplies = new ArrayList<>();
+        // Where and how each malformed reply broke the tool's shape, in call order.
+        List<ReplyShape> shapes = new ArrayList<>();
         ReviewModelCalls.@Nullable Call last = null;
         for (int asked = 0; asked < CALLS; asked++) {
             var call = new ReviewModelCalls.Call(
@@ -158,9 +162,15 @@ public class TeamSealHandler implements TeamReviewWork {
                 if (best == null || missed(accepted) < missed(best)) best = accepted;
             } else if (!cut) {
                 // A cut answer is no reply that the check refused: the output limit stopped it (OUTPUT_LIMIT).
-                var reason = checked instanceof TeamSealReply.Refused refused ? refused.reason() : null;
+                var refused = checked instanceof TeamSealReply.Refused each ? each : null;
+                var reason = refused == null ? null : refused.reason();
                 refusedReplies.add(reason);
                 counts.increment(refusedReply(reason));
+                var shape = refused == null ? null : refused.shape();
+                if (shape != null) {
+                    shapes.add(shape);
+                    counts.replyShape(shape);
+                }
             }
             if (best != null && missed(best) == 0) break;
         }
@@ -170,7 +180,7 @@ public class TeamSealHandler implements TeamReviewWork {
                     silent,
                     attempts.commit(lease, new Outcome.Reviewed(new ReviewDecision(null, silent, null, silent))));
             if (silent == ReviewOutcome.ANSWER_INVALID && last != null && answered(committed)) {
-                refusedAll(last, refusedReplies);
+                refusedAll(last, refusedReplies, shapes);
             }
             return committed;
         }
@@ -184,10 +194,14 @@ public class TeamSealHandler implements TeamReviewWork {
         if (answered(committed)) {
             for (var refused : best.refusedRevisits()) {
                 counts.increment(refusedRevisit(refused.reason()));
+                var shape = refused.shape();
+                if (shape != null) counts.replyShape(shape);
             }
             for (var change : best.guidance()) {
                 if (change instanceof TeamGuidanceChange.Invalid invalid) {
                     counts.increment(invalidGuidance(invalid.reason()));
+                    var shape = invalid.shape();
+                    if (shape != null) counts.replyShape(shape);
                 }
             }
         }
@@ -226,10 +240,12 @@ public class TeamSealHandler implements TeamReviewWork {
     }
 
     /**
-     * Says why the committed post stays silent: the reason of each refused reply, and never its text, which no row keeps.
-     * A team that waits for its post then sees only that the mentor is not mentoring this review.
+     * Says why the committed post stays silent: the reason of each refused reply, and the schema path and rule of each
+     * malformed one. Never the text of a reply, which no row keeps, nor a key that the model chose. A team that waits
+     * for its post then sees only that the mentor is not mentoring this review.
      */
-    private static void refusedAll(ReviewModelCalls.Call call, List<TeamSealReply.@Nullable Reason> reasons) {
+    private static void refusedAll(
+            ReviewModelCalls.Call call, List<TeamSealReply.@Nullable Reason> reasons, List<ReplyShape> shapes) {
         log.atWarn()
                 .addKeyValue("event.name", "mentor.review.team_reply_refused")
                 .addKeyValue("workspace.id", call.review().workspaceId())
@@ -240,6 +256,9 @@ public class TeamSealHandler implements TeamReviewWork {
                         "mentor.reply.reasons",
                         String.join(
                                 ",", reasons.stream().map(TeamSealHandler::name).toList()))
+                .addKeyValue(
+                        "mentor.reply.shapes",
+                        String.join(",", shapes.stream().map(ReplyShape::code).toList()))
                 .log("The check refused every reply of the team mentor, so its post stays silent");
     }
 

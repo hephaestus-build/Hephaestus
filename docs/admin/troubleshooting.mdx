@@ -368,8 +368,9 @@ No row keeps the text of a reply.
 **Fix:**
 
 1. Find the `mentor.review.team_reply_refused` warning of the review in the server logs, as [Log records](./log-records) describes. `mentor.reply.reasons` names why each reply failed, in call order.
-2. Read `mentor_review_team_reply_refused_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes, to see whether one reason increases.
-3. Report the reasons, the count and the release version to the maintainers. Do not send the content of the review.
+2. For each `MALFORMED` reply, read `mentor.reply.shapes`. It names the field of the reply and the rule that the field breaks.
+3. Read `mentor_review_team_reply_refused_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes, to see whether one reason increases.
+4. Report the reasons, the shapes, the count and the release version to the maintainers. Do not send the content of the review.
 
 **Check:** The next seal of the team's work gets a post, or the reasons show which check refuses it.
 
@@ -385,9 +386,10 @@ No alert fires, because the team still gets its post.
 **Fix:**
 
 1. Read `mentor_review_team_guidance_invalid_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes. The reason names the check that each change failed.
-2. Note the release version. The release fixes the prompt and the tool schema that the model answered.
-3. When most changes fail for `SHAPE` or `UNKNOWN_VALUE`, ask the workspace admins to change the model. They assign another model to **Practice reviews** on the **AI models** page of the workspace.
-4. Report the reasons, the count and the release version to the maintainers. Do not send the content of the review.
+2. For `SHAPE` and `UNKNOWN_VALUE`, read `mentor_review_team_reply_shape_total` with `part="guidance"` by `rule`. The rule names how the changes break the tool's shape.
+3. Note the release version. The release fixes the prompt and the tool schema that the model answered.
+4. When most changes fail for `SHAPE` or `UNKNOWN_VALUE`, ask the workspace admins to change the model. They assign another model to **Practice reviews** on the **AI models** page of the workspace.
+5. Report the reasons, the rules, the count and the release version to the maintainers. Do not send the content of the review.
 
 **Check:** The count of the reason stops rising.
 

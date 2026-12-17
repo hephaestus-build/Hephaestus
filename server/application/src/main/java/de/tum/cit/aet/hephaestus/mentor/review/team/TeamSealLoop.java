@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Rule;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import java.util.ArrayList;
@@ -11,6 +14,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -78,15 +82,41 @@ public final class TeamSealLoop {
         }
     }
 
-    /** A decision whose revisit was missing or did not pass. After the second call it stays silent (V53). */
-    public record RevisitRefusal(UUID decisionId, Reason reason) {}
+    /**
+     * A decision whose revisit was missing or did not pass. After the second call it stays silent (V53).
+     *
+     * @param shape where and how a malformed revisit breaks the tool's shape; set exactly for {@code MALFORMED}
+     */
+    public record RevisitRefusal(
+            UUID decisionId, Reason reason, @Nullable ReplyShape shape) {
+        public RevisitRefusal {
+            TeamSealReply.shaped(reason, shape);
+        }
+
+        public RevisitRefusal(UUID decisionId, Reason reason) {
+            this(decisionId, reason, null);
+        }
+    }
 
     /** The choice point, null for none, or the refusal of the whole reply. */
     sealed interface ChoiceRead {}
 
     record ChoiceOf(@Nullable ChoicePoint choice) implements ChoiceRead {}
 
-    record ChoiceRefused(Reason reason) implements ChoiceRead {}
+    /** @param shape where and how a malformed choice breaks the tool's shape; set exactly for {@code MALFORMED} */
+    record ChoiceRefused(Reason reason, @Nullable ReplyShape shape) implements ChoiceRead {
+        ChoiceRefused {
+            TeamSealReply.shaped(reason, shape);
+        }
+
+        ChoiceRefused(Reason reason) {
+            this(reason, null);
+        }
+
+        static ChoiceRefused malformed(Path path, Rule rule) {
+            return new ChoiceRefused(Reason.MALFORMED, new ReplyShape(path, rule));
+        }
+    }
 
     static ChoiceRead choice(
             JsonNode node,
@@ -94,11 +124,13 @@ public final class TeamSealLoop {
             TeamSealPacket packet,
             TeamSealReply.MemberNames names) {
         if (node.isNull()) return new ChoiceOf(null);
-        if (!node.isObject() || !CHOICE_FIELDS.equals(Set.copyOf(node.propertyNames()))) {
-            return new ChoiceRefused(Reason.MALFORMED);
+        if (!node.isObject()) return ChoiceRefused.malformed(Path.CHOICE, Rule.WRONG_TYPE);
+        var keys = Set.copyOf(node.propertyNames());
+        if (!CHOICE_FIELDS.equals(keys)) {
+            return ChoiceRefused.malformed(Path.CHOICE, TeamSealReply.keysRule(keys, CHOICE_FIELDS));
         }
         var problem = TeamSealReply.id(node.get("problem"));
-        if (problem == null) return new ChoiceRefused(Reason.MALFORMED);
+        if (problem == null) return ChoiceRefused.malformed(Path.CHOICE_PROBLEM, Rule.WRONG_FORM);
         // The model names a candidate by its key only. Another team's problem, a person's or one with no choice is
         // not among them, so nothing it names can carry an identity the rows do not hold.
         var candidate = candidates.stream()
@@ -107,29 +139,36 @@ public final class TeamSealLoop {
                 .orElse(null);
         if (candidate == null) return new ChoiceRefused(Reason.UNKNOWN_CITATION);
         var optionNodes = node.get("options");
-        if (!optionNodes.isArray() || optionNodes.size() < 2 || optionNodes.size() > 3) {
-            return new ChoiceRefused(Reason.MALFORMED);
+        if (!optionNodes.isArray()) return ChoiceRefused.malformed(Path.CHOICE_OPTIONS, Rule.WRONG_TYPE);
+        if (optionNodes.size() < 2 || optionNodes.size() > 3) {
+            return ChoiceRefused.malformed(Path.CHOICE_OPTIONS, Rule.OUT_OF_RANGE);
         }
         var options = new ArrayList<TeamPost.Option>();
         var ids = new HashSet<String>();
         for (var option : optionNodes) {
-            if (!option.isObject() || !OPTION_FIELDS.equals(Set.copyOf(option.propertyNames()))) {
-                return new ChoiceRefused(Reason.MALFORMED);
+            if (!option.isObject()) return ChoiceRefused.malformed(Path.CHOICE_OPTION, Rule.WRONG_TYPE);
+            var optionKeys = Set.copyOf(option.propertyNames());
+            if (!OPTION_FIELDS.equals(optionKeys)) {
+                return ChoiceRefused.malformed(Path.CHOICE_OPTION, TeamSealReply.keysRule(optionKeys, OPTION_FIELDS));
             }
             var id = option.get("id");
             var text = option.get("text");
-            if (!id.isString() || !OPTION_ID.matcher(id.asString()).matches() || !ids.add(id.asString())) {
-                return new ChoiceRefused(Reason.MALFORMED);
+            if (!id.isString()) return ChoiceRefused.malformed(Path.CHOICE_OPTION_ID, Rule.WRONG_TYPE);
+            if (!OPTION_ID.matcher(id.asString()).matches()) {
+                return ChoiceRefused.malformed(Path.CHOICE_OPTION_ID, Rule.WRONG_FORM);
             }
-            if (!text.isString() || !TeamSealReply.storable(text.asString(), MAX_OPTION)) {
-                return new ChoiceRefused(Reason.MALFORMED);
-            }
+            if (!ids.add(id.asString())) return ChoiceRefused.malformed(Path.CHOICE_OPTION_ID, Rule.DUPLICATE);
+            if (!text.isString()) return ChoiceRefused.malformed(Path.CHOICE_OPTION_TEXT, Rule.WRONG_TYPE);
+            var textRule = TeamSealReply.textRule(text.asString(), MAX_OPTION);
+            if (textRule != null) return ChoiceRefused.malformed(Path.CHOICE_OPTION_TEXT, textRule);
             var refused = TeamSealReply.wording(text.asString(), names);
             if (refused != null) return new ChoiceRefused(refused);
             options.add(new TeamPost.Option(id.asString(), text.asString()));
         }
         var citations = TeamSealReply.ids(node.get("citations"));
-        if (citations == null) return new ChoiceRefused(Reason.MALFORMED);
+        if (citations == null) {
+            return ChoiceRefused.malformed(Path.CHOICE_CITATIONS, TeamSealReply.idsRule(node.get("citations")));
+        }
         if (citations.isEmpty()) return new ChoiceRefused(Reason.NO_CITATION);
         if (!packet.citable().containsAll(citations)) return new ChoiceRefused(Reason.UNKNOWN_CITATION);
         return new ChoiceOf(new ChoicePoint(candidate, options, List.copyOf(citations)));
@@ -147,7 +186,20 @@ public final class TeamSealLoop {
 
     record RevisitsOf(RevisitsRead read) implements RevisitRead {}
 
-    record RevisitsRefused(Reason reason) implements RevisitRead {}
+    /** @param shape where and how malformed revisits break the tool's shape; set exactly for {@code MALFORMED} */
+    record RevisitsRefused(Reason reason, @Nullable ReplyShape shape) implements RevisitRead {
+        RevisitsRefused {
+            TeamSealReply.shaped(reason, shape);
+        }
+
+        RevisitsRefused(Reason reason) {
+            this(reason, null);
+        }
+
+        static RevisitsRefused malformed(Path path, Rule rule) {
+            return new RevisitsRefused(Reason.MALFORMED, new ReplyShape(path, rule));
+        }
+    }
 
     /**
      * Each decision recorded on an earlier version is due one revisit. A revisit of anything else refuses the whole
@@ -155,7 +207,7 @@ public final class TeamSealLoop {
      * own rules is refused alone, so the post can still go without it.
      */
     static RevisitRead revisits(JsonNode node, TeamSealPacket packet, TeamSealReply.MemberNames names) {
-        if (!node.isArray()) return new RevisitsRefused(Reason.MALFORMED);
+        if (!node.isArray()) return RevisitsRefused.malformed(Path.REVISITS, Rule.WRONG_TYPE);
         Set<UUID> current = new HashSet<>();
         Map<Long, Boolean> metPractices = new HashMap<>();
         Map<UUID, ResultOutcome> outcomes = new HashMap<>();
@@ -186,24 +238,23 @@ public final class TeamSealLoop {
         var seen = new HashSet<UUID>();
         var revisits = new ArrayList<Revisit>();
         for (var entry : node) {
-            if (!entry.isObject()) return new RevisitsRefused(Reason.MALFORMED);
-            var decisionId = TeamSealReply.id(entry.get("decision"));
-            if (decisionId == null) return new RevisitsRefused(Reason.MALFORMED);
+            if (!entry.isObject()) return RevisitsRefused.malformed(Path.REVISIT, Rule.WRONG_TYPE);
+            var decisionNode = entry.get("decision");
+            if (decisionNode == null) return RevisitsRefused.malformed(Path.REVISIT, Rule.MISSING_KEY);
+            var decisionId = TeamSealReply.id(decisionNode);
+            if (decisionId == null) return RevisitsRefused.malformed(Path.REVISIT_DECISION, Rule.WRONG_FORM);
             var decision = due.get(decisionId);
             if (decision == null) return new RevisitsRefused(Reason.UNKNOWN_CITATION);
-            if (!seen.add(decisionId)) return new RevisitsRefused(Reason.MALFORMED);
-            var citations = TeamSealReply.ids(entry.path("citations"));
-            var reason = citations == null
-                    ? Reason.MALFORMED
-                    : check(entry, citations, decision, current, outcomes, metPractices, names);
-            if (reason != null || citations == null) {
-                refused.add(new RevisitRefusal(decisionId, reason == null ? Reason.MALFORMED : reason));
+            if (!seen.add(decisionId)) return RevisitsRefused.malformed(Path.REVISIT_DECISION, Rule.DUPLICATE);
+            var refusal = check(decisionId, entry, decision, current, outcomes, metPractices, names);
+            if (refusal != null) {
+                refused.add(refusal);
             } else {
                 revisits.add(new Revisit(
                         decision,
                         TeamPost.Conclusion.valueOf(entry.get("conclusion").asString()),
                         entry.get("statement").asString(),
-                        List.copyOf(citations)));
+                        List.copyOf(Objects.requireNonNull(TeamSealReply.ids(entry.get("citations"))))));
             }
         }
         for (var decisionId : due.keySet()) {
@@ -212,39 +263,53 @@ public final class TeamSealLoop {
         return new RevisitsOf(new RevisitsRead(revisits, refused));
     }
 
-    /** Why one revisit does not pass, or null when it does. */
-    private static @Nullable Reason check(
+    /** Why the revisit of {@code decisionId} does not pass, or null when it does. */
+    private static @Nullable RevisitRefusal check(
+            UUID decisionId,
             JsonNode entry,
-            Set<UUID> citations,
             TeamDecisionReads.Head decision,
             Set<UUID> current,
             Map<UUID, ResultOutcome> outcomes,
             Map<Long, Boolean> metPractices,
             TeamSealReply.MemberNames names) {
-        if (!REVISIT_FIELDS.equals(Set.copyOf(entry.propertyNames()))) return Reason.MALFORMED;
+        var keys = Set.copyOf(entry.propertyNames());
+        if (!REVISIT_FIELDS.equals(keys)) {
+            return malformed(decisionId, Path.REVISIT, TeamSealReply.keysRule(keys, REVISIT_FIELDS));
+        }
+        var citations = TeamSealReply.ids(entry.get("citations"));
+        if (citations == null) {
+            return malformed(decisionId, Path.REVISIT_CITATIONS, TeamSealReply.idsRule(entry.get("citations")));
+        }
         var conclusionName = entry.get("conclusion").asString("");
         var conclusion = Arrays.stream(TeamPost.Conclusion.values())
                 .filter(each -> each.name().equals(conclusionName))
                 .findFirst()
                 .orElse(null);
+        if (conclusion == null) return malformed(decisionId, Path.REVISIT_CONCLUSION, Rule.UNKNOWN_VALUE);
         var statement = entry.get("statement");
+        if (!statement.isString()) return malformed(decisionId, Path.REVISIT_STATEMENT, Rule.WRONG_TYPE);
+        var statementRule = TeamSealReply.textRule(statement.asString(), MAX_STATEMENT);
+        if (statementRule != null) return malformed(decisionId, Path.REVISIT_STATEMENT, statementRule);
         var parts = entry.get("parts");
-        if (conclusion == null
-                || !statement.isString()
-                || !TeamSealReply.storable(statement.asString(), MAX_STATEMENT)
-                || !parts.isArray()) {
-            return Reason.MALFORMED;
-        }
+        if (!parts.isArray()) return malformed(decisionId, Path.REVISIT_PARTS, Rule.WRONG_TYPE);
         var wording = TeamSealReply.wording(statement.asString(), names);
-        if (wording != null) return wording;
+        if (wording != null) return new RevisitRefusal(decisionId, wording);
         // A revisit reads the new version: an earlier observation is what the decision already knew.
-        if (citations.isEmpty()) return Reason.NO_CITATION;
-        if (!current.containsAll(citations)) return Reason.UNKNOWN_CITATION;
+        if (citations.isEmpty()) return new RevisitRefusal(decisionId, Reason.NO_CITATION);
+        if (!current.containsAll(citations)) return new RevisitRefusal(decisionId, Reason.UNKNOWN_CITATION);
         if (conclusion != TeamPost.Conclusion.FULLY_EVIDENCED) {
-            if (!parts.isEmpty()) return Reason.MALFORMED;
-            return SETTLED.matcher(statement.asString()).find() ? Reason.UNEARNED_CONCLUSION : null;
+            if (!parts.isEmpty()) return malformed(decisionId, Path.REVISIT_PARTS, Rule.NOT_ALLOWED);
+            return SETTLED.matcher(statement.asString()).find()
+                    ? new RevisitRefusal(decisionId, Reason.UNEARNED_CONCLUSION)
+                    : null;
         }
-        return fullyEvidenced(parts, decision, outcomes, metPractices) ? null : Reason.UNEARNED_CONCLUSION;
+        return fullyEvidenced(parts, decision, outcomes, metPractices)
+                ? null
+                : new RevisitRefusal(decisionId, Reason.UNEARNED_CONCLUSION);
+    }
+
+    private static RevisitRefusal malformed(UUID decisionId, Path path, Rule rule) {
+        return new RevisitRefusal(decisionId, Reason.MALFORMED, new ReplyShape(path, rule));
     }
 
     /**

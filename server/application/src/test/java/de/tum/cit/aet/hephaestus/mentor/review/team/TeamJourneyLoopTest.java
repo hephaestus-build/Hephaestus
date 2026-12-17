@@ -8,6 +8,9 @@ import de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.Problem;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Accepted;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Refused;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Rule;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
@@ -16,10 +19,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -138,7 +147,7 @@ class TeamJourneyLoopTest {
                         packet,
                         TeamChoices.of(packet, List.of()),
                         new TeamSealReply.MemberNames(Set.of(), Set.of())))
-                .isEqualTo(new Refused(Reason.MALFORMED));
+                .isEqualTo(malformed(Path.CHOICE, Rule.UNKNOWN_KEY));
     }
 
     /** v2: the route change is shown, and the entrance stays uncertain in the same revisit. */
@@ -229,7 +238,267 @@ class TeamJourneyLoopTest {
                                 revisit("CHANGE_SHOWN", "The route is documented.", v2Result),
                                 revisit("STILL_UNCERTAIN", "The entrance is open.", v2Result))))
                 .as("one conclusion for each decision")
-                .isEqualTo(new Refused(Reason.MALFORMED));
+                .isEqualTo(malformed(Path.REVISIT_DECISION, Rule.DUPLICATE));
+    }
+
+    /**
+     * A malformed choice, or revisits that do not name their decision once, refuse the whole reply. The refusal names
+     * the schema path and the rule, never a key that the model chose. A choice is changed on v1, which offers one, and
+     * a revisit on v2, where the decision is due.
+     */
+    @ParameterizedTest
+    @MethodSource("wholeReplyShapes")
+    void shouldRefuseTheReplyWithThePathAndRuleOfAMalformedChoiceOrRevisits(
+            Path path, Rule rule, Consumer<ObjectNode> change) {
+        boolean ofChoice = path.part() == ReplyShape.Part.CHOICE;
+        var packet = ofChoice ? packet(onV1, List.of()) : packet(onV2, List.of(decision));
+        var reply = ofChoice
+                ? reply(packet, choice(route, v1Result), revisits())
+                : reply(packet, null, revisits(revisit("CHANGE_SHOWN", "The route is documented.", v2Result)));
+        change.accept(reply);
+
+        assertThat(TeamSealReply.check(
+                        mapper,
+                        mapper.writeValueAsString(reply),
+                        packet,
+                        TeamChoices.of(packet, List.of()),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())))
+                .isEqualTo(malformed(path, rule));
+    }
+
+    static Stream<Arguments> wholeReplyShapes() {
+        return Stream.of(
+                shape(Path.CHOICE, Rule.WRONG_TYPE, "choice is text", reply -> reply.put("choice", "verify")),
+                shape(
+                        Path.CHOICE,
+                        Rule.MISSING_KEY,
+                        "no citations",
+                        reply -> choiceOf(reply).remove("citations")),
+                shape(
+                        Path.CHOICE,
+                        Rule.UNKNOWN_KEY,
+                        "an extra key beside a missing one",
+                        reply -> choiceOf(reply).put("note", "x").remove("citations")),
+                shape(
+                        Path.CHOICE_PROBLEM,
+                        Rule.WRONG_FORM,
+                        "problem is no id",
+                        reply -> choiceOf(reply).put("problem", "route")),
+                shape(
+                        Path.CHOICE_OPTIONS,
+                        Rule.WRONG_TYPE,
+                        "options is text",
+                        reply -> choiceOf(reply).put("options", "verify")),
+                shape(
+                        Path.CHOICE_OPTIONS,
+                        Rule.OUT_OF_RANGE,
+                        "one option",
+                        reply -> choiceOf(reply).withArray("options").remove(1)),
+                shape(Path.CHOICE_OPTIONS, Rule.OUT_OF_RANGE, "four options", reply -> {
+                    var options = choiceOf(reply).withArray("options");
+                    options.addObject().put("id", "third").put("text", "A third way");
+                    options.addObject().put("id", "fourth").put("text", "A fourth way");
+                }),
+                shape(
+                        Path.CHOICE_OPTION,
+                        Rule.WRONG_TYPE,
+                        "options are text",
+                        reply -> choiceOf(reply)
+                                .putArray("options")
+                                .add("verify")
+                                .add("compare")),
+                shape(
+                        Path.CHOICE_OPTION,
+                        Rule.UNKNOWN_KEY,
+                        "an extra key",
+                        reply -> option(reply, 0).put("note", "x")),
+                shape(
+                        Path.CHOICE_OPTION,
+                        Rule.MISSING_KEY,
+                        "no text",
+                        reply -> option(reply, 0).remove("text")),
+                shape(
+                        Path.CHOICE_OPTION_ID,
+                        Rule.WRONG_TYPE,
+                        "id is a number",
+                        reply -> option(reply, 0).put("id", 7)),
+                shape(
+                        Path.CHOICE_OPTION_ID,
+                        Rule.WRONG_FORM,
+                        "id in capitals",
+                        reply -> option(reply, 0).put("id", "Verify")),
+                shape(
+                        Path.CHOICE_OPTION_ID,
+                        Rule.DUPLICATE,
+                        "the same id twice",
+                        reply -> option(reply, 1).put("id", "verify")),
+                shape(
+                        Path.CHOICE_OPTION_TEXT,
+                        Rule.WRONG_TYPE,
+                        "text is a number",
+                        reply -> option(reply, 0).put("text", 7)),
+                shape(
+                        Path.CHOICE_OPTION_TEXT,
+                        Rule.WRONG_FORM,
+                        "blank text",
+                        reply -> option(reply, 0).put("text", "   ")),
+                shape(
+                        Path.CHOICE_OPTION_TEXT,
+                        Rule.OUT_OF_RANGE,
+                        "text past its bound",
+                        reply -> option(reply, 0).put("text", "a".repeat(TeamSealLoop.MAX_OPTION + 1))),
+                shape(
+                        Path.CHOICE_CITATIONS,
+                        Rule.WRONG_TYPE,
+                        "citations are text",
+                        reply -> choiceOf(reply).put("citations", "route")),
+                shape(
+                        Path.CHOICE_CITATIONS,
+                        Rule.WRONG_FORM,
+                        "a citation is no id",
+                        reply -> choiceOf(reply).putArray("citations").add("route")),
+                shape(
+                        Path.CHOICE_CITATIONS,
+                        Rule.OUT_OF_RANGE,
+                        "too many citations",
+                        reply -> tooMany(choiceOf(reply).putArray("citations"))),
+                shape(Path.REVISITS, Rule.WRONG_TYPE, "revisits are an object", reply -> reply.putObject("revisits")),
+                shape(
+                        Path.REVISIT,
+                        Rule.WRONG_TYPE,
+                        "a revisit is text",
+                        reply -> reply.putArray("revisits").add("revisit")),
+                shape(
+                        Path.REVISIT,
+                        Rule.MISSING_KEY,
+                        "no decision",
+                        reply -> revisitOf(reply).remove("decision")),
+                shape(
+                        Path.REVISIT_DECISION,
+                        Rule.WRONG_FORM,
+                        "decision is no id",
+                        reply -> revisitOf(reply).put("decision", "return-route")),
+                shape(
+                        Path.REVISIT_DECISION,
+                        Rule.DUPLICATE,
+                        "the same decision twice",
+                        reply ->
+                                reply.withArray("revisits").add(revisitOf(reply).deepCopy())));
+    }
+
+    /**
+     * A malformed revisit of a due decision is left out alone, and the post goes on without it (V53). The refusal names
+     * the schema path and the rule. Its parts are allowed only on a fully evidenced conclusion.
+     */
+    @ParameterizedTest
+    @MethodSource("revisitShapes")
+    void shouldLeaveOutAMalformedRevisitWithItsPathAndRule(Path path, Rule rule, Consumer<ObjectNode> change) {
+        var packet = packet(onV2, List.of(decision));
+        var reply = reply(packet, null, revisits(revisit("CHANGE_SHOWN", "The route is documented.", v2Result)));
+        change.accept(reply);
+
+        assertThat(TeamSealReply.check(
+                        mapper,
+                        mapper.writeValueAsString(reply),
+                        packet,
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())))
+                .isInstanceOfSatisfying(Accepted.class, accepted -> {
+                    assertThat(accepted.revisits()).isEmpty();
+                    assertThat(accepted.refusedRevisits())
+                            .containsExactly(new TeamSealLoop.RevisitRefusal(
+                                    decision.id(), Reason.MALFORMED, new ReplyShape(path, rule)));
+                });
+    }
+
+    static Stream<Arguments> revisitShapes() {
+        return Stream.of(
+                shape(
+                        Path.REVISIT,
+                        Rule.UNKNOWN_KEY,
+                        "a drafted note",
+                        reply -> revisitOf(reply).put("draftNote", "We will check the route.")),
+                shape(
+                        Path.REVISIT,
+                        Rule.MISSING_KEY,
+                        "no parts",
+                        reply -> revisitOf(reply).remove("parts")),
+                shape(
+                        Path.REVISIT_CITATIONS,
+                        Rule.WRONG_TYPE,
+                        "citations are text",
+                        reply -> revisitOf(reply).put("citations", "route")),
+                shape(
+                        Path.REVISIT_CITATIONS,
+                        Rule.WRONG_FORM,
+                        "a citation is no id",
+                        reply -> revisitOf(reply).putArray("citations").add("route")),
+                shape(
+                        Path.REVISIT_CITATIONS,
+                        Rule.OUT_OF_RANGE,
+                        "too many citations",
+                        reply -> tooMany(revisitOf(reply).putArray("citations"))),
+                shape(
+                        Path.REVISIT_CONCLUSION,
+                        Rule.UNKNOWN_VALUE,
+                        "an unknown conclusion",
+                        reply -> revisitOf(reply).put("conclusion", "RESOLVED")),
+                shape(
+                        Path.REVISIT_STATEMENT,
+                        Rule.WRONG_TYPE,
+                        "statement is a number",
+                        reply -> revisitOf(reply).put("statement", 7)),
+                shape(
+                        Path.REVISIT_STATEMENT,
+                        Rule.WRONG_FORM,
+                        "blank statement",
+                        reply -> revisitOf(reply).put("statement", "   ")),
+                shape(
+                        Path.REVISIT_STATEMENT,
+                        Rule.OUT_OF_RANGE,
+                        "statement past its bound",
+                        reply -> revisitOf(reply).put("statement", "a".repeat(TeamSealLoop.MAX_STATEMENT + 1))),
+                shape(
+                        Path.REVISIT_PARTS,
+                        Rule.WRONG_TYPE,
+                        "parts are text",
+                        reply -> revisitOf(reply).put("parts", "route")),
+                shape(
+                        Path.REVISIT_PARTS,
+                        Rule.NOT_ALLOWED,
+                        "parts on a change shown",
+                        reply -> revisitOf(reply)
+                                .withArray("parts")
+                                .addObject()
+                                .put("text", "The route is documented.")
+                                .put("citation", UUID.randomUUID().toString())));
+    }
+
+    private static Arguments shape(Path path, Rule rule, String name, Consumer<ObjectNode> change) {
+        return Arguments.of(path, rule, Named.of(name, change));
+    }
+
+    private static ObjectNode choiceOf(ObjectNode reply) {
+        return reply.withObject("choice");
+    }
+
+    private static ObjectNode option(ObjectNode reply, int index) {
+        return (ObjectNode) choiceOf(reply).withArray("options").get(index);
+    }
+
+    private static ObjectNode revisitOf(ObjectNode reply) {
+        return (ObjectNode) reply.withArray("revisits").get(0);
+    }
+
+    /** One citation more than a list of ids may hold, each a canonical id. */
+    private static void tooMany(ArrayNode citations) {
+        for (int each = 0; each <= TeamSealReply.MAX_CITATIONS; each++) {
+            citations.add(UUID.randomUUID().toString());
+        }
+    }
+
+    private static Refused malformed(Path path, Rule rule) {
+        return new Refused(Reason.MALFORMED, new ReplyShape(path, rule));
     }
 
     private List<Reason> refusals(TeamSealPacket packet, ArrayNode revisits) {

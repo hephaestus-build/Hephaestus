@@ -512,7 +512,10 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         var accepted = (TeamSealReply.Accepted) checked;
         assertThat(accepted.guidance())
                 .containsExactly(
-                        new TeamGuidanceChange.Invalid(practice, TeamGuidanceChange.Invalid.Reason.SHAPE),
+                        new TeamGuidanceChange.Invalid(
+                                practice,
+                                TeamGuidanceChange.Invalid.Reason.SHAPE,
+                                new ReplyShape(ReplyShape.Path.GUIDANCE_ENTRY, ReplyShape.Rule.UNKNOWN_KEY)),
                         new TeamGuidanceChange.Invalid(
                                 practice + 1_000, TeamGuidanceChange.Invalid.Reason.NOT_ASSESSED));
         var post = TeamSealPost.of(team, review, request(), packet, accepted);
