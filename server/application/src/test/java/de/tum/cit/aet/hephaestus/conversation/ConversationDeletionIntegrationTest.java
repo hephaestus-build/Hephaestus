@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
@@ -88,6 +89,8 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    private final JdbcTemplate schemaOwner = PostgreSQLTestContainer.ownerJdbc();
 
     private Workspace workspace;
     private Workspace elsewhere;
@@ -424,18 +427,43 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEmpty();
     }
 
+    /**
+     * The statistics say that no entry holds words and no entry is an answer, as they can once retention has erased most
+     * of a deployment's history (#5784). They stay so while the test runs, whichever test analyzed the table before.
+     * Each statement of the erasure gets one second: a plan that scans the batch's targets once per answer that holds
+     * words takes longer than that for one batch.
+     */
     @Test
     void shouldEraseAConversationWithMoreEntriesThanAStatementTakesParameters() {
-        // PostgreSQL's protocol counts a statement's parameters in 16 bits.
-        int count = 66_000;
+        Conversation erased =
+                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("delete-all-erased-owner")));
         jdbcTemplate.update("""
                 INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
-                                                created_at)
-                SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', 'filler', now()
-                FROM generate_series(1, ?) s
-                """, workspace.getId(), main.getId(), developerAccountId, count);
+                                                created_at, redacted_at)
+                SELECT gen_random_uuid(), ?, ?, ?, s, CASE WHEN s % 3 = 0 THEN 'TOOL_RESULT' ELSE 'USER' END, 'APP', '',
+                       now(), now()
+                FROM generate_series(1, 5000) s
+                """, workspace.getId(), erased.getId(), erased.getAccountId());
+        schemaOwner.execute("ALTER TABLE conversation_entry SET (autovacuum_enabled = false)");
+        try {
+            schemaOwner.execute("ANALYZE conversation_entry");
+            jdbcTemplate.update("DELETE FROM conversation_entry WHERE conversation_id = ?", erased.getId());
+            // PostgreSQL's protocol counts a statement's parameters in 16 bits.
+            int count = 66_000;
+            jdbcTemplate.update("""
+                    INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface,
+                                                    text, created_at)
+                    SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', 'filler', now()
+                    FROM generate_series(1, ?) s
+                    """, workspace.getId(), main.getId(), developerAccountId, count);
 
-        deletions.delete(workspace.getId(), developerAccountId);
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                jdbcTemplate.execute("SET LOCAL statement_timeout = '1s'");
+                deletions.delete(workspace.getId(), developerAccountId);
+            });
+        } finally {
+            schemaOwner.execute("ALTER TABLE conversation_entry RESET (autovacuum_enabled)");
+        }
 
         assertThat(unredactedIn(main)).isZero();
         // Other tests read across the whole ledger.

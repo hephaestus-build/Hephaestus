@@ -72,6 +72,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -447,6 +449,81 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
             // A completed publication is deleted; a failed one stays for the next redelivery.
             assertThat(resultErasurePublications()).isZero();
         });
+    }
+
+    /**
+     * A sign-in absorbs the opting-out person's unclaimed account and commits right after the deferred erasure reads
+     * the holder of the Slack identity. The erasure of the stored account comes before that read, so it already holds
+     * the results and the absorption moves none of them. A read before that erasure would see the old holder, and the
+     * absorption would move the results away from the account that the erasure then selects.
+     */
+    @Test
+    void shouldLeaveNoResultWhenAnAbsorptionCommitsRightAfterTheErasureReadsTheLinkHolder() throws Exception {
+        var slackIdentity = new PersonIdentity(slackProviderId, OPTING_OUT_SLACK_USER, TEAM);
+        long unclaimed = people.ensureHuman(slackIdentity, "Slack author").requireAccountId();
+        jdbcTemplate.update(
+                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')", workspaceId, unclaimed);
+        long threadId = insertThreadWithParticipants("root.1", unclaimed, otherMemberId);
+        SlackThreadTestSupport.BoundConversation slackConv = seedBoundConversation(threadId, unclaimed);
+        var absorption = new AtomicReference<CompletableFuture<Void>>();
+        var absorptionWaitedForTheErasure = new AtomicBoolean();
+        var racing = mock(SlackConversationIdentityResolver.class);
+        when(racing.resolveLinkHolderAccountId(any(), anyString())).thenAnswer(invocation -> {
+            Optional<Long> holder = accountIdentities.resolveHolderAccountId(
+                    slackProviderId, invocation.getArgument(1), invocation.getArgument(0));
+            long erasureSession =
+                    Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Long.class));
+            var absorbing = CompletableFuture.runAsync(
+                    () -> people.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity)));
+            absorption.set(absorbing);
+            // It commits now, or it waits for rows that this erasure already locked. Awaitility polls on its own
+            // thread, so the query below runs outside the erasure's transaction.
+            await().atMost(Duration.ofSeconds(10)).until(() -> {
+                if (anotherSessionWaitsFor(erasureSession)) absorptionWaitedForTheErasure.set(true);
+                return absorbing.isDone() || absorptionWaitedForTheErasure.get();
+            });
+            return holder;
+        });
+        var erasure = new SlackPersonErasureService(
+                messageRepository,
+                threadRepository,
+                conversationFeedbackErasure,
+                mock(AgentActions.class),
+                connections,
+                providers,
+                contextFence,
+                events,
+                racing);
+
+        try {
+            transactions.executeWithoutResult(status -> erasure.onOptOutResultErasure(
+                    new SlackPersonErasureService.OptOutResultErasure(workspaceId, unclaimed, slackIdentity)));
+        } finally {
+            // A failed erasure must not leave the absorption running into the next test.
+            var started = absorption.get();
+            if (started != null) await().atMost(Duration.ofSeconds(30)).until(started::isDone);
+        }
+        Objects.requireNonNull(absorption.get()).get();
+
+        assertThat(absorptionWaitedForTheErasure).isTrue();
+
+        assertThat(accountIdentities.resolveHolderAccountId(slackProviderId, OPTING_OUT_SLACK_USER, TEAM))
+                .contains(meMemberId);
+        assertThat(practiceResultRepository.findById(slackConv.resultId())).isEmpty();
+        assertThat(feedbackRepository.findById(slackConv.feedbackId())).isEmpty();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM result WHERE workspace_id = ? AND person_account_id IN (?, ?)",
+                        Long.class,
+                        workspaceId,
+                        unclaimed,
+                        meMemberId))
+                .isZero();
+    }
+
+    private boolean anotherSessionWaitsFor(long session) {
+        Long waiting = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))", Long.class, session);
+        return waiting != null && waiting > 0;
     }
 
     /** Another eraser's transaction holds the workspace's context fence until {@code release}. */

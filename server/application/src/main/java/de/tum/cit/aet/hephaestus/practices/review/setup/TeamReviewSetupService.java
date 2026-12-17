@@ -11,14 +11,19 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewGate;
 import de.tum.cit.aet.hephaestus.practices.review.setup.ReviewSetupRepository.Offered;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -55,7 +60,40 @@ public class TeamReviewSetupService {
         var ids = practiceIds.stream().sorted().toList();
         var earlier = setups.findByRequestKey(workspaceId, requestKey);
         if (earlier.isPresent()) return repeated(workspaceId, earlier.get(), teamId, ids);
+        return insert(workspaceId, teamId, ids, checked(workspaceId, ids), requestKey);
+    }
 
+    /**
+     * Sets the team's practices for a caller that names them by slug and sends no request key, such as an MCP client
+     * (ADR 0110, update of 2026-12-17). It refuses an unknown team first, then a slug that names no practice in use,
+     * then what a new offer refuses. All of it runs under the team's lock: when the standing setup already names
+     * exactly these practices, it stays and nothing is written, so a repeated call makes no second setup.
+     */
+    public TeamReviewSetupDTO set(long workspaceId, UUID teamId, Collection<String> practiceSlugs) {
+        holdTeam(workspaceId, teamId);
+        // Entity reads hide drafts. The state check keeps out any other practice that is not in use.
+        Map<String, Long> inUse = practiceRepository.findByWorkspaceIdAndSlugIn(workspaceId, practiceSlugs).stream()
+                .filter(practice -> practice.getState() == PracticeState.ACTIVE)
+                .collect(Collectors.toMap(Practice::getSlug, Practice::getId));
+        var unknown = practiceSlugs.stream()
+                .filter(slug -> !inUse.containsKey(slug))
+                .distinct()
+                .sorted()
+                .toList();
+        if (!unknown.isEmpty())
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "These slugs name no practice in use: " + String.join(", ", unknown) + ".");
+        var ids = inUse.values().stream().sorted().toList();
+        var checked = checked(workspaceId, ids);
+        var before = current(workspaceId, teamId);
+        if (ids.equals(before.practiceIds()))
+            return new TeamReviewSetupDTO(Objects.requireNonNull(before.reviewSetupId()), ids);
+        // Only a new setup needs a key, and the team's lock already orders the calls.
+        return insert(workspaceId, teamId, ids, checked, UUID.randomUUID());
+    }
+
+    /** The checks of a new offer, with each practice held so that its delete waits for this transaction. */
+    private Checked checked(long workspaceId, List<Long> ids) {
         var practices = ids.stream()
                 .map(id -> setups.holdActivePractice(workspaceId, id)
                         .orElseThrow(() -> new EntityNotFoundException("practice", Long.toString(id))))
@@ -83,10 +121,17 @@ public class TeamReviewSetupService {
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "Hephaestus does not review these practices on this team work: " + String.join(", ", unreviewed)
                             + ". Choose practices that Hephaestus reviews.");
+        return new Checked(kind, first.getSlug());
+    }
 
+    private record Checked(ItemKind kind, String firstSlug) {}
+
+    private TeamReviewSetupDTO insert(long workspaceId, UUID teamId, List<Long> ids, Checked checked, UUID requestKey) {
         UUID setupId = UUID.randomUUID();
-        String name = ids.size() == 1 ? first.getSlug() : "Team review (" + ids.size() + " practices)";
-        if (setups.insertTeamSetupIfAbsent(setupId, workspaceId, name, kind.value(), requestKey) == 0) {
+        String name = ids.size() == 1 ? checked.firstSlug() : "Team review (" + ids.size() + " practices)";
+        if (setups.insertTeamSetupIfAbsent(
+                        setupId, workspaceId, name, checked.kind().value(), requestKey)
+                == 0) {
             // The same key for another team committed while this waited for it.
             return repeated(
                     workspaceId,

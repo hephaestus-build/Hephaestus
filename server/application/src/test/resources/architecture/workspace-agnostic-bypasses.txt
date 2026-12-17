@@ -495,6 +495,7 @@ de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption.GitHubIns
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabRateLimitTracker
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabPreflightService
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup.reconcile()
+de.tum.cit.aet.hephaestus.integration.scm.privacy.ScmRestrictedIdentitySweep
 de.tum.cit.aet.hephaestus.integration.scm.sync.backfill.HistoricalBackfillScheduler
 de.tum.cit.aet.hephaestus.integration.scm.workspace.ExcludedRepositoryWithdrawalService
 de.tum.cit.aet.hephaestus.integration.scm.workspace.ManualMonitorGrants

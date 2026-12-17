@@ -288,6 +288,24 @@ Checks therefore run after the lift too, and claims skip a `PENDING` row until i
 After the lift, the usual outbox rules apply to every row: an action at its last attempt ends as the reaper ends it.
 If the reaper expires an action with a restore outcome, it records `RESTORE_HELD`.
 
+### Slack restore checks
+
+For each live Slack reply, notice, or consent announcement, the restore barrier reads the action's
+channel or thread for its delivery key.
+A reply check uses the route stored on the action, even if the developer moved to a different DM.
+The check reads at most 20 pages from the action's source timestamp.
+
+- A matching message from the installed bot ends the action as `FOUND`. It keeps the Slack receipt.
+  A found reply also records its DM on the question, so that an erasure can find the reply later.
+- A complete read with no match records `ABSENT`. The action can send after the lift.
+- If the read fails or stops before it can prove presence or absence, the action stays `PENDING`.
+- A consent announcement whose text differs from the current one ends as `UNPROVEN` with `NOTICE_OUTDATED`.
+  The channel shows **Activation failed**, and Hephaestus does not read it.
+  **Retry activation** puts the current text in the channel.
+
+The existing channel join check reads the app's Slack membership.
+The restore checks for mentor posts are in [PR #6304](https://github.com/hephaestus-build/Hephaestus/pull/6304).
+
 ## Observe it
 
 The executor's metrics (`action.attempts`, `action.ended`) and the backlog gauges of `ActionBacklogSampler` are in the [Metrics](/admin/metrics#outbox-metrics), with their alerts.
