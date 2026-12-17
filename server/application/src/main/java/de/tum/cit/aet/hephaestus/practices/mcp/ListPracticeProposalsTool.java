@@ -43,7 +43,7 @@ class ListPracticeProposalsTool implements McpTool {
                "hasMore": {"type": "boolean"},
                "proposals": {"type": "array", "items": {
                  "type": "object", "additionalProperties": false,
-                 "required": ["slug", "state", "versionNumber", "versionId", "currentVersionId", "tried", "ownTrialId"],
+                 "required": ["slug", "state", "versionNumber", "versionId", "expectedVersionId", "tried", "ownTrialId"],
                  "properties": {
                    "slug": {"type": "string"},
                    "state": {"type": "string", "enum": ["DRAFT", "ACTIVE"],
@@ -51,7 +51,7 @@ class ListPracticeProposalsTool implements McpTool {
                    "versionNumber": {"type": "integer",
                      "description": "Below the current version's number, it is an earlier definition: making it current replaces the newer edits"},
                    "versionId": {"type": "string", "description": "Pass it to try_practice as practiceVersionId"},
-                   "currentVersionId": {"type": "string", "description": "The practice's current version. For a draft, versionId itself"},
+                   "expectedVersionId": {"type": "string", "description": "The practice's current version, as update_practice expects it. For a draft, versionId itself"},
                    "tried": {"type": "boolean", "description": "true when a trial of this version finished, whoever ran it"},
                    "ownTrialId": {"type": ["string", "null"], "format": "uuid",
                      "description": "Your latest finished trial of this version, for get_practice_trial. Null when only another admin tried it, or nobody did"}}}}}}
@@ -68,9 +68,10 @@ class ListPracticeProposalsTool implements McpTool {
                 "List practice proposals",
                 "Lists what waits for an admin's decision in Practice setup, 40 to a page: each draft practice, and"
                         + " each definition saved beside a practice in use, such as a proposedVersionId of"
-                        + " update_practice. Use it to find a proposal again. A saved definition stays listed until an"
-                        + " admin makes it current in the web app, also after another edit of the practice: this client"
-                        + " cannot approve it or take it out of the list. tried says whether a trial of it finished. Read"
+                        + " update_practice. Use it to find a proposal again. A saved definition stays listed, also after"
+                        + " another edit of the practice, until an admin makes it current in the web app or the"
+                        + " practice's definition matches it again. This client cannot approve it or take it out of the"
+                        + " list. A practice edited in its repository lists no proposal. tried says whether a trial of it finished. Read"
                         + " your own trial with get_practice_trial and ownTrialId.",
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);
@@ -116,7 +117,7 @@ class ListPracticeProposalsTool implements McpTool {
             String state,
             int versionNumber,
             String versionId,
-            String currentVersionId,
+            String expectedVersionId,
             boolean tried,
             @Nullable String ownTrialId) {}
 }

@@ -575,12 +575,13 @@ It uses `practices:read` and is admin-only.
 
 | Field | Class | Contents |
 |---|---|---|
-| `slug`, `state`, `versionNumber`, `versionId`, `currentVersionId` | Workspace configuration | The version that waits, and the current version of its practice |
+| `slug`, `state`, `versionNumber`, `versionId`, `expectedVersionId` | Workspace configuration | The version that waits, and the current version of its practice |
 | `tried` | Operational facts | True when a trial of the version finished, whoever ran it |
 | `ownTrialId` | Operational facts | The caller's own latest finished trial of the version, or `null` |
 
 - **Only the requester reads a trial.** The handler gives the trial id only to the admin who ran the trial. Another admin sees only `tried`.
-- **No definition and no name.** A row leaves out the definition and its name, so a page of 40 fits `McpResultSize.BUDGET_BYTES`, even with names of 128 four-byte characters.
+- **No definition and no name.** A row leaves out the definition and the practice's name. With names, a full page of 40 did not fit `McpResultSize.BUDGET_BYTES`.
+- **One name for the current version.** The field of the current version is `expectedVersionId`, as in `get_practice` and `update_practice`.
 - **Reverse.** It is a read. No tool dismisses a proposal yet. A later update adds a dismiss that never deletes the version.
 
 **Confirmation.** `McpWriteToolsIntegrationTest` fails when `list_practice_proposals` does not list a proposal that `update_practice` saved, when it gives another admin's trial id, when it lists a proposal of another workspace, or when a stop of the practice drops the proposal.

@@ -616,10 +616,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode row = proposal(proposed);
         assertThat(row.propertyNames())
                 .containsExactlyInAnyOrder(
-                        "slug", "state", "versionNumber", "versionId", "currentVersionId", "tried", "ownTrialId");
+                        "slug", "state", "versionNumber", "versionId", "expectedVersionId", "tried", "ownTrialId");
         assertThat(row.path("slug").asString()).isEqualTo("mcp-proposed");
         assertThat(row.path("state").asString()).isEqualTo("ACTIVE");
-        assertThat(row.path("currentVersionId").asString())
+        assertThat(row.path("expectedVersionId").asString())
                 .isEqualTo(live.path("expectedVersionId").asString());
         assertThat(row.path("tried").asBoolean()).isTrue();
         assertThat(row.path("ownTrialId").asString()).isEqualTo(trial.toString());
@@ -638,7 +638,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(stopped.path("proposedVersionId").isNull()).isTrue();
 
         JsonNode after = proposal(proposed);
-        assertThat(after.path("currentVersionId").asString())
+        assertThat(after.path("expectedVersionId").asString())
                 .isEqualTo(stopped.path("expectedVersionId").asString())
                 .isNotEqualTo(live.path("expectedVersionId").asString());
         assertThat(after.path("versionNumber").asInt())
