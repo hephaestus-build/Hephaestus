@@ -39,6 +39,8 @@ public enum ReviewRequestReason {
      * the work. A newer version of the item opens a new occasion.
      */
     EVIDENCE_TOO_LARGE,
+    /** Consent to read the work is inactive. The occasion can be offered again before its deadline. */
+    CONSENT_WITHHELD,
     /** The occasion waits in its item's quiet window, which a newer occasion of the item extends up to the cap. */
     QUIET_WINDOW,
     /**

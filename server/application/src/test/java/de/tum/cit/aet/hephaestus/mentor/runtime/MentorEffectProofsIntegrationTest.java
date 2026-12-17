@@ -86,6 +86,9 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     private MentorAttemptRepository attemptRows;
 
     @Autowired
+    private MentorReviewSignals signals;
+
+    @Autowired
     private MentorSourceEvidence sourceEvidence;
 
     @Autowired
@@ -178,8 +181,8 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                 effects);
         intake = new MentorIntake(
                 rows, fence, owners, authorization, effects, mock(MentorTeamAttempts.class), Clock.systemUTC());
-        attempts =
-                new MentorAttempts(attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules));
+        attempts = new MentorAttempts(
+                attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules), signals);
     }
 
     @Test
@@ -577,7 +580,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = leases.getFirst();
         assertThat(lease.requestId()).isEqualTo(request);
         owner.update("""
-                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ?, route_model_id = 7,
+                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_model_catalog = 'WORKSPACE', route_workspace_id = ?, route_model_id = 7,
                     route_connection_id = 9 WHERE id = ?
                 """, workspace, lease.attemptId());
         owner.update("""

@@ -22,7 +22,7 @@ class InstalledClientKindTest extends BaseUnitTest {
     @Test
     void shouldGiveOnlyTheEditorHostScopesAndNeverAnAdminScope() {
         assertThat(InstalledClientKind.FIGMA_PLUGIN.scopes())
-                .containsExactly(HostScope.SUBMIT, HostScope.READ_FEEDBACK, HostScope.MENTOR_CONVERSATION);
+                .containsExactly(HostScope.SUBMIT, HostScope.READ_FEEDBACK);
         assertThat(InstalledClientKind.BROWSER_EXTENSION.scopes()).isEmpty();
         assertThat(InstalledClientKind.MCP_CLIENT.scopes()).isEmpty();
         assertThat(Arrays.stream(HostScope.values()).map(HostScope::value)).noneMatch(value -> value.contains("admin"));

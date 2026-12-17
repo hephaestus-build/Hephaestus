@@ -2508,7 +2508,7 @@ export const ConversationSchema = {
 			},
 		},
 	},
-	required: ["activeTurns", "latestSeq", "threads"],
+	required: ["activeTurns", "latestSeq", "scopeEpoch", "threads"],
 } as const;
 
 export const ConversationAnchorKindSchema = {
@@ -2983,6 +2983,7 @@ export const ConversationTurnSchema = {
 		"id",
 		"maxAttempts",
 		"requestId",
+		"scopeEpoch",
 		"status",
 		"surface",
 	],
@@ -4788,11 +4789,6 @@ export const FeedbackCopySchema = {
 		body: {
 			type: ["string", "null"],
 		},
-		conversationEntryId: {
-			type: ["string", "null"],
-			format: "uuid",
-			description: "The Hephaestus answer that showed a conversation copy",
-		},
 		endLine: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -4868,7 +4864,6 @@ export const FeedbackCopySchema = {
 	},
 	required: [
 		"body",
-		"conversationEntryId",
 		"endLine",
 		"externalRef",
 		"externalUrl",
@@ -6767,6 +6762,13 @@ export const IdentityViewSchema = {
 			format: "int64",
 		},
 		lastLoginAt: {
+			type: "string",
+			format: "date-time",
+		},
+		linkConfirmation: {
+			type: "string",
+		},
+		linkedAt: {
 			type: "string",
 			format: "date-time",
 		},
@@ -17000,6 +17002,7 @@ export const ReviewRequestReasonSchema = {
 		"LEGACY_REVIEW_UNBOUND",
 		"OCCASION_EVIDENCE_UNAVAILABLE",
 		"EVIDENCE_TOO_LARGE",
+		"CONSENT_WITHHELD",
 		"QUIET_WINDOW",
 		"REVIEW_IN_PROGRESS",
 		"ALREADY_CURRENT",

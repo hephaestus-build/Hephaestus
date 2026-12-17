@@ -14,11 +14,13 @@ It can also export a practice as [practice files](/user/practice-files), check a
 A new practice starts as a draft.
 The client can put it in use only after a trial of the current draft version returns a result.
 If you see `TRIAL_REQUIRED`, run `try_practice` on that version and wait for the result.
-For a practice in use, a change to the criteria saves the whole edit as a proposal.
+For a practice in use, a change to the criteria, the name or **Why it matters** saves the whole edit as a proposal.
+The reviewer reads all three. Other guidance can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 It can try a draft on a pull request, merge request, issue or submitted version of a team's board.
 To try a draft on a team's board, you must belong to that team.
+A board practice reviews a team's boards only when the team's review setup offers it.
 A practice that you put in use starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
 Reviews still run it, and each run uses your AI budget.
 To stop it, set it to reviewed by nobody. It stays in use.
@@ -65,7 +67,8 @@ Instance admin access without a membership does not count.
    claude mcp add --transport http hephaestus https://<instance host>/api/workspaces/<workspace slug>/mcp
    ```
 
-2. Start the client's sign-in. The client opens a browser.
+2. Start the client's sign-in. In Claude Code, type `/mcp`, select the server, then select **Authenticate**. The client opens a browser.
+   The client must identify itself with a client metadata document. Hephaestus does not register clients itself.
 3. Sign in to Hephaestus if you are not signed in.
 4. Read the consent page. It shows the host that publishes the client's metadata, the name that the client gives itself, the workspace, and what the client may read and change.
 5. Select **Allow** to approve, or **Deny** to refuse. If you signed in more than 5 minutes ago, Hephaestus asks you to confirm access first and then returns you to the same request.
@@ -142,7 +145,9 @@ Each of these ends a client's access at once:
 - A change to the account's passkeys (adding, removing or recovering one, or turning personal protection on or off) ends them all.
 - A refresh token that comes back after the client renewed it ends that client's access, and the audit log records why.
 
-A demotion or removal from the workspace takes effect on the client's next call, and its next renewal ends its access.
+After a demotion or removal from the workspace, the client's next call fails and its next renewal ends its access.
+Before Hephaestus returns a trial, it checks the client's write access and your admin or owner role again.
+If either ends while the client waits, the trial can finish, but the client receives no trial result.
 
 ## Limits
 

@@ -265,6 +265,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
     private void afterVerifiedClaim(String subject, String team) {
         var identity = linkOn(accountWithId(42L));
+        identity.setId(17L);
         identity.setProviderUserKey(subject);
         identity.setTeamKey(team);
         when(people.ensureHuman(any(), any())).thenReturn(52L);
@@ -462,6 +463,24 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 .hasMessageContaining("authenticated account binding");
 
         verify(accountRepository, never()).save(any());
+    }
+
+    @Test
+    void erasedFigmaSubjectIsRefusedBeforeTakingOwnership() {
+        var provider = new LoginProvider();
+        provider.setType(LoginProvider.ProviderType.FIGMA);
+        provider.setRegistrationId("figma");
+        provider.setBaseUrl("https://figma.example");
+        when(loginProviderRepository.findByRegistrationId("figma")).thenReturn(Optional.of(provider));
+        when(writeFence.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
+                .thenReturn(false);
+        assertThatThrownBy(() ->
+                        service.resolveOrProvision("figma", "42", principal(), AuthIntentCookie.Intent.link(42L, null)))
+                .isInstanceOfSatisfying(
+                        OAuth2AuthenticationException.class,
+                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo("identity_processing_suppressed"));
+        verify(identityRepository, never()).lockOwnership(any(), any(), any());
+        verify(identityRepository, never()).save(any());
     }
 
     @Test

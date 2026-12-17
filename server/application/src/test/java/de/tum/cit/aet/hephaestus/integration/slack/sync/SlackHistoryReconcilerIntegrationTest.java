@@ -83,6 +83,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private ConversationFeedbackErasure feedbackErasure;
 
     @Autowired
+    private ConversationContextFence contextFence;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     private final SlackMessageService slack = mock(SlackMessageService.class);
@@ -124,7 +127,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                         feedbackErasure,
                         messages,
                         mock(ConversationEntryService.class),
-                        mock(ConversationContextFence.class),
+                        contextFence,
                         event -> {},
                         (kind, refs) -> {}),
                 true,

@@ -115,6 +115,15 @@ public class Repository extends BaseGitServiceEntity {
     @Column(insertable = false, updatable = false)
     private @Nullable Instant metadataObservedAt;
 
+    /**
+     * When a complete collaborator listing last replaced this repository's collaborators: until then, or after a
+     * listing that did not complete, the stored collaborators prove nothing about who may read it. Only
+     * {@link RepositoryObservationStore#readersListed} and {@link RepositoryObservationStore#readersUnlisted} write
+     * it.
+     */
+    @Column(insertable = false, updatable = false)
+    private @Nullable Instant readersListedAt;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "organization_id", foreignKey = @ForeignKey(name = "fk_repository_organization"))
     @ToString.Exclude

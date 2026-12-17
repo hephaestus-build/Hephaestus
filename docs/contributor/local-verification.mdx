@@ -99,7 +99,7 @@ The command compares committed, staged, unstaged, untracked, and deleted paths w
 | `docs/**`                                                                                                                                                                                            | `affected:docs`                       |
 | `docs/images/readme/**`                                                                                                                                                                              | `affected:docs` and `affected:webapp` |
 | `.changeset/*.md` except `README.md` | `affected:changesets`: release-note validation, Markdown lint and prose |
-| `.github/**`, `.claude/**`, `.agents/**`, other `.changeset/**` files, `scripts/**`, `webapp/tools/oxlint/**`, root package and tsconfig files, generated artifacts, `AGENTS.md`, `CLAUDE.md`, or any other path | `quality`                             |
+| `.github/**`, `.claude/**`, `.agents/**`, other `.changeset/**` files, `scripts/**`, `webapp/tools/oxlint/**`, root package and tsconfig files, generated artifacts, `AGENTS.md`, `CLAUDE.md`, or any other path | `quality` and `test:evals` |
 
 The tasks are defined in `vite.config.ts`. Selection uses `git diff --no-renames`, so both sides of a
 rename are evaluated. Git documents the underlying change statuses in
