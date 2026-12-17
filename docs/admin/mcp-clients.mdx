@@ -143,7 +143,7 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   For a pull request, merge request or issue, the outcome still goes out.
   For a team's board that you may not read, the outcome stays out too.
   A finished trial that found an outcome, or whose result Hephaestus refused, reads as `COMPLETE`: `withheldReason` is `RESULT_WITHHELD`, and `nextStep` is `WITHHELD`.
-  If such a trial is still running, failed or was cancelled, it keeps its status and shows no reason.
+  If such a trial is still running, failed or was cancelled, it keeps its `status` and its `stopReason`, and shows no `withheldReason`.
   A run that measured nothing keeps its own `stopReason` and `withheldReason`, because they describe the run, not the board.
 
 To try a practice on a team's board, give the board's item id. The board's `versionId` is optional. Without it, the trial reads the newest submitted version that can still be read.
