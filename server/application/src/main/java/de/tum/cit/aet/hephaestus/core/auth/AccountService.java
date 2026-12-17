@@ -139,8 +139,9 @@ public class AccountService {
      * <ul>
      *   <li><b>Ownership</b> — only a link the account actually owns can be removed (404
      *       otherwise), so one user can never detach another's identity.
-     *   <li><b>Last-identity lockout</b> — the account's last identity of any type, and its last
-     *       sign-in identity, cannot be removed (409); to drop them a user deletes the account instead.
+     *   <li><b>Last-identity lockout</b> — the account's only remaining sign-in method cannot be
+     *       removed (409); to drop the last identity a user deletes the account instead. An identity that
+     *       cannot sign in (Slack, Outline) is removable at any time.
      * </ul>
      *
      * Reversible: the person connects the provider again in User settings. A GitHub or GitLab sign-in
@@ -162,20 +163,13 @@ public class AccountService {
                         "We could not find that connected account. It may"
                                 + " have been deleted. Reload the page to see"
                                 + " what is current."));
-        boolean lastSignIn = isSignInIdentity(target)
+        if (isSignInIdentity(target)
                 && active.stream()
                         .filter(identity -> !identity.getId().equals(identityId))
-                        .noneMatch(this::isSignInIdentity);
-        if (lastSignIn) {
+                        .noneMatch(this::isSignInIdentity)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "You cannot disconnect your only sign-in method. Connect another provider"
-                            + " first, or delete your account.");
-        }
-        if (active.size() == 1) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "You cannot disconnect your only connected account. Connect another account"
                             + " first, or delete your account.");
         }
         accountRepository.retainPublicActivityObjections(accountId);

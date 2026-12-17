@@ -131,15 +131,6 @@ class AccountServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheLastIdentityEvenWhenItCannotSignIn() {
-        var only = link(10L, 100L);
-        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(only));
-        lenient().when(providers.providerTypeName(100L)).thenReturn("SLACK");
-        assertThatThrownBy(() -> service.unlinkIdentity(1L, 10L)).isInstanceOf(ResponseStatusException.class);
-        assertThat(only.getDisabledAt()).isNull();
-    }
-
-    @Test
     void shouldRefuseToDisconnectTheOnlySignInIdentityWhenSlackRemainsConnected() {
         var github = link(10L, 100L);
         var slack = link(11L, 101L);
@@ -178,17 +169,31 @@ class AccountServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameTheLastConnectedAccountWhenItIsNotASignInMethod() {
-        var only = link(10L, 100L);
-        when(providers.providerTypeName(100L)).thenReturn("SLACK");
-        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(only));
+    void shouldDisconnectSlackWhileASignInIdentityRemains() {
+        var github = link(10L, 100L);
+        var slack = link(11L, 101L);
+        when(providers.providerTypeName(101L)).thenReturn("SLACK");
+        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(github, slack));
+
+        service.unlinkIdentity(1L, 11L);
+
+        assertThat(slack.getDisabledAt()).isEqualTo(clock.instant());
+        assertThat(github.getDisabledAt()).isNull();
+    }
+
+    @Test
+    void shouldRefuseToDisconnectTheOnlyFigmaIdentity() {
+        var figma = link(10L, 100L);
+        var slack = link(11L, 101L);
+        when(providers.providerTypeName(100L)).thenReturn("FIGMA");
+        when(providers.providerTypeName(101L)).thenReturn("SLACK");
+        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(figma, slack));
 
         assertThatThrownBy(() -> service.unlinkIdentity(1L, 10L))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
-                        e -> assertThat(e.getReason())
-                                .contains("only connected account")
-                                .doesNotContain("sign-in method"));
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(figma.getDisabledAt()).isNull();
     }
 
     private Account accountWithRole(long id, Account.AppRole role) {

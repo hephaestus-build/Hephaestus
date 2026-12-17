@@ -149,14 +149,6 @@ export const MultipleIdentities = meta.story({
 	},
 });
 
-export const LastConnectedAccount = meta.story({
-	args: { identities: [slack], providers: [githubProvider], linkedProviders: [] },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/only connected account/iu)).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: /^disconnect /iu })).toBeNull();
-	},
-});
-
 /** Only one sign-in identity — disconnect is unavailable so the account can never lock itself out. */
 export const SingleIdentity = meta.story({
 	args: { identities: [github], providers: [githubProvider], linkedProviders: [githubLinked] },

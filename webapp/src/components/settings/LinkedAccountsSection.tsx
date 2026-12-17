@@ -264,9 +264,7 @@ export function LinkedAccountsSection({
 										identityId={identity.id}
 										name={name}
 										providerType={identity.providerType}
-										isOnlySignIn={
-											identities.length === 1 || (signsIn(identity) && signInCount <= 1)
-										}
+										isOnlySignIn={signsIn(identity) && signInCount <= 1}
 										canConnectSignIn={canConnectSignIn}
 										isUnlinking={unlinkingId === identity.id}
 										onConfirm={() => onUnlink(identity.id)}
@@ -413,25 +411,23 @@ function UnlinkControl({
 	isUnlinking,
 	onConfirm,
 }: UnlinkControlProps) {
-	const isLinkOnly = LINK_ONLY_PROVIDER_TYPES.has(providerType?.toUpperCase() ?? "");
 	if (isOnlySignIn) {
-		const reason = isLinkOnly
-			? "This is your only connected account."
-			: "This is your only sign-in method.";
 		return (
 			<p
 				id={`lockout-hint-${identityId}`}
 				className="max-w-3xs shrink-0 text-xs text-muted-foreground"
 			>
-				{reason}{" "}
 				{canConnectSignIn
-					? "To remove it, first connect another sign-in account below."
-					: "To remove it, delete your account in Danger zone."}
+					? "This is your only sign-in method. To remove it, first connect another sign-in account below."
+					: "This is your only sign-in method. To remove it, delete your account in Danger zone."}
 			</p>
 		);
 	}
 
 	const provider = getProviderLabel(providerType);
+	// Slack and Outline are link-only — they are never a sign-in method, so the consequence copy must
+	// not claim the user is losing one.
+	const isLinkOnly = LINK_ONLY_PROVIDER_TYPES.has(providerType?.toUpperCase() ?? "");
 	return (
 		<AlertDialog>
 			<AlertDialogTrigger
