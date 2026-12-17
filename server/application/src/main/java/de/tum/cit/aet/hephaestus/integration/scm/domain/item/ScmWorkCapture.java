@@ -19,13 +19,17 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCaptureContex
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCapturePreparation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiffVersionSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -51,6 +55,25 @@ public class ScmWorkCapture {
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final List<ScmDiffVersionSource> diffVersions;
     private final Clock clock;
+
+    boolean readsDiscussion(ItemKind kind, CaptureRequest request) {
+        if (kind.equals(ScmItemEvents.ISSUE)) return request.sources().contains(IssueContentSource.COMMENTS);
+        return retains(kind) && request.sources().stream().anyMatch(ScmDiscussionSource.PULL_REQUEST::contains);
+    }
+
+    Optional<ScmDiscussionSource.Target> missingDiscussion(Issue work, IntegrationKind kind) {
+        if (kind == IntegrationKind.GITLAB) {
+            var notes = work.getDiscussionUnstoredNotes();
+            if (notes == null) return Optional.of(ScmDiscussionSource.Target.of(work));
+            // GitLab counts even the notes that we could not store. Sync owns the next read of a known gap.
+            if (!(work instanceof PullRequest) && work.getCommentsCount() != null && notes != UnstoredNotes.NONE)
+                return Optional.empty();
+        }
+        boolean reachedEnd = work instanceof PullRequest pull
+                ? Boolean.TRUE.equals(pull.getDiscussionReadWhole())
+                : issueContent.commentsComplete(work);
+        return reachedEnd ? Optional.empty() : Optional.of(ScmDiscussionSource.Target.of(work));
+    }
 
     /** The item kinds whose event reviews read only what their occasion retained. */
     static boolean retains(ItemKind kind) {

@@ -203,8 +203,9 @@ public class PullRequestContentSource {
         if (selectedKinds.contains(COMMENTS)) {
             CommentCapture comments = loadComments(capture.workspaceId(), pullRequestId);
             storeComments(files, comments);
-            completeness.put(COMMENTS, comments.complete() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
-            if (!comments.complete()) limitations.put(COMMENTS, List.of(ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE));
+            var limitation = capture.discussionLimitation(pullRequest);
+            completeness.put(COMMENTS, limitation == null ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
+            if (limitation != null) limitations.put(COMMENTS, List.of(limitation));
             contentStates.put(
                     COMMENTS, comments.comments().isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY);
         }
@@ -457,10 +458,9 @@ public class PullRequestContentSource {
         var comments = new ArrayList<>(
                 reviewCommentRepository.findRecentWithContextByPullRequestId(pullRequestId, Pageable.unpaged()));
         comments.removeIf(comment -> comment.getNativeId() != null && postedComments.contains(comment.getNativeId()));
-        boolean complete = pullRequestRepository.isDiscussionReadWhole(pullRequestId);
         comments.sort(Comparator.comparing(
                 PullRequestReviewComment::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())));
-        return new CommentCapture(comments, postedComments, complete);
+        return new CommentCapture(comments, postedComments);
     }
 
     private JsonNode buildReviewComments(List<PullRequestReviewComment> comments, Set<Long> delivered) {
@@ -528,5 +528,5 @@ public class PullRequestContentSource {
         return parent.getNativeId() != null && delivered.contains(parent.getNativeId()) ? "DELIVERED_FEEDBACK" : null;
     }
 
-    private record CommentCapture(List<PullRequestReviewComment> comments, Set<Long> delivered, boolean complete) {}
+    private record CommentCapture(List<PullRequestReviewComment> comments, Set<Long> delivered) {}
 }

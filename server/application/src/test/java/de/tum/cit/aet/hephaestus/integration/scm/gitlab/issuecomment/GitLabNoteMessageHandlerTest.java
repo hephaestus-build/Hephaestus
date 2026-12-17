@@ -242,14 +242,14 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void internalNote_isSkipped() throws IOException {
+        void internalNote_recordsOnlyItsPresence() throws IOException {
             GitLabNoteEventDTO event = createIssueNoteEvent("create", false, true, false);
 
             ProviderEvent msg = mockMessage(event);
             handler.onMessage(msg);
 
             verify(issueCommentProcessor, never()).processIssueNote(any(), any());
-            verify(contextResolver, never()).resolve(any(), any(), any());
+            verify(issueCommentProcessor).recordInternalNote(any(), any());
         }
 
         @Test

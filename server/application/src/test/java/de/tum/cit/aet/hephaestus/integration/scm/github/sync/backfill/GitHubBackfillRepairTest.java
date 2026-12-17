@@ -191,6 +191,8 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
         assertThat(repair.inspect(target, false)).isEqualTo(target);
         assertThat(repair.inspect(target, false)).isEqualTo(target);
         verify(request).execute();
+        verify(pullRequests, never()).existsUnfinishedDiscussionRead(anyLong());
+        verify(issues, never()).existsUnknownCommentCount(anyLong(), anyLong());
         verify(state, never()).restartCompletedBackfill(eq(3L), eq(7L), anyInt(), anyLong(), anyBoolean());
     }
 

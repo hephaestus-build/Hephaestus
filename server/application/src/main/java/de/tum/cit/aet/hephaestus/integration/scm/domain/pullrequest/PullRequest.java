@@ -93,8 +93,8 @@ public class PullRequest extends Issue {
 
     /**
      * Whether the last read of this work from the provider reached the end of its threads, reviews and comments: false
-     * when it did not, null when no such read happened. {@link PullRequestRepository#recordDiscussionRead} writes it, so
-     * that no stale entity can overwrite it. A source that shows this discussion is whole only while this is true.
+     * when it did not, null when no such read happened. Only the repository writes this flag, so no stale entity can
+     * overwrite it. Unstored notes limit evidence separately from read progress.
      */
     @Column(name = "discussion_read_whole", insertable = false, updatable = false)
     @Nullable

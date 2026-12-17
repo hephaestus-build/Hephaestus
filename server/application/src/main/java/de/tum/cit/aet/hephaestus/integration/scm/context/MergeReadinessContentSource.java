@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery.Reach;
 import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -280,7 +281,10 @@ public class MergeReadinessContentSource implements ContentSource {
      */
     private ObjectNode describe(long workspaceId, long developerId, long providerId, PullRequest pr, boolean change) {
         // Only a whole provider read can establish what is absent from a discussion.
-        boolean notReadWhole = !Boolean.TRUE.equals(pr.getDiscussionReadWhole());
+        var kind = pr.getProvider().kind();
+        boolean notReadWhole =
+                ScmDiscussionSource.limitation(kind, pr.getDiscussionReadWhole(), pr.getDiscussionUnstoredNotes())
+                        != null;
         ObjectNode node = objectMapper.createObjectNode();
         node.put("pullRequestId", pr.getId());
         node.put("resource", resourceOf(pr.getId()));
@@ -357,7 +361,7 @@ public class MergeReadinessContentSource implements ContentSource {
             entry.put(
                     "commitFor",
                     manifests
-                            .manifestFor(pr.getProvider().kind())
+                            .manifestFor(kind)
                             .map(manifest -> manifest.reviewCommitFor(review.getCommitId(), pr.getHeadRefOid()))
                             .orElse("UNKNOWN"));
             if (review.getBody() != null && !review.getBody().isBlank()) {

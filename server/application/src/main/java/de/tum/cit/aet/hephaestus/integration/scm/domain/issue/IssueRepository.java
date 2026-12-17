@@ -148,6 +148,64 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         long getCompleted();
     }
 
+    // A mirror id alone does not grant access. Check the path, native id and connected provider again at the write.
+    String MONITORED_DISCUSSION = """
+        i.deletedAt IS NULL AND EXISTS (
+            SELECT 1 FROM Repository r, RepositoryToMonitor m
+            WHERE r.id = i.repository.id AND m.workspace.id = :workspaceId AND m.nameWithOwner = r.nameWithOwner
+                AND monitor_covers_repository(m.workspace.id, m.nativeId, r.nativeId, r.provider.id) = true
+        )
+        """;
+
+    @Query("""
+        SELECT i FROM Issue i LEFT JOIN FETCH i.author JOIN FETCH i.repository repo JOIN FETCH repo.provider
+        WHERE i.id = :id AND
+        """ + MONITORED_DISCUSSION)
+    Optional<Issue> findDiscussionTarget(@Param("workspaceId") long workspaceId, @Param("id") long id);
+
+    /** A webhook can omit the count. Keep any count that a concurrent sync supplied. */
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE Issue i SET i.commentsCount = :count
+        WHERE TYPE(i) = Issue AND i.id = :id AND i.commentsCount IS NULL AND
+        """ + MONITORED_DISCUSSION)
+    int supplyCommentCount(@Param("workspaceId") long workspaceId, @Param("id") long id, @Param("count") int count);
+
+    /**
+     * Store the provider total, including notes that are absent from the mirror, only after the last page. The count and
+     * the gap must still be the ones the read saw before it began, so a concurrent webhook is not overwritten.
+     */
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE Issue i SET i.commentsCount = :count, i.discussionUnstoredNotes = :unstored
+        WHERE TYPE(i) = Issue AND i.id = :id AND i.commentsCount IS NOT DISTINCT FROM :previous
+            AND i.discussionUnstoredNotes IS NOT DISTINCT FROM :seen AND
+        """ + MONITORED_DISCUSSION)
+    int recordIssueDiscussion(
+            @Param("workspaceId") long workspaceId,
+            @Param("id") long id,
+            @Param("previous") @Nullable Integer previous,
+            @Param("count") int count,
+            @Param("unstored") Issue.UnstoredNotes unstored,
+            @Param("seen") Issue.@Nullable UnstoredNotes seen);
+
+    /** A webhook or partial read can report a gap. Only a whole read can clear it or downgrade a refusal. */
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE Issue i SET i.discussionUnstoredNotes = :unstored
+        WHERE (i.discussionUnstoredNotes IS NULL OR i.discussionUnstoredNotes <> REFUSED)
+            AND i.repository.id = :repositoryId AND i.number = :number AND TYPE(i) = :workType AND
+        """ + MONITORED_DISCUSSION)
+    int recordUnstoredNote(
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryId") long repositoryId,
+            @Param("number") int number,
+            @Param("workType") Class<? extends Issue> workType,
+            @Param("unstored") Issue.UnstoredNotes unstored);
+
     /** The manual backfill repairs counts only within the workspace's monitored provider scope. */
     @Query("""
         SELECT (COUNT(i) > 0) FROM Issue i

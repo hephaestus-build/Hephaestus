@@ -73,13 +73,14 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(pullRequestRepository.isDiscussionReadWhole(PR_ID)).thenReturn(true);
+        var pull = new PullRequest();
+        pull.setDiscussionReadWhole(true);
         provider = new ReviewThreadContentSource(
                 objectMapper, pullRequestRepository, threadRepository, reviewRepository, deliveredComments);
         lenient()
                 .when(deliveredComments.findForPullRequest(anyLong(), anyLong(), any()))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of()));
-        lenient().when(pullRequestRepository.findById(any())).thenReturn(Optional.of(new PullRequest()));
+        lenient().when(pullRequestRepository.findById(any())).thenReturn(Optional.of(pull));
         lenient()
                 .when(threadRepository.findRecentIdsByPullRequestId(any(), any()))
                 .thenReturn(List.of());
@@ -189,7 +190,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldReportAPartialCaptureWhenTheDiscussionWasNotReadWhole() {
-        when(pullRequestRepository.isDiscussionReadWhole(PR_ID)).thenReturn(false);
+        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(new PullRequest()));
 
         var contribution = provider.capture(request(metadataWithPr()), Set.of(ReviewThreadContentSource.KIND));
 
@@ -201,8 +202,6 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldReportAWholeCaptureAfterAWholeProviderRead() {
-        when(pullRequestRepository.isDiscussionReadWhole(PR_ID)).thenReturn(true);
-
         var contribution = provider.capture(request(metadataWithPr()), Set.of(ReviewThreadContentSource.KIND));
 
         assertThat(contribution.completeness())

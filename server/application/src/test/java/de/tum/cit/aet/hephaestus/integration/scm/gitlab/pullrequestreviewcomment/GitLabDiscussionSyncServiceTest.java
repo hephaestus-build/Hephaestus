@@ -5,7 +5,9 @@ import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValid
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -18,8 +20,11 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier;
@@ -103,6 +108,9 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient()
+                .when(pullRequests.recordMergeRequestDiscussion(anyLong(), anyLong(), anyBoolean(), any(), any()))
+                .thenReturn(1);
         service = new GitLabDiscussionSyncService(
                 graphQlClientProvider,
                 responseHandler,
@@ -240,21 +248,49 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldRecordTheDiscussionAsReadWholeWhenEveryPageAndNoteArrived() {
         GitLabDiscussionSyncService pages = pageDrivenService();
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), false));
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(pullRequests).recordDiscussionRead(pr.getId(), true);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
+    }
+
+    @Test
+    void shouldFinishTheReadAndRecordTheRefusedDiffComment() {
+        var pages = pageDrivenService();
+        scriptedResponses.add(discussionPage(List.of(diffDiscussion("a1", "601")), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+        when(reviewCommentProcessor.findOrCreateComment(any(), any())).thenReturn(null);
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
+    }
+
+    @Test
+    void shouldFinishTheReadAndRecordAnInternalDiffNoteWithoutStoringIt() {
+        var pages = pageDrivenService();
+        var hidden = note("601", Map.of("filePath", "src/App.java", "newLine", 12));
+        hidden.put("internal", true);
+        scriptedResponses.add(discussionPage(List.of(discussion("a1", hidden)), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        verifyNoInteractions(reviewCommentProcessor);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.INTERNAL, null);
     }
 
     @Test
     void shouldRecordTheDiscussionAsNotReadWholeWhenAPageNeverArrives() {
         GitLabDiscussionSyncService pages = pageDrivenService();
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), true));
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(pullRequests).recordDiscussionRead(pr.getId(), false);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, null, null);
     }
 
     @Test
@@ -267,11 +303,12 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 false,
                 "notes",
                 Map.of("pageInfo", Map.of("hasNextPage", true), "nodes", List.of(note("601", null))));
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(cut), false));
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(pullRequests).recordDiscussionRead(pr.getId(), false);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, null, null);
     }
 
     /** The conflict ended the read on its page: the next page stays unread, no resolution is recorded, and GitLab is not blamed. */

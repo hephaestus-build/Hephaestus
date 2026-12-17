@@ -533,21 +533,51 @@ A missing, failed, redacted or incomplete required source records a readiness re
 It produces no result for that practice.
 Other practices can run when their required sources are available.
 
-Completeness comes from what the mirror knows about its own reads.
-`discussion_read_whole` on a pull request is false when the last provider read did not reach the end of its threads, reviews or comments.
-The review-thread, inline-comment and general-comment sources are then `PARTIAL`, with the limitation `DISCUSSION_NOT_READ_WHOLE`.
-`appliesWhen` stays undecided on a partial source, and a practice that declares such a source `COMPLETE` records a readiness refusal.
+Before capture, Hephaestus checks discussion coverage for the sources that the review needs.
+Hephaestus reads from the provider if the last read stopped early or GitLab note coverage is unknown.
+For GitHub work and GitLab issues, this read covers one page.
 
-A null value means that no provider discussion read is recorded, as for work known only from webhooks.
-It has the same partial limitation: absence stays undecided until a whole provider read is recorded.
-Only a true value permits these sources to report complete discussion coverage.
+For a pull request or a submitted review, GitHub supplies comments, reviews and threads.
+A review can have no inline comments, so the two webhook counts cannot prove that the discussion is empty.
+A GitHub pull request with more than 50 comments, reviews or threads stays partial until a full sync.
+The read covers 10 comments per thread, including the first comment. Further replies also need a full sync.
+
+For a GitLab merge request, each such attempt runs the full discussion sync.
+The sync waits when GitLab limits the rate and reads successive pages up to its page limit.
+A failed read, a stop at a rate limit or a missing page or reply leaves the discussion partial.
+
+On a pull request, `discussion_read_whole` records whether the provider read reached the end of the threads, reviews and comments.
+False means that the read stopped early. Null means that no read was recorded.
+Either value leaves the review-thread, inline-comment and general-comment sources partial with `DISCUSSION_NOT_READ_WHOLE` unless a known note gap explains the limitation.
 A whole read does not prove that the discussion is still current.
 
-Issue comment coverage uses the provider's comment count and the number of stored comments.
-An absent count stays unknown, including on work first received through a webhook.
-The issue-comment source is `PARTIAL` with `COMMENT_COUNT_UNKNOWN` until the provider supplies a count.
-A known count greater than the mirror count records `COMMENTS_NOT_READ_WHOLE`.
-An explicit zero can establish complete empty coverage.
+For a GitLab issue or merge request, `discussion_unstored_notes` records what the mirror lacks.
+Some readers of feedback cannot see internal notes. Capture skips them to protect their contents.
+A claim that nobody discussed a topic could then be false.
+Admission can withhold the result as `source_unavailable` with the recorded limitation.
+
+| Stored value | Meaning for capture |
+| --- | --- |
+| Null | Coverage is unknown. A review that needs the discussion requests a read. |
+| `NONE` | A whole read stored every note that the review needs. |
+| `INTERNAL` | Capture reports `INTERNAL_NOTE`. |
+| `REFUSED` | A visible note could not be stored. Capture reports `NOTE_NOT_STORED`, even if the discussion also has an internal note. |
+
+A complete GitLab discussion needs both a read that reached the end and `NONE`.
+After a read reaches the end, a known note gap alone triggers neither another read before capture nor a backfill restart.
+A webhook can report an internal note. Only a later whole sync can clear a gap, even if the provider now reports zero notes.
+
+GitHub has no internal notes and leaves the column null. A refused GitHub node keeps the read incomplete.
+Only manual GitHub repair checks unfinished discussions.
+
+Issue comment coverage compares the provider total with the number of stored comments.
+A GitHub issue webhook can supply the total. A GitLab issue webhook omits it.
+Both GitLab sync and the read before capture use the provider total, including internal and refused notes.
+A known gap explains the difference without another request to GitLab.
+
+Without a known note gap, a missing count gives `COMMENT_COUNT_UNKNOWN` and a short mirror gives `COMMENTS_NOT_READ_WHOLE`.
+An explicit zero can establish complete empty coverage once the provider's other checks pass.
+`appliesWhen` stays undecided on a partial source. A practice that requires a complete source records a readiness refusal.
 
 The comparison includes stored Hephaestus feedback before capture excludes it from the evidence.
 The manual **Run backfill** action reopens completed issue history when monitored issues have unknown counts.
@@ -863,18 +893,17 @@ It speaks for each source it cites.
 It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
 It always speaks for the record, which is part of every item.
 
-A session cannot read a source that its practice does not declare.
-So if such a practice gets a partial record, no search can bound the claim, and admission withholds it.
+Every session can read the diff and the repository tree through Git.
+For other sources, admission refuses a citation or a search if the practice does not declare the source.
+If the record is partial and the practice does not declare it, admission withholds the duty claim.
 The checkout keeps its separate search rule below.
 
 `ItemDescriptor.evidence().itemSources()` names the work's own sources: its record and the parts of the work that a capture can read whole.
 For example, a board includes its supporting files, and a pull request includes its description and diff.
 
-The discussion of a pull request or an issue is not one of its own sources yet (#6645).
-A review on `opened` can run before any read of the discussion, so its capture is partial even when there are no comments.
-A GitLab webhook does not give the comment count of an issue, so the same is true until a sync.
-Until then, a Not met can miss something said in a discussion that the capture did not read.
-The checks are CI output, and GitLab does not record check runs.
+A pull request and a submitted review both include the comments, review threads and general review comments.
+An issue includes its comments.
+The checks are CI output and provide context. GitLab does not record check runs.
 
 A linked issue and the repository around the change provide context.
 A partial capture of context blocks a duty claim only if the problem cites that source or the result names it as consulted.

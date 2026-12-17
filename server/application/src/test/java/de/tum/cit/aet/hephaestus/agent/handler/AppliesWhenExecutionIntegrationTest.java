@@ -135,6 +135,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -222,6 +223,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     private final JobEvidenceFiles files = mock(JobEvidenceFiles.class);
     private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
@@ -563,6 +567,11 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 .definition()
                 .definition();
         var pending = pendingScm(definition, providerType, true);
+        // A GitLab discussion needs proof that the mirror stored every note.
+        if (providerType == IdentityProviderType.GITLAB)
+            jdbc.update(
+                    "UPDATE issue SET discussion_unstored_notes = 'NONE' WHERE id = ?",
+                    pending.scenario().item().getSourceId());
         var job = jobs.findById(pending.jobId()).orElseThrow();
         try (var prepared = bundledHandler(job, inlineCommentPresent).prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
@@ -628,7 +637,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         long repositoryId = Objects.requireNonNull(
                 Objects.requireNonNull(mirror.getRepository()).getId());
         boolean recordedWhole = Boolean.TRUE.equals(whole);
-        assertThat(mirroredPullRequests.isDiscussionReadWhole(id)).isEqualTo(recordedWhole);
+        assertThat(jdbc.queryForObject(
+                        "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
+                .isEqualTo(recordedWhole);
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionRead(repositoryId))
                 .isEqualTo(!recordedWhole);
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionReadSince(

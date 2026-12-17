@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
@@ -69,6 +70,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
@@ -1002,6 +1004,24 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         }
     }
 
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(
+            value = UnstoredNotes.class,
+            names = {"INTERNAL", "REFUSED"})
+    void shouldKeepDiscussionListsPartialAfterAWholeReadWithoutProofOfStorage(@Nullable UnstoredNotes notes) {
+        var mr = mergeRequest(course, 88, false, MergeStateStatus.UNSTABLE, CheckState.SUCCESS, HEAD);
+        jdbcTemplate.update(
+                "UPDATE issue SET discussion_unstored_notes = ? WHERE id = ?",
+                notes == null ? null : notes.name(),
+                mr.getId());
+        var entry = source.inspect(workspace.getId(), accountId(student), mr.getId())
+                .path("pullRequests")
+                .get(0);
+        for (String field : List.of("latestReviewsStatus", "generalNotesStatus", "threadsStatus"))
+            assertThat(entry.path(field).asString()).as(field).isEqualTo("TRUNCATED");
+    }
+
     private PullRequest mergeRequest(
             Repository repository,
             int number,
@@ -1028,7 +1048,9 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         mr.setCreatedAt(Instant.now());
         mr.setUpdatedAt(Instant.now());
         pullRequestRepository.saveAndFlush(mr);
-        pullRequestRepository.recordDiscussionRead(mr.getId(), true);
+        jdbcTemplate.update(
+                "UPDATE issue SET discussion_read_whole = TRUE, discussion_unstored_notes = 'NONE' WHERE id = ?",
+                mr.getId());
         return mr;
     }
 

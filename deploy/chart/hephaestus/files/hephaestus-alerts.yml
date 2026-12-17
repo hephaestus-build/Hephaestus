@@ -779,6 +779,13 @@ groups:
         annotations:
           summary: A server's evidence cleanup has not succeeded for ten minutes, so erased evidence can remain in a folder, archive or sandbox
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusDiscussionReadsFailing
+        expr: sum by (provider) (increase(evidence_discussion_reads_total{job="hephaestus",outcome=~"provider_error|count_mismatch|note_not_stored"}[1h])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: At least three discussion reads for one provider failed in an hour
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusCheckoutUnverified
         expr: >-
           sum(
