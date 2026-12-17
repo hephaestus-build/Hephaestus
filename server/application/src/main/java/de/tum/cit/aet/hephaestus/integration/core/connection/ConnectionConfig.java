@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
  * native {@code @JdbcTypeCode(SqlTypes.JSON)} on {@code Connection.config}; Jackson 3
  * deserialises the discriminator below back into the right record subtype.
  */
+@org.springframework.modulith.NamedInterface("spi")
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
     @JsonSubTypes.Type(value = ConnectionConfig.GitHubAppConfig.class, name = "GITHUB_APP"),

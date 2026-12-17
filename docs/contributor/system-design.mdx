@@ -400,6 +400,8 @@ It grants no access to a workspace or a resource.
   It does not install a workspace credential.
 
 Only the adapter interprets the provider fields in the request.
+The adapter contract exposes the `ConnectionConfig` value used in both inline results and callbacks.
+The connection record and its repository stay internal.
 For an inline connection, the controller passes the result of the check to `ConnectionAdminService`.
 
 For a source reconnect, the service locks the workspace and checks that no other source remains connected.
