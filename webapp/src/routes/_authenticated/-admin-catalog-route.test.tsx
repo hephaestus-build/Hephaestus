@@ -29,7 +29,7 @@ import {
 	renderRouteAtWithRouter,
 } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/admin/catalog"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/admin/catalog", "/admin/users"), ROUTE_RENDER_WAIT.timeout);
 
 const PRACTICE_PATH = "*/admin/practice-catalog/practices/:slug";
 
@@ -629,10 +629,75 @@ describe("instance catalog routes", () => {
 				ROUTE_RENDER_WAIT,
 			),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Exclude practice" }));
 
 		await waitFor(() => expect(ifMatch).toBe('"tag-1"'));
 		expect(body).toStrictEqual({ excluded: true });
+	});
+
+	it("excludes a practice at once and includes it again on Undo", async () => {
+		mockCatalog({ practices: [savedPractice] });
+		const writes: { ifMatch: string | null; body: unknown }[] = [];
+		const responses = [
+			{ ...savedPractice, etag: "tag-2", excluded: true, offered: false },
+			{ ...savedPractice, etag: "tag-3" },
+		];
+		server.use(
+			http.patch(`${PRACTICE_PATH}/status`, async ({ request }) => {
+				const body = await request.json();
+				writes.push({ ifMatch: request.headers.get("if-match"), body });
+				return HttpResponse.json(responses.shift());
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAt("/admin/catalog");
+
+		await user.click(
+			await screen.findByRole(
+				"switch",
+				{ name: `Include ${definition.name} for workspaces` },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await screen.findByText("Practice excluded from workspaces");
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Undo" }));
+
+		await screen.findByText("Practice included for workspaces");
+		expect(writes).toStrictEqual([
+			{ ifMatch: '"tag-1"', body: { excluded: true } },
+			{ ifMatch: '"tag-2"', body: { excluded: false } },
+		]);
+	});
+
+	it("reports an Undo that fails after the admin left the catalog", async () => {
+		mockCatalog({ practices: [savedPractice] });
+		const responses = [
+			HttpResponse.json({ ...savedPractice, etag: "tag-2", excluded: true, offered: false }),
+			HttpResponse.json({ status: 412, detail: "The practice changed." }, { status: 412 }),
+		];
+		server.use(http.patch(`${PRACTICE_PATH}/status`, () => responses.shift()));
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/admin/catalog");
+
+		await user.click(
+			await screen.findByRole(
+				"switch",
+				{ name: `Include ${definition.name} for workspaces` },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await screen.findByText("Practice excluded from workspaces");
+		await router.navigate({ to: "/admin/users" });
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("switch", { name: `Include ${definition.name} for workspaces` }),
+			).toBeNull(),
+		);
+		await user.click(screen.getByRole("button", { name: "Undo" }));
+
+		await screen.findByText(
+			"The catalog changed before this action was saved. We reloaded the practice.",
+		);
 	});
 
 	it("uses the status response tag when an inactive editor is reopened", async () => {
@@ -665,7 +730,6 @@ describe("instance catalog routes", () => {
 				ROUTE_RENDER_WAIT,
 			),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Exclude practice" }));
 		await waitFor(() => expect(latestTag).toBe("tag-2"));
 
 		fireEvent.click(await screen.findByRole("link", { name: definition.name }));

@@ -13,6 +13,9 @@ public record TeamProjectJoinLinkDTO(
 
         @NonNull Instant createdAt,
 
+        @Schema(description = "The time after which the link no longer works") @NonNull
+        Instant expiresAt,
+
         @Schema(
                 description = "Whether only current members of the workspace can join through the link. True when"
                         + " the workspace's members come from a provider roster sync, which would remove a person"

@@ -16,8 +16,11 @@ import {
 } from "./release-image-lock.ts";
 import {
 	PLATFORM_INVENTORY,
+	requireChecksumCoverage,
+	requiresPlatformEvidence,
 	requiresSignedEvidence,
 	validateManifest,
+	verifyEvidenceChecksums,
 } from "./verify-release-evidence.ts";
 
 /** Authenticate the complete subject set before any archived judgment or fresh registry scan. */
@@ -42,13 +45,24 @@ async function authenticateSubjects(directory: string, release: string) {
 	}
 	const manifestValue = readJsonFileSync(path.join(directory, "manifest.json"));
 	verifyLockAgainstEvidence(lock, manifestValue);
+	const platformEvidence =
+		isRecord(manifestValue) && sbomInventoryVersion(manifestValue, "platformEvidence", false) >= 1;
+	if (!platformEvidence && requiresPlatformEvidence(release)) {
+		throw new Error(`the evidence of ${release} does not declare its platform images`);
+	}
+	if (platformEvidence) {
+		// The joint lock binds only the chart images. The signed checksums bind the platform images, so a changed
+		// manifest or platform inventory fails here instead of narrowing the scan.
+		requireChecksumCoverage(verifyEvidenceChecksums(directory, release), [
+			"manifest.json",
+			PLATFORM_INVENTORY,
+		]);
+	}
 	const manifest = validateManifest(
 		manifestValue,
 		readJsonFileSync(path.join(directory, "release-images.json")),
 		releaseIdentityFor(release).namespace,
-		isRecord(manifestValue) && sbomInventoryVersion(manifestValue, "platformEvidence", false) >= 1
-			? readJsonFileSync(path.join(directory, PLATFORM_INVENTORY))
-			: undefined,
+		platformEvidence ? readJsonFileSync(path.join(directory, PLATFORM_INVENTORY)) : undefined,
 	);
 	// A release whose evidence covers the web app in the server image keeps it covered: a rescan that cannot find the
 	// web app fails instead of passing on the image alone.
@@ -102,7 +116,12 @@ export async function rescanReleaseImages(directory: string, reports: string, re
 			archiveAssurance = { status: "pass" };
 		} catch (error) {
 			const detail = error instanceof Error ? error.message : String(error);
-			process.stderr.write(`${detail}\n`);
+			// The detail can name an image that fails the policy. A private run keeps it in release-rescan.json.
+			process.stderr.write(
+				process.env.VULNERABILITY_FINDINGS_PRIVATE === "true"
+					? "The release evidence did not verify; release-rescan.json has the detail.\n"
+					: `${detail}\n`,
+			);
 			archiveAssurance = { status: "fail", error: detail };
 		}
 	}

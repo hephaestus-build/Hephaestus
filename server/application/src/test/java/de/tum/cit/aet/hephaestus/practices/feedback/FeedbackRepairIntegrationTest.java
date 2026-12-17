@@ -8,10 +8,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.FeedbackRetentionProperties;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackOwnCopyEditor;
@@ -52,12 +54,22 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     PersonDataWriteFence privacy;
 
     @Autowired
+    FeedbackCopiedIdentities copiedIdentities;
+
+    @Autowired
+    FeedbackCopiedIdentityRepository copiedRows;
+
+    @Autowired
     FeedbackRetentionProperties retention;
 
     private boolean readbackUnavailable;
+    private boolean movedByProvider;
 
     /** Runs once, at the start of the next provider read. */
     private @Nullable Runnable duringRead;
+
+    /** Where the provider shows an anchored note; {@code null} while it is where Hephaestus placed it. */
+    private @Nullable FeedbackAnchor movedTo;
 
     @Test
     void shouldKeepImmutableWordsAndEditTheSameProviderObjectWithOneNotification() {
@@ -98,6 +110,61 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 assertThat(copy.renderedBody()).contains("Provider rendered");
             });
         });
+    }
+
+    @Test
+    void shouldNameThePeopleOfTheCorrectedPieceOnItsEdit() {
+        var first = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
+        var second = new PersonCopyIdentity("GITHUB", "https://github.com", "72", null);
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false).withCopiedPeople(List.of(first))));
+        transport(false).sender().send(workspace.getId(), feedbackId);
+
+        UUID revision = edit(changed("Cover the exception path.").withCopiedPeople(List.of(second)));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(feedbackId, revision)))
+                .hasEntrySatisfying(feedbackId, people -> assertThat(people).containsExactly(first))
+                .hasEntrySatisfying(revision, people -> assertThat(people).containsExactlyInAnyOrder(first, second));
+        assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
+                .isTrue();
+    }
+
+    /**
+     * The edit can keep words of a person whom neither record names, so its record stays incomplete. It still names the
+     * people of the corrected piece and those whom it read, also when no receipt of the review's jobs names them any more.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCarryTheKnownPeopleOnAnEditWhenSomePeopleAreNotKnown(boolean correctedIsRecorded) {
+        var corrected = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
+        var read = new PersonCopyIdentity("GITHUB", "https://github.com", "72", null);
+        store.prepareAll(
+                workspace.getId(),
+                reviewId,
+                List.of(draft(false).withCopiedPeople(correctedIsRecorded ? List.of(corrected) : null)));
+        if (!correctedIsRecorded)
+            // A person whom a receipt named when the corrected piece was prepared; no receipt names them now.
+            copiedRows.saveAndFlush(
+                    FeedbackCopiedIdentity.of(feedback.findById(feedbackId).orElseThrow(), corrected));
+        transport(false).sender().send(workspace.getId(), feedbackId);
+
+        UUID revision =
+                edit(changed("Cover the exception path.").withCopiedPeople(correctedIsRecorded ? null : List.of(read)));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(revision)))
+                .hasEntrySatisfying(
+                        revision,
+                        people -> assertThat(people)
+                                .containsExactlyInAnyOrderElementsOf(
+                                        correctedIsRecorded ? List.of(corrected) : List.of(corrected, read)));
+        assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
+                .isFalse();
+    }
+
+    private UUID edit(FeedbackDraft proposal) {
+        return repairs.prepare(proposal, feedbackId, "checked-one")
+                .pieces()
+                .getFirst()
+                .feedbackId();
     }
 
     @Test
@@ -669,6 +736,65 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
     }
 
+    @Test
+    void shouldEditAndWithdrawAnOutdatedNoteWithAConfirmedProviderMoveWithoutPostingAgain() {
+        prepare(true);
+        movedByProvider = true;
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var posted = children().get(1);
+        var readback = repairs.status(workspace.getId(), reviewId).copies().get(1);
+        assertThat(readback.status()).isEqualTo(CopyReadback.Status.MOVED_BY_PROVIDER);
+        assertThat(readback.outdated()).isTrue();
+
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "moved-note")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        transport.sender().send(workspace.getId(), revision);
+        var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                .get(1);
+        assertThat(edited.getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(edited.getExternalRef()).isEqualTo(posted.getExternalRef());
+
+        store.decide(
+                workspace.getId(),
+                revision,
+                developerId,
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(provider.retracted).contains(edited.getId());
+        assertThat(provider.noteCreates).isEqualTo(1);
+    }
+
+    /** The provider shows the note's range from another first line. The edit would change a note that moved. */
+    @Test
+    void shouldNotEditANoteWhoseRangeStartsOnAnotherLine() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var posted = children().get(1);
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "moved-start")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        movedTo = new FeedbackAnchor(
+                Objects.requireNonNull(posted.getPath()),
+                Objects.requireNonNull(posted.getStartLine()) - 1,
+                posted.getEndLine(),
+                posted.getSide());
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                        .get(1))
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.DELIVERY_UNCONFIRMED);
+                    assertThat(copy.getWriteStartedAt()).isNull();
+                });
+    }
+
     /**
      * Retention deletes the predecessor before the edit's first write. The edit writes nothing and ends withheld for
      * the closed lineage, not failed.
@@ -752,14 +878,15 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                         if (body == null) return CopyReadback.refused(copy.copyId(), CopyReadback.Status.GONE);
                         if (!copy.writeMarker().equals(provider.markers.get(external)))
                             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
+                        boolean moved = movedByProvider && copy.anchor() != null;
                         return new CopyReadback(
                                 copy.copyId(),
-                                CopyReadback.Status.FOUND,
+                                moved ? CopyReadback.Status.MOVED_BY_PROVIDER : CopyReadback.Status.FOUND,
                                 body + "\n" + provider.markers.get(external),
                                 "<p>Provider rendered: " + body + "</p>",
-                                copy.anchor(),
+                                copy.anchor() == null || movedTo == null ? copy.anchor() : movedTo,
                                 false,
-                                false);
+                                moved);
                     })
                     .toList();
         });
@@ -790,7 +917,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 transactions,
                 targets,
                 List.of(provider),
-                new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), transactions),
+                new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections),
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
                 readback,
                 editor,

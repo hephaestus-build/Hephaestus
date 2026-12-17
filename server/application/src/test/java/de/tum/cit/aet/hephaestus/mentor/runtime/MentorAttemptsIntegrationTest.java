@@ -65,6 +65,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -108,6 +109,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorAttemptRepository attemptRows;
+
+    @Autowired
+    private MentorReviewSignals signals;
 
     /** The Slack adapter that the server wires for the mentor's store evidence. */
     @Autowired
@@ -200,14 +204,21 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         personalAdmission = mock(PersonalModelAdmission.class);
         when(personalAdmission.admit(anyLong())).thenAnswer(call -> personalDecision);
         when(personalAdmission.authorizeResult(any())).thenAnswer(call -> resultAuthority);
-        intake = new MentorIntake(rows, fence, owners, authorization, mock(MentorEffects.class));
+        intake = new MentorIntake(
+                rows,
+                fence,
+                owners,
+                authorization,
+                mock(MentorEffects.class),
+                mock(MentorTeamAttempts.class),
+                Clock.systemUTC());
         attempts = wiring(authorization, store(), List.of());
     }
 
     /** The runtime with this test's ports and request kind rules, on the server's own repositories and fences. */
     private MentorAttempts wiring(
             MentorAuthorization authority, MentorSourceEvidence evidence, List<MentorRequestKindRules> kinds) {
-        return new MentorAttempts(attemptRows, copies, fence, owners, authority, evidence, kinds);
+        return new MentorAttempts(attemptRows, copies, fence, owners, authority, evidence, kinds, signals);
     }
 
     /** The Slack store's evidence port as the server wires it, for this test's own fence. */
@@ -916,7 +927,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     owners,
                     authorization,
                     store(),
-                    List.of());
+                    List.of(),
+                    signals);
             return Objects.requireNonNull(new TransactionTemplate(transactions)
                     .execute(status -> pass.control(account, MentorRequest.Kind.MESSAGE, 10)));
         });

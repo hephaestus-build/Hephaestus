@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -148,6 +149,23 @@ class SecurityConfigSharedMatcherTest extends BaseUnitTest {
                         "HEPHAESTUS_AT",
                         new SecurityHeaders(URI.create("https://hephaestus.build"))))
                 .isNotNull();
+    }
+
+    @Test
+    void shouldExposeRetryAfterToTheSinglePageApp() {
+        var config = new SecurityConfig(
+                new CorsProperties(List.of("https://example.com")),
+                noClients(),
+                new MockEnvironment(),
+                false,
+                true,
+                "HEPHAESTUS_AT",
+                new SecurityHeaders(URI.create("https://hephaestus.build")));
+        var request = new MockHttpServletRequest("GET", "/user");
+        request.setServletPath("/user");
+        var cors = config.corsConfigurationSource().getCorsConfiguration(request);
+        assertThat(cors).isNotNull();
+        assertThat(cors.getExposedHeaders()).contains(HttpHeaders.RETRY_AFTER);
     }
 
     @Test

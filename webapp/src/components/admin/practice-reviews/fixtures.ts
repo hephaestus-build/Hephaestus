@@ -8,7 +8,6 @@ import type {
 	FeedbackCopy,
 	FeedbackCopyCounts,
 	FeedbackDecision,
-	FeedbackDisagreement,
 	FeedbackSend,
 	ItemEvent,
 	ItemFacts,
@@ -43,6 +42,7 @@ import type {
 	ReviewRef,
 	ReviewResult,
 	ReviewResultCounts,
+	ReviewStatusCounts,
 	ReviewResultDetail,
 	ReviewSummary,
 	ReviewTiming,
@@ -482,13 +482,6 @@ interface DecisionSpec {
 	note?: string;
 }
 
-/** The developer's answer as an admin reads it: no rating, and an explanation only for a disagreement. */
-interface ResponseSpec {
-	resolution: "ADDRESSED" | "DISAGREE" | "NOT_APPLICABLE";
-	comment?: string;
-	at: string;
-}
-
 interface FeedbackSpec {
 	id: string;
 	body?: string;
@@ -504,7 +497,6 @@ interface FeedbackSpec {
 	fromProblem?: Partial<Record<string, number>>;
 	copies?: CopySpec[];
 	decisions?: DecisionSpec[];
-	response?: ResponseSpec;
 	withdrawn?: boolean;
 }
 
@@ -671,8 +663,6 @@ const LONG_BODY = [
 export const PRIVATE_FEEDBACK_TEXT =
 	"Private to Barbara: the runbook's first step is the one a tired reader most needs.";
 
-const DISAGREEMENT = "The two cases share a cause, so one status is right here.";
-
 const LONG_FEEDBACK: FeedbackSpec = {
 	id: "44444444-4444-4444-4444-444444444444",
 	body: LONG_BODY,
@@ -699,11 +689,6 @@ const LONG_FEEDBACK: FeedbackSpec = {
 			lastError: "GitHub answered 422: the line is no longer part of the diff.",
 		},
 	],
-	response: {
-		resolution: "DISAGREE",
-		comment: DISAGREEMENT,
-		at: "2026-07-28T16:05:00Z",
-	},
 };
 
 export const REVIEW_FIXTURE: ReviewSpec[] = [
@@ -974,7 +959,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				deliveredAt: "2026-07-28T13:43:00Z",
 				from: ["55555555-5555-5555-5555-555555555555"],
 				decisions: [{ action: "APPROVE", by: reviewAccounts.grace, at: "2026-07-28T13:42:40Z" }],
-				response: { resolution: "ADDRESSED", at: "2026-07-28T15:20:00Z" },
 			},
 			LONG_FEEDBACK,
 			{
@@ -983,7 +967,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				state: "FAILED",
 				composedAt: minutesBefore(1450).toISOString(),
 				deliveredAt: minutesBefore(1449).toISOString(),
-				response: undefined,
 			},
 			{
 				id: "99999999-3333-3333-3333-333333333333",
@@ -999,7 +982,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "The description could say what was slow before the cache went in.",
 				destination: "ON_WORK",
 				state: "WITHHELD",
-				stopReason: "NOTHING_NEW",
+				stopReason: "NOT_SENT_AGAIN",
 				composedAt: "2026-07-28T13:41:00Z",
 				from: ["88888888-8888-8888-8888-888888888888"],
 			},
@@ -1468,7 +1451,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "Each retry test is named for the rule it pins down, so a red build points at which of the four broke.",
 				destination: "ON_WORK",
 				state: "WITHHELD",
-				stopReason: "PERSON_SUPPRESSED",
+				stopReason: "NOT_SENT_AGAIN",
 				composedAt: "2026-07-29T08:19:00Z",
 				from: ["55555555-7777-7777-7777-777777777777"],
 			},
@@ -1823,33 +1806,6 @@ function activeMarkAt(spec: ResultSpec, kind: ResultMark["kind"]): Date | null {
 	return at(active?.at);
 }
 
-function disagreementsOf(resultId: string): FeedbackDisagreement[] {
-	return feedbackFor(resultId).flatMap(({ item }) =>
-		item.response?.resolution === "DISAGREE"
-			? [
-					{
-						feedbackId: item.id,
-						destination: item.destination,
-						comment: item.response.comment ?? "",
-						respondedAt: new Date(item.response.at),
-					},
-				]
-			: [],
-	);
-}
-
-export function disagreedResultIds(): ReadonlySet<string> {
-	return new Set(
-		allResultSpecs
-			.filter(({ result }) => disagreementsOf(result.id).length > 0)
-			.map(({ result }) => result.id),
-	);
-}
-
-function disagreedAt(resultId: string): Date | null {
-	return disagreementsOf(resultId)[0]?.respondedAt ?? null;
-}
-
 function itemOf(review: ReviewSpec, spec: ResultSpec): ItemRef {
 	return spec.item ?? review.item;
 }
@@ -1954,7 +1910,6 @@ function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
 			capturedAt: result.capturedAt,
 			markedIncorrectAt: result.markedIncorrectAt,
 			acceptedAt: result.acceptedAt,
-			disagreedAt: disagreedAt(result.id),
 			recordedAt: result.recordedAt,
 		};
 	});
@@ -2049,10 +2004,6 @@ function copiesOf(review: ReviewSpec, spec: FeedbackSpec): FeedbackCopy[] {
 			externalUrl:
 				posted && onWork && hasText(review.item.url)
 					? `${review.item.url}#issuecomment-${ref}`
-					: null,
-			conversationEntryId:
-				copy.kind === "CHAT_TURN" && copy.state !== "PLANNED"
-					? `${spec.id.slice(0, -3)}f${String(position).padStart(2, "0")}`
 					: null,
 			stopReason: copy.state === "WITHHELD" ? (spec.stopReason ?? null) : null,
 			lastError: copy.lastError ?? null,
@@ -2169,8 +2120,6 @@ const ALLOWED_FACTS: FeedbackCheckFacts = {
 	evaluatedRolloutRevision: "5",
 	inScope: true,
 	evidenceAllowed: true,
-	modelAllowed: true,
-	deliveryEnabled: true,
 	incorrectBasis: false,
 	currentVersion: true,
 	approvalCurrent: true,
@@ -2178,6 +2127,10 @@ const ALLOWED_FACTS: FeedbackCheckFacts = {
 };
 
 function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
+	// The server lists no checks for feedback whose reason staff do not read.
+	if (spec.stopReason === "NOT_SENT_AGAIN") {
+		return [];
+	}
 	const composed = new Date(spec.composedAt);
 	const check = (
 		stage: FeedbackCheck["stage"],
@@ -2196,7 +2149,6 @@ function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
 		checks.push(
 			check("AUTOMATIC", 5, spec.stopReason, {
 				incorrectBasis: spec.stopReason === "RESULT_MARKED_INCORRECT",
-				deliveryEnabled: spec.stopReason !== "FEEDBACK_OFF",
 			}),
 		);
 		return checks;
@@ -2240,7 +2192,6 @@ function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 		resultCount: spec.from.length,
 		copyCounts: copyCountsOf(copiesOf(review, spec)),
 		withdrawn: spec.withdrawn === true,
-		disagreedAt: null,
 	};
 }
 
@@ -2280,7 +2231,6 @@ export function feedbackDetail(
 		copies,
 		sends: sendsOf(item, copies),
 		decisions: decisionsOf(item),
-		answer: null,
 		checks: checksOf(item),
 		contentDigest: contentDigestOf(item),
 		...(typeof input === "string" ? {} : input),
@@ -2379,7 +2329,6 @@ export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): 
 		endedAt: null,
 		endReason: null,
 		marks: marksOf(resultId, spec),
-		disagreements: disagreementsOf(resultId),
 		feedback: feedbackFor(resultId).map(({ review: owner, item }) =>
 			boundFeedbackOf(toFeedback(owner, item)),
 		),
@@ -2999,12 +2948,34 @@ const outcomeCounts = (
 	couldNotDetermine: number,
 ): ReviewResultCounts => ({ met, notMet, doesNotApply, couldNotDetermine });
 
+/** A practice's counts with every figure shown, so a story or a test can add them up. */
+type ShownPracticeCounts = Omit<
+	ReviewPracticeCounts,
+	"results" | "feedback" | "resultsMarkedIncorrect"
+> & {
+	results: ReviewResultCounts;
+	feedback: ReviewFeedbackCounts;
+	resultsMarkedIncorrect: number;
+};
+
+/** An overview with every figure shown. */
+type ShownReviewOverview = Omit<
+	ReviewOverview,
+	"reviews" | "results" | "feedback" | "resultsMarkedIncorrect" | "practices"
+> & {
+	reviews: Record<keyof ReviewStatusCounts, number>;
+	results: ReviewResultCounts;
+	feedback: ReviewFeedbackCounts;
+	resultsMarkedIncorrect: number;
+	practices: ShownPracticeCounts[];
+};
+
 const countsOf = (
 	practiceSlug: string,
 	results: ReviewResultCounts,
 	feedback: Partial<ReviewFeedbackCounts>,
 	resultsMarkedIncorrect = 0,
-): ReviewPracticeCounts => ({
+): ShownPracticeCounts => ({
 	practiceSlug,
 	practiceName: practiceNameOf(practiceSlug),
 	group: groupRefOf(practiceSlug),
@@ -3013,7 +2984,7 @@ const countsOf = (
 	resultsMarkedIncorrect,
 });
 
-export const practiceCounts: ReviewPracticeCounts[] = [
+export const practiceCounts: ShownPracticeCounts[] = [
 	countsOf(
 		"thin-controllers",
 		outcomeCounts(18, 9, 4, 2),
@@ -3064,7 +3035,7 @@ function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>
 
 const NOTHING_PER_DAY = Array.from({ length: OVERVIEW_DAYS }, () => 0);
 
-export const practiceReviewOverview: ReviewOverview = {
+export const practiceReviewOverview: ShownReviewOverview = {
 	from: OVERVIEW_FROM,
 	to: new Date(STORY_NOW),
 	bucket: "DAY",
@@ -3102,7 +3073,7 @@ export const withheldByReasonCounts: ReasonCount[] = [
 	{ reason: "ITEM_MERGED", description: withholdingReasonSentence("ITEM_MERGED"), count: 2 },
 ];
 
-export const quietPracticeReviewOverview: ReviewOverview = {
+export const quietPracticeReviewOverview: ShownReviewOverview = {
 	...practiceReviewOverview,
 	buckets: overviewBuckets({
 		reviews: NOTHING_PER_DAY,
@@ -3114,6 +3085,34 @@ export const quietPracticeReviewOverview: ReviewOverview = {
 	resultsMarkedIncorrect: 0,
 	feedback: ZERO_FEEDBACK,
 	practices: [],
+};
+
+/**
+ * A small range as the server withholds it: whole splits, single counts, chart days and a practice's
+ * row read from fewer than five reviews.
+ */
+export const withheldReviewOverview: ReviewOverview = {
+	...practiceReviewOverview,
+	buckets: practiceReviewOverview.buckets.map((bucket, day) =>
+		day % 4 === 1 ? { ...bucket, reviews: null, results: null, feedback: null } : bucket,
+	),
+	reviews: { complete: 8, partial: 0, failed: null, cancelled: 0, running: 1, queued: 0 },
+	results: { met: 21, notMet: null, doesNotApply: null, couldNotDetermine: 0 },
+	resultsMarkedIncorrect: null,
+	feedback: null,
+	practices: [
+		...practiceCounts.slice(0, 2).map((counts) => ({
+			...counts,
+			results: { ...counts.results, couldNotDetermine: null },
+			resultsMarkedIncorrect: null,
+		})),
+		...practiceCounts.slice(2, 3).map((counts) => ({
+			...counts,
+			results: null,
+			resultsMarkedIncorrect: null,
+			feedback: null,
+		})),
+	],
 };
 
 export function readyReviewOverview(
@@ -3145,6 +3144,7 @@ export const practiceReviewTiming: ReviewTiming = {
 		runUnsplit: 0,
 		posted: 12 / 878,
 	},
+	totalSharesUnavailable: null,
 	finished: { count: 51, medianSeconds: 866, p90Seconds: 1490 },
 	finishedShares: {
 		asked: 120 / 866,
@@ -3154,6 +3154,7 @@ export const practiceReviewTiming: ReviewTiming = {
 		runUnsplit: 0,
 		posted: null,
 	},
+	finishedSharesUnavailable: null,
 	read: { count: 11, medianSeconds: 67_020, p90Seconds: 90_000 },
 	waitingLong: 0,
 	finishedAfterMerge: 9,

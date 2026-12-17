@@ -28,11 +28,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private WebTestClient client;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private AccountRepository accounts;
@@ -285,7 +289,13 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         monitor.setWorkspace(workspace);
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
-        monitoredRepositories.save(monitor);
+        monitor = monitoredRepositories.save(monitor);
+        // The provider confirmed the repository public, so every member may read it in Activity.
+        jdbc.update("UPDATE repository SET visibility = 'PUBLIC', is_private = false WHERE id = ?", repository.getId());
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(), public_observation_at = now()"
+                        + " WHERE id = ?",
+                monitor.getId());
         activityEvents.insertIfAbsent(
                 id,
                 "issue-" + id,

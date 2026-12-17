@@ -10,7 +10,7 @@ import { statusValues } from "@/components/common/status-def";
 import { REVIEW_FILTER_MAX_LENGTH } from "@/components/practice-trace/trace-format";
 import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";
 import { DELIVERY_STATE_DEFS } from "@/components/practice-vocabulary/delivery-state-defs";
-import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/components/practice-vocabulary/feedback-location-defs";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
@@ -115,7 +115,7 @@ export const feedbackSearchSchema = z
 	.object({
 		...scope,
 		state: enumValues(statusValues(DELIVERY_STATE_DEFS)),
-		destination: enumValues(statusValues(FEEDBACK_DESTINATION_DEFS)),
+		destination: enumValues(statusValues(REVIEW_FEEDBACK_DESTINATION_DEFS)),
 		withheldFamily: enumValues(statusValues(WITHHOLDING_FAMILY_DEFS)),
 		location: z.enum(statusValues(FEEDBACK_LOCATION_DEFS)).optional().catch(undefined),
 		withdrawn: flag,
@@ -131,7 +131,6 @@ export const resultsSearchSchema = z
 		currentness: z.enum(CURRENTNESS_VALUES).optional().catch(undefined),
 		markedIncorrect: flag,
 		accepted: flag,
-		disagreed: flag,
 		// The endpoint's `sort`: the shared time order, or this list's own "Most actionable first". A
 		// link to a sibling tab carries only a time order (`carriedScope`).
 		order: z.enum(RESULT_SORTS).optional().catch(undefined),
@@ -145,7 +144,6 @@ export const problemsSearchSchema = z
 		currentness: z.enum(CURRENTNESS_VALUES).optional().catch(undefined),
 		markedIncorrect: flag,
 		accepted: flag,
-		disagreed: flag,
 	})
 	.transform(canonicalDateRange);
 
@@ -271,7 +269,6 @@ export function resultsQuery(
 		currentness: search.currentness,
 		markedIncorrect: search.markedIncorrect,
 		accepted: search.accepted,
-		disagreed: search.disagreed,
 		sort: search.order,
 	};
 }
@@ -291,7 +288,6 @@ export function problemsQuery(
 		currentness: search.currentness,
 		markedIncorrect: search.markedIncorrect,
 		accepted: search.accepted,
-		disagreed: search.disagreed,
 		sort: search.order,
 	};
 }

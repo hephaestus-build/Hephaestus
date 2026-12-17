@@ -4,7 +4,7 @@
  * elements itself and never accepts an index that a client made.
  *
  * Only the selected nodes and their children are read. Colour, authors, comments, plugin data and the file are never
- * read. A note's position comes from structure only: a sticky over a table stays a sticky, and no cell is guessed for it.
+ * read: of a fill, only whether it is an image. A note's position comes from structure only: a sticky over a table stays a sticky, and no cell is guessed for it.
  */
 
 /** A connector end is attached to a node, or only placed on the canvas. */
@@ -37,6 +37,8 @@ export interface CaptureNode {
 	) => { readonly text: { readonly characters: string } };
 	readonly connectorStart?: ConnectorEnd;
 	readonly connectorEnd?: ConnectorEnd;
+	/** A shape's fills, read only to tell a picture from a drawing. Figma gives a symbol for mixed fills. */
+	readonly fills?: readonly { readonly type: string }[] | symbol;
 }
 
 export type CapturedElement =
@@ -61,8 +63,23 @@ export type CapturedElement =
 			to: string | null;
 	  };
 
-/** What the capture left out, by reason. A review cannot claim that anything is absent while one of these is counted. */
-const LIMITATION_CODES = ["HIDDEN", "EXCLUDED", "NOT_CAPTURED"] as const;
+/**
+ * What the capture left out, by reason or by the kind of node it does not read. A review can say that something is
+ * absent from the text only when it names the left-out images, media, embeds and widgets as its limit, and never while
+ * anything else is counted: a drawing can be an arrow, and a hidden or unknown node can hold text. A stamp holds
+ * neither, and Hephaestus does not count it against the text.
+ */
+const LIMITATION_CODES = [
+	"HIDDEN",
+	"EXCLUDED",
+	"IMAGE",
+	"MEDIA",
+	"EMBED",
+	"WIDGET",
+	"DRAWING",
+	"STAMP",
+	"NOT_CAPTURED",
+] as const;
 export type LimitationCode = (typeof LIMITATION_CODES)[number];
 
 export interface SelectionDocument {
@@ -105,6 +122,45 @@ function normalizeText(value: string): string {
 }
 
 type Counts = Record<LimitationCode, number>;
+
+/** FigJam's drawn and vector nodes: marker strokes, lines, washi tape and plain shapes. */
+const DRAWN = new Set([
+	"HIGHLIGHT",
+	"VECTOR",
+	"LINE",
+	"WASHI_TAPE",
+	"RECTANGLE",
+	"ELLIPSE",
+	"POLYGON",
+	"STAR",
+	"BOOLEAN_OPERATION",
+]);
+
+/** Why a node that yields no element is left out: its kind, or NOT_CAPTURED for a kind the capture does not know. */
+function leftOutAs(node: CaptureNode): LimitationCode {
+	const { fills } = node;
+	if (typeof fills !== "symbol" && fills?.some((paint) => paint.type === "IMAGE") === true) {
+		return "IMAGE";
+	}
+	switch (node.type) {
+		case "MEDIA": {
+			return "MEDIA";
+		}
+		case "EMBED":
+		case "LINK_UNFURL": {
+			return "EMBED";
+		}
+		case "WIDGET": {
+			return "WIDGET";
+		}
+		case "STAMP": {
+			return "STAMP";
+		}
+		default: {
+			return DRAWN.has(node.type) ? "DRAWING" : "NOT_CAPTURED";
+		}
+	}
+}
 
 /** A table and each of its cells, row by row. A cell the member left out is counted, not written. */
 function tableElements(
@@ -179,7 +235,17 @@ export function captureSelection(
 ): SelectionDocument {
 	const elements: CapturedElement[] = [];
 	const ends = new Map<string, { from: string | undefined; to: string | undefined }>();
-	const counts: Counts = { HIDDEN: 0, EXCLUDED: 0, NOT_CAPTURED: 0 };
+	const counts: Counts = {
+		HIDDEN: 0,
+		EXCLUDED: 0,
+		IMAGE: 0,
+		MEDIA: 0,
+		EMBED: 0,
+		WIDGET: 0,
+		DRAWING: 0,
+		STAMP: 0,
+		NOT_CAPTURED: 0,
+	};
 
 	const visit = (node: CaptureNode, parent: string | null) => {
 		if (node.visible === false) {
@@ -217,7 +283,7 @@ export function captureSelection(
 		const element = leafElement(node, parent);
 		if (element === undefined) {
 			// Images, media, embeds, stamps, widgets and drawings yield no element, and nothing below them is read.
-			counts.NOT_CAPTURED += 1;
+			counts[leftOutAs(node)] += 1;
 			return;
 		}
 		elements.push(element);

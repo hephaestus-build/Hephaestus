@@ -4,7 +4,9 @@ import { type SubmitEvent, useState } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
 import type { EmailTestResponse } from "@/api/types.gen";
+import { InlineLink } from "@/components/common/InlineLink";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -81,32 +83,35 @@ export function InstanceEmailCard({ pending, result, onSendTest }: InstanceEmail
 							/>
 						</Field>
 					</FieldGroup>
-					{result && def ? (
-						<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-							<StatusBadge def={def} />
-							<span className="min-w-0 wrap-anywhere">
-								{result.outcome === "SENT" && hasText(result.to) ? (
-									<>
-										to <span className="font-medium text-foreground">{result.to}</span>
-										{hasText(result.messageId) ? (
-											<>
-												{" "}
-												· message ID <code className="text-xs">{result.messageId}</code>
-											</>
-										) : null}
-									</>
-								) : (
-									def.description
-								)}
-							</span>
-						</div>
-					) : null}
+					{/* In the page before the first result, so a screen reader announces each one. */}
+					<AlertRegion>
+						{result && def ? (
+							<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+								<StatusBadge def={def} />
+								<span className="min-w-0 wrap-anywhere">
+									{result.outcome === "SENT" && hasText(result.to) ? (
+										<>
+											to <span className="font-medium text-foreground">{result.to}</span>
+											{hasText(result.messageId) ? (
+												<>
+													{" "}
+													· message ID <code className="text-xs">{result.messageId}</code>
+												</>
+											) : null}
+										</>
+									) : (
+										def.description
+									)}
+								</span>
+							</div>
+						) : null}
+					</AlertRegion>
 					{result?.outcome === "SENT" && (
 						<p className="text-sm text-muted-foreground">
 							Choose your optional email notifications in{" "}
-							<Link to="/settings" className="underline underline-offset-4">
-								account settings
-							</Link>
+							<InlineLink render={<Link to="/settings" />} className="underline">
+								User settings
+							</InlineLink>
 							.
 						</p>
 					)}

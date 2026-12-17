@@ -23,6 +23,8 @@
  * the {@code project::spi} edge. What a mentor message rests on is a
  * {@link de.tum.cit.aet.hephaestus.conversation.TeamMessageSource}. Another module writes Hephaestus's messages
  * through {@link de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts}.
+ * A member's question is stored here, and {@link de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers} opens the
+ * request that answers it.
  */
 @ApplicationModule(
         displayName = "Conversation",
@@ -38,6 +40,7 @@
             "core::team-redaction",
             "core::web",
             "evidence",
+            "integration.core::items",
             "integration.core::spi",
             "practices::spi",
             "practices::weekly-digest",

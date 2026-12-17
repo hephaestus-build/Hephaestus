@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation.dto;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers.AnswerState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;
@@ -33,16 +34,23 @@ public record TeamEntryDTO(
     }
 
     /**
-     * A member's message. An erased member's message is {@code deleted}: it has no author and no text, and nothing
-     * shows it as anyone's.
+     * A member's message. The message of an erased member, or one that its author took back, is {@code deleted}: it has
+     * no author and no text, and nothing shows it as anyone's.
      */
     public record TeamMemberPartDTO(
             @Nullable TeamAuthorDTO author,
             @Nullable String text,
-            @Schema(requiredMode = RequiredMode.REQUIRED) boolean deleted) {
+            @Schema(requiredMode = RequiredMode.REQUIRED) boolean deleted,
+
+            @Schema(
+                    description = "WAITING while Hephaestus can still answer the question, NOT_ANSWERED when no answer"
+                            + " comes. Absent once the answer is in the discussion, for a question without a request, and for a"
+                            + " message that is not a question")
+            @Nullable
+            AnswerState answerState) {
         public TeamMemberPartDTO {
-            if (deleted && (author != null || text != null))
-                throw new IllegalArgumentException("A deleted message has no author and no text");
+            if (deleted && (author != null || text != null || answerState != null))
+                throw new IllegalArgumentException("A deleted message has no author, no text and no answer state");
         }
     }
 

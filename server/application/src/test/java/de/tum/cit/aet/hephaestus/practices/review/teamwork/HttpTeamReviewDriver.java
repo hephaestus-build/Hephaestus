@@ -80,7 +80,7 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
                 .uri(workspace + "/admin/team-projects/{team}/review-setup", team)
                 .headers(h -> h.setBearerAuth(staffToken))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("practiceId", practice, "requestKey", UUID.randomUUID()))
+                .bodyValue(Map.of("practiceIds", List.of(practice), "requestKey", UUID.randomUUID()))
                 .exchange()
                 .expectStatus()
                 .isCreated()

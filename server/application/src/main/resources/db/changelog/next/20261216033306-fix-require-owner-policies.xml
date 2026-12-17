@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797374040225-1" author="hephaestus">
+        <comment>Limit feedback card commands to their workspace. Person-data requests use the keys of the selected feedback across workspaces.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.card_command ENABLE ROW LEVEL SECURITY;
+CREATE POLICY card_command_owner ON public.card_command TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+
+-- A person-data request can include feedback that copied the person. Only its cleanup keys belong to that request.
+CREATE FUNCTION public.card_command_keys(feedback_ids uuid[])
+    RETURNS TABLE(operation_id uuid, workspace_id bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT c.operation_id, c.workspace_id FROM public.card_command c
+        WHERE c.feedback_id = ANY(feedback_ids) OR c.copy_feedback_id = ANY(feedback_ids)
+    $$;
+REVOKE ALL ON FUNCTION public.card_command_keys(uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.card_command_keys(uuid[]) TO hephaestus_app;
+
+-- Recheck the page owner on each export. A frozen key never grants access to the command.
+CREATE FUNCTION public.card_command_export(command_keys jsonb) RETURNS SETOF jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT jsonb_build_object('operation_id', c.operation_id, 'workspace_id', c.workspace_id)
+            || CASE WHEN f.person_account_id = public.current_owner_account() THEN jsonb_build_object(
+                'feedback_id', c.feedback_id, 'copy_feedback_id', c.copy_feedback_id,
+                'command', c.command, 'state', c.state, 'reason', c.reason,
+                'confirmed_at', c.confirmed_at, 'settled_at', c.settled_at)
+               ELSE '{}'::jsonb END
+        FROM jsonb_to_recordset(command_keys) AS k(operation_id uuid, workspace_id bigint)
+        JOIN public.card_command c USING (operation_id, workspace_id)
+        JOIN public.feedback f ON f.workspace_id=c.workspace_id AND f.id=c.feedback_id
+        ORDER BY c.operation_id
+    $$;
+REVOKE ALL ON FUNCTION public.card_command_export(jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.card_command_export(jsonb) TO hephaestus_app;
+]]></sql>
+        <rollback>
+            <sql>
+                DROP FUNCTION public.card_command_export(jsonb);
+                DROP FUNCTION public.card_command_keys(uuid[]);
+                DROP POLICY card_command_owner ON public.card_command;
+                ALTER TABLE public.card_command DISABLE ROW LEVEL SECURITY;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

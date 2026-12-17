@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemChecksSource;
@@ -45,6 +46,7 @@ public class ProductItemQuery {
     private final List<ItemChecksSource> checks;
     private final ObjectMapper mapper;
     private final List<ItemFingerprintReader> fingerprintReaders;
+    private final ScanScopes scanScopes;
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
         return rows.activeItem(workspaceId, itemId).map(row -> row.ref(workspaceId));
@@ -62,6 +64,11 @@ public class ProductItemQuery {
 
     public ItemRef require(long workspaceId, long itemId) {
         return find(workspaceId, itemId).orElseThrow(() -> new EntityNotFoundException("Item", Long.toString(itemId)));
+    }
+
+    /** Whether a scan reviews an item of this kind as a whole, such as a repository. */
+    public boolean isScanScope(ItemKind kind) {
+        return scanScopes.contains(kind);
     }
 
     /** The item kind's checks source and what it says for this review, or empty when the kind has no checks. */
@@ -130,15 +137,6 @@ public class ProductItemQuery {
     }
 
     /**
-     * Fingerprints of the currently readable source records, without a sandbox or a provider write.
-     *
-     * @param occasion the occasion that the capture being compared read: {@link ReviewSnapshot#occasion()}
-     */
-    public Map<SourceKind, String> fingerprints(ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion) {
-        return read(item, kinds, occasion, null).fingerprints();
-    }
-
-    /**
      * The current fingerprints of the item's sources, with why none could be read.
      *
      * @param unreadReason the capture code of the read that failed, {@code NO_CURRENT_WORK} for work that its source no
@@ -147,7 +145,14 @@ public class ProductItemQuery {
     public record FingerprintRead(
             Map<SourceKind, String> fingerprints, @Nullable String unreadReason) {}
 
-    /** A submitted version is the work to read. Other items use the source's current work. */
+    /**
+     * Fingerprints of the currently readable source records, without a sandbox or a provider write. An
+     * {@link ItemFingerprintReader} receives no submitted version, here or in {@link #sync}, so a kind of work that
+     * teams submit must have none.
+     *
+     * @param occasion the occasion that the capture being compared read: {@link ReviewSnapshot#occasion()}
+     * @param submittedVersion the version to read of work that a team submitted; null reads the source's current work
+     */
     public FingerprintRead read(
             ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion, @Nullable ItemVersion submittedVersion) {
         if (kinds.isEmpty()) return new FingerprintRead(Map.of(), null);
@@ -188,7 +193,7 @@ public class ProductItemQuery {
     }
 
     /**
-     * Brings this server's copy of what {@link #fingerprints} reads up to date with the provider. It may call the
+     * Brings this server's copy of what {@link #read} reads up to date with the provider. It may call the
      * provider, so it runs with no transaction; the read after it stays local.
      */
     public void sync(ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion) {

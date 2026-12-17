@@ -8,6 +8,10 @@ public enum ReviewOutcome {
     WRITTEN,
     SUBMITTED,
     NOTHING_TO_SAY,
+    /** A Not met result stays private only because it names no linked author: withheld feedback, not a pass. */
+    NO_LINKED_AUTHOR,
+    /** The review ended partial with nothing public to say: a capture or evidence failure is no pass. */
+    REVIEW_PARTIAL,
     SUPERSEDED,
     NOT_ENABLED,
     OWNER_UNAVAILABLE,
@@ -20,5 +24,12 @@ public enum ReviewOutcome {
     NO_CHECK_IN,
     ANSWER_INVALID,
     DIGEST_CONFLICT,
-    NOT_RUN
+    NOT_RUN,
+    /** Not one of the review's own observations fits the mentor's input budget, so nothing could rest on them. */
+    TOO_LARGE,
+    /**
+     * The model's output limit cut its last answer, so no reply could be read. A reasoning model can spend the limit on
+     * its reasoning: an admin raises the model's output limit or lowers its reasoning effort.
+     */
+    OUTPUT_LIMIT
 }

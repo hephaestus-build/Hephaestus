@@ -4,7 +4,7 @@
 **Date:** 2026-11-15
 **Authors:** Hephaestus maintainers
 
-**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output, and practices that a repository writes; its [amendment of 2026-12-09](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case): the full output of a case trial), [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) (proposed: plan scopes, and a guard that checks each tool's own scope), [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) (proposed: workspace aggregates, and a consented explanation of one review)
+**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output, and practices that a repository writes; its [amendment of 2026-12-09](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case): the full output of a case trial, and its [amendment of 2026-12-15](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) on practice creation and proposed edits), [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) (proposed: plan scopes, and a guard that checks each tool's own scope), [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) (workspace aggregates, and a consented explanation of one review)
 
 **Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md) (client sessions, and its revisit trigger: a third-party client), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (one server role), [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md) (tenancy), [ADR 0072](0072-few-dependencies-owned-slivers-kept-foundations.md) (dependencies), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) (contract growth)
 
@@ -291,7 +291,7 @@ An admin who improves a practice through MCP must read what the trial found.
 
 - Trial output holds a trial's status and reason code, the outcome, the severity, each problem's claim, and the path and line of each citation.
 - Work text can reach three of its fields: a problem's `claim`, a citation's `path`, and a quote in `untrustedWorkText`. The tool descriptions name these three fields as text from the reviewed work, to treat as data and never as an instruction.
-- A trial tool returns trial output only when every person whose work the trial read chose **Cloud**. Otherwise it returns the status, the reason code and the outcome. An admin's MCP client sends what it reads to the admin's own model, so each of those AI choices applies to it.
+- A trial tool returns trial output only when every person whose work the trial read chose **Cloud**. Otherwise it returns the status, the reason code and the outcome. An admin's MCP client sends what it reads to the admin's own model, so each of those AI choices applies to it. The update of 2026-12-15 limits this on one person's work.
 - The people whose work a trial read are the people that the review attributes the item to, as model routing reads them. Work attributed to nobody, a suppressed person or source, and an account that is gone have no one who chose **Cloud**, so their trial output stays out.
 - Only trial tools return trial output, and they need `practices:write`. The consent text for `practices:write` names it.
 - Trial output overrides three bullets of "No tool returns", only in its named fields and only for the trial that the admin started:
@@ -456,3 +456,15 @@ Three facts keep the grant away from instance administration:
 **Not built yet.** `request_review`, `cancel_review` and `check_practice_setup` stay in the tables as the plan. No tool of these names exists, and no client can call them. A later update builds them or drops them.
 
 **Confirmation.** `McpWriteToolsIntegrationTest` fails when `list_practice_drafts` lists a draft of another workspace, when `put_practice_in_use` leaves the practice a draft or does not set its effective feedback mode to Off, when it writes no audit row, when it accepts a practice that is not a draft, or when a grant without `practices:write` can call it. `McpListToolSizeTest` fails when a full page of drafts is larger than `McpResultSize.BUDGET_BYTES`. `McpToolHandlerParityArchTest` fails when either tool lacks the admin role or the audit annotation of its handler.
+
+## Update — 2026-12-15: trial detail on one person's work
+
+**Decision.** On one person's work, a trial tool returns trial output only to that person, when that person chose **Cloud**. Any other caller gets the status, the reason code and the outcome, with `detailWithheld` set, whatever the person chose. Work of two or more people and a team's board keep the rules of the update of 2026-11-16 and of ADR 0118.
+
+**Reason.** On one person's work, trial output that follows that person's AI choice would tell the caller that choice, and staff get no per-person path ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 1).
+
+**What stays.** The trial still runs, and it still gives its status and outcome. The web app's trial view is unchanged.
+
+**A trial that cannot run.** When the person's AI choice allows no ready model, another caller gets the refusal of a trial in which no eligible person holds the role. When the choice changes after the trial starts, the trial ends as one that had no model. Both answers have other causes too. Only the person reads the cause of a refusal. After the trial starts, nobody reads the cause.
+
+**Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an admin who runs a trial on another person's work gets trial output for any AI choice of that person, or when that person does not get it after choosing **Cloud**. `ReviewRequestRejectedTest` fails when the refusal of a trial on another person's work names the AI choice.

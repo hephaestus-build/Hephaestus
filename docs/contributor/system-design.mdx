@@ -228,7 +228,7 @@ It counts direct log dependencies and counter writes by owner. A separate list c
 The rule rejects direct writes to the console. The provider and assessment rules still apply to the approved ports.
 
 Start each debt list with `# debt: shrink-only`.
-`vp run gate:architecture-debt` compares each entry with the pull request base.
+`vp run gate:architecture-debt` compares each entry with the commit where your branch left `main`.
 An entry without a reason can only stay the same or shrink.
 For a new entry or a higher count, append ` | ` and a one-line reason for the reviewer.
 This also applies to a renamed entry and the first entries in a new list.
@@ -403,9 +403,11 @@ Practice Review requires a separate item source and citation verifier before it 
 
 ## Sign-in
 
-The server federates sign-in to GitHub or GitLab with Spring Security `oauth2Login`, then issues its own cookie-session JWT.
+The server uses Spring Security `oauth2Login` with GitHub, GitLab or an OpenID Connect provider.
+It then issues its own session JWT in a cookie.
 Slack and Outline are link-only identity providers.
-[ADR 0088](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) records the sign-in model, and [Auth architecture](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/auth-architecture.md) shows the request flow.
+[ADR 0187](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md) records the sign-in rules, including the decision to permit Figma sign-in.
+[Auth architecture](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/auth-architecture.md) shows the request flow.
 [Instance administration](./instance-admin) describes the recent-sign-in gate and support shares.
 
 ## Practice reviews

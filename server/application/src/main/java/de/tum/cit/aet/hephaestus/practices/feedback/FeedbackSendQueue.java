@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 import de.tum.cit.aet.hephaestus.core.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
@@ -12,16 +13,22 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkRestoreTarget;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -51,11 +58,22 @@ public class FeedbackSendQueue {
     private final WorkDeliveryTarget deliveryTargets;
     private final FeedbackBasisRepository basis;
     private final WorkCopyGenerationRepository generations;
+    private final ObjectProvider<CardCommandSettlement> commands;
 
     /** The newest send of a feedback, if it has one. */
     @Transactional
     public Optional<FeedbackSend> current(long workspaceId, UUID feedbackId) {
         return newest(workspaceId, feedbackId);
+    }
+
+    /** {@link #current} of many pieces of feedback in one read; a piece without a send has no entry. */
+    @Transactional
+    public Map<UUID, FeedbackSend> current(long workspaceId, Collection<UUID> feedbackIds) {
+        if (feedbackIds.isEmpty()) return Map.of();
+        var prefixes = feedbackIds.stream().map(FeedbackSendQueue::ownerPrefix).toList();
+        return actions.newestWithKeyPrefixes(workspaceId, prefixes).stream()
+                .map(action -> FeedbackSend.of(feedbackOf(action.idempotencyKey()), workspaceId, action))
+                .collect(Collectors.toMap(FeedbackSend::getFeedbackId, Function.identity()));
     }
 
     private Optional<FeedbackSend> newest(long workspaceId, UUID feedbackId) {
@@ -71,7 +89,10 @@ public class FeedbackSendQueue {
     @Transactional
     public void queue(Feedback row, FeedbackSendAction action, FeedbackSendState state) {
         if (state == FeedbackSendState.DONE) {
-            actions.cancelPendingWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
+            // A cancelled send ends without its adapter, so the open command of the copy settles here.
+            if (actions.cancelPendingWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId())) > 0)
+                commands.ifAvailable(
+                        settlement -> settlement.ended(row.getWorkspaceId(), row.getId(), ActionStopReason.WITHDRAWN));
             return;
         }
         enqueue(row, posting(row, action), null);
@@ -87,7 +108,9 @@ public class FeedbackSendQueue {
     }
 
     private static FeedbackSendAction posting(Feedback row, FeedbackSendAction action) {
-        return action == FeedbackSendAction.POST && row.getComposition().hasNonNull("editOf")
+        return action == FeedbackSendAction.POST
+                        && (row.getComposition().hasNonNull("editOf")
+                                || row.getComposition().hasNonNull("restoreProvisional"))
                 ? FeedbackSendAction.EDIT
                 : action;
     }
@@ -122,6 +145,11 @@ public class FeedbackSendQueue {
     @Transactional(propagation = Propagation.MANDATORY)
     public void follow(Feedback row, FeedbackSendAction action) {
         next(row, posting(row, action), null);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void adopt(Feedback row) {
+        next(row, FeedbackSendAction.EDIT, null);
     }
 
     private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {

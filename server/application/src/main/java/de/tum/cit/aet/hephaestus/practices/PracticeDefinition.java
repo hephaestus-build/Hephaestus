@@ -48,6 +48,19 @@ public record PracticeDefinition(
         Objects.requireNonNull(guidance);
     }
 
+    /** The context, evidence, judgement and limits of a review (ADR 0085). Switching the reviewer alone stays reversible. */
+    boolean changesCriteriaOf(PracticeDefinition current) {
+        return !name.equals(current.name)
+                || !Objects.equals(guidance.whyItMatters(), current.guidance.whyItMatters())
+                || !criteria.equals(current.criteria)
+                || !Objects.equals(appliesWhen, current.appliesWhen)
+                || about != current.about
+                || !reads.equals(current.reads)
+                || !Objects.equals(script, current.script)
+                || !Objects.equals(scan, current.scan)
+                || !reviewedBy.limits().equals(current.reviewedBy.limits());
+    }
+
     /** What a pair of this practice reads at {@code level}: each listed file as the scan names it, or the item itself. */
     public PracticeReads reads(PracticeLevel level) {
         return level == PracticeLevel.MEMBER ? Objects.requireNonNull(scan).reads() : reads;

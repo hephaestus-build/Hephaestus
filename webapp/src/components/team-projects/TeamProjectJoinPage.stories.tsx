@@ -14,7 +14,7 @@ const team: TeamProjectJoinView = {
 	disclosures: [
 		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 		"TEAM_HISTORY_IS_SHARED",
-		"COURSE_AI_RULE",
+		"TEAM_AI_RULE",
 		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 	],
 };
@@ -162,7 +162,7 @@ export const Reopen = meta.story({
 	args: { state: { status: "reopen" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Open the link again")).toBeVisible();
-		await expect(canvas.getByText(/no longer holds the join link/u)).toBeVisible();
+		await expect(canvas.getByText(/does not hold the join link/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Join" })).toBeNull();
 		await expect(canvas.queryByText("This link does not work")).toBeNull();
 		await expect(canvas.queryByText(/You joined/u)).toBeNull();

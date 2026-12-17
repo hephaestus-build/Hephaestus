@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796893239000-0" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="person_data_request" columnName="selections_json"/>
+            <columnExists tableName="person_data_request" columnName="counts_json"/>
+            <columnExists tableName="person_data_request" columnName="completed_json"/>
+        </preConditions>
+        <comment>A person-data request keys its selections, counts and receipts by store, and a server fails a request that names a store it does not know. The two unused mentor stores go in the next change set, so each request first loses their keys, and an open or failed erasure continues on the new release without them. Stopped upgrade only.</comment>
+        <sql splitStatements="false"><![CDATA[
+UPDATE person_data_request SET selections_json = (CAST(selections_json AS jsonb) - ARRAY['mentor_answer_vote', 'mentor_check_in_occurrence'])::text WHERE selections_json IS NOT NULL AND jsonb_exists_any(CAST(selections_json AS jsonb), ARRAY['mentor_answer_vote', 'mentor_check_in_occurrence']);
+UPDATE person_data_request SET counts_json = (CAST(counts_json AS jsonb) - ARRAY['mentor_answer_vote', 'mentor_check_in_occurrence'])::text WHERE jsonb_exists_any(CAST(counts_json AS jsonb), ARRAY['mentor_answer_vote', 'mentor_check_in_occurrence']);
+UPDATE person_data_request SET completed_json = (CAST(completed_json AS jsonb) - ARRAY['mentor_answer_vote', 'mentor_check_in_occurrence'])::text WHERE jsonb_exists_any(CAST(completed_json AS jsonb), ARRAY['mentor_answer_vote', 'mentor_check_in_occurrence']);
+        ]]></sql>
+        <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
+    </changeSet>
+    <changeSet id="1796893239000-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <or>
+                <tableExists schemaName="public" tableName="mentor_answer_vote"/>
+                <tableExists schemaName="public" tableName="mentor_check_in_occurrence"/>
+            </or>
+        </preConditions>
+        <comment>Remove two unused mentor stores: the answer votes and the check-in occurrences. No erasure function names them, and their rows go with the tables. If Liquibase commits the change before recording it, the two missing tables show that the change ran.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+DROP POLICY mentor_answer_vote_owner ON public.mentor_answer_vote;
+DROP POLICY mentor_check_in_occurrence_owner ON public.mentor_check_in_occurrence;
+        ]]></sql>
+        <dropTable schemaName="public" tableName="mentor_answer_vote" cascadeConstraints="false"/>
+        <dropTable schemaName="public" tableName="mentor_check_in_occurrence" cascadeConstraints="false"/>
+        <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release. Only the backup has the two mentor stores.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

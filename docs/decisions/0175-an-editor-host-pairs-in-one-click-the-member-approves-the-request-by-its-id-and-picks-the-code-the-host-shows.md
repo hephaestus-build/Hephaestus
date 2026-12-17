@@ -8,7 +8,9 @@
 
 **Amends:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md)
 
-**Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md), [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
+**Amended by:** [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md) (Figma signs in; the code pick stays)
+
+**Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md), [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
 
 **Relates to:** [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md)
 
@@ -140,10 +142,8 @@ Typing a code on the normal path then costs a step that adds no protection.
 ## Confirmation
 
 - `HostPairingIntegrationTest` covers the pairing state table, one test for each row. It also covers the request page. The three codes stay the same across reads, and a read spends no attempt. A wrong pick ends the request.
-- `HostGrantAuthenticationIntegrationTest` covers grant authority and credential separation. An outsider, a removed member, an expired grant and a revoked grant read nothing. The host API refuses an account session, and a route outside it refuses a team grant. It also has a revocation test for each event in rule 6.
-- `HostGrantStoreIntegrationTest` covers the store's checks, its cascades and the expiry sweep.
 - `HostPairingRateLimitIntegrationTest` covers the limits of rule 8 over HTTP.
-- `HostGrantPersonDataIntegrationTest` covers the pairing and grant store in the erasure inventory.
+- The update of 2026-12-09 names the tests of the credential, its store and its person data.
 
 ## Revisit trigger
 
@@ -171,3 +171,80 @@ Typing a code on the normal path then costs a step that adds no protection.
 - Figma `currentUser` as the identity, Figma OAuth, or a new identity provider. Each adds a sign-in that is not the Hephaestus account (ADR 0088).
 - A credential in a URL. An address leaks through history, logs and referrers.
 - A typed-code recovery route in January. It can return as its own pull request when a person needs it.
+
+## Update — 2026-12-09: a host's grant is an installed-client session
+
+Decision rules 1 and 3 to 10 change.
+The reason is a decision of the maintainers.
+A one-hour grant for one team project made a person pair again every hour, and one pairing for each team project.
+A host now holds a client session of ADR 0048, as the extension does.
+
+1. **One credential kind for the host.** A redeemed pairing opens a client session of a new kind, `FIGMA_PLUGIN`.
+   FigJam and Figma Design are one kind. Apollon gets its own kind later.
+   The session belongs to one person on one install, and it covers every team project of the person.
+   It carries a device label that the host sent when it asked to pair. Settings lists the session with that label.
+   The `host_grant` table, its store and its Settings section no longer exist. The earlier text of rule 1 about a separate grant store no longer applies.
+2. **The credentials stay apart.** The host token has its own audience and a `scope` claim, and it has no roles.
+   Only the host chain decodes that audience, and it accepts only a session of an editor-host kind. Every other route, and the MCP endpoint, refuses a host token. The host API refuses an account session, a browser-extension session and an MCP token.
+   A host request never has instance-admin rights.
+3. **The team is in the path, under its workspace.** A route that names a team is `/api/workspaces/{workspaceSlug}/host/teams/{teamId}/…`.
+   Every other route of a workspace is under that workspace too. `GET /api/host/teams` lists the person's team projects across workspaces.
+   Pairing, refresh and logout also stay under `/api/host/`. Thus, decision rule 7 now names two prefixes.
+   The host chain serves both, with one CORS rule and the same refusal of the session cookie.
+   The approval picks no team. The pairing keeps no team and no workspace. The approval page shows only the host kind, the device label, the time and three codes.
+4. **Rule 5 holds at every call, with the session as the credential.** Each call checks that the session is live and that the account is active.
+   It also checks that the workspace is active and that the account is a current member of the team and its workspace.
+   A failed workspace or membership check answers 404, like an unknown team.
+   So does a slug that is not the current slug of the team's workspace. A host path never redirects an old slug. An ended session or an account that is not active answers 401.
+   A person who leaves a team cuts that team at once. The session lives on for the person's other teams.
+5. **Scopes are fixed by kind, in code.** The host session may submit work, read the person's own and the team's feedback, and talk with the mentor.
+   It has no admin scope. Settings shows the scopes beside the session.
+6. **Rotation.** The refresh secret rotates at every refresh, as ADR 0048 decides. Reuse of a rotated secret ends the session.
+   An editor host has one exception. Figma runs one plugin instance for each open file, and the instances share storage without a lock.
+   For 60 seconds, the secret that the last refresh replaced answers `200` with a new access token only.
+   The session row records that secret at each rotation, under the session lock. The order of timestamps never picks it.
+   That answer has no refresh secret and rotates nothing. The host keeps the newest secret that it has in storage.
+   After 60 seconds, and for any older secret, reuse ends the session. The server counts each answer inside the grace, by client kind.
+   A holder of the replaced secret can therefore get access tokens inside those 60 seconds. Such a token works until the next rotation or until it expires, at most one access-token lifetime (24 hours by default).
+   The extension and MCP clients keep a grace of zero, so their behavior does not change.
+7. **Lifetime.** A host session lapses 30 days after its last refresh, and it ends 90 days after pairing. The access token keeps the store's lifetime.
+   Revocation is checked at every request, so the token lifetime is not a bound on authority.
+   A host that gets `401` on any call refreshes first. It pairs again only when the refresh answers `401`.
+   Thus, the end of an access token does not make a person pair again.
+8. **Revocation.** The member's revoke in Settings, signing out everywhere, a block, an erasure and an admin's revoke all end the host session through the client-session store.
+   The same events refuse the person's `APPROVED` pairing requests. Leaving a team does not end the session. It cuts that team (rule 4 of this update).
+9. **Redemption.** The server holds the account's share lock first and then the pairing row.
+   It opens the session and deletes the pairing in one transaction. A sign-out, a block or an erasure of the account therefore commits before the session exists, or ends it.
+10. **Limits.** Redemption, refresh and logout of a host share one limit for each IPv4 address or IPv6 /64.
+    This limit is apart from the one of the other installed clients, and it fails closed.
+    Its default lets several hosts behind one address poll every 5 seconds.
+11. **Person data.** The session store already holds installed-client sessions. Its export and erasure now include the device label.
+    The `host_pairing` store keeps its own entry. The migration drops `host_grant` and removes its store.
+    No release had a pairing route, so no release wrote a `host_grant` row. Release candidates did register the store, though.
+    An erasure from such a release names the store, and the new server does not register it.
+    The migration removes the store from every open erasure request, as the Outline content store went. A failed erasure can stay open for ever, so the upgrade never waits for one.
+12. **The transparency notice gates host calls too.** A host session of an account that has not completed the current notice
+    gets `428`, as the app does, on every route except pairing, refresh and logout. Those three name no session of the account.
+13. **The approval names the account that the page showed.** The approve and refuse bodies carry a required `expectedAccountId`.
+    Another tab can sign in as another account after the page rendered, and the request then carries that account's cookie.
+    The server compares the id with the signed-in account first. A mismatch answers `409` `account-changed`, counts no attempt and changes nothing.
+
+The option "A new kind of installed-client session", which [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) declined as option 1, is now chosen.
+Its cost was a second sign-in route for clients without a redirect. The pairing is that route, and it opens the same session store.
+
+### Confirmation of this update
+
+- `HostPairingIntegrationTest` covers the pairing state table, the approval and the redemption, one test for each row of the case table.
+  Two tests of rule 13 send another account's id with an approval and with a refusal.
+- `HostClientSessionIntegrationTest` covers the credential separation in both directions and rule 5 at every call.
+  It names two TEAM-PROOF cases: `shouldFailEveryHostCallAtOnceWhenTheSessionIsRevoked` and `shouldCutAccessToALeftTeamAtOnceAndKeepTheOthers`.
+- `ConsentSignInBootstrapIntegrationTest.shouldGateAHostSessionOnTheNoticeExceptAtPairingRefreshAndLogout` and `ConsentGateInterceptorTest.shouldAllowOnlyTheHostPairingRefreshAndLogoutBeforeConsent` cover rule 12: `428` on a team route, and no gate at pairing, refresh and logout.
+- `HostSessionRotationIntegrationTest` covers rotation, the grace, concurrent refresh and both lifetimes.
+  Its grace-order tests give two rotations tied and reversed timestamps: the older secret ends the session, and the recorded previous secret gets an access token. `ClientSessionIntegrationTest` proves that the extension keeps a grace of zero.
+- `ClientHostSessionsTest` proves that a failure of the session store is not an ended session.
+  `WorkspaceHostTeamControllerTest.shouldAnswerAnUnknownTeamWhenTheTeamWentAwayAfterTheCheck` proves that a team that goes during a call answers like an unknown team.
+- `WorkspaceContextFilterHostTest` proves that a renamed, suspended or left workspace answers the unknown-team `404` and never a redirect.
+- `HostClientSessionIntegrationTest.shouldRefuseAnApprovedPairingRequestWhenTheMemberSignsOneEditorOutInTheSettings` covers rule 8 for the Settings revoke.
+- `HostGrantRemovalMigrationTest` proves that the migration drops `host_grant` and removes its store from an `ERASING` or `FAILED` erasure without changing its state.
+- `HostSessionStoreIntegrationTest` covers the schema after the change, the export and the erasure.
+- `HostPairingRateLimitIntegrationTest` covers the limits over HTTP.

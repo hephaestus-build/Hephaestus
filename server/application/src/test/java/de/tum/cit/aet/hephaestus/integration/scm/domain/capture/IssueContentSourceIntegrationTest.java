@@ -210,7 +210,8 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                /* sameItemOnly= */ false);
     }
 
     private CaptureContribution capture(Issue issue, long workspaceId, IdentityProviderType providerType) {

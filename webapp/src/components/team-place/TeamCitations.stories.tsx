@@ -44,6 +44,16 @@ export const SourceGone = meta.story({
 	},
 });
 
+/** The server names no place for an available citation: the work is still there, so nothing says that it is gone. */
+export const WithoutPlace = meta.story({
+	args: { citations: [{ observationId: UNAVAILABLE_CITATION.observationId, available: true }] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("An observation, without a named place")).toBeVisible();
+		await expect(canvas.queryByText("No longer available")).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
+	},
+});
+
 /** A long label wraps at the reflow width. */
 export const LongLabel = meta.story({
 	globals: { viewport: { value: "reflow" } },

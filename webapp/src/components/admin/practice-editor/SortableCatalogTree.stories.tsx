@@ -234,7 +234,8 @@ function CatalogTreeHarness({
 						>
 							Actions
 						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end">
+						{/* Outside the row: `CatalogMoveActions` says why. */}
+						<DropdownMenuContent align="end" container={document.body}>
 							<DropdownMenuItem aria-disabled={!move.canMoveUp} onSelect={move.moveUp}>
 								Move up
 							</DropdownMenuItem>

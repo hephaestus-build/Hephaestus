@@ -41,7 +41,8 @@ export function WorkspaceFeedbackSendingSettings({
 				</CardTitle>
 				<CardDescription>
 					These settings apply to all comments and feedback from Hephaestus in the workspace. Each
-					practice’s feedback mode still decides whether its feedback waits for approval.
+					practice’s feedback mode and its Post on the work switch still decide whether a copy
+					appears on the work.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -50,9 +51,9 @@ export function WorkspaceFeedbackSendingSettings({
 						<AlertCircle />
 						<AlertTitle>Sending is paused</AlertTitle>
 						<AlertDescription>
-							Reviews and in-app feedback continue, but no comments or feedback leave Hephaestus.
-							Automatic feedback is not queued for later delivery. Pending approvals remain in the
-							review queue, and a workspace owner or admin can decide them after resuming.
+							Reviews continue, but no new feedback goes out: not on the work, not on practice
+							pages, and not in conversations. Feedback delivered before stays readable. When you
+							turn sending back on, feedback withheld during the pause is not sent.
 						</AlertDescription>
 					</Alert>
 				) : null}

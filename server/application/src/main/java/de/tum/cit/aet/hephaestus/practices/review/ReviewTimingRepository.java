@@ -14,8 +14,8 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
     int WINDOW_PAGE = 1000;
 
     /**
-     * The reviews whose timings the reader may see. A hidden review is left out: its durations and its place in a
-     * narrow window are exact timings (ADR 0125 decision 14).
+     * The reviews whose timings the reader may see. Hidden reviews are left out here, and ended reviews in
+     * {@link ReviewTimingFactsQueryService#window} (ADR 0167).
      */
     @Query(value = """
         SELECT q.id,q.created_at AS createdAt FROM review q WHERE q.workspace_id=:workspaceId AND q.origin<>'TRIAL'
@@ -33,10 +33,12 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
             @Nullable UUID afterId);
 
     @Query(
-            value = "SELECT COUNT(*) FROM feedback f WHERE f.workspace_id=:workspaceId AND f.stop_reason='ITEM_MERGED'"
+            value = "SELECT COUNT(*) AS pieces, COUNT(DISTINCT f.review_id) AS reviews FROM feedback f"
+                    + " WHERE f.workspace_id=:workspaceId AND f.stop_reason='ITEM_MERGED'"
                     + " AND f.created_at>=:from AND f.created_at<:to AND " + TeamAudience.FEEDBACK_READABLE,
             nativeQuery = true)
-    long withheldAfterMerge(long workspaceId, Instant from, Instant to, String readableTeams, String endedReviews);
+    WithheldRow withheldAfterMerge(
+            long workspaceId, Instant from, Instant to, String readableTeams, String endedReviews);
 
     @Query(
             value = """
@@ -52,7 +54,7 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
                     AND d.feedback_id=f.id AND d.action='APPROVE') AND\s""" + TeamAudience.FEEDBACK_READABLE + """
                 ) AS firstPostedAt,
                (SELECT MIN(f.delivered_at) FROM feedback f WHERE f.workspace_id=r.workspace_id
-                  AND f.review_id=r.id AND f.destination IN ('PRACTICE_PAGE','CONVERSATION')
+                  AND f.review_id=r.id AND f.destination='PRACTICE_PAGE'
                   AND\s""" + TeamAudience.FEEDBACK_READABLE + """
                 ) AS firstReadAt
         FROM review r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id
@@ -61,6 +63,12 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
         """,
             nativeQuery = true)
     List<TimelineRow> timelines(long workspaceId, Collection<UUID> ids, String readableTeams, String endedReviews);
+
+    interface WithheldRow {
+        long getPieces();
+
+        long getReviews();
+    }
 
     interface CursorRow {
         UUID getId();

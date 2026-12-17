@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
@@ -37,6 +38,29 @@ class PracticeTraceDeriverTest {
         assertThat(trace.withheldReasons())
                 .singleElement()
                 .satisfies(r -> assertThat(r.reason()).isEqualTo("SOURCE_UNAVAILABLE"));
+    }
+
+    @Test
+    void shouldNotSayThatAPersonsConsentIsMissing() {
+        var assignment = ReviewPractice.builder()
+                .workspaceId(1)
+                .reviewId(UUID.randomUUID())
+                .practiceId(1)
+                .status(ReviewPracticeStatus.WITHHELD)
+                .reason(ReviewWithholdings.CONSENT_WITHHELD)
+                .build();
+        var trace = PracticeTraceDeriver.derive(new TraceInputs(
+                "practice",
+                DefinitionTestFixtures.definition().reviewOn(),
+                DefinitionTestFixtures.definition().about(),
+                true,
+                FeedbackMode.AUTOMATIC,
+                null,
+                assignment,
+                List.of()));
+        assertThat(trace.withheldReasons())
+                .singleElement()
+                .satisfies(r -> assertThat(r.reason()).isEqualTo(ReviewWithholdings.ROLE_UNAVAILABLE));
     }
 
     @Test

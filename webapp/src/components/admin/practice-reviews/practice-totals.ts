@@ -1,20 +1,30 @@
-import type { ReviewFeedbackCounts, ReviewOverview, ReviewPracticeCounts } from "@/api/types.gen";
+import type {
+	ReviewOverview,
+	ReviewOverviewFeedbackCounts,
+	ReviewPracticeCounts,
+} from "@/api/types.gen";
+import { exactCount, shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 
 import { familyCount, resultSlots, slotsTotal } from "./review-outcomes";
 
 export interface PracticeTotals {
-	results: number;
-	notMet: number;
-	doesNotApply: number;
-	couldNotDetermine: number;
-	markedIncorrect: number;
-	/** Pieces of feedback delivered, each once, as the Feedback tile counts them. */
-	feedbackDelivered: number;
-	/** What Feedback delivered is out of: every piece composed, each once (`feedbackComposed`). */
-	feedbackComposed: number;
+	/** The observation figures; `null` where the server withholds the range's whole split. */
+	results: {
+		total: ShownSum;
+		notMet: ShownSum;
+		doesNotApply: ShownSum;
+		couldNotDetermine: ShownSum;
+		markedIncorrect: ShownSum;
+	} | null;
+	/** Pieces of feedback delivered, each once, as the Feedback tile counts them; `null` as above. */
+	feedback: {
+		delivered: ShownSum;
+		/** What Feedback delivered is out of: every piece composed, each once (`feedbackComposed`). */
+		composed: ShownSum;
+	} | null;
 	/** What the Feedback delivered column adds up to over every practice, hidden or shown. */
-	feedbackDeliveredInRows: number;
-	hidden: { practices: number; results: number };
+	feedbackDeliveredInRows: ShownSum;
+	hidden: { practices: number; results: ShownSum };
 }
 
 /**
@@ -23,18 +33,35 @@ export interface PracticeTotals {
  * it and would count the same feedback twice. So "6 of 9" reads as the share of the feedback written
  * that reached the developer, and a practice whose feedback is mostly withheld or waiting shows it.
  */
-export function feedbackComposed(counts: ReviewFeedbackCounts): number {
-	return (
-		counts.ready +
-		counts.delivered +
-		counts.unconfirmed +
-		counts.withheld +
-		counts.rejected +
-		counts.failed
+export function feedbackComposed(counts: ReviewOverviewFeedbackCounts): ShownSum {
+	return shownSum(
+		[
+			counts.ready,
+			counts.delivered,
+			counts.unconfirmed,
+			counts.withheld,
+			counts.rejected,
+			counts.failed,
+		].map(shownFigure),
 	);
 }
 
-const resultsOf = (counts: ReviewPracticeCounts) => slotsTotal(resultSlots(counts.results));
+/** A row the server withholds: neither its observations nor its feedback is counted. */
+export function isWithheldRow({
+	results,
+	feedback,
+}: Pick<ReviewPracticeCounts, "results" | "feedback">): boolean {
+	return results === null && feedback === null;
+}
+
+/** A withheld split adds one missing part to a sum over rows, since it has no number to give. */
+const withheldSplit = shownFigure(null);
+
+const resultsOf = ({ results }: ReviewPracticeCounts) =>
+	results === null ? withheldSplit : slotsTotal(resultSlots(results));
+
+const deliveredOf = ({ feedback }: ReviewPracticeCounts) =>
+	feedback === null ? withheldSplit : familyCount(feedback, "DELIVERED");
 
 /** The totals of the range, with the rows on screen to tell how much the filters hide. */
 export function practiceTotals(
@@ -43,26 +70,37 @@ export function practiceTotals(
 ): PracticeTotals {
 	const shownSlugs = new Set(shown.map((counts) => counts.practiceSlug));
 	const hiddenRows = overview.practices.filter((counts) => !shownSlugs.has(counts.practiceSlug));
+	const { results, resultsMarkedIncorrect, feedback } = overview;
 	return {
-		results: slotsTotal(resultSlots(overview.results)),
-		notMet: overview.results.notMet,
-		doesNotApply: overview.results.doesNotApply,
-		couldNotDetermine: overview.results.couldNotDetermine,
-		markedIncorrect: overview.resultsMarkedIncorrect,
-		feedbackDelivered: familyCount(overview.feedback, "DELIVERED"),
-		feedbackComposed: feedbackComposed(overview.feedback),
-		feedbackDeliveredInRows: overview.practices.reduce(
-			(sum, counts) => sum + familyCount(counts.feedback, "DELIVERED"),
-			0,
-		),
+		results: results && {
+			total: slotsTotal(resultSlots(results)),
+			notMet: shownFigure(results.notMet),
+			doesNotApply: shownFigure(results.doesNotApply),
+			couldNotDetermine: shownFigure(results.couldNotDetermine),
+			markedIncorrect: shownFigure(resultsMarkedIncorrect),
+		},
+		feedback: feedback && {
+			delivered: familyCount(feedback, "DELIVERED"),
+			composed: feedbackComposed(feedback),
+		},
+		feedbackDeliveredInRows: shownSum(overview.practices.map(deliveredOf)),
 		hidden: {
 			practices: hiddenRows.length,
-			results: hiddenRows.reduce((sum, counts) => sum + resultsOf(counts), 0),
+			results: shownSum(hiddenRows.map(resultsOf)),
 		},
 	};
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** ", with 4 observations", "at least" where some are withheld, and nothing where all are. */
+function hiddenResultsNote({ count, missing }: ShownSum): string {
+	if (missing > 0 && count === 0) {
+		return "";
+	}
+	const results = plural(count, "observation", "observations");
+	return `, with ${missing > 0 ? "at least " : ""}${results}`;
+}
 
 /**
  * Where the rows and the totals row differ, and why, one sentence each: nothing when the rows add up
@@ -72,12 +110,15 @@ export function practiceTotalsNotes(totals: PracticeTotals): string[] {
 	const notes: string[] = [];
 	if (totals.hidden.practices > 0) {
 		notes.push(
-			`The totals include ${plural(totals.hidden.practices, "practice", "practices")} that the filters hide, with ${plural(totals.hidden.results, "observation", "observations")}.`,
+			`The totals include ${plural(totals.hidden.practices, "practice", "practices")} that the filters hide${hiddenResultsNote(totals.hidden.results)}.`,
 		);
 	}
-	if (totals.feedbackDeliveredInRows !== totals.feedbackDelivered) {
+	// Only two whole numbers can be said to differ.
+	const inRows = exactCount(totals.feedbackDeliveredInRows);
+	const delivered = exactCount(totals.feedback?.delivered ?? null);
+	if (inRows !== undefined && delivered !== undefined && inRows !== delivered) {
 		notes.push(
-			`Feedback delivered adds up to ${totals.feedbackDeliveredInRows} across the practices, but ${plural(totals.feedbackDelivered, "piece was", "pieces were")} delivered. A piece about several practices counts in the row of each, and a piece about no practice counts in none.`,
+			`Feedback delivered adds up to ${inRows} across the practices, but ${plural(delivered, "piece was", "pieces were")} delivered. A piece about several practices counts in the row of each, and a piece about no practice counts in none.`,
 		);
 	}
 	return notes;

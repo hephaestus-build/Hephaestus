@@ -28,6 +28,7 @@ class IntegrationMessageDispatcherTest extends BaseUnitTest {
                 new IntegrationMessageDispatcher(new IntegrationMessageHandlerRegistry(List.of()), ALL_PARSERS);
 
         assertThat(dispatcher.dispatch("github.acme.foo.issues")).isEmpty();
+        assertThat(dispatcher.claimableProviders()).isEmpty();
     }
 
     @Test
@@ -79,6 +80,10 @@ class IntegrationMessageDispatcherTest extends BaseUnitTest {
 
         Optional<IntegrationMessageHandler> resolved = dispatcher.dispatch("github.acme.foo.issues");
         assertThat(resolved).contains(handler);
+        assertThat(dispatcher.claimableProviders()).containsExactly("github");
+        assertThat(new IntegrationMessageDispatcher(new IntegrationMessageHandlerRegistry(List.of(handler)), List.of())
+                        .claimableProviders())
+                .isEmpty();
     }
 
     @Test
@@ -89,6 +94,7 @@ class IntegrationMessageDispatcherTest extends BaseUnitTest {
                 new RecordingHandler(new EventTypeKey(IntegrationKind.GITHUB, "repository.issues"), false);
         IntegrationMessageDispatcher dispatcher =
                 new IntegrationMessageDispatcher(new IntegrationMessageHandlerRegistry(List.of(disabled)), ALL_PARSERS);
+        assertThat(dispatcher.claimableProviders()).isEmpty();
 
         assertThat(dispatcher.dispatch("github.acme.foo.issues")).isEmpty();
     }

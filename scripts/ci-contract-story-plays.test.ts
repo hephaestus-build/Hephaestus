@@ -123,14 +123,16 @@ const playsRun = (inputs: Record<string, string>) =>
 	jobRuns(quality, "webapp-story-plays", "pull_request", {}, false, {
 		should_skip: "false",
 		light_tier: "false",
+		draft_tier: "false",
 		story_plays: "false",
 		...inputs,
 	});
 
-void test("the plays run only when selected, and a stacked layer's light tier skips them", () => {
+void test("the plays run only when selected, and the light and draft tiers skip them", () => {
 	assert.equal(playsRun({ story_plays: "true" }), true);
 	assert.equal(playsRun({}), false);
 	assert.equal(playsRun({ story_plays: "true", light_tier: "true" }), false);
+	assert.equal(playsRun({ story_plays: "true", draft_tier: "true" }), false);
 	assert.equal(playsRun({ story_plays: "true", should_skip: "true" }), false);
 });
 
@@ -170,6 +172,7 @@ void test("the nightly run checks the plays on main and nothing else of the qual
 		jobRuns(quality, job, "schedule", {}, false, {
 			should_skip: "false",
 			light_tier: "false",
+			draft_tier: "false",
 			pmd_canary: "false",
 			...inputs,
 		});

@@ -737,6 +737,40 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """, nativeQuery = true)
     List<UUID> lockTreesOf(@Param("ids") UUID[] ids);
 
+    /**
+     * Removes the model's reasoning (its thinking blocks, and the thought signature of a tool call) from every assistant
+     * message in each tree that holds one of these entries: its main conversation with the threads. No request reads
+     * stored reasoning ({@link ConversationContextPathBuilder}), and the reasoning that a turn wrote after it read an
+     * entry can hold that entry's words.
+     */
+    @WorkspaceAgnostic("Person erasure and Slack removal redact entries by id across the workspaces they name")
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            WITH roots AS (
+                SELECT COALESCE(c.parent_conversation_id, c.id) AS id
+                FROM conversation_entry x JOIN conversation c ON c.id = x.conversation_id
+                WHERE x.id = ANY(CAST(:ids AS uuid[]))
+            ), reasoning AS (
+                SELECT e.id FROM conversation_entry e
+                CROSS JOIN LATERAL jsonb_array_elements(
+                    CASE WHEN jsonb_typeof(e.payload -> 'message' -> 'content') = 'array'
+                         THEN e.payload -> 'message' -> 'content' ELSE jsonb_build_array() END) AS blocks (b)
+                WHERE e.conversation_id IN (
+                          SELECT t.id FROM conversation t
+                          WHERE t.id IN (SELECT id FROM roots) OR t.parent_conversation_id IN (SELECT id FROM roots))
+                  AND e.payload -> 'message' ->> 'role' = 'assistant'
+                  AND (b ->> 'type' = 'thinking' OR b -> 'thoughtSignature' IS NOT NULL)
+            )
+            UPDATE conversation_entry e
+               SET payload = jsonb_set(e.payload, '{message,content}', COALESCE((
+                   SELECT jsonb_agg(
+                       CASE WHEN jsonb_typeof(b) = 'object' THEN b - 'thoughtSignature' ELSE b END ORDER BY n)
+                   FROM jsonb_array_elements(e.payload -> 'message' -> 'content') WITH ORDINALITY AS blocks (b, n)
+                   WHERE b ->> 'type' IS DISTINCT FROM 'thinking'), jsonb_build_array()))
+             WHERE e.id IN (SELECT id FROM reasoning)
+            """, nativeQuery = true)
+    int dropReasoningInTreesOf(@Param("ids") UUID[] ids);
+
     /** The entries among these that still hold words. */
     @WorkspaceAgnostic("Person erasure and Slack removal redact entries by id across the workspaces they name")
     @Query(value = """
@@ -953,6 +987,22 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             WHERE e.id = ANY(CAST(:ids AS uuid[])) AND c.account_id = :accountId
             """, nativeQuery = true)
     List<UUID> ownedAmong(@Param("ids") UUID[] ids, @Param("accountId") long accountId);
+
+    /**
+     * Whether an entry of this conversation, or of the main conversation of this thread, was edited at or after
+     * {@code since}: the entries that a turn's path reads.
+     */
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM conversation_entry e
+                JOIN conversation c ON c.id = :conversationId AND c.workspace_id = :workspaceId
+                WHERE e.workspace_id = :workspaceId AND e.edited_at >= :since
+                  AND (e.conversation_id = c.id OR e.conversation_id = c.parent_conversation_id))
+            """, nativeQuery = true)
+    boolean editedInPathSince(
+            @Param("workspaceId") Long workspaceId,
+            @Param("conversationId") UUID conversationId,
+            @Param("since") Instant since);
 
     /** How many of these entries are redacted, or were edited at or after {@code since}. */
     @Query(value = """

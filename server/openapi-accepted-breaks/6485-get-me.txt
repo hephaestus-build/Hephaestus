@@ -1,0 +1,2 @@
+# PR #6485 removes the workspace setting that required members to make an AI choice.
+in API GET /workspaces/{workspaceSlug}/onboarding/me removed the required property `aiChoiceRequired` from the response with the `200` status

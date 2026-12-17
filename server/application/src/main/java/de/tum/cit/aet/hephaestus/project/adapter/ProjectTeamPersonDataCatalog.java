@@ -21,10 +21,10 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * A person's project teams, the team decisions that they recorded (ADR 0165), and an admin's removals of the person
- * that refuse their way back through an older join link. An erasure deletes the memberships, and the database removes
- * the person's host grants and pairing requests with them. The person's submitted versions stay with their teams, and
- * their notes are gone by then. A decision is the team's record: it keeps its note and loses its author. The removals
- * are deleted: an erased account cannot sign in to use a link.
+ * that refuse their way back through an older join link. An erasure deletes the memberships, and the person's editor
+ * sessions keep no access to a team that the person left (ADR 0175). The person's submitted versions stay with their
+ * teams, and their notes are gone by then. A decision is the team's record: it keeps its note and loses its author. The
+ * removals are deleted: an erased account cannot sign in to use a link.
  *
  * <p>Export and erasure reach placements that applied to the account. They also reach pending placements that match
  * the account's stored identifier for the same login registration. The placement store runs before the identity

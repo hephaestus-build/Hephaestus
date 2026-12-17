@@ -19,6 +19,9 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const shares = within(canvas.getByRole("list", { name: "Your support shares" }));
 		await expect(shares.getAllByRole("listitem")).toHaveLength(3);
+		for (const label of ["Active", "Expired", "Revoked"]) {
+			await expect(shares.getByText(label)).toBeVisible();
+		}
 		await expect(shares.getByText(/Read 2 times/u)).toBeVisible();
 		await expect(shares.getAllByRole("button", { name: "Revoke" })).toHaveLength(1);
 		await userEvent.click(shares.getByRole("button", { name: "Revoke" }));

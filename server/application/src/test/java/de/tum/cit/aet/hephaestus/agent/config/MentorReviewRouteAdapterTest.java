@@ -79,6 +79,27 @@ class MentorReviewRouteAdapterTest {
                 .isEqualTo(new RouteAdmission.Refused("NOT_TEAM_MODEL"));
     }
 
+    /** A team's call is on the model that its review routes to, in this workspace: no other model, scope or team. */
+    @Test
+    void shouldRouteATeamsCallOnlyToTheCourseApprovedModel() {
+        var approved = new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 22L, 21L, WORKSPACE);
+        assertThat(routes.routesTeam(TEAM, approved))
+                .as("a model the course did not approve")
+                .isFalse();
+
+        when(routing.isTeamModel(WORKSPACE, workspace)).thenReturn(true);
+
+        assertThat(routes.routesTeam(TEAM, approved)).isTrue();
+        assertThat(routes.routesTeam(
+                        TEAM, new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 22L, 99L, WORKSPACE)))
+                .as("another model")
+                .isFalse();
+        assertThat(routes.routesTeam(
+                        TEAM, new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 22L, 21L, WORKSPACE)))
+                .as("the same ids in the other catalogue")
+                .isFalse();
+    }
+
     /** Team work that no team AI rule permits is refused for every scope before any route is read. */
     @Test
     void shouldRefuseTeamWorkThatNoTeamAiRulePermitsBeforeItReadsARoute() {

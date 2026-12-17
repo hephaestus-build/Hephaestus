@@ -21,5 +21,7 @@ public record FeedbackResponseRequestDTO(
 
         @Nullable
         @Size(max = 2000)
-        @Schema(description = "Optional explanation; required when resolution is DISAGREE.", maxLength = 2000)
+        @Schema(
+                description = "Optional note. Only the recipient reads it, a disagreement's included.",
+                maxLength = 2000)
         String comment) {}

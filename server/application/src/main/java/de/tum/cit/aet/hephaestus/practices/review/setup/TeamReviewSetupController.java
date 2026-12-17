@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * A workspace admin offers a team project the practice that reviews its work (ADR 0165). Every route answers 404 while
+ * A workspace admin offers a team project the practices that review its work (ADR 0165). Every route answers 404 while
  * team mentoring is off in the workspace, as the other team project routes do.
  */
 @WorkspaceScopedController
@@ -44,13 +44,17 @@ public class TeamReviewSetupController {
     @PostMapping
     @Operation(
             operationId = "offerTeamReviewSetup",
-            summary = "Offer a team project one practice as its review setup",
-            description = "Each offer is a new setup and replaces the team's last one. A review that already started"
-                    + " keeps the setup it started with.")
+            summary = "Offer a team project a set of practices as its review setup",
+            description = "Offer a set of practices that review the same kind of team work. Each new offer replaces the"
+                    + " team's last setup. A review that already started keeps its setup.")
     @ApiResponse(
             responseCode = "201",
-            description = "The setup, new or offered earlier with the same request key, team and practice",
+            description = "The setup, new or offered earlier with the same request key, team and set of practices",
             content = @Content(schema = @Schema(implementation = TeamReviewSetupDTO.class)))
+    @ApiResponse(
+            responseCode = "400",
+            description = "Choose 1 to 20 distinct positive practice IDs and supply a request key",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
             description =
@@ -63,14 +67,14 @@ public class TeamReviewSetupController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "422",
-            description = "The practice does not review team work",
+            description = "The practices do not all review the same kind of team work",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_PROJECT")
     public ResponseEntity<TeamReviewSetupDTO> offer(
             WorkspaceContext workspace,
             @PathVariable UUID teamId,
             @Valid @RequestBody OfferTeamReviewSetupRequestDTO request) {
-        var setup = teamSetups.offer(workspace.id(), teamId, request.practiceId(), request.requestKey());
+        var setup = teamSetups.offer(workspace.id(), teamId, request.practiceIds(), request.requestKey());
         return ResponseEntity.status(HttpStatus.CREATED).body(setup);
     }
 

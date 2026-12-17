@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  * its new token and revoke it — or waits and sees the revocation. Pending sign-in handoffs are burned,
  * installed-client sessions are ended, and issued tokens are revoked in the same transaction. Each
  * {@link AccountSessionRevocationContributor} ends its own credentials there too, also when the caller keeps its own
- * session: a host's team grant is never the caller's session (ADR 0166).
+ * session: an editor host's session is never the caller's own session (ADR 0175).
  */
 @ConditionalOnServerRole
 @Service
@@ -73,6 +73,18 @@ public class SessionRevocation {
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockAccount(Long accountId) {
         accountRepository.lockStatusForUpdate(accountId);
+    }
+
+    /**
+     * Refuses the approved pairing requests of an account that signed one editor host out. The caller holds the
+     * account's share lock in its transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void refuseApprovedPairings(Long accountId) {
+        Instant now = clock.instant();
+        for (AccountSessionRevocationContributor contributor : contributors) {
+            contributor.revokeEditorHostSession(accountId, now);
+        }
     }
 
     /**

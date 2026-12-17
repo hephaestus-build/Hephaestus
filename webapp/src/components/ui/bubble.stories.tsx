@@ -2,7 +2,9 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Bubble, BubbleContent, BubbleGroup, BubbleReactions } from "@/components/ui/bubble";
+import { contrastRatio } from "@/stories/contrast";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { themeColor } from "@/stories/theme-color";
 
 const longText = "74bb30bf510e3d88af1ef712c4a4e6d2038221f9a7f840b3ff4ebc9ccaa6d2cf";
 
@@ -78,3 +80,33 @@ export const RightToLeft = meta.story({
 		await expectNoPageOverflow();
 	},
 });
+
+const MENTOR_LINE = "Your tests describe the bug. Now let the fix make them pass.";
+
+/** The mentor's voice: a heavy edge and the brand's offset shadow, with text at 4.5:1 or more. */
+export const Speech = meta.story({
+	args: {
+		variant: "speech",
+		children: (
+			<>
+				<span id="bubble-author">Hephaestus</span>
+				<BubbleContent render={<p />}>{MENTOR_LINE}</BubbleContent>
+			</>
+		),
+	},
+	play: async ({ canvas }) => {
+		const bubble = canvas.getByRole("group", { name: "Hephaestus" });
+		const content = within(bubble).getByText(MENTOR_LINE);
+		const style = getComputedStyle(content);
+		await expect(bubble).toHaveAttribute("data-variant", "speech");
+		await expect(style.borderTopWidth).toBe("2px");
+		await expect(style.borderTopColor).toBe(themeColor(content, "foreground", "border-top-color"));
+		await expect(style.boxShadow).toContain(themeColor(content, "brand", "color"));
+		await expect(contrastRatio(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+		await expect(Number.parseFloat(style.borderBottomLeftRadius)).toBeLessThan(
+			Number.parseFloat(style.borderBottomRightRadius),
+		);
+	},
+});
+
+export const SpeechDark = meta.story({ ...Speech.input, globals: { theme: "dark" } });

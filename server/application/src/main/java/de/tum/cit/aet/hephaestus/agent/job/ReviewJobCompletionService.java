@@ -95,7 +95,9 @@ public class ReviewJobCompletionService {
         var ended = job.getStatus() == ReviewJobStatus.CANCELLED
                 ? job.getCancellationReason() == ReviewJobCancellationReason.NO_SANDBOX_ROOM
                         ? ReviewStopReason.NO_SANDBOX_ROOM
-                        : ReviewStopReason.CANCELLED
+                        : job.getCancellationReason() == ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN
+                                ? ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN
+                                : ReviewStopReason.CANCELLED
                 : job.getStatus() == ReviewJobStatus.TIMED_OUT
                         ? ReviewStopReason.TIMED_OUT
                         : RefusalOutcome.PROVIDER_UNAVAILABLE.name().equals(outcome)

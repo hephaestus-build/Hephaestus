@@ -1,4 +1,5 @@
 import type { GroupRef, PracticePageFeedback } from "@/api/types.gen";
+import { toCopySummary } from "@/components/practice-profile/own-copy-on-the-work";
 import {
 	count,
 	type FeedbackTextSegment,
@@ -124,5 +125,6 @@ export function toFeedbackCard(
 		// The wire does not say when feedback was withdrawn, so a withdrawn card keeps its own day.
 		timestamp: closure?.at ?? feedback.preparedAt,
 		preparedAt: feedback.preparedAt,
+		copySummary: feedback.copy ? toCopySummary(feedback.copy) : undefined,
 	};
 }

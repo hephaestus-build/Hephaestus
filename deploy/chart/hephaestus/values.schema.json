@@ -1234,11 +1234,13 @@
 				"browserFaultReports",
 				"pageTools",
 				"mcpEnabled",
+				"mentorReviewEnabled",
 				"sync",
 				"credentialKey",
 				"systemKey",
 				"auth",
 				"github",
+				"figma",
 				"gitlab",
 				"slack",
 				"outline",
@@ -1349,6 +1351,9 @@
 					"type": "boolean"
 				},
 				"mcpEnabled": {
+					"type": "boolean"
+				},
+				"mentorReviewEnabled": {
 					"type": "boolean"
 				},
 				"sync": {
@@ -1540,6 +1545,18 @@
 						},
 						"appInstallationUrl": {
 							"$ref": "#/definitions/text"
+						}
+					}
+				},
+				"figma": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["oauthClientId"],
+					"properties": {
+						"oauthClientId": {
+							"type": "string",
+							"maxLength": 512,
+							"description": "Set the Figma app client ID to offer account linking. Store FIGMA_OAUTH_CLIENT_SECRET in the release Secret. Leave the ID empty to skip setup."
 						}
 					}
 				},

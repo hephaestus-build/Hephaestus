@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
@@ -222,11 +221,13 @@ public class ReviewJobClaimService {
         if (memberAiPolicy.isJobSuppressed(job)) return cancelErased(job);
         // The claim holds the review and job. Reuse its frozen assignments, but read every policy live.
         var assigned = assignments.load(job);
-        if (memberAiPolicy.hasSuppressedAssignment(job, assigned)) return cancelErased(job);
+        var suppressed = memberAiPolicy.suppressedAssignment(job, assigned);
+        if (suppressed == ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN) return cancelUnattributed(job);
+        if (suppressed != null) return cancelErased(job);
 
         // A seal that chose another producer than LEGACY handed its review off and composes nothing. A lost lease that
         // queued it again ends it here, before any model, budget or composition check.
-        if (ResultAdmissionService.isAdmitted(job) && job.getFeedbackProducer() != FeedbackProducer.LEGACY) {
+        if (ResultAdmissionService.isAdmitted(job) && !job.isLegacyProducer()) {
             job.completeHandedOff(Instant.now());
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.COMPLETED);
@@ -501,6 +502,17 @@ public class ReviewJobClaimService {
                 Instant.now());
         jobRepository.save(job);
         jobTelemetry.claimRefused("person_data_erased");
+        return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+    }
+
+    /** Nothing was erased: the release cannot tell whom a source of the job names, so no model may read it. */
+    private TerminalClaim cancelUnattributed(ReviewJob job) {
+        job.cancel(
+                ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN,
+                "No owner can tell whose data a source of this job holds.",
+                Instant.now());
+        jobRepository.save(job);
+        jobTelemetry.claimRefused("person_attribution_unknown");
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 

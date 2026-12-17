@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
+
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -55,6 +57,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private final MentorAuthorization authorization;
     private final MentorSourceEvidence evidence;
     private final List<MentorRequestKindRules> kinds;
+    private final MentorReviewSignals signals;
 
     /**
      * Leases up to {@code limit} due attempts of the class for one account. A claim never waits: a held owner row, request
@@ -107,6 +110,12 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 if (endAnsweredElsewhere(account, request.getId(), false)) {
                     rules.settled(request, MentorRequest.State.ANSWERED);
                 }
+                continue;
+            }
+            // The request's input is not final yet, such as a sealed review whose job still runs: its queued attempt
+            // waits one recheck with no lease and no claim, so it leaves the due listings meanwhile.
+            if (rules != null && rules.waiting(request)) {
+                var _ = attempts.postpone(account, due.getAttempt(), seconds(MentorAttempt.INPUT_RECHECK));
                 continue;
             }
             UUID token = UUID.randomUUID();
@@ -205,6 +214,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     : MentorRequest.State.FAILED;
             int ended = attempts.settle(account, request, state.name(), reason.name(), null);
             settled += ended;
+            if (ended == 1 && kind == MentorRequest.Kind.REVIEW)
+                signals.requestEnded(account, request, state, reason, null);
             if (ended == 1 && writable && rules != null) {
                 rules.settled(
                         attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow(), state);
@@ -323,6 +334,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 throw new IllegalStateException("The held request " + lease.requestId() + " did not settle");
             }
             state = settled;
+            if (request.getKind() == MentorRequest.Kind.REVIEW)
+                signals.requestEnded(account, lease.requestId(), settled, reason, decision);
         }
         if (rules != null) rules.committed(request, attempt, outcome, state);
         return new CommitResult.Settled(end.attempt(), state);
@@ -369,6 +382,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 || attempts.endHeld(lease, end.attempt().name()) != 1) {
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
         }
+        if (request.getKind() == MentorRequest.Kind.REVIEW)
+            signals.requestEnded(lease.accountId(), lease.requestId(), state, reason, null);
         if (rules != null) rules.settled(request, state);
         return new PrepareResult.Refused(end.attempt(), state);
     }
@@ -377,18 +392,21 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * The owner's authority, then what the attempt read, then whether another post already answers an answer's source:
      * the first end they call for, or null when all hold.
      */
-    private static @Nullable End guards(
+    static @Nullable End guards(
             MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt, Outcome outcome) {
         @Nullable End refused = authority(rules, request, attempt);
         if (refused != null) return refused;
-        boolean read = outcome instanceof Outcome.Answered || outcome instanceof Outcome.Reviewed;
+        boolean read = outcome instanceof Outcome.Answered
+                || outcome instanceof Outcome.TeamAnswered
+                || outcome instanceof Outcome.Reviewed
+                || outcome instanceof Outcome.TeamReviewed;
         if (read && !rules.basisCurrent(request, attempt, outcome))
             return End.failed(MentorRequest.EndReason.BASIS_CHANGED);
         if (outcome instanceof Outcome.Answered && rules.answeredElsewhere(request)) return End.alreadyAnswered();
         return null;
     }
 
-    private static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
+    static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
         return rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
     }
 
@@ -397,14 +415,17 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * attempt's work deadline falls at or before its request's, and a held lease needs a work deadline still ahead, so
      * a held attempt's request has not expired. The control pass expires it once the lease is gone.
      */
-    private static @Nullable End precedence(MentorAttemptRepository.Held held) {
+    static @Nullable End precedence(MentorAttemptRepository.Held held) {
         if (!held.getLive()) return new End(MentorAttempt.EndReason.FENCED, null, null);
         if (!held.getCurrent()) return new End(MentorAttempt.EndReason.VERSION_STALE, null, null);
         return null;
     }
 
     private @Nullable MentorRequestKindRules rules(MentorRequest.Kind kind) {
-        return kinds.stream().filter(rules -> rules.kind() == kind).findFirst().orElse(null);
+        return kinds.stream()
+                .filter(rules -> rules.kind() == kind && rules.serves(OwnerKind.PERSONAL))
+                .findFirst()
+                .orElse(null);
     }
 
     /** The route that the attempt froze, or null before its first prepare. */
@@ -428,7 +449,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /** How an attempt ends, and how its request settles: a null request state leaves the request as it is. */
-    private record End(
+    record End(
             MentorAttempt.EndReason attempt,
             MentorRequest.@Nullable State request,
             MentorRequest.@Nullable EndReason reason) {
@@ -437,11 +458,13 @@ public class MentorAttempts implements PersonalAttemptLeases {
         static End failed(MentorRequest.EndReason reason) {
             var attempt = switch (reason) {
                 case CONSENT_CHANGED -> MentorAttempt.EndReason.CONSENT_CHANGED;
-                case NOT_ADMITTED -> MentorAttempt.EndReason.NOT_ADMITTED;
+                case NOT_ADMITTED, TEAM_AI_NOT_PERMITTED -> MentorAttempt.EndReason.NOT_ADMITTED;
                 case BASIS_CHANGED -> MentorAttempt.EndReason.BASIS_CHANGED;
                 case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
                 case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
-                case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
+                case PROVIDER_REFUSED -> MentorAttempt.EndReason.PROVIDER_REFUSED;
+                case REVIEW_NOT_COMPLETED -> MentorAttempt.EndReason.REVIEW_NOT_COMPLETED;
+                case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
             };
             return new End(attempt, MentorRequest.State.FAILED, reason);
@@ -457,9 +480,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
 
         static End of(Outcome outcome) {
             return switch (outcome) {
-                case Outcome.Answered ignored ->
+                case Outcome.Answered _, Outcome.TeamAnswered _ ->
                     new End(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED, null);
-                case Outcome.Reviewed ignored ->
+                // A team's seal post ends its request as any review decision does; its writes are the team commit's.
+                case Outcome.Reviewed _, Outcome.TeamReviewed _ ->
                     new End(
                             MentorAttempt.EndReason.ANSWERED,
                             MentorRequest.State.ANSWERED,
@@ -473,7 +497,9 @@ public class MentorAttempts implements PersonalAttemptLeases {
                                 case AUTHORIZATION_CHANGED -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
                                 case NOT_ADMITTED -> MentorRequest.EndReason.NOT_ADMITTED;
                                 case LIMITS_CHANGED -> MentorRequest.EndReason.LIMIT_REACHED;
-                                case PROVIDER_UNAVAILABLE -> MentorRequest.EndReason.PROVIDER_UNAVAILABLE;
+                                case PROVIDER_REFUSED -> MentorRequest.EndReason.PROVIDER_REFUSED;
+                                // Both calls were made and neither reply passed: no later claim calls again.
+                                case ANSWER_INVALID -> MentorRequest.EndReason.ATTEMPTS_EXHAUSTED;
                                 default -> MentorRequest.EndReason.TEMPORARY;
                             });
             };
@@ -642,9 +668,5 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 request.getScopeReaderEpoch(),
                 request.getScopeConsentEpoch(),
                 authority);
-    }
-
-    private static double seconds(Duration duration) {
-        return duration.toMillis() / 1000.0;
     }
 }

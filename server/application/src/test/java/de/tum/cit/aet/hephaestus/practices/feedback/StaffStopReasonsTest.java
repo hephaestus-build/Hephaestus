@@ -22,8 +22,19 @@ class StaffStopReasonsTest extends BaseUnitTest {
         }
         assertThat(StaffStopReasons.shown(null)).isNull();
         assertThat(StaffStopReasons.NOT_SENT_AGAIN)
-                .contains(FeedbackStopReason.REACTED_DISAGREE, FeedbackStopReason.REACTED_NOT_APPLICABLE)
-                .anyMatch(reason -> !reason.name().startsWith("REACTED_"));
+                .contains(
+                        // The person answered.
+                        FeedbackStopReason.REACTED_DISAGREE,
+                        FeedbackStopReason.REACTED_NOT_APPLICABLE,
+                        // The person set it for themselves.
+                        FeedbackStopReason.NO_AI,
+                        FeedbackStopReason.DELIVERY_OFF,
+                        FeedbackStopReason.PERSON_SUPPRESSED,
+                        FeedbackStopReason.RECIPIENT_UNAVAILABLE,
+                        FeedbackStopReason.CONSENT_WITHHELD,
+                        // No person caused it, so the group says nothing about the person.
+                        FeedbackStopReason.COMPOSER_WITHHELD,
+                        FeedbackStopReason.NOTHING_NEW);
     }
 
     /** The reads filter and count in SQL, so the list there must name the same reasons. */

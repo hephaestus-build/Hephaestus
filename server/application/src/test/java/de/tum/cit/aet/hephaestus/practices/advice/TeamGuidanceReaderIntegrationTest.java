@@ -4,11 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.State;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.TeamGuidance;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.TeamGuidanceSince;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
@@ -45,7 +54,16 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
     private TeamStorageData teams;
 
     @Autowired
+    private PracticeVersionService practices;
+
+    @Autowired
     private AccountRepository accounts;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityRepository identities;
 
     @Autowired
     private MembershipService memberships;
@@ -131,6 +149,77 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         assertHidden(reads.revision(id(course), team, expired, a), State.STALE);
         assertHidden(reads.revision(id(course), team, lost, a), State.STALE);
         assertHidden(reads.revision(id(course), team, expired, c), State.STALE);
+    }
+
+    @Test
+    void shouldWithholdGuidanceWhileABasisSubmitterIsRestricted() {
+        UUID revision = guidance(sealedResult(teams.version(course, board, a), SEALED), NOW);
+        assertReadable(reads.revision(id(course), team, revision, c));
+        long staff = account(WorkspaceRole.ADMIN);
+        assertHidden(reads.revision(id(course), team, revision, staff), State.MISSING);
+
+        UUID restriction = restrict(a);
+
+        assertHidden(reads.revision(id(course), team, revision, staff), State.MISSING);
+        assertThat(reads.current(id(course), team, practice, staff)).isEmpty();
+
+        assertHidden(reads.revision(id(course), team, revision, c), State.UNAVAILABLE);
+        assertThat(reads.current(id(course), team, practice, c))
+                .hasValueSatisfying(read -> assertHidden(read, State.UNAVAILABLE));
+        assertThat(reads.currentForTeam(id(course), team)).isEmpty();
+
+        jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
+
+        assertReadable(reads.revision(id(course), team, revision, c));
+        assertThat(reads.current(id(course), team, practice, c)).hasValueSatisfying(this::assertReadable);
+        assertThat(reads.currentForTeam(id(course), team)).singleElement().satisfies(read -> {
+            assertThat(read.revisionId()).isEqualTo(revision);
+            assertThat(read.text()).isEqualTo(TeamStorageData.GUIDANCE);
+        });
+    }
+
+    @Test
+    void shouldWithholdOnlyGuidanceThatCitesARestrictedDecisionSource() {
+        UUID cleanVersion = teams.version(course, board, c);
+        UUID revision = guidance(sealedResult(cleanVersion, SEALED), NOW);
+        long restrictedBoard = teams.teamItem(course, team, "team.board");
+        UUID restrictedVersion = teams.version(course, restrictedBoard, a);
+        UUID decision = teams.decision(course, team, restrictedVersion, practice, c);
+        teams.decisionSource(course, team, revision, decision);
+
+        var otherPractice = practices.create(new PracticeVersionService.NewPractice(
+                id(course),
+                "other-" + UUID.randomUUID().toString().substring(0, 8),
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                c));
+        long otherId = Objects.requireNonNull(otherPractice.getId());
+        var otherScenario =
+                new ReviewIntegrationData.Scenario(course, scenario.account(), otherPractice, scenario.item());
+        UUID otherResult = teams.result(
+                otherScenario, "TEAM", team, "SUBMITTED_VERSION", item, cleanVersion.toString(), null, SEALED);
+        teams.link(course, otherResult, team);
+        UUID otherAdvice = teams.advice(course, team, otherId);
+        UUID otherRevision = teams.revision(course, team, otherAdvice, NOW);
+        teams.source(course, team, otherRevision, otherResult, null, cleanVersion);
+
+        assertReadable(reads.revision(id(course), team, revision, c));
+        assertThat(reads.currentForTeam(id(course), team))
+                .extracting(TeamGuidanceSince::revisionId)
+                .contains(revision, otherRevision);
+
+        jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", a);
+
+        assertHidden(reads.revision(id(course), team, revision, c), State.UNAVAILABLE);
+        assertThat(reads.current(id(course), team, practice, c))
+                .hasValueSatisfying(read -> assertHidden(read, State.UNAVAILABLE));
+        assertReadable(reads.revision(id(course), team, otherRevision, c));
+        assertThat(reads.currentForTeam(id(course), team))
+                .extracting(TeamGuidanceSince::revisionId)
+                .contains(otherRevision)
+                .doesNotContain(revision);
     }
 
     @Test
@@ -361,5 +450,21 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
                 accounts.save(AccountFixtures.withStatus("Student", status)).getId());
         memberships.createMembership(course, id, role);
         return id;
+    }
+
+    /** Restricts the account's GitHub identity, as an erasure request does. Deleting the returned row lifts it. */
+    private UUID restrict(long account) {
+        long provider = Objects.requireNonNull(providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(
+                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
+                .getId());
+        var identity = new Identity();
+        identity.setAccount(accounts.findById(account).orElseThrow());
+        identity.setProviderId(provider);
+        identity.setProviderUserKey("S" + UUID.randomUUID().toString().substring(0, 8));
+        identity.setTeamKey("");
+        identities.save(identity);
+        return databaseTestUtils.erase(provider, identity.getProviderUserKey(), "");
     }
 }

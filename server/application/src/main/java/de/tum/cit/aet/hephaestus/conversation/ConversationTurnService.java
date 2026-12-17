@@ -339,6 +339,11 @@ public class ConversationTurnService {
         ended.recordFailure(cause, callKind, callStatus);
     }
 
+    /** The kind of failure that a turn's sandbox reported in {@code cause} ({@link ConversationTurn#sandboxDetail}). */
+    public @Nullable String sandboxDetail(@Nullable String cause) {
+        return ConversationTurn.sandboxDetail(cause);
+    }
+
     /**
      * Stops a turn. A queued turn ends with its run. A running turn's holder may still end it with what it wrote, for
      * the run's grace ({@link TurnRuns#stopped}). Stopping a turn that already ended changes nothing.

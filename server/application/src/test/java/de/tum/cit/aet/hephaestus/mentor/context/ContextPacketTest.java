@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Section.EVI
 import static de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Section.INPUT;
 import static de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Section.PLACE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Item;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Ready;
@@ -112,6 +113,25 @@ class ContextPacketTest {
                 .isEqualTo(new TooLarge(CAUSE));
         assertThat(ContextPacket.assemble(mapper, List.of(input), 100, String::length))
                 .isEqualTo(new TooLarge(INPUT));
+    }
+
+    @Test
+    void shouldAnchorAReviewPacketOnItsOnePinnedCause() {
+        var seal = item(CAUSE, "seal", true, "The review sealed.");
+        var result = item(EVIDENCE, "result", true, "The route has no fallback.");
+
+        assertThat(ContextPacket.assemble(mapper, List.of(result, seal), 10_000, String::length))
+                .isInstanceOfSatisfying(
+                        Ready.class, packet -> assertThat(packet.refs()).containsExactly(result.ref(), seal.ref()));
+        assertThatThrownBy(() -> ContextPacket.assemble(mapper, List.of(result), 10_000, String::length))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A review packet requires one pinned cause");
+        var secondCause = item(CAUSE, "other", false, "Another outcome.");
+        assertThatThrownBy(() -> ContextPacket.assemble(mapper, List.of(seal, secondCause), 10_000, String::length))
+                .isInstanceOf(IllegalArgumentException.class);
+        var unpinned = item(CAUSE, "seal", false, "The review sealed.");
+        assertThatThrownBy(() -> ContextPacket.assemble(mapper, List.of(unpinned), 10_000, String::length))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static Item item(Section section, String id, boolean pinned, String text) {

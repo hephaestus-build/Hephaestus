@@ -5,6 +5,7 @@ import { defineConfig } from "vite-plus";
 import { asStringArray } from "./scripts/lib/json.ts";
 import {
 	agentStaticGates,
+	appStaticGates,
 	PUSH_CHECK_ENV,
 	changesetGates,
 	docsStaticGates,
@@ -177,6 +178,7 @@ export default defineConfig({
 			// Each leg saturates the machine on its own, so they run one after another.
 			verification: run([
 				"vp run quality",
+				"vp run test:evals",
 				"vp run verification:webapp-tests",
 				"vp run verification:storybook-tests",
 				"vp run verification:extension-tests",
@@ -196,7 +198,7 @@ export default defineConfig({
 
 			// Formatting
 			format: group([
-				"format:java",
+				"format:java:changed",
 				"format:webapp",
 				"format:extension",
 				"format:agents",
@@ -214,6 +216,8 @@ export default defineConfig({
 				"gate:config-format",
 			]),
 			"format:java": run(`${gradlew} :spotlessApply :application:spotlessApply --quiet`),
+			// `format` starts Gradle only for a change that touches a file Spotless formats.
+			"format:java:changed": run("node scripts/format-java-changed.ts"),
 			"format:java:check": run(`${gradlew} :spotlessCheck :application:spotlessCheck --quiet`),
 			"format:webapp": run(`vp fmt --write ${webappSources}`),
 			"format:webapp:check": group(["gate:webapp-format"]),
@@ -400,6 +404,9 @@ export default defineConfig({
 			"gate:owned-code": run("node scripts/owned-source-sbom.ts"),
 			"gate:release-image-inventory": run("node scripts/check-release-image-inventory.ts"),
 			"gate:tooling-tests": group(["test:tooling"]),
+			// Not a gate: CI runs a folder owner's code only for a pull request and a merge group, in a job
+			// of its own (docs/contributor/ci-cd.mdx § Merge policy).
+			"test:evals": run("vp run --filter @hephaestus/evals test"),
 			"gate:agents": group([
 				...agentStaticGates,
 				"gate:release-image-inventory",
@@ -523,11 +530,13 @@ export default defineConfig({
 			// Scoped selections for check:affected
 			"affected:agents": group([
 				...agentGates,
+				"test:evals",
 				"gate:adr-confirmation",
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),
 			"affected:changesets": group(changesetGates),
+			"affected:apps": group(appStaticGates),
 			"affected:docs": group([
 				...docsGates,
 				"gate:instructions",

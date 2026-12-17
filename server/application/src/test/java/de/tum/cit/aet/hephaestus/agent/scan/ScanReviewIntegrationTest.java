@@ -388,7 +388,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                                 true,
                                 false)));
         when(facts.facts(workspace.getId(), List.of(first.getReviewId(), retained), from, to))
-                .thenReturn(new ReviewTimingFacts(0, 0, 0, 0, 0));
+                .thenReturn(new ReviewTimingFacts(0, Set.of(), 0, Set.of(), Set.of(), Set.of(), 0, 0));
         var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, facts);
         var timing = adapter.timing(workspace.getId(), from, to, at.plusSeconds(10));
         assertThat(Objects.requireNonNull(timing.stages().get("ASKED")).count()).isEqualTo(2);

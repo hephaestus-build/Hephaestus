@@ -225,27 +225,25 @@ void describe("ci-contract: release", () => {
 		assert.match(policyScan, /trivy fs [\s\S]*--output "\$1" \.\n/u);
 	});
 
-	void test("Chromatic retains structured evidence without credential-bearing debug files", async () => {
-		const workflow = parseDocument(
-			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
-		);
-		const jobPath = ["jobs", "webapp-stories"];
-		const chromatic = step(workflow, jobPath, "chromaui/action");
+	void test("Chromatic publishes without credential-bearing debug files", async () => {
+		const review = parseDocument(await readFile(".github/workflows/ci-visual-review.yml", "utf8"));
+		const chromatic = step(review, ["jobs", "visual-review"], "chromaui/action");
 		assert.equal(chromatic.has("logFile"), false);
 		assert.equal(chromatic.has("diagnosticsFile"), false);
 		assert.equal(chromatic.get("logLevel"), "warn");
-		assert.equal(chromatic.get("junitReport"), "chromatic-report.xml");
+		const workflow = parseDocument(
+			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
+		);
 		const upload = namedStep(
 			workflow,
-			jobPath,
-			"Retain full Storybook and visual test diagnostics",
+			["jobs", "webapp-stories"],
+			"Retain full Storybook test diagnostics",
 		);
 		const retained = stepInputs(upload);
 		assert.equal(upload.get("if"), "always()");
 		assert.equal(retained.get("retention-days"), 14);
 		assert.deepEqual(asString(retained.get("path"), "report paths").trim().split("\n"), [
 			"webapp/test-results",
-			"webapp/chromatic-report.xml",
 			"docs/images/readme",
 		]);
 	});
@@ -275,12 +273,13 @@ void describe("ci-contract: release", () => {
 		assert.ok(at("Enforce the release vulnerability policy") < at("Upload digests"));
 		const enforce = namedStep(workflow, build, "Enforce the release vulnerability policy");
 		assert.match(String(enforce.get("run")), /node scripts\/resolve-image-scan-subject\.ts/u);
-		// The same script and the same policy file the release and the rescan call. A second
+		// The same scan, script and policy file the release and the rescan call (lib/image-scan.ts). A second
 		// copy of the policy is the failure this gate exists to prevent.
 		assert.match(
 			String(enforce.get("run")),
-			/node scripts\/check-release-vulnerabilities\.ts "\$image" "\$SCAN_PLATFORM"[\s\S]*security\/vulnerability-policy\.json/u,
+			/node scripts\/scan-built-image\.ts "\$image" "\$SCAN_PLATFORM" "\$digest" "\$repository" reports/u,
 		);
+		assert.match(await readFile("scripts/scan-built-image.ts", "utf8"), /\bscanAll\(/u);
 		assert.equal(enforce.getIn(["env", "SCAN_PLATFORM"]), `\${{ env.IMAGE_PLATFORM }}`);
 		assert.doesNotMatch(String(enforce.get("run")), /github\.(?:run_id|run_attempt)/u);
 		// The scans run on freed disk, with their temporary files on the roomiest volume.
@@ -340,9 +339,9 @@ void describe("ci-contract: release", () => {
 				);
 			}
 		}
-		// The build gate invokes the evaluator directly. Release verification and both rescan owners
-		// reach the same evaluator through TypeScript rather than another workflow call site.
-		assert.equal(callSites, 1);
+		// The build gate, release verification and both rescan owners reach the same evaluator through
+		// TypeScript (lib/image-scan.ts) rather than a workflow call site.
+		assert.equal(callSites, 0);
 
 		// The evaluator runs Syft itself for a subject an exception binds by component inventory
 		// (check-release-vulnerabilities.ts), so every job that reaches it installs the pinned Syft. Only
@@ -353,7 +352,7 @@ void describe("ci-contract: release", () => {
 		// scans an image installs Syft, whichever script it runs. The jobs are derived, not listed: the
 		// scheduled platform rescan once ran without Syft and failed every platform image.
 		const scansImages =
-			/node scripts\/(?:check-release-vulnerabilities|scan-main-images|scan-upstream-images|rescan-release-images|scan-deployed-images|generate-release-evidence)\.ts|node scripts\/scan-platform-images\.ts(?! --check-pins| --plan)/u;
+			/node scripts\/(?:check-release-vulnerabilities|scan-built-image|scan-main-images|scan-upstream-images|rescan-release-images|scan-deployed-images|generate-release-evidence)\.ts|node scripts\/scan-platform-images\.ts(?! --check-pins| --plan)/u;
 		const scanning: string[] = [];
 		for (const [file, source] of await workflowSources()) {
 			const jobs = asRecord(asRecord(parse(source), file).jobs, `${file} jobs`);
@@ -1234,9 +1233,17 @@ void test("Semgrep scans PRs and main without a privileged trigger or mutable ru
 		String(workflow.getIn(["jobs", "scan", "env", "SEMGREP_IMAGE"])),
 		/^semgrep\/semgrep:[\d.]+@sha256:[a-f0-9]{64}$/u,
 	);
-	for (const [command] of source.matchAll(/docker run.*/gu)) {
+	const runs = [...source.matchAll(/docker run.*/gu)].map(([command]) => command);
+	assert.equal(runs.length, 2);
+	for (const command of runs) {
 		assert.match(command, /--network none/u, "the scanner runs without a network");
+		assert.match(command, /--pull never/u, "only pinned-images reads the scanner image");
 	}
+	const pinned = source.indexOf("uses: ./.github/actions/pinned-images");
+	assert.ok(
+		pinned !== -1 && pinned < source.indexOf("docker run"),
+		"the scanner image is loaded first",
+	);
 	assert.match(source, /--test --config security\/semgrep/u);
 	assert.match(source, /--disable-nosem\b/u);
 	assert.match(source, /--strict\b/u);
@@ -1270,55 +1277,71 @@ void test("Semgrep scans PRs and main without a privileged trigger or mutable ru
 	);
 });
 
-void test("Stories enforces visual evidence independently of preview publication", async () => {
-	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
-	const jobPath = ["jobs", "webapp-stories"];
-	assert.equal(
-		workflow.getIn([...jobPath, "env", "CHROMATIC_POLICY_SKIP"]),
-		`\${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) || startsWith(github.head_ref || github.ref_name, 'dependabot/') || startsWith(github.head_ref || github.ref_name, 'renovate/') }}`,
+void test("the visual review never decides a gate, and a fork or bot branch gets no credentialed upload", async () => {
+	const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+	const condition = asString(
+		orchestrator.getIn(["jobs", "Visual-review", "if"]),
+		"Visual-review if",
 	);
-	const chromatic = namedStep(workflow, jobPath, "Chromatic visual testing");
-	assert.equal(chromatic.get("if"), "success() && env.CHROMATIC_POLICY_SKIP != 'true'");
-	// The comment links the Storybook that Chromatic published; the status links the build of its own commit.
+	// A fork's pull request has no secrets, and a bot's branch gets no credentialed upload.
+	for (const clause of [
+		"github.event_name == 'pull_request'",
+		"github.event.pull_request.head.repo.full_name == github.repository",
+		"!startsWith(github.head_ref, 'dependabot/')",
+		"!startsWith(github.head_ref, 'renovate/')",
+	]) {
+		assert.ok(condition.includes(clause), clause);
+	}
+	const review = parseDocument(await readFile(".github/workflows/ci-visual-review.yml", "utf8"));
+	const jobPath = ["jobs", "visual-review"];
+	// Each failure reaches the status as its cause, never as a failed job.
+	for (const name of [
+		"Check out the base",
+		"Build both Storybooks",
+		"Diff the affected stories",
+		"Publish the Storybook",
+	]) {
+		assert.equal(namedStep(review, jobPath, name).get("continue-on-error"), true, name);
+	}
+	// A failed diff must fail the step, not reach the selection as an empty list of changed files.
+	const diff = asString(namedStep(review, jobPath, "Diff the affected stories").get("run"), "diff");
+	assert.match(diff, /^set -euo pipefail\n/u);
+	assert.match(diff, /git diff --no-renames -z --name-only "\$BASE_SHA" HEAD \|/u);
 	for (const name of ["Prepare Storybook preview links", "Publish Storybook preview links"]) {
 		assert.equal(
-			namedStep(workflow, jobPath, name).get("if"),
-			"github.event_name == 'pull_request' && startsWith(steps.chromatic.outputs.storybookUrl, 'http')",
+			namedStep(review, jobPath, name).get("if"),
+			"startsWith(steps.chromatic.outputs.storybookUrl, 'http')",
 		);
 	}
-	// The whole condition is pinned: a pull request with a build still gets the status, and no other
-	// event posts it, because a merge group's commit becomes a main commit.
-	assert.equal(
-		namedStep(workflow, jobPath, "Create Storybook status check").get("if"),
-		"github.event_name == 'pull_request' && success() && startsWith(steps.chromatic.outputs.buildUrl, 'http')",
+	const declared = review.getIn([...jobPath, "steps"]);
+	assert.ok(isSeq(declared));
+	const setups = declared.items
+		.filter((item) => isMap(item))
+		.filter((item) => ["install", "install-base"].includes(String(item.get("id"))));
+	assert.deepEqual(
+		setups.map((item) => item.get("continue-on-error")),
+		[true, true],
 	);
-	assert.equal(chromatic.getIn(["with", "autoAcceptChanges"]), false);
-	assert.equal(chromatic.getIn(["with", "exitZeroOnChanges"]), false);
-	assert.equal(chromatic.getIn(["with", "exitOnceUploaded"]), false);
-	assert.equal(chromatic.getIn(["with", "skip"]), false);
-	const report = namedStep(workflow, jobPath, "Report Chromatic visual coverage");
-	assert.equal(report.get("if"), "always()");
-	assert.equal(report.get("run"), "node scripts/report-chromatic.ts");
-	assert.equal(report.getIn(["env", "CHROMATIC_OUTCOME"]), `\${{ steps.chromatic.outcome }}`);
-	for (const [name, output] of Object.entries({
-		CODE: "code",
-		CAPTURED: "actualCaptureCount",
-		INHERITED: "inheritedCaptureCount",
-		TESTS: "testCount",
-		ERRORS: "errorCount",
-		CHANGES: "changeCount",
-		INTERACTIONS: "interactionTestFailuresCount",
-		BUILD_URL: "buildUrl",
-	})) {
-		assert.equal(
-			report.getIn(["env", `CHROMATIC_${name}`]),
-			`\${{ steps.chromatic.outputs.${output} }}`,
-		);
-	}
-	const gate = namedStep(workflow, jobPath, "Evaluate stories checks");
+	// A failed or skipped publication is a cause, even if the action already reported a build URL.
+	assert.match(
+		asString(
+			namedStep(review, jobPath, "Create Storybook status check").getIn(["with", "script"]),
+			"status script",
+		),
+		/const published = process\.env\.PUBLISH === 'success' && /u,
+	);
+	assert.equal(
+		namedStep(review, jobPath, "Create Storybook status check").get("if"),
+		`\${{ github.event_name == 'pull_request' && !cancelled() }}`,
+	);
+	const stories = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+	const gate = namedStep(stories, ["jobs", "webapp-stories"], "Evaluate stories checks");
 	assert.equal(gate.get("if"), "always()");
-	// Visual coverage is reported, never gating.
-	assert.equal(gate.getIn(["env", "CHROMATIC"]), undefined);
+	assert.deepEqual(Object.keys(asRecord(gate.toJSON(), "gate").env ?? {}).toSorted(), [
+		"DRAFT_TIER",
+		"LIGHT_TIER",
+		"STORYBOOK_TESTS",
+	]);
 });
 
 void test("supported-release failures use the shared tracking issue reporter", async () => {

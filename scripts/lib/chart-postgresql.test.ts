@@ -96,6 +96,36 @@ const startupProbe = (probe: object) => ({
 	startupProbe: { exec: { command: ["pg_isready"] }, periodSeconds: 5, ...probe },
 });
 
+void test("a longer PostgreSQL startup allowance reports one restart on the first apply", () => {
+	const previous = statefulSet(startupProbe({ failureThreshold: 120 }));
+	const next = statefulSet(startupProbe({ failureThreshold: 720 }));
+	assert.deepEqual(changedPostgresql(previous, next), [
+		".spec.containers[postgresql].startupProbe.failureThreshold",
+	]);
+	assert.deepEqual(changedPostgresql(next, next), []);
+});
+
+void test("only the PostgreSQL startup probe can change its failure threshold", () => {
+	for (const probe of ["livenessProbe", "readinessProbe"]) {
+		assert.throws(
+			() =>
+				changedPostgresql(
+					statefulSet({ [probe]: { failureThreshold: 3 } }),
+					statefulSet({ [probe]: { failureThreshold: 6 } }),
+				),
+			/\.(?:liveness|readiness)Probe\.failureThreshold/u,
+		);
+	}
+	assert.throws(
+		() =>
+			changedPostgresql(
+				statefulSet({ name: "exporter", ...startupProbe({ failureThreshold: 3 }) }),
+				statefulSet({ name: "exporter", ...startupProbe({ failureThreshold: 6 }) }),
+			),
+		/\.containers\[exporter\]\.startupProbe\.failureThreshold/u,
+	);
+});
+
 void test("a probe's timeout may change, but not its command or schedule", () => {
 	assert.deepEqual(
 		changedPostgresql(
@@ -107,10 +137,18 @@ void test("a probe's timeout may change, but not its command or schedule", () =>
 	assert.throws(
 		() =>
 			changedPostgresql(
-				chart(statefulSet(startupProbe({}))),
-				chart(statefulSet(startupProbe({ periodSeconds: 1 }))),
+				chart(statefulSet(startupProbe({ failureThreshold: 120 }))),
+				chart(statefulSet(startupProbe({ failureThreshold: 720, periodSeconds: 1 }))),
 			),
 		/startupProbe\.periodSeconds/u,
+	);
+	assert.throws(
+		() =>
+			changedPostgresql(
+				statefulSet(startupProbe({ failureThreshold: 120 })),
+				statefulSet(startupProbe({ failureThreshold: 720, exec: { command: ["true"] } })),
+			),
+		/startupProbe\.exec\.command/u,
 	);
 });
 
@@ -121,7 +159,7 @@ void test("any other change to the Pod template fails, because it would cut the 
 				chart(statefulSet({})),
 				chart(statefulSet({}, { annotations: { version: "1.0.0" } })),
 			),
-		/beyond its image, arguments, memory and probe timeouts: \.metadata\.annotations/u,
+		/unexpected changes to PostgreSQL's Pod template: \.metadata\.annotations/u,
 	);
 	assert.throws(
 		() => changedPostgresql(chart(service), chart(service)),

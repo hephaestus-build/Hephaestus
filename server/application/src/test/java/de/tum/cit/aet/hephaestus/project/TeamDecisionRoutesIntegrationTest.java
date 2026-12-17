@@ -523,7 +523,12 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
                 "\\uFFA0",
                 "\\uFE0F",
                 "\\uFE0E\\uFE0F",
-                "\\uDB40\\uDD00"
+                "\\uDB40\\uDD00",
+                "\\u180B",
+                "\\u180C",
+                "\\u180D",
+                "\\u180F",
+                "\\u034F"
             })
     void shouldRefuseANoteThatShowsNothingOrThatStorageWouldChange(String escapedNote) {
         refusesWithNoRecord("{\"problemId\":\"" + problem + "\",\"state\":\"OPEN\",\"note\":\"" + escapedNote + "\"}")
@@ -539,9 +544,10 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
                 .expectBody(Void.class);
     }
 
-    @Test
-    void shouldStoreANoteWithAVisibleCharacterBesideAFormatCharacterAsSent() {
-        String note = "\uD83D\uDC4D\u200D ok";
+    // A heart with its emoji variation selector, a thumbs-up with a joiner, and a person and a laptop joined as one.
+    @ParameterizedTest
+    @ValueSource(strings = {"\u2764\uFE0F", "\uD83D\uDC4D\u200D ok", "\uD83D\uDC69\u200D\uD83D\uDCBB"})
+    void shouldStoreANoteWithAVisibleCharacterBesideAnIgnorableOneAsSent(String note) {
         post(author, team, body("OPEN", note)).expectStatus().isCreated();
         assertThat(notesOfTeam()).containsExactly(note);
     }

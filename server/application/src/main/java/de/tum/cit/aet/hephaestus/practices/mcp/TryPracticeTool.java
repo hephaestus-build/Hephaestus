@@ -44,7 +44,7 @@ class TryPracticeTool implements McpTool {
              "properties": {
                "practiceSlug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
                "practiceVersionId": {"type": "string", "pattern": "^[1-9][0-9]*$",
-                                     "description": "The version to try, as save_practice_draft returned it; without it the current version"},
+                                     "description": "Use versionId from create_practice or save_practice_draft, or proposedVersionId from update_practice. Defaults to the current version."},
                "itemUrl": {"type": "string", "maxLength": 2048,
                            "description": "The address of a GitHub pull request or issue, or a GitLab merge request or issue. Give it or itemId"},
                "itemId": {"type": "string", "pattern": "^[1-9][0-9]*$",
@@ -56,12 +56,14 @@ class TryPracticeTool implements McpTool {
             """.formatted(MAX_WAIT_SECONDS);
 
     private final PracticeTrialService trials;
+    private final McpTrialOutput output;
     private final JsonMapper jsonMapper;
     private final Validator validator;
     private final McpSchema.Tool definition;
 
-    TryPracticeTool(PracticeTrialService trials, JsonMapper jsonMapper, Validator validator) {
+    TryPracticeTool(PracticeTrialService trials, McpTrialOutput output, JsonMapper jsonMapper, Validator validator) {
         this.trials = trials;
+        this.output = output;
         this.jsonMapper = McpTools.withNulls(jsonMapper);
         this.validator = validator;
         this.definition = McpTools.writeTool(
@@ -103,8 +105,7 @@ class TryPracticeTool implements McpTool {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         UUID id = trials.start(workspaceId, start, account);
         TrialDTO trial = awaitEnd(workspaceId, id, account, Instant.now().plusSeconds(waitSeconds));
-        return McpTools.result(
-                jsonMapper.convertValue(McpTrial.of(trial, trials.mayReadDetail(workspaceId, id, account)), Map.class));
+        return output.result(trial, account);
     }
 
     private TrialDTO awaitEnd(long workspaceId, UUID id, long account, Instant deadline) {

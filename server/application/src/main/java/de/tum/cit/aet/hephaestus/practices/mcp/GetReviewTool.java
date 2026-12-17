@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryController;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDetailDTO;
@@ -72,8 +73,12 @@ class GetReviewTool implements McpTool {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "The argument reviewId is not a review id.", malformed);
         }
-        ReviewDetailDTO review =
-                reviews.detail(WorkspaceContextHolder.getContext().id(), reviewId);
+        // A trial reads only for the admin who started it; to anyone else it reads as an unknown review (ADR 0118).
+        ReviewDetailDTO review = reviews.detailForRequester(
+                WorkspaceContextHolder.getContext().id(),
+                reviewId,
+                SecurityUtils.getCurrentAccountId()
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)));
         return McpTools.result(new Result(
                 review.id().toString(),
                 review.contentState().name(),

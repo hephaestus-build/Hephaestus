@@ -8,9 +8,13 @@ import de.tum.cit.aet.hephaestus.practices.scan.dto.RemovalGuardDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanPracticeReportDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.Comparison;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -35,8 +39,21 @@ public record FrozenScanReport(
 
     public FrozenScanReport {
         practices = List.copyOf(practices);
-        withheldReasons = List.copyOf(withheldReasons);
-        notReviewedReasons = List.copyOf(notReviewedReasons);
+        withheldReasons = shownToStaff(withheldReasons);
+        notReviewedReasons = shownToStaff(notReviewedReasons);
+    }
+
+    /** The counts as staff read them: one row for each reason that {@link ReviewWithholdings#shownToStaff} gives. */
+    private static List<ReasonCountDTO> shownToStaff(List<ReasonCountDTO> stored) {
+        var counts = new TreeMap<String, Integer>();
+        for (var row : stored) {
+            var reason = Objects.requireNonNull(ReviewWithholdings.shownToStaff(row.reason()));
+            counts.merge(reason, row.count(), Math::addExact);
+        }
+        return counts.entrySet().stream()
+                .map(row -> new ReasonCountDTO(
+                        row.getKey(), row.getKey().replace('_', ' ').toLowerCase(Locale.ROOT), row.getValue()))
+                .toList();
     }
 
     /**

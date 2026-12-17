@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -58,6 +59,12 @@ public final class ScmFeedbackFixtures {
                 String subject = SUBJECTS.get(target.item());
                 if (subject == null) throw new IllegalArgumentException("Unregistered test target");
                 return subject;
+            }
+            // The scripted GitLab gives a merge request its number as its global ID, unless a test says otherwise.
+            if (call.getMethod().getName().equals("nativeId")) {
+                FeedbackTarget target = call.getArgument(0);
+                String subject = Objects.requireNonNull(SUBJECTS.get(target.item()), "Unregistered test target");
+                return Long.parseLong(subject.substring(subject.lastIndexOf('!') + 1));
             }
             return Answers.RETURNS_DEFAULTS.answer(call);
         });

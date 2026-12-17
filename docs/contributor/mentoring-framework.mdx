@@ -87,7 +87,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | A personal goal (ADR 0157) | Exists. A person saves, edits and forgets one goal for each account on [Our work](/user/our-work). No review or answer reads it. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
-| Team reviews with one shared discussion (ADR 0165, ADR 0167, both proposed) | Direction. The server has storage for a team's submitted versions, review discussions and decisions. Nothing writes them, and no page shows them. |
+| Team reviews with one shared discussion (ADR 0165 proposed, ADR 0167 accepted) | Direction. The server stores a team's submitted versions, review discussions and decisions. A member reads a review, its discussion and the team's decisions on one page, and records a decision there. The mentor writes its message in the discussion. The workspace's team mentor setting turns the page and the message on, and it is off by default. |
 
 ## The design in ten minutes
 
@@ -228,12 +228,12 @@ The story column groups them: **A** who speaks and when, **B** who owns and read
 | 0163 | The mentor builds a context packet from current source refs. | B | Proposed |
 | 0164 | Staff see no person's private content, and support starts with the person. | B | Accepted |
 | 0165 | A team reviews immutable submitted versions within its own scope. | B | Proposed |
-| 0166 | An editor host acts for one team project through a typed-code pairing and a team grant. | B | Proposed |
-| 0167 | A project has one Reviews workflow. | P | Proposed |
+| 0167 | A project has one Reviews workflow. | P | Accepted |
 | 0168 | A mentoring plan is an optional intent with immutable versions that an admin publishes and assigns explicitly. | B | Proposed |
 | 0169 | An MCP client drafts a mentoring plan under its own scopes, and only the browser publishes it. | P | Proposed |
 | 0172 | An admin's MCP client reads how Hephaestus performs in aggregate, and explains one review only with consent. | B | Proposed |
 | 0173 | Hephaestus claims that a practice was applied only on later work it can see. Otherwise it asks, waits or stays silent. | A | Accepted |
+| 0175 | An editor host pairs in one click, and its session is a client session that covers the member's team projects. It supersedes ADR 0166. | B | Accepted |
 
 ADRs 0136, 0143, 0144, 0148 and 0152 are proposed for after 1.0.
 In this table, ADR 0168 and ADR 0169, both proposed, build on ADR 0148.
@@ -561,7 +561,7 @@ Hephaestus has no path from one person to the employer, so that it stays outside
 | --- | --- | --- |
 | The person | Everything about themselves: conversation, memory, goals, check-ins, private checks and feedback | Planned |
 | Workspace admins | Each month, one practice outcome for each practice, from observations on the work only | Planned |
-| Workspace admins | Items inside an approval or a correction, with exact fields and an expiry | The reason of a disagreement shows for 30 days ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)). The observation lists, without names, stay until the monthly practice outcome replaces them. |
+| Workspace admins | Items inside an approval or a correction, with exact fields and an expiry | A disagreement is the person's alone: staff see neither its reason nor that it exists ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)). The observation lists, without names, stay until the monthly practice outcome replaces them. |
 | Instance admins | No person's pages, conversation or data download. The read-only user view and the names in the results of workspace admins are removed. | Exists ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)) |
 | Support | Only a support share: one conversation turn that the person shares with one instance admin for 7 days and can revoke | Exists |
 | Readers of the work | The copy on the work, which names the work and its author | Exists |
@@ -599,7 +599,7 @@ These items go to the operator's counsel. This page is not legal advice.
 
 ## Team reviews
 
-Team reviews are direction. ADR 0165 and ADR 0167 propose them, and nothing in the current release writes them.
+Team reviews are direction. ADR 0165 proposes them, ADR 0167 decides their audience, and nothing in the current release writes them.
 This figure answers how a team learns from one review to the next. Look at who records the decision.
 
 ![Direction: a synthetic team gets one sealed review with one discussion, a member records its decision, and the next review revisits it.](../public/img/mentoring/mentoring-team-example.svg)
@@ -856,8 +856,8 @@ The research on Hephaestus stays in software engineering. It measures later work
 | Observation outcomes and **Not reviewed** | Exists | `ResultOutcome`, `ScanReportItemsService` |
 | Practice identity and comparability class | Exists | `PracticeVersion` and `PracticeIdentityDTO` |
 | Growth points | Built, off. Nothing writes them. | `practices/growth/GrowthPoint` |
-| Team decisions | Built. Current members read and record them through the team decision routes. No screen calls the routes yet. | `TeamDecisionController`, `TeamDecisionsAdapter` |
-| Team threads and team guidance | Built, off. No route starts a team review, so nothing reaches them. | `TeamPlaceWriter`, `TeamGuidanceReader` |
+| Team decisions | Built. Current members read and record them through the team decision routes while the workspace turns on its team mentor. No screen calls the routes yet. The team mentor's seal post reads them. | `TeamDecisionController`, `TeamDecisionsAdapter` |
+| Team threads and team guidance | Built, off. The team mentor's seal post reads the team's current guidance. It writes its post in the review's team thread. From the same checked reply, it can revise or retire guidance entries. It runs only while `hephaestus.mentor.review.enabled=true` and the workspace turns on its team mentor. | `TeamPlaceWriter`, `TeamGuidanceReader`, `TeamGuidanceWriter` |
 | Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |
 | Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3 |
 | Ask privately: a private answer about team evidence | Built in part. The control does not ship in 1.0. | ADR 0165, `AskPrivatelyIntegrationTest` |

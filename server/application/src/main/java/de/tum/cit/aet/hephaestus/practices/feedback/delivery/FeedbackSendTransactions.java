@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.integration.core.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyReadback;
@@ -288,12 +289,26 @@ public class FeedbackSendTransactions {
         }
     }
 
+    /** Keeps the last head check on planned copies without changing their state. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordHeadCheck(
+            long workspaceId, UUID feedbackId, ActionAttempt owner, List<UUID> copyIds, LiveHead head) {
+        store.lock(workspaceId, feedbackId);
+        if (!owns(owner)) return;
+        String detail = switch (head) {
+            case RATE_LIMITED -> "The provider’s rate limit blocked the head check.";
+            case READ_FAILED -> "Hephaestus could not check the head of the pull or merge request.";
+            case CURRENT, MOVED, SOURCE_BRANCH_MISSING, REPLACED -> null;
+        };
+        copies.recordPlannedError(workspaceId, feedbackId, copyIds, detail);
+    }
+
     /**
-     * Ends a started write that can no longer be read back: the copy keeps its write evidence, and it is neither
-     * posted nor absent.
+     * Ends a started write that readback cannot confirm: the copy keeps its write evidence, and it is neither posted
+     * nor absent. {@code error} says why.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void unconfirmed(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+    public void unconfirmed(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, String error) {
         store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return;
         copies.recordError(
@@ -302,7 +317,7 @@ public class FeedbackSendTransactions {
                 copyId,
                 FeedbackStopReason.DELIVERY_UNCONFIRMED.name(),
                 FeedbackCopyReadback.UNKNOWN.name(),
-                "The copy is on an issue and can no longer be read back.");
+                error);
     }
 
     /**
@@ -389,7 +404,7 @@ public class FeedbackSendTransactions {
         boolean unresolved = children.stream()
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                         || (retract && c.getReadback() == FeedbackCopyReadback.TRANSIENT));
-        if (!unresolved) PriorWrites.resolve(actions, workspaceId, owner.payload(), children);
+        if (!unresolved) unresolved = !PriorWrites.resolve(actions, workspaceId, owner.payload(), children);
         project(row, children, unresolved, !owner.payload().hasNonNull("reconciles"));
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
     }
@@ -415,10 +430,11 @@ public class FeedbackSendTransactions {
      * correction of a mark that changed under it, also when it ended without settling. A decision or a mark that commits while the send runs sees the send running and leaves
      * the correction to it; deciding here, under the feedback lock and with the action already ended, sees every such
      * change. A send that ended without settling, such as one whose lease ran out on its last attempt, projects its
-     * copies.
+     * copies. Restore proof covers the copies it found. Leave the planned copies for restore readback.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void ended(long workspaceId, UUID feedbackId, ActionState state, ActionStopReason reason) {
+    public void ended(
+            long workspaceId, UUID feedbackId, ActionState state, ActionStopReason reason, boolean foundDuringRestore) {
         var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
         if (row.isEmpty()) return;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
@@ -448,6 +464,7 @@ public class FeedbackSendTransactions {
         if (asksForCorrection(row.get(), settled)) {
             sendQueue.follow(row.get(), FeedbackSendAction.RETRACT);
         } else if (state == ActionState.DONE
+                && !foundDuringRestore
                 && settled.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED)
                 && !visibility.withdrawn(workspaceId, feedbackId)) {
             sendQueue.follow(row.get(), FeedbackSendAction.POST);
@@ -502,6 +519,7 @@ public class FeedbackSendTransactions {
         return !withdrawn
                 && children.stream()
                         .anyMatch(c -> c.getState() == FeedbackCopyState.RETRACTED
+                                && c.getStopReason() == null
                                 && c.getLastError() == null
                                 && !incorrect.contains(c.getId()))
                 && store.check(row).allowed();
@@ -513,6 +531,7 @@ public class FeedbackSendTransactions {
         if (!owns(owner)) return;
         if (FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT) {
             for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId)) {
+                if (CopyCorrectionTransactions.restoreBlocked(copy)) continue;
                 if (copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED)
                     copies.recordError(
                             workspaceId,
@@ -538,53 +557,6 @@ public class FeedbackSendTransactions {
 
     private boolean owns(ActionAttempt owner) {
         return actions.holds(owner);
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void correction(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, String state) {
-        store.lock(workspaceId, feedbackId);
-        if (owns(owner)) copies.confirmCorrection(workspaceId, feedbackId, copyId, state);
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void correctionError(
-            long workspaceId,
-            UUID feedbackId,
-            ActionAttempt owner,
-            UUID copyId,
-            @Nullable FeedbackCopyReadback readback,
-            String error) {
-        store.lock(workspaceId, feedbackId);
-        if (owns(owner))
-            copies.recordError(workspaceId, feedbackId, copyId, null, readback == null ? null : readback.name(), error);
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean mayRestore(long workspaceId, UUID feedbackId, ActionAttempt owner) {
-        var row = store.lock(workspaceId, feedbackId);
-        return owns(owner)
-                && !visibility.withdrawn(workspaceId, feedbackId)
-                && store.check(row).allowed();
-    }
-
-    /**
-     * Admits one provider correction: holds the developer's person-data write fence in this transaction, which commits
-     * before the provider call. A refused hold withholds the feedback with {@code PERSON_SUPPRESSED}.
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean admitCorrection(long workspaceId, UUID feedbackId, ActionAttempt owner) {
-        var recipient = feedback.developerOf(feedbackId, workspaceId);
-        if (recipient.isEmpty()) return false;
-        boolean admitted = privacy.holdForAccountWrite(recipient.get());
-        var row = store.lock(workspaceId, feedbackId);
-        if (row.getDeveloperId() != recipient.get())
-            throw new IllegalStateException("The feedback changed its developer.");
-        if (!owns(owner)) return false;
-        if (!admitted) {
-            store.withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
-            return false;
-        }
-        return true;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

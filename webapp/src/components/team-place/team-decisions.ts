@@ -8,8 +8,10 @@ export interface TeamDecisionData {
 	problemId: string;
 	problemSummary: string;
 	practiceName: string;
-	versionId: string;
-	versionSequence: number;
+	/** The version the problem was found in. Absent when the reader cannot read the problem now. */
+	versionId?: string;
+	/** The version's number, when the page knows it. */
+	versionSequence?: number;
 	state: TeamDecisionState;
 	/** The note in the recording member's words. */
 	note?: string;

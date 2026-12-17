@@ -106,8 +106,13 @@ final class McpProjections {
             String catalogState,
             List<String> localEdits,
             String editedIn,
-            @Nullable PracticeDefinition definition) {
+            @Nullable PracticeDefinition definition,
+            @Nullable String proposedVersionId) {
         static Practice of(PracticeDTO practice) {
+            return of(practice, null);
+        }
+
+        static Practice of(PracticeDTO practice, @Nullable String proposedVersionId) {
             var version = practice.currentVersion();
             return new Practice(
                     practice.slug(),
@@ -122,7 +127,8 @@ final class McpProjections {
                             .map(Enum::name)
                             .toList(),
                     practice.editedIn().name(),
-                    version.definition());
+                    version.definition(),
+                    proposedVersionId);
         }
     }
 
@@ -243,10 +249,11 @@ final class McpProjections {
 
     static final String PRACTICE_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "required": ["slug", "name", "kind", "groupSlug", "versionNumber", "expectedVersionId", "feedbackMode", "catalogState", "localEdits", "editedIn", "definition"],
+             "required": ["slug", "name", "kind", "groupSlug", "versionNumber", "expectedVersionId", "feedbackMode", "catalogState", "localEdits", "editedIn", "definition", "proposedVersionId"],
              "properties": {
                "slug": {"type": "string"}, "name": {"type": ["string", "null"]}, "kind": {"type": "string"},
                "groupSlug": {"type": ["string", "null"]}, "versionNumber": {"type": "integer"},
+               "proposedVersionId": {"type": ["string", "null"], "description": "Only update_practice returns the ID of the proposal it saved. Pass that ID to try_practice. All other results return null, even when earlier proposals exist. The definition below is still current."},
                "expectedVersionId": {"type": "string", "description": "Send this with a change to the definition"},
                "feedbackMode": %s,
                "catalogState": {"type": "string"},

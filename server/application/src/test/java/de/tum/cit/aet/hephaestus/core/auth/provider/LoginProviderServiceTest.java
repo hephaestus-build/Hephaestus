@@ -137,6 +137,35 @@ class LoginProviderServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void seedsOnlyTheConfiguredFigmaSlotWithFixedScopes() {
+        when(registrationCache.isPinnedSlot(any())).thenAnswer(invocation -> "figma".equals(invocation.getArgument(0)));
+        when(registrationCache.pinnedScopes()).thenReturn("current_user:read file_content:read file_versions:read");
+        var type = LoginProvider.ProviderType.FIGMA;
+        var seed = new AuthProperties.LoginProviderSeed(type, "https://figma.example", "client", "secret", "Figma");
+        var providers = service(Map.of("figma", seed, "another", seed));
+        providers.seedFromEnvOnStartup();
+        var captor = ArgumentCaptor.forClass(LoginProvider.class);
+        verify(repository).save(captor.capture());
+        var row = captor.getValue();
+        assertThat(row.getRegistrationId()).isEqualTo("figma");
+        assertThat(row.getScopes()).isEqualTo("current_user:read file_content:read file_versions:read");
+        assertThat(row.isSeededFromEnv()).isTrue();
+        assertThat(row.isEnabled()).isTrue();
+        assertThatThrownBy(() -> providers.create(new LoginProviderService.Draft(
+                        "another", type, "Figma", seed.baseUrl(), "client", "secret", "read", null)))
+                .isInstanceOf(ResponseStatusException.class);
+        when(repository.findByRegistrationIdForUpdate("figma")).thenReturn(Optional.of(row));
+        assertThatThrownBy(() -> providers.update(
+                        "figma",
+                        new LoginProviderService.Patch(null, "https://other.example", null, null, null, null, null)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> providers.update(
+                        "figma", new LoginProviderService.Patch(null, null, null, null, "write", null, null)))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
     void seedsConfiguredGithubWhenAbsent() {
         when(repository.existsByRegistrationId(any())).thenReturn(false);
 
@@ -419,6 +448,47 @@ class LoginProviderServiceTest extends BaseUnitTest {
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode().value()).isEqualTo(422));
         assertThat(oidc.getBaseUrl()).isEqualTo("https://login.example.org/realms/school");
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sub", "at_hash", "sid", "name", "nickname", "phone_number", "updated_at"})
+    void shouldRefuseAnIdentifierClaimThatTheProviderDoesNotOwnForThePerson(String claim) {
+        assertThatIdentifierClaimIsRefused(LoginProvider.ProviderType.OIDC, claim);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = LoginProvider.ProviderType.class, mode = EnumSource.Mode.EXCLUDE, names = "OIDC")
+    void shouldRefuseAnIdentifierClaimOnAProviderThatIsNotOpenIdConnect(LoginProvider.ProviderType type) {
+        assertThatIdentifierClaimIsRefused(type, "uid");
+    }
+
+    private void assertThatIdentifierClaimIsRefused(LoginProvider.ProviderType type, String claim) {
+        var provider = new LoginProvider();
+        provider.setRegistrationId("school");
+        provider.setType(type);
+        provider.setBaseUrl("https://login.example.org/realms/school");
+        when(repository.findByRegistrationIdForUpdate("school")).thenReturn(Optional.of(provider));
+
+        assertThatThrownBy(() -> adminService()
+                        .update("school", new LoginProviderService.Patch(null, null, null, null, null, null, claim)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(422));
+        assertThatThrownBy(() -> adminService()
+                        .create(new LoginProviderService.Draft(
+                                "school-2",
+                                type,
+                                "School Login",
+                                "https://login.example.org/realms/school",
+                                "client-id",
+                                "client-secret",
+                                null,
+                                claim)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(422));
+        assertThat(provider.getIdentifierClaim()).isNull();
         verify(repository, never()).saveAndFlush(any());
     }
 

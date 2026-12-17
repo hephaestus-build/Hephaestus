@@ -5,7 +5,7 @@ import { cn } from "cn";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { type BadgeVariant, type StatusDef, statusValues } from "@/components/common/status-def";
 import { DELIVERY_STATE_DEFS } from "@/components/practice-vocabulary/delivery-state-defs";
-import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -57,7 +57,7 @@ const ENDS: readonly { kind: TraceEndKind; text: string }[] = [
 	{ kind: "delivered", text: "delivered to the developer" },
 	{ kind: "lost", text: "withheld, rejected, replaced or failed" },
 	{ kind: "open", text: "on its way, or no answer yet" },
-	{ kind: "none", text: "nothing had to be sent" },
+	{ kind: "none", text: "no delivery to report in this trace" },
 ];
 
 /** The marks a stage's header can carry, in the tone each most often takes. */
@@ -68,8 +68,8 @@ const MARKS: readonly { kind: keyof typeof STAGE_MARKS; tone: BadgeVariant }[] =
 	{ kind: "waiting", tone: "outline" },
 ];
 
-const DESTINATIONS: readonly StatusDef[] = statusValues(FEEDBACK_DESTINATION_DEFS).map(
-	(destination) => FEEDBACK_DESTINATION_DEFS[destination],
+const DESTINATIONS: readonly StatusDef[] = statusValues(REVIEW_FEEDBACK_DESTINATION_DEFS).map(
+	(destination) => REVIEW_FEEDBACK_DESTINATION_DEFS[destination],
 );
 
 // Every state the rail can draw, from the registry it draws them with.

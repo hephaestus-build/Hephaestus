@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.practices.scan.dto.WithheldScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -151,8 +152,9 @@ public class ScanReportItemsService {
         var p = row.practice();
         var version = Objects.requireNonNull(member.getItemVersion());
         var state = itemStatus(review, member);
-        var reason = member.getReason() != null
-                ? member.getReason()
+        var stored = ReviewWithholdings.shownToStaff(member.getReason());
+        var reason = stored != null
+                ? stored
                 : review.getStopReason() == null ? null : review.getStopReason().name();
         if (result != null) {
             var permittedProof = permitted.contains(result.getId());
@@ -194,7 +196,7 @@ public class ScanReportItemsService {
                         p.practiceName(),
                         version,
                         "WITHHELD",
-                        Objects.requireNonNull(member.getReason()));
+                        Objects.requireNonNull(stored));
             case "NOT_REVIEWED" ->
                 new NotReviewedScanReportItemDTO(
                         row.item(), p.practiceSlug(), p.practiceName(), version, reason, previous, "NOT_REVIEWED");

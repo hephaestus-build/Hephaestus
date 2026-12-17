@@ -71,7 +71,6 @@ function workspaceReads() {
 		http.get("*/workspaces/acme/onboarding/settings", () =>
 			HttpResponse.json({
 				enabled: false,
-				aiChoiceRequired: false,
 				requiredConnectionIds: [],
 				revision: 1,
 			}),

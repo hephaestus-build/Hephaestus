@@ -294,6 +294,7 @@ function feedback(
 		readAt: null,
 		response: null,
 		unverifiedHistory: false,
+		copy: { state: "POSTED", deadline: null },
 		whatGoodLooksLike: null,
 		whyItMatters: null,
 		withdrawn: false,
@@ -387,6 +388,7 @@ const conversation: Conversation = {
 	lastAnswerAt: minutesAgo(3),
 	lastReadAt: minutesAgo(3),
 	latestSeq: 2,
+	scopeEpoch: 0,
 	threads: [],
 };
 
@@ -504,12 +506,13 @@ const agents: ModelAssignment[] = [
 	},
 ];
 
-/** The workspace keeps Approve first; one group sends its feedback without approval. */
+/** The workspace default is Automatic with Post on the work on; one group turns feedback off. */
 const feedbackModes = buildFeedbackModeFixture({
+	workspaceDefault: "AUTOMATIC",
 	groups: groups.map((group) => ({
 		slug: group.slug,
 		name: group.name,
-		...(group.slug === "acting-on-review-feedback" ? { override: "AUTOMATIC" as const } : {}),
+		...(group.slug === "acting-on-review-feedback" ? { override: "OFF" as const } : {}),
 		practices: group.practices.map((practice) => ({ name: practice.name })),
 	})),
 });
@@ -529,6 +532,8 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get("*/user", () => HttpResponse.json(reader)),
 	http.get("*/user/consent", () => HttpResponse.json(consent)),
 	http.get("*/user/features", () => HttpResponse.json(features)),
+	// Never restored: no banner shows.
+	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 	http.get("*/workspaces", () => HttpResponse.json([workspace])),
 	http.get(ws, () => HttpResponse.json(workspaceDetail)),
 	http.get(`${ws}/connections/catalog`, () => HttpResponse.json(integrations)),

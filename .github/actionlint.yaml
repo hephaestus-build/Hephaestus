@@ -1,0 +1,3 @@
+# GitHub hosts this macOS image. Actionlint's built-in list predates Xcode 27.
+self-hosted-runner:
+  labels: [xcode-27]

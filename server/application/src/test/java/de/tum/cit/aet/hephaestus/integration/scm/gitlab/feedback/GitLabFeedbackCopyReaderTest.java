@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
@@ -15,14 +17,23 @@ import de.tum.cit.aet.hephaestus.integration.scm.feedback.FeedbackReadbackFixtur
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenService;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -35,9 +46,13 @@ class GitLabFeedbackCopyReaderTest {
                     .withContentInclusion(JsonInclude.Include.NON_NULL))
             .build();
     private static final UUID COPY = UUID.fromString("32000000-0000-4000-8000-000000000001");
+    private static final UUID OTHER_COPY = UUID.fromString("32000000-0000-4000-8000-000000000002");
     private static final String MARKER = "<!-- hephaestus-feedback-copy:" + COPY + " -->";
     private static final String HEAD = "b".repeat(40);
-    private static final String TIME = "2026-01-01T00:00:00Z";
+    private static final FeedbackAnchor CITED = new FeedbackAnchor("src/actual.ts", 12, 14, CitationSide.NEW);
+    // GitLab writes one time in two ways: its REST answer keeps the milliseconds, its GraphQL answer cuts them off.
+    private static final String REST_TIME = "2026-01-01T00:00:00.749Z";
+    private static final String GRAPHQL_TIME = "2026-01-01T00:00:00Z";
 
     @Test
     void shouldReadActualRenderingAndTheRestRangeOfTheSameObservedNote() {
@@ -49,14 +64,159 @@ class GitLabFeedbackCopyReaderTest {
     }
 
     @Test
+    void shouldConfirmANoteThatGitLabMovedToAnotherHeadButKeptItsPostedRange() {
+        var actual = moved(note(), 12, 14);
+
+        assertThat(actual.status()).isEqualTo(CopyReadback.Status.MOVED_BY_PROVIDER);
+        assertThat(actual.outdated()).isTrue();
+        assertThat(actual.anchor()).isEqualTo(CITED);
+        assertThat(actual.allowsEdit()).isTrue();
+        assertThat(moved(note().put("resolved", true), 12, 14).allowsEdit()).isFalse();
+        assertThat(moved(note().put("body", "No marker"), 12, 14).status()).isEqualTo(CopyReadback.Status.NOT_OWNED);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"11,14", "12,16", "14,16"})
+    void shouldRefuseAChangedRangeEvenWhenTheNewEndMatchesTheVisibleLine(int start, int end) {
+        assertThat(moved(note(), start, end)).isEqualTo(CopyReadback.refused(COPY, CopyReadback.Status.UNAVAILABLE));
+    }
+
+    private static CopyReadback moved(ObjectNode note, int start, int end) {
+        var rest = rest();
+        String head = "c".repeat(40);
+        ((ObjectNode) note.path("position")).put("newLine", 16);
+        ((ObjectNode) note.path("position").path("diffRefs")).put("headSha", head);
+        var position = (ObjectNode) rest.path("position");
+        position.put("head_sha", head).put("new_line", 16);
+        ((ObjectNode) position.path("line_range").path("start")).put("new_line", start);
+        ((ObjectNode) position.path("line_range").path("end")).put("new_line", end);
+        return read(data(note), rest);
+    }
+
+    @Test
+    void shouldRefuseAnInconsistentRangeOnTheReviewedHead() {
+        var note = note();
+        var rest = rest();
+        ((ObjectNode) note.path("position")).put("newLine", 16);
+        ((ObjectNode) rest.path("position")).put("new_line", 16);
+        assertThat(read(data(note), rest).status()).isEqualTo(CopyReadback.Status.UNAVAILABLE);
+    }
+
+    @Test
     void shouldRefusePositionFactsFromAnotherReadOfTheNote() {
-        var changed = rest().put("updated_at", "2026-01-01T00:00:01Z");
+        var changed = rest().put("updated_at", "2026-01-01T00:00:01.000Z");
         assertThat(read(data(note()), changed)).isEqualTo(CopyReadback.refused(COPY, CopyReadback.Status.UNAVAILABLE));
         changed = rest().put("body", "A concurrent edit");
         assertThat(read(data(note()), changed).status()).isEqualTo(CopyReadback.Status.UNAVAILABLE);
         changed = rest();
         ((ObjectNode) changed.path("position")).put("head_sha", "c".repeat(40));
         assertThat(read(data(note()), changed).status()).isEqualTo(CopyReadback.Status.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldRefuseANoteThatMovedWithTheSameTextInTheSameSecond() {
+        var moved = rest();
+        ((ObjectNode) moved.path("position")).put("new_line", 15);
+        ((ObjectNode) moved.path("position").path("line_range").path("end")).put("new_line", 15);
+        assertThat(read(data(note()), moved).status()).isEqualTo(CopyReadback.Status.UNAVAILABLE);
+        moved = rest();
+        ((ObjectNode) moved.path("position")).put("new_path", "src/other.ts");
+        assertThat(read(data(note()), moved).status()).isEqualTo(CopyReadback.Status.UNAVAILABLE);
+    }
+
+    /** GitLab 19.5 answers a note on one unchanged line with both line numbers and no range. */
+    @ParameterizedTest
+    @CsvSource({"OLD,5", "NEW,6"})
+    void shouldReadANoteOnAnUnchangedLineOnTheSideThatTheCopyCites(CitationSide side, int line) {
+        var note = note();
+        ((ObjectNode) note.path("position")).put("oldLine", 5).put("newLine", 6);
+        var rest = rest();
+        ((ObjectNode) rest.path("position"))
+                .put("old_line", 5)
+                .put("new_line", 6)
+                .putNull("line_range");
+
+        assertFoundAt(data(note), rest, new FeedbackAnchor("src/actual.ts", line, line, side));
+    }
+
+    /** GitLab 19.5 gives both ends of an unchanged range the type {@code old}, so the type does not name the side. */
+    @ParameterizedTest
+    @CsvSource({"OLD,6,7", "NEW,7,8"})
+    void shouldReadANoteOnAnUnchangedRangeOnTheSideThatTheCopyCites(CitationSide side, int start, int end) {
+        var note = note();
+        ((ObjectNode) note.path("position")).put("oldLine", 7).put("newLine", 8);
+        var rest = rest();
+        var position = (ObjectNode) rest.path("position");
+        position.put("old_line", 7).put("new_line", 8);
+        var range = position.putObject("line_range");
+        range.putObject("start").put("type", "old").put("old_line", 6).put("new_line", 7);
+        range.putObject("end").put("type", "old").put("old_line", 7).put("new_line", 8);
+
+        assertFoundAt(data(note), rest, new FeedbackAnchor("src/actual.ts", start, end, side));
+    }
+
+    @Test
+    void shouldReadTheOtherCopiesOfAPackageWhenOneNoteIsUnreadable() {
+        var unreadable = note();
+        ((ObjectNode) unreadable.path("position")).put("newLine", 0);
+
+        assertThat(readTwo(unreadable, request -> Mono.just(answer(rest()))))
+                .containsExactly(
+                        tuple(OTHER_COPY, CopyReadback.Status.UNAVAILABLE), tuple(COPY, CopyReadback.Status.FOUND));
+    }
+
+    @Test
+    void shouldReadTheOtherCopiesOfAPackageWhenOneNoteIsGoneAtTheSecondRead() {
+        assertThat(readTwo(
+                        note(),
+                        request -> Mono.just(
+                                request.url().getPath().endsWith("/notes/2")
+                                        ? ClientResponse.create(HttpStatus.NOT_FOUND)
+                                                .build()
+                                        : answer(rest()))))
+                .containsExactly(
+                        tuple(OTHER_COPY, CopyReadback.Status.UNAVAILABLE), tuple(COPY, CopyReadback.Status.FOUND));
+    }
+
+    /** The largest package has 31 copies, and a wait for each of its notes could outlast the lease of the send. */
+    @Test
+    void shouldReadTheLargestPackageUnderOneWaitInsideTheLeaseOfASend() {
+        var waiting = new AtomicInteger();
+        var most = new AtomicInteger();
+        // GitLab answers only after every place is taken, so the test does not depend on how fast the reads start.
+        var full = Sinks.empty();
+
+        assertThat(readLargestPackage(request -> {
+                    int now = waiting.incrementAndGet();
+                    most.accumulateAndGet(now, Math::max);
+                    if (now == GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS) full.tryEmitEmpty();
+                    return full.asMono().then(Mono.delay(Duration.ofMillis(50))).map(_ -> {
+                        waiting.decrementAndGet();
+                        return answer(rest());
+                    });
+                }))
+                .hasSize(31)
+                .containsOnly(CopyReadback.Status.FOUND);
+        assertThat(most).hasValue(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS);
+        // At most one wait for each page of notes, then one for all positions. The send's own writes need the rest.
+        assertThat(GitLabMrResolver.GRAPHQL_TIMEOUT.multipliedBy(GitLabFeedbackCopyReader.MAX_PAGES + 1))
+                .isLessThanOrEqualTo(ActionExecutor.LEASE.dividedBy(2));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = HttpStatus.class,
+            names = {"TOO_MANY_REQUESTS", "SERVICE_UNAVAILABLE"})
+    void shouldEndTheReadWhenGitLabItselfFails(HttpStatus failure) {
+        var requests = new AtomicInteger();
+
+        assertThat(readLargestPackage(request -> {
+                    requests.incrementAndGet();
+                    return Mono.just(ClientResponse.create(failure).build());
+                }))
+                .hasSize(31)
+                .containsOnly(CopyReadback.Status.UNAVAILABLE);
+        assertThat(requests).hasValueLessThanOrEqualTo(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS);
     }
 
     @Test
@@ -97,35 +257,78 @@ class GitLabFeedbackCopyReaderTest {
         });
     }
 
+    private static void assertFoundAt(ObjectNode data, ObjectNode rest, FeedbackAnchor cited) {
+        assertThat(read(data, rest, false, List.of(request(COPY, 1, cited))))
+                .singleElement()
+                .satisfies(actual -> {
+                    assertThat(actual.status()).isEqualTo(CopyReadback.Status.FOUND);
+                    assertThat(actual.anchor()).isEqualTo(cited);
+                });
+    }
+
     private static CopyReadback read(ObjectNode data, ObjectNode rest) {
         return read(data, rest, false);
     }
 
     private static CopyReadback read(ObjectNode data, ObjectNode rest, boolean issue) {
+        return read(data, rest, issue, List.of(request(COPY, 1, CITED))).getFirst();
+    }
+
+    private static CopyReadRequest request(UUID copy, int note, FeedbackAnchor cited) {
+        return new CopyReadRequest(copy, "gid://gitlab/Note/" + note, "gid://gitlab/Discussion/1", MARKER, cited);
+    }
+
+    private static List<CopyReadback> read(
+            ObjectNode data, ObjectNode rest, boolean issue, List<CopyReadRequest> copies) {
+        return read(data, request -> Mono.just(answer(rest)), issue, copies);
+    }
+
+    /** Reads a package of two notes, the given one first. */
+    private static List<Tuple> readTwo(ObjectNode first, ExchangeFunction rest) {
+        var data = data(note());
+        ((ArrayNode) data.path("project").path("mergeRequest").path("notes").path("nodes"))
+                .add(first.put("id", "gid://gitlab/Note/2"));
+        return read(data, rest, false, List.of(request(OTHER_COPY, 2, CITED), request(COPY, 1, CITED))).stream()
+                .map(copy -> tuple(copy.copyId(), copy.status()))
+                .toList();
+    }
+
+    private static List<CopyReadback.Status> readLargestPackage(ExchangeFunction rest) {
+        var data = data(note());
+        var notes = (ArrayNode)
+                data.path("project").path("mergeRequest").path("notes").path("nodes");
+        var copies = new ArrayList<CopyReadRequest>();
+        copies.add(request(COPY, 1, CITED));
+        for (int id = 2; id <= 31; id++) {
+            notes.add(note().put("id", "gid://gitlab/Note/" + id));
+            copies.add(request(new UUID(0, id), id, CITED));
+        }
+        return read(data, rest, false, copies).stream()
+                .map(CopyReadback::status)
+                .toList();
+    }
+
+    private static ClientResponse answer(ObjectNode body) {
+        return ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", "application/json")
+                .body(body.toString())
+                .build();
+    }
+
+    private static List<CopyReadback> read(
+            ObjectNode data, ExchangeFunction rest, boolean issue, List<CopyReadRequest> copies) {
         var provider = mock(GitLabGraphQlClientProvider.class);
         when(provider.forScope(1L)).thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
         var tokens = mock(GitLabTokenService.class);
         when(tokens.getAccessToken(1L)).thenReturn("synthetic-test-credential");
-        var client = WebClient.builder()
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header("Content-Type", "application/json")
-                        .body(rest.toString())
-                        .build()));
+        var client = WebClient.builder().exchangeFunction(rest);
         var reader =
                 new GitLabFeedbackCopyReader(provider, ScmFeedbackFixtures.resolver(), tokens, () -> client, MAPPER);
         var target = ScmFeedbackFixtures.target(
                 new IntegrationRef(IntegrationKind.GITLAB, 1, "https://scm.example.test"),
                 issue ? "group/repo#3" : "group/repo!3",
                 HEAD);
-        return reader.read(
-                        target,
-                        List.of(new CopyReadRequest(
-                                COPY,
-                                "gid://gitlab/Note/1",
-                                "gid://gitlab/Discussion/1",
-                                MARKER,
-                                new FeedbackAnchor("src/expected.ts", 1, 1, CitationSide.OLD))))
-                .getFirst();
+        return reader.read(target, copies);
     }
 
     private static ObjectNode data(ObjectNode note) {
@@ -142,7 +345,7 @@ class GitLabFeedbackCopyReaderTest {
                 .put("id", "gid://gitlab/Note/1")
                 .put("body", "Actual provider text\n" + MARKER)
                 .put("bodyHtml", "<p>Actual rendered text</p>")
-                .put("updatedAt", TIME)
+                .put("updatedAt", GRAPHQL_TIME)
                 .put("system", false)
                 .put("internal", false)
                 .put("resolved", false);
@@ -154,14 +357,19 @@ class GitLabFeedbackCopyReaderTest {
         var notes = discussion.putObject("notes");
         notes.putObject("pageInfo").put("hasNextPage", false);
         notes.putArray("nodes").addObject().put("id", "gid://gitlab/Note/1");
-        note.putObject("position").putObject("diffRefs").put("headSha", HEAD);
+        var position = note.putObject("position")
+                .put("newPath", "src/actual.ts")
+                .put("oldPath", "src/actual.ts")
+                .put("newLine", 14);
+        position.putNull("oldLine");
+        position.putObject("diffRefs").put("headSha", HEAD);
         return note;
     }
 
     private static ObjectNode rest() {
         var note = MAPPER.createObjectNode()
                 .put("body", "Actual provider text\n" + MARKER)
-                .put("updated_at", TIME);
+                .put("updated_at", REST_TIME);
         var position = note.putObject("position")
                 .put("head_sha", HEAD)
                 .put("new_path", "src/actual.ts")

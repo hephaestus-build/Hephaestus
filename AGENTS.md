@@ -111,6 +111,8 @@ State which entries applied:
 - `server/` — Spring Boot 4, Java 25, Spring Modulith 2, PostgreSQL with Liquibase. Guide: `server/AGENTS.md`.
 - `webapp/` — React 19, TanStack Router/Query, Tailwind 4. Guides: `webapp/AGENTS.md` and `webapp/DESIGN.md`.
 - `extension/` — the Chrome extension. Guide: `extension/AGENTS.md`.
+- `ios/` — the iOS app in SwiftUI. Guide: `ios/AGENTS.md`.
+- `android/` — the Android app in Jetpack Compose. Guide: `android/AGENTS.md`.
 - `docs/` — user, admin and contributor docs on GitHub Pages.
 - `scripts/` — repository tooling in TypeScript: `docs/contributor/local-verification.mdx` § Repository tooling.
 
@@ -202,7 +204,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 | Workflow | `.github/workflows/*.yml` | `node scripts/check-workflows.ts` | `docs/contributor/ci-cd.mdx` |
 | Agent guide or skill | `AGENTS.md` or `.claude/skills/` | `vp run gate:instructions` | `docs/contributor/ai-agent-workflow.mdx` |
 | Docs page | `docs/**` | `vp run docs:build` and `gate:prose` | `docs/contributor/simplified-technical-english.mdx` |
-| Screen that a user page shows | The route or component | `vp run generate:docs-screenshots`. Commit the images. | `docs/contributor/add-a-user-guide-screenshot.mdx` |
+| Screen that a user page shows | The route or component | The capture in the pinned browser image that the owning doc gives. Commit the images. | `docs/contributor/add-a-user-guide-screenshot.mdx` |
 | Shipped behavior | A changeset too | `vp run gate:changesets` | `.changeset/README.md` |
 | Rebase onto `main` | Nothing by hand | `vp run pr:rebase-generated <n>` | `docs/contributor/local-verification.mdx` § Rebase generated artifacts |
 

@@ -142,7 +142,7 @@ export const WordsOnly = meta.story({
 /** Nothing counted: a nought and no legend. */
 export const NothingCounted = meta.story({
 	args: {
-		total: 0,
+		total: { count: 0, missing: 0 },
 		slots: resultSlots({ met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 }),
 		flags: { label: "Observations checked by an admin", slots: [markedIncorrectSlot(0)] },
 		delta: "Same as the previous 30 days",
@@ -163,5 +163,41 @@ export const Reflow = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByRole("list", { name: "Feedback by delivery" });
 		await expectNoPageOverflow();
+	},
+});
+
+/** The server withholds the whole split: there is no number and no part to name. */
+export const Withheld = meta.story({
+	args: { total: null, slots: [], flags: undefined, delta: undefined, children: undefined },
+	play: async ({ canvas }) => {
+		canvas.getByText("Not shown");
+		await expect(canvas.queryByRole("list")).not.toBeInTheDocument();
+	},
+});
+
+const PARTLY_WITHHELD = resultSlots(
+	{ met: 35, notMet: null, doesNotApply: 10, couldNotDetermine: 0 },
+	reviewOverviewScope,
+);
+
+/** One part is withheld: it is named without a number, and the total is a lower bound. */
+export const PartlyWithheld = meta.story({
+	args: {
+		total: slotsTotal(PARTLY_WITHHELD),
+		slots: PARTLY_WITHHELD,
+		flags: undefined,
+		delta: undefined,
+		workspaceSlug: "demo",
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("At least");
+		canvas.getByText("45");
+		const legend = within(canvas.getByRole("list", { name: "Observations by outcome" }));
+		await expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+			"35 met observations",
+			"not met observations: Not shown",
+			"10 does not apply",
+		]);
+		await expect(legend.getAllByRole("link")).toHaveLength(2);
 	},
 });

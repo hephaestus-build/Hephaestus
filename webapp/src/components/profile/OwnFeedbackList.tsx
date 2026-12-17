@@ -14,7 +14,7 @@ import {
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import {
 	FEEDBACK_RESOLUTION_DEFS,
-	type FeedbackResolution,
+	type KnownFeedbackResolution,
 } from "@/components/practice-vocabulary/feedback-resolution-defs";
 import {
 	UNKNOWN_USEFULNESS_DEF,
@@ -96,8 +96,12 @@ function CopyLinks({ feedback }: { feedback: OwnFeedbackRef }) {
 	);
 }
 
-/** A disagreement is the one answer the developer writes for somebody else to read. */
-const DISAGREEMENT_AUDIENCE = "Add your reason so a workspace admin can read it.";
+/** The note band of each answer. Every note, a disagreement's included, is the reader's alone. */
+const NOTE_BAND: Record<KnownFeedbackResolution, { name: string; label: string }> = {
+	ADDRESSED: { name: "What you changed", label: "Anything to add?" },
+	DISAGREE: { name: "Why you disagree", label: "Why do you disagree?" },
+	NOT_APPLICABLE: { name: "Why this does not apply", label: "Anything to add?" },
+};
 
 interface FeedbackResponseProps {
 	feedback: OwnFeedbackRef;
@@ -105,14 +109,14 @@ interface FeedbackResponseProps {
 }
 
 function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
-	const [pendingResolution, setPendingResolution] = useState<FeedbackResolution>();
+	const [pendingResolution, setPendingResolution] = useState<KnownFeedbackResolution>();
 	const isPending = responses.pendingResponses.has(feedback.id);
 	// Keep the pending response visible until it settles so controls do not jump between old and new answers.
 	const current = responses.responseOf(feedback.id, feedback.response);
 	const shownResolution = pendingResolution ?? current.resolution;
 	const write = (change: FeedbackResponseRequest) =>
 		responses.write(feedback.id, feedback.response, change);
-	const chooseResolution = (resolution: FeedbackResolution) => {
+	const chooseResolution = (resolution: KnownFeedbackResolution) => {
 		if (pendingResolution === resolution) {
 			setPendingResolution(undefined);
 			return;
@@ -190,34 +194,18 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 					{hasText(current.comment) && <q>{current.comment}</q>}
 				</p>
 			)}
-			{pendingResolution === "DISAGREE" && (
-				// Disagreement requires a reason; Skip closes the draft without recording it.
+			{pendingResolution !== undefined && (
 				<ResponseCommentBand
 					key={pendingResolution}
-					name="Why you disagree"
-					label="Why do you disagree?"
-					placeholder="One or two sentences on what is wrong"
-					required
-					audience={DISAGREEMENT_AUDIENCE}
-					pending={isPending}
-					onSend={(comment) => {
-						const reason = comment.trim();
-						if (hasText(reason)) {
-							record(reason);
-						}
-					}}
-					onSkip={() => setPendingResolution(undefined)}
-				/>
-			)}
-			{pendingResolution !== undefined && pendingResolution !== "DISAGREE" && (
-				<ResponseCommentBand
-					key={pendingResolution}
-					name={pendingResolution === "ADDRESSED" ? "What you changed" : "Why this does not apply"}
-					label="Anything to add?"
+					{...NOTE_BAND[pendingResolution]}
 					placeholder="Optional: a note to yourself"
 					pending={isPending}
 					onSend={(comment) => record(comment.trim() || undefined)}
-					onSkip={() => record(undefined)}
+					// A disagreement holds later feedback back, so Skip only closes its draft, as on the card.
+					// Skip records the other answers without a note.
+					onSkip={() =>
+						pendingResolution === "DISAGREE" ? setPendingResolution(undefined) : record(undefined)
+					}
 				/>
 			)}
 		</div>

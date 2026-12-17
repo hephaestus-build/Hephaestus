@@ -58,6 +58,14 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     List<Long> findWorkspaceIdsHoldingSources(
             @Param("kind") String kind, @Param("sourceIds") Collection<Long> sourceIds);
 
+    @WorkspaceAgnostic(
+            "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
+    @Query(
+            value = "SELECT DISTINCT workspace_id FROM item WHERE kind IN (:kinds) AND source_id IN (:sourceIds)",
+            nativeQuery = true)
+    List<Long> findWorkspaceIdsWithSources(
+            @Param("kinds") Collection<String> kinds, @Param("sourceIds") Collection<Long> sourceIds);
+
     @Modifying
     @Query(
             value =

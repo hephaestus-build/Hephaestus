@@ -9,7 +9,7 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 
 - Run the formatter and linter for the area you touched. Examples: `vp run format:webapp`, `vp run lint:java`.
 - Smoke-test the critical scripts. `vp run build:webapp` must pass. If you changed migrations, run `vp run db:generate-erd-docs`.
-- Update Chromatic snapshots when you change UI components.
+- Use the Storybook review steps for UI changes. See [Review a UI change](./local-development.mdx#review-a-ui-change).
 - Regenerate clients and documentation when you change an API contract.
 - Run the [local verification](./local-verification.mdx) appropriate to your changes.
 - Document what you verified in the pull request template. Link failing checks to tickets if you must defer.
@@ -23,8 +23,8 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 - Routing uses TanStack Router file routes in `src/routes/**` with the generated `routeTree.gen.ts`.
 - TanStack Query v5 initializes in `src/runtime/tanstack-query/root-provider.tsx`. OpenAPI helpers live in `src/api/@tanstack/react-query.gen.ts`.
 - There is no global store: where each kind of state lives is the table in `webapp/AGENTS.md` § Data fetching.
-- Tailwind CSS 4 supplies styles. Tokens live in `src/styles/theme-tokens.css`. The Chrome extension also imports this file. `src/styles.css` is the entry stylesheet. shadcn/ui primitives live in `src/components/ui/**`. `webapp/DESIGN.md` § Behavior layer says where their behavior comes from. Record a deliberate difference from upstream in the file.
-- Storybook, Chromatic, Vitest, oxlint, and oxfmt cover tooling.
+- Tailwind CSS 4 supplies styles. Tokens live in `src/styles/theme-tokens.css`. The Chrome extension also imports this file. `src/styles.css` is the entry stylesheet. The primitives live in `src/components/ui/**`. `webapp/DESIGN.md` § Behavior layer says where their behavior comes from. Record a deliberate difference from upstream in the file.
+- Storybook, Vitest, oxlint, and oxfmt cover tooling.
 
 ### Building features
 
@@ -33,8 +33,8 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 - Fetch data by spreading generated `...Options()` helpers into `useQuery` or `useMutation`. The helpers provide typing, query keys, and retry defaults. A hand-written query key is a lint error (`hephaestus/no-manual-query-key`), because it stops matching the generated one silently.
 - Invalidate caches with the generated `...QueryKey()` helpers or the same keys passed to `useQuery`. Use optimistic updates only when the UI must respond instantly, such as a streamed answer in Ask Hephaestus.
 - The React Compiler rules and the clock rules are `webapp/AGENTS.md` § React Compiler and § The time of day. Lint enforces both.
-- Stay inside the `--color-*` token scale declared in `src/styles/theme-tokens.css` and, for provider colors, `src/styles.css`. Reach for shadcn/ui primitives before adding new component libraries. `@apply` lives in `styles.css` for base and wrapper rules, not in components.
-- Co-locate `*.stories.tsx` files. Show the states the component can actually reach, with realistic data. Run `vp run --filter webapp chromatic:ci` whenever stories change.
+- Stay inside the `--color-*` token scale declared in `src/styles/theme-tokens.css` and, for provider colors, `src/styles.css`. Reach for the primitives in `src/components/ui/` before you add a component library. `@apply` lives in `styles.css` for base and wrapper rules, not in components.
+- Co-locate `*.stories.tsx` files. Show the states the component can actually reach, with realistic data.
 - Defer analytics work to effects that run after paint.
 
 ### Onboarding and choice screens

@@ -123,6 +123,7 @@ public class FeedbackMarkListener {
                 if (!waiting) defer(row, true);
             } else {
                 if (waiting) recordWaiting(row, false);
+                copies.requestRestore(workspaceId, id);
                 boolean restoredUnsent = copies.restoreUnsent(workspaceId, id) > 0;
                 if (send.isEmpty() || send.get().getState() == FeedbackSendState.DONE)
                     // Settlement restores posted siblings after the send of any copy that never reached the provider.

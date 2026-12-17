@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
@@ -15,6 +16,7 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 
 /**
  * Unit coverage for the two authz-load-bearing helpers:
@@ -67,6 +69,18 @@ class SecurityUtilsTest extends BaseUnitTest {
                 .setAuthentication(
                         new UsernamePasswordAuthenticationToken("alice", "pw", AuthorityUtils.NO_AUTHORITIES));
         assertThat(SecurityUtils.getCurrentAccountId()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("an AccountPrincipal names its account and is no instance admin, whatever its authorities say")
+    void accountPrincipal_namesItsAccountAndIsNeverSuperAdmin() {
+        AccountPrincipal principal = () -> 42L;
+        SecurityContextHolder.getContext()
+                .setAuthentication(new PreAuthenticatedAuthenticationToken(
+                        principal, null, AuthorityUtils.createAuthorityList(SecurityUtils.APP_ADMIN_AUTHORITY)));
+
+        assertThat(SecurityUtils.getCurrentAccountId()).contains(42L);
+        assertThat(SecurityUtils.isSuperAdmin()).isFalse();
     }
 
     @Test

@@ -61,7 +61,7 @@ public enum FeedbackStopReason {
     NOT_COMPOSED,
     /**
      * Only a staff read reports it, and no row stores it: it stands for the reasons that would tell staff, alone or by
-     * exclusion, that the developer answered (ADR 0125 decision 4).
+     * exclusion, that the developer answered (ADR 0125 decision 1).
      */
     NOT_SENT_AGAIN,
     /**
@@ -75,6 +75,16 @@ public enum FeedbackStopReason {
      * (ADR 0184 rule 5). The next review posts new feedback instead.
      */
     LINEAGE_CLOSED;
+
+    /** The reasons that say that the work closed, merged or moved to a new version, so a copy on it is out of date. */
+    public static final Set<FeedbackStopReason> WORK_MOVED_ON = Collections.unmodifiableSet(EnumSet.of(
+            ITEM_GONE,
+            ITEM_CLOSED,
+            ITEM_MERGED,
+            ITEM_STATE_INELIGIBLE,
+            ISSUE_SNAPSHOT_CHANGED,
+            REVIEWED_VERSION_CHANGED,
+            SOURCE_BRANCH_MISSING));
 
     /**
      * The withholdings of a copy on the work that its person may learn of, although {@link FeedbackState#WITHHELD} is

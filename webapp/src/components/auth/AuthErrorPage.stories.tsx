@@ -104,6 +104,24 @@ export const StepUpSignedIn = meta.story({
 	},
 });
 
+export const ErasedIdentity = meta.story({
+	args: { code: "identity_processing_suppressed" },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { level: 1, name: "This account cannot be connected" }),
+		).toBeVisible();
+	},
+});
+
+export const SecondIdentity = meta.story({
+	args: { code: "provider_already_linked" },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { level: 1, name: "Another account is already connected" }),
+		).toBeVisible();
+	},
+});
+
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
 /** The longest description, at the narrowest supported width. */

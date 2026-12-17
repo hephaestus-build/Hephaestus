@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +38,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
     private static final String CHANNEL = "C1";
     private static final UUID MARKER = UUID.fromString("f351dd84-23fe-4bec-a737-756f2e841f4f");
     private static final String KEY = "channel:v1:" + "ab".repeat(20);
+    private static final String EARLIER_KEY = "channel:v1:" + "cd".repeat(20);
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     @Mock
@@ -57,6 +59,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
     }
 
     private ActionAttempt attempt(boolean started, boolean retry) {
+        if (retry) when(activation.announcementKeys(WS, CHANNEL)).thenReturn(Set.of(EARLIER_KEY, KEY));
         return new ActionAttempt(
                 UUID.randomUUID(),
                 WS,
@@ -70,6 +73,12 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 null,
                 proof -> proof.getAsBoolean(),
                 null);
+    }
+
+    private static Message notice(String key) {
+        var notice = new Message();
+        notice.setMetadata(SlackConversationPosts.noticeMetadata(key));
+        return notice;
     }
 
     @Test
@@ -101,9 +110,8 @@ class SlackConsentAdapterTest extends BaseUnitTest {
         when(client.readWorkspaceMessages(eq(WS), eq(CHANNEL), any(), eq("100.0"), any(), eq(20)))
                 .thenAnswer(inv -> {
                     Predicate<Message> matches = inv.getArgument(4);
-                    var notice = new Message();
-                    notice.setMetadata(SlackConversationPosts.noticeMetadata(KEY));
-                    assertThat(matches.test(notice)).isTrue();
+                    assertThat(matches.test(notice(KEY))).isTrue();
+                    assertThat(matches.test(notice(EARLIER_KEY))).isFalse();
                     return new SlackMessageService.Matches(List.of("101.123456"), false);
                 });
         assertThat(adapter.execute(attempt(true, false))).isEqualTo(new ActionResult.Done("101123456"));
@@ -123,7 +131,14 @@ class SlackConsentAdapterTest extends BaseUnitTest {
     void explicitRetryFindsAnEarlierConfirmedPostWithoutDuplicatingTheAnnouncement() {
         when(client.isConnected(WS)).thenReturn(true);
         when(client.readWorkspaceMessages(eq(WS), eq(CHANNEL), any(), eq("100.0"), any(), eq(20)))
-                .thenReturn(new SlackMessageService.Matches(List.of("101.123456"), false));
+                .thenAnswer(inv -> {
+                    Predicate<Message> matches = inv.getArgument(4);
+                    assertThat(matches.test(notice(EARLIER_KEY))).isTrue();
+                    assertThat(matches.test(notice(KEY))).isTrue();
+                    assertThat(matches.test(notice("channel:v1:" + "ef".repeat(20))))
+                            .isFalse();
+                    return new SlackMessageService.Matches(List.of("101.123456"), false);
+                });
         assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Done("101123456"));
         verify(client, never()).postAdmitted(eq(WS), any(), any());
     }

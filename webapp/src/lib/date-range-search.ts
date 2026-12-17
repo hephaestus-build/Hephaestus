@@ -45,3 +45,19 @@ export function dayStartInstant(date: Date): Date {
 export function dayAfterInstant(date: Date): Date {
 	return startOfDay(addDays(date, 1));
 }
+
+/** The UTC calendar day of an instant, as a day param: the day the practice review figures count. */
+export function toUtcDayParam(date: Date): string {
+	return date.toISOString().slice(0, DAY.length);
+}
+
+/** UTC midnight of the param's day, moved on by `days`. */
+function utcMidnight(value: string | undefined, days: number): Date | undefined {
+	const day = fromDayParam(value);
+	return day && new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate() + days));
+}
+
+/** The instants of the whole UTC days that the params name, for the figures counted by UTC day. */
+export function utcDayWindow(search: { from?: string; to?: string }): { from?: Date; to?: Date } {
+	return { from: utcMidnight(search.from, 0), to: utcMidnight(search.to, 1) };
+}

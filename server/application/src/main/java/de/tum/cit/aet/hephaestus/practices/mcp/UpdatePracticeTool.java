@@ -25,8 +25,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * {@code update_practice}: changes some fields of a practice's definition, as {@code PracticeCatalogController.update}
- * saves a whole definition. The changed fields replace the current ones, and the service checks the result as it checks
- * the web app's save: the whole definition, the expected version, a new version and its audit row (ADR 0110 § Tools).
+ * saves a whole definition. The service checks the expected version and keeps criteria edits beside it (ADR 0118).
  */
 @Component
 @McpToolFor(controller = PracticeCatalogController.class, method = "update")
@@ -60,7 +59,9 @@ class UpdatePracticeTool implements McpTool {
                 new McpTools.Text(
                         "update_practice",
                         "Change a practice",
-                        "Changes the named top-level fields of a practice's definition and saves it as a new version. Name"
+                        "Changes to the name, guidance.whyItMatters, criteria, evidence, applicability, attribution, scripts, scans or review limits save"
+                                + " the whole edit beside the current version. Pass proposedVersionId as practiceVersionId to try_practice and"
+                                + " ask an admin to review it in Practice setup in the web app. Other edits apply directly. Name"
                                 + " the expectedVersionId from get_practice; if the practice changed since, nothing is saved."
                                 + " Set reviewedBy.by to NOBODY, with humanReason null and the current limits, to stop"
                                 + " reviewing a practice: it keeps its reads, script, scan and limits unused. Undo it by"
@@ -104,7 +105,8 @@ class UpdatePracticeTool implements McpTool {
                         "expectedVersionId",
                         McpTools.requiredString(arguments, "expectedVersionId")),
                 UpdatePracticeRequestDTO.class);
-        return McpTools.result(McpProjections.Practice.of(
-                presenter.present(context.id(), practices.updatePractice(context, slug, input))));
+        var edit = practices.updateFromClient(context, slug, input);
+        return McpTools.result(
+                McpProjections.Practice.of(presenter.present(context.id(), edit.practice()), edit.proposedVersionId()));
     }
 }

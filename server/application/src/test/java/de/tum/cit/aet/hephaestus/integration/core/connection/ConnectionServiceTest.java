@@ -45,12 +45,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.dao.QueryTimeoutException;
@@ -374,6 +377,35 @@ class ConnectionServiceTest extends BaseUnitTest {
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
         verify(syncJobService, never()).requestCancelForTeardown(anyLong());
+    }
+
+    @Test
+    void disconnectsAStoredFigmaConnectionUnderTheJobFenceWithoutProviderTeardown() {
+        var stored = connection(55L, IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
+        service.disconnect(stored, disconnectRequest(), null);
+        assertThat(stored.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        verify(syncJobService).requestCancelForTeardown(55L);
+        assertThat(stored.getProviderTeardownRequestedAt()).isNull();
+        assertThat(journal.facts()).isEmpty();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void recoveryRecordsWhyItSkipsAStoredFigmaConnection(CapturedOutput output) {
+        var stored = connection(55L, IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
+        var recovery = new RestoredConnectionErasure(connectionRepository, service, List.of());
+        assertThat(recovery.disconnectAgain(7L, 55L)).isFalse();
+        assertThat(output).contains("reason=readerOnly", "kind=FIGMA", "connectionId=55");
+        assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
+    }
+
+    @Test
+    void refusesToDisconnectAnIntegrationWithAMissingEraseStrategy() {
+        var stored = connectionInState(IntegrationState.ACTIVE);
+        assertThatThrownBy(() -> service.disconnect(stored, disconnectRequest(), null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("turned off on this instance");
+        assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
     }
 
     @Test

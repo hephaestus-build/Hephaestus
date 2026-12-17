@@ -137,8 +137,8 @@ try {
 	const phase1 = ["server.stopped=true", "migration.enabled=false"];
 	// The new chart first applies in phase 2, or in the rolling upgrade. Each release builds the PostgreSQL image again
 	// with the distribution's current security fixes, so its image may change there and restart PostgreSQL once. Its
-	// arguments, the memory the chart derives from them, and its probe timeouts may change with the release in the same
-	// restart. Any other change to its Pod template fails the drill, and phase 3 must keep PostgreSQL.
+	// arguments, memory, probe timeouts and startup allowance can change in that same restart. Any other change
+	// to its Pod template fails the drill, and phase 3 must keep PostgreSQL.
 	const firstApply = stops.length > 0 ? ["server.stopped=true"] : [];
 	const postgresqlChanges = changedPostgresql(
 		await render(checkout, work, profile, ...(stops.length > 0 ? phase1 : [])),

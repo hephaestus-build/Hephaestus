@@ -95,7 +95,12 @@ public class TurnRunKind implements AgentRunHandler {
                         && turn.getStatus() == ConversationTurn.Status.QUEUED) {
                     turns.expireQueued(turn, ConversationTurnCompletion.COULD_NOT_START);
                     if (turn.getSurface() != ConversationTurn.Surface.SYSTEM) {
-                        meters.counter(AgentMetrics.CONVERSATION_TURN_COMPLETED, "outcome", "failed")
+                        meters.counter(
+                                        AgentMetrics.CONVERSATION_TURN_COMPLETED,
+                                        "outcome",
+                                        "failed",
+                                        "detail",
+                                        ConversationTurnCompletion.NO_DETAIL)
                                 .increment();
                     }
                     log.warn("Conversation turn {} ended before it could start", turn.getId());

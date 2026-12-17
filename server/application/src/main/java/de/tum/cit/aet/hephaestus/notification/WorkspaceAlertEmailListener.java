@@ -105,6 +105,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                             case GITLAB -> "GitLab";
                             case SLACK -> "Slack";
                             case OUTLINE -> "Outline";
+                            case FIGMA -> "Figma";
                         },
                         "description",
                         description,

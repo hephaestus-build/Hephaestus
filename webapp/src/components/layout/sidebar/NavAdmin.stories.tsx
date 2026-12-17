@@ -34,6 +34,7 @@ const OWNER_ENTRIES = [
 	"Practices",
 	"Members",
 	"Team setup",
+	"Team projects",
 	"Member onboarding",
 	"Integrations",
 	"AI models",

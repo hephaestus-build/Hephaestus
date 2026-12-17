@@ -77,6 +77,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Practice", // has direct Workspace field
             "Result", // direct workspace_id scalar
             "ReviewItemCopiedIdentity", // direct workspace_id scalar
+            "FeedbackCopiedIdentity", // direct workspace_id scalar
             // Hephaestus conversation ledger — every table carries a direct workspace_id scalar
             "Conversation",
             "ConversationEntry",
@@ -161,9 +162,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "IssuedJwt", // JWT revocation list; account-scoped
             "ClientSession", // Installed-client session (refresh family); account-scoped like IssuedJwt
             "ClientSignInHandoff", // Single-use installed-client sign-in code; precedes any workspace choice
-            "HostPairing", // An editor host's pairing request (ADR 0166); WorkspaceTableColumnIntegrationTest says why
-            // it
-            // has a workspace_id
+            "HostPairing", // An editor host's pairing request: it precedes any account, team and workspace (ADR 0175)
             "JwtSigningKey", // System-wide signing keys
             "StoredSystemSecret", // Secrets that the instance generates for itself, sealed by the system key
             "SlackRequestClaim", // Slack request signatures, held 15 minutes, past the signature window
@@ -178,12 +177,10 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "MentorAttemptBasis",
             "MentorAttemptBasisEdge",
             "MentorCheckIn", // A person's agreed check-in: account-owned, with no workspace
-            "MentorCheckInOccurrence",
             "MentorContactSettings", // A person's contact settings: account-owned, with no workspace
             "MentorEffect",
             "MentorPlace", // A person's place and its messages: account-owned under row-level security
             "MentorMessage",
-            "MentorAnswerVote",
             "LoginProvider", // Instance-scoped OAuth login provider (sign-in option); not workspace-scoped
             "ConsentDecision", // Account-scoped consent evidence; spans workspaces
             "ProviderEventStep", // Owned by its provider event and deleted with it

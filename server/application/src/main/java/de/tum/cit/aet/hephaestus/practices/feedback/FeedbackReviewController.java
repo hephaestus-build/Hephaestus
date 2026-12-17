@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -45,7 +45,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @WorkspaceScopedController
 @TeamOnly
 @ConditionalOnServerRole
-@RequireAtLeastWorkspaceAdmin
+@RequireWorkspaceAdminMembership
 @RequestMapping("/practices/reviews")
 @RequiredArgsConstructor
 @Validated
@@ -160,6 +160,7 @@ public class FeedbackReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "listReviewFeedbackChecks")
     public List<FeedbackCheckDTO> checks(WorkspaceContext workspace, @PathVariable UUID reviewId) {
-        return reader.reviewChecks(workspace.id(), reviewId);
+        return reader.reviewChecks(
+                workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

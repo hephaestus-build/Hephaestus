@@ -34,7 +34,7 @@ import {
 	RELEASE_CHECK_STATUS_DEFS,
 } from "@/components/admin/instance/release-check-status-defs";
 import {
-	JOB_STATUS_LABEL,
+	JOB_STATUS_DEFS,
 	JOB_TRIGGER_LABEL,
 	JOB_TYPE_LABEL,
 } from "@/components/admin/integrations/sync-format";
@@ -42,7 +42,6 @@ import {
 	DETAIL_ROUTE,
 	KIND_ICON,
 } from "@/components/admin/integrations/WorkspaceIntegrationOverviewCard";
-import { STATUS_VARIANT } from "@/components/admin/integrations/WorkspaceSyncJobsTable";
 import {
 	WITHDRAW_DESCRIPTIONS,
 	WITHDRAWN_NOW,
@@ -53,7 +52,7 @@ import { READY_FOR } from "@/components/admin/practice-reviews/trace-verdict";
 import { PROVIDER_NAMES } from "@/components/admin/practice-reviews/TraceStepFacts";
 import { REMOVAL_REASON_LABELS } from "@/components/admin/research/research-labels";
 import { ACCOUNT_STATUS_LABELS } from "@/components/admin/users/account-labels";
-import { WORKSPACE_STATUS_LABELS } from "@/components/admin/workspaces/AdminWorkspacesTable";
+import { WORKSPACE_STATUS_DEFS } from "@/components/admin/workspaces/AdminWorkspacesTable";
 import { AUTHORS } from "@/components/conversation/timeline-rows";
 import { PROVIDER_ICONS } from "@/components/icons/integration-provider-icons";
 import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";
@@ -112,10 +111,9 @@ const REGISTRIES: [
 	["review status", Object.keys(REVIEW_STATUS_DEFS), ReviewStatusSchema],
 	["own review status", Object.keys(OWN_REVIEW_STATUS_DEFS), ReviewStatusSchema],
 	["review stop reason", Object.keys(REVIEW_STOP_REASON_SENTENCES), ReviewStopReasonSchema],
-	["sync job status", Object.keys(JOB_STATUS_LABEL), SyncJobStatusSchema],
+	["sync job status", Object.keys(JOB_STATUS_DEFS), SyncJobStatusSchema],
 	["sync job trigger", Object.keys(JOB_TRIGGER_LABEL), SyncJobTriggerSchema],
 	["sync job type", Object.keys(JOB_TYPE_LABEL), SyncJobTypeSchema],
-	["sync job status variant", Object.keys(STATUS_VARIANT), SyncJobStatusSchema],
 	["feedback copy kind noun", Object.keys(KIND_NOUNS), FeedbackCopyKindSchema],
 	["withdrawn feedback", Object.keys(WITHDRAWN_NOW), FeedbackDestinationSchema],
 	["withdraw description", Object.keys(WITHDRAW_DESCRIPTIONS), FeedbackDestinationSchema],
@@ -126,10 +124,15 @@ const REGISTRIES: [
 	["review step", Object.keys(ASSESSED_NOTHING), ReviewStatusSchema],
 	["review count", Object.keys(REVIEW_COUNT), ReviewStatusSchema],
 	["conversation author", Object.keys(AUTHORS), ConversationEntryKindSchema],
-	["workspace status", Object.keys(WORKSPACE_STATUS_LABELS), WorkspaceStatusSchema],
+	["workspace status", Object.keys(WORKSPACE_STATUS_DEFS), WorkspaceStatusSchema],
 ];
 
 describe("open enum registries", () => {
+	it("names Figma without offering an integration page", () => {
+		expect(PROVIDER_NAMES.FIGMA).toBe("Figma");
+		expect(DETAIL_ROUTE.FIGMA).toBeUndefined();
+	});
+
 	it.each(REGISTRIES)("the %s words name every value that the API lists", (_name, keys, schema) => {
 		expect([...keys].sort()).toStrictEqual([...schema.examples].sort());
 	});

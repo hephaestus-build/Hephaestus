@@ -170,7 +170,7 @@ public class TeamProjectController {
             content = @Content(schema = @Schema(implementation = TeamProjectJoinLinkDTO.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "The team project has no join link or does not exist, or team mentoring is off",
+            description = "The team project has no working join link or does not exist, or team mentoring is off",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public TeamProjectJoinLinkDTO joinLink(WorkspaceContext workspace, @PathVariable UUID teamId) {
         return teamProjects.joinLink(workspace.id(), teamId);
@@ -180,15 +180,18 @@ public class TeamProjectController {
     @Operation(
             operationId = "createTeamProjectJoinLink",
             summary = "Make a team project's join link",
-            description = "Any current member of the workspace who has the link can join the team. A team has one link;"
-                    + " a repeated call answers it unchanged. To replace a link, revoke it and make a new one.")
+            description = "A signed-in person who has the link can join the team, and becomes a member of the workspace"
+                    + " if they are not one. Where the workspace's members come from a provider roster sync, only"
+                    + " current members can join. A team has one link, which stops working 30 days after it was made."
+                    + " A repeated call answers a working link unchanged and replaces an expired one. To end a link"
+                    + " sooner, revoke it.")
     @ApiResponse(
             responseCode = "201",
             description = "The new join link",
             content = @Content(schema = @Schema(implementation = TeamProjectJoinLinkDTO.class)))
     @ApiResponse(
             responseCode = "200",
-            description = "The team's existing join link",
+            description = "The team's working join link, made earlier",
             content = @Content(schema = @Schema(implementation = TeamProjectJoinLinkDTO.class)))
     @ApiResponse(
             responseCode = "404",

@@ -203,6 +203,7 @@ These values set server settings ([Configuration reference](./configuration-refe
 | `config.publicActivity.enabled` | `HEPHAESTUS_PUBLIC_ACTIVITY_ENABLED` | `false` |
 | `config.publicActivity.repositoryVisibilityMaxAge` | `HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE` | `48h` |
 | `config.publicUsage.enabled` | `HEPHAESTUS_PUBLIC_USAGE_ENABLED` ([Hephaestus in numbers](./public-usage)) | `false` |
+| `config.mentorReviewEnabled` | `HEPHAESTUS_MENTOR_REVIEW_ENABLED` ([Feedback for project teams](./practice-review-operations#feedback-for-project-teams)) | `false` |
 | `config.llmDisplayCurrency` | `HEPHAESTUS_LLM_DISPLAY_CURRENCY`: empty or `EUR` | Empty |
 | `config.auth.passkeys.instanceAdminRequired` | `HEPHAESTUS_AUTH_PASSKEYS_INSTANCE_ADMIN_REQUIRED` | `true` |
 | `config.auth.passkeys.workspaceAdminRequired` | `HEPHAESTUS_AUTH_PASSKEYS_WORKSPACE_ADMIN_REQUIRED` | `false` |
@@ -243,6 +244,7 @@ Each integration takes its settings from your values file and its secrets from t
 | GitHub login | `config.github.oauthClientId` | `GITHUB_OAUTH_CLIENT_SECRET` |
 | OpenID Connect login ([Sign in with OpenID Connect](./sign-in-with-openid-connect)) | `config.auth.oidcProviders.<id>` | `OIDC_<ID>_CLIENT_SECRET` |
 | GitHub App | `config.github.appId`, `config.github.appClientId`, `config.github.appInstallationUrl` | `GH_APP_PRIVATE_KEY`, `GH_APP_CLIENT_SECRET` |
+| [Figma account linking](./configuration-readiness#link-a-figma-account) | `config.figma.oauthClientId` | `FIGMA_OAUTH_CLIENT_SECRET` |
 | GitLab | `config.gitlab.*` | `GITLAB_OAUTH_CLIENT_SECRET` |
 | Slack | `config.slack.*` | `HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET`, `HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET` |
 | Outline | `config.outline.*` | `OUTLINE_OAUTH_CLIENT_SECRET` |

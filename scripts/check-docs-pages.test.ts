@@ -193,7 +193,7 @@ await describe("screenshotProblems", async () => {
 		assert.deepEqual(
 			screenshotProblems("page.md", shot('src="activity/half"\n  alt="A"'), sizeOf),
 			[
-				"page.md:3: docs/public/img/user/activity/half.dark.webp does not exist. Run vp run generate:docs-screenshots.",
+				"page.md:3: docs/public/img/user/activity/half.dark.webp does not exist. Capture it as docs/contributor/add-a-user-guide-screenshot.mdx describes.",
 			],
 		);
 	});
