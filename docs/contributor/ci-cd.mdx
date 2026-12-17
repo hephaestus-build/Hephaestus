@@ -196,6 +196,7 @@ This includes the practice catalog and guidance.
 Changes to workflow or tooling files still select Windows through its path filter.
 The queue tier and `ci:full` also select it.
 Other paths select it when the tooling scope runs.
+A draft skips it until it is ready for review ([Draft tier](#draft-tier)).
 
 The merge group keeps the complete Windows leg for that scope.
 The `ci:full` label also runs it on the pull request.
@@ -212,6 +213,7 @@ The story tests take the preview's annotations through the Vitest plugin and hav
 `scripts/ci-contract-story-plays.test.ts` pins that.
 
 `Webapp story plays` runs when the [`story-plays` filter](#path-filters) selects it, in a pull request or a merge group.
+A pull request in the [light tier](#light-tier-for-stacked-layers) or the [draft tier](#draft-tier) skips it.
 A change outside the filter, such as a component or a dependency, can still break a play in a plain frame.
 `CI / Story plays nightly` therefore runs the same job on `main` each night, and a failure opens or updates its [scheduled-failure issue](#scheduled-failures).
 
@@ -1041,7 +1043,7 @@ action does not persist configuration-cache entries across jobs.
 
 ## Two verification tiers
 
-A pull request outside the [light tier](#light-tier-for-stacked-layers) uses the **fast tier**.
+A pull request outside the [light tier](#light-tier-for-stacked-layers) and the [draft tier](#draft-tier) uses the **fast tier**.
 A merge group, a push and a dispatch also enable the **queue tier**.
 `detect-changes` publishes the decision once as `queue-tier`, and each queue-tier job adds it to its path condition.
 A server pull request also runs the numbered integration shards and the database tests, as the merge group does ([Server suites on pull requests](#server-suites-on-pull-requests)).
@@ -1130,17 +1132,7 @@ A queue-tier failure removes the entry from the queue, and the failure comment l
 So does an image build or scan failure, because a pull request builds images only for the `ci:images` label, Kubernetes qualification or release evidence.
 Fix the failure and queue the pull request again.
 
-A draft pull request keeps its selected tier, without the numbered shards and the database tests ([Server suites on pull requests](#server-suites-on-pull-requests)).
-Without `ci:images` or release evidence, it builds no image and gets no cluster qualification or image scan.
-The [image selection rules](./ci-cd.mdx#the-preview-label) apply to drafts too.
-
-`ci:full` selects the queue tier on a draft too.
-`CI Status Gate` still reports, so required checks resolve on a draft.
-Marking the pull request ready for review (`ready_for_review`) starts an ordinary pull-request run,
-with the images that such a run builds ([The `ci:images` label](./ci-cd.mdx#the-preview-label)).
-
-A re-run replays the event of its run, including the draft state.
-Re-run the ready run to use its ready state.
+A draft pull request runs the [draft tier](#draft-tier) until it is marked ready for review.
 
 Changes to workflows, build scripts, shard durations or browser tests do not select the full queue tier on a pull request.
 The merge group checks the complete selected queue tier before the change reaches `main`.
@@ -1150,14 +1142,14 @@ Release evidence selection stays separate. A Version PR does not select the full
 
 `Report full integration` publishes the `Full integration` commit status for the head of a same-repository pull request, and for a merge group.
 No rule requires it, so it changes no merge.
-`detect-changes` publishes `full-integration`, which selects the numbered integration shards. It is true for every event, and for every pull request outside the light tier.
+`detect-changes` publishes `full-integration`, which selects the numbered integration shards. It is true for every event, and for every pull request outside the light tier and the draft tier.
 
 | Run | Status |
 | --- | --- |
 | Merge group | Success, because the merge group runs every shard under `CI Status Gate` |
 | Pull request without a server change | Success |
-| Server pull request outside the light tier | Success after the server tests pass, failure after they fail. A cancelled or skipped run publishes nothing |
-| Server pull request in the light tier | Nothing |
+| Server pull request outside the light tier and the draft tier | Success after the server tests pass, failure after they fail. A cancelled or skipped run publishes nothing |
+| Server pull request in the light tier or the draft tier | Nothing |
 
 The job has another name than the status, because a ruleset also matches a required context against check runs.
 
@@ -1180,11 +1172,7 @@ In the merge group, the same failure removes the entry and resets every group be
 The merge group still runs every check on the merged result.
 A layer of a stack and a [rename-only head](#rename-only-heads) keep their reduced runs.
 
-A draft runs neither the shards nor the database tests.
-Marking it ready for review starts a run that includes them.
-`ci:full` selects them on a draft, and so does a label read that fails.
-A draft that changes a migration still runs the database tests and the drills ([Migration checks on PRs](#migration-checks-on-prs)).
-In the 7 days to 2026-11-25, 170 of 1,000 pull-request runs of `CI/CD` were for drafts.
+A draft runs none of these suites, and not `review` either ([Draft tier](#draft-tier)).
 
 Before this rule, the pull request ran only `review`.
 In the 7 days to 2026-11-24, 14 merge-group dequeues came from an integration or database test that the pull request had not run.
@@ -1194,18 +1182,18 @@ Almost every module depends on `core`. Thus, the pull request runs every shard, 
 
 ### Migration checks on PRs
 
-A PR outside the [light tier](#light-tier-for-stacked-layers) that changes `db/**` runs database tests and PostgreSQL drills, including on a draft.
-The light tier defers these checks to the merge group.
+A PR outside the [light tier](#light-tier-for-stacked-layers) and the [draft tier](#draft-tier) that changes `db/**` runs database tests and PostgreSQL drills.
+The light tier defers these checks to the merge group, and the draft tier to the ready run.
 If it changes only `server/application/src/main/resources/db/**` and its release or schema notes,
 it runs `review` and the numbered shards without Unit or Architecture. The notes can be changesets, `.migration/*.md` files or generated ERD files.
 Generated-artifact drift, quality and security checks stay selected.
 A migration with a Java, build or configuration change keeps Unit and Architecture too.
 
-The migration-specific integration classes are in the numbered shards, which every server pull request runs.
+The migration-specific integration classes are in the numbered shards, which every server pull request outside the light tier and the draft tier runs.
 
 #### What the drills read
 
-A PR that is not a draft also runs the PostgreSQL drills when it changes what they read.
+A PR outside the light tier and the draft tier also runs the PostgreSQL drills when it changes what they read.
 The `postgres-drill` path filter lists these files:
 
 - `docker/postgres/**` and `deploy/postgresql/**`
@@ -1342,6 +1330,56 @@ A push can follow the retarget within seconds, for example when a stack tool reb
 A re-run of the old head then joins the CI/CD concurrency group and cancels the run of the new head.
 So `CI / Retarget` reads the current head of the pull request before it acts and again before the re-run.
 If the head is not the head in the event, it stops.
+
+### Draft tier
+
+A draft pull request is unfinished work.
+Its run must show the author the tests of the changed packages.
+It must not hold the shared runners that the merge queue needs.
+
+Thus, a draft runs the **draft tier** until it is marked ready for review:
+
+- `Changes`, the quality legs except Windows, Security, Release notes and Workflow lint.
+  These are format, lint, types, prose and the quality legs' own tests.
+- The unit and route tests of the changed packages, for example the webapp test shards and the extension tests.
+- For a server change, `Server package`, Unit, Architecture and the generated-artifact checks.
+- The [Visual review](#visual-review), which gives the reviewer a preview and is not a gate.
+
+Unlike the light tier, a draft packages the server and runs its unit tests.
+A draft that changes only migrations runs no server test job, because the [migration exception](#migration-checks-on-prs) skips Unit and Architecture.
+Its only server check is the migration replay and drift check in `Generated API`.
+
+The draft tier skips the shared heavy suites:
+
+- `review`, the numbered integration shards, the database tests and the PostgreSQL drills, also for a migration change.
+- The webapp and extension browser suites.
+- The Windows leg.
+- The story interaction tests, the story render check and the story plays.
+
+Webapp stories still builds Storybook.
+It skips the step with the story interaction tests, which also holds the brand-asset staleness check.
+Thus, a draft skips that check too.
+
+Without `ci:images` or release evidence, a draft builds no image.
+Thus, it gets no cluster leg, chart upgrade, sandbox qualification or image scan.
+The [image selection rules](#the-preview-label) apply to drafts too.
+
+`Changes` reads the draft state from the pull request when it runs, as it reads the labels, and publishes the decision as `draft-tier`.
+Its step `Record that this run uses the draft tier` records the decision for the [latency report](#full-verification-latency).
+`CI Status Gate` still reports, so required checks resolve on a draft. A skipped leg does not fail it.
+`scripts/ci-contract-draft-tier.test.ts` evaluates the workflow conditions for a draft and a ready pull request, and checks the legs of each.
+
+Marking the pull request ready for review (`ready_for_review`) starts an ordinary pull-request run.
+That run includes the server suites and the images that such a run builds ([The `ci:images` label](#the-preview-label)).
+`ci:full` on a draft selects the tier of a ready pull request with that label ([Reproduce a queue-tier failure](#reproduce-a-queue-tier-failure)).
+A read of the pull request that fails also leaves the draft tier, and a release candidate never enters it.
+A draft that is a layer of a stack also runs the [light tier](#light-tier-for-stacked-layers), which skips more.
+
+Because `Changes` reads the live draft state, a re-run of all jobs after `ready_for_review` runs the tests of the ready tier.
+Its image selection still follows the draft state of its event.
+Thus, it builds no image and runs no cluster leg unless the pull request carries `ci:images`.
+The merge group runs both.
+A pull request that goes back to draft (`converted_to_draft`) starts no run. Its next push runs the draft tier.
 
 ## Path filters
 
@@ -1796,8 +1834,7 @@ A test opts in by its name:
 - `*CostIntegrationTest` bounds the SQL statements of one read or request.
 - `ScheduledWorkAcrossReplicasIntegrationTest` checks scheduler locks with two server contexts that share a database.
 
-Every pull request that selects the server suites runs the `review` shard, including a draft.
-The [draft rules](#two-verification-tiers) can omit the numbered shards.
+Every pull request that selects the server suites runs the `review` shard, outside the [draft tier](#draft-tier).
 Most of their cost is the start of the test contexts that they bring.
 
 `reviewShardTests` in `server/application/build.gradle.kts` lists the names, and the numbered shards leave them out.
@@ -1967,7 +2004,8 @@ Unit or `review` must have run. No browser suite can have run.
 
 A run that verified the queue tier is left out: it carried `ci:full`, or its label read failed.
 Its `Changes` job records that tier in the step `Record that this run verifies the queue tier`, so labels changed later do not move a run.
-A run from before that record is left out too, because its tier is unknown.
+A run of the [draft tier](#draft-tier) is left out too. The report counts it as the draft tier, from the step `Record that this run uses the draft tier`.
+A run from before both records is left out too, because its tier is unknown.
 Migration PRs remain in that cohort when they run Database and the drills.
 
 It reports the median and p90 as an observation, with no target.
@@ -2286,7 +2324,7 @@ The required docs build still runs in the tooling leg, and `vp run docs:dev` ser
 It follows imports in the current build and opens up to 150 affected stories.
 The plain frame check uses the viewport that the story names, or 1440 × 900 pixels if it names none.
 A render or interaction error fails this required job.
-The light tier defers these checks to the merge group.
+The light tier defers these checks to the merge group, and the [draft tier](#draft-tier) to the ready run.
 Pixel differences, preview publication and service failures do not change the result.
 
 The **Visual review** job renders affected stories from the pull request and from the base branch it merges into.
