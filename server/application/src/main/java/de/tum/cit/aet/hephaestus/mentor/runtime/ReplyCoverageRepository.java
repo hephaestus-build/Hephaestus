@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
@@ -23,17 +22,6 @@ interface ReplyCoverageRepository extends Repository<MentorRequest, UUID> {
             @Param("accountId") long accountId,
             @Param("requestId") UUID requestId);
 
-    @Query(value = """
-        SELECT r.id FROM reply_coverage c
-        JOIN mentor_request r ON r.account_id = c.account_id AND r.owner_kind = 'PERSONAL' AND r.id = c.request_id
-        WHERE c.workspace_id = :workspaceId AND c.source_key = :sourceKey AND c.delivery_key = :deliveryKey
-        FOR UPDATE OF r
-        """, nativeQuery = true)
-    Optional<UUID> lockCoveredRequest(
-            @Param("workspaceId") long workspaceId,
-            @Param("sourceKey") String sourceKey,
-            @Param("deliveryKey") String deliveryKey);
-
     @Modifying
     @Query(value = """
         INSERT INTO reply_coverage (workspace_id, source_key, account_id, request_id, delivery_key)
@@ -52,22 +40,4 @@ interface ReplyCoverageRepository extends Repository<MentorRequest, UUID> {
         WHERE workspace_id = :workspaceId AND source_key = :sourceKey
         """, nativeQuery = true)
     Optional<String> findKey(@Param("workspaceId") long workspaceId, @Param("sourceKey") String sourceKey);
-
-    @Query(value = """
-        SELECT source_key FROM reply_coverage WHERE workspace_id = :workspaceId AND delivery_key = :deliveryKey
-        """, nativeQuery = true)
-    List<String> findSourceKeys(@Param("workspaceId") long workspaceId, @Param("deliveryKey") String deliveryKey);
-
-    @Modifying
-    @Query(value = """
-        UPDATE reply_coverage SET post_ts = :postTs
-        WHERE workspace_id = :workspaceId AND source_key = :sourceKey AND delivery_key = :deliveryKey
-          AND request_id = :requestId
-        """, nativeQuery = true)
-    void markPosted(
-            @Param("workspaceId") long workspaceId,
-            @Param("sourceKey") String sourceKey,
-            @Param("deliveryKey") String deliveryKey,
-            @Param("requestId") UUID requestId,
-            @Param("postTs") String postTs);
 }

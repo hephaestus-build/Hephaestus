@@ -7,7 +7,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -39,18 +38,6 @@ class ReplyCoverageStore implements ReplyCoverage {
         if (!conflicts.isEmpty()) return new AlreadyAnswered(Map.copyOf(conflicts));
         for (Source source : missing) insert(workspaceId, deliveryKey, source);
         return new Covered();
-    }
-
-    @Override
-    public void markPosted(long workspaceId, String deliveryKey, String postTs) {
-        Map<String, UUID> locked = new LinkedHashMap<>();
-        for (String sourceKey :
-                rows.findSourceKeys(workspaceId, deliveryKey).stream().sorted().toList()) {
-            rows.lockCoveredRequest(workspaceId, sourceKey, deliveryKey)
-                    .ifPresent(requestId -> locked.put(sourceKey, requestId));
-        }
-        locked.forEach(
-                (sourceKey, requestId) -> rows.markPosted(workspaceId, sourceKey, deliveryKey, requestId, postTs));
     }
 
     private void lockRequest(long workspaceId, Source source) {

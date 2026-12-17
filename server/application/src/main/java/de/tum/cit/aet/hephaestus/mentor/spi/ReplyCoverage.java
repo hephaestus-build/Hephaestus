@@ -27,7 +27,4 @@ public interface ReplyCoverage {
 
     /** Covers {@code sources}, at most 10, with the effect that has {@code deliveryKey}. All or nothing; never throws for a conflict. */
     Cover cover(long workspaceId, String deliveryKey, List<Source> sources);
-
-    /** Records the receipt's post {@code ts} on every row of {@code deliveryKey}. */
-    void markPosted(long workspaceId, String deliveryKey, String postTs);
 }
