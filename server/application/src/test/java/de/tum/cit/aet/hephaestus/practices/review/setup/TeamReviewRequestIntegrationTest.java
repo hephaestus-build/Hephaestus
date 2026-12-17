@@ -252,7 +252,9 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                         "detail",
                         "Hephaestus reviews none of the practices in this review setup now. People or nobody review "
                                 + slugs.get(0) + ", " + slugs.get(1) + ". To start one again, a workspace owner or"
-                                + " admin opens it in Practice setup and sets Reviewed by to Hephaestus.");
+                                + " admin opens it in Practice setup and sets Reviewed by to Hephaestus. For a"
+                                + " practice edited in the practice repository, change or restore its folder there,"
+                                + " or choose Edit in Hephaestus on the practice first.");
         assertThat(reviewsOf(version)).isEmpty();
         assertThat(setupPractices(setup)).containsExactly(practiceId, other);
     }

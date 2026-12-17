@@ -121,7 +121,9 @@ public class SetupReviewRequests {
                             ? "This review setup selects no practice."
                             : "Hephaestus reviews none of the practices in this review setup now. People or nobody"
                                     + " review " + String.join(", ", stopped) + ". To start one again, a workspace"
-                                    + " owner or admin opens it in Practice setup and sets Reviewed by to Hephaestus.");
+                                    + " owner or admin opens it in Practice setup and sets Reviewed by to Hephaestus."
+                                    + " For a practice edited in the practice repository, change or restore its folder"
+                                    + " there, or choose Edit in Hephaestus on the practice first.");
         return switch (request.item()) {
             case ReviewedItem.RepositoryCommit item ->
                 reviews.request(repositoryCommit(request, read, item, budgetCapUsd));
