@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.milestone.GitHubMileston
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
+import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.integration.scm.github.team.GitHubTeamProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
@@ -747,6 +748,67 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(storedLogins()).containsExactly(former);
         assertThat(readersListed()).isFalse();
+    }
+
+    @Test
+    void shouldStopCountingTheSharedListingWhenATeamLosesAccess() {
+        storedReader("former-" + repositoryId);
+        assertThat(readersListed()).isTrue();
+
+        context.getBean(GitHubReaderRemovals.class).teamAccessRemoved(repositoryNativeId);
+
+        assertThat(readersListed()).isFalse();
+    }
+
+    @Test
+    void shouldStopCountingTeamReadersBeforeTheOrganizationIsLinked() {
+        long providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
+        String owner = "group-" + gitHubId;
+        jdbc.update("UPDATE repository SET name_with_owner = ? WHERE id = ?", owner + "/repo", repositoryId);
+        storedReader("former-" + repositoryId);
+        var removals = context.getBean(GitHubReaderRemovals.class);
+
+        removals.removedFromOrganization(providerId, readerId(1), owner + "-other");
+        assertThat(readersListed()).isTrue();
+        removals.removedFromOrganization(providerId, readerId(1), owner);
+        assertThat(readersListed()).isFalse();
+    }
+
+    @Test
+    void shouldDiscardAListingWhenAccessEndsBetweenPages() {
+        var removals = context.getBean(GitHubReaderRemovals.class);
+        long providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
+        var sync = collaborators();
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"next\"},\"totalCount\":2",
+                collaborator("removed-" + repositoryId, 1)));
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":2",
+                collaborator("remaining-" + repositoryId, 2)));
+        // A removal can arrive before the first listing has stored any collaborator row.
+        when(clients.isRateLimitCritical(workspaceId)).thenAnswer(call -> {
+            removals.removedFromRepository(providerId, readerId(1), repositoryNativeId);
+            return false;
+        });
+
+        var listing = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.COMPLETE);
+        sync.storeCollaborators(repositoryId, listing);
+
+        assertThat(storedLogins()).isEmpty();
+        assertThat(readersListed()).isFalse();
+
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":1",
+                collaborator("remaining-" + repositoryId, 2)));
+        sync.storeCollaborators(repositoryId, sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId));
+        assertThat(storedLogins()).containsExactly("remaining-" + repositoryId);
+        assertThat(readersListed()).isTrue();
     }
 
     /** A collaborator that an earlier complete listing stored, with that listing's proof. */

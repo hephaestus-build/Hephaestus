@@ -951,7 +951,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(leases).hasSize(1);
         AttemptLease lease = leases.getFirst();
         owner.update("""
-                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ?, route_model_id = 7,
+                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_model_catalog = 'WORKSPACE', route_workspace_id = ?, route_model_id = 7,
                     route_connection_id = 9 WHERE id = ?
                 """, workspace, lease.attemptId());
         owner.update("""

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.review.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,9 +14,10 @@ import org.jspecify.annotations.Nullable;
  * A trial of one practice version on one item (ADR 0118 decision 8).
  *
  * @param currentVersion whether the tried version is the practice's current one; a tried version beside it is not
- * @param withheldReason why the practice ended without an outcome, when it did
+ * @param withheldReason why the outcome is unavailable
  * @param outcome what the practice found, once admission accepted it
  * @param outcomeRemoved whether the trial's report was cleared, after its retention or by person erasure
+ * @param audience the stored audience for the final MCP read check. Absent on the wire.
  */
 public record TrialDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
@@ -37,4 +40,5 @@ public record TrialDTO(
         @Nullable Instant completedAt,
         @Nullable String withheldReason,
         @Nullable TrialOutcomeDTO outcome,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean outcomeRemoved) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean outcomeRemoved,
+        @JsonIgnore @Schema(hidden = true) @Nullable ReviewAudience audience) {}

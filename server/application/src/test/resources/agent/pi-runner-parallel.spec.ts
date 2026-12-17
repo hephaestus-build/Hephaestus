@@ -109,12 +109,19 @@ void test("three isolated model sessions overlap, retain each candidate and rece
 			cwd,
 			{},
 			{
-				PI_HOST_DELAYS: JSON.stringify({ "z-last": 1200, "a-first": 900, "m-middle": 600 }),
+				PI_HOST_HOLD_UNTIL_STARTED: JSON.stringify({
+					"z-last": ["a-first", "m-middle"],
+					"a-first": ["z-last", "m-middle"],
+					"m-middle": ["z-last", "a-first"],
+				}),
+				// The delays only change the finish order once all three calls have started.
+				PI_HOST_DELAYS: JSON.stringify({ "z-last": 10, "m-middle": 60, "a-first": 110 }),
 			},
 		);
 		assert.equal(exit.status, 0, exit.stderr);
 		const starts = capturedLines(cwd, "model-start").map((row) => field(row, "at"));
-		const finishes = capturedLines(cwd, "model-finish").map((row) => field(row, "at"));
+		const finishEvents = capturedLines(cwd, "model-finish");
+		const finishes = finishEvents.map((row) => field(row, "at"));
 		assert.equal(starts.length, 3);
 		assert.equal(finishes.length, 3);
 		assert.ok(starts.every((at): at is number => typeof at === "number"));
@@ -123,15 +130,16 @@ void test("three isolated model sessions overlap, retain each candidate and rece
 			Math.max(...starts) < Math.min(...finishes),
 			"all calls start before any call completes",
 		);
-		const elapsed = Math.max(...finishes) - Math.min(...starts);
-		assert.ok(
-			elapsed >= 1200 && elapsed < 2200,
-			`model wall time ${elapsed}ms approaches max=1200ms, below sum=2700ms`,
+		const practiceOrder = ["a-first", "m-middle", "z-last"];
+		assert.notDeepEqual(
+			finishEvents.map((row) => field(row, "slug")),
+			practiceOrder,
+			"calls must finish out of practice order",
 		);
 		const { body, results } = resultsOf(cwd);
 		assert.deepEqual(
 			results.map((result: unknown) => field(result, "practiceSlug")),
-			["a-first", "m-middle", "z-last"],
+			practiceOrder,
 		);
 		assert.deepEqual(field(body, "nonResults"), []);
 		for (const result of results) {

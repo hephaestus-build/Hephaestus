@@ -248,3 +248,17 @@ Its cost was a second sign-in route for clients without a redirect. The pairing 
 - `HostGrantRemovalMigrationTest` proves that the migration drops `host_grant` and removes its store from an `ERASING` or `FAILED` erasure without changing its state.
 - `HostSessionStoreIntegrationTest` covers the schema after the change, the export and the erasure.
 - `HostPairingRateLimitIntegrationTest` covers the limits over HTTP.
+
+## Update — 2026-12-16: each host route that takes a token requires one scope
+
+This replaces rule 5 of the 2026-12-09 update. The client kind fixes the scopes that Settings shows.
+The Figma plugin can submit work and read personal and team feedback.
+No host route uses a conversation permission, so the approval page and Settings omit it.
+A host route for conversation would need a new decision.
+
+The token and the current client kind must both grant the scope that the route requires.
+An older token can still carry a retired scope. The server ignores that scope.
+Team selection, previews, submissions and review requests require the submission scope.
+The team lists the status of the latest review so the person can choose work.
+Only the review read returns observations. It requires the feedback scope.
+HEAD follows GET. Pairing, redemption, refresh and logout require no host access token.

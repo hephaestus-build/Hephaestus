@@ -8,6 +8,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -140,14 +141,18 @@ public class RepositoryObservationStore implements Observations {
     }
 
     /**
-     * A complete collaborator listing, read from {@code listedFrom} on, replaced the stored collaborators of the
-     * repository: they prove who may read it. Call it first in the transaction that writes them: it takes the row
-     * lock, so listings replace the collaborators one at a time. A slow listing that commits after a newer one moves
-     * the time back with its rows, never ahead of them.
+     * Claim the repository row before changing any collaborator. A removal or a competing listing that committed
+     * during the provider read changes the generation. In that case the caller must discard the entire answer.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void readersListed(long repositoryId, Instant listedFrom) {
-        queries.markReadersListed(repositoryId, listedFrom);
+    public boolean readersListed(long repositoryId, Instant listedFrom, long generation) {
+        return queries.markReadersListed(repositoryId, listedFrom, generation) == 1;
+    }
+
+    /** A direct removal deletes its exact grant under this lock. Indirect access requires a fresh listing. */
+    @Transactional
+    public void invalidateReaderListings(long providerId, List<Long> nativeIds, boolean clearProof) {
+        if (!nativeIds.isEmpty()) queries.invalidateReaderListings(providerId, nativeIds, clearProof);
     }
 
     /**

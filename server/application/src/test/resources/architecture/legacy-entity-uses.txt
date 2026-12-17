@@ -221,7 +221,7 @@ de.tum.cit.aet.hephaestus.integration.scm.workspace.team.TeamService -> de.tum.c
 de.tum.cit.aet.hephaestus.integration.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x13
 de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x2
-de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.conversation.Conversation x7
+de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.conversation.Conversation x5
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x7
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x2
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService$OwnMessage -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x3

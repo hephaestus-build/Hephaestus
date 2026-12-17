@@ -540,7 +540,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private static GitHubCollaboratorSyncService collaboratorsThatListNoOne() {
         GitHubCollaboratorSyncService collaborators = mock(GitHubCollaboratorSyncService.class);
         when(collaborators.listCollaborators(any(), any(), anyLong()))
-                .thenReturn(new CollaboratorListing(CollaboratorListing.Outcome.COMPLETE, List.of(), Instant.now()));
+                .thenReturn(new CollaboratorListing(CollaboratorListing.Outcome.COMPLETE, List.of(), Instant.now(), 0));
         return collaborators;
     }
 }

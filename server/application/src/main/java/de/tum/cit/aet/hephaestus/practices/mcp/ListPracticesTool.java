@@ -54,7 +54,7 @@ class ListPracticesTool implements McpTool {
                     "properties": {
                       "slug": {"type": "string"},
                       "name": {"type": ["string", "null"]},
-                      "kind": {"type": "string"},
+                      "kind": {"type": "string", "description": "The item kind it reviews. create_practice lists each kind with its name"},
                       "groupSlug": {"type": ["string", "null"]},
                       "position": {"type": "integer"},
                       "versionNumber": {"type": "integer"},

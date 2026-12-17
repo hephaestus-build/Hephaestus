@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agent.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import java.time.Instant;
@@ -50,10 +51,14 @@ public class DeliveredFeedbackContentSource implements ContentSource {
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
         files.put(
-                OUTPUT_KEY, objectMapper.writeValueAsBytes(buildPayload(request.workspaceId(), request.developerId())));
+                OUTPUT_KEY,
+                objectMapper.writeValueAsBytes(buildPayload(
+                        request.workspaceId(),
+                        request.developerId(),
+                        request.sources().everySurface())));
     }
 
-    public ObjectNode buildPayload(Long workspaceId, Long developerId) {
+    public ObjectNode buildPayload(Long workspaceId, Long developerId, boolean everySurface) {
         Instant now = Instant.now();
         var root = objectMapper.createObjectNode().put("readAt", now.toString());
         var selected = feedback.forDeveloper(workspaceId, developerId, now.minus(90, ChronoUnit.DAYS), 31);
@@ -72,7 +77,7 @@ public class DeliveredFeedbackContentSource implements ContentSource {
             entry.practiceSlugs().forEach(practices::add);
             var results = state.putArray("resultIds");
             entry.resultIds().forEach(id -> results.add(id.toString()));
-            if (!readable(entry)) continue;
+            if (!shown(entry, everySurface) || !readable(entry)) continue;
             // Joined to its state entry by feedbackId; the words are cut here and whole in the detail.
             var row = delivered
                     .addObject()
@@ -97,7 +102,9 @@ public class DeliveredFeedbackContentSource implements ContentSource {
             var root =
                     objectMapper.createObjectNode().put("readAt", Instant.now().toString());
             consentGate.writeUntrustedEnvelope(root);
-            var found = feedback.find(workspaceId, id, accountId).filter(this::readable);
+            var found = feedback.find(workspaceId, id, accountId)
+                    .filter(entry -> shown(entry, sources.everySurface()))
+                    .filter(this::readable);
             if (found.isEmpty()) return root.put("status", "NOT_FOUND");
             var entry = found.get();
             root.put("feedbackId", entry.feedbackId().toString())
@@ -130,6 +137,15 @@ public class DeliveredFeedbackContentSource implements ContentSource {
         } catch (IllegalArgumentException malformed) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * Whether the turn may read the piece's words. A conversation piece's words are those its answer showed, and a
+     * turn that reads one surface reads no answer on another (ADR 0123 decision 4). An answer on the turn's own
+     * surface is in the turn's path.
+     */
+    private static boolean shown(FeedbackHistoryEntry entry, boolean everySurface) {
+        return everySurface || entry.destination() != FeedbackDestination.CONVERSATION;
     }
 
     /** Whether the piece's delivered words may be shown here, which also records their copy. */

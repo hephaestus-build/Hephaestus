@@ -237,7 +237,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 () -> ingestService.ingestChannelMessage(
                         TEAM, CHANNEL, "100.1", null, ALLOWED_USER, "in-flight message"));
         var subjects = mock(SlackConversationIdentityResolver.class);
-        when(subjects.resolveAccountId(workspaceId, TEAM, ALLOWED_USER)).thenReturn(Optional.of(humanAccountId));
+        when(subjects.resolveLinkHolderAccountId(TEAM, ALLOWED_USER)).thenReturn(Optional.of(humanAccountId));
         when(subjects.nativeSubject(TEAM, ALLOWED_USER))
                 .thenReturn(new PersonIdentity(slackProviderId, ALLOWED_USER, TEAM));
         var consent = new SlackParticipantConsentService(

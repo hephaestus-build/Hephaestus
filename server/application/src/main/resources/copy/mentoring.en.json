@@ -146,6 +146,7 @@
   "work.reason.delivery-off": "Delivery is off.",
   "work.reason.delivery-unconfirmed": "Hephaestus could not confirm delivery.",
   "work.reason.digest-conflict": "The content did not match the recorded version.",
+  "work.reason.diverted": "The mentor did not receive the message text.",
   "work.reason.drain-graceful": "The server stopped taking new work.",
   "work.reason.drain-immediate": "The server stopped work immediately.",
   "work.reason.duplicate": "The same problem has already prompted a message.",

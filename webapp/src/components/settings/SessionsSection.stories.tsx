@@ -46,9 +46,7 @@ export const Default = meta.story({
 		await expect(
 			within(editor).getByRole("button", { name: "Sign out Figma plugin" }),
 		).toBeEnabled();
-		await expect(
-			within(editor).getByText("Can submit work, read feedback, talk with the mentor"),
-		).toBeVisible();
+		await expect(within(editor).getByText("Can submit work, read feedback")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Sign out 5 other sessions" })).toBeEnabled();
 		// A session is a grant to act as the person, so page tools never see its controls (ADR 0170
 		// decision 4).

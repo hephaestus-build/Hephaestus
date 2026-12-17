@@ -49,7 +49,7 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
         // As the live opt-out: the outbox actions, then the context fence, then the messages and the derived results.
         contextFence.exclude(List.of(workspaceId));
         messages.deleteByWorkspaceIdAndAuthorSlackUserId(workspaceId, slackUserId);
-        Optional<Long> account = provider.flatMap(id -> accounts.resolveAccountId(id, slackUserId, slackTeamId));
+        Optional<Long> account = provider.flatMap(id -> accounts.resolveHolderAccountId(id, slackUserId, slackTeamId));
         if (account.isEmpty()) return;
         long accountId = account.get();
         messages.deleteByWorkspaceIdAndAuthorAccountId(workspaceId, accountId);

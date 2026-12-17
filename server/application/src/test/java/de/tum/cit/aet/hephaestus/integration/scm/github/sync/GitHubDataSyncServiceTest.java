@@ -484,7 +484,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         CollaboratorListing listing = new CollaboratorListing(
-                CollaboratorListing.Outcome.COMPLETE, List.of(listed(11L), listed(12L)), Instant.now());
+                CollaboratorListing.Outcome.COMPLETE, List.of(listed(11L), listed(12L)), Instant.now(), 0);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(listing);
 
@@ -507,7 +507,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
-                .thenReturn(new CollaboratorListing(outcome, List.of(listed(11L)), null));
+                .thenReturn(new CollaboratorListing(outcome, List.of(listed(11L)), null, 0));
 
         service.syncSyncTarget(syncTarget(null, null));
 
@@ -522,7 +522,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
-                .thenReturn(new CollaboratorListing(CollaboratorListing.Outcome.REPOSITORY_MISSING, List.of(), null));
+                .thenReturn(
+                        new CollaboratorListing(CollaboratorListing.Outcome.REPOSITORY_MISSING, List.of(), null, 0));
 
         service.syncSyncTarget(syncTarget(null, null));
 
@@ -546,7 +547,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(
-                        CollaboratorListing.Outcome.NOT_LISTABLE, List.of(listed(11L)), Instant.now()));
+                        CollaboratorListing.Outcome.NOT_LISTABLE, List.of(listed(11L)), Instant.now(), 0));
 
         service.syncSyncTarget(syncTarget(null, null));
 

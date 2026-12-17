@@ -157,12 +157,12 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
         if (current.role() != null) {
             handleCollaboratorAdded(repository, user, current.role());
         } else {
-            handleCollaboratorRemoved(repository, user);
-            // Also when the mirror holds no row for the person: a listing that found them may not have stored it yet.
+            // Lock the repository before looking up the grant. A listing may still be writing it.
             readerRemovals.removedFromRepository(
                     Objects.requireNonNull(context.providerId()),
                     memberDto.getDatabaseId(),
                     event.repository() == null ? null : event.repository().id());
+            handleCollaboratorRemoved(repository, user);
         }
     }
 

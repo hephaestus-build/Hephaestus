@@ -127,6 +127,8 @@ public class MentorEvent {
         REQUEST_SETTLED,
         /** A Stop by a person who does not own the message. */
         NOT_OWNER,
+        /** The transport's input guard kept the message's text from the mentor. */
+        DIVERTED,
         EVENT_MISMATCH,
         AUTHOR_NOT_CONSENTING,
         AUTHOR_NOT_MEMBER,
