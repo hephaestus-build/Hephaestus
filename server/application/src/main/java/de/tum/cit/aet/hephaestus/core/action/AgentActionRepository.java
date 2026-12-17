@@ -279,6 +279,21 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     Optional<LaneRow> newestWithKeyPrefix(long workspaceId, String prefix);
 
+    /**
+     * The newest action under each prefix that has one. Each prefix is a range of {@code idx_agent_action_key_prefix},
+     * which sorts by code point, so the read does not grow with the workspace's outbox. The upper bound is the prefix
+     * followed by the last code point.
+     */
+    @Query(value = LANE + """
+              FROM (SELECT latest.* FROM unnest(CAST(:prefixes AS text[])) AS owned(prefix)
+                     CROSS JOIN LATERAL (
+                       SELECT * FROM agent_action
+                        WHERE workspace_id = :workspaceId AND idempotency_key COLLATE "C" >= owned.prefix
+                          AND idempotency_key COLLATE "C" < owned.prefix || chr(1114111)
+                        ORDER BY created_at DESC, id DESC LIMIT 1) latest) newest
+            """, nativeQuery = true)
+    List<LaneRow> newestWithKeyPrefixes(long workspaceId, String[] prefixes);
+
     @Query(value = """
             SELECT id FROM agent_action WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
             AND\s""" + UNRESOLVED_WORK_WRITE + """

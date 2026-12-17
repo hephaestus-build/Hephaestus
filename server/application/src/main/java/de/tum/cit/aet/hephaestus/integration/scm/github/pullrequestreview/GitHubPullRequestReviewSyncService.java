@@ -12,6 +12,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
@@ -181,28 +182,29 @@ public class GitHubPullRequestReviewSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = pageCount;
 
-                ClientGraphQlResponse response = Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable("number", pullRequest.getNumber())
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                DEFAULT_PAGE_SIZE,
-                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", currentCursor)
-                                .execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying review sync after transport error: prNumber={}, page={}, attempt={}, error={}",
-                                        pullRequest.getNumber(),
-                                        currentPage,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(syncProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
+                                        .variable("owner", ownerAndName.owner())
+                                        .variable("name", ownerAndName.name())
+                                        .variable("number", pullRequest.getNumber())
+                                        .variable(
+                                                "first",
+                                                adaptPageSize(
+                                                        DEFAULT_PAGE_SIZE,
+                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                        .variable("after", currentCursor)
+                                        .execute())
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying review sync after transport error: prNumber={}, page={}, attempt={}, error={}",
+                                                pullRequest.getNumber(),
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        syncProperties.graphqlTimeout());
 
                 if (response == null || !response.isValid()) {
                     // Check if this is a NOT_FOUND error (PR deleted from GitHub)
@@ -487,25 +489,27 @@ public class GitHubPullRequestReviewSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = fetchedPages;
 
-                ClientGraphQlResponse response = Mono.defer(() -> client.documentName(REVIEW_COMMENTS_QUERY_DOCUMENT)
-                                .variable("reviewId", reviewId)
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", currentCursor)
-                                .execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying review comments fetch after transport error: reviewId={}, page={}, attempt={}, error={}",
-                                        reviewId,
-                                        currentPage,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(syncProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(REVIEW_COMMENTS_QUERY_DOCUMENT)
+                                        .variable("reviewId", reviewId)
+                                        .variable(
+                                                "first",
+                                                adaptPageSize(
+                                                        LARGE_PAGE_SIZE,
+                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                        .variable("after", currentCursor)
+                                        .execute())
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying review comments fetch after transport error: reviewId={}, page={}, attempt={}, error={}",
+                                                reviewId,
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        syncProperties.graphqlTimeout());
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);

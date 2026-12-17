@@ -366,8 +366,8 @@ function ResultRow({
 							</>
 						) : (
 							<span className="text-muted-foreground">
-								<span className="@lg:hidden">No feedback</span>
-								<span className="hidden @lg:inline">None</span>
+								<span className="@lg:hidden">No feedback listed</span>
+								<span className="hidden @lg:inline">None listed</span>
 							</span>
 						)}
 					</span>

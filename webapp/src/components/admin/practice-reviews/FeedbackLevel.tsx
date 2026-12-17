@@ -792,7 +792,7 @@ function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
 	}
 	const copies = inOrder(feedback.copies);
 	for (const copy of copies) {
-		const ref = copy.externalRef ?? copy.conversationEntryId;
+		const ref = copy.externalRef;
 		if (hasText(ref)) {
 			const sameKind = copies.filter((other) => other.kind === copy.kind);
 			const kind = definitionFor(FEEDBACK_COPY_KIND_DEFS, copy.kind).label;

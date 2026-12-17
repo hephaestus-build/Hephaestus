@@ -159,9 +159,10 @@ public class FeedbackReadService {
                 .toList();
     }
 
-    public List<FeedbackCheckDTO> reviewChecks(long workspaceId, UUID reviewId) {
+    public List<FeedbackCheckDTO> reviewChecks(long workspaceId, UUID reviewId, long readerAccountId) {
         var content = teamContent.read(workspaceId);
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .filter(row -> !row.isTrialOfAnother(readerAccountId))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         content.require(review);
         var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, review.getId());
@@ -199,9 +200,9 @@ public class FeedbackReadService {
                 .toList();
     }
 
-    /** Refuses, as for an unknown id, feedback that today's routes do not show: a write checks it first. */
+    /** Staff writes exclude team reviews as well as private conversations. */
     public void requireShown(long workspaceId, UUID id) {
-        required(workspaceId, id);
+        readable(workspaceId, id, TeamContent.NONE);
     }
 
     /**
@@ -211,14 +212,6 @@ public class FeedbackReadService {
     private Feedback readable(long workspaceId, UUID id, TeamContent content) {
         return content.require(
                 ended -> feedback.findReadable(id, workspaceId, content.teamsParameter(), ended), "Feedback", id);
-    }
-
-    /**
-     * A team's members decide on its feedback. This write path answers as unknown for team review feedback.
-     */
-    private Feedback required(long workspaceId, UUID id) {
-        return feedback.findShown(id, workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));
     }
 
     /** One copy as staff read it, without its text and place unless the work shows them. */
@@ -237,7 +230,6 @@ public class FeedbackReadService {
                 copy.getWriteStartedAt(),
                 copy.getExternalUrl(),
                 copy.getExternalRef(),
-                copy.getConversationEntryId(),
                 copy.getPostedAt(),
                 StaffStopReasons.shown(copy.getStopReason()),
                 folded ? null : copy.getLastError(),

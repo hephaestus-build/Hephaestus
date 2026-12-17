@@ -1496,7 +1496,7 @@ void test(
 				[
 					"--input-type=module",
 					"-e",
-					`import {verifyReleaseEvidence} from ${JSON.stringify(pathToFileURL(path.join(root, "scripts/verify-release-evidence.ts")).href)}; verifyReleaseEvidence(${JSON.stringify(archive)}, "write-validation");`,
+					`import {verifyReleaseEvidence} from ${JSON.stringify(pathToFileURL(path.join(root, "scripts/verify-release-evidence.ts")).href)}; await verifyReleaseEvidence(${JSON.stringify(archive)}, "write-validation");`,
 				],
 				{ env: environment, encoding: "utf8" },
 			);

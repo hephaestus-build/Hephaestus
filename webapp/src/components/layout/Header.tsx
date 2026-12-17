@@ -279,14 +279,7 @@ export default function Header({
 							pending={sessionRetryPending}
 							onClick={onRetrySession}
 						>
-							{sessionRetryPending ? (
-								"Retrying…"
-							) : (
-								<>
-									<span className="sm:hidden">Retry</span>
-									<span className="max-sm:hidden">Try again</span>
-								</>
-							)}
+							{sessionRetryPending ? "Reconnecting…" : "Reconnect"}
 						</Button>
 					)}
 				</div>

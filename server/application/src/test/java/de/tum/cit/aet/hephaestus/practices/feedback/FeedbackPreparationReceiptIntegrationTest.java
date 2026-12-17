@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceRecord;
@@ -122,6 +123,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
@@ -623,9 +627,11 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .map(draft -> Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
                     store.prepareAll(workspace.getId(), reviewId, List.of(draft));
                     assertThat(current(draft.id()).getStopReason()).isEqualTo(FeedbackStopReason.NOT_COMPOSED);
-                    var detail = mapper.writeValueAsString(staffReads.detail(workspace.getId(), draft.id()));
                     tx.setRollbackOnly();
-                    return detail;
+                    if (draft.destination() == FeedbackDestination.CONVERSATION) {
+                        return conversationNotFound(draft.id());
+                    }
+                    return mapper.writeValueAsString(staffReads.detail(workspace.getId(), draft.id()));
                 })))
                 .toList();
     }
@@ -739,6 +745,10 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             assertThat(receipt.pieces()).hasSize(2);
             var details = drafts.stream()
                     .map(draft -> {
+                        if (draft.destination() == FeedbackDestination.CONVERSATION) {
+                            assertThat(current(draft.id()).getCreatedAt()).isEqualTo(receipt.preparedAt());
+                            return conversationNotFound(draft.id());
+                        }
                         var row = staffReads.detail(workspace.getId(), draft.id());
                         assertThat(row.createdAt()).isEqualTo(receipt.preparedAt());
                         return mapper.writeValueAsString(row);
@@ -909,7 +919,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             } else if (firstRead == FirstRead.PERMISSION_LOST) {
                 assertThat(shown).isEmpty();
                 assertThat(current(card.id()).getDeliveredAt()).isNull();
-                assertThat(staffReads.reviewChecks(ws, card.reviewId()))
+                assertThat(staffReads.reviewChecks(ws, card.reviewId(), developerId))
                         .anySatisfy(check ->
                                 assertThat(check.reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED));
             } else {
@@ -930,7 +940,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     "lineage",
                     mapper.valueToTree(lineage.graph(
                             ws,
-                            new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()))));
+                            new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()),
+                            developerId)));
             reads.set("afterFirstRead", afterFirstRead);
             tx.setRollbackOnly();
             return mapper.writeValueAsBytes(reads);
@@ -942,7 +953,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var detail = resultReads.get(ws, occurrence.getId());
         assertThat(detail.feedback()).anySatisfy(link -> assertThat(link.id()).isEqualTo(card.id()));
         var graph = lineage.graph(
-                ws, new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()));
+                ws,
+                new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()),
+                developerId);
         assertThat(graph.edges()).anySatisfy(edge -> {
             assertThat(edge.relation()).isEqualTo("BASIS");
             assertThat(List.of(edge.from(), edge.to()))
@@ -965,14 +978,23 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                                 PageRequest.of(0, 20))
                         .getContent()));
         output.set("lineage", mapper.valueToTree(graph));
+        // The fixture's developer is the workspace admin. Use the same reader for the tools and the direct reads.
+        var previous = SecurityContextHolder.getContext();
+        var reader = SecurityContextHolder.createEmptyContext();
+        reader.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject(Long.toString(developerId))
+                .build()));
         WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
         try {
+            SecurityContextHolder.setContext(reader);
             output.set(
                     "get_review",
                     mapper.valueToTree(callReviewTool(
                             "get_review", Map.of("reviewId", card.reviewId().toString()))));
             output.set("list_reviews", mapper.valueToTree(callReviewTool("list_reviews", Map.of())));
         } finally {
+            SecurityContextHolder.setContext(previous);
             WorkspaceContextHolder.clearContext();
         }
         return output;
@@ -993,7 +1015,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 "feedbackList",
                 mapper.valueToTree(
                         staffReads.list(ws, filter, PageRequest.of(0, 20)).getContent()));
-        output.set("checks", mapper.valueToTree(staffReads.reviewChecks(ws, card.reviewId())));
+        output.set("checks", mapper.valueToTree(staffReads.reviewChecks(ws, card.reviewId(), developerId)));
         var admin = AopTestUtils.<ReviewOverviewController>getUltimateTargetObject(overview);
         var workspaceContext = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var from = clock.instant().minus(Duration.ofDays(90));
@@ -1018,7 +1040,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                                 new ReviewFilterParams(
                                         null, null, null, null, null, null, null, null, ReviewListSort.NEWEST, null),
                                 null,
-                                null,
+                                developerId,
                                 PageRequest.of(0, 20))
                         .getContent()));
         return output;
@@ -1225,12 +1247,25 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
             store.prepareAll(workspace.getId(), reviewId, List.of(draft));
             assertThat(current(draft.id()).getStopReason()).isEqualTo(draft.stopReason());
+            tx.setRollbackOnly();
+            if (draft.destination() == FeedbackDestination.CONVERSATION) {
+                return mapper.writeValueAsBytes(conversationNotFound(draft.id()));
+            }
             assertThat(staffReads.detail(workspace.getId(), draft.id()).contentDigest())
                     .isNull();
-            var detail = staffBytes(draft.id());
-            tx.setRollbackOnly();
-            return detail;
+            return staffBytes(draft.id());
         }));
+    }
+
+    private String conversationNotFound(UUID id) {
+        var refusal =
+                catchThrowableOfType(EntityNotFoundException.class, () -> staffReads.detail(workspace.getId(), id));
+        assertThat(refusal).isNotNull();
+        var message = Objects.requireNonNull(refusal.getMessage());
+        assertThatThrownBy(() -> staffReads.detail(workspace.getId(), UUID.randomUUID()))
+                .isExactlyInstanceOf(EntityNotFoundException.class)
+                .hasMessage(message);
+        return message;
     }
 
     private byte[] staffBytes(UUID id) {

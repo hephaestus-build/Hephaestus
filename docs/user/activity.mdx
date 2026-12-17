@@ -14,7 +14,20 @@ Every workspace member can use it.
 - **Workspace activity**, under **Workspace**, shows everyone with work in the workspace or in one team.
 
 Every workspace has both pages.
-They show work in the repositories of the workspace to everyone with a workspace role, regardless of their own GitHub or GitLab access.
+They show a repository only when Hephaestus can confirm that every member may read it.
+A repository that GitHub or GitLab recently reported as public counts.
+
+For a private repository, Hephaestus reads the list of its members from GitHub or GitLab.
+The repository counts while a recent, complete list gives every workspace member a role that can read code.
+On GitLab, that role is Reporter or higher. A Guest cannot read code.
+
+Each member must also have linked their GitHub or GitLab account.
+On GitLab, the list does not include access through a group that was invited to the project.
+Hephaestus cannot confirm a member who has only that access.
+
+If Hephaestus cannot confirm one member, the pages show the work of that repository to nobody.
+The repository appears again when a recent, complete list confirms every member.
+
 On GitLab, the pages say *merge request* where this page says *pull request*.
 
 Activity only reads work.

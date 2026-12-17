@@ -5,6 +5,7 @@ on:
     workflows:
       - "CI/CD"
       - "Cache / Gradle"
+      - "Cache / Pinned images"
       - "Cache / Mirror pinned CI tools"
       - "CI / Kubernetes nightly"
       - "Security / Rescan images"

@@ -26,7 +26,7 @@ import {
 import { asArray, asRecord, asString, readJsonFile } from "./lib/json.ts";
 import { scanJvmRuntime } from "./lib/jvm-runtime.ts";
 import { output, run } from "./lib/process.ts";
-import { retryRegistryRead } from "./lib/registry.ts";
+import { readImageIndex, retryRegistryRead } from "./lib/registry.ts";
 import { SYFT_CONFIG, syftImageArguments } from "./lib/syft.ts";
 import {
 	extractWebApp,
@@ -238,9 +238,7 @@ async function resolvePlatformDigests(
 	const digests = new Map<string, string>();
 	for (const image of images) {
 		const reference = `${image.repository}@${image.indexDigest}`;
-		const index: unknown = JSON.parse(
-			await output("docker", ["buildx", "imagetools", "inspect", reference, "--raw"]),
-		);
+		const index = await readImageIndex(reference);
 		// Every release subject is a multi-platform index. `image-scan.ts` tolerates a single manifest
 		// because it is handed references that may be one; here a single manifest means the image was
 		// not built for both architectures, which blocks a release rather than licensing a fallback to

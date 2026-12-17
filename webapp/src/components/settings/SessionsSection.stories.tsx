@@ -70,12 +70,23 @@ export const Revoking = meta.story({
 	play: async ({ canvas }) => {
 		const revoking = canvas.getByRole("listitem", { name: "Firefox on Linux" });
 		await expect(
-			within(revoking).getByRole("button", { name: "Sign out Firefox on Linux" }),
+			within(revoking).getByRole("button", { name: "Signing out Firefox on Linux" }),
 		).toHaveAttribute("aria-disabled", "true");
 		const other = canvas.getByRole("listitem", { name: "Safari on iOS" });
 		await expect(
 			within(other).getByRole("button", { name: "Sign out Safari on iOS" }),
 		).toBeEnabled();
+	},
+});
+
+/** The other sessions are signing out: the button says so at once and takes no second press. */
+export const RevokingOthers = meta.story({
+	args: { state: { ...ready, revokingOthers: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Signing out…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

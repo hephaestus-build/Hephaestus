@@ -7,6 +7,9 @@ import java.util.Optional;
 public interface WorkspaceMemberships {
     Optional<WorkspaceRole> activeRole(long workspaceId, long accountId);
 
+    /** The accounts with a current membership in the workspace, hidden members included. */
+    List<Long> currentAccountIds(long workspaceId);
+
     long accountIdForUser(long scmUserId);
 
     /** The workspaces where the account has a membership row, also one it left, and its personal space. */
