@@ -1,23 +1,26 @@
 package de.tum.cit.aet.hephaestus.integration.core.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.integration.core.spi.Capability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.FileItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.IssueItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestReviewItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.RepositoryItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
+import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabSummaryWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.manifest.GitLabManifest;
-import java.util.List;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook.GitLabSubjectParser;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.client.HttpGraphQlClient;
 
-// Construct GitLab manifests with the stack enabled; ordinary Spring contexts leave its optional beans absent.
-class GitLabManifestContractTest extends IntegrationManifestContractTest {
+class GitLabManifestContractTest extends ScmManifestContractTest {
 
     @Test
     void shouldNotTreatGitLabsRecordedAssociationAsTheOriginallyApprovedCommit() {
@@ -27,28 +30,14 @@ class GitLabManifestContractTest extends IntegrationManifestContractTest {
     }
 
     @Test
-    void shouldDeclareSubmittedReviewEventsAndDeliveryOnTheirOwnItemKind() {
-        var contribution = manifest().reviewContribution();
-        assertThat(contribution.observes())
-                .contains(ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.REPOSITORY, ScmItemEvents.FILE);
-        assertThat(contribution.raises())
-                .containsEntry(ScmItemEvents.PULL_REQUEST_REVIEW, Set.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED));
-        assertThat(contribution.raises().get(ScmItemEvents.PULL_REQUEST))
-                .doesNotContain(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED);
-        assertThat(contribution.delivers())
-                .containsEntry(
-                        ScmItemEvents.PULL_REQUEST_REVIEW, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
-    }
-
-    @Test
-    void shouldDeliverNothingOnAnIssueAndKeepPullRequestCopies() {
-        var delivers = manifest().reviewContribution().delivers();
-        assertThat(delivers).doesNotContainKey(ScmItemEvents.ISSUE);
-        assertThat(delivers)
-                .containsEntry(ScmItemEvents.PULL_REQUEST, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
-        assertThat(new IssueItemDescriptor().copyCapabilities())
-                .as("an issue keeps its private feedback and takes no copy on the work")
-                .containsExactlyInAnyOrder(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
+    void shouldKeepEventDeclarationsWithoutAdvertisingWritersWhenDisabled() {
+        var disabled = new GitLabManifest(false);
+        assertThat(disabled.enabled()).isFalse();
+        assertThat(disabled.reviewContribution().raises())
+                .isEqualTo(manifest().reviewContribution().raises());
+        assertThat(disabled.reviewContribution().delivers()).isEmpty();
+        assertThat(disabled.declaredCapabilities())
+                .doesNotContain(Capability.FEEDBACK_DELIVERY, Capability.INLINE_FEEDBACK);
     }
 
     @Override
@@ -57,12 +46,28 @@ class GitLabManifestContractTest extends IntegrationManifestContractTest {
     }
 
     @Override
-    protected List<ItemDescriptor> descriptors() {
-        return List.of(
-                new PullRequestItemDescriptor(),
-                new IssueItemDescriptor(),
-                new PullRequestReviewItemDescriptor(),
-                new RepositoryItemDescriptor(),
-                new FileItemDescriptor());
+    Webhook webhook() {
+        return new Webhook(
+                new GitLabSubjectParser(), "gitlab.?connection.11.issue", "issue", ScmItemEvents.ISSUE_OPENED);
+    }
+
+    @Override
+    ConnectionConfig config() {
+        return new ConnectionConfig.GitLabConfig(origin(), 42L, null, Set.of(), null);
+    }
+
+    @Override
+    String origin() {
+        return "https://gitlab.example";
+    }
+
+    @Override
+    Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client) {
+        var provider = mock(GitLabGraphQlClientProvider.class);
+        when(provider.forScope(WORKSPACE)).thenReturn(client);
+        return new Summary(
+                new GitLabSummaryWriter(
+                        provider, mock(OutboundEgressGuard.class), targets, ScmFeedbackFixtures.formatter()),
+                new SummaryHandle("gid://gitlab/Note/789", null));
     }
 }

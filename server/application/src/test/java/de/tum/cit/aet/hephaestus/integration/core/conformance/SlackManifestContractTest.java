@@ -1,12 +1,30 @@
 package de.tum.cit.aet.hephaestus.integration.core.conformance;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadProjection;
+import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.slack.capture.ThreadCaptureSource;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.integration.slack.manifest.SlackManifest;
+import de.tum.cit.aet.hephaestus.integration.slack.thread.SlackThreadProjector;
+import de.tum.cit.aet.hephaestus.integration.slack.webhook.SlackSubjectParser;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import tools.jackson.databind.ObjectMapper;
 
-class SlackManifestContractTest extends IntegrationManifestContractTest {
+class SlackManifestContractTest extends ReadOnlyManifestContractTest {
 
     @Override
     protected IntegrationManifest manifest() {
@@ -16,5 +34,50 @@ class SlackManifestContractTest extends IntegrationManifestContractTest {
     @Override
     protected List<ItemDescriptor> descriptors() {
         return List.of(new ThreadItemDescriptor());
+    }
+
+    @Override
+    Webhook webhook() {
+        return new Webhook(new SlackSubjectParser(), "slack.T1.C1.message", "message", null);
+    }
+
+    @Override
+    ConnectionConfig config() {
+        return new ConnectionConfig.SlackConfig("T1", "Team", null, Set.of());
+    }
+
+    @Override
+    String origin() {
+        return "https://slack.com";
+    }
+
+    @Override
+    Read readableItem(Connection connection) {
+        var connections = mock(ConnectionService.class);
+        when(connections.findActiveConnections(WORKSPACE, connection.getKind())).thenReturn(List.of(connection));
+        var threads = mock(SlackThreadRepository.class);
+        var thread = mock(SlackThreadRepository.SettledCandidateRow.class);
+        when(thread.getSlackTeamId()).thenReturn("T1");
+        when(thread.getSlackChannelId()).thenReturn("C1");
+        when(thread.getSlackThreadTs()).thenReturn("1.0");
+        when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE)).thenReturn(Optional.of(thread));
+        var messages = mock(SlackMessageRepository.class);
+        when(messages.countLiveTurns(WORKSPACE, "C1", "1.0")).thenReturn(2L);
+        when(messages.countHumanStandingReadableTurns(WORKSPACE, "C1", "1.0")).thenReturn(2L);
+        var projection = mock(SlackThreadProjector.class);
+        when(projection.threadReadability(WORKSPACE, "C1", "1.0"))
+                .thenReturn(ThreadProjection.ThreadReadability.READABLE);
+        var reader = new ThreadItemSource(
+                threads,
+                messages,
+                projection,
+                mock(ThreadCaptureSource.class),
+                mock(GitProviderRegistry.class),
+                new ObjectMapper(),
+                connections);
+        return new Read(
+                reader,
+                ThreadEvents.THREAD,
+                () -> when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE)).thenReturn(Optional.empty()));
     }
 }

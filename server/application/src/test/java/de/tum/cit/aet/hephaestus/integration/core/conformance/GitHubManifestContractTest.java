@@ -1,23 +1,25 @@
 package de.tum.cit.aet.hephaestus.integration.core.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.FileItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.IssueItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestReviewItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.RepositoryItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
+import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.github.feedback.GitHubSummaryWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.github.manifest.GitHubManifest;
-import java.util.List;
+import de.tum.cit.aet.hephaestus.integration.scm.github.webhook.GitHubSubjectParser;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.client.HttpGraphQlClient;
 
-/** GitHub through the shared acceptance suite. */
-class GitHubManifestContractTest extends IntegrationManifestContractTest {
+class GitHubManifestContractTest extends ScmManifestContractTest {
 
     @Test
     void shouldInterpretGitHubsNativeReviewCommitWithoutInventingAMissingOne() {
@@ -30,43 +32,34 @@ class GitHubManifestContractTest extends IntegrationManifestContractTest {
         assertThat(github.reviewCommitFor("", head)).isEqualTo("UNKNOWN");
     }
 
-    @Test
-    void shouldDeclareSubmittedReviewEventsAndDeliveryOnTheirOwnItemKind() {
-        var contribution = manifest().reviewContribution();
-        assertThat(contribution.observes())
-                .contains(ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.REPOSITORY, ScmItemEvents.FILE);
-        assertThat(contribution.raises())
-                .containsEntry(ScmItemEvents.PULL_REQUEST_REVIEW, Set.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED));
-        assertThat(contribution.raises().get(ScmItemEvents.PULL_REQUEST))
-                .doesNotContain(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED);
-        assertThat(contribution.delivers())
-                .containsEntry(
-                        ScmItemEvents.PULL_REQUEST_REVIEW, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
-    }
-
-    @Test
-    void shouldDeliverNothingOnAnIssueAndKeepPullRequestCopies() {
-        var delivers = manifest().reviewContribution().delivers();
-        assertThat(delivers).doesNotContainKey(ScmItemEvents.ISSUE);
-        assertThat(delivers)
-                .containsEntry(ScmItemEvents.PULL_REQUEST, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
-        assertThat(new IssueItemDescriptor().copyCapabilities())
-                .as("an issue keeps its private feedback and takes no copy on the work")
-                .containsExactlyInAnyOrder(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
-    }
-
     @Override
     protected IntegrationManifest manifest() {
         return new GitHubManifest();
     }
 
     @Override
-    protected List<ItemDescriptor> descriptors() {
-        return List.of(
-                new PullRequestItemDescriptor(),
-                new IssueItemDescriptor(),
-                new PullRequestReviewItemDescriptor(),
-                new RepositoryItemDescriptor(),
-                new FileItemDescriptor());
+    Webhook webhook() {
+        return new Webhook(
+                new GitHubSubjectParser(), "github.owner.repo.issues", "repository.issues", ScmItemEvents.ISSUE_OPENED);
+    }
+
+    @Override
+    ConnectionConfig config() {
+        return new ConnectionConfig.GitHubPatConfig("owner", null, Set.of());
+    }
+
+    @Override
+    String origin() {
+        return "https://github.com";
+    }
+
+    @Override
+    Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client) {
+        var provider = mock(GitHubGraphQlClientProvider.class);
+        when(provider.forScope(WORKSPACE)).thenReturn(client);
+        return new Summary(
+                new GitHubSummaryWriter(
+                        provider, mock(OutboundEgressGuard.class), targets, ScmFeedbackFixtures.formatter()),
+                new SummaryHandle("PRR_prior", null));
     }
 }
