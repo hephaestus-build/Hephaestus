@@ -521,8 +521,9 @@ export async function runScope(
 					let answered: QuestionAnswer | null = null;
 					review.forcedTool = ANSWER_TOOL;
 					trace.step = "session_open";
+					// The SDK offers a session only the tools these names allow, custom tools too.
 					const opened = await openSession(
-						[],
+						[ANSWER_TOOL],
 						buildAnswerTools((answer) => {
 							answered = answer;
 						}),

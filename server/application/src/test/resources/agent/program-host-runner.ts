@@ -195,6 +195,8 @@ export interface StagedPractice {
 	readsSources?: readonly string[];
 	/** Context paths make the runner measure its practices one at a time, on the serial path. */
 	contextPaths?: readonly string[];
+	/** A practice with questions is reviewed one question per model call. */
+	questions?: readonly { key: string; text: string }[];
 }
 
 export const SESSION_CANDIDATE = {
@@ -287,6 +289,7 @@ export function stagePractices(
 					slug,
 					readsSources = ["scm.pull-request.core", "scm.pull-request.diff"],
 					contextPaths,
+					questions,
 				}) => ({
 					slug,
 					name: "Authentication review",
@@ -294,6 +297,7 @@ export function stagePractices(
 					exhaustiveSources: ["scm.pull-request.diff"],
 					versionId: "7",
 					...(contextPaths === undefined ? {} : { contextPaths }),
+					...(questions === undefined ? {} : { questions }),
 				}),
 			),
 		),
@@ -491,26 +495,46 @@ function answerStream(delta: object, finishReason: string): string {
 		.concat("data: [DONE]\n\n");
 }
 
-/** The model submits the harness's candidate, then ends its turn once the tool has answered. */
-function modelAnswer(request: unknown): string {
+/** The text of a request's user messages, in order. */
+function userText(request: unknown): string {
+	const messages = field(request, "messages");
+	return (Array.isArray(messages) ? messages : [])
+		.filter((message) => field(message, "role") === "user")
+		.flatMap((message): unknown[] => {
+			const content = field(message, "content");
+			return Array.isArray(content) ? content.map((part) => field(part, "text")) : [content];
+		})
+		.filter((text) => typeof text === "string")
+		.join("\n");
+}
+
+/**
+ * The model submits the harness's candidate, then ends its turn once the tool has answered. With PI_HOST_ANSWERS, a
+ * list of answer_question arguments, it answers each call of a question session with the next of them instead.
+ */
+function modelAnswer(request: unknown, answers: unknown[]): string {
 	const messages = field(request, "messages");
 	const answered =
 		Array.isArray(messages) && messages.some((message) => field(message, "role") === "tool");
-	return answered
-		? answerStream({ content: "Done." }, "stop")
-		: answerStream(
+	if (answered) {
+		return answerStream({ content: "Done." }, "stop");
+	}
+	const next = answers.shift();
+	const [name, args] =
+		next === undefined ? ["submit_result", SESSION_CANDIDATE] : ["answer_question", next];
+	return answerStream(
+		{
+			tool_calls: [
 				{
-					tool_calls: [
-						{
-							index: 0,
-							id: "submit-1",
-							type: "function",
-							function: { name: "submit_result", arguments: JSON.stringify(SESSION_CANDIDATE) },
-						},
-					],
+					index: 0,
+					id: "call-1",
+					type: "function",
+					function: { name, arguments: JSON.stringify(args) },
 				},
-				"tool_calls",
-			);
+			],
+		},
+		"tool_calls",
+	);
 }
 
 /**
@@ -530,6 +554,8 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	// The proxy accepts each practice and its staged outcome. The model submits a result, so the review runs to its
 	// admission, or with PI_HOST_MODEL=refuses it refuses each call, so the review ends as the model unreachable.
 	let stagedResults = 0;
+	const answers = parseJson(process.env.PI_HOST_ANSWERS ?? "[]");
+	assert.ok(Array.isArray(answers));
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);
 		assert.ok(url.startsWith(proxy), `the runner reached only the proxy, not ${url}`);
@@ -553,6 +579,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 			const staged = Array.isArray(results) && results.length > 0;
 			stagedResults += staged ? 1 : 0;
 			capture("staged", staged ? "result" : "non-result");
+			capture("staging", { body: request });
 			return Response.json({
 				practiceSlug: field(outcome, "practiceSlug"),
 				digest: "a".repeat(64),
@@ -569,10 +596,22 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 			});
 		}
 		capture("model-asked", true);
+		const tools = field(request, "tools");
+		// What the provider would see: the tools on offer, the tool it must call, and the turn it answers.
+		capture("model-requests", {
+			tools: (Array.isArray(tools) ? tools : []).map((tool) =>
+				field(field(tool, "function"), "name"),
+			),
+			toolChoice: field(request, "tool_choice") ?? null,
+			question: /## Question (?<at>\d+) of/u.exec(userText(request))?.groups?.at ?? null,
+			correction: userText(request).includes("### Correction"),
+		});
 		if (process.env.PI_HOST_MODEL === "refuses") {
 			return Response.json({ error: { message: "refused" } }, { status: 400 });
 		}
-		return new Response(modelAnswer(request), { headers: { "content-type": "text/event-stream" } });
+		return new Response(modelAnswer(request, answers), {
+			headers: { "content-type": "text/event-stream" },
+		});
 	});
 
 	const sdk = await import("@earendil-works/pi-coding-agent");
