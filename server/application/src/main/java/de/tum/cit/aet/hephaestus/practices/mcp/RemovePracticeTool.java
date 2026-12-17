@@ -49,8 +49,9 @@ class RemovePracticeTool implements McpTool {
                         "Deletes a practice in use that has no review history. A finished trial counts as review"
                                 + " history, so a practice that you tried and put in use cannot be deleted: stop it instead."
                                 + " To stop it, set it to reviewed by nobody with update_practice and its feedback mode to"
-                                + " OFF with set_practice_feedback_mode. It stays listed, and reviewed by Hephaestus starts"
-                                + " it again. remove_practice_draft deletes a draft. Before you remove it, keep what"
+                                + " OFF with set_practice_feedback_mode. A stopped practice stays listed. To start it again, set"
+                                + " it to reviewed by Hephaestus and choose a feedback mode. remove_practice_draft deletes a"
+                                + " draft. Before you remove a practice, keep what"
                                 + " get_practice returns: undo it with adopt_catalog_practice, or by trying and activating a draft from create_practice with"
                                 + " that definition, then set its feedback mode and group again."),
                 INPUT_SCHEMA,

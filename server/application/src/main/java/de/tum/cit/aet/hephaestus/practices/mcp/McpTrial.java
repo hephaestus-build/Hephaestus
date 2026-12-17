@@ -140,7 +140,7 @@ record McpTrial(
     /** What every trial tool's description says about the result. */
     static final String DESCRIPTION =
             " The status always goes out, and so does a reason code when the trial stopped or withheld its result. On"
-                    + " a team's board that you may not read, that code is RESULT_WITHHELD. To try a team's board you must"
+                    + " a team's board that you may not read, withheldReason is RESULT_WITHHELD. To try a team's board you must"
                     + " belong to that team. You get the outcome, problems and citations only while you belong to the team and"
                     + " the team AI rule permits it. For other work you get the outcome, but problems and citations require"
                     + " everyone whose work it read to have chosen Cloud. On one person's work, only that person gets them."
