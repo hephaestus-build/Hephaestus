@@ -258,7 +258,8 @@ void describe("ci-contract: merge-queue", () => {
 		}
 		// Every pull request but a layer of a stack or a draft runs the numbered shards, as the merge group
 		// does, so a failing class shows on the pull request first. `ci:full` or a failed read selects them.
-		const draftOnly = { draft: true };
+		// The draft state is the live read, so a payload that still says draft does not decide it.
+		const draftOnly = { draft: "true", pullRequest: { draft: true } };
 		const fullIntegration = String(
 			orchestrator.getIn(["jobs", "detect-changes", "outputs", "full-integration"]),
 		);
@@ -268,12 +269,18 @@ void describe("ci-contract: merge-queue", () => {
 			["pull_request", { full: "true", light: "false" }, "true", "true"],
 			["pull_request", {}, "true", "true"],
 			["pull_request", { full: "true", light: "true" }, "false", "false"],
-			["pull_request", { full: "false", light: "false", pullRequest: draftOnly }, "false", "false"],
-			["pull_request", { full: "true", light: "false", pullRequest: draftOnly }, "true", "true"],
-			["pull_request", { pullRequest: draftOnly }, "true", "true"],
+			["pull_request", { full: "false", light: "false", ...draftOnly }, "false", "false"],
+			["pull_request", { full: "true", light: "false", ...draftOnly }, "true", "true"],
+			["pull_request", { pullRequest: { draft: true } }, "true", "true"],
 			[
 				"pull_request",
-				{ full: "false", light: "false", pullRequest: { draft: false } },
+				{ full: "false", light: "false", ...draftOnly, releaseCandidate: "true" },
+				"true",
+				"false",
+			],
+			[
+				"pull_request",
+				{ full: "false", light: "false", draft: "false", pullRequest: { draft: true } },
 				"true",
 				"false",
 			],
@@ -2111,17 +2118,24 @@ void test(
 		const command = runScript(workflow, ["jobs", "webapp-stories"], "Evaluate stories checks");
 		const summary = path.join(await mkdtemp(path.join(tmpdir(), "stories-summary-")), "summary");
 		for (const stories of ["success", "failure", "skipped", "cancelled", ""]) {
-			for (const light of ["false", "true"]) {
+			for (const [light, draft] of [
+				["false", "false"],
+				["true", "false"],
+				["false", "true"],
+			] as const) {
 				await writeFile(summary, "");
 				const result = await runStep(command, {
 					LIGHT_TIER: light,
+					DRAFT_TIER: draft,
 					STORYBOOK_TESTS: stories,
 					GITHUB_STEP_SUMMARY: summary,
 				});
-				// A layer of a stack never ran the tests, so it neither fails nor passes silently.
-				assert.equal(result.failed, light !== "true" && stories !== "success", result.diagnosis);
+				// A layer of a stack or a draft never ran the tests, so it neither fails nor passes silently.
+				const deferred = light === "true" || draft === "true";
+				assert.equal(result.failed, !deferred && stories !== "success", result.diagnosis);
 				const written = await readFile(summary, "utf8");
-				assert.equal(written.includes("interaction tests did not run"), light === "true");
+				assert.equal(written.includes("interaction tests did not run"), deferred);
+				assert.equal(written.includes("is a draft"), draft === "true");
 			}
 		}
 	},
@@ -2146,8 +2160,11 @@ function storiesStepRuns(item: unknown, inputs: Record<string, string>): boolean
 			github: { event_name: "pull_request" },
 			env: {},
 			steps: {
-				// The light tier skips the test step, so steps after it see it as skipped.
-				tests: { outcome: inputs.light_tier === "true" ? "skipped" : "success" },
+				// The light and draft tiers skip the test step, so steps after it see it as skipped.
+				tests: {
+					outcome:
+						inputs.light_tier === "true" || inputs.draft_tier === "true" ? "skipped" : "success",
+				},
 			},
 		}),
 		data.reviver,
@@ -2175,7 +2192,7 @@ void test("the required stories job checks the built components without the prev
 	const storiesPath = ["jobs", "webapp-stories"];
 	const renderStep = namedStep(workflow, storiesPath, "Check affected story renders");
 	assert.equal(renderStep.get("continue-on-error"), undefined);
-	assert.equal(renderStep.get("if"), "inputs.light_tier != 'true'");
+	assert.equal(renderStep.get("if"), "inputs.light_tier != 'true' && inputs.draft_tier != 'true'");
 	assert.equal(workflow.getIn([...storiesPath, "continue-on-error"]), undefined);
 	const command = runScript(workflow, storiesPath, "Check affected story renders");
 	assert.match(command, /git diff --no-renames -z --name-only/u);
@@ -2185,7 +2202,7 @@ void test("the required stories job checks the built components without the prev
 	);
 });
 
-void test("a layer of a stack builds its Storybook and defers the browser checks", async () => {
+void test("a layer of a stack and a draft build their Storybook and defer the browser checks", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
 	const jobPath = ["jobs", "webapp-stories"];
 	const steps = workflow.getIn([...jobPath, "steps"]);
@@ -2196,15 +2213,24 @@ void test("a layer of a stack builds its Storybook and defers the browser checks
 		"Check affected story renders",
 		"Upload Storybook test results",
 	]);
-	for (const light of ["false", "true"]) {
-		const inputs = { should_skip: "false", webapp_changed: "true", light_tier: light };
+	for (const [light, draft] of [
+		["false", "false"],
+		["true", "false"],
+		["false", "true"],
+	] as const) {
+		const inputs = {
+			should_skip: "false",
+			webapp_changed: "true",
+			light_tier: light,
+			draft_tier: draft,
+		};
 		assert.equal(jobRuns(workflow, "webapp-stories", "pull_request", {}, false, inputs), true);
 		for (const item of steps.items) {
 			const name = stepLabel(item);
 			assert.equal(
 				storiesStepRuns(item, inputs),
-				light !== "true" || !testOnly.has(name),
-				`${light} ${name}`,
+				(light !== "true" && draft !== "true") || !testOnly.has(name),
+				`light ${light}, draft ${draft}: ${name}`,
 			);
 		}
 	}
