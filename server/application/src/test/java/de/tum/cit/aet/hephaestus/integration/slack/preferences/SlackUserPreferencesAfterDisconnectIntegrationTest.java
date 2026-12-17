@@ -208,9 +208,38 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     @Test
     @WithMentorUser
-    void shouldShowMessageUseOffWhileOneSlackUserOfTheAccountIsWithdrawnAndAllowEveryOneAgain() {
+    void shouldShowMessageUseOnWhileOneDisconnectedSlackUserIsInUseAndTurnTheRestOff() {
+        link("UNEWER", account, Instant.now());
+        insertMessage("own.1", null, SLACK_USER);
+        consentService.recordChannelMessageOptOut(workspace.getId(), team, "UNEWER", account, Instant.now());
+
+        assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
+            assertThat(entry.slackAccountConnected()).isFalse();
+            assertThat(entry.channelMessagesAllowed()).isTrue();
+        });
+
+        var answer = Objects.requireNonNull(patch(false)
+                .expectStatus()
+                .isOk()
+                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .returnResult()
+                .getResponseBody());
+
+        assertThat(answer.channelMessagesAllowed()).isFalse();
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+                .isTrue();
+        assertThat(messageTimestamps()).isEmpty();
+        assertThat(preferencesOfTeam())
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.channelMessagesAllowed()).isFalse());
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldAllowOnlyTheConnectedSlackUserAndKeepTheOptOutThatADisconnectedSlackUserMadeInSlack() {
         link("UNEW", account, null);
-        consentService.recordChannelMessageOptOut(workspace.getId(), team, SLACK_USER, account, Instant.now());
+        consentService.recordChannelMessageOptOut(workspace.getId(), team, SLACK_USER, null, Instant.now());
+        consentService.recordChannelMessageOptOut(workspace.getId(), team, "UNEW", account, Instant.now());
 
         assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
             assertThat(entry.slackAccountConnected()).isTrue();
@@ -225,8 +254,29 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .getResponseBody());
 
         assertThat(answer.channelMessagesAllowed()).isTrue();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
                 .isFalse();
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+                .isTrue();
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldAnswerMessageUseOnWhenALaterChoiceInSlackKeepsOneSlackUserInUse() {
+        link("UNEW", account, null);
+        consentService.recordChannelMessageOptIn(
+                workspace.getId(), team, "UNEW", Instant.now().plus(Duration.ofHours(1)));
+
+        var answer = Objects.requireNonNull(patch(false)
+                .expectStatus()
+                .isOk()
+                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .returnResult()
+                .getResponseBody());
+
+        assertThat(answer.channelMessagesAllowed()).isTrue();
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+                .isTrue();
         assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
                 .isFalse();
         assertThat(preferencesOfTeam())
