@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -490,6 +491,107 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         Boolean.class,
                         reader.getId()))
                 .isTrue();
+    }
+
+    /**
+     * A tool result that can copy anyone's data takes with it the answers that still hold words after it in its
+     * conversation and its threads, and the answers of its own turn. It takes no answer before it, no answer that
+     * another tool result outside the erasure copied, no question, and nothing in another workspace.
+     */
+    @Test
+    void shouldEraseExactlyTheAnswersThatACopyingToolResultReaches() {
+        ConversationTurn turn = claim(ask(main, "Read the notes"));
+        long seq = entryRepository.findMaxSeqByWorkspaceIdAndConversationId(workspace.getId(), main.getId());
+        UUID before = entry(main, seq + 1, "ANSWER", null, 30, false, null);
+        UUID ownTurnBefore = entry(main, seq + 2, "ANSWER", null, 30, false, turn.getId());
+        UUID copying = entry(main, seq + 3, "TOOL_RESULT", "fetch_context", 20, false, turn.getId());
+        UUID after = entry(main, seq + 4, "ANSWER", null, 10, false, null);
+        UUID digestAfter = entry(main, seq + 5, "DIGEST", null, 10, false, null);
+        UUID redactedAfter = entry(main, seq + 6, "ANSWER", null, 10, true, null);
+        UUID questionAfter = entry(main, seq + 7, "USER", null, 10, false, null);
+        Conversation thread = conversations.openThread(workspace.getId(), before);
+        UUID threadBefore = entry(thread, 1, "ANSWER", null, 30, false, null);
+        UUID threadAfter = entry(thread, 2, "ANSWER", null, 10, false, null);
+        Conversation colleague =
+                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("ask-entries-copy-colleague")));
+        UUID otherCopying = entry(colleague, 1, "TOOL_RESULT", "fetch_context", 20, false, null);
+        UUID otherAfter = entry(colleague, 2, "ANSWER", null, 10, false, null);
+        Conversation searched =
+                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("ask-entries-copy-searched")));
+        UUID searching = entry(searched, 1, "TOOL_RESULT", "search_conversation", 20, false, null);
+        UUID searchedAfter = entry(searched, 2, "ANSWER", null, 10, false, null);
+        User stranger = persistUser("ask-entries-copy-stranger");
+        Workspace elsewhere =
+                createWorkspace("ask-entries-else", "Hephaestus", "ask-else-org", AccountType.ORG, stranger);
+        Conversation elsewhereMain = conversations.findOrCreateMain(elsewhere.getId(), accountId(stranger));
+        UUID elsewhereAfter = entry(elsewhereMain, 1, "ANSWER", null, 10, false, null);
+        List<UUID> all = List.of(
+                before,
+                ownTurnBefore,
+                copying,
+                after,
+                digestAfter,
+                redactedAfter,
+                questionAfter,
+                threadBefore,
+                threadAfter,
+                otherCopying,
+                otherAfter,
+                searching,
+                searchedAfter,
+                elsewhereAfter);
+        Timestamp redactedBefore = redactedAt(redactedAfter);
+
+        redaction.redactWithDerived(List.of(copying, searching));
+
+        assertThat(all.stream().filter(id -> redactedAt(id) != null))
+                .containsExactlyInAnyOrder(
+                        ownTurnBefore, copying, after, digestAfter, redactedAfter, threadAfter, searching);
+        assertThat(redactedAt(redactedAfter)).isEqualTo(redactedBefore);
+    }
+
+    /** An entry written as the ledger stores it, {@code minutesAgo} before now, redacted then if {@code redacted}. */
+    private UUID entry(
+            Conversation conversation,
+            long seq,
+            String kind,
+            @Nullable String toolName,
+            int minutesAgo,
+            boolean redacted,
+            @Nullable UUID turnId) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
+                                                payload, created_at, redacted_at, turn_id)
+                SELECT ?, ?, ?, ?, ?, ?, 'APP', CASE WHEN ? THEN '' ELSE 'secret' END,
+                       CASE WHEN CAST(? AS text) IS NULL THEN NULL ELSE jsonb_build_object('type', 'message', 'id',
+                           'pi-' || ?, 'message', jsonb_build_object('role', 'toolResult', 'toolName', CAST(? AS text),
+                               'toolCallId', 'c' || ?, 'content',
+                               jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'secret')))) END,
+                       created, CASE WHEN ? THEN created END, ?
+                FROM (SELECT now() - make_interval(mins => ?) AS created) written
+                """,
+                id,
+                conversation.getWorkspaceId(),
+                conversation.getId(),
+                conversation.getAccountId(),
+                seq,
+                kind,
+                redacted,
+                toolName,
+                seq,
+                toolName,
+                seq,
+                redacted,
+                turnId,
+                minutesAgo);
+        return id;
+    }
+
+    private @Nullable Timestamp redactedAt(UUID id) {
+        return jdbcTemplate.queryForObject(
+                "SELECT redacted_at FROM conversation_entry WHERE id = ?", Timestamp.class, id);
     }
 
     /** Unredacted answers in another person's conversation: they fill a redaction batch and change nothing else. */

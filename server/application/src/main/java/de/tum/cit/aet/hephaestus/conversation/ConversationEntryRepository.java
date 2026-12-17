@@ -919,21 +919,25 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * The entries that {@link #redactWithCopies} changes, as the CTE {@code targets}: one home for the redaction and for
      * the read of what a pending redaction will reach ({@link #findRedactionTargets}, #5668). Nothing in it reads what the
-     * update writes.
+     * update writes. The tool results that can copy data are selected in a materialized CTE before the join to the
+     * answers after them. Under statistics that say almost no entry holds words (#5784), the planner would otherwise
+     * scan every target once per answer that holds words; an inlined CTE plans as that join again.
      */
     String REDACTION_TARGETS = """
             WITH RECURSIVE target AS (
                 SELECT id, conversation_id, seq, kind, turn_id, payload, created_at FROM conversation_entry
                 WHERE id = ANY(CAST(:targets AS uuid[]))
+            ), copying AS MATERIALIZED (
+                SELECT e.conversation_id, e.seq, e.turn_id, e.created_at FROM target e
+                WHERE :withCopiedAnswers AND
+            """ + COPIES_PERSON_DATA + """
             ), derived AS (
                 SELECT a.id, a.conversation_id, a.seq, a.kind
-                FROM target e
+                FROM copying e
                 JOIN conversation_entry a ON a.conversation_id = e.conversation_id
                     OR a.conversation_id IN (
                         SELECT c.id FROM conversation c WHERE c.parent_conversation_id = e.conversation_id)
-                WHERE :withCopiedAnswers AND a.kind IN ('ANSWER', 'DIGEST') AND a.redacted_at IS NULL
-                  AND
-            """ + COPIES_PERSON_DATA + """
+                WHERE a.kind IN ('ANSWER', 'DIGEST') AND a.redacted_at IS NULL
                   AND ((a.conversation_id = e.conversation_id AND a.seq > e.seq)
                        OR (a.conversation_id <> e.conversation_id AND a.created_at > e.created_at)
                        OR a.turn_id = e.turn_id)
