@@ -306,5 +306,10 @@
   "work.reason.workspace-delivery-paused": "Die Zustellung im Arbeitsbereich ist pausiert.",
   "work.reason.workspace-disabled": "Der Arbeitsbereich ist deaktiviert.",
   "work.reason.workspace-inactive": "Der Arbeitsbereich ist inaktiv.",
-  "work.reason.write-unconfirmed": "Der Anbieter hat die Änderung nicht bestätigt."
+  "work.reason.write-unconfirmed": "Der Anbieter hat die Änderung nicht bestätigt.",
+  "trial.refused.other-kind": "Diese Praktik prüft eine andere Art von Arbeit. Probiere sie an Arbeit der Art aus, die sie prüft.",
+  "trial.refused.not-reviewed-by-hephaestus": "Hephaestus prüft diese Version nicht, weil Hephaestus nicht ihr Prüfer ist. Eine beendete Praktik prüft niemand, und eine Kopie davon auch nicht. Speichere eine Version, die Hephaestus prüft, und probiere diese Version aus.",
+  "trial.refused.unoffered-capabilities": "Diese Version verlangt etwas, das diese Art von Arbeit nicht anbietet: ein Prüfereignis oder eine About-Rolle. Speichere eine Version ohne sie, und probiere diese Version aus.",
+  "trial.refused.uncapturable-reads": "Diese Version liest eine Quelle, die Hephaestus für diese Arbeit nicht erfassen kann, oder sie legt einen älteren Quellenvertrag fest. Speichere eine Version, deren Quellen Hephaestus erfasst, und probiere diese Version aus.",
+  "problem.trial-refused": "Hephaestus kann diese Version an dieser Arbeit nicht ausprobieren."
 }

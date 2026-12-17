@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -75,6 +76,24 @@ public final class ReviewRequestRejected extends ErrorResponseException {
                 Reason.BUDGET_UNAVAILABLE,
                 "This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why,"
                         + " and how to resume, under AI usage.");
+    }
+
+    /**
+     * A trial that cannot run this version on this item. The problem's {@code label} code names the cause, and its
+     * text gives the next step.
+     */
+    public static ReviewRequestRejected trialRefused(TrialRefusal refusal) {
+        return new ReviewRequestRejected(
+                Reason.ITEM_INELIGIBLE,
+                ProblemType.TRIAL_REFUSED.labelledProblem(
+                        status(Reason.ITEM_INELIGIBLE), "Trial refused", refusal.label()),
+                ReviewRequestReason.NO_ACTIVE_PRACTICE);
+    }
+
+    private ReviewRequestRejected(Reason reason, ProblemDetail body, ReviewRequestReason eventReason) {
+        super(status(reason), body, null);
+        this.eventReason = eventReason;
+        this.reason = reason;
     }
 
     private static HttpStatus status(Reason reason) {

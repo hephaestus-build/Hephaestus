@@ -23736,6 +23736,10 @@ export type StartPracticeTrialData = {
 
 export type StartPracticeTrialErrors = {
 	/**
+	 * Hephaestus cannot try this version on this item (trial-refused). The label code names the cause: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. Accept codes that the client does not know
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -23749,9 +23753,9 @@ export type StartPracticeTrialError = StartPracticeTrialErrors[keyof StartPracti
 
 export type StartPracticeTrialResponses = {
 	/**
-	 * OK
+	 * The trial, queued or running
 	 */
-	200: Trial;
+	202: Trial;
 };
 
 export type StartPracticeTrialResponse =

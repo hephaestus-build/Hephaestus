@@ -12234,6 +12234,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#step-up-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#submission-busy",
 		"https://docs.hephaestus.build/contributor/api-error-handling#sync-not-supported",
+		"https://docs.hephaestus.build/contributor/api-error-handling#trial-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-outline-collection",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-item",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-team",

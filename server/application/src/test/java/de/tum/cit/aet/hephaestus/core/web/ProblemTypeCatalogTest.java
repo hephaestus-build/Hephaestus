@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.mentor.checkin.CheckInRejectedException;
+import de.tum.cit.aet.hephaestus.practices.review.TrialRefusal;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -29,6 +30,9 @@ class ProblemTypeCatalogTest {
                 .forEach(label -> assertThat(german).containsKey(label.code()));
         Stream.of(CheckInRejectedException.Reason.values())
                 .map(CheckInRejectedException.Reason::label)
+                .forEach(label -> assertThat(german).containsKey(label.code()));
+        Stream.of(TrialRefusal.values())
+                .map(TrialRefusal::label)
                 .forEach(label -> assertThat(german).containsKey(label.code()));
     }
 
