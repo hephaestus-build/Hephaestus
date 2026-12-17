@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import de.tum.cit.aet.hephaestus.core.StorableText;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoiceDropped;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoicePoint;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
@@ -93,7 +94,7 @@ public final class TeamSealReply {
             String body,
             List<UUID> citations,
             @Nullable ChoicePoint choice,
-            TeamSealLoop.@Nullable ChoiceDropped droppedChoice,
+            @Nullable ChoiceDropped droppedChoice,
             List<TeamSealLoop.Revisit> revisits,
             List<TeamSealLoop.RevisitRefusal> refusedRevisits,
             List<TeamGuidanceChange> guidance)
@@ -192,7 +193,7 @@ public final class TeamSealReply {
         // The post does not need its choice: one that fails its check is dropped alone, and the reply stands.
         var choiceRead = TeamSealLoop.choice(reply.get("choice"), candidates, packet, memberNames);
         var choice = choiceRead instanceof TeamSealLoop.ChoiceOf(var kept) ? kept : null;
-        var dropped = choiceRead instanceof TeamSealLoop.ChoiceDropped drop ? drop : null;
+        var dropped = choiceRead instanceof ChoiceDropped drop ? drop : null;
         return switch (TeamSealLoop.revisits(reply.get("revisits"), packet, memberNames)) {
             case TeamSealLoop.RevisitsRefused(var reason, var shape) -> new Refused(reason, shape);
             case TeamSealLoop.RevisitsOf(var read) ->
