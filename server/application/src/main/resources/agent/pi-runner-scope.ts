@@ -126,7 +126,7 @@ export interface ScopePractices {
 		correction: string | null,
 	) => string;
 	buildAnswerTools: (onAnswer: (answer: QuestionAnswer | null) => void) => CustomTools;
-	/** Checks a derived result as submit_result would. Null: it holds; else why not. */
+	/** Checks a derived result as submit_result would. Null: it holds; else why not. Throws when it cannot check. */
 	checkDerived: (review: ActiveReview, raw: Record<string, unknown>) => Promise<string | null>;
 	/** Submits a derived result through submit_result's path. The review's draft shows whether it was kept. */
 	submitDerived: (review: ActiveReview, raw: Record<string, unknown>) => Promise<void>;

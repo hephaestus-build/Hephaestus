@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { z } from "../../../../../../docker/agents/practice-scripts/lib/core/practice-script.ts";
+import {
+	UnratedError,
+	z,
+} from "../../../../../../docker/agents/practice-scripts/lib/core/practice-script.ts";
 import {
 	APPLICABILITY_UNSETTLED,
 	answerOf,
+	checkRefusal,
 	deriveSubmission,
 	type PracticeFacts,
 	type PracticeQuestion,
@@ -13,6 +17,7 @@ import {
 	prerequisiteQuoted,
 	reviewByQuestions,
 } from "../../../main/resources/agent/pi-question-review.ts";
+import { VerificationTimeoutError } from "../../../main/resources/agent/pi-result-tools.ts";
 
 const QUESTIONS: PracticeQuestion[] = [
 	{ key: "names-goal", text: "Does the description name the goal of the change?" },
@@ -260,4 +265,19 @@ void test("a prerequisite is a quote of whole words from the criteria, as admiss
 	for (const { name, criteria, quote, quoted } of cases) {
 		assert.equal(prerequisiteQuoted(quote, criteria), quoted, name);
 	}
+});
+
+void test("a check that the host could not finish ends the review and spends no correction", async () => {
+	const { asked, port: questions } = port([answer("yes", 1), answer("yes", 1)], () =>
+		checkRefusal(new VerificationTimeoutError("verify_citation")),
+	);
+	await assert.rejects(
+		reviewByQuestions(QUESTIONS, FACTS, questions),
+		(error) => error instanceof UnratedError && error.reason === "unavailable",
+	);
+	assert.equal(asked.length, 1, "a check that did not finish asks no correction");
+	assert.equal(
+		checkRefusal(new Error("line 9 does not hold that text")),
+		"line 9 does not hold that text",
+	);
 });

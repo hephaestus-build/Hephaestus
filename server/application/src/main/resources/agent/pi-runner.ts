@@ -97,6 +97,7 @@ import {
 	ANSWER_TOOL,
 	answerOf,
 	answerToolSchema,
+	checkRefusal,
 	type PracticeQuestion,
 	type QuestionAnswer,
 	type StoredAnswer,
@@ -2275,7 +2276,7 @@ async function runReview(): Promise<void> {
 			const { candidate } = await validateFor(review, prepared, deadline.signal);
 			return undeclaredReason(review.slug, candidate);
 		} catch (error) {
-			return errorText(error);
+			return checkRefusal(error);
 		} finally {
 			clearTimeout(timer);
 		}
