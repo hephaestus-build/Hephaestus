@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.McpWriteAccess;
@@ -22,9 +23,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** try_practice names the submitted version of a board so that a client never takes it for a practice version. */
@@ -79,6 +82,17 @@ class TryPracticeToolTest {
 
         assertThat(request.getValue().versionId()).isEqualTo(submitted);
         assertThat(request.getValue().practiceVersionId()).isEqualTo("2641");
+    }
+
+    @Test
+    void shouldNameTheSubmittedVersionWhenItRefusesAMalformedOne() {
+        assertThatThrownBy(() -> tool.call(Map.of(
+                        "practiceSlug", "name-trade-offs", "itemId", "646639", "submittedVersionId", "1-1-1-1-1")))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+                    assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(refused.getReason()).contains("argument submittedVersionId ");
+                });
+        verifyNoInteractions(trials);
     }
 
     @Test

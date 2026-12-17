@@ -23,6 +23,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -104,9 +105,9 @@ class TryPracticeTool implements McpTool {
         var request = new HashMap<>(arguments);
         request.remove("waitSeconds");
         // The handler's field is versionId. The tool names it submittedVersionId, so that a client never confuses it
-        // with practiceVersionId.
+        // with practiceVersionId. A refusal must name it the same way, so the tool reads it before the handler's type.
         Object submitted = request.remove("submittedVersionId");
-        if (submitted != null) request.put("versionId", submitted);
+        if (submitted != null) request.put("versionId", submittedVersion(submitted));
         var start = McpTools.input(jsonMapper, validator, request, StartTrialRequestDTO.class);
         long workspaceId = WorkspaceContextHolder.getContext().id();
         long account = SecurityUtils.getCurrentAccountId()
@@ -114,6 +115,18 @@ class TryPracticeTool implements McpTool {
         UUID id = trials.start(workspaceId, start, account);
         TrialDTO trial = awaitEnd(workspaceId, id, account, Instant.now().plusSeconds(waitSeconds));
         return output.result(trial, account);
+    }
+
+    /** Read as the handler reads versionId: UUID.fromString accepts shortened forms that Jackson refuses. */
+    private UUID submittedVersion(Object submitted) {
+        try {
+            return jsonMapper.convertValue(submitted, UUID.class);
+        } catch (JacksonException | IllegalArgumentException malformed) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "The argument submittedVersionId does not have the shape that the tool's input schema describes.",
+                    malformed);
+        }
     }
 
     private TrialDTO awaitEnd(long workspaceId, UUID id, long account, Instant deadline) {

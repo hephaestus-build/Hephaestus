@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewCallRefusals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamReviewWork;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
@@ -118,6 +119,7 @@ public class TeamSealHandler implements TeamReviewWork {
      * that fails without ending the attempt leaves the accepted reply to post: only its revisits are left out. A reply
      * that the output limit cut makes the next call lean: a reasoning model that spent the limit on its reasoning would
      * spend it again on the same prompt. When the last call is cut too, the post stays silent as {@code OUTPUT_LIMIT}.
+     * A guidance entry that the check left out gets no other call: the post goes without it, counted by its reason.
      */
     private CommitResult post(TeamAttemptLease lease, FrozenRoute route, TeamSealRead.Packet packet) {
         var prompt = new TeamReviewPrompt(SYSTEM, packet.ready().payload(), TOOL, TOOL_DESCRIPTION, TOOL_PARAMETERS);
@@ -182,6 +184,11 @@ public class TeamSealHandler implements TeamReviewWork {
         if (answered(committed)) {
             for (var refused : best.refusedRevisits()) {
                 counts.increment(refusedRevisit(refused.reason()));
+            }
+            for (var change : best.guidance()) {
+                if (change instanceof TeamGuidanceChange.Invalid invalid) {
+                    counts.increment(invalidGuidance(invalid.reason()));
+                }
             }
         }
         return committed;
@@ -264,6 +271,19 @@ public class TeamSealHandler implements TeamReviewWork {
             case MISSING -> MentorCount.REVISIT_REFUSED_MISSING;
             case LEFT_OUT -> MentorCount.REVISIT_REFUSED_LEFT_OUT;
             case UNEARNED_CONCLUSION -> MentorCount.REVISIT_REFUSED_UNEARNED_CONCLUSION;
+        };
+    }
+
+    private static MentorCount invalidGuidance(TeamGuidanceChange.Invalid.Reason reason) {
+        return switch (reason) {
+            case SHAPE -> MentorCount.TEAM_GUIDANCE_INVALID_SHAPE;
+            case UNKNOWN_VALUE -> MentorCount.TEAM_GUIDANCE_INVALID_UNKNOWN_VALUE;
+            case NOT_ASSESSED -> MentorCount.TEAM_GUIDANCE_INVALID_NOT_ASSESSED;
+            case DUPLICATE -> MentorCount.TEAM_GUIDANCE_INVALID_DUPLICATE;
+            case TEXT -> MentorCount.TEAM_GUIDANCE_INVALID_TEXT;
+            case SOURCES -> MentorCount.TEAM_GUIDANCE_INVALID_SOURCES;
+            case UNEARNED -> MentorCount.TEAM_GUIDANCE_INVALID_UNEARNED;
+            case NOTHING_TO_RETIRE -> MentorCount.TEAM_GUIDANCE_INVALID_NOTHING_TO_RETIRE;
         };
     }
 

@@ -29,7 +29,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -200,35 +199,50 @@ class TeamSealCommit {
                         TeamGuidanceReads.TeamGuidanceSince::revisionId));
         ReviewOutcome strongest = ReviewOutcome.NOTHING_TO_SAY;
         for (var change : changes.stream()
-                .sorted(Comparator.comparingLong(TeamGuidanceChange::practiceId))
+                .sorted(Comparator.comparingLong(TeamSealCommit::order))
                 .toList()) {
-            var written = write(workspace, team, change, current.get(change.practiceId()));
+            var written = write(workspace, team, change, current);
             if (ADVICE.indexOf(written) > ADVICE.indexOf(strongest)) strongest = written;
         }
         return strongest;
     }
 
-    /** @param current the practice's current revision, or null when it has none */
-    private ReviewOutcome write(long workspace, UUID team, TeamGuidanceChange change, @Nullable UUID current) {
+    /** The writes take entry rows in practice order. An invalid change takes none, so its place does not matter. */
+    private static long order(TeamGuidanceChange change) {
+        return switch (change) {
+            case TeamGuidanceChange.Revise revise -> revise.practiceId();
+            case TeamGuidanceChange.Retire retire -> retire.practiceId();
+            case TeamGuidanceChange.Invalid _ -> Long.MIN_VALUE;
+        };
+    }
+
+    /** @param current each practice's current revision; a practice without one is absent */
+    private ReviewOutcome write(long workspace, UUID team, TeamGuidanceChange change, Map<Long, UUID> current) {
         Receipt receipt;
         switch (change) {
             case TeamGuidanceChange.Invalid _ -> {
                 return ReviewOutcome.TEXT_INVALID;
             }
             case TeamGuidanceChange.Revise revise -> {
-                if (!Objects.equals(current, revise.seen())) return ReviewOutcome.VERSION_MOVED;
+                if (!Objects.equals(current.get(revise.practiceId()), revise.seen()))
+                    return ReviewOutcome.VERSION_MOVED;
                 receipt = writer.revise(
                         workspace,
                         team,
                         revise.practiceId(),
                         revise.text(),
-                        version(workspace, team, revise),
+                        version(workspace, team, revise.practiceId()),
                         revise.sources());
             }
             case TeamGuidanceChange.Retire retire -> {
-                if (!Objects.equals(current, retire.seen())) return ReviewOutcome.VERSION_MOVED;
+                if (!Objects.equals(current.get(retire.practiceId()), retire.seen()))
+                    return ReviewOutcome.VERSION_MOVED;
                 receipt = writer.retire(
-                        workspace, team, retire.practiceId(), retire.reason(), version(workspace, team, retire));
+                        workspace,
+                        team,
+                        retire.practiceId(),
+                        retire.reason(),
+                        version(workspace, team, retire.practiceId()));
             }
         }
         return switch (receipt) {
@@ -242,8 +256,8 @@ class TeamSealCommit {
     }
 
     /** The entry's version that the write expects: the writer checks it again under the entry's lock. */
-    private long version(long workspace, UUID team, TeamGuidanceChange change) {
-        return writer.priorForTeam(workspace, team, change.practiceId())
+    private long version(long workspace, UUID team, long practiceId) {
+        return writer.priorForTeam(workspace, team, practiceId)
                 .map(TeamGuidanceWrites.Prior::version)
                 .orElse(0L);
     }

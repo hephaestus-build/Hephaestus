@@ -9,7 +9,8 @@
       "type": "array",
       "description": "The ids of the observations in EVIDENCE that the message rests on, each once.",
       "items": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
       "minItems": 1,
       "maxItems": 8
@@ -114,46 +115,78 @@
     },
     "guidance": {
       "type": "array",
-      "description": "At most one change of the team's lasting guidance for each practice that this review assessed. Leave it out or send [] when nothing should change.",
+      "description": "At most one change of the team's lasting guidance for each practice that an observation of this review assessed. Leave it out or send [] when nothing should change.",
       "items": {
-        "type": "object",
-        "properties": {
-          "practice": {
-            "type": "integer"
+        "anyOf": [
+          {
+            "type": "object",
+            "description": "Write or rewrite the guidance on the practice.",
+            "properties": {
+              "practice": {
+                "type": "integer",
+                "description": "The id of a practice that an observation of this review assessed."
+              },
+              "change": {
+                "const": "REVISE"
+              },
+              "text": {
+                "type": "string",
+                "description": "The guidance, at most 2000 characters."
+              },
+              "observations": {
+                "type": "array",
+                "description": "The ids of observations of that practice that the text rests on. Name at least one of this review.",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                "maxItems": 8
+              },
+              "decisions": {
+                "type": "array",
+                "description": "The ids of the team's decisions on that practice that the text rests on.",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                "maxItems": 8
+              }
+            },
+            "required": [
+              "practice",
+              "change",
+              "text",
+              "observations",
+              "decisions"
+            ],
+            "additionalProperties": false
           },
-          "change": {
-            "type": "string",
-            "enum": [
-              "REVISE",
-              "RETIRE"
-            ]
-          },
-          "text": {
-            "type": "string"
-          },
-          "observations": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "decisions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "RESOLVED",
-              "NO_LONGER_APPLIES"
-            ]
+          {
+            "type": "object",
+            "description": "Retire the guidance on the practice that COMMITMENTS shows.",
+            "properties": {
+              "practice": {
+                "type": "integer",
+                "description": "The id of a practice that an observation of this review assessed."
+              },
+              "change": {
+                "const": "RETIRE"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "RESOLVED",
+                  "NO_LONGER_APPLIES"
+                ]
+              }
+            },
+            "required": [
+              "practice",
+              "change",
+              "reason"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "practice",
-          "change"
         ]
       }
     }

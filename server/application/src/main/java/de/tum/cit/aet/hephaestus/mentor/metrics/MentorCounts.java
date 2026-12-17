@@ -26,6 +26,7 @@ public final class MentorCounts {
                 case TEAM_QUESTION -> Counter.builder(MentorMetrics.TEAM_QUESTION);
                 case REVISIT_REFUSED -> Counter.builder(MentorMetrics.REVISIT_REFUSED);
                 case TEAM_REPLY_REFUSED -> Counter.builder(MentorMetrics.TEAM_REPLY_REFUSED);
+                case TEAM_GUIDANCE_INVALID -> Counter.builder(MentorMetrics.TEAM_GUIDANCE_INVALID);
                 case REVIEW_CALL_REFUSED -> Counter.builder(MentorMetrics.REVIEW_CALL_REFUSED);
             };
             String label = count.label();

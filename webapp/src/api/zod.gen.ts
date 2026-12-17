@@ -6811,12 +6811,29 @@ export const zTeamProjectMember = z.object({
 });
 
 /**
+ * A team project that the reader is a current member of
+ */
+export const zTeamProjectRef = z.object({
+	id: z.uuid(),
+	name: z.string(),
+});
+
+/**
+ * The review setup that a team project is offered
+ */
+export const zTeamProjectReviewSetup = z.object({
+	practiceSlugs: z.array(z.string()),
+	setupId: z.uuid(),
+});
+
+/**
  * A team project as a workspace admin sees it: that it exists and who is in it, never its work
  */
 export const zTeamProject = z.object({
 	id: z.uuid(),
 	members: z.array(zTeamProjectMember),
 	name: z.string(),
+	reviewSetup: zTeamProjectReviewSetup.optional(),
 });
 
 /**
@@ -6837,14 +6854,6 @@ export const zOffsetPageDtoTeamProject = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * A team project that the reader is a current member of
- */
-export const zTeamProjectRef = z.object({
-	id: z.uuid(),
-	name: z.string(),
 });
 
 /**

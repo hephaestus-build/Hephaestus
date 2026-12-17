@@ -80,10 +80,19 @@ public class PeopleRegistryService implements PeopleRegistry {
     @Override
     @Transactional
     public Optional<Long> findHuman(PersonIdentity identity) {
-        return identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
-                .findFirst()
-                .filter(row -> row.getDisabledAt() == null)
-                .flatMap(row -> identities.findOwnerId(row.getId()));
+        return owner(identity);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> linkedSubjects(PersonIdentity identity) {
+        return owner(identity)
+                .map(accountId -> identities.findByAccount_Id(accountId).stream()
+                        .filter(row -> row.getProviderId().equals(identity.providerId())
+                                && row.getTeamKey().isEmpty())
+                        .map(Identity::getProviderUserKey)
+                        .toList())
+                .orElse(List.of());
     }
 
     private Optional<Long> owner(PersonIdentity identity) {
