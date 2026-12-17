@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredWorkspacePurges;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
@@ -1938,6 +1939,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     jdbc,
                                     beans.getBean(IssuedJwtRepository.class),
                                     new TransactionTemplate(transactions)),
+                            beans.getBeanProvider(RestrictedRowRepair.class)
+                                    .orderedStream()
+                                    .toList(),
                             new PersonDataRecoveryProperties(manifest.toString())));
             context.refresh();
             assertThat(context.getBean(PersonDataRecovery.class).isRunning()).isTrue();
