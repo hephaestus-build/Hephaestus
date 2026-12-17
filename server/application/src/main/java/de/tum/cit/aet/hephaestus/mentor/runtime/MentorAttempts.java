@@ -501,6 +501,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                                 case PROVIDER_REFUSED -> MentorRequest.EndReason.PROVIDER_REFUSED;
                                 // Both calls were made and neither reply passed: no later claim calls again.
                                 case ANSWER_INVALID -> MentorRequest.EndReason.ATTEMPTS_EXHAUSTED;
+                                case BASIS_CHANGED -> MentorRequest.EndReason.BASIS_CHANGED;
                                 default -> MentorRequest.EndReason.TEMPORARY;
                             });
             };

@@ -165,6 +165,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldGiveEachTeamTheTimeOfItsNewestSubmissionOfAnOpenItem() {
         UUID team = team(course, "Mugs");
+        member(course, team);
         long first = teamItem(course, team);
         long second = teamItem(course, team);
         long removed = teamItem(course, team);
@@ -177,6 +178,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
                 .param("id", removed)
                 .update();
         UUID other = team(course, "Bowls");
+        member(course, other);
         version(course, teamItem(course, other), 1, "2026-12-04T00:00:00Z");
 
         assertThat(row(team).path("newestSubmittedAt").asString()).isEqualTo("2026-12-03T10:15:30Z");
@@ -821,15 +823,26 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
                 .single();
     }
 
-    /** A submitted version of a team item, as a submission stores it, without a submitter. */
+    /** The admin as a member of the team: only a member of an item's team submits a version of it. */
+    private void member(Scenario s, UUID team) {
+        jdbc.sql("INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), :workspace, :team, :account, now())")
+                .param("workspace", workspace(s))
+                .param("team", team)
+                .param("account", accountId)
+                .update();
+    }
+
+    /** A version of a team item, submitted by the admin as the team's member, as a submission stores it. */
     private void version(Scenario s, long teamItem, int sequence, String submittedAt) {
-        jdbc.sql("INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_at, request_key,"
-                        + " state, expires_at) VALUES (:id, :workspace, :item, :sequence, CAST(:at AS timestamptz),"
-                        + " gen_random_uuid(), 'AVAILABLE', now() + interval '30 days')")
+        jdbc.sql("INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at) VALUES (:id, :workspace, :item, :sequence, :account,"
+                        + " CAST(:at AS timestamptz), gen_random_uuid(), 'AVAILABLE', now() + interval '30 days')")
                 .param("id", UUID.randomUUID())
                 .param("workspace", workspace(s))
                 .param("item", teamItem)
                 .param("sequence", sequence)
+                .param("account", accountId)
                 .param("at", submittedAt)
                 .update();
     }

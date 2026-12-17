@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -179,14 +180,21 @@ public class ConversationTimeline {
         }
     }
 
-    /** The account's thread on {@code parentEntryId} that already holds the turn of {@code requestId}. */
+    /**
+     * The submission of {@code requestId} that the account already made in its main conversation, or in its thread on
+     * {@code parentEntryId}. It reads and writes nothing else. A question erased since comes back as the erased entry,
+     * with none of its words.
+     */
     @Transactional(readOnly = true)
-    public Optional<UUID> threadHolding(long workspaceId, long accountId, UUID parentEntryId, String requestId) {
+    public Optional<ConversationTurnService.Submission> repeat(
+            long workspaceId, long accountId, @Nullable UUID parentEntryId, String requestId) {
         return turns.findByWorkspaceIdAndRequestId(workspaceId, requestId)
                 .filter(turn -> turn.getAccountId() == accountId)
-                .map(turn -> conversation(workspaceId, turn.getConversationId()))
-                .filter(thread -> parentEntryId.equals(thread.getParentEntryId()))
-                .map(Conversation::getId);
+                .filter(turn -> Objects.equals(
+                        parentEntryId,
+                        conversation(workspaceId, turn.getConversationId()).getParentEntryId()))
+                .map(turn -> new ConversationTurnService.Submission(
+                        turn, entries.findStimulus(turn.getWorkspaceId(), turn.getId()), false));
     }
 
     /** Checks ownership before a writer locks and loads the turn. */

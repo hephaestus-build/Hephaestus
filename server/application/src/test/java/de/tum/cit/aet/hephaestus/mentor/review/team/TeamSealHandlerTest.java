@@ -17,6 +17,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
@@ -287,6 +288,29 @@ class TeamSealHandlerTest {
                         && call.leaseEpoch() == 2L));
         verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
         assertNoRefusedReply();
+    }
+
+    /**
+     * A source of the post that stopped standing rolls the post's commit back. The handler then commits a changed
+     * basis, so the team gets the fixed line and no later claim meets the same refusal; no post is counted.
+     */
+    @Test
+    void shouldEndWithAChangedBasisWhenASourceOfThePostNoLongerStands() {
+        prepared();
+        packet();
+        when(calls.ask(any())).thenReturn(valid());
+        var withheld = new CommitResult.Settled(MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED);
+        when(attempts.commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost)))
+                .thenThrow(new TeamPlacePosts.SourceNotStanding("A source stopped standing before its insert", null));
+        when(attempts.commit(lease, new Outcome.Failed(Refusal.BASIS_CHANGED))).thenReturn(withheld);
+
+        assertThat(handler.run(lease)).isEqualTo(withheld);
+
+        var order = inOrder(attempts);
+        order.verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+        order.verify(attempts).commit(lease, new Outcome.Failed(Refusal.BASIS_CHANGED));
+        assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
+                .isZero();
     }
 
     /** V25: a reply that fails its check gets one more call. */

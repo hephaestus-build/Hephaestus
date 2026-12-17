@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
@@ -24,13 +25,17 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +49,11 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeTrialService {
+    /** The stored reasons of an admission refusal: the only withheld reasons that a team trial treats as a result. */
+    private static final Set<String> CANDIDATE_REFUSALS = Arrays.stream(CandidateRefusal.values())
+            .map(CandidateRefusal::wireValue)
+            .collect(Collectors.toUnmodifiableSet());
+
     private final ProductItemQuery items;
     private final PracticeDrafts drafts;
     private final PracticeVersionRepository versions;
@@ -117,19 +127,17 @@ public class PracticeTrialService {
                         .orElse(null);
         // A trial of a version that ended shows nothing it found, as the results of a team review of it go.
         boolean teamWork = review.getAudience() == ReviewAudience.TEAM;
+        boolean mayReadTeam = !teamWork || targets.mayReadTeamDetail(workspaceId, review, accountId);
         boolean removed = review.getReport() == null || targets.readEndedVersion(workspaceId, review);
-        boolean withheld = teamWork && !removed && !targets.mayReadTeamDetail(workspaceId, review, accountId);
         var reason = member == null ? null : ReviewWithholdings.shownToStaff(member.getReason());
-        var report = removed || withheld
-                ? null
-                : json.treeToValue(Objects.requireNonNull(review.getReport()), TrialReport.class);
+        var report = removed ? null : json.treeToValue(Objects.requireNonNull(review.getReport()), TrialReport.class);
         var candidate = report == null || report.candidates().isEmpty()
                 ? null
                 : report.candidates().getFirst();
         boolean outcomeRemoved = removed
                 && review.getStatus().isTerminal()
                 && (member == null || member.getState() == ReviewItemState.TRIED);
-        return new TrialDTO(
+        var trial = new TrialDTO(
                 review.getId(),
                 review.getStatus(),
                 review.getStopReason(),
@@ -144,9 +152,10 @@ public class PracticeTrialService {
                 review.getItemVersion(),
                 review.getCreatedAt(),
                 review.getCompletedAt(),
-                withheld ? ReviewStopReason.RESULT_WITHHELD.name() : reason,
+                reason,
                 candidate == null ? null : outcome(candidate),
                 outcomeRemoved);
+        return withTeamRule(trial, teamWork, mayReadTeam);
     }
 
     /** A loaded trial as an MCP client may read it, and whether the client also gets its problems and citations. */
@@ -154,8 +163,7 @@ public class PracticeTrialService {
 
     /**
      * Checks a loaded trial again as the response is built, because the requester can leave the team or the team mentor
-     * can be turned off after the load. For team work that the client may not read, any outcome or reason becomes
-     * {@code RESULT_WITHHELD}: a refusal code would hint at the outcome.
+     * can be turned off after the load. {@link #withTeamRule} decides what stays out.
      */
     public ClientTrial forClient(long workspaceId, TrialDTO loaded, long accountId) {
         boolean detail = mayReadDetail(workspaceId, loaded.id(), accountId);
@@ -164,16 +172,31 @@ public class PracticeTrialService {
                 .map(review -> review.getAudience() == ReviewAudience.TEAM)
                 // A trial that is gone by now gives nothing it found.
                 .orElse(true);
-        boolean hasResult = loaded.outcome() != null || loaded.withheldReason() != null;
-        var trial = !detail && teamWork && hasResult ? withoutOutcome(loaded) : loaded;
-        return new ClientTrial(trial, detail);
+        return new ClientTrial(withTeamRule(loaded, teamWork, detail), detail);
     }
 
-    private static TrialDTO withoutOutcome(TrialDTO trial) {
+    /**
+     * The one rule of the web read and the MCP read. For team work that the requester may not read, a trial that has an
+     * outcome, a candidate refusal of admission, or an outcome that was removed goes out the same way, because each
+     * field that differs between them would show which of these the trial was. Admission closes a refused trial as
+     * PARTIAL with a stop reason, and a trial that found an outcome closes as COMPLETE with none. So such a trial that
+     * ended as COMPLETE or PARTIAL goes out as {@code COMPLETE} with no stop reason, {@code RESULT_WITHHELD}, no
+     * outcome and no removal flag: the run ended, and the requester cannot see what it found. Such a trial that has not
+     * ended, or that failed or was cancelled, keeps its status and stop reason and shows no withheld reason, so it
+     * never reads as complete.
+     *
+     * <p>Any other withheld reason belongs to the run, not to a result: a readiness refusal, too much evidence, the
+     * team AI rule, a failure or no result. It says nothing about the work, so every trial that has one reads as it is.
+     */
+    private static TrialDTO withTeamRule(TrialDTO trial, boolean teamWork, boolean mayRead) {
+        boolean refused = trial.withheldReason() != null && CANDIDATE_REFUSALS.contains(trial.withheldReason());
+        boolean hasResult = trial.outcome() != null || refused || trial.outcomeRemoved();
+        if (mayRead || !teamWork || !hasResult) return trial;
+        boolean ended = trial.status() == ReviewStatus.COMPLETE || trial.status() == ReviewStatus.PARTIAL;
         return new TrialDTO(
                 trial.id(),
-                trial.status(),
-                trial.stopReason(),
+                ended ? ReviewStatus.COMPLETE : trial.status(),
+                ended ? null : trial.stopReason(),
                 trial.practiceSlug(),
                 trial.practiceVersionId(),
                 trial.practiceVersionNumber(),
@@ -183,9 +206,9 @@ public class PracticeTrialService {
                 trial.itemVersion(),
                 trial.createdAt(),
                 trial.completedAt(),
-                ReviewStopReason.RESULT_WITHHELD.name(),
+                ended ? ReviewStopReason.RESULT_WITHHELD.name() : null,
                 null,
-                trial.outcomeRemoved());
+                false);
     }
 
     /**

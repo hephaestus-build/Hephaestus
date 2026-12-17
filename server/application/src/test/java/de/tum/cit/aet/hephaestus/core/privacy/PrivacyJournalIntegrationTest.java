@@ -335,6 +335,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 .getId());
         var erasure = UUID.randomUUID();
         var withdrawal = UUID.randomUUID();
+        var earlierWithdrawal = UUID.randomUUID();
         var otherTeam = UUID.randomUUID();
         var scope = new PersonScope(null, List.of(new PersonIdentity(providerId, "U123", "T123")), List.of());
         transactions.executeWithoutResult(status -> {
@@ -358,6 +359,21 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             357L,
                             "slackTeamId",
                             "T123",
+                            "slackUserIds",
+                            List.of("U009", "U123"),
+                            "scope",
+                            "MONITORED_CHANNELS",
+                            "decidedAt",
+                            Instant.now()));
+            // The shape that an earlier release recorded names one Slack user.
+            journal.record(
+                    earlierWithdrawal,
+                    PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,
+                    Map.of(
+                            "workspaceId",
+                            357L,
+                            "slackTeamId",
+                            "T123",
                             "slackUserId",
                             "U123",
                             "scope",
@@ -370,12 +386,13 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 .filter(s -> s.store().equals(CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL))
                 .findFirst()
                 .orElseThrow();
-        var fixtureIds = List.of(erasure.toString(), withdrawal.toString(), otherTeam.toString());
+        var fixtureIds =
+                List.of(erasure.toString(), withdrawal.toString(), earlierWithdrawal.toString(), otherTeam.toString());
         assertThat(store.export(store.select(scope), scope))
                 .filteredOn(entry -> fixtureIds.contains(entry.path("entry_id").asString()))
                 .allSatisfy(entry -> assertThat(entry.has("refs")).isFalse())
                 .extracting(entry -> entry.path("entry_id").asString())
-                .containsExactlyInAnyOrder(erasure.toString(), withdrawal.toString());
+                .containsExactlyInAnyOrder(erasure.toString(), withdrawal.toString(), earlierWithdrawal.toString());
     }
 
     @Test

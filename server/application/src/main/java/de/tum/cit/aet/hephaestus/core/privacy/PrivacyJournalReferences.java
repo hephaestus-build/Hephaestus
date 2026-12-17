@@ -116,7 +116,7 @@ final class PrivacyJournalReferences {
             return value.booleanValue();
         }
         return switch (name) {
-            case "rowKeys", "replyDigests" ->
+            case "rowKeys", "replyDigests", "slackUserIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
             case "entryIds" ->
                 elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
@@ -159,6 +159,8 @@ final class PrivacyJournalReferences {
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
                 || (kind == PrivacyJournalKind.TEAM_WORK_END_CHANGED && !validWorkEndChange(refs))
+                || (kind == PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN
+                        && refs.containsKey("slackUserIds") == refs.containsKey("slackUserId"))
                 || refs.entrySet().stream()
                         .anyMatch(field -> (!required.contains(field.getKey()) && !optional.contains(field.getKey()))
                                 || !valid(field.getKey(), field.getValue()))
@@ -200,6 +202,8 @@ final class PrivacyJournalReferences {
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId");
             // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
             case MEMBERSHIP_ENDED -> Set.of("endedBy");
+            // One decision withdraws the Slack users that it lists. A fact that an earlier release recorded names one.
+            case SLACK_PARTICIPANT_WITHDRAWN -> Set.of("slackUserIds", "slackUserId");
             case TEAM_WORK_END_CHANGED -> Set.of("teamId", "endsOnDay", "keepUntilDay");
             default -> Set.of();
         };
@@ -269,7 +273,7 @@ final class PrivacyJournalReferences {
                         && digests.stream()
                                 .allMatch(digest -> digest instanceof String text
                                         && SHA256.matcher(text).matches());
-            case "rowKeys" ->
+            case "rowKeys", "slackUserIds" ->
                 value instanceof List<?> keys
                         && !keys.isEmpty()
                         && keys.stream()
