@@ -471,7 +471,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheStatusOfATrialThatDidNotEndWhileWithholdingWhatItFoundFromAnAdminOutsideTheTeam() {
         var running = started(trialOf(board(submit(student, team, null)), null)).id();
         jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running);
-        var cancelled = started(trialOf(board(submit(student, team, null)), null)).id();
+        var cancelled =
+                started(trialOf(board(submit(student, team, null)), null)).id();
         jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, cancelled);
         jdbc.update(
                 "UPDATE review SET status = 'CANCELLED', stop_reason = 'CANCELLED', completed_at = now() WHERE id = ?",
@@ -493,7 +494,9 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         for (JsonNode body : List.of(openBody, cancelledBody)) {
             assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
         }
-        assertThat(mcp(trials.get(workspace(), running, requester())).path("nextStep").isNull())
+        assertThat(mcp(trials.get(workspace(), running, requester()))
+                        .path("nextStep")
+                        .isNull())
                 .isTrue();
     }
 

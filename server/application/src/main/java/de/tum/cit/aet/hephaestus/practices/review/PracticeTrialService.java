@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
@@ -167,16 +168,21 @@ public class PracticeTrialService {
 
     /**
      * The one rule of the web read and the MCP read. For team work that the requester may not read, a trial that has an
-     * outcome, a refusal reason, or an outcome that was removed goes out the same way: {@code RESULT_WITHHELD}, no
-     * outcome and no removal flag. A refusal code or the removal flag would show which of these the trial was.
+     * outcome, a refusal reason, or an outcome that was removed goes out the same way, because each field that differs
+     * between them would show which of these the trial was. Admission closes a refused trial as PARTIAL with a stop
+     * reason, and a trial that found an outcome closes as COMPLETE with none. So a trial that ended as COMPLETE or
+     * PARTIAL goes out as {@code COMPLETE} with no stop reason, {@code RESULT_WITHHELD}, no outcome and no removal
+     * flag: the run ended, and the requester cannot see what it found. A trial that has not ended, or that failed or
+     * was cancelled, keeps its status and stop reason and shows no withheld reason, so it never reads as complete.
      */
     private static TrialDTO withTeamRule(TrialDTO trial, boolean teamWork, boolean mayRead) {
         boolean hasResult = trial.outcome() != null || trial.withheldReason() != null || trial.outcomeRemoved();
         if (mayRead || !teamWork || !hasResult) return trial;
+        boolean ended = trial.status() == ReviewStatus.COMPLETE || trial.status() == ReviewStatus.PARTIAL;
         return new TrialDTO(
                 trial.id(),
-                trial.status(),
-                trial.stopReason(),
+                ended ? ReviewStatus.COMPLETE : trial.status(),
+                ended ? null : trial.stopReason(),
                 trial.practiceSlug(),
                 trial.practiceVersionId(),
                 trial.practiceVersionNumber(),
@@ -186,7 +192,7 @@ public class PracticeTrialService {
                 trial.itemVersion(),
                 trial.createdAt(),
                 trial.completedAt(),
-                ReviewStopReason.RESULT_WITHHELD.name(),
+                ended ? ReviewStopReason.RESULT_WITHHELD.name() : null,
                 null,
                 false);
     }
