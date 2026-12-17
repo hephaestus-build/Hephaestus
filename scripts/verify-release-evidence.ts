@@ -22,8 +22,8 @@ import {
 } from "./check-release-vulnerabilities.ts";
 import { isCommit } from "./commit-image-lock.ts";
 import { asString, readJsonFileSync } from "./lib/json.ts";
-import { CAPTURE_LIMIT_BYTES, output } from "./lib/process.ts";
-import { retryRegistryRead } from "./lib/registry.ts";
+import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
+import { readImageIndex } from "./lib/registry.ts";
 import {
 	releaseAtLeast,
 	releaseCertificateIdentity,
@@ -691,6 +691,7 @@ export async function verifyReleaseEvidence(
 		if (failed) {
 			throw new Error(`${subject.image} does not satisfy vulnerability policy`);
 		}
+		// The publisher's own index, not a mirror's copy: the check is that it still holds the digest.
 		const index = await readImageIndex(`${subject.repository}@${subject.indexDigest}`);
 		if (!indexContainsSubject(index, subject)) {
 			throw new Error(`${subject.image} index does not contain ${subject.platform} digest`);
@@ -719,28 +720,6 @@ export async function verifyReleaseEvidence(
 		verifyIndexSignatures(manifest, release, asString(manifestValue.commit, "release commit"));
 	}
 	return manifest;
-}
-
-/**
- * The raw index of `reference`, read from the registry that publishes it. An upstream image is read
- * from its own registry, not from a mirror: the check is that the publisher's index still holds the
- * released digest. A transient registry failure, such as a 502, is read again. A refusal or a digest
- * mismatch fails at once (`retryRegistryRead`).
- */
-export async function readImageIndex(
-	reference: string,
-	read: (reference: string) => Promise<string> = inspectIndex,
-	wait?: (milliseconds: number) => Promise<unknown>,
-): Promise<unknown> {
-	return JSON.parse(
-		await retryRegistryRead(reference, async () => read(reference), wait),
-	) as unknown;
-}
-
-async function inspectIndex(reference: string): Promise<string> {
-	return output("docker", ["buildx", "imagetools", "inspect", reference, "--raw"], {
-		signal: AbortSignal.timeout(120_000),
-	});
 }
 
 function verifyIndexSignatures(manifest: Manifest, release: string, commit: string): void {
