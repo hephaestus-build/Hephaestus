@@ -812,8 +812,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             identity.jobId(),
                             identity.attempt(),
                             List.of(),
-                            List.of(new RuntimeNonResultDTO(
-                                    review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED))));
+                            List.of(new RuntimeNonResultDTO(review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED)),
+                            null));
             admission.stage(
                     identity,
                     new AdmissionRequestDTO(
@@ -827,7 +827,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemVersion(),
                                     sent.candidate(),
                                     sent.readReceipts())),
-                            List.of()));
+                            List.of(),
+                            null));
             var sealed = admission.admit(
                     identity,
                     new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
@@ -886,7 +887,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemVersion(),
                                     sent.candidate(),
                                     sent.readReceipts())),
-                            List.of()));
+                            List.of(),
+                            null));
             assertThat(compositionBases
                             .findByWorkspaceIdAndJobId(
                                     review.workspaceId(), review.identity().jobId())
@@ -1760,7 +1762,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemVersion(),
                                     sent.candidate(),
                                     sent.readReceipts())),
-                            List.of()));
+                            List.of(),
+                            null));
             admission.admit(
                     review.identity(),
                     new SealResultsRequestDTO(
@@ -3483,11 +3486,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var request = request(review);
             var otherReview = new AdmissionRequestDTO(
-                    3, UUID.randomUUID(), review.identity().jobId(), 0, request.results(), List.of());
-            var otherJob =
-                    new AdmissionRequestDTO(3, review.reviewId(), UUID.randomUUID(), 0, request.results(), List.of());
+                    3, UUID.randomUUID(), review.identity().jobId(), 0, request.results(), List.of(), null);
+            var otherJob = new AdmissionRequestDTO(
+                    3, review.reviewId(), UUID.randomUUID(), 0, request.results(), List.of(), null);
             var otherAttempt = new AdmissionRequestDTO(
-                    3, review.reviewId(), review.identity().jobId(), 1, request.results(), List.of());
+                    3, review.reviewId(), review.identity().jobId(), 1, request.results(), List.of(), null);
 
             for (var mismatched : List.of(otherReview, otherJob, otherAttempt))
                 assertThatThrownBy(() -> admitStaged(review.identity(), mismatched))
@@ -3631,7 +3634,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemVersion(),
                                     sent.candidate(),
                                     sent.readReceipts())),
-                    List.of());
+                    List.of(),
+                    null);
 
             var response = admitStaged(review.identity(), request);
 
@@ -4912,7 +4916,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     submitted.itemVersion(),
                                     candidate,
                                     submitted.readReceipts())),
-                            List.of()));
+                            List.of(),
+                            null));
             var result = response.admitted().getFirst();
             UUID answered = result.problems().getFirst().id();
             UUID unanswered = result.problems().get(1).id();
@@ -5012,7 +5017,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                         submitted.itemVersion(),
                                         submitted.candidate(),
                                         submitted.readReceipts())),
-                        List.of());
+                        List.of(),
+                        null);
             }
             var admitted = admitStaged(review.identity(), request).admitted();
             var first = admitted.getFirst();
@@ -6605,12 +6611,24 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             admission.stage(
                     identity,
                     new AdmissionRequestDTO(
-                            3, request.reviewId(), request.jobId(), request.attempt(), List.of(result), List.of()));
+                            3,
+                            request.reviewId(),
+                            request.jobId(),
+                            request.attempt(),
+                            List.of(result),
+                            List.of(),
+                            null));
         for (var nonResult : request.nonResults())
             admission.stage(
                     identity,
                     new AdmissionRequestDTO(
-                            3, request.reviewId(), request.jobId(), request.attempt(), List.of(), List.of(nonResult)));
+                            3,
+                            request.reviewId(),
+                            request.jobId(),
+                            request.attempt(),
+                            List.of(),
+                            List.of(nonResult),
+                            null));
         return admission.admit(
                 identity,
                 new SealResultsRequestDTO(3, request.reviewId(), request.jobId(), request.attempt()),
@@ -6646,7 +6664,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         review.itemVersion(),
                         candidate,
                         List.of())),
-                List.of());
+                List.of(),
+                null);
     }
 
     /** A result that is met: an obvious pass, with nothing for the work place to say. */
@@ -6670,7 +6689,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         review.itemVersion(),
                         candidate,
                         List.of())),
-                List.of());
+                List.of(),
+                null);
     }
 
     /* One summary on the work, composed from the public history named by publicationContext. */

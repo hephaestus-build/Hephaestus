@@ -5,11 +5,14 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewInvocationFence;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewStagedPayloadRepository;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswersDTO;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.practices.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.time.Clock;
 import java.time.Instant;
@@ -110,6 +113,15 @@ public class PracticeStagingService implements PracticeStagingStore {
                         json.writeValueAsString(payload))
                 != 1) throw conflict();
         if (candidate != null) row.stage();
+        // A trial shows how a practice answered its questions, also when an answer stopped the review.
+        if (review.getOrigin() == ReviewOrigin.TRIAL && evidence.has("questions")) {
+            var report = review.getReport() == null
+                    ? TrialReport.empty()
+                    : json.treeToValue(review.getReport(), TrialReport.class);
+            var kept = json.treeToValue(evidence.get("questions"), QuestionAnswersDTO.class);
+            review.setReport(json.valueToTree(report.with(
+                    new TrialReport.Answers(assignment.practiceId(), assignment.itemId(), kept.answers()))));
+        }
     }
 
     @Override

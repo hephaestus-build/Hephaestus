@@ -54,6 +54,8 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswer;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswersDTO;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.review.report.ProblemComparison;
@@ -836,6 +838,57 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         .query(Long.class)
                         .single())
                 .isZero();
+    }
+
+    @Test
+    void shouldKeepTheAnswersOfAStagedTrialBesideTheCandidateThatItsSealAdmits() {
+        var pending = admissions.pending(
+                scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        running(pending, 1);
+        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
+        var answers = List.of(
+                new QuestionAnswer(
+                        "names-goal",
+                        QuestionAnswer.Answer.YES,
+                        "The description names the goal.",
+                        null,
+                        List.of(new QuestionAnswer.Location("work/context/description.md", null, 1, 1)),
+                        false,
+                        null),
+                new QuestionAnswer(
+                        "names-risk",
+                        QuestionAnswer.Answer.NO,
+                        "The description names no risk.",
+                        "Name what can break.",
+                        List.of(new QuestionAnswer.Location("work/context/description.md", null, 2, 3)),
+                        true,
+                        null));
+        var evidence = json.createObjectNode();
+        evidence.set(
+                "questions",
+                json.valueToTree(new QuestionAnswersDTO(scenario.practice().getSlug(), answers)));
+
+        staging.stage(
+                pending.review().getWorkspaceId(),
+                pending.jobId(),
+                new PracticeStagingStore.StagedPractice(
+                        new ReviewAssignmentId(pending.review().getId(), candidate.practiceId(), candidate.itemId()),
+                        1,
+                        "a".repeat(64),
+                        candidate,
+                        evidence,
+                        null));
+        store.admit(
+                pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 1, List.of(candidate));
+
+        var report = json.treeToValue(
+                Objects.requireNonNull(
+                        reviews.findById(pending.review().getId()).orElseThrow().getReport()),
+                TrialReport.class);
+        assertThat(report.candidates())
+                .singleElement()
+                .satisfies(kept -> assertThat(kept.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+        assertThat(report.answersOf(candidate.practiceId(), candidate.itemId())).isEqualTo(answers);
     }
 
     @Test

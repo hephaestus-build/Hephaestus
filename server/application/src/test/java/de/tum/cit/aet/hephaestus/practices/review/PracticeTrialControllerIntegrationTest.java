@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -12,7 +13,10 @@ import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.practices.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswer;
+import de.tum.cit.aet.hephaestus.practices.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -197,6 +201,39 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(getTrial(recent).outcomeRemoved()).isFalse();
         assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, recent))
                 .isFalse();
+    }
+
+    @Test
+    void shouldReadTheAnswersOfATrialAndNoneFromAReportOfTheFirstVersion() {
+        var first = endedTrial(Instant.now().minus(Duration.ofDays(1)));
+        assertThat(getTrial(first).questions()).isEmpty();
+
+        var answered = endedTrial(Instant.now().minus(Duration.ofDays(1)));
+        jdbc.update(
+                "UPDATE review SET report=CAST(? AS jsonb) WHERE id=?",
+                """
+                {"schemaVersion":2,"candidates":[],"questions":[{"practiceId":%d,"itemId":%d,"answers":[
+                 {"key":"names-goal","answer":"YES","finding":"The description names the goal.","nextStep":null,
+                  "citations":[{"path":"work/context/description.md","side":null,"startLine":1,"endLine":2}],
+                  "corrected":false,"refused":null},
+                 {"key":"names-risk","answer":null,"finding":null,"nextStep":null,"citations":[],
+                  "corrected":true,"refused":"EVIDENCE"}]}]}
+                """.formatted(scenario.practice().getId(), scenario.item().getId()),
+                answered);
+
+        var read = getTrial(answered);
+
+        assertThat(read.questions())
+                .extracting(
+                        TrialQuestionAnswerDTO::key,
+                        TrialQuestionAnswerDTO::answer,
+                        TrialQuestionAnswerDTO::corrected,
+                        TrialQuestionAnswerDTO::refused)
+                .containsExactly(
+                        tuple("names-goal", QuestionAnswer.Answer.YES, false, null),
+                        tuple("names-risk", null, true, QuestionAnswer.Check.EVIDENCE));
+        assertThat(read.questions().getFirst().citations())
+                .containsExactly(new TrialAnswerCitationDTO("work/context/description.md", null, 1, 2));
     }
 
     private UUID endedTrial(Instant endedAt) {

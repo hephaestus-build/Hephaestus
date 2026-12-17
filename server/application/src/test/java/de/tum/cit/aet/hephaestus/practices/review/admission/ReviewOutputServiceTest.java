@@ -167,7 +167,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(new SubmittedResultDTO(slug, "2", version, candidate, List.of())),
-                List.of());
+                List.of(),
+                null);
     }
 
     private PreparedResults prepare(ReviewJob owned, AdmissionRequestDTO request) {
@@ -333,7 +334,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, receipts)),
-                List.of());
+                List.of(),
+                null);
     }
 
     private ObjectNode absenceOutcome(ObjectNode candidate, ResultOutcome outcome) {
@@ -1130,7 +1132,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         var malformed = new SubmittedResultDTO("other-practice", "2", "docs:one", mapper.createObjectNode(), List.of());
         var prepared = prepare(
                 job,
-                new AdmissionRequestDTO(3, job.getReviewId(), job.getId(), 0, List.of(valid, malformed), List.of()));
+                new AdmissionRequestDTO(
+                        3, job.getReviewId(), job.getId(), 0, List.of(valid, malformed), List.of(), null));
         prepared.record(job);
         verifyNoInteractions(results);
         assertThat(staged)
@@ -1177,7 +1180,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 submission("clear-names", "docs:one").results(),
-                List.of(new RuntimeNonResultDTO("other-practice", ReviewStopReason.BUDGET)));
+                List.of(new RuntimeNonResultDTO("other-practice", ReviewStopReason.BUDGET)),
+                null);
         var prepared = prepare(job, request);
         verifyNoInteractions(results, membership);
         prepared.record(job);
@@ -1217,7 +1221,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 submission("clear-names", "docs:one").results(),
-                List.of(new RuntimeNonResultDTO("other-practice", ReviewStopReason.DEADLINE)));
+                List.of(new RuntimeNonResultDTO("other-practice", ReviewStopReason.DEADLINE)),
+                null);
         var prepared = prepare(job, request);
         verifyNoInteractions(results, membership);
         prepared.record(job);
@@ -1240,7 +1245,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(),
-                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)));
+                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)),
+                null);
         prepare(job, request).record(job);
         assertThat(staged).isEmpty();
         verify(membership)
@@ -1262,7 +1268,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                     job.getId(),
                     0,
                     submission("clear-names", "docs:one").results(),
-                    List.of(new RuntimeNonResultDTO(slug, ReviewStopReason.BUDGET)));
+                    List.of(new RuntimeNonResultDTO(slug, ReviewStopReason.BUDGET)),
+                    null);
             assertThatThrownBy(() -> prepare(job, request)).isInstanceOf(ResultsRefusedException.class);
         }
         verifyNoInteractions(results, membership);
@@ -1455,7 +1462,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, List.of())),
-                List.of());
+                List.of(),
+                null);
     }
 
     /**

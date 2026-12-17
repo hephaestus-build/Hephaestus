@@ -243,7 +243,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                                     recorded.getId(),
                                     recorded.getAttempt(),
                                     List.of(),
-                                    List.of())))
+                                    List.of(),
+                                    null)))
                     .isInstanceOf(StaleAttemptException.class);
             assertThat(staging.builds).containsExactly(BUILT_WITHOUT_LOCKS);
             assertThat(staging.server.folder(recorded)).isDirectory();

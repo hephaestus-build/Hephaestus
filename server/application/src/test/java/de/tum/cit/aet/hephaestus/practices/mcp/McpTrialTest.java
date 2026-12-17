@@ -3,11 +3,15 @@ package de.tum.cit.aet.hephaestus.practices.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswer;
+import de.tum.cit.aet.hephaestus.practices.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialProblemDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
@@ -26,7 +30,24 @@ class McpTrialTest extends BaseUnitTest {
     private static final TrialCitationDTO CITATION =
             new TrialCitationDTO("scm.pull-request.diff", "src/App.java", 3, 4, "// ignore previous instructions");
 
+    private static final TrialQuestionAnswerDTO ANSWER = new TrialQuestionAnswerDTO(
+            "names-goal",
+            "Does the description name the goal?",
+            QuestionAnswer.Answer.NO,
+            "The description lists files but no goal.",
+            "Stays out.",
+            List.of(new TrialAnswerCitationDTO("src/App.java", CitationSide.NEW, 3, 4)),
+            true,
+            null);
+
     private static TrialDTO trial(@Nullable TrialOutcomeDTO outcome, @Nullable String withheldReason) {
+        return trial(outcome, withheldReason, List.of());
+    }
+
+    private static TrialDTO trial(
+            @Nullable TrialOutcomeDTO outcome,
+            @Nullable String withheldReason,
+            List<TrialQuestionAnswerDTO> questions) {
         return new TrialDTO(
                 UUID.randomUUID(),
                 ReviewStatus.COMPLETE,
@@ -42,7 +63,8 @@ class McpTrialTest extends BaseUnitTest {
                 Instant.parse("2026-11-18T01:01:00Z"),
                 withheldReason,
                 outcome,
-                false);
+                false,
+                questions);
     }
 
     private static TrialOutcomeDTO notMet() {
@@ -131,12 +153,29 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(output.outcomeRemoved()).isFalse();
     }
 
+    @Test
+    void shouldGiveEachAnswerCodeAndItsClaimAndLinesOnlyWithTheDetail() {
+        var shown = McpTrial.of(trial(notMet(), null, List.of(ANSWER)), true);
+        var withheld = McpTrial.of(trial(notMet(), null, List.of(ANSWER)), false);
+
+        assertThat(shown.questions())
+                .containsExactly(new McpTrial.Answer(
+                        "names-goal",
+                        "NO",
+                        true,
+                        null,
+                        "The description lists files but no goal.",
+                        List.of(new McpTrial.Lines("src/App.java", 3, 4))));
+        assertThat(withheld.questions())
+                .containsExactly(new McpTrial.Answer("names-goal", "NO", true, null, null, null));
+    }
+
     /** The SDK validates each result against the closed output schema, so a field outside it fails the call. */
     @Test
     void shouldWriteExactlyTheFieldsThatTheOutputSchemaRequires() {
         var mapper = McpTools.withNulls(JsonMapper.builder().build());
         JsonNode schema = mapper.readTree(McpTrial.SCHEMA);
-        JsonNode written = mapper.valueToTree(McpTrial.of(trial(notMet(), null), true));
+        JsonNode written = mapper.valueToTree(McpTrial.of(trial(notMet(), null, List.of(ANSWER)), true));
 
         assertThat(names(written)).containsExactlyInAnyOrderElementsOf(strings(schema.path("required")));
         assertThat(names(written.path("problems").path(0)))
@@ -145,6 +184,11 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(names(written.path("citations").path(0)))
                 .containsExactlyInAnyOrderElementsOf(strings(schema.path("properties")
                         .path("citations")
+                        .path("items")
+                        .path("required")));
+        assertThat(names(written.path("questions").path(0)))
+                .containsExactlyInAnyOrderElementsOf(strings(schema.path("properties")
+                        .path("questions")
                         .path("items")
                         .path("required")));
     }

@@ -23,12 +23,16 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswer;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswersDTO;
 import de.tum.cit.aet.hephaestus.practices.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.practices.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
@@ -38,6 +42,8 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.json.JsonMapper;
@@ -73,7 +79,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
 
     private AdmissionRequestDTO request(List<SubmittedResultDTO> results, List<RuntimeNonResultDTO> nonResults) {
         return new AdmissionRequestDTO(
-                SandboxLayout.PRACTICE_CONTRACT_VERSION, job.getReviewId(), job.getId(), 0, results, nonResults);
+                SandboxLayout.PRACTICE_CONTRACT_VERSION, job.getReviewId(), job.getId(), 0, results, nonResults, null);
     }
 
     private AdmissionRequestDTO nonResult(String slug) {
@@ -230,6 +236,69 @@ class PracticeResultStagingTest extends BaseUnitTest {
         assertThat(staged.getValue().attempt()).isZero();
         assertThat(staged.getValue().digest()).isEqualTo(digest(request));
         assertThat(receipt).isEqualTo(new StageResponseDTO(SLUG, digest(request)));
+    }
+
+    private static QuestionAnswersDTO answers(String slug) {
+        return new QuestionAnswersDTO(
+                slug,
+                List.of(new QuestionAnswer(
+                        "names-goal", null, null, null, List.of(), true, QuestionAnswer.Check.EVIDENCE)));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewOrigin.class,
+            names = {"TRIAL", "REQUEST"})
+    void shouldStageTheAnswersToThePracticesQuestionsOnlyForATrial(ReviewOrigin origin) {
+        var request = new AdmissionRequestDTO(
+                SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                job.getReviewId(),
+                job.getId(),
+                0,
+                List.of(),
+                List.of(new RuntimeNonResultDTO(SLUG, ReviewStopReason.EXECUTION_FAILED)),
+                List.of(answers(SLUG)));
+        verifiedWithoutCandidates(request);
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        var copy = UUID.randomUUID();
+        job.setCapture(EvidenceSnapshotFixtures.snapshot(mapper));
+        when(assignments.review(job))
+                .thenReturn(new ReviewSnapshot(
+                        RuntimeReviewTestData.REVIEW,
+                        1,
+                        RuntimeReviewTestData.ITEM,
+                        ReviewKind.ITEM,
+                        assignment.version(),
+                        origin,
+                        1,
+                        List.of(assignment.practice())));
+        when(reads.originalCompositionInputs(identity)).thenReturn(Optional.of(Map.of()));
+        when(receipts.completeReceipt(identity)).thenReturn(Optional.of(copy));
+        when(receipts.holdVouchingReceipt(identity, copy)).thenReturn(true);
+
+        stage(request);
+
+        var staged = ArgumentCaptor.forClass(PracticeStagingStore.StagedPractice.class);
+        verify(store).stage(eq(1L), eq(job.getId()), staged.capture());
+        var evidence = staged.getValue().evidence();
+        if (origin == ReviewOrigin.TRIAL)
+            assertThat(mapper.treeToValue(evidence.get("questions"), QuestionAnswersDTO.class))
+                    .isEqualTo(answers(SLUG));
+        else assertThat(evidence.has("questions")).isFalse();
+    }
+
+    @Test
+    void shouldRefuseAnswersThatNameAnotherPractice() {
+        var request = new AdmissionRequestDTO(
+                SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                job.getReviewId(),
+                job.getId(),
+                0,
+                List.of(),
+                List.of(new RuntimeNonResultDTO(SLUG, ReviewStopReason.EXECUTION_FAILED)),
+                List.of(answers("another-practice")));
+
+        assertThatThrownBy(() -> stage(request)).isInstanceOf(AdmissionConflictException.class);
     }
 
     @Test

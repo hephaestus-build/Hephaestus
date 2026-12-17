@@ -895,7 +895,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE review_item SET state = 'TRIED' WHERE review_id = ?", trial.id());
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE id = ?",
-                mapper.writeValueAsString(new TrialReport(TrialReport.VERSION, List.of(candidate))),
+                mapper.writeValueAsString(new TrialReport(TrialReport.VERSION, List.of(candidate), null)),
                 trial.id());
         return trial.id();
     }

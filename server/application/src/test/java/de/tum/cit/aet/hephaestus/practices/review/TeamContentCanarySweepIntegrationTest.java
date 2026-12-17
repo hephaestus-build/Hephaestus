@@ -1254,7 +1254,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review SET requested_by_id = ?, status = 'COMPLETE', completed_at = now(),"
                         + " report = CAST(? AS jsonb) WHERE id = ?",
                 requester,
-                json.writeValueAsString(new TrialReport(TrialReport.VERSION, List.of(candidate))),
+                json.writeValueAsString(new TrialReport(TrialReport.VERSION, List.of(candidate), null)),
                 review);
         return review;
     }

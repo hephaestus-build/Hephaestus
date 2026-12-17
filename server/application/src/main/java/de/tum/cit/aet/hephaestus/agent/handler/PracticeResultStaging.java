@@ -102,6 +102,12 @@ public class PracticeResultStaging {
                                         Base64.getEncoder().encodeToString(Objects.requireNonNull(pinned.get(path))));
                     }
                     evidence.set("nonResults", mapper.valueToTree(request.nonResults()));
+                    // Only a trial keeps the answers to a practice's questions.
+                    var questions = request.questions();
+                    if (questions != null
+                            && !questions.isEmpty()
+                            && assignments.review(owned).origin() == ReviewOrigin.TRIAL)
+                        evidence.set("questions", mapper.valueToTree(questions.getFirst()));
                     recheckAuthority.run();
                     staging.stage(
                             owned.getWorkspaceId(),
@@ -330,8 +336,14 @@ public class PracticeResultStaging {
     /** The one practice that a staging request is about. */
     private static String slug(AdmissionRequestDTO request) {
         if (request.results().size() + request.nonResults().size() != 1) throw new AdmissionConflictException();
-        return request.results().isEmpty()
+        String slug = request.results().isEmpty()
                 ? request.nonResults().getFirst().practiceSlug()
                 : request.results().getFirst().practiceSlug();
+        var questions = request.questions();
+        if (questions != null
+                && questions.stream()
+                        .anyMatch(answers -> !answers.practiceSlug().equals(slug)))
+            throw new AdmissionConflictException();
+        return slug;
     }
 }
