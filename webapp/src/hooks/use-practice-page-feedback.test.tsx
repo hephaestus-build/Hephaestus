@@ -84,6 +84,7 @@ function practicePageFeedback(
 	response?: Partial<Wire<FeedbackResponse>>,
 ): Wire<PracticePageFeedback> {
 	return {
+		kind: "FEEDBACK",
 		id: feedbackId,
 		unverifiedHistory: false,
 		copy: null,

@@ -228,8 +228,8 @@ function PracticeProfile() {
 	// The copy of a card on the work is the card owner's alone, and this page lists only their own
 	// feedback. The read says so too: any card that is not theirs to act on answers 404. A card draws
 	// this only once the reader opens it, so the page reads no card before that.
-	const renderCopy = (feedbackId: string) => (
-		<OwnCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} />
+	const renderCopy = (feedbackId: string, copyOnly = false) => (
+		<OwnCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} copyOnly={copyOnly} />
 	);
 	const renderCopyWhileClosed = (feedbackId: string) => (
 		<ClosedCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} />
@@ -246,6 +246,7 @@ function PracticeProfile() {
 		practices: practiceStandings,
 		groups,
 		feedbackCards: feedback.cards,
+		copyOnlyCards: feedback.copyOnlyCards,
 		ratingProps: feedback.ratingProps,
 		renderCopy,
 		renderCopyWhileClosed,
@@ -394,10 +395,21 @@ function ClosedCopy({ workspaceSlug, feedbackId }: { workspaceSlug: string; feed
 	return null;
 }
 
-/** One open card's copy on the work, which its own read and commands feed. */
-function OwnCopy({ workspaceSlug, feedbackId }: { workspaceSlug: string; feedbackId: string }) {
+/**
+ * One open card's copy on the work, which its own read and commands feed. A card that shows only
+ * its copy says nothing of the page keeping its feedback.
+ */
+function OwnCopy({
+	workspaceSlug,
+	feedbackId,
+	copyOnly,
+}: {
+	workspaceSlug: string;
+	feedbackId: string;
+	copyOnly: boolean;
+}) {
 	const copy = useOwnCopyOnTheWork(workspaceSlug, feedbackId);
-	return copy === undefined ? <NoCopyOnTheWork /> : <CopyOnTheWork {...copy} />;
+	return copy === undefined ? <NoCopyOnTheWork /> : <CopyOnTheWork {...copy} copyOnly={copyOnly} />;
 }
 
 /**

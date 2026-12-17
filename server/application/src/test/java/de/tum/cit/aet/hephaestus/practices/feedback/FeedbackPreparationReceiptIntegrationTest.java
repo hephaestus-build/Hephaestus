@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDige
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackService;
+import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
@@ -910,7 +911,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 permittedForDelivery = original.stream()
                         .filter(id -> !id.equals(occurrence.getId()))
                         .collect(Collectors.toSet());
-            var shown = page.getOwnPracticePageFeedback(ws).stream()
+            var shown = pageCards(ws).stream()
                     .filter(row -> row.id().equals(card.id()))
                     .findFirst();
             if (firstRead == FirstRead.INCORRECT_MARK) {
@@ -1115,7 +1116,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     private void assertRetainedClosure(UUID cardId, Instant answeredAt, FeedbackResponseDTO currentResponse) {
-        assertThat(page.getOwnPracticePageFeedback(workspace.getId()).stream()
+        assertThat(pageCards(workspace.getId()).stream()
                         .filter(card -> card.id().equals(cardId)))
                 .singleElement()
                 .satisfies(card -> {
@@ -1154,7 +1155,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, next.id()))
                     .extracting(FeedbackBasis::getResultId)
                     .contains(earlierEvidence.getId());
-            var cards = page.getOwnPracticePageFeedback(ws);
+            var cards = pageCards(ws);
             var evidence =
                     cards.stream()
                             .filter(card -> card.id().equals(next.id()))
@@ -1771,7 +1772,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     void shouldProjectTheReportedCardFieldsThroughPreparationIntoThePracticePageDto() throws IOException {
         var fixture = cardFixture();
         UUID proposal = preparedCard(fixture);
-        var card = page.getOwnPracticePageFeedback(workspace.getId()).stream()
+        var card = pageCards(workspace.getId()).stream()
                 .filter(row -> row.id().equals(proposal))
                 .findFirst()
                 .orElseThrow();
@@ -1833,10 +1834,16 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         return proposal.id();
     }
 
-    private List<UUID> ownCardIds() {
-        return page.getOwnPracticePageFeedback(workspace.getId()).stream()
-                .map(row -> row.id())
+    /** The cards of the person's practice page that show the words of their feedback. */
+    private List<PracticePageFeedbackDTO> pageCards(long workspaceId) {
+        return page.getOwnPracticePageFeedback(workspaceId).stream()
+                .filter(PracticePageFeedbackDTO.class::isInstance)
+                .map(PracticePageFeedbackDTO.class::cast)
                 .toList();
+    }
+
+    private List<UUID> ownCardIds() {
+        return pageCards(workspace.getId()).stream().map(row -> row.id()).toList();
     }
 
     private void practiceFeedbackMode(String mode) {
@@ -2055,7 +2062,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     private ItemRefDTO evidenceItem(UUID feedbackId) {
-        var card = page.getOwnPracticePageFeedback(workspace.getId()).stream()
+        var card = pageCards(workspace.getId()).stream()
                 .filter(row -> row.id().equals(feedbackId))
                 .findFirst()
                 .orElseThrow();

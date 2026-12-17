@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organizatio
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -58,6 +59,9 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
     // The handler reads GitHub's current membership; a plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
     private final RepositoryAccessNarrowing readers = mock(RepositoryAccessNarrowing.class);
+
+    @Autowired
+    private RepositoryObservationStore observations;
 
     @Autowired
     private IdentityProviderLookup providerLookup;
@@ -133,7 +137,7 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
                 listener,
                 scopeIdResolver,
                 accessReader,
-                new GitHubReaderRemovals(readers, repositories, providerLookup),
+                new GitHubReaderRemovals(readers, repositories, providerLookup, observations),
                 deserializer,
                 transactionTemplate);
     }
