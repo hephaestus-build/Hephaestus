@@ -46,8 +46,11 @@ class RemovePracticeTool implements McpTool {
                 new McpTools.Text(
                         "remove_practice",
                         "Remove a practice",
-                        "Deletes a practice that has no review history. A practice with review history cannot be deleted:"
-                                + " set it to reviewed by nobody with update_practice instead. Before you remove it, keep what"
+                        "Deletes a practice in use that has no review history. A finished trial counts as review"
+                                + " history, so a practice that you tried and put in use cannot be deleted: stop it instead."
+                                + " To stop it, set it to reviewed by nobody with update_practice and its feedback mode to"
+                                + " OFF with set_practice_feedback_mode. It stays listed, and reviewed by Hephaestus starts"
+                                + " it again. remove_practice_draft deletes a draft. Before you remove it, keep what"
                                 + " get_practice returns: undo it with adopt_catalog_practice, or by trying and activating a draft from create_practice with"
                                 + " that definition, then set its feedback mode and group again."),
                 INPUT_SCHEMA,
@@ -78,8 +81,9 @@ class RemovePracticeTool implements McpTool {
             if (refused.getStatusCode().isSameCodeAs(HttpStatus.CONFLICT)) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "This practice has recorded review history and cannot be deleted. Set it to reviewed by"
-                                + " nobody with update_practice instead.",
+                        "This practice has recorded review history, such as a finished trial, and cannot be"
+                                + " deleted. Stop it instead: set it to reviewed by nobody with update_practice, and its"
+                                + " feedback mode to OFF with set_practice_feedback_mode.",
                         refused);
             }
             throw refused;

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.mcp.McpResultSize;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -12,8 +13,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A full page of team projects fits the size budget of {@link McpResultSize} in the worst case. Every team has a name
- * of 100 four-byte characters, a setup of 20 practices with the longest slugs, and as many items as the tool lists,
- * each with a 19-digit id.
+ * of 100 four-byte characters, the longest submission time, a setup of 20 practices with the longest slugs, and as
+ * many items as the tool lists, each with a 19-digit id.
  */
 @Tag("unit")
 class ListTeamProjectsToolSizeTest {
@@ -35,8 +36,8 @@ class ListTeamProjectsToolSizeTest {
                 ListTeamProjectsTool.ITEMS_PER_TEAM,
                 new ListTeamProjectsTool.Item(Long.toString(Long.MAX_VALUE), "team.design"));
         var teams = IntStream.range(0, ListTeamProjectsTool.PAGE_SIZE)
-                .mapToObj(
-                        index -> new ListTeamProjectsTool.Team(UUID.randomUUID().toString(), NAME, setup, items, true))
+                .mapToObj(index -> new ListTeamProjectsTool.Team(
+                        UUID.randomUUID().toString(), NAME, Instant.MAX.toString(), setup, items, true))
                 .toList();
 
         assertThat(NAME.getBytes(StandardCharsets.UTF_8)).hasSize(400);

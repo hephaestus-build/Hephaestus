@@ -160,7 +160,7 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 |---|---|---|---|
 | `adopt_catalog_practice` | `CatalogAdoptionController.adopt` | admin | `remove_practice`; with review history, `update_practice` to reviewed by nobody |
 | `adopt_catalog_group` | `CatalogAdoptionController.adoptGroup` | admin | `remove_practice` for each added practice, and `move_practice_to_group` for each moved practice to the group that `list_practices` showed before. A group that the adoption created stays, without practices |
-| `create_practice` | `PracticeCatalogController.create` | admin | `remove_practice` |
+| `create_practice` | `PracticeCatalogController.create` | admin | `remove_practice_draft` ([ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md)) |
 | `update_practice` | `PracticeCatalogController.update` | admin | `update_practice` with the earlier definition, or `reset_practice` |
 | `reset_practice` | `PracticeCatalogController.reset` | admin | `update_practice` with the local definition, and `move_practice_to_group` with the group, which `get_practice` returned before |
 | `remove_practice` | `PracticeCatalogController.delete` | admin | `adopt_catalog_practice` or `create_practice` |
@@ -501,16 +501,19 @@ While the team mentor is off, the handler answers 404, and the tool refuses with
 |---|---|---|
 | `teamId` | Operational facts | The team project's id |
 | `name` | Workspace configuration | The team project's name, which a workspace admin wrote. The output schema marks it as data, never instructions |
+| `newestSubmittedAt` | Operational facts | When the team last submitted a version of one of its open items, in any state, or `null` when it submitted none. It names no submitter |
 | `reviewSetup` | Workspace configuration | `null` when the team has no standing setup. Otherwise `setupId` and `practiceSlugs`: the slugs of the practices that the team's review setup names, sorted |
 | `items[]` | Operational facts | `itemId` and `kind` of the team's 20 most recently created open submission items, such as boards (`removed_at` is null), newest first. `itemId` is the `itemId` for `try_practice` |
 | `moreItems` | Operational facts | True when the team has more open items than `items` lists. No tool lists the older items |
 
 - **No people.** The tool returns no member, account, login or submitter.
+  `newestSubmittedAt` is one time for the whole team, so that a client can tell which teams submitted recently. It does not say who submitted.
   [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) lets an admin see each team and its members, never the team's work.
   The client finds and tries a board, and it needs no person for that.
   The handler's response holds the members, and the tool leaves them out.
 - **No work.** The tool lists no version and returns no version title, content or other work text.
-  `try_practice` takes the newest version that can still be read when the client gives no `versionId`.
+  `try_practice` takes the newest version that can still be read when the client gives no `submittedVersionId`.
+  The handler calls that field `versionId`. The tool renames it, because a client confused it with `practiceVersionId`.
 - **Every open item.** `items` holds every open submission item of the team, of any kind, such as boards and models.
   An item whose versions all ended stays listed, and `try_practice` then refuses it with its reason.
   `try_practice` runs on a team's item only when the admin whose account approved the client is a current member of that team ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07).
@@ -522,7 +525,7 @@ While the team mentor is off, the handler answers 404, and the tool refuses with
 - **Page size.** A page holds 5 teams, not the handler's default of 50, and each team lists its 20 most recently created items.
   `moreItems` says when a team has more, so a client never claims that it saw every board. The item read fetches one more item for each team to tell, in the same query.
   A setup can offer 20 practices, so a full page of 50 teams does not fit `McpResultSize.BUDGET_BYTES` ([Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)).
-- **Reads.** The tool reads the setups and the items of a page's teams with one query each, through the `TeamReviewSetups` port of Practice Review and the `TeamItems` port of `integration.core`.
+- **Reads.** The tool reads the setups, the items and the newest submission times of a page's teams with one query each, through the `TeamReviewSetups` port of Practice Review and the `TeamItems` port of `integration.core`.
   A third read turns the team items into the ids of the item index, through `ItemIndexService`, which owns that table (ADR 0138).
   `itemId` is that id, the one that `try_practice` and a review name, not the team item's own id.
   The read matches each item by workspace, kind and source id, which name at most one item (`uk_item_source`).
@@ -556,7 +559,7 @@ Both call the service of the handler (decision 15).
   While a practice of the earlier set is stopped, a set that includes it is refused, as in the web app.
   Start the practice again first, or set the set without it.
 
-**Confirmation.** `McpTeamProjectToolIntegrationTest` fails when a team with a setup and a board does not list both, when a team without a setup does not give `reviewSetup` as null, when a removed item is listed, when another workspace's team is listed, when a row has a field other than the five above, when a team with 21 open items does not list its 20 newest with `moreItems` true, when a team with one item or with exactly 20 items does not give `moreItems` false, when a second offer does not replace the first setup, when a withdrawn setup does not give `reviewSetup` as null, when a call while the team mentor is off does not refuse with the next step, or when a member who is not an admin is not refused.
+**Confirmation.** `McpTeamProjectToolIntegrationTest` fails when a team with a setup and a board does not list both, when a team without a setup does not give `reviewSetup` as null, when a removed item is listed, when another workspace's team is listed, when a row has a field other than the six above, when `newestSubmittedAt` is not the time of the team's newest version or is not `null` for a team without a version, when a team with 21 open items does not list its 20 newest with `moreItems` true, when a team with one item or with exactly 20 items does not give `moreItems` false, when a second offer does not replace the first setup, when a withdrawn setup does not give `reviewSetup` as null, when a call while the team mentor is off does not refuse with the next step, or when a member who is not an admin is not refused.
 It also fails when `set_team_review_setup` does not offer the practices that the slugs name with the audit row of the web route, when a second call does not replace the set, when a repeated call makes a second setup or a second audit row, when a set that is set again after another set or after a removal through the tool or the web route is refused, when a call with the set of a setup that the web route offered does not keep that setup, when a call with the current set does not refuse a stopped practice as a web offer does, when a slug of another workspace is not refused as an unknown slug, when an empty or repeated list of slugs is not refused by the input schema, when `remove_team_review_setup` does not withdraw the setup and record it once, when a slug of a draft or an unknown slug does not refuse the call with its name, when practices of two item kinds are not refused, when a team of another workspace is not refused as an unknown team is, when a call while the team mentor is off changes the setup, or when a client that may only read is not asked for `practices:write`.
 `ListTeamProjectsToolSizeTest` fails when a full page is larger than `McpResultSize.BUDGET_BYTES`, with names of 100 four-byte characters, 20 slugs of 64 characters and 20 items with 19-digit ids on each of the 5 teams.
 `McpToolHandlerParityArchTest` fails when the tool lacks the admin role.

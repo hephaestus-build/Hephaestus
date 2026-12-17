@@ -48,6 +48,23 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
 
     record ItemKindRow(Long itemId, String kind) {}
 
+    /** The time of the newest version of any standing item of each named team of the workspace. */
+    @Query(value = """
+        SELECT i.team_id AS "teamId", max(v.submitted_at) AS "submittedAt"
+          FROM team_item i
+          JOIN team_item_version v ON v.workspace_id = i.workspace_id AND v.item_id = i.id
+         WHERE i.workspace_id = :workspaceId AND i.team_id IN (:teamIds) AND i.removed_at IS NULL
+         GROUP BY i.team_id
+        """, nativeQuery = true)
+    List<TeamSubmission> findNewestSubmissions(
+            @Param("workspaceId") long workspaceId, @Param("teamIds") Collection<UUID> teamIds);
+
+    interface TeamSubmission {
+        UUID getTeamId();
+
+        Instant getSubmittedAt();
+    }
+
     /** A standing team item, by its own id. */
     record StandingItemRow(UUID teamId, long teamItemId, String kind) {}
 

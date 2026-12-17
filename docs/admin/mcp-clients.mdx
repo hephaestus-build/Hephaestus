@@ -19,10 +19,10 @@ The reviewer reads all three. Other guidance can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 It can try a draft on a pull request, merge request, issue or submitted version of a team's board.
-To find a team's board, the client lists the team projects with `list_team_projects`: each team's name, the practices that the team's review setup names, and the ids of the team's open submission items, such as boards.
+To find a team's board, the client lists the team projects with `list_team_projects`: each team's name, when the team last submitted, the practices that the team's review setup names, and the ids of the team's open submission items, such as boards.
 It lists the 20 most recently created items of each team and says when a team has more.
 An item whose versions all ended stays listed, and a trial on it is refused with the reason.
-It reads no team member and no submitted work.
+It reads no team member and no submitted work. The submission time does not say who submitted.
 To try a draft on a team's board, you must belong to that team.
 A board practice reviews a team's boards only when the team's review setup offers it.
 With the scope to change, the client sets a team's review setup with `set_team_review_setup`.
@@ -38,6 +38,7 @@ A practice that you put in use starts with feedback mode **Off**, so nobody rece
 Reviews still run it, and each run uses your AI budget.
 To stop it, set it to reviewed by nobody. It stays in use.
 A practice in use cannot become a draft again.
+A finished trial counts as review history, so `remove_practice` refuses a practice that you tried: stop it instead.
 The client never reads observations, feedback, conversations or secrets.
 A practice export can include the practice's own script file.
 For a trial you started, the client reads the status and the reasons.
@@ -149,9 +150,9 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
 - **Next step.** When a trial ends without an outcome, `stopReason` and `withheldReason` say why, and `nextStep` says what to do. No reason judges the work.
 - **Withheld detail.** When `detailWithheld` is true, the problems and citations stay out of the result.
   For a pull request, merge request or issue, the outcome still goes out.
-  For a team's board that you may not read, the outcome and the reason stay out too: `withheldReason` is `RESULT_WITHHELD`, and `nextStep` is `WITHHELD`.
+  For a team's board that you may not read, the outcome and the real reason stay out too: `withheldReason` is `RESULT_WITHHELD`, and `nextStep` is `WITHHELD`.
 
-To try a practice on a team's board, give the board's item id. The board's `versionId` is optional. Without it, the trial reads the newest submitted version that can still be read.
+To try a practice on a team's board, give the board's item id. The board's `submittedVersionId` is optional. Without it, the trial reads the newest submitted version that can still be read.
 `practiceVersionId` still names the practice version to try, such as a draft or a proposal. Without it, the trial runs the current version.
 
 ### When consent is refused

@@ -29,7 +29,7 @@ class RemovePracticeToolTest {
     }
 
     @Test
-    void shouldNameUpdatePracticeWhenThePracticeHasReviewHistory() {
+    void shouldNameHowToStopAPracticeThatHasReviewHistory() {
         WorkspaceContextHolder.setContext(new WorkspaceContext(10L, "workspace", "Workspace", null, null, Set.of()));
         PracticeService practices = mock(PracticeService.class);
         doThrow(new ResponseStatusException(
@@ -41,7 +41,8 @@ class RemovePracticeToolTest {
         assertThatThrownBy(() -> tool.call(Map.of("slug", "reviewed-before")))
                 .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
                     assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(refused.getReason()).contains("review history").contains("update_practice");
+                    assertThat(refused.getReason())
+                            .contains("review history", "Stop it", "update_practice", "set_practice_feedback_mode");
                 });
     }
 }
