@@ -264,11 +264,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(refused.path("state").asString()).isEqualTo("REFUSED");
         assertThat(refused.path("reason").asString()).isEqualTo("work-moved-on");
 
-        doReturn(Instant.now()
-                        .plus(PracticePageFeedbackService.CLOSED_CARD_STAYS)
-                        .plusSeconds(60))
-                .when(clock)
-                .instant();
+        pastTheClosedCardTime();
 
         assertThat(onThePage(first).isMissingNode()).isTrue();
         var unknown = notFound(card(path(UUID.randomUUID())));
@@ -388,20 +384,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
      */
     @Test
     void shouldShowOnlyTheWorkAndTheCopyOnTheCardOfUnreadReplacedFeedback() {
-        prepare(true);
-        sender.send(workspace.getId(), feedbackId);
-        var unread = feedback.saveAndFlush(Feedback.builder()
-                        .id(UUID.randomUUID())
-                        .workspaceId(workspace.getId())
-                        .reviewId(reviewId)
-                        .developerId(developerId)
-                        .destination(FeedbackDestination.PRACTICE_PAGE)
-                        .state(FeedbackState.READY)
-                        .body("Add a focused regression test.")
-                        .createdAt(AT)
-                        .build())
-                .getId();
-        withEvidence(unread);
+        var unread = unreadWithAPostedCopy();
         replaceUnanswered(unread, otherWork());
 
         var card = onThePage(unread);
@@ -411,6 +394,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(card.path("item").path("id").asString()).isEqualTo(String.valueOf(itemId));
         assertThat(card.path("copy").path("state").asString()).isEqualTo("POSTED");
         assertThat(allowed(card(unread))).containsExactly("WITHDRAW");
+        assertNoWords(card(unread));
         var row = feedback.findById(unread).orElseThrow();
         assertThat(row.getState()).isEqualTo(FeedbackState.REPLACED);
         assertThat(row.getDeliveredAt()).isNull();
@@ -421,15 +405,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
     void shouldKeepAClosedCardPastItsTimeWhileItsCopyOffersACommand() {
         var first = posted();
         withEvidence(first);
-        responses.saveAndFlush(FeedbackResponse.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspace.getId())
-                .feedbackId(first)
-                .resolution(FeedbackResolution.ADDRESSED)
-                .createdAt(Instant.now()
-                        .minus(PracticePageFeedbackService.CLOSED_CARD_STAYS)
-                        .minus(Duration.ofDays(10)))
-                .build());
+        answeredLongAgo(first);
 
         var card = onThePage(first);
 
@@ -444,10 +420,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
     void shouldShowOnlyTheCopyWhenThePracticeNoLongerShowsTheCard() {
         var first = posted();
         withEvidence(first);
-        jdbc.update(
-                "UPDATE practice SET feedback_mode = 'ON_REQUEST' WHERE workspace_id = ? AND id = ?",
-                workspace.getId(),
-                supportingResult.getPracticeId());
+        narrowTheMode();
 
         var card = onThePage(first);
 
@@ -455,6 +428,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(card.has("headline")).isFalse();
         assertThat(card.path("copy").path("state").asString()).isEqualTo("POSTED");
         assertThat(allowed(card(first))).containsExactly("WITHDRAW");
+        assertNoWords(card(first));
     }
 
     /** The page reads no evidence for the card, so it shows only the copy. */
@@ -499,6 +473,141 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
             assertThat(shown).isEqualTo(3);
             holder.rollback();
         }
+    }
+
+    /**
+     * The practice no longer shows the card unasked, so it shows only its copy. The work merged before the person's
+     * restore ran, and the restore was refused: the card shows why for as long as the page shows a closed card, then
+     * leaves the page.
+     */
+    @Test
+    void shouldShowTheRefusedRestoreOnACopyOnlyCardForAsLongAsAClosedCard() {
+        provider.retraction = CopyUpdateKind.EDITED;
+        var first = posted();
+        withEvidence(first);
+        narrowTheMode();
+        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        withdrawFromThePage(first);
+        assertNoWords(card(first));
+
+        var restore = restoreAfterTheWorkMerged(first);
+
+        var refusedCard = onThePage(first);
+        assertThat(refusedCard.path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertThat(refusedCard.path("copy").path("state").asString()).isEqualTo("WITHDRAWN");
+        assertThat(allowed(card(first))).isEmpty();
+        var refused = command(first, restore);
+        assertThat(refused.path("state").asString()).isEqualTo("REFUSED");
+        assertThat(refused.path("reason").asString()).isEqualTo("work-moved-on");
+
+        pastTheClosedCardTime();
+
+        assertThat(onThePage(first).isMissingNode()).isTrue();
+    }
+
+    /**
+     * The person answered the card long ago, and it stays while its copy offers a command. After a refused restore, the
+     * card shows why for as long as the page shows a closed card, then leaves the page.
+     */
+    @Test
+    void shouldShowTheRefusedRestoreOnAClosedCardForAsLongAsAClosedCard() {
+        provider.retraction = CopyUpdateKind.EDITED;
+        var first = posted();
+        withEvidence(first);
+        answeredLongAgo(first);
+        withdrawFromThePage(first);
+        // The page shows the words of this card, so its card read shows the words of the copy.
+        assertThat(card(first).path("words").path("summary").isString()).isTrue();
+
+        var restore = restoreAfterTheWorkMerged(first);
+
+        var refusedCard = onThePage(first);
+        assertThat(refusedCard.path("kind").asString()).isEqualTo("FEEDBACK");
+        assertThat(refusedCard.path("closedAt").asString()).isNotEmpty();
+        assertThat(refusedCard.path("copy").path("state").asString()).isEqualTo("WITHDRAWN");
+        assertThat(allowed(card(first))).isEmpty();
+        var refused = command(first, restore);
+        assertThat(refused.path("state").asString()).isEqualTo("REFUSED");
+        assertThat(refused.path("reason").asString()).isEqualTo("work-moved-on");
+
+        pastTheClosedCardTime();
+
+        assertThat(onThePage(first).isMissingNode()).isTrue();
+    }
+
+    /**
+     * The send of the copy has not written yet when newer feedback on other work replaces the card. The send runs, so
+     * the copy is live: the page shows its card, and the card read agrees. Neither shows the words.
+     */
+    @Test
+    void shouldShowOnlyTheCopyOfAReplacedCardWhoseSendHasNotWrittenYet() {
+        prepare(true);
+        var first = page();
+        withEvidence(first);
+        replaceUnanswered(first, otherWork());
+
+        var shown = onThePage(first);
+
+        assertThat(shown.path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertThat(shown.path("copy").path("state").asString()).isEqualTo("STAGED");
+        var card = card(first);
+        assertThat(card.path("copyState").asString()).isEqualTo("STAGED");
+        assertThat(allowed(card)).isEmpty();
+        assertNoWords(card);
+    }
+
+    /**
+     * Feedback A on the work, whose copy was never sent; B on other work; then C on the first work again, each replacing
+     * the one before. C's copy took the copy lane's next generation, so A's copy walks to C's. The copy has one card: C.
+     */
+    @Test
+    void shouldGiveTheCopyOfAChainThroughASupersededSendOneCard() {
+        prepare(true);
+        var first = page();
+        withEvidence(first);
+        var between = otherWork();
+        replaceUnanswered(first, between);
+        String marker = Objects.requireNonNull(children().getFirst().getWriteMarker());
+        int generation = Integer.parseInt(marker.replaceAll(".* gen=([0-9]+) .*", "$1"));
+        var newer = onAnotherReview(FeedbackState.DELIVERED, FeedbackCopyState.POSTED);
+        jdbc.update(
+                "UPDATE feedback_copy SET write_marker = ? WHERE workspace_id = ? AND feedback_id = ?",
+                marker.replace(" gen=" + generation + " ", " gen=" + (generation + 1) + " "),
+                workspace.getId(),
+                newer.getId());
+        var newest = page(developerId, newer.getReviewId(), Instant.now());
+        withEvidence(newest);
+        replaceUnanswered(between, newest);
+        long writes = writes();
+
+        assertThat(card(newest).path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(allowed(card(newest))).containsExactly("WITHDRAW");
+        assertThat(onThePage(newest).path("kind").asString()).isEqualTo("FEEDBACK");
+        assertThat(onThePage(first).isMissingNode()).isTrue();
+        assertThat(onThePage(between).isMissingNode()).isTrue();
+        var unknown = notFound(card(path(UUID.randomUUID())));
+        assertThat(notFound(card(path(first)))).isEqualTo(unknown);
+        assertThat(notFound(card(path(between)))).isEqualTo(unknown);
+        assertThat(writes()).isEqualTo(writes);
+    }
+
+    /**
+     * Nobody read the current feedback, and its practice no longer shows feedback unasked. The page shows only its copy,
+     * and showing it records no first read.
+     */
+    @Test
+    void shouldRecordNoFirstReadForUnreadFeedbackThatShowsOnlyItsCopy() {
+        var unread = unreadWithAPostedCopy();
+        narrowTheMode();
+
+        var card = onThePage(unread);
+
+        assertThat(card.path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertThat(card.path("copy").path("state").asString()).isEqualTo("POSTED");
+        assertNoWords(card(unread));
+        var row = feedback.findById(unread).orElseThrow();
+        assertThat(row.getState()).isEqualTo(FeedbackState.READY);
+        assertThat(row.getDeliveredAt()).isNull();
     }
 
     /**
@@ -602,6 +711,62 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
                 .containsEntry("reason", "WORK_MOVED_ON");
         assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
         return operationId;
+    }
+
+    /** Unread practice-page feedback of the fixture's review, with evidence, whose copy is posted on the work. */
+    private UUID unreadWithAPostedCopy() {
+        prepare(true);
+        sender.send(workspace.getId(), feedbackId);
+        var unread = feedback.saveAndFlush(Feedback.builder()
+                        .id(UUID.randomUUID())
+                        .workspaceId(workspace.getId())
+                        .reviewId(reviewId)
+                        .developerId(developerId)
+                        .destination(FeedbackDestination.PRACTICE_PAGE)
+                        .state(FeedbackState.READY)
+                        .body("Add a focused regression test.")
+                        .createdAt(AT)
+                        .build())
+                .getId();
+        withEvidence(unread);
+        return unread;
+    }
+
+    /** The practice of the evidence no longer sends feedback to the page unasked. */
+    private void narrowTheMode() {
+        jdbc.update(
+                "UPDATE practice SET feedback_mode = 'ON_REQUEST' WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                supportingResult.getPracticeId());
+    }
+
+    /** The person closed the card longer ago than the page shows a closed card. */
+    private void answeredLongAgo(UUID page) {
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(page)
+                .resolution(FeedbackResolution.ADDRESSED)
+                .createdAt(Instant.now()
+                        .minus(PracticePageFeedbackService.CLOSED_CARD_STAYS)
+                        .minus(Duration.ofDays(10)))
+                .build());
+    }
+
+    /** The clock moves past the time that the page shows a closed card. */
+    private void pastTheClosedCardTime() {
+        doReturn(Instant.now()
+                        .plus(PracticePageFeedbackService.CLOSED_CARD_STAYS)
+                        .plusSeconds(60))
+                .when(clock)
+                .instant();
+    }
+
+    /** The card read of a card that shows only its copy: its state and commands, none of its words or problems. */
+    private static void assertNoWords(JsonNode card) {
+        assertThat(card.path("words").path("summary").isString()).isFalse();
+        assertThat(card.path("words").path("notes").isEmpty()).isTrue();
+        assertThat(card.path("problems").isEmpty()).isTrue();
     }
 
     /** Nobody answered the card when the replacement came. */

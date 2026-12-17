@@ -1443,7 +1443,8 @@ const withdrawnCopy = {
 	revision: "rev-2",
 	copyState: "WITHDRAWN",
 	item: pullRequest(42),
-	words: { summary: "The tests cover the new refund path.", notes: [] },
+	// The card read of a card that shows only its copy carries none of the copy's words.
+	words: { notes: [] },
 	withdrawnAt: inStoryYear("09-11T09:00"),
 	withdrawnBy: "PERSON",
 } satisfies CardReadCopy;
@@ -1492,6 +1493,7 @@ export const CopyOnly = meta.story({
 		card: copyOnly({ copyState: "POSTED" }),
 		copy: (
 			<CopyOnTheWork
+				copyOnly
 				state={{ status: "ready", copy: { ...postedCopy, allowedCommands: ["WITHDRAW"] } }}
 				onConfirm={fn()}
 			/>
@@ -1513,6 +1515,7 @@ export const CopyOnlyWithdrawn = meta.story({
 		card: copyOnly({ copyState: "WITHDRAWN" }),
 		copy: (
 			<CopyOnTheWork
+				copyOnly
 				state={{ status: "ready", copy: { ...withdrawnCopy, allowedCommands: ["POST_EXACT"] } }}
 				onConfirm={fn()}
 			/>
@@ -1525,6 +1528,8 @@ export const CopyOnlyWithdrawn = meta.story({
 		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
 		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
 		await expect(section.getByRole("button", { name: "Post these exact words" })).toBeVisible();
+		// The page no longer shows this feedback, so the section says nothing of the page keeping it.
+		await expect(section.queryByText(/practice page keeps/u)).toBeNull();
 	},
 });
 
@@ -1534,6 +1539,7 @@ export const CopyOnlySending = meta.story({
 		card: copyOnly({ copyState: "POSTED" }),
 		copy: (
 			<CopyOnTheWork
+				copyOnly
 				state={{
 					status: "ready",
 					copy: { ...postedCopy, allowedCommands: [], pendingCommand: { command: "WITHDRAW" } },
@@ -1561,6 +1567,7 @@ export const CopyOnlyRefused = meta.story({
 		card: copyOnly({ copyState: "WITHDRAWN" }),
 		copy: (
 			<CopyOnTheWork
+				copyOnly
 				state={{ status: "ready", copy: { ...withdrawnCopy, allowedCommands: [] } }}
 				outcome={{ kind: "refused", reason: "work-moved-on" }}
 				onConfirm={fn()}
@@ -1583,7 +1590,7 @@ export const CopyOnlyRefused = meta.story({
 export const CopyOnlyLoading = meta.story({
 	args: {
 		card: copyOnly({ copyState: "POSTED" }),
-		copy: <CopyOnTheWork state={{ status: "loading" }} onConfirm={fn()} />,
+		copy: <CopyOnTheWork copyOnly state={{ status: "loading" }} onConfirm={fn()} />,
 	},
 	play: async (context) => {
 		await showsOnlyTheCopy(context);
@@ -1599,6 +1606,7 @@ export const CopyOnlyFailed = meta.story({
 		card: copyOnly({ copyState: "POSTED" }),
 		copy: (
 			<CopyOnTheWork
+				copyOnly
 				state={{
 					status: "error",
 					error: { status: 503, title: "Service Unavailable" },

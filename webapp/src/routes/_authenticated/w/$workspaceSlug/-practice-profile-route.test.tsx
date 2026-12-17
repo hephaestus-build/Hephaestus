@@ -3411,7 +3411,13 @@ describe("the copy on the work of a feedback card", () => {
 		expect(within(article).queryByRole("button", { name: "Disagree" })).toBeNull();
 		expect(within(article).queryByText("New")).toBeNull();
 
-		await confirm(await copySection(COPY_ONLY), "Withdraw");
+		const section = await copySection(COPY_ONLY);
+		await userEvent.click(await section.findByRole("button", { name: "Withdraw" }));
+		const dialog = await screen.findByRole("alertdialog");
+		// The page no longer shows this feedback, so the preview says only what leaves the work.
+		within(dialog).getByText("These copies are removed from the work.");
+		expect(within(dialog).queryByText(/practice page keeps/u)).toBeNull();
+		await userEvent.click(within(dialog).getByRole("button", { name: "Withdraw" }));
 
 		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
 		expect(wire.posts.map(({ feedbackId }) => feedbackId)).toStrictEqual([FIRST]);
@@ -3422,7 +3428,8 @@ describe("the copy on the work of a feedback card", () => {
 		const wire = serveCards(
 			[{ ...copyOnly(FIRST), copy: { state: "WITHDRAWN", deadline: null } }],
 			{
-				[FIRST]: withdrawn,
+				// A copy-only card's read carries none of the copy's words.
+				[FIRST]: { ...withdrawn, words: { notes: [] } },
 			},
 		);
 		wire.command = "POST_EXACT";
@@ -3432,8 +3439,10 @@ describe("the copy on the work of a feedback card", () => {
 		renderRouteAtWithRouter(`${PAGE}?feedback=all`);
 		const { article } = await copyCard(COPY_ONLY);
 		within(article).getByText("You took the copy off the work.");
+		const section = await copySection(COPY_ONLY);
+		expect(section.queryByText(/practice page keeps/u)).toBeNull();
 
-		await confirm(await copySection(COPY_ONLY), "Post these exact words");
+		await confirm(section, "Post these exact words");
 
 		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
 		expect(wire.posts[0]?.body).toMatchObject({ revision: "rev-2", command: "POST_EXACT" });
