@@ -224,5 +224,6 @@ Every source that the practice reads must fit whole in the review. If one does n
 A practice that scans files cannot ask questions.
 
 A change to the questions is a change to what the practice judges, so it makes a new version.
-`get_practice_trial` gives each answer, and whether it needed the second attempt.
-It gives the summary and the cited lines of each answer under the same rules as the problems of the trial.
+When a trial has an outcome, `get_practice_trial` gives each answer, whether it needed the second attempt, its summary and the lines that it cites.
+It gives them under the same rules as the problems of the trial.
+A trial that ended without an outcome gives no answers. Its reason tells you why.

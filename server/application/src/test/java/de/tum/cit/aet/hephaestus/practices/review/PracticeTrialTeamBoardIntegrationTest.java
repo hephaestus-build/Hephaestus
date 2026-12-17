@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.mcp.McpTrialFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.review.report.TrialReport;
@@ -70,6 +71,31 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind BOARD = new ItemKind("team.board");
     private static final String QUOTE = "Return the cup at counter 0";
     private static final String REFUSAL = "malformed_candidate";
+
+    /** The summary of the yes to the board's first question, which a run that stopped at its second must not show. */
+    private static final String ANSWERED = "The board names the counter where a cup goes back";
+
+    private static final List<QuestionAnswer> STOPPED_AT_SECOND = List.of(
+            new QuestionAnswer(
+                    "names-counter",
+                    QuestionAnswer.Answer.YES,
+                    ANSWERED,
+                    null,
+                    List.of(new QuestionAnswer.Location("board.json", null, 1, 1)),
+                    false,
+                    null),
+            new QuestionAnswer("names-fallback", null, null, null, List.of(), true, QuestionAnswer.Check.EVIDENCE));
+
+    private static final List<QuestionAnswer> DECIDED_AT_SECOND = List.of(
+            STOPPED_AT_SECOND.getFirst(),
+            new QuestionAnswer(
+                    "names-fallback",
+                    QuestionAnswer.Answer.NO,
+                    "The board has no step for a cup that is not returned",
+                    "Add the step that follows when a cup is not returned.",
+                    List.of(new QuestionAnswer.Location("board.json", null, 1, 1)),
+                    false,
+                    null));
 
     @Autowired
     private ReviewIntegrationData data;
@@ -636,6 +662,78 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(QUOTE, "board.json", "NOT_MET", "The board has no step", "The board quotes");
     }
 
+    /**
+     * A run that stopped at a question has no outcome, so it shows its reason and no answer: not to a member of the
+     * team, and not to an admin who left it.
+     */
+    @Test
+    void shouldShowNoAnswerOfARunThatStoppedAtAQuestion() {
+        UUID id = withheld(
+                started(trialOf(board(submit(student, team, null)), null)), "EXECUTION_FAILED", STOPPED_AT_SECOND);
+        assertNoAnswer(web(id));
+        assertNoAnswer(mcp(trials.get(workspace(), id, requester())));
+
+        leave();
+
+        assertNoAnswer(web(id));
+        assertNoAnswer(mcp(trials.get(workspace(), id, requester())));
+    }
+
+    /**
+     * Admission refused the Not met that the answers decided, because the capture left content out that could hold
+     * the answer. The no it rests on must not read as a claim about the work.
+     */
+    @Test
+    void shouldShowNoAnswerOfAResultThatAdmissionRefused() {
+        UUID id = withheld(
+                started(trialOf(board(submit(student, team, null)), null)), "source_unavailable", DECIDED_AT_SECOND);
+
+        var body = web(id);
+        assertThat(body.path("withheldReason").asString()).isEqualTo("source_unavailable");
+        assertNoAnswer(body);
+        assertNoAnswer(mcp(trials.get(workspace(), id, requester())));
+    }
+
+    /** The answers go out with the outcome that admission accepted, while the requester may read it, and only then. */
+    @Test
+    void shouldShowTheAnswersWithAnAcceptedOutcomeWhileTheRequesterMayReadIt() {
+        UUID id = completed(started(trialOf(board(submit(student, team, null)), null)), DECIDED_AT_SECOND);
+
+        var body = web(id);
+        assertThat(body.path("questions").size()).isEqualTo(2);
+        assertThat(body.path("questions").path(0).path("summary").asString()).isEqualTo(ANSWERED);
+        assertThat(body.path("questions").path(1).path("answer").asString()).isEqualTo("NO");
+        var client = mcp(trials.get(workspace(), id, requester()));
+        assertThat(client.path("questions").path(0).path("claim").asString()).isEqualTo(ANSWERED);
+
+        leave();
+
+        assertNoAnswer(web(id));
+        assertNoAnswer(mcp(trials.get(workspace(), id, requester())));
+    }
+
+    private static void assertNoAnswer(JsonNode body) {
+        assertThat(body.path("questions").isArray()).isTrue();
+        assertThat(body.path("questions").size()).isZero();
+        assertThat(body.toString()).doesNotContain(ANSWERED, "names-counter", "names-fallback");
+    }
+
+    /** Ends the trial without an outcome, as a run that stopped or a refusal of admission leaves it. */
+    private UUID withheld(TrialDTO trial, String reason, List<QuestionAnswer> answers) {
+        var report = new TrialReport(
+                TrialReport.VERSION,
+                List.of(),
+                List.of(new TrialReport.Answers(course.practice().getId(), Long.parseLong(trial.itemId()), answers)));
+        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", reason, trial.id());
+        jdbc.update(
+                "UPDATE review SET status = 'PARTIAL', stop_reason = ?, completed_at = now(), report = CAST(? AS jsonb)"
+                        + " WHERE id = ?",
+                ReviewTermination.unmeasuredReason(Set.of(reason)).name(),
+                mapper.writeValueAsString(report),
+                trial.id());
+        return trial.id();
+    }
+
     /** A refusal must not show whether another team's version exists: it reads as a version that does not exist. */
     @Test
     void shouldAnswerAVersionOfAnotherTeamsBoardAsAnUnknownVersion() {
@@ -868,6 +966,10 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
 
     /** Ends the trial as admission does when it accepts a candidate that quotes the board. */
     private UUID completed(TrialDTO trial) {
+        return completed(trial, null);
+    }
+
+    private UUID completed(TrialDTO trial, @Nullable List<QuestionAnswer> answers) {
         var citation = new EvidenceCitation(
                 new SourceKind("team.board.document"),
                 "inputs/sources/team/board.json",
@@ -895,7 +997,13 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE review_item SET state = 'TRIED' WHERE review_id = ?", trial.id());
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE id = ?",
-                mapper.writeValueAsString(new TrialReport(TrialReport.VERSION, List.of(candidate), null)),
+                mapper.writeValueAsString(new TrialReport(
+                        TrialReport.VERSION,
+                        List.of(candidate),
+                        answers == null
+                                ? null
+                                : List.of(new TrialReport.Answers(
+                                        course.practice().getId(), Long.parseLong(trial.itemId()), answers)))),
                 trial.id());
         return trial.id();
     }

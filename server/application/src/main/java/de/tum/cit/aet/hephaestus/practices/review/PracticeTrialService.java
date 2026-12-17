@@ -196,11 +196,16 @@ public class PracticeTrialService {
      *
      * <p>Any other withheld reason belongs to the run, not to a result: a readiness refusal, too much evidence, the
      * team AI rule, a failure or no result. It says nothing about the work, so every trial that has one reads as it is.
+     *
+     * <p>The answers to a practice's questions go out only with an outcome that admission accepted and that the
+     * requester may read. A run that stopped, or a result that admission refused, shows its reason and no answer: a
+     * refused answer, or one that a refused result rests on, must never read as a claim about the work.
      */
     private static TrialDTO withTeamRule(TrialDTO trial, boolean teamWork, boolean mayRead) {
         boolean refused = trial.withheldReason() != null && CANDIDATE_REFUSALS.contains(trial.withheldReason());
         boolean hasResult = trial.outcome() != null || refused || trial.outcomeRemoved();
-        if (mayRead || !teamWork || !hasResult) return trial;
+        boolean answered = trial.outcome() != null && !refused;
+        if (mayRead || !teamWork || !hasResult) return answered ? trial : withoutAnswers(trial);
         boolean ended = trial.status() == ReviewStatus.COMPLETE || trial.status() == ReviewStatus.PARTIAL;
         return new TrialDTO(
                 trial.id(),
@@ -219,6 +224,26 @@ public class PracticeTrialService {
                 null,
                 false,
                 // The answers say what the run found, so they stay out with the outcome.
+                List.of());
+    }
+
+    private static TrialDTO withoutAnswers(TrialDTO trial) {
+        return new TrialDTO(
+                trial.id(),
+                trial.status(),
+                trial.stopReason(),
+                trial.practiceSlug(),
+                trial.practiceVersionId(),
+                trial.practiceVersionNumber(),
+                trial.practiceState(),
+                trial.currentVersion(),
+                trial.itemId(),
+                trial.itemVersion(),
+                trial.createdAt(),
+                trial.completedAt(),
+                trial.withheldReason(),
+                trial.outcome(),
+                trial.outcomeRemoved(),
                 List.of());
     }
 

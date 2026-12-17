@@ -153,8 +153,9 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(output.outcomeRemoved()).isFalse();
     }
 
+    /** An answer code tells what the work lacks, so the answers go out only with the problems and citations. */
     @Test
-    void shouldGiveEachAnswerCodeAndItsClaimAndLinesOnlyWithTheDetail() {
+    void shouldGiveTheAnswersOnlyWithTheDetail() {
         var shown = McpTrial.of(trial(notMet(), null, List.of(ANSWER)), true);
         var withheld = McpTrial.of(trial(notMet(), null, List.of(ANSWER)), false);
 
@@ -166,8 +167,7 @@ class McpTrialTest extends BaseUnitTest {
                         null,
                         "The description lists files but no goal.",
                         List.of(new McpTrial.Lines("src/App.java", 3, 4))));
-        assertThat(withheld.questions())
-                .containsExactly(new McpTrial.Answer("names-goal", "NO", true, null, null, null));
+        assertThat(withheld.questions()).isEmpty();
     }
 
     /** The SDK validates each result against the closed output schema, so a field outside it fails the call. */
