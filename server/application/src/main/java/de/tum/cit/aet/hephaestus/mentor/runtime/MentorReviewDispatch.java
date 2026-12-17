@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
@@ -50,7 +52,8 @@ class MentorReviewDispatch implements MentorDispatchFence {
     private final MentorTeamAttempts teams;
 
     @Override
-    public Admission send(UUID attemptId, long leaseEpoch, long modelId, long connectionId, Runnable send) {
+    public Admission send(
+            UUID attemptId, long leaseEpoch, ModelCatalog catalog, long modelId, long connectionId, Runnable send) {
         try {
             return Objects.requireNonNull(transactions.execute(status -> {
                 // Whose attempt it is never changes, so this read needs no fence: each fence below checks the lease.
@@ -60,13 +63,13 @@ class MentorReviewDispatch implements MentorDispatchFence {
                 boolean current = switch (OwnerKind.valueOf(source.getOwnerKind())) {
                     case PERSONAL -> {
                         copies.holdForCapture();
-                        yield admits(personal(source, attemptId, leaseEpoch, modelId, connectionId));
+                        yield admits(personal(source, attemptId, leaseEpoch, catalog, modelId, connectionId));
                     }
                     case WORK_PLACE -> {
                         copies.holdForCapture();
-                        yield admits(workPlace(source, attemptId, leaseEpoch, modelId, connectionId));
+                        yield admits(workPlace(source, attemptId, leaseEpoch, catalog, modelId, connectionId));
                     }
-                    case TEAM -> teamCurrent(source, attemptId, leaseEpoch, modelId, connectionId);
+                    case TEAM -> teamCurrent(source, attemptId, leaseEpoch, catalog, modelId, connectionId);
                 };
                 if (!current) return Admission.ENDED;
                 send.run();
@@ -79,13 +82,21 @@ class MentorReviewDispatch implements MentorDispatchFence {
 
     /** A person's review: the account's fence and the attempt's lease on its route, then the request's review. */
     private @Nullable SealedReviewRef personal(
-            MentorCallSourceRepository.Row source, UUID attemptId, long leaseEpoch, long modelId, long connectionId) {
+            MentorCallSourceRepository.Row source,
+            UUID attemptId,
+            long leaseEpoch,
+            ModelCatalog catalog,
+            long modelId,
+            long connectionId) {
         @Nullable Long account = source.getAccountId();
         @Nullable Long workspace = source.getWorkspaceId();
         if (account == null
                 || workspace == null
-                || !runtime.currentReview(account, attemptId, leaseEpoch, modelId, connectionId, workspace))
-            return null;
+                || !runtime.currentReview(
+                        account,
+                        attemptId,
+                        leaseEpoch,
+                        FrozenRoute.workspace(workspace, catalog, modelId, connectionId))) return null;
         long owner = account;
         return runtime.requestOf(owner, attemptId)
                 .flatMap(request -> reviews.sealedOf(owner, request))
@@ -95,11 +106,22 @@ class MentorReviewDispatch implements MentorDispatchFence {
 
     /** A work place's review, bound to the work place alone: no person's row is read. */
     private @Nullable SealedReviewRef workPlace(
-            MentorCallSourceRepository.Row source, UUID attemptId, long leaseEpoch, long modelId, long connectionId) {
+            MentorCallSourceRepository.Row source,
+            UUID attemptId,
+            long leaseEpoch,
+            ModelCatalog catalog,
+            long modelId,
+            long connectionId) {
         @Nullable Long workspace = source.getWorkspaceId();
         @Nullable Long place = source.getWorkPlaceId();
         if (workspace == null || place == null) return null;
-        return places.current(new ReviewScope.WorkPlace(workspace, place), attemptId, leaseEpoch, modelId, connectionId)
+        return places.current(
+                        new ReviewScope.WorkPlace(workspace, place),
+                        attemptId,
+                        leaseEpoch,
+                        catalog,
+                        modelId,
+                        connectionId)
                 .orElse(null);
     }
 
@@ -115,12 +137,17 @@ class MentorReviewDispatch implements MentorDispatchFence {
      * fence is the whole check. It takes the workspace row before the copy fence.
      */
     private boolean teamCurrent(
-            MentorCallSourceRepository.Row source, UUID attemptId, long leaseEpoch, long modelId, long connectionId) {
+            MentorCallSourceRepository.Row source,
+            UUID attemptId,
+            long leaseEpoch,
+            ModelCatalog catalog,
+            long modelId,
+            long connectionId) {
         @Nullable Long workspace = source.getWorkspaceId();
         @Nullable UUID team = source.getTeamId();
         return workspace != null
                 && team != null
                 && teams.currentReview(
-                        new ReviewScope.Team(workspace, team), attemptId, leaseEpoch, modelId, connectionId);
+                        new ReviewScope.Team(workspace, team), attemptId, leaseEpoch, catalog, modelId, connectionId);
     }
 }

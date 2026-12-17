@@ -205,7 +205,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             WHERE a.account_id = :#{#c.accountId()} AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
                 AND a.id = :#{#c.attemptId()}
                 AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()
-                AND a.route_model_id = :#{#c.modelId()} AND a.route_connection_id = :#{#c.connectionId()}
+                AND a.route_model_catalog = :#{#c.catalog().name()} AND a.route_model_id = :#{#c.modelId()}
+                AND a.route_connection_id = :#{#c.connectionId()}
                 AND a.route_payer = :#{#c.payer().name()}
                 AND a.route_workspace_id IS NOT DISTINCT FROM CAST(:#{#c.payerWorkspaceId()} AS bigint)
             """, nativeQuery = true)
@@ -256,7 +257,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             SELECT EXISTS (
                 SELECT 1 FROM mentor_attempt
                 WHERE account_id = :#{#r.accountId()} AND owner_kind = 'PERSONAL' AND id = :attempt
-                    AND route_payer = 'PERSONAL_PURSE' AND route_model_id = :#{#r.modelId()}
+                    AND route_payer = 'PERSONAL_PURSE' AND route_model_catalog = 'INSTANCE'
+                    AND route_model_id = :#{#r.modelId()}
                     AND route_connection_id = :#{#r.connectionId()} AND route_tier = :#{#r.tier().name()}
                     AND route_price_id = :#{#r.priceId()}
                     AND route_context_window_tokens = :#{#r.contextWindowTokens()}
@@ -462,7 +464,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     @Modifying
     @Query(value = """
             UPDATE mentor_attempt SET route_payer = :#{#r.payer().name()},
-                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint), route_model_id = :#{#r.modelId()},
+                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint),
+                route_model_catalog = :#{#r.catalog().name()}, route_model_id = :#{#r.modelId()},
                 route_connection_id = :#{#r.connectionId()},
                 route_tier = CAST(:#{#r.personal()?.tier()?.name()} AS varchar),
                 route_price_id = CAST(:#{#r.personal()?.priceId()} AS bigint),
@@ -512,7 +515,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                 SELECT 1 FROM mentor_attempt
                 WHERE account_id = :#{#c.accountId()} AND owner_kind = 'PERSONAL' AND id = :#{#c.attemptId()}
                     AND leased_until > clock_timestamp() AND deadline > clock_timestamp()
-                    AND route_model_id = :#{#c.modelId()} AND route_connection_id = :#{#c.connectionId()}
+                    AND route_model_catalog = :#{#c.catalog().name()} AND route_model_id = :#{#c.modelId()}
+                    AND route_connection_id = :#{#c.connectionId()}
                     AND route_payer = :#{#c.payer().name()}
                     AND route_workspace_id IS NOT DISTINCT FROM CAST(:#{#c.payerWorkspaceId()} AS bigint))
             """, nativeQuery = true)

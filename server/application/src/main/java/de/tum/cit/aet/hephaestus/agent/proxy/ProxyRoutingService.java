@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
@@ -180,6 +181,7 @@ class ProxyRoutingService {
         var admission = mentorFence.send(
                 attempt.sourceId(),
                 attempt.number(),
+                MentorReviewRouteAdapter.catalog(Objects.requireNonNull(routing.connectionScope())),
                 Objects.requireNonNull(routing.modelId()),
                 Objects.requireNonNull(routing.connectionId()),
                 handoff);

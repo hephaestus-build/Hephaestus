@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -317,7 +318,12 @@ public class MentorTeamAttempts {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean currentReview(
-            ReviewScope.Team team, UUID attemptId, long leaseEpoch, long modelId, long connectionId) {
+            ReviewScope.Team team,
+            UUID attemptId,
+            long leaseEpoch,
+            ModelCatalog catalog,
+            long modelId,
+            long connectionId) {
         long workspace = team.workspaceId();
         UUID id = team.teamId();
         owners.ofTeamJob(workspace, id);
@@ -331,8 +337,8 @@ public class MentorTeamAttempts {
         UUID review = answers.getReview();
         if (token == null
                 || until == null
-                || !FrozenRoute.workspace(workspace, modelId, connectionId).equals(MentorAttempts.frozen(held)))
-            return false;
+                || !FrozenRoute.workspace(workspace, catalog, modelId, connectionId)
+                        .equals(MentorAttempts.frozen(held))) return false;
         var lease = new TeamAttemptLease(
                 team,
                 attemptId,

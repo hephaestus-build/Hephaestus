@@ -580,7 +580,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = leases.getFirst();
         assertThat(lease.requestId()).isEqualTo(request);
         owner.update("""
-                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ?, route_model_id = 7,
+                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_model_catalog = 'WORKSPACE', route_workspace_id = ?, route_model_id = 7,
                     route_connection_id = 9 WHERE id = ?
                 """, workspace, lease.attemptId());
         owner.update("""

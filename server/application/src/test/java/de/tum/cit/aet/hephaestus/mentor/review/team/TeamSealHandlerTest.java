@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -62,7 +63,7 @@ import tools.jackson.databind.ObjectMapper;
 @Tag("unit")
 class TeamSealHandlerTest {
     private static final Instant SEALED = Instant.parse("2026-12-03T09:00:00Z");
-    private static final FrozenRoute ROUTE = FrozenRoute.workspace(41L, 7, 9);
+    private static final FrozenRoute ROUTE = FrozenRoute.workspace(41L, ModelCatalog.WORKSPACE, 7, 9);
     private static final CommitResult SETTLED =
             new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED);
 
