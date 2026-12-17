@@ -26,7 +26,7 @@ class TeamReviewSetupReads implements TeamReviewSetups {
         record Setup(UUID id, List<String> slugs) {}
         var byTeam = new LinkedHashMap<UUID, Setup>();
         for (var row : setups.findStandingPracticesOfTeams(workspaceId, teamIds)) {
-            // Rows come by setup age, so a newer setup replaces an older one, as the offer's own read takes the last.
+            // An offer leaves at most one standing setup. Rows come by setup age, so the newest wins if there were two.
             var setup = byTeam.get(row.teamId());
             if (setup == null || !setup.id().equals(row.setupId())) {
                 setup = new Setup(row.setupId(), new ArrayList<>());

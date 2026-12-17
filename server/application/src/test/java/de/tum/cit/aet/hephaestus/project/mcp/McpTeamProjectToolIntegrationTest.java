@@ -149,6 +149,36 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldSayThatATeamWithExactlyTwentyItemsHasNoMore() {
+        UUID team = team(course, "Ladles");
+        for (int i = 0; i < ListTeamProjectsTool.ITEMS_PER_TEAM; i++) item(course, team);
+
+        JsonNode row = row(team);
+
+        assertThat(row.path("items").size()).isEqualTo(ListTeamProjectsTool.ITEMS_PER_TEAM);
+        assertThat(row.path("moreItems").asBoolean(true)).isFalse();
+    }
+
+    @Test
+    void shouldListOnlyTheSetupOfTheLatestOfferAndNoneAfterAWithdrawal() {
+        UUID team = team(course, "Jugs");
+        long first = practice(course);
+        long second = practice(course);
+        teamSetups.offer(workspace(course), team, List.of(first), UUID.randomUUID());
+        var replacement = teamSetups.offer(workspace(course), team, List.of(second), UUID.randomUUID());
+
+        JsonNode offered = row(team).path("reviewSetup");
+
+        assertThat(offered.path("setupId").asString())
+                .isEqualTo(replacement.id().toString());
+        assertThat(strings(offered.path("practiceSlugs"))).containsExactly(slug(second));
+
+        teamSetups.withdraw(workspace(course), team);
+
+        assertThat(row(team).path("reviewSetup").isNull()).isTrue();
+    }
+
+    @Test
     void shouldNeverListATeamOfAnotherWorkspace() {
         var other = data.inAnotherWorkspace(course);
         teamMentor(other, true);

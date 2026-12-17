@@ -29,8 +29,8 @@ public interface TeamItems {
     Map<Long, String> kindsOf(long workspaceId, Collection<Long> teamItemIds);
 
     /**
-     * The newest standing items of each named team, at most {@code perTeam} for each, in one read: by team, newest
-     * first. A removed item, an item of another workspace and an item of a team that is not named are left out.
+     * The most recently created standing items of each named team, at most {@code perTeam} for each, in one read: by
+     * team, then by creation, newest first. A new version of an item does not move it. A removed item, an item of another workspace and an item of a team that is not named are left out.
      */
     List<StandingItem> newestStandingItems(long workspaceId, Collection<UUID> teamIds, int perTeam);
 

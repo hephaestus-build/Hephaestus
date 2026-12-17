@@ -49,7 +49,9 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
 
     record ItemKindRow(Long itemId, String kind) {}
 
-    /** At most {@code perTeam} standing items of each named team of the workspace, by team, newest first. */
+    /**
+     * At most {@code perTeam} standing items of each named team of the workspace, by team, most recently created first.
+     */
     @Query(value = """
         SELECT i.team_id, i.id, i.kind
           FROM (SELECT team_id, id, kind, row_number() OVER (PARTITION BY team_id ORDER BY id DESC) AS recency

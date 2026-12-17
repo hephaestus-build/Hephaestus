@@ -18,8 +18,11 @@ For a practice in use, a change to the criteria saves the whole edit as a propos
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 It can try a draft on a pull request, merge request, issue or submitted version of a team's board.
-To find a team's board, the client lists the team projects with `list_team_projects`: each team's name, the practices that review the team's work, and the ids of its open boards.
-It lists the 20 newest boards of each team and says when a team has more.
+To find a team's board, the client lists the team projects with `list_team_projects`: each team's name, the practices that the team's review setup names, and the ids of the team's open submission items, such as boards.
+It lists the 20 most recently created items of each team and says when a team has more.
+An item whose versions all ended stays listed, and a trial on it is refused with the reason.
+`try_practice` runs on a team's item only when you are a current member of that team.
+While the review setup names a practice that Hephaestus does not review, the team's review requests are refused.
 It reads no team member and no submitted work.
 A practice that you put in use starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
 Reviews still run it, and each run uses your AI budget.

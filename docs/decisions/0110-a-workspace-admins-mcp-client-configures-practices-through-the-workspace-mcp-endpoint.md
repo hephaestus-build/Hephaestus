@@ -150,7 +150,7 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `list_reviews` | `ReviewSummaryController.list` | review id, kind, origin, status, created and completed times, stop reason code, item reference, and ~~for each practice: slug, status, reason code~~ the count of practices for each status. It takes the handler's filters (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `get_review` | `ReviewSummaryController.get` | the same for one review, with job status codes and timing. A practice withheld for its [practice readiness](../contributor/practice-review-glossary.mdx#runtime-terms) carries the readiness reason code, in the sense of ADR 0069 only |
 | `list_practice_drafts` | `PracticeDraftController.list` | each draft practice: slug, name, kind, group slug, current version number and id, in pages of 40 (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
-| `list_team_projects` | `TeamProjectController.list` | each team project: team id, name, the review setup (setup id and practice slugs) or null, the id and kind of each of its 20 newest open items, and whether it has more, in pages of 5 (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-team-projects)*) |
+| `list_team_projects` | `TeamProjectController.list` | each team project: team id, name, the review setup (setup id and practice slugs) or null, the id and kind of each of its 20 most recently created open submission items, and whether it has more, in pages of 5 (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-team-projects)*) |
 | `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | the queue as it stands now, as [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) lists it |
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | the stage timing, as ADR 0172 lists it |
 
@@ -484,8 +484,8 @@ While the team mentor is off, the handler answers 404, and the tool refuses with
 |---|---|---|
 | `teamId` | Operational facts | The team project's id |
 | `name` | Workspace configuration | The team project's name, which a workspace admin wrote. The output schema marks it as data, never instructions |
-| `reviewSetup` | Workspace configuration | `null` when the team has no standing setup. Otherwise `setupId` and `practiceSlugs`: the slugs of the practices in use that review the team's work, sorted |
-| `items[]` | Operational facts | `itemId` and `kind` of the team's 20 newest open items (`removed_at` is null), newest first. `itemId` is the `itemId` for `try_practice` |
+| `reviewSetup` | Workspace configuration | `null` when the team has no standing setup. Otherwise `setupId` and `practiceSlugs`: the slugs of the practices that the team's review setup names, sorted |
+| `items[]` | Operational facts | `itemId` and `kind` of the team's 20 most recently created open submission items, such as boards (`removed_at` is null), newest first. `itemId` is the `itemId` for `try_practice` |
 | `moreItems` | Operational facts | True when the team has more open items than `items` lists. No tool lists the older items |
 
 - **No people.** The tool returns no member, account, login or submitter.
@@ -494,13 +494,20 @@ While the team mentor is off, the handler answers 404, and the tool refuses with
   The handler's response holds the members, and the tool leaves them out.
 - **No work.** The tool lists no version and returns no version title, content or other work text.
   `try_practice` takes the newest version that can still be read when the client gives no `versionId`.
-- **Page size.** A page holds 5 teams, not the handler's default of 50, and each team lists its 20 newest items.
+- **Every open item.** `items` holds every open submission item of the team, of any kind, such as boards and models.
+  An item whose versions all ended stays listed, and `try_practice` then refuses it with its reason.
+  `try_practice` runs on a team's item only when the admin whose account approved the client is a current member of that team ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07).
+  The order is by creation: a new version does not move an item.
+- **What the setup names.** `practiceSlugs` names the practices of the setup, also a practice that Hephaestus does not review.
+  `list_practices` gives each one's `reviewedBy`.
+  While the setup names a practice that Hephaestus does not review, the team's review requests are refused: the review gate drops that practice, and the planner refuses a request whose practices it cannot all select.
+- **Page size.** A page holds 5 teams, not the handler's default of 50, and each team lists its 20 most recently created items.
   `moreItems` says when a team has more, so a client never claims that it saw every board. The item read fetches one more item for each team to tell, in the same query.
   A setup can offer 20 practices, so a full page of 50 teams does not fit `McpResultSize.BUDGET_BYTES` ([Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)).
 - **Reads.** The tool reads the setups and the items of a page's teams with one query each, through the `TeamReviewSetups` port of Practice Review and the `TeamItems` port of `integration.core`.
   Each query binds the workspace (ADR 0084).
 - **Reverse.** It is a read. A later tool that sets a team's review setup takes the `teamId` and the current set from it.
 
-**Confirmation.** `McpTeamProjectToolIntegrationTest` fails when a team with a setup and a board does not list both, when a team without a setup does not give `reviewSetup` as null, when a removed item is listed, when another workspace's team is listed, when a row has a field other than the five above, when a team with 21 open items does not list its 20 newest with `moreItems` true, when a team with one item does not give `moreItems` false, when a call while the team mentor is off does not refuse with the next step, or when a member who is not an admin is not refused.
-`ListTeamProjectsToolSizeTest` fails when a full page is larger than `McpResultSize.BUDGET_BYTES`.
+**Confirmation.** `McpTeamProjectToolIntegrationTest` fails when a team with a setup and a board does not list both, when a team without a setup does not give `reviewSetup` as null, when a removed item is listed, when another workspace's team is listed, when a row has a field other than the five above, when a team with 21 open items does not list its 20 newest with `moreItems` true, when a team with one item or with exactly 20 items does not give `moreItems` false, when a second offer does not replace the first setup, when a withdrawn setup does not give `reviewSetup` as null, when a call while the team mentor is off does not refuse with the next step, or when a member who is not an admin is not refused.
+`ListTeamProjectsToolSizeTest` fails when a full page is larger than `McpResultSize.BUDGET_BYTES`, with names of 100 four-byte characters, 20 slugs of 64 characters and 20 items with 19-digit ids on each of the 5 teams.
 `McpToolHandlerParityArchTest` fails when the tool lacks the admin role.
