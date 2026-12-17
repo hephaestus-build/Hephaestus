@@ -50,6 +50,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Removes the SCM data that a provider sync stored again for an erased identity (#6185). The database triggers keep
@@ -125,7 +126,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
             throw new IllegalStateException("A catalog lacks a store that the restricted-identity sweep repairs");
         if (!stores.values().stream().allMatch(StillMatchingErasure.class::isInstance))
             throw new IllegalStateException(
-                    "A store that the restricted-identity sweep repairs cannot recheck its rows");
+                    "A store that the restricted-identity sweep repairs is not a plain store that rechecks its rows");
         this.reerased = Counter.builder(ScmMetrics.PERSON_DATA_REERASED)
                 .description(
                         "Erased identities whose restored SCM profile, memberships or item links the sweep removed")
@@ -196,7 +197,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         try {
             int repaired = 0;
             var deferred = new AtomicInteger();
-            for (Candidate candidate : candidates()) {
+            for (Candidate candidate : candidates(deferred)) {
                 if (repair(candidate, deferred)) repaired++;
             }
             reerased.increment(repaired);
@@ -231,7 +232,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
      * {@code person_identity_erased} decides each row, as the triggers do. A subject names a mirror row only when it is
      * a native ID: decimal digits that fit a {@code bigint}.
      */
-    private List<Candidate> candidates() {
+    private List<Candidate> candidates(AtomicInteger deferred) {
         var providers = new ArrayList<Long>();
         var nativeIds = new ArrayList<Long>();
         for (PersonIdentity identity : requests.erasedWithoutTeam()) {
@@ -244,9 +245,8 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
             }
         }
         if (providers.isEmpty()) return List.of();
-        return jdbc
-                .query(
-                        """
+        List<Candidate> erased = jdbc.query(
+                """
                 SELECT DISTINCT u.id, u.provider_id, u.native_id,
                   (u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
                     OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '') AS profile,
@@ -264,28 +264,47 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                 WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '')
                 ORDER BY u.id
                 """,
-                        (rs, row) -> new Candidate(
-                                rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4), rs.getBoolean(5)),
-                        new SqlArrayValue("bigint", providers.toArray()),
-                        new SqlArrayValue("bigint", nativeIds.toArray()))
-                .stream()
-                .filter(candidate -> candidate.mirrorData() || actorLinked(candidate))
+                (rs, row) -> new Candidate(
+                        rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4), rs.getBoolean(5)),
+                new SqlArrayValue("bigint", providers.toArray()),
+                new SqlArrayValue("bigint", nativeIds.toArray()));
+        Set<Long> actors = actors(
+                erased.stream()
+                        .filter(candidate -> !candidate.mirrorData())
+                        .map(Candidate::userId)
+                        .toList(),
+                deferred);
+        return erased.stream()
+                .filter(candidate -> candidate.mirrorData() || actors.contains(candidate.userId()))
                 .toList();
     }
 
     /**
-     * Whether an item event names the candidate as actor. The table belongs to the integration core, so its own store
-     * finds the rows. A probe that fails counts the candidate in: its repair then retries, or defers that store, while
-     * the pass still repairs every other candidate.
+     * The users that an item event names as actor, read for all of them at once. The table belongs to the integration
+     * core, so its own store finds the rows. A read that fails counts as a deferred store repair: this pass still
+     * repairs every other candidate and fails, and the next pass reads again.
      */
-    private boolean actorLinked(Candidate candidate) {
+    private Set<Long> actors(List<Long> userIds, AtomicInteger deferred) {
+        if (userIds.isEmpty()) return Set.of();
+        PersonDataContributor store = Objects.requireNonNull(stores.get(ACTOR));
         try {
-            return !Objects.requireNonNull(stores.get(ACTOR))
-                    .select(candidate.scope())
-                    .rows()
-                    .isEmpty();
+            var scope = new PersonScope(null, List.of(), userIds);
+            var selection = store.select(scope);
+            if (selection.rows().isEmpty()) return Set.of();
+            // The export reads the selected rows by key: a row whose actor was cleared since then names nobody.
+            return store.export(selection, scope).stream()
+                    .map(row -> row.path("actor_user_id"))
+                    .filter(JsonNode::isIntegralNumber)
+                    .map(JsonNode::longValue)
+                    .collect(Collectors.toUnmodifiableSet());
         } catch (RuntimeException failure) {
-            return true;
+            log.atWarn()
+                    .addKeyValue("event.name", "person_data.restricted_sweep.deferred")
+                    .addKeyValue("person_data.store", ACTOR)
+                    .addKeyValue("error.type", failure.getClass().getSimpleName())
+                    .log("Left a restricted identity's rows for the next sweep pass");
+            deferred.incrementAndGet();
+            return Set.of();
         }
     }
 

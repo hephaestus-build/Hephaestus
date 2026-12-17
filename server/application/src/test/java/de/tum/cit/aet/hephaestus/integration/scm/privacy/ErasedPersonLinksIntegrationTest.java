@@ -602,33 +602,38 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             "pull_request_review_thread", "resolved_by_id",
             "item_event", "actor_user_id");
 
+    /** One read of the item events finds every erased person whose only link is an actor. */
     @Test
-    void shouldSweepAnErasedPersonWhoseOnlyLinkIsAnItemEventActor() {
-        long erased = user(ERASED_ID);
-        jdbc.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", erased);
+    void shouldSweepErasedPeopleWhoseOnlyLinkIsAnItemEventActor() {
+        List<Long> erased = List.of(user(ERASED_ID), user(OTHER_ID));
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            new SchemaRowSeeder(jdbc)
-                    .insert(
-                            "item_event",
-                            Map.of(
-                                    "id",
-                                    UUID.randomUUID(),
-                                    "name",
-                                    "scm.pull_request.merged",
-                                    "found_by",
-                                    "WEBHOOK",
-                                    "item_version",
-                                    "v1",
-                                    "actor_user_id",
-                                    erased));
+            var rows = new SchemaRowSeeder(jdbc);
+            for (long person : erased) {
+                jdbc.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", person);
+                rows.insert(
+                        "item_event",
+                        Map.of(
+                                "id",
+                                UUID.randomUUID(),
+                                "name",
+                                "scm.pull_request.merged",
+                                "found_by",
+                                "WEBHOOK",
+                                "item_version",
+                                "v" + person,
+                                "actor_user_id",
+                                person));
+            }
         });
         restrict(ERASED_ID);
+        restrict(OTHER_ID);
 
         assertThat(sweep.repairAll())
-                .as("the actor link alone makes the person a candidate")
-                .isEqualTo(1);
-        assertThat(count("item_event", "actor_user_id", erased)).isZero();
+                .as("the actor link alone makes each person a candidate")
+                .isEqualTo(2);
+        for (long person : erased)
+            assertThat(count("item_event", "actor_user_id", person)).isZero();
     }
 
     /** The sweep selects by person and erases by row key: a row that moved to another person meanwhile stays. */
