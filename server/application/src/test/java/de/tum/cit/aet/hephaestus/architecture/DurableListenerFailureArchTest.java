@@ -172,6 +172,13 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.core.egress.OutboundEgressSuppressedException"),
                             "#5196: the reply cannot be sent")),
             Map.entry(
+                    "integration.slack.events.SlackPersonErasureService.onOptOutResultErasure(integration.slack.events.SlackPersonErasureService$OptOutResultErasure)",
+                    new Escape(
+                            Set.of("core.privacy.spi.PersonDataCopyUnresolved"),
+                            "#5196: kept on purpose. A copy of feedback on the person's results has a provider"
+                                    + " write or an answer that nothing settled yet. The erasure must not delete the"
+                                    + " feedback past it, and a later attempt finds the copy settled")),
+            Map.entry(
                     "integration.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(integration.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(
                             Set.of(
