@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -228,25 +229,18 @@ public class GitLabCommitSyncService {
         Long authorId = authorResolver.resolveByEmail(authorEmail, providerId);
         Long committerId = authorResolver.resolveByEmail(committerEmail, providerId);
 
-        // Upsert commit (passes null for stats — REST list endpoint doesn't provide them)
-        commitRepository.upsertCommit(
+        // The REST list supplies email addresses but no account IDs or statistics.
+        var observation = new CommitObservation(
+                repository.getId(),
                 sha,
-                Objects.requireNonNullElse(headline, ""),
+                headline,
                 body,
                 webUrl,
                 authoredAt,
                 committedAt,
-                null,
-                null,
-                null,
-                Instant.now(),
-                repository.getId(),
-                authorId,
-                committerId,
-                authorEmail,
-                committerEmail,
-                null,
-                true);
+                new CommitObservation.Actor(authorId, authorEmail),
+                new CommitObservation.Actor(committerId, committerEmail));
+        observation.storeEmailResolvedCommit(commitRepository);
 
         // Persist parent metadata when the REST payload includes parent_ids.
         // Matches GitHub's CommitMetadataEnrichmentService which backfills the

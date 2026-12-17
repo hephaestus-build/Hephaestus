@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest;
 
 import de.tum.cit.aet.hephaestus.integration.core.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -649,27 +650,17 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
 
         String htmlUrl = "https://github.com/" + repository.getNameWithOwner() + "/commit/" + info.sha();
 
-        // Defense-in-depth: git_commit.message is NOT NULL; default to empty string
-        String message = info.message() != null ? info.message() : "";
-
-        commitRepository.upsertCommit(
+        var observation = new CommitObservation(
+                repository.getId(),
                 info.sha(),
-                message,
+                info.message(),
                 info.messageBody(),
                 htmlUrl,
                 info.authoredDate(),
                 info.committedDate(),
-                info.additions(),
-                info.deletions(),
-                info.changedFiles(),
-                Instant.now(),
-                repository.getId(),
-                authorId,
-                committerId,
-                info.authorEmail(),
-                info.committerEmail(),
-                null,
-                false);
+                new CommitObservation.Actor(authorId, info.authorEmail()),
+                new CommitObservation.Actor(committerId, info.committerEmail()));
+        observation.storeProviderCommit(commitRepository, info.additions(), info.deletions(), info.changedFiles());
 
         var commitOpt = commitRepository.findByShaAndRepositoryId(info.sha(), repository.getId());
         if (commitOpt.isPresent()) {
