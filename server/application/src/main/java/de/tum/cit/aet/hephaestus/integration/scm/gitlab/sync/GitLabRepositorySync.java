@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
@@ -50,7 +51,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
  * Runs the repository phases of one GitLab scope's sync under project admission: the group milestone fan-out, then
@@ -349,19 +349,23 @@ public class GitLabRepositorySync {
                 availableTargetIds.put(repo.getId(), rtmId);
             } catch (StaleRepositoryMetadataException e) {
                 continue;
-            } catch (RepositoryNotFoundOnGitProviderException | WebClientResponseException.NotFound e) {
-                if (!admission.current(read)) continue;
-                admission.runWrite(read, () -> syncTargetProvider.recordRepositoryLoss(metadataRead));
-                if (unavailable) projectSyncService.recheckPublicAccess(read, metadataRead);
-                GitLabSyncReports.warn(
-                        handle,
-                        SyncResult.Status.ABORTED_ERROR,
-                        SyncPhase.REPOSITORIES,
-                        "Repository metadata sync",
-                        repo.getNameWithOwner());
-                continue;
             } catch (Exception e) {
                 if (!admission.current(read)) continue;
+                var refusal = ProviderReply.refusalOf(e);
+                if (e instanceof RepositoryNotFoundOnGitProviderException
+                        || (refusal != null
+                                && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
+                                        instanceof ProviderReply.NotFound)) {
+                    admission.runWrite(read, () -> syncTargetProvider.recordRepositoryLoss(metadataRead));
+                    if (unavailable) projectSyncService.recheckPublicAccess(read, metadataRead);
+                    GitLabSyncReports.warn(
+                            handle,
+                            SyncResult.Status.ABORTED_ERROR,
+                            SyncPhase.REPOSITORIES,
+                            "Repository metadata sync",
+                            repo.getNameWithOwner());
+                    continue;
+                }
                 // A refused credential, rate limit, partial response or transport failure is not absence.
                 syncTargetProvider.retryUnavailableRepository(session.scopeId(), rtmId);
                 resourceErrors.put(rtmId, "Repository metadata sync failed");

@@ -4685,6 +4685,21 @@ export const FeedbackCardSchema = {
 	],
 } as const;
 
+export const FeedbackCardCopyStateSchema = {
+	type: "string",
+	enum: [
+		"NONE",
+		"STAGED",
+		"APPROVAL_REQUIRED",
+		"POSTING",
+		"READBACK_FAILED",
+		"POSTED",
+		"WITHDRAWN",
+		"DEADLINE_PASSED",
+		"WITHHELD",
+	],
+} as const;
+
 export const FeedbackCheckSchema = {
 	type: "object",
 	properties: {
@@ -4911,6 +4926,22 @@ export const FeedbackCopyReadbackSchema = {
 export const FeedbackCopyStateSchema = {
 	type: "string",
 	enum: ["PLANNED", "WRITE_STARTED", "POSTED", "FAILED", "WITHHELD", "RETRACTED"],
+} as const;
+
+export const FeedbackCopySummarySchema = {
+	type: "object",
+	description:
+		"What a practice-page card says about its copy on the work before the person opens the copy.",
+	properties: {
+		deadline: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackCardCopyState",
+		},
+	},
+	required: ["deadline", "state"],
 } as const;
 
 export const FeedbackDecisionSchema = {
@@ -10817,6 +10848,16 @@ export const PracticePageFeedbackSchema = {
 				},
 			],
 		},
+		copy: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackCopySummary",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		evidence: {
 			type: "array",
 			items: {
@@ -10882,6 +10923,7 @@ export const PracticePageFeedbackSchema = {
 		"cleanWork",
 		"closedAt",
 		"closedBy",
+		"copy",
 		"evidence",
 		"groupName",
 		"groupSlug",

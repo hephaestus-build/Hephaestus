@@ -1057,6 +1057,18 @@ export const zFeedbackAccountRef = z.object({
 	id: z.int(),
 });
 
+export const zFeedbackCardCopyState = z.enum([
+	"NONE",
+	"STAGED",
+	"APPROVAL_REQUIRED",
+	"POSTING",
+	"READBACK_FAILED",
+	"POSTED",
+	"WITHDRAWN",
+	"DEADLINE_PASSED",
+	"WITHHELD",
+]);
+
 /**
  * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
  */
@@ -1144,6 +1156,14 @@ export const zFeedbackCopyState = z.enum([
 	"WITHHELD",
 	"RETRACTED",
 ]);
+
+/**
+ * What a practice-page card says about its copy on the work before the person opens the copy.
+ */
+export const zFeedbackCopySummary = z.object({
+	deadline: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	state: zFeedbackCardCopyState,
+});
 
 export const zFeedbackDecisionAction = z.enum(["APPROVE", "REJECT", "WITHDRAW", "RESTORE"]);
 
@@ -3163,6 +3183,7 @@ export const zPracticePageFeedback = z.object({
 	cleanWork: z.array(zPracticePageCleanWork),
 	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	closedBy: zFeedbackClosedBy.nullable(),
+	copy: zFeedbackCopySummary.nullable(),
 	evidence: z.array(zPracticePageEvidence),
 	groupName: z.string().nullable(),
 	groupSlug: z.string().nullable(),

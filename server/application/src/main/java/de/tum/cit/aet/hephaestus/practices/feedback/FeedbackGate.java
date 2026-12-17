@@ -302,8 +302,32 @@ public class FeedbackGate {
     }
 
     public boolean requiresApproval(Feedback feedback) {
-        return feedback.getDestination() == FeedbackDestination.ON_WORK
-                && modes(feedback).contains(FeedbackMode.APPROVE_FIRST);
+        return requiringApproval(feedback.getWorkspaceId(), List.of(feedback)).contains(feedback.getId());
+    }
+
+    /** The pieces of one workspace that {@link #requiresApproval}, read once for all of them. */
+    public Set<UUID> requiringApproval(long workspaceId, Collection<Feedback> pieces) {
+        var onWork = pieces.stream()
+                .filter(piece -> piece.getDestination() == FeedbackDestination.ON_WORK)
+                .map(Feedback::getId)
+                .toList();
+        if (onWork.isEmpty()) return Set.of();
+        var rows = basis.findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(workspaceId, onWork);
+        var support = results
+                .findByWorkspaceIdAndIdIn(
+                        workspaceId,
+                        rows.stream().map(FeedbackBasis::getResultId).distinct().toList())
+                .stream()
+                .collect(Collectors.toMap(Result::getId, Result::getPracticeId));
+        var modes = feedbackModes.effectiveModes(
+                workspaceId, support.values().stream().distinct().toList());
+        return rows.stream()
+                .filter(row -> {
+                    Long practiceId = support.get(row.getResultId());
+                    return practiceId != null && modes.get(practiceId) == FeedbackMode.APPROVE_FIRST;
+                })
+                .map(FeedbackBasis::getFeedbackId)
+                .collect(Collectors.toSet());
     }
 
     public boolean off(Feedback feedback) {

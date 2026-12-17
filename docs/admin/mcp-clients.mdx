@@ -140,7 +140,9 @@ Each of these ends a client's access at once:
 - A change to the account's passkeys (adding, removing or recovering one, or turning personal protection on or off) ends them all.
 - A refresh token that comes back after the client renewed it ends that client's access, and the audit log records why.
 
-A demotion or removal from the workspace takes effect on the client's next call, and its next renewal ends its access.
+After a demotion or removal from the workspace, the client's next call fails and its next renewal ends its access.
+Before Hephaestus returns a trial, it checks the client's write access and your admin or owner role again.
+If either ends while the client waits, the trial can finish, but the client receives no trial result.
 
 ## Limits
 

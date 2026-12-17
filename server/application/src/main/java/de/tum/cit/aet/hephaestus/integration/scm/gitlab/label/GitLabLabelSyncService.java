@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.label;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
@@ -116,12 +118,12 @@ public class GitLabLabelSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_PROJECT_LABELS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_PROJECT_LABELS_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("first", pageSize)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "labels for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -173,6 +175,8 @@ public class GitLabLabelSyncService {
                 }
                 previousCursor = cursor;
             } while (true);
+        } catch (ProviderReply.ThrottleException throttle) {
+            rateLimitAborted = true;
         } catch (Exception e) {
             log.error("Error during label sync: scopeId={}, projectPath={}", scopeId, safeProjectPath, e);
             errorAborted = true;

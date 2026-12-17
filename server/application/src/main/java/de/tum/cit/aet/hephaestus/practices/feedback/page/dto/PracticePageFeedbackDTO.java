@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback.page.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackClosedBy;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -54,7 +55,11 @@ public record PracticePageFeedbackDTO(
         FeedbackResponseDTO response,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean withdrawn,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean unverifiedHistory) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean unverifiedHistory,
+
+        /* The copy on the work, or null when the card read knows no copy of this feedback for the reader. */
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        FeedbackCopySummaryDTO copy) {
     public PracticePageFeedbackDTO {
         evidence = List.copyOf(evidence);
         cleanWork = List.copyOf(cleanWork);
