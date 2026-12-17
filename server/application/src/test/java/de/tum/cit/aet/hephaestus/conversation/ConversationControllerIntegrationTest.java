@@ -150,6 +150,16 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .exchange();
     }
 
+    /** Sends the body as written, so a JSON escape reaches the server as the escape and Jackson decodes it. */
+    private WebTestClient.ResponseSpec askWithBody(String json) {
+        return client.post()
+                .uri("/workspaces/ask-api/conversation/turns")
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(json)
+                .exchange();
+    }
+
     private WebTestClient.BodyContentSpec get(String path) {
         return client.get()
                 .uri("/workspaces/ask-api/conversation" + path)
@@ -319,6 +329,79 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(1)
                 .jsonPath("$.content[0].turnId")
                 .isEqualTo(turn.getId().toString());
+    }
+
+    @Test
+    void shouldRefuseAQuestionWithAHalfEmojiAndStoreNothing() {
+        UUID requestId = UUID.randomUUID();
+
+        askWithBody("{\"requestId\":\"" + requestId + "\",\"text\":\"Was this fine \\ud83d?\"}")
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.text[0]")
+                .isEqualTo("Remove the broken character from your text. It cannot be stored.");
+
+        assertThat(turnRepository.findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString()))
+                .isEmpty();
+        assertThat(entryRepository.existsByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString()))
+                .isFalse();
+    }
+
+    @Test
+    void shouldRefuseAQuestionWithAHalfEmojiInItsPageContextAndStoreNothing() {
+        UUID requestId = UUID.randomUUID();
+
+        askWithBody("{\"requestId\":\"" + requestId
+                        + "\",\"text\":\"Was this fine?\",\"pageContext\":\"Pull request \\ude00\"}")
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.pageContext[0]")
+                .isEqualTo("Remove the broken character from your text. It cannot be stored.");
+
+        assertThat(turnRepository.findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldAnswerARetryOfAQuestionWithAnEmojiWithTheSameTurn() {
+        UUID requestId = UUID.randomUUID();
+        // A pair of two UTF-16 units is one character, so the text is stored as sent.
+        String text = "Was this fine \uD83D\uDE00?";
+
+        JsonNode first = Objects.requireNonNull(ask(requestId, text, null)
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+        JsonNode second = Objects.requireNonNull(ask(requestId, text, null)
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+
+        ConversationTurn turn = turnRepository
+                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
+                .orElseThrow();
+        assertThat(first.path("turn").path("id").asString())
+                .isEqualTo(turn.getId().toString());
+        assertThat(second.path("turn").path("id").asString())
+                .isEqualTo(turn.getId().toString());
+        assertThat(second.path("question").path("text").asString()).isEqualTo(text);
+        get("/entries")
+                .jsonPath("$.content.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].turnId")
+                .isEqualTo(turn.getId().toString());
+    }
+
+    @Test
+    void shouldStillAcceptAQuestionOfInvisibleCharactersOnly() {
+        // The malformed-text rule must not change whether invisible words count as a question.
+        ask(UUID.randomUUID(), "\u200b", null).expectStatus().isOk().expectBody(Void.class);
     }
 
     /** An admin switches Hephaestus off for the workspace, so admission refuses every new question. */

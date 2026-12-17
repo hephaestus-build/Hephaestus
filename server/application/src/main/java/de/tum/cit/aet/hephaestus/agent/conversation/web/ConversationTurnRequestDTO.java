@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
+import de.tum.cit.aet.hephaestus.core.web.WellFormedText;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -21,13 +22,20 @@ public record ConversationTurnRequestDTO(
         @NonNull
         UUID requestId,
 
-        @NotBlank @Schema(description = "The developer's words") @NonNull
+        @NotBlank
+        @WellFormedText
+        @Schema(
+                description =
+                        "The developer's words. Text with a broken character, such as half of an emoji, is refused"
+                                + " (400), because it cannot be stored as sent.")
+        @NonNull
         String text,
 
         @Schema(description = "Ask in the thread on this top-level message; the first reply opens the thread") @Nullable
         UUID parentEntryId,
 
         @Size(max = 500)
+        @WellFormedText
         @Schema(description = "The page the developer asks from, for example \"Pull request #421 in acme/web\"")
         @Nullable
         String pageContext,

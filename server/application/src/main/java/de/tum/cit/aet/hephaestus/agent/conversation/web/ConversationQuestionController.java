@@ -46,6 +46,13 @@ public class ConversationQuestionController {
                     + "answers waits as a follow-up. Repeating a requestId returns the first submission.")
     @ApiResponse(responseCode = "200", description = "The stored question and its turn")
     @ApiResponse(
+            responseCode = "400",
+            description = "The question holds a broken character, such as half of an emoji, and nothing is stored",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
             responseCode = "409",
             description =
                     "Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was "

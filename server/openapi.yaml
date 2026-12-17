@@ -10822,6 +10822,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ConversationSubmission"
           description: The stored question and its turn
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The question holds a broken character, such as half of an\
+            \ emoji, and nothing is stored"
         "409":
           content:
             application/problem+json:
@@ -24065,7 +24072,9 @@ components:
             \ returns the first submission, so a retried request never asks twice."
         text:
           type: string
-          description: The developer's words
+          description: "The developer's words. Text with a broken character, such\
+            \ as half of an emoji, is refused (400), because it cannot be stored as\
+            \ sent."
           minLength: 1
       required:
       - requestId

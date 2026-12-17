@@ -3073,7 +3073,8 @@ export const ConversationTurnRequestSchema = {
 		},
 		text: {
 			type: "string",
-			description: "The developer's words",
+			description:
+				"The developer's words. Text with a broken character, such as half of an emoji, is refused (400), because it cannot be stored as sent.",
 			minLength: 1,
 		},
 	},

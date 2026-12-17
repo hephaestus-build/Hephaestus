@@ -17,7 +17,7 @@ import tools.jackson.databind.ValueDeserializer;
 
 /**
  * A person's own words, stored as sent: they hold a character that a reader sees, and nothing that storage refuses or
- * changes. PostgreSQL refuses a null character in text, and the driver turns a lone surrogate into a question mark.
+ * changes. PostgreSQL refuses a null character in text, and a lone surrogate is the {@link WellFormedText} rule.
  *
  * <p>The field also publishes the pattern {@code [\\s\\S]*\\S[\\s\\S]*} with the same message. On the server that pattern
  * sees only ASCII spaces, so this checks the other spaces and the invisible characters, and the answer names each
@@ -70,16 +70,16 @@ public @interface OwnWords {
         }
 
         private static boolean unstorable(int codePoint) {
-            return codePoint == 0 || Character.getType(codePoint) == Character.SURROGATE;
+            return codePoint == 0 || WellFormedText.Validator.loneSurrogate(codePoint);
         }
 
         // A space, a control character, a format character, a default-ignorable code point or the Braille blank shows
-        // nothing alone.
+        // nothing alone. A lone surrogate is already refused as unstorable.
         private static boolean visible(int codePoint) {
             if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) return false;
             if (codePoint == BRAILLE_BLANK || defaultIgnorable(codePoint)) return false;
             int type = Character.getType(codePoint);
-            return type != Character.CONTROL && type != Character.FORMAT && type != Character.SURROGATE;
+            return type != Character.CONTROL && type != Character.FORMAT;
         }
     }
 

@@ -1624,7 +1624,7 @@ export type ConversationTurnRequest = {
 	 */
 	requestId: string;
 	/**
-	 * The developer's words
+	 * The developer's words. Text with a broken character, such as half of an emoji, is refused (400), because it cannot be stored as sent.
 	 */
 	text: string;
 };
@@ -20641,6 +20641,10 @@ export type SubmitConversationTurnData = {
 };
 
 export type SubmitConversationTurnErrors = {
+	/**
+	 * The question holds a broken character, such as half of an emoji, and nothing is stored
+	 */
+	400: ProblemDetail;
 	/**
 	 * Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was used for another message, the parent cannot have a thread, or something attached is not available to the developer now (conversation-rejected)
 	 */
