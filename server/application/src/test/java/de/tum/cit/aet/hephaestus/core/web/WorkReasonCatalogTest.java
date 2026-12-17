@@ -85,6 +85,7 @@ class WorkReasonCatalogTest {
     void shouldKeepRefusalsFailuresAndUnknownEffectsDistinct() {
         assertThat(WorkReason.TEAM_AI_NOT_PERMITTED.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.DUPLICATE.conclusion()).isEqualTo(Conclusion.WITHHELD);
+        assertThat(WorkReason.DIVERTED.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.PREPARATION_FAILED.conclusion()).isEqualTo(Conclusion.FAILED);
         assertThat(ConversationTurn.FailureReason.UNKNOWN.workReason().conclusion())
                 .isEqualTo(Conclusion.FAILED);

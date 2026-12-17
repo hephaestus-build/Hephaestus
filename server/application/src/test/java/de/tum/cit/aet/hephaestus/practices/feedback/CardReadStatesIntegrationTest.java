@@ -2,12 +2,19 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardCopyState;
+import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
@@ -28,17 +35,21 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
@@ -68,6 +79,23 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     SqlStatementCounter statements;
+
+    @MockitoSpyBean
+    ResultVisibilityPolicy resultVisibility;
+
+    /**
+     * Evidence authorization has its own tests. A fixture result has no capture custody and its item no repository, so
+     * the real policy shows none of it. Here the page shows each result it reads, so a card on evidence is a full card.
+     * Every other check of the policy stays real.
+     */
+    @BeforeEach
+    void showTheEvidence() {
+        doAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
+                        .map(ResultFacts::id)
+                        .collect(Collectors.toSet()))
+                .when(resultVisibility)
+                .permitsShown(anyLong(), anyCollection(), any(SourceUsePurpose.class));
+    }
 
     @Test
     void shouldShowACommandOnlyInTheWorkspaceOfItsFeedback() {
@@ -103,10 +131,12 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldSummarizeManyCardsWithTheStatementsOfOne() {
         var ids = new ArrayList<UUID>(List.of(replacedThenStaged()));
-        var one = statements.measure(() -> cards.summaries(workspace.getId(), developerId, ids));
+        var one = statements.measure(
+                () -> cards.copies(workspace.getId(), developerId, ids, false).summaries());
         for (int more = 0; more < 3; more++) ids.add(replacedThenStaged());
 
-        var many = statements.measure(() -> cards.summaries(workspace.getId(), developerId, ids));
+        var many = statements.measure(
+                () -> cards.copies(workspace.getId(), developerId, ids, false).summaries());
 
         assertThat(many.value())
                 .containsOnlyKeys(ids)
@@ -150,6 +180,27 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(Instant.parse(card.path("deadlineAt").asString())).isEqualTo(deadline);
         assertWords(card.path("words"));
         assertStatedProblem(card.path("problems"), result.getId());
+    }
+
+    /** The same staged copy as above, on a card whose evidence the page does not show: the card shows no words. */
+    @Test
+    void shouldReadStagedWithoutWordsOrProblemsOnACopyOnlyCard() {
+        var result = negativeResult();
+        var page = copyOnlyPage(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.READY, null, null);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
+        bind(onWork, result);
+        Instant deadline = AT.plus(Duration.ofHours(2));
+        sendQueue.queueBySeal(onWork, deadline);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("STAGED");
+        assertThat(Instant.parse(card.path("deadlineAt").asString())).isEqualTo(deadline);
+        assertThat(card.path("words").path("summary").isMissingNode()).isTrue();
+        assertThat(card.path("words").path("notes").isEmpty()).isTrue();
+        assertThat(card.path("problems").isEmpty()).isTrue();
     }
 
     @Test
@@ -1241,7 +1292,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     /** The practice page's summary states what the card does: its state and a staged copy's deadline. */
     private void assertSummary(Feedback page, JsonNode card) {
-        var summary = Objects.requireNonNull(cards.summaries(workspace.getId(), developerId, List.of(page.getId()))
+        var summary = Objects.requireNonNull(cards.copies(workspace.getId(), developerId, List.of(page.getId()), false)
+                .summaries()
                 .get(page.getId()));
         assertThat(summary.state().name()).isEqualTo(card.path("copyState").asString());
         var deadline = card.path("deadlineAt");
@@ -1300,8 +1352,18 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         return id;
     }
 
-    /** A practice-page feedback, which names no item in production: its review does (§ 11 G9). */
+    /**
+     * A practice-page feedback with a result the page shows as its evidence, so its card is a full card: it shows the
+     * words and problems of its copy. A practice-page feedback names no item in production: its review does (§ 11 G9).
+     */
     private Feedback page(UUID review, FeedbackState state, @Nullable Instant deliveredAt) {
+        var page = copyOnlyPage(review, state, deliveredAt);
+        bind(page, negativeResult());
+        return page;
+    }
+
+    /** A practice-page feedback without evidence the page shows, so its card is copy-only. */
+    private Feedback copyOnlyPage(UUID review, FeedbackState state, @Nullable Instant deliveredAt) {
         return save(row(UUID.randomUUID(), review, FeedbackDestination.PRACTICE_PAGE, state, null)
                 .itemId(null)
                 .deliveredAt(deliveredAt));

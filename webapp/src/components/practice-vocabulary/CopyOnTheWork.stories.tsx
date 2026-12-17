@@ -464,6 +464,102 @@ export const Withdraw = meta.story({
 	},
 });
 
+/**
+ * The card shows only its copy, because the page no longer shows the feedback. The person took the
+ * copy off the work; the section says when, and nothing of the page keeping the feedback.
+ */
+export const CopyOnlyWithdrawn = meta.story({
+	args: {
+		copyOnly: true,
+		state: {
+			status: "ready",
+			copy: {
+				revision: REVISION,
+				allowedCommands: ["POST_EXACT"],
+				copyState: "WITHDRAWN",
+				item: ITEM,
+				words: { notes: [] },
+				withdrawnAt: hoursBefore(2),
+				withdrawnBy: "PERSON",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("You took the copy off the work.")).toBeVisible();
+		await expect(canvas.getByText(/Taken off .+\.$/u)).toBeVisible();
+		await expect(canvas.queryByText(/practice page keeps/u)).toBeNull();
+	},
+});
+
+/**
+ * Put the copy back from a card that shows only its copy. The person never read the words on this
+ * card, so the button and its preview speak of the copy, not of words.
+ */
+export const CopyOnlyPutBack = meta.story({
+	args: CopyOnlyWithdrawn.input.args,
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.queryByRole("button", { name: "Post these exact words" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Put the copy back on the work" }));
+		const dialog = await screenDialog("Put the copy back on the work?");
+		await expect(
+			dialog.getByText(
+				"Hephaestus posts the same copy on the work again. The card shows whether it is on it.",
+			),
+		).toBeVisible();
+		await expect(dialog.queryByText(/words/u)).toBeNull();
+		await userEvent.click(dialog.getByRole("button", { name: "Put the copy back on the work" }));
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "POST_EXACT" }, REVISION);
+	},
+});
+
+/** While the copy goes back on the work, a card that shows only its copy says so without speaking of words. */
+export const CopyOnlyPuttingBack = meta.story({
+	args: {
+		copyOnly: true,
+		state: {
+			status: "ready",
+			copy: {
+				revision: REVISION,
+				allowedCommands: [],
+				pendingCommand: { command: "POST_EXACT" },
+				copyState: "WITHDRAWN",
+				item: ITEM,
+				words: { notes: [] },
+				withdrawnAt: hoursBefore(2),
+				withdrawnBy: "PERSON",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent(
+			"Putting the copy back on the work…",
+		);
+		await expect(canvas.queryByText(/words/u)).toBeNull();
+		await expect(
+			canvas.queryByRole("button", { name: "Put the copy back on the work" }),
+		).toBeNull();
+	},
+});
+
+/** Withdraw from a card that shows only its copy: the preview says what leaves the work, and nothing of the page. */
+export const CopyOnlyWithdraw = meta.story({
+	args: {
+		copyOnly: true,
+		state: {
+			status: "ready",
+			copy: { ...postedCopy(), problems: [], allowedCommands: ["WITHDRAW"] },
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Withdraw" }));
+		const dialog = await screenDialog("Withdraw the copy from the work?");
+		await expect(dialog.getByText("These copies are removed from the work.")).toBeVisible();
+		await expect(dialog.queryByText(/practice page keeps/u)).toBeNull();
+		await userEvent.click(dialog.getByRole("button", { name: "Withdraw" }));
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "WITHDRAW" }, REVISION);
+	},
+});
+
 /** Post these exact words previews exactly the words that go on the work. */
 export const PostExactWords = meta.story({
 	args: {

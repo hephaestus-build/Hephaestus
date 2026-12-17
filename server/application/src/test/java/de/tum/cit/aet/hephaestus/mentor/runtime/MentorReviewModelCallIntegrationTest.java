@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -194,7 +195,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 "UPDATE workspace_llm_model SET pricing_mode = 'PRICED', per_1m_input_usd = 2, per_1m_output_usd = 8"
                         + " WHERE id = ?",
                 modelId);
-        var route = FrozenRoute.workspace(seeds.workspace(), modelId, connectionId);
+        var route = FrozenRoute.workspace(seeds.workspace(), ModelCatalog.WORKSPACE, modelId, connectionId);
 
         attempts = transactional(new ReviewKindRules(
                 reviewRows,

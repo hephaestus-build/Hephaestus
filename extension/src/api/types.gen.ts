@@ -5535,11 +5535,36 @@ export type PracticeItemTypeOption = {
 
 export type PracticeLevel = "ITEM" | "MEMBER";
 
+/**
+ * One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only
+ * the work and the copy on it, when the page cannot show the words but the copy is still live.
+ */
+export type PracticePageCard =
+	| ({
+			kind: "FEEDBACK" | "REPLACED";
+	  } & PracticePageFeedback)
+	| ({
+			kind: "COPY_ONLY";
+	  } & PracticePageCopyOnly);
+
 export type PracticePageCleanWork = {
 	item: ItemRef;
 	recordedAt: string;
 	resultId: string;
 	reviewId: string;
+};
+
+/**
+ * A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:
+ * only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
+ * no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.
+ */
+export type PracticePageCopyOnly = {
+	copy: FeedbackCopySummary;
+	id: string;
+	item: ItemRef;
+	kind: "COPY_ONLY";
+	preparedAt: string;
 };
 
 export type PracticePageEvidence = {
@@ -5550,6 +5575,10 @@ export type PracticePageEvidence = {
 	summary: string | null;
 };
 
+/**
+ * A card whose words the page shows. <code>REPLACED</code> is replaced feedback that the page keeps for its answer: the
+ * card shows its words and that answer, and offers no answer controls.
+ */
 export type PracticePageFeedback = {
 	body: string | null;
 	cleanNeeded: number;
@@ -5562,6 +5591,7 @@ export type PracticePageFeedback = {
 	groupSlug: string | null;
 	headline: string;
 	id: string;
+	kind: "FEEDBACK" | "REPLACED";
 	nextStep: string | null;
 	practiceName: string;
 	practiceSlug: string;
@@ -9639,7 +9669,7 @@ export type Trial = {
 	status: ReviewStatus;
 	stopReason?: ReviewStopReason;
 	/**
-	 * why the practice ended without an outcome, when it did
+	 * why the outcome is unavailable
 	 */
 	withheldReason?: string;
 };
@@ -23910,7 +23940,7 @@ export type GetOwnPracticePageFeedbackResponses = {
 	/**
 	 * OK
 	 */
-	200: Array<PracticePageFeedback>;
+	200: Array<PracticePageCard>;
 };
 
 export type GetOwnPracticePageFeedbackResponse =

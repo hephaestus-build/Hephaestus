@@ -92,10 +92,11 @@ public class SlackParticipantConsentService {
         }
         if (!recorded) return false;
 
-        // Ingestion may have linked the author's account before it released the consent lock.
+        // Ingestion may have linked the author's account before it released the consent lock. The erasure follows the
+        // account that holds the Slack link, also after a disconnect disabled it.
         Long targetAccount = accountId == null
                 ? identities
-                        .resolveAccountId(workspaceId, slackTeamId, slackUserId)
+                        .resolveLinkHolderAccountId(slackTeamId, slackUserId)
                         .orElse(null)
                 : accountId;
         erasure.erasePerson(workspaceId, targetAccount, slackUserId);

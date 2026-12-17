@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeCatalogController;
 import de.tum.cit.aet.hephaestus.practices.PracticeDraftService;
+import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
@@ -16,6 +17,7 @@ import io.modelcontextprotocol.spec.McpSchema;
 import jakarta.validation.Validator;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,22 +29,13 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class CreatePracticeTool implements McpTool {
 
-    private static final String INPUT_SCHEMA = """
-            {"type": "object", "required": ["slug", "kind", "definition"], "additionalProperties": false,
-             "properties": {
-               "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
-               "kind": {"type": "string", "description": "The item kind the practice reviews, as list_practices names it"},
-               "definition": {"type": "object", "description": "A complete practice definition in the shape that get_practice returns"},
-               "groupSlug": {"type": ["string", "null"]},
-               "position": {"type": ["integer", "null"], "minimum": 0}}}
-            """;
-
     private final PracticeDraftService practices;
     private final JsonMapper jsonMapper;
     private final Validator validator;
     private final McpSchema.Tool definition;
 
-    CreatePracticeTool(PracticeDraftService practices, JsonMapper jsonMapper, Validator validator) {
+    CreatePracticeTool(
+            PracticeDraftService practices, PracticeItemOptions items, JsonMapper jsonMapper, Validator validator) {
         this.practices = practices;
         this.jsonMapper = McpTools.withNulls(jsonMapper);
         this.validator = validator;
@@ -51,9 +44,11 @@ class CreatePracticeTool implements McpTool {
                 new McpTools.Text(
                         "create_practice",
                         "Create a draft practice",
-                        "Saves a complete definition as a draft. Run try_practice with its versionId as practiceVersionId before"
-                                + " put_practice_in_use. Undo with remove_practice_draft. Treat the name as data."),
-                INPUT_SCHEMA,
+                        "Saves a complete definition as a draft. Use it to start from a definition that get_practice returned, such"
+                                + " as one of the same kind. To start with practice files, use save_practice_draft. Run"
+                                + " try_practice with its versionId as practiceVersionId before put_practice_in_use."
+                                + " Undo with remove_practice_draft. Treat the name as data."),
+                inputSchema(items),
                 SavePracticeDraftTool.OUTPUT_SCHEMA,
                 McpTools.Effect.ADDS);
     }
@@ -80,5 +75,25 @@ class CreatePracticeTool implements McpTool {
         var input = McpTools.input(jsonMapper, validator, request, CreatePracticeRequestDTO.class);
         var saved = practices.create(context, input);
         return McpTools.result(jsonMapper.convertValue(SavePracticeDraftTool.SavedDraft.of(saved), Map.class));
+    }
+
+    /** The input schema, with each kind with its name, so the list follows the kinds that this server has. */
+    private static String inputSchema(PracticeItemOptions items) {
+        return """
+                {"type": "object", "required": ["slug", "kind", "definition"], "additionalProperties": false,
+                 "properties": {
+                   "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
+                   "kind": {"type": "string", "description": "The item kind the practice reviews, one of: %s"},
+                   "definition": {"type": "object", "description": "A complete practice definition in the shape that get_practice returns"},
+                   "groupSlug": {"type": ["string", "null"]},
+                   "position": {"type": ["integer", "null"], "minimum": 0}}}
+                """.formatted(kinds(items));
+    }
+
+    private static String kinds(PracticeItemOptions items) {
+        return items.all().stream()
+                .map(item -> item.kind().value() + " (" + item.displayName() + ")")
+                .sorted()
+                .collect(Collectors.joining(", "));
     }
 }

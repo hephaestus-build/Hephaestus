@@ -65,9 +65,10 @@ import tools.jackson.databind.ObjectMapper;
  * The live streams of developers' Hephaestus conversations on this replica ({@code docs/contributor/unified-pi-runtime.mdx}
  * § Live updates). Changes arrive with ids only, through the replica's one {@link ConversationLedgerNotifications}
  * connection. One reader thread loads each change once and hands the same event to every stream of its developer in
- * the order it read them, so a stream never receives an older state after a newer one. A stream that falls too far
- * behind, or missed notifications, gets a new snapshot instead. Each read is of one developer's own rows, with the
- * stream's account bound as the owner of its transaction, and only for a developer who has a stream open here.
+ * the order it read them, so a stream never receives an older state after a newer one. A new stream receives changes
+ * only after its snapshot, which that thread reads later and so already holds every earlier change. A stream that falls
+ * too far behind, or missed notifications, gets a new snapshot instead. Each read is of one developer's own rows, with
+ * the stream's account bound as the owner of its transaction, and only for a developer who has a stream open here.
  *
  * <p>Every frame except the transport retry hint is admitted on its own (SCREEN-CONTRACTS-1.0 § 4).
  * A stream stamps the account's authority when it opens
@@ -436,8 +437,15 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             recipients.forEach(stream -> send(stream, hint));
             return;
         }
-        if (snapshotStream != null) failedReads.remove(developer);
-        frame.ifPresent(event -> recipients.forEach(stream -> send(stream, event)));
+        frame.ifPresent(event -> {
+            if (snapshotStream != null) {
+                failedReads.remove(developer);
+                send(snapshotStream, event);
+                snapshotStream.snapshotQueued = true;
+            } else {
+                recipients.stream().filter(stream -> stream.snapshotQueued).forEach(stream -> send(stream, event));
+            }
+        });
     }
 
     /** Built once, sent to many streams: a built event is immutable, a builder is not. */
@@ -694,6 +702,9 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         final Deque<Event> queue = new ArrayDeque<>();
         final AtomicBoolean closed = new AtomicBoolean();
         volatile boolean ending;
+
+        /** Only the reader accesses this flag. The first snapshot includes any changes the reader skipped. */
+        boolean snapshotQueued;
 
         /** Guarded by {@link #queue}: a writer is sending this stream's queue. */
         boolean draining;

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -183,7 +184,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         seeds = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
-        route = FrozenRoute.workspace(seeds.workspace(), 11L, 12L);
+        route = FrozenRoute.workspace(seeds.workspace(), ModelCatalog.WORKSPACE, 11L, 12L);
         admission = new RouteAdmission.Admitted(route);
         admissions = 0;
         routesNow = true;
@@ -258,7 +259,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         lapse(first);
         AttemptLease second = claim();
         assertThat(second.leaseEpoch()).isEqualTo(first.leaseEpoch() + 1);
-        admission = new RouteAdmission.Admitted(FrozenRoute.workspace(seeds.workspace(), 21L, 22L));
+        admission =
+                new RouteAdmission.Admitted(FrozenRoute.workspace(seeds.workspace(), ModelCatalog.WORKSPACE, 21L, 22L));
         assertThat(prepare(second)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
         assertThat(admissions).isOne();
 
@@ -371,7 +373,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         prepare(lease);
 
-        assertThat(current(credential(lease, FrozenRoute.workspace(seeds.workspace(), 11L, 99L))))
+        assertThat(current(
+                        credential(lease, FrozenRoute.workspace(seeds.workspace(), ModelCatalog.WORKSPACE, 11L, 99L))))
                 .isFalse();
         // Follow-up 6: the payer is part of the route, as the connection is.
         assertThat(current(payer(lease, AttemptCredential.PayerKind.PERSONAL_PURSE, null)))
@@ -429,7 +432,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         MentorReviewFixture racing = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
         seeds = racing;
-        route = FrozenRoute.workspace(racing.workspace(), 11L, 12L);
+        route = FrozenRoute.workspace(racing.workspace(), ModelCatalog.WORKSPACE, 11L, 12L);
         admission = new RouteAdmission.Admitted(route);
         AttemptLease lease = leased();
         prepare(lease);
@@ -664,7 +667,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The proxy's send fence runs the send only while the lease holds the attempt on its frozen route, with the owner's
-     * authority: never before prepare froze the route, never on another connection, and never after the lease lapsed
+     * authority: never before prepare froze the route, never on another connection or on the other catalog's model
+     * with the same ids, and never after the lease lapsed
      * or consent was withdrawn.
      */
     @Test
@@ -673,25 +677,27 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         var sent = new AtomicInteger();
         Runnable send = sent::incrementAndGet;
 
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         prepare(lease);
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 99L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 99L, send))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch() + 1, 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.INSTANCE, 11L, 12L, send))
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch() + 1, ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(0);
 
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .isEqualTo(MentorDispatchFence.Admission.SENT);
         assertThat(sent).hasValue(1);
 
         owner.update("UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?", seeds.account());
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         owner.update("UPDATE account SET ai_choice = 'CLOUD' WHERE id = ?", seeds.account());
         lapse(lease);
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(1);
     }
@@ -718,7 +724,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 receipt);
         var sent = new AtomicInteger();
         Runnable send = sent::incrementAndGet;
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .isEqualTo(MentorDispatchFence.Admission.SENT);
 
         owner.update(
@@ -726,17 +732,17 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                         + " SELECT gen_random_uuid(), p.id, ?, '', 'ERASED' FROM identity_provider p"
                         + " WHERE p.type = 'GITHUB' AND p.server_url = 'https://github.com'",
                 subject);
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .as("a person erased after the read")
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
 
         owner.update(
                 "UPDATE person_evidence_copy SET payload = jsonb_set(payload, '{identities}', '[]') WHERE id = ?",
                 receipt);
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .isEqualTo(MentorDispatchFence.Admission.SENT);
         owner.update("UPDATE person_evidence_copy SET state = 'ERASED', payload = '{}'::jsonb WHERE id = ?", receipt);
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .as("a revoked receipt")
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(2);
@@ -753,16 +759,16 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         prepare(lease);
         var sent = new AtomicInteger();
         Runnable send = sent::incrementAndGet;
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .isEqualTo(MentorDispatchFence.Admission.SENT);
 
         owner.update(
                 "UPDATE work_place_handoff SET expires_at = now() - interval '1 second' WHERE job_id = ?", sealedJob);
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .as("an expired handoff")
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         owner.update("DELETE FROM work_place_handoff WHERE job_id = ?", sealedJob);
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .as("a removed handoff")
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(1);
@@ -778,7 +784,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         prepare(lease);
         var sent = new AtomicInteger();
         Runnable send = sent::incrementAndGet;
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .isEqualTo(MentorDispatchFence.Admission.SENT);
 
         owner.update(
@@ -789,7 +795,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                         + " FROM review r WHERE r.id = ?",
                 request(lease).get("review_id"));
 
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, send))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(1);
     }
@@ -1120,6 +1126,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(attemptRow(late.attemptId()))
                 .containsEntry("route_payer", "WORKSPACE")
                 .containsEntry("route_workspace_id", seeds.workspace())
+                .containsEntry("route_model_catalog", "WORKSPACE")
                 .containsEntry("route_model_id", 11L)
                 .containsEntry("route_connection_id", 12L);
 
@@ -1134,6 +1141,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         assertThat(placeCurrent(late, 11L, 12L))
                 .hasValueSatisfying(review -> assertThat(review.reviewId()).isEqualTo(sealed.review()));
+        assertThat(placeCurrent(late, ModelCatalog.INSTANCE, 11L, 12L))
+                .as("the instance catalog's model with the same ids")
+                .isEmpty();
         assertThat(placeCurrent(late, 21L, 12L)).as("another model").isEmpty();
         assertThat(placeCurrent(late, 11L, 22L)).as("another connection").isEmpty();
         assertThat(placeCurrent(
@@ -1150,7 +1160,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .as("an earlier epoch")
                 .isEmpty();
         var sent = new AtomicInteger();
-        assertThat(dispatch.send(late.attemptId(), late.leaseEpoch(), 11L, 12L, sent::incrementAndGet))
+        assertThat(dispatch.send(
+                        late.attemptId(), late.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, sent::incrementAndGet))
                 .isEqualTo(MentorDispatchFence.Admission.SENT);
         assertThat(sent).hasValue(1);
 
@@ -1186,7 +1197,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("route_model_id", null);
         assertThat(request(lease)).containsEntry("state", "FAILED").containsEntry("end_reason", "REVIEW_NOT_COMPLETED");
         var sent = new AtomicInteger();
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, sent::incrementAndGet))
+        assertThat(dispatch.send(
+                        lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, sent::incrementAndGet))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(0);
     }
@@ -1215,7 +1227,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("state", "FAILED")
                 .containsEntry("end_reason", "REVIEW_NOT_COMPLETED");
         var sent = new AtomicInteger();
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, sent::incrementAndGet))
+        assertThat(dispatch.send(
+                        lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, sent::incrementAndGet))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(0);
     }
@@ -1235,7 +1248,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         WorkPlaceAttemptLease lease = placeClaim(place);
         assertThat(placePrepare(lease)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
         var sent = new AtomicInteger();
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, sent::incrementAndGet))
+        assertThat(dispatch.send(
+                        lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, sent::incrementAndGet))
                 .isEqualTo(MentorDispatchFence.Admission.SENT);
 
         if (why.equals("superseded")) {
@@ -1253,7 +1267,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
         }
 
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, sent::incrementAndGet))
+        assertThat(dispatch.send(
+                        lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, sent::incrementAndGet))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(1);
     }
@@ -1422,7 +1437,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         assertThat(placeCurrent(lease, 11L, 12L)).isEmpty();
         var sent = new AtomicInteger();
-        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, sent::incrementAndGet))
+        assertThat(dispatch.send(
+                        lease.attemptId(), lease.leaseEpoch(), ModelCatalog.WORKSPACE, 11L, 12L, sent::incrementAndGet))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(0);
     }
@@ -1476,11 +1492,16 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         return inTransaction(() -> places.commit(lease, outcome));
     }
 
-    /** The work place's fence, under the copy fence as the send holds it. */
+    /** The work place's fence for a workspace model, under the copy fence as the send holds it. */
     private Optional<SealedReviewRef> placeCurrent(WorkPlaceAttemptLease lease, long model, long connection) {
+        return placeCurrent(lease, ModelCatalog.WORKSPACE, model, connection);
+    }
+
+    private Optional<SealedReviewRef> placeCurrent(
+            WorkPlaceAttemptLease lease, ModelCatalog catalog, long model, long connection) {
         return inTransaction(() -> {
             copies.holdForCapture();
-            return places.current(lease.place(), lease.attemptId(), lease.leaseEpoch(), model, connection);
+            return places.current(lease.place(), lease.attemptId(), lease.leaseEpoch(), catalog, model, connection);
         });
     }
 
@@ -1503,6 +1524,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 lease.attemptId(),
                 lease.leaseEpoch(),
                 lease.leaseToken(),
+                frozen.catalog(),
                 frozen.modelId(),
                 frozen.connectionId(),
                 AttemptCredential.PayerKind.valueOf(frozen.payer().name()),
@@ -1517,6 +1539,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 lease.attemptId(),
                 lease.leaseEpoch(),
                 lease.leaseToken(),
+                route.catalog(),
                 route.modelId(),
                 route.connectionId(),
                 payer,

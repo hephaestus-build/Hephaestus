@@ -3,14 +3,23 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
+import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
+import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
@@ -25,21 +34,29 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** {@code POST_EXACT} on the card (CARD-COMMANDS § 4.3, § 12); {@code CardCommandReverseIntegrationTest} restores. */
@@ -53,6 +70,47 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
 
     @Autowired
     WorkCopyGenerationRepository generations;
+
+    // The mocks of CardOfReplacedFeedbackIntegrationTest, so that both share one reviewed context.
+    @MockitoBean
+    CurrentDeveloperLookup currentDeveloper;
+
+    @MockitoBean
+    RegisteredItemLabels itemLabels;
+
+    @MockitoBean
+    ResultVisibilityPolicy resultVisibility;
+
+    @MockitoBean
+    PracticePageFeedbackRouter pageRouter;
+
+    @MockitoSpyBean
+    Clock clock;
+
+    /**
+     * Evidence authorization has its own tests. The fixture's result has no capture custody, so the real policy admits
+     * none of it: here the page shows the evidence of each card, which is then a full card. A card that shows only its
+     * copy posts no missed words; {@code CardOfReplacedFeedbackIntegrationTest} proves it.
+     */
+    @BeforeEach
+    void readAsThePerson() {
+        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(developerId));
+        when(currentDeveloper.currentDeveloperIdElseThrow()).thenReturn(developerId);
+        when(resultVisibility.asOneRead(anyLong(), any()))
+                .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
+        when(resultVisibility.permitsShown(anyLong(), anyCollection(), any(SourceUsePurpose.class)))
+                .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
+                        .map(ResultFacts::id)
+                        .collect(Collectors.toSet()));
+    }
+
+    /** Each card of this class rests on the review's result, so the page shows its words. */
+    @Override
+    UUID page(UUID review) {
+        UUID page = super.page(review);
+        bind(feedback.findById(page).orElseThrow(), supportingResult);
+        return page;
+    }
 
     /** The confirmation takes the place of the seal's deadline, and the composed words post unchanged (ADR 0122). */
     @Test

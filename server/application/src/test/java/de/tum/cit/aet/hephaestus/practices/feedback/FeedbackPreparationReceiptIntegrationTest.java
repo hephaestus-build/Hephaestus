@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDige
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackService;
+import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
@@ -521,7 +522,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var quiet = compositionDraft(FeedbackPackageFixtures.quiet(destination, result));
         assertThat(nothingNew.id()).isEqualTo(quiet.id());
         assertThat(nothingNew.basis()).containsExactlyElementsOf(quiet.basis());
-        assertThat(firstStaffRead(nothingNew)).isEqualTo(firstStaffRead(quiet));
+        assertSameBytes(firstStaffRead(nothingNew), firstStaffRead(quiet));
     }
 
     @Test
@@ -786,8 +787,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(excluded).containsExactly(problem);
         var excludedResults = excluded.stream().map(ignored -> answered.getId()).collect(Collectors.toSet());
         var kept = all.stream().filter(id -> !excludedResults.contains(id)).collect(Collectors.toSet());
-        assertThat(cardStaffRead(card, new PageAnswerWindow(cutoff, kept), all, kept, answered, problem, firstRead))
-                .isEqualTo(before);
+        assertSameBytes(
+                cardStaffRead(card, new PageAnswerWindow(cutoff, kept), all, kept, answered, problem, firstRead),
+                before);
     }
 
     @Test
@@ -899,7 +901,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 permittedForDelivery = original.stream()
                         .filter(id -> !id.equals(occurrence.getId()))
                         .collect(Collectors.toSet());
-            var shown = page.getOwnPracticePageFeedback(ws).stream()
+            var shown = pageCards(ws).stream()
                     .filter(row -> row.id().equals(card.id()))
                     .findFirst();
             if (firstRead == FirstRead.INCORRECT_MARK) {
@@ -1104,7 +1106,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     private void assertRetainedClosure(UUID cardId, Instant answeredAt, FeedbackResponseDTO currentResponse) {
-        assertThat(page.getOwnPracticePageFeedback(workspace.getId()).stream()
+        assertThat(pageCards(workspace.getId()).stream()
                         .filter(card -> card.id().equals(cardId)))
                 .singleElement()
                 .satisfies(card -> {
@@ -1143,7 +1145,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, next.id()))
                     .extracting(FeedbackBasis::getResultId)
                     .contains(earlierEvidence.getId());
-            var cards = page.getOwnPracticePageFeedback(ws);
+            var cards = pageCards(ws);
             var evidence =
                     cards.stream()
                             .filter(card -> card.id().equals(next.id()))
@@ -1205,7 +1207,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     .resolution(resolution)
                     .createdAt(Instant.now())
                     .build());
-            assertThat(staffBytes(draft.id())).isEqualTo(before);
+            assertSameBytes(staffBytes(draft.id()), before);
         }
     }
 
@@ -1244,6 +1246,19 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     .isNull();
             return staffBytes(draft.id());
         }));
+    }
+
+    /**
+     * Asserts that two staff reads are the same bytes. Each array must decode to UTF-8 text and back without loss, so
+     * equal text means equal bytes. A failure then prints both reads in full: AssertJ cuts the middle out of a long
+     * array, and the difference is often there.
+     */
+    private static void assertSameBytes(byte[] actual, byte[] expected) {
+        var actualText = new String(actual, StandardCharsets.UTF_8);
+        var expectedText = new String(expected, StandardCharsets.UTF_8);
+        assertThat(actualText.getBytes(StandardCharsets.UTF_8)).isEqualTo(actual);
+        assertThat(expectedText.getBytes(StandardCharsets.UTF_8)).isEqualTo(expected);
+        assertThat(actualText).isEqualTo(expectedText);
     }
 
     private String conversationNotFound(UUID id) {
@@ -1746,7 +1761,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     void shouldProjectTheReportedCardFieldsThroughPreparationIntoThePracticePageDto() throws IOException {
         var fixture = cardFixture();
         UUID proposal = preparedCard(fixture);
-        var card = page.getOwnPracticePageFeedback(workspace.getId()).stream()
+        var card = pageCards(workspace.getId()).stream()
                 .filter(row -> row.id().equals(proposal))
                 .findFirst()
                 .orElseThrow();
@@ -1808,10 +1823,16 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         return proposal.id();
     }
 
-    private List<UUID> ownCardIds() {
-        return page.getOwnPracticePageFeedback(workspace.getId()).stream()
-                .map(row -> row.id())
+    /** The cards of the person's practice page that show the words of their feedback. */
+    private List<PracticePageFeedbackDTO> pageCards(long workspaceId) {
+        return page.getOwnPracticePageFeedback(workspaceId).stream()
+                .filter(PracticePageFeedbackDTO.class::isInstance)
+                .map(PracticePageFeedbackDTO.class::cast)
                 .toList();
+    }
+
+    private List<UUID> ownCardIds() {
+        return pageCards(workspace.getId()).stream().map(row -> row.id()).toList();
     }
 
     private void practiceFeedbackMode(String mode) {
@@ -2030,7 +2051,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     private ItemRefDTO evidenceItem(UUID feedbackId) {
-        var card = page.getOwnPracticePageFeedback(workspace.getId()).stream()
+        var card = pageCards(workspace.getId()).stream()
                 .filter(row -> row.id().equals(feedbackId))
                 .findFirst()
                 .orElseThrow();

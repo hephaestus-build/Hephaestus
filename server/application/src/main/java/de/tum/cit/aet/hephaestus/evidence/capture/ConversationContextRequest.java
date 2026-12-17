@@ -37,6 +37,14 @@ public record ConversationContextRequest(
 
         /** A mirrored repository ({@code repository.id}) whose words the document at {@code file} holds. */
         void repository(long repositoryId, String file);
+
+        /**
+         * Whether the turn reads the entries of every surface. A turn that reads one surface gets no words that a
+         * conversation answer showed: that answer can be on another surface (ADR 0123 decision 4).
+         */
+        default boolean everySurface() {
+            return true;
+        }
     }
 
     public ConversationContextRequest(

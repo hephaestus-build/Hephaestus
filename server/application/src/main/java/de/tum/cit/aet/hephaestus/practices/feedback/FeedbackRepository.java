@@ -307,24 +307,67 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
             @Param("ready") FeedbackState ready,
             @Param("delivered") FeedbackState delivered);
 
+    /**
+     * The practice-page feedback of these people that their page reads: the current feedback, and each replaced one
+     * that the page keeps for its answer.
+     */
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id IN (:developerIds)
           AND f.destination = 'PRACTICE_PAGE'
-          AND (f.state IN ('READY','DELIVERED') OR (
-            f.state = 'REPLACED' AND EXISTS (
-              SELECT 1 FROM feedback successor
-              JOIN LATERAL (
-                SELECT r.resolution, r.created_at FROM feedback_response r
-                WHERE r.workspace_id = f.workspace_id AND r.feedback_id = f.id
-                  AND r.created_at < successor.created_at
-                ORDER BY r.created_at DESC, r.id DESC LIMIT 1
-              ) answer ON answer.resolution IN ('ADDRESSED','NOT_APPLICABLE')
-              WHERE successor.workspace_id = f.workspace_id AND successor.replaces_id = f.id)))
-          AND\s""" + TeamAudience.FEEDBACK + """
+          AND (f.state IN ('READY','DELIVERED') OR (\s""" + KEPT_FOR_ITS_ANSWER + """
+          )) AND\s""" + TeamAudience.FEEDBACK + """
         ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)
     List<Feedback> findReadablePracticePage(
             @Param("workspaceId") long workspaceId, @Param("developerIds") Collection<Long> developerIds);
+
+    /** A replaced feedback {@code f} that the practice page keeps for the answer given before its replacement came. */
+    String KEPT_FOR_ITS_ANSWER = """
+        f.state = 'REPLACED' AND EXISTS (
+          SELECT 1 FROM feedback successor
+          JOIN LATERAL (
+            SELECT r.resolution, r.created_at FROM feedback_response r
+            WHERE r.workspace_id = f.workspace_id AND r.feedback_id = f.id
+              AND r.created_at < successor.created_at
+            ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+          ) answer ON answer.resolution IN ('ADDRESSED','NOT_APPLICABLE')
+          WHERE successor.workspace_id = f.workspace_id AND successor.replaces_id = f.id)
+        """;
+
+    /** Which of these feedback the practice page keeps for its answer ({@link #KEPT_FOR_ITS_ANSWER}). */
+    @Query(value = """
+        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (:ids)
+          AND f.destination = 'PRACTICE_PAGE' AND\s""" + KEPT_FOR_ITS_ANSWER + """
+          AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
+    List<UUID> findKeptForItsAnswer(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
+    /**
+     * The practice-page feedback of the person, current or replaced, about the work of these reviews. With {@code
+     * withLiveCopies}, also about each work where the person has a copy in any state: a copy keeps its card while a send
+     * of it runs, while it offers a command, and while the page shows why its newest command was refused, and the card
+     * service decides that from its rows. The read locks nothing, so it holds no replaced feedback.
+     */
+    @Query(value = """
+        SELECT f.* FROM feedback f JOIN review r ON r.workspace_id = f.workspace_id AND r.id = f.review_id
+        WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId
+          AND f.destination = 'PRACTICE_PAGE' AND f.state IN ('READY','DELIVERED','REPLACED')
+          AND (r.item_id IN (
+                SELECT own.item_id FROM review own
+                WHERE own.workspace_id = :workspaceId AND own.id = ANY(CAST(:reviewIds AS uuid[])))
+            OR (CAST(:withLiveCopies AS boolean) AND r.item_id IN (
+                SELECT work.item_id FROM feedback w
+                JOIN review work ON work.workspace_id = w.workspace_id AND work.id = w.review_id
+                JOIN feedback_copy c ON c.workspace_id = w.workspace_id AND c.feedback_id = w.id
+                WHERE w.workspace_id = :workspaceId AND w.person_account_id = :developerId
+                  AND w.destination = 'ON_WORK')))
+          AND\s""" + TeamAudience.FEEDBACK + """
+        ORDER BY f.created_at DESC, f.id DESC
+        """, nativeQuery = true)
+    List<Feedback> findPracticePageOnTheSameWork(
+            @Param("workspaceId") long workspaceId,
+            @Param("developerId") long developerId,
+            @Param("reviewIds") UUID[] reviewIds,
+            @Param("withLiveCopies") boolean withLiveCopies);
 
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId
