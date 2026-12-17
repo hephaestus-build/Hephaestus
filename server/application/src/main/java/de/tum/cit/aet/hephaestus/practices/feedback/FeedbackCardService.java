@@ -117,7 +117,7 @@ public class FeedbackCardService {
         // The authorized page fixes the workspace for this read and any command on the card.
         owners.ofWorkspaceJob(workspaceId);
         var row = carded.row();
-        var facts = facts(workspaceId, row == null ? List.of() : List.of(row));
+        var facts = facts(workspaceId, developerId, row == null ? List.of() : List.of(row));
         var status = row == null ? Status.of(FeedbackCardCopyState.NONE) : status(row, developerId, facts);
         if (!held(carded, status.state(), developerId, facts)) throw unknown(feedbackId);
         // A card whose words the page does not show shows only its copy: none of the copy's words or problems either.
@@ -161,6 +161,7 @@ public class FeedbackCardService {
         var carded = carded(workspaceId, developerId, feedbackIds, withLiveCopies);
         var facts = facts(
                 workspaceId,
+                developerId,
                 carded.cards().values().stream()
                         .map(Carded::row)
                         .filter(Objects::nonNull)
@@ -294,7 +295,7 @@ public class FeedbackCardService {
     private boolean live(FeedbackCardCopyState state, Feedback row, long developerId, Facts facts) {
         // As for a replaced card, which offers only these two commands: posting words that missed their deadline is not
         // a command on a copy that reached the work.
-        return facts.openSend(row).isPresent()
+        return facts.runningSend(row)
                 || !offered(state, row, true, developerId, facts).isEmpty();
     }
 
@@ -306,7 +307,8 @@ public class FeedbackCardService {
             Set<UUID> incorrectCopies,
             Map<UUID, FeedbackSend> sendsById,
             Set<UUID> approvalRequired,
-            Map<UUID, CardCommand> newestCommandsById) {
+            Map<UUID, CardCommand> newestCommandsById,
+            Set<UUID> outrun) {
 
         List<FeedbackCopy> copies(Feedback row) {
             return copiesById.getOrDefault(row.getId(), List.of());
@@ -321,6 +323,14 @@ public class FeedbackCardService {
         Optional<FeedbackSend> openSend(Feedback row) {
             return Optional.ofNullable(sendsById.get(row.getId()))
                     .filter(send -> send.getState() != FeedbackSendState.DONE);
+        }
+
+        /**
+         * Whether a send of the copy is pending or running and can still write: a send that a newer send outran before
+         * its first write never writes ({@link FeedbackCopyWalk#outrun}).
+         */
+        boolean runningSend(Feedback row) {
+            return openSend(row).isPresent() && !outrun.contains(row.getId());
         }
 
         /** Whether the newest command on the copy was refused, and the page still shows it as a closed card. */
@@ -358,21 +368,36 @@ public class FeedbackCardService {
      * The facts of these rows, with the newest command on each copy: a refused one keeps every card of the copy on the
      * page for a while.
      */
-    private Facts facts(long workspaceId, List<Feedback> rows) {
-        if (rows.isEmpty()) return new Facts(Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Set.of(), Map.of());
+    private Facts facts(long workspaceId, long developerId, List<Feedback> rows) {
+        if (rows.isEmpty())
+            return new Facts(Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Set.of(), Map.of(), Set.of());
         var ids = rows.stream().map(Feedback::getId).distinct().toList();
         // The authorized page fixes the workspace, as for a card read: commands are rows of its owner.
         owners.ofWorkspaceJob(workspaceId);
         var newestCommands = commands.findNewest(workspaceId, ids).stream()
                 .collect(Collectors.toMap(CardCommand::getCopyFeedbackId, Function.identity()));
+        var own = walk.ownCopies(workspaceId, ids);
+        var current = sends.current(workspaceId, ids);
+        // A send outruns another only before that one's first write, so only a send whose copies wrote nothing is
+        // asked.
+        var unwritten = ids.stream()
+                .filter(id -> {
+                    var send = current.get(id);
+                    return send != null
+                            && send.getState() != FeedbackSendState.DONE
+                            && own.getOrDefault(id, List.of()).stream()
+                                    .allMatch(copy -> copy.getWriteStartedAt() == null && copy.getPostedAt() == null);
+                })
+                .toList();
         return new Facts(
-                walk.ownCopies(workspaceId, ids),
+                own,
                 visibility.history(workspaceId, ids),
                 visibility.withdrawnAt(workspaceId, ids).keySet(),
                 walk.incorrectCopies(workspaceId, ids),
-                sends.current(workspaceId, ids),
+                current,
                 gate.requiringApproval(workspaceId, rows),
-                newestCommands);
+                newestCommands,
+                walk.outrun(workspaceId, developerId, unwritten));
     }
 
     /**

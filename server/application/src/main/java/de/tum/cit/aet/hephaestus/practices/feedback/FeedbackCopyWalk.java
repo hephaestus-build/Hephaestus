@@ -152,6 +152,18 @@ class FeedbackCopyWalk {
         return next;
     }
 
+    /**
+     * The on-work feedback among these whose send a newer send outran: a send of the same copy lane took a higher
+     * generation before any of their copies started a write. The send fence then refuses their send when it runs
+     * ({@code FeedbackSendTransactions#belowFloor}), so it never writes.
+     */
+    Set<UUID> outrun(long workspaceId, long developerId, Collection<UUID> unwritten) {
+        if (unwritten.isEmpty()) return Set.of();
+        return feedback.findSuperseded(workspaceId, unwritten, developerId).stream()
+                .map(FeedbackRepository.Superseded::getReplacedId)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
     /** The copies of these on-work feedback that rest on a result marked incorrect. */
     Set<UUID> incorrectCopies(long workspaceId, Collection<UUID> ids) {
         return copies.incorrectCopyIdsOf(workspaceId, ids);
