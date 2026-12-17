@@ -106,7 +106,8 @@ public class GitHubCollaboratorSyncService {
     public record CollaboratorListing(
             Outcome outcome,
             List<ListedCollaborator> collaborators,
-            @Nullable Instant listedFrom) {
+            @Nullable Instant listedFrom,
+            long generation) {
 
         public enum Outcome {
             COMPLETE,
@@ -126,7 +127,7 @@ public class GitHubCollaboratorSyncService {
         }
 
         static CollaboratorListing stopped(Outcome outcome, List<ListedCollaborator> collaborators) {
-            return new CollaboratorListing(outcome, collaborators, null);
+            return new CollaboratorListing(outcome, collaborators, null, 0);
         }
     }
 
@@ -336,7 +337,8 @@ public class GitHubCollaboratorSyncService {
             return new CollaboratorListing(
                     internal ? CollaboratorListing.Outcome.NOT_LISTABLE : CollaboratorListing.Outcome.COMPLETE,
                     fetched,
-                    listedFrom);
+                    listedFrom,
+                    repository.getReadersGeneration());
         } catch (InstallationNotFoundException e) {
             // Re-throw to abort the entire sync operation
             observations.readersUnlisted(repositoryId);
@@ -388,7 +390,7 @@ public class GitHubCollaboratorSyncService {
         // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
         Instant listedFrom = Objects.requireNonNull(listing.listedFrom());
         CollaboratorWrite written = Objects.requireNonNull(transactionTemplate.execute(
-                status -> writeCollaborators(repositoryId, listing.collaborators(), listedFrom)));
+                status -> writeCollaborators(repositoryId, listing.collaborators(), listedFrom, listing.generation())));
         log.info(
                 "Completed collaborator sync: repoId={}, collaboratorCount={}, removedCount={}",
                 repositoryId,
@@ -404,14 +406,13 @@ public class GitHubCollaboratorSyncService {
      * repository.
      */
     private CollaboratorWrite writeCollaborators(
-            Long repositoryId, List<ListedCollaborator> fetched, Instant listedFrom) {
+            Long repositoryId, List<ListedCollaborator> fetched, Instant listedFrom, long generation) {
         Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) {
             return new CollaboratorWrite(0, 0);
         }
-        // Stamping first takes the repository row lock: concurrent listings then replace the collaborators one after
-        // another, and each sees the rows that the one before it committed.
-        observations.readersListed(repositoryId, listedFrom);
+        // Claim the generation before writing any user or collaborator.
+        if (!observations.readersListed(repositoryId, listedFrom, generation)) return new CollaboratorWrite(0, 0);
         long providerId = Objects.requireNonNull(repository.getProvider().getId());
         Set<Long> syncedUserIds = new HashSet<>();
         int synced = 0;

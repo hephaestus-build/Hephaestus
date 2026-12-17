@@ -479,6 +479,7 @@ config:
   # Set the matching FIGMA_OAUTH_CLIENT_SECRET key in the release Secret.
   figma:
     oauthClientId: ""
+    allowAccountCreation: false
   gitlab:
     enabled: false
     oauthClientId: ""

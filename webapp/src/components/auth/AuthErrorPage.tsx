@@ -39,6 +39,21 @@ const ERROR_COPY = new Map<string, { title: string; description: string }>([
 		},
 	],
 	[
+		"no_account",
+		{
+			title: "No account is connected to this Figma account",
+			description:
+				"Sign in another way, then connect Figma in User settings under Connected accounts.",
+		},
+	],
+	[
+		"connection_failed",
+		{
+			title: "We could not finish with Figma",
+			description: "Try again. If it keeps failing, contact your instance operator.",
+		},
+	],
+	[
 		"account_blocked",
 		{
 			title: "This account is blocked",

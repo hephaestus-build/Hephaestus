@@ -262,7 +262,13 @@
       "name": "hephaestus.auth.login-providers.figma.client-id",
       "type": "java.lang.String",
       "sourceType": "de.tum.cit.aet.hephaestus.core.auth.AuthProperties",
-      "description": "Client ID of the instance Figma app. Set it with the client secret to offer account linking in User settings. Startup creates the provider only if it is absent."
+      "description": "Client ID of the instance Figma app. Set it with the client secret to offer Figma sign-in and account linking. Startup creates the provider only if it is absent."
+    },
+    {
+      "name": "hephaestus.auth.login-providers.figma.allow-account-creation",
+      "type": "java.lang.Boolean",
+      "sourceType": "de.tum.cit.aet.hephaestus.core.auth.AuthProperties",
+      "description": "Whether a first Figma sign-in creates an account. When false, only a person who connected Figma in User settings can sign in with it. This applies at every sign-in, including to a provider that already exists."
     },
     {
       "name": "hephaestus.auth.login-providers.figma.client-secret",

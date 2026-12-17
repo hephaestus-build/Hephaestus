@@ -173,6 +173,16 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     @Query("SELECT i FROM Identity i JOIN FETCH i.account WHERE i.account.id IN :accountIds ORDER BY i.id")
     List<Identity> findByAccountIds(@Param("accountIds") Collection<Long> accountIds);
 
+    /** Whether an active account holds an enabled link in the provider's namespace. */
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT FROM identity i
+                JOIN account a ON a.id = i.account_id
+                WHERE i.provider_id = :providerId AND i.disabled_at IS NULL AND a.status = 'ACTIVE'
+            )
+            """, nativeQuery = true)
+    boolean existsActiveLinkOfActiveAccount(@Param("providerId") long providerId);
+
     /** Whether the account holds the exact active link; it takes no lock, because the account row guards an unlink. */
     @Query(value = """
             SELECT EXISTS (
