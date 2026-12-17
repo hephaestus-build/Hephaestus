@@ -3209,6 +3209,54 @@ describe("the choice that Hephaestus offers the team", () => {
 		);
 	});
 
+	it("shows no button while the decisions of its problem are read, then shows it", async () => {
+		serve([choiceEntry()]);
+		const answer = deferred<Response>();
+		let asked = false;
+		server.use(
+			decisionsOf(
+				new Map([
+					[
+						PROBLEM,
+						async () => {
+							asked = true;
+							return answer.promise;
+						},
+					],
+				]),
+			),
+		);
+		const choice = await openChoice();
+		await waitFor(() => expect(asked).toBe(true), ROUTE_RENDER_WAIT);
+		await nextFrame();
+
+		// A press would seed a form that the page cannot yet fill with the decision it replaces.
+		expect(optionsOf(choice)).toStrictEqual([OPTION_ONE, OPTION_TWO]);
+		expect(within(choice).queryByRole("button")).toBeNull();
+
+		answer.resolve(HttpResponse.json([RECORDED]));
+		await within(choice).findByRole("button", { name: "Record a decision" }, ROUTE_RENDER_WAIT);
+	});
+
+	it("shows no button until the page knows the team's name, then shows it", async () => {
+		serve([choiceEntry()]);
+		const team = deferred();
+		server.use(
+			http.get(TEAM_PROJECT, async () => {
+				await team.promise;
+				return HttpResponse.json({ id: TEAM, name: "Wayfinding", members: [] });
+			}),
+		);
+		const choice = await openChoice();
+		// The decisions answered, and the form still has no team to name.
+		await waitFor(() => expect(reads).toContain("decisions"), ROUTE_RENDER_WAIT);
+		await nextFrame();
+		expect(within(choice).queryByRole("button")).toBeNull();
+
+		team.resolve();
+		await within(choice).findByRole("button", { name: "Record a decision" }, ROUTE_RENDER_WAIT);
+	});
+
 	it("shows its options and no button for a problem that the page does not list", async () => {
 		serve([choiceEntry("0c000000-0000-4000-8000-0000000000ff")]);
 		const choice = await openChoice();

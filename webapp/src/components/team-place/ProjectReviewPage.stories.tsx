@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -5,7 +6,6 @@ import { AskTeamQuestionForm } from "./AskTeamQuestionForm";
 import { ACTED_ON_RECORD } from "./decision-fixtures";
 import {
 	CHOICE_MESSAGE,
-	CHOICE_POINT,
 	DISCUSSION,
 	LATER_REVIEW_THREAD,
 	QUESTION,
@@ -17,11 +17,12 @@ import { ProblemDecisionAction } from "./ProblemDecisionAction";
 import {
 	type ProjectObservation,
 	ProjectReviewPage,
+	type ProjectReviewPageProps,
 	type ProjectReviewState,
 	DISCUSSION_HEADING_ID,
 	REVIEW_HEADING_ID,
 } from "./ProjectReviewPage";
-import { RecordTeamDecisionForm } from "./RecordTeamDecisionForm";
+import { type RecordDecisionError, RecordTeamDecisionForm } from "./RecordTeamDecisionForm";
 import { TakeBackTeamQuestion } from "./TakeBackTeamQuestion";
 import type { TeamMemberWords } from "./team-place-entries";
 import { TeamDecisionList } from "./TeamDecisionList";
@@ -203,7 +204,6 @@ export const DiscussionLoading = meta.story({
 	play: async ({ canvas }) => {
 		const discussion = canvas.getByRole("region", { name: "Discussion" });
 		await expect(within(discussion).queryByRole("listitem")).toBeNull();
-		await expect(canvas.queryByRole("region", { name: "A choice for the team" })).toBeNull();
 		await expect(
 			canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li > span" }),
 		).toBeVisible();
@@ -225,7 +225,6 @@ export const DiscussionError = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The discussion could not load")).toBeVisible();
-		await expect(canvas.queryByRole("region", { name: "A choice for the team" })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Observations" })).toBeVisible();
 	},
@@ -526,7 +525,7 @@ const WITH_CHOICE: ProjectReviewState = {
 
 /** A post without a choice shows none: the options and their button appear only where the server sent a choice. */
 export const WithoutChoice = meta.story({
-	args: { recordChoice: () => fn() },
+	args: { choiceAction: () => () => undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("region", { name: "A choice for the team" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Record a decision" })).toBeNull();
@@ -534,43 +533,68 @@ export const WithoutChoice = meta.story({
 });
 
 /**
+ * Stands in for the route: a press on the choice opens the form of the choice's problem, under that problem. The note
+ * is empty, so no option fills it.
+ */
+function PageWithChoiceForm({
+	recordError,
+	...args
+}: ProjectReviewPageProps & { recordError?: RecordDecisionError }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<ProjectReviewPage
+			{...args}
+			choiceAction={() => () => setOpen(true)}
+			problemDecision={(problem) => (
+				<ProblemDecisionAction hasDecision={false} open={open} onOpenChange={setOpen}>
+					<RecordTeamDecisionForm
+						problemSummary={problem.summary}
+						teamName="Journey"
+						draft={{ state: "OPEN", note: "" }}
+						onDraftChange={fn()}
+						onRecord={fn()}
+						prompt
+						recordError={recordError}
+					/>
+				</ProblemDecisionAction>
+			)}
+		/>
+	);
+}
+
+/**
  * The mentor's post offers the team a choice, under the post. The options are proposals: the button opens the
- * problem's form and records nothing.
+ * problem's form with the prompt and an empty note, and records nothing.
  */
 export const WithChoice = meta.story({
-	args: { state: WITH_CHOICE, recordChoice: () => fn() },
-	play: async ({ canvas }) => {
+	args: { state: WITH_CHOICE },
+	render: (args) => <PageWithChoiceForm {...args} />,
+	play: async ({ canvas, userEvent }) => {
 		const choice = canvas.getByRole("region", { name: "A choice for the team" });
 		await expect(optionsOf(choice)).toHaveLength(2);
 		await expect(
 			within(choice).getByText("Verify the current step-free route to the return point."),
 		).toBeVisible();
 		await expect(within(choice).getByRole("group", { name: "Cited in the work" })).toBeVisible();
-		await expect(within(choice).getByRole("button", { name: "Record a decision" })).toBeVisible();
+		await expect(canvas.queryByRole("form", { name: "Record a team decision" })).toBeNull();
+
+		await userEvent.click(within(choice).getByRole("button", { name: "Record a decision" }));
+
+		const form = await canvas.findByRole("form", { name: "Record a team decision" });
+		const note = within(form).getByRole("textbox", { name: "Note" });
+		await expect(note).toHaveValue("");
+		await expect(note).toHaveAttribute("placeholder", expect.stringContaining("What will you try"));
+		await expect(within(choice).queryByRole("form")).toBeNull();
 	},
 });
 
-/** The choice is about a problem that this page does not list, so it shows its options and no button. */
-export const ChoiceForUnlistedProblem = meta.story({
-	args: {
-		state: {
-			...READY,
-			discussion: {
-				status: "ready",
-				entries: [
-					{
-						kind: "MENTOR",
-						message: {
-							...CHOICE_MESSAGE,
-							choicePoint: { ...CHOICE_POINT, problemId: "p1000000-0000-4000-8000-0000000000ff" },
-						},
-					},
-				],
-			},
-		},
-		// The route finds no form for the problem and returns nothing.
-		recordChoice: () => undefined,
-	},
+/**
+ * The page has no form for the choice's problem, so the choice shows its options and no button. The route decides
+ * that: it covers a problem that the review does not list, one whose decisions the server will not show, and one
+ * whose decisions are not read yet.
+ */
+export const ChoiceWithoutForm = meta.story({
+	args: { state: WITH_CHOICE, choiceAction: () => undefined },
 	play: async ({ canvas }) => {
 		const choice = canvas.getByRole("region", { name: "A choice for the team" });
 		await expect(optionsOf(choice)).toHaveLength(2);
@@ -579,36 +603,23 @@ export const ChoiceForUnlistedProblem = meta.story({
 });
 
 /**
- * The form that a choice opened, after a Record that the server refused: the problem's form shows the prompt and an
- * empty note that none of the options filled, and says why nothing was recorded.
+ * The form that a choice opened, after a Record that the server refused: the choice stays on the page with its
+ * options, and the form under the problem says why nothing was recorded.
  */
 export const ChoiceDecisionRefused = meta.story({
-	args: {
-		state: WITH_CHOICE,
-		recordChoice: () => fn(),
-		problemDecision: (problem) => (
-			<ProblemDecisionAction hasDecision={false} open onOpenChange={fn()}>
-				<RecordTeamDecisionForm
-					problemSummary={problem.summary}
-					teamName="Journey"
-					draft={{ state: "OPEN", note: "" }}
-					onDraftChange={fn()}
-					onRecord={fn()}
-					prompt
-					recordError="SUPERSEDED"
-				/>
-			</ProblemDecisionAction>
-		),
-	},
-	play: async ({ canvas }) => {
-		const form = canvas.getByRole("form", { name: "Record a team decision" });
+	args: { state: WITH_CHOICE },
+	render: (args) => <PageWithChoiceForm {...args} recordError="SUPERSEDED" />,
+	play: async ({ canvas, userEvent }) => {
+		const choice = canvas.getByRole("region", { name: "A choice for the team" });
+		await userEvent.click(within(choice).getByRole("button", { name: "Record a decision" }));
+
+		const form = await canvas.findByRole("form", { name: "Record a team decision" });
 		await expect(
 			within(form).getByText(
 				"Someone recorded a newer decision. Check it, then record yours again.",
 			),
 		).toBeVisible();
-		const note = within(form).getByRole("textbox", { name: "Note" });
-		await expect(note).toHaveValue("");
-		await expect(note).toHaveAttribute("placeholder", expect.stringContaining("What will you try"));
+		await expect(optionsOf(choice)).toHaveLength(2);
+		await expect(form.closest("li")).toHaveTextContent("The caregiver from the brief has no lane.");
 	},
 });

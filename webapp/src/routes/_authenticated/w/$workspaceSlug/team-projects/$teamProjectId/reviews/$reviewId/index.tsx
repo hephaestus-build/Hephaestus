@@ -168,6 +168,10 @@ function ProjectReviewRoute() {
 	);
 	// A form names the team that reads the record.
 	const teamName = team.data?.name;
+	// A problem's form can open once the read of its decisions has answered. That read answers only for a problem that
+	// the review lists and the server shows, so this one test also covers a problem that is not listed or not shown.
+	// The problem's own button and the choice on that problem share it.
+	const formReady = (problemId: string) => answered.has(problemId);
 	// A form opens from its problem's button or from the choice that Hephaestus offers on that problem. Either way it
 	// starts on the decision that the page shows, with no note: only the member writes one.
 	const openForm = (problemId: string) => {
@@ -218,7 +222,7 @@ function ProjectReviewRoute() {
 								return <ProblemDecisionUnavailable />;
 							}
 							// A form replaces the decision that the page shows, so it waits for the problem's own read.
-							if (!answered.has(problem.id)) {
+							if (!formReady(problem.id)) {
 								return null;
 							}
 							const current = currentDecisions.get(problem.id);
@@ -272,10 +276,9 @@ function ProjectReviewRoute() {
 							);
 						}
 			}
-			recordChoice={choiceRecorder({
-				open: teamName !== undefined,
-				hasForm: (problemId) =>
-					problemFacts.has(problemId) && !unavailable.has(problemId) && answered.has(problemId),
+			choiceAction={choiceActionFor({
+				enabled: teamName !== undefined,
+				formReady,
 				hasDraft: (problemId) => record.draftOf(problemId) !== undefined,
 				openForm,
 			})}
@@ -303,26 +306,25 @@ function ProjectReviewRoute() {
 }
 
 /**
- * What opens the form of a choice's problem, or nothing when the page has no form for it. The gates are those of the
- * problem's own button: the review lists the problem, the server shows its decisions, and the page has read them. An
+ * What a member does about a choice: opens the form of its problem, or nothing while the page has no form for it. An
  * open form keeps the member's words, and focus moves to the problem, where its form is.
  */
-function choiceRecorder({
-	open,
-	hasForm,
+function choiceActionFor({
+	enabled,
+	formReady,
 	hasDraft,
 	openForm,
 }: {
-	open: boolean;
-	hasForm: (problemId: string) => boolean;
+	enabled: boolean;
+	formReady: (problemId: string) => boolean;
 	hasDraft: (problemId: string) => boolean;
 	openForm: (problemId: string) => void;
-}): ProjectReviewPageProps["recordChoice"] {
-	if (!open) {
+}): ProjectReviewPageProps["choiceAction"] {
+	if (!enabled) {
 		return undefined;
 	}
 	return ({ problemId }) =>
-		hasForm(problemId)
+		formReady(problemId)
 			? () => {
 					if (!hasDraft(problemId)) {
 						openForm(problemId);

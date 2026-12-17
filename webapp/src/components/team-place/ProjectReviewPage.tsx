@@ -75,10 +75,10 @@ export interface ProjectReviewPageProps {
 	/** What a member does about one problem, such as opening the form that records a decision on it. */
 	problemDecision?: (problem: ProjectProblem, observation: ProjectObservation) => ReactNode;
 	/**
-	 * What opens the form that records a decision on the problem of a choice that Hephaestus offers. Nothing when the
-	 * page shows no form for that problem, so the choice shows its options without a button.
+	 * What a member does about a choice that Hephaestus offers: opens the form that records a decision on the choice's
+	 * problem. Nothing when the page has no form for that problem, so the choice shows its options without a button.
 	 */
-	recordChoice?: (choicePoint: TeamChoicePointData) => (() => void) | undefined;
+	choiceAction?: (choicePoint: TeamChoicePointData) => (() => void) | undefined;
 	/** Withdraws the reviewed version. Shown only while the version's content is. */
 	withdraw?: ReactElement;
 	/** The form that asks Hephaestus in the discussion. Shown below the messages once they have loaded. */
@@ -96,7 +96,7 @@ export function ProjectReviewPage({
 	state,
 	decisions,
 	problemDecision,
-	recordChoice,
+	choiceAction,
 	withdraw,
 	askQuestion,
 	memberMessageAction,
@@ -111,7 +111,7 @@ export function ProjectReviewPage({
 						state={state}
 						decisions={decisions}
 						problemDecision={problemDecision}
-						recordChoice={recordChoice}
+						choiceAction={choiceAction}
 						withdraw={withdraw}
 						askQuestion={askQuestion}
 						memberMessageAction={memberMessageAction}
@@ -133,7 +133,7 @@ function ReviewBody({
 	state,
 	decisions,
 	problemDecision,
-	recordChoice,
+	choiceAction,
 	withdraw,
 	askQuestion,
 	memberMessageAction,
@@ -142,7 +142,7 @@ function ReviewBody({
 	| "state"
 	| "decisions"
 	| "problemDecision"
-	| "recordChoice"
+	| "choiceAction"
 	| "withdraw"
 	| "askQuestion"
 	| "memberMessageAction"
@@ -206,7 +206,7 @@ function ReviewBody({
 					>
 						<Discussion
 							state={state.discussion}
-							recordChoice={recordChoice}
+							choiceAction={choiceAction}
 							askQuestion={askQuestion}
 							memberMessageAction={memberMessageAction}
 						/>
@@ -230,12 +230,12 @@ const ANSWER_STATE_TEXT: Readonly<Record<TeamQuestionAnswerState, string>> = {
 
 function Discussion({
 	state,
-	recordChoice,
+	choiceAction,
 	askQuestion,
 	memberMessageAction,
 }: { state: ProjectDiscussionState } & Pick<
 	ProjectReviewPageProps,
-	"recordChoice" | "askQuestion" | "memberMessageAction"
+	"choiceAction" | "askQuestion" | "memberMessageAction"
 >) {
 	const keepFocusOnDiscussion = useFocusOnLeave(DISCUSSION_HEADING_ID);
 	switch (state.status) {
@@ -277,7 +277,7 @@ function Discussion({
 											{entry.message.choicePoint !== undefined && (
 												<ChoicePoint
 													choicePoint={entry.message.choicePoint}
-													record={recordChoice}
+													choiceAction={choiceAction}
 												/>
 											)}
 										</TeamMentorMessage>
@@ -295,13 +295,14 @@ function Discussion({
 
 function ChoicePoint({
 	choicePoint,
-	record,
+	choiceAction,
 }: {
 	choicePoint: TeamChoicePointData;
-	record: ProjectReviewPageProps["recordChoice"];
+	choiceAction: ProjectReviewPageProps["choiceAction"];
 }) {
-	const open = record?.(choicePoint);
-	return <TeamChoicePoint choicePoint={choicePoint} onRecordDecision={open && (() => open())} />;
+	return (
+		<TeamChoicePoint choicePoint={choicePoint} onRecordDecision={choiceAction?.(choicePoint)} />
+	);
 }
 
 /** Where Hephaestus's answer to a question stands, and what the reader can do with the message. */
@@ -372,7 +373,7 @@ function Observations({
 												id={problemAnchorId(problem.id)}
 												tabIndex={-1}
 												dir="auto"
-												className="focus-visible:outline-hidden"
+												className="rounded-sm focus:ring-2 focus:ring-ring focus-visible:outline-hidden"
 											>
 												{problem.summary}
 											</span>
