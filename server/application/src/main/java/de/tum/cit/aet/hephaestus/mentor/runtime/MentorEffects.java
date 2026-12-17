@@ -425,7 +425,7 @@ class MentorEffects {
         Instant writtenAt = effects.databaseClock();
         for (Candidate original : candidates) {
             // A notice is never withdrawn: its key repeats, and a re-armed notice can stand for an earlier one that may
-            // be in Slack under the same marker. Its retract waits until the notice settles, then removes the post.
+            // be in Slack under the same key. Its retract waits until the notice settles, then removes the post.
             boolean notice = EffectKind.RETENTION_NOTICE.name().equals(original.getKind());
             if (original.getOutcome() == null && !notice && unsent(original)) {
                 // The withdrawal waits for a wire proof that holds the original until its write began. An action that

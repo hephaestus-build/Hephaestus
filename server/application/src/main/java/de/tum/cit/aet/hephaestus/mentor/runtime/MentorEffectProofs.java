@@ -129,13 +129,18 @@ public class MentorEffectProofs implements MentorEffectProof {
             if (effect == null) return Optional.<RestoreReadback>empty();
             Route route = route(effect);
             if (effect.getKind() != EffectKind.RETRACT) {
-                return Optional.of(new RestoreReadback(effect.getKind(), route, effect.getMarker(), null));
+                return Optional.of(
+                        new RestoreReadback(effect.getKind(), route, effect.getEffectKey(), effect.getMarker(), null));
             }
             // A retract has its original's owner, so the same binding reads the original.
             return Optional.ofNullable(effect.getRetractsEffectId())
                     .flatMap(original -> effects.effectOf(original, ownerKind))
                     .map(original -> new RestoreReadback(
-                            EffectKind.RETRACT, route, original.getMarker(), original.getOutcomeProviderRef()));
+                            EffectKind.RETRACT,
+                            route,
+                            original.getEffectKey(),
+                            original.getMarker(),
+                            original.getOutcomeProviderRef()));
         }));
     }
 

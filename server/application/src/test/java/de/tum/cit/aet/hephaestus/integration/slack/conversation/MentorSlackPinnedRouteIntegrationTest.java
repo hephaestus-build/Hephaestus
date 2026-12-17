@@ -296,7 +296,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                         "marker-" + ref.effectId()),
                 // An erasure has no age limit, and this receipt is as old as the fixture's question.
                 new RenderProjection.Retract(
-                        new EffectRef(UUID.randomUUID()), "original-marker", "110.000001", RetractReason.ERASURE));
+                        new EffectRef(UUID.randomUUID()), "original-key", "110.000001", RetractReason.ERASURE));
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))
                 .thenAnswer(call -> Optional.of(new ObservationTarget(

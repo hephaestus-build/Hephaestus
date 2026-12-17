@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.settings.spi.RestoreBarrierQuery;
@@ -49,9 +50,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
- * The restore barrier over live mentor effects, against PostgreSQL: each one is read back in Slack by its marker, ends
- * when Slack proves its effect, and keeps the barrier while Slack cannot be read. The barrier is instance-wide, so each
- * test sets aside the live rows that earlier tests left, and lowers the barrier when it ends.
+ * The restore barrier over live mentor effects, against PostgreSQL: each one is read back in Slack by its delivery key,
+ * ends when Slack proves its effect, and keeps the barrier while Slack cannot be read. The barrier is instance-wide, so
+ * each test sets aside the live rows that earlier tests left, and lowers the barrier when it ends.
  */
 class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     private static final long WORKSPACE = 997_982L;
@@ -93,12 +94,12 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndAPostedOriginalAndADoneRetractAndLiftTheBarrier() {
         workspace();
-        UUID original = live(EffectKind.ANSWER, "original-marker", null);
+        UUID original = live(EffectKind.ANSWER, "original-key", null);
         String removedPost = SlackTs.ofInstant(Instant.now().minus(Duration.ofHours(1)));
-        UUID retract = live(EffectKind.RETRACT, "removed-marker", removedPost);
-        when(bound.readPost("original-marker", MentorSlackWire.READBACK_PAGES))
+        UUID retract = live(EffectKind.RETRACT, "removed-key", removedPost);
+        when(bound.readPost("original-key", MentorSlackWire.READBACK_PAGES))
                 .thenReturn(new SlackMessageService.Matches(List.of("101.000001"), false));
-        when(bound.readPost("removed-marker", MentorSlackWire.READBACK_PAGES))
+        when(bound.readPost("removed-key", MentorSlackWire.READBACK_PAGES))
                 .thenReturn(new SlackMessageService.Matches(List.of(), false));
         raise(List.of(original, retract));
 
@@ -114,7 +115,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("readback_ref", removedPost);
         verify(runtime).settleAction(original, new EffectOutcome.Delivered("101.000001"));
         verify(runtime).settleAction(retract, new EffectOutcome.Delivered(removedPost));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
         verify(bound, never()).delete(anyString(), any());
 
         restoreChecks().runDue();
@@ -125,8 +126,8 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheBarrierAndTheEffectPendingWhileSlackCannotBeRead() {
         workspace();
-        UUID original = live(EffectKind.RECEIPT, "unread-marker", null);
-        when(bound.readPost("unread-marker", MentorSlackWire.READBACK_PAGES))
+        UUID original = live(EffectKind.RECEIPT, "unread-key", null);
+        when(bound.readPost("unread-key", MentorSlackWire.READBACK_PAGES))
                 .thenThrow(new SlackSendException(WORKSPACE, "D1", "ratelimited", 30_000));
         raise(List.of(original));
 
@@ -146,8 +147,8 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndAnEffectWhoseTokenSlackRevokedAndLiftTheBarrier() {
         workspace();
-        UUID original = live(EffectKind.ANSWER, "revoked-marker", null);
-        when(bound.readPost("revoked-marker", MentorSlackWire.READBACK_PAGES))
+        UUID original = live(EffectKind.ANSWER, "revoked-key", null);
+        when(bound.readPost("revoked-key", MentorSlackWire.READBACK_PAGES))
                 .thenThrow(new SlackSendException(WORKSPACE, "D1", "token_revoked"));
         raise(List.of(original));
 
@@ -165,7 +166,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A live action of an effect whose source time is before any barrier, and what Slack is read for. */
-    private UUID live(EffectKind kind, String marker, @Nullable String receipt) {
+    private UUID live(EffectKind kind, String postKey, @Nullable String receipt) {
         var ref = new EffectRef(UUID.randomUUID());
         String key = "test-effect:" + ref.effectId();
         UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
@@ -177,7 +178,8 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
                         .objectNode()
                         .put("effectId", ref.effectId().toString()),
                 new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
-        when(runtime.restoreReadback(ref)).thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, marker, receipt)));
+        when(runtime.restoreReadback(ref))
+                .thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, postKey, "marker", receipt)));
         return action;
     }
 

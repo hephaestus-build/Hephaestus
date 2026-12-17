@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.core.action.CheckResult;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
@@ -66,7 +67,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -112,7 +115,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     private static final UUID REQUEST = UUID.randomUUID();
     private static final UUID ANSWER = UUID.randomUUID();
     private static final String OPEN_URL = "https://app.example.test/mentor?request=" + REQUEST;
-    private static final String ORIGINAL_MARKER = "original-marker";
+    private static final String ORIGINAL_KEY = "original-key";
     private static final String RECENT = SlackTs.ofInstant(NOW.minus(Duration.ofHours(23)));
     private static final String OLD = SlackTs.ofInstant(NOW.minus(Duration.ofHours(25)));
     /** Old enough that Slack may only hide it. */
@@ -164,26 +167,29 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
         readyToPost();
-        when(bound.post(anyList(), anyString(), eq(MARKER), any())).thenAnswer(call -> {
-            var blocks = call.<List<?>>getArgument(0);
-            assertThat(blocks).hasSize(2);
-            assertThat(blocks.getFirst())
-                    .isInstanceOfSatisfying(
-                            MarkdownBlock.class,
-                            block -> assertThat(block.getText())
-                                    .isEqualTo("Slack may retain and export this DM, including Hephaestus replies."));
-            assertThat(blocks.getLast())
-                    .isInstanceOfSatisfying(
-                            SectionBlock.class,
-                            block -> assertThat(block.getText())
-                                    .isInstanceOfSatisfying(
-                                            MarkdownTextObject.class,
-                                            link -> assertThat(link.getText())
-                                                    .isEqualTo(
-                                                            "<https://app.example.test/settings#slack-dm-binding-42|Use my personal context in Slack DMs>")));
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isTrue();
-            return new SlackMessageService.Posted("D1", "101.000001");
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    var blocks = call.<List<?>>getArgument(0);
+                    assertThat(blocks).hasSize(2);
+                    assertThat(blocks.getFirst())
+                            .isInstanceOfSatisfying(
+                                    MarkdownBlock.class,
+                                    block -> assertThat(block.getText())
+                                            .isEqualTo(
+                                                    "Slack may retain and export this DM, including Hephaestus replies."));
+                    assertThat(blocks.getLast())
+                            .isInstanceOfSatisfying(
+                                    SectionBlock.class,
+                                    block -> assertThat(block.getText())
+                                            .isInstanceOfSatisfying(
+                                                    MarkdownTextObject.class,
+                                                    link -> assertThat(link.getText())
+                                                            .isEqualTo(
+                                                                    "<https://app.example.test/settings#slack-dm-binding-42|Use my personal context in Slack DMs>")));
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isTrue();
+                    return new SlackMessageService.Posted("D1", "101.000001");
+                });
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Done("101.000001"));
         verify(runtime, times(2)).check(REF, OBSERVED);
@@ -194,10 +200,12 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED, new Proof.Refused(ProofRefusal.AUTHORIZATION_CHANGED));
         readyToPost();
-        when(bound.post(anyList(), anyString(), eq(MARKER), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isFalse();
-            throw new SlackSendException(7L, "D1", "not_admitted");
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isFalse();
+                    throw new SlackSendException(7L, "D1", "not_admitted");
+                });
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN, ProofRefusal.AUTHORIZATION_CHANGED));
@@ -207,10 +215,10 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldRecoverTheNoticeByItsMarkerEvenWithoutARestoredWriteMarker() {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
-        when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of("101.000001"), false));
+        when(bound.readPost(KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of("101.000001"), false));
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Done("101.000001"));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     @ParameterizedTest
@@ -219,11 +227,11 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
         var receipts = possibleReceipt ? List.of("101.000001") : List.<String>of();
-        when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(receipts, true));
+        when(bound.readPost(KEY, 3)).thenReturn(new SlackMessageService.Matches(receipts, true));
 
         assertThat(adapter.execute(attempt(true)))
                 .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     @Test
@@ -231,10 +239,12 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
         readyToPost();
-        when(bound.post(anyList(), anyString(), eq(MARKER), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isTrue();
-            throw new SlackSendException(7L, "D1", "ratelimited", 12_345);
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isTrue();
+                    throw new SlackSendException(7L, "D1", "ratelimited", 12_345);
+                });
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Retry(Duration.ofSeconds(13)));
     }
@@ -247,7 +257,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN, ProofRefusal.AUTHORIZATION_CHANGED));
         verify(slack).bind(ROUTE);
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     @Test
@@ -257,10 +267,12 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 .thenReturn(ALLOWED)
                 .thenThrow(new CannotAcquireLockException("Workspace lifecycle holds the guard"));
         readyToPost();
-        when(bound.post(anyList(), anyString(), eq(MARKER), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isFalse();
-            throw new SlackSendException(7L, "D1", "not_admitted");
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isFalse();
+                    throw new SlackSendException(7L, "D1", "not_admitted");
+                });
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
     }
@@ -280,6 +292,42 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         assertThat(posted(line))
                 .singleElement()
                 .satisfies(block -> assertThat(markdown(block)).isEqualTo(line));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "ANSWER, ANSWER, true",
+        "RECEIPT, RECEIPT, false",
+        "CONTINUATION, CONTINUATION, false",
+        "TERMINAL_FAILURE, FAILURE, false",
+        "RETENTION_NOTICE, NOTIFY, false"
+    })
+    void shouldTellARestoreWhatEachPostIsAndWhichQuestionItAnswers(
+            EffectKind kind, DeliveryKeys.SlackKind wire, boolean covers) {
+        var adapter = ready();
+        allow(effect(
+                kind,
+                kind == EffectKind.ANSWER
+                        ? RenderProjection.Answer.of(ANSWER, "Add a test for the retry path.", false)
+                        : new RenderProjection.FixedText(kind)));
+        noPostYet();
+        delivers();
+        switch (kind) {
+            case ANSWER -> names("ASE");
+            case CONTINUATION -> webAddress();
+            case RETENTION_NOTICE -> {
+                when(links.getIfAvailable()).thenReturn(app);
+                when(app.userSettingsUrl()).thenReturn("https://app.example.test/settings");
+            }
+            default -> {}
+        }
+
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Done("101.000001"));
+        var delivery = ArgumentCaptor.forClass(DeliveryKeys.SlackPayload.class);
+        verify(bound).post(anyList(), anyString(), delivery.capture(), any());
+        assertThat(delivery.getValue())
+                .isEqualTo(
+                        new DeliveryKeys.SlackPayload(wire, KEY, covers ? List.of(ROUTE.sourceTs()) : List.of(), null));
     }
 
     @Test
@@ -345,7 +393,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     @Test
@@ -356,7 +404,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN, ProofRefusal.OBSERVATION_MISMATCH));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     @Test
@@ -432,7 +480,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
             case "partial" -> found(true);
             case "twice" -> found(false, OLD, RECENT);
             default ->
-                when(bound.readPost(ORIGINAL_MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", "not_in_channel"));
+                when(bound.readPost(ORIGINAL_KEY, 3)).thenThrow(new SlackSendException(7L, "D1", "not_in_channel"));
         }
 
         assertThat(adapter.execute(attempt(false)))
@@ -575,7 +623,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldClaimNoCodeWhenSlackRefusesTheReadAfterAStartedDelete() {
         var adapter = connected();
         retraction(RetractReason.ERASURE, RECENT);
-        when(bound.readPost(ORIGINAL_MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", "token_revoked"));
+        when(bound.readPost(ORIGINAL_KEY, 3)).thenThrow(new SlackSendException(7L, "D1", "token_revoked"));
 
         assertThat(adapter.execute(attempt(true)))
                 .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
@@ -681,7 +729,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     @ParameterizedTest
@@ -715,7 +763,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
         // A deferral clears the write marker, so a possible write keeps it and is read back again.
         assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Reread(Duration.ofSeconds(2)));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     @Test
@@ -741,7 +789,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                         secondsLeft > 2
                                 ? new ActionResult.Defer(Duration.ofSeconds(2))
                                 : new ActionResult.Cancelled(ActionStopReason.ABSENT));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     @ParameterizedTest
@@ -749,11 +797,11 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldEndRatherThanDeferWhenTheHistoryStaysUnreadable(boolean writeStarted) {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
-        when(bound.readPost(MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", "not_in_channel"));
+        when(bound.readPost(KEY, 3)).thenThrow(new SlackSendException(7L, "D1", "not_in_channel"));
 
         assertThat(adapter.execute(attempt(writeStarted)))
                 .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     @Test
@@ -818,12 +866,12 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldReadAgainWhenSlackThrottlesInTheResponseBody(String code, boolean writeStarted) {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
-        when(bound.readPost(MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", code));
+        when(bound.readPost(KEY, 3)).thenThrow(new SlackSendException(7L, "D1", code));
 
         Duration delay = Duration.ofSeconds(2);
         assertThat(adapter.execute(attempt(writeStarted)))
                 .isEqualTo(writeStarted ? new ActionResult.Reread(delay) : new ActionResult.Retry(delay));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     /** Review probe: a read that Slack refused proves nothing, so it must not end the once-only notice. */
@@ -832,12 +880,12 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldRetryFailedReadbackAndPreserveAnyWriteMarker(boolean writeStarted) {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
-        when(bound.readPost(MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", "transport_failure"));
+        when(bound.readPost(KEY, 3)).thenThrow(new SlackSendException(7L, "D1", "transport_failure"));
 
         Duration delay = Duration.ofSeconds(2);
         assertThat(adapter.execute(attempt(writeStarted)))
                 .isEqualTo(writeStarted ? new ActionResult.Reread(delay) : new ActionResult.Retry(delay));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     /** Review probe: a post that failed before its send boundary wrote nothing and was refused by nobody. */
@@ -847,7 +895,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
         readyToPost();
         // The send fence is a network interceptor: a connect failure never asks it for admission.
-        when(bound.post(anyList(), anyString(), eq(MARKER), any()))
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
                 .thenThrow(new SlackSendException(7L, "D1", "transport_failure"));
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Retry(Duration.ofSeconds(2)));
@@ -858,14 +906,14 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldRespectTheReadbackRateLimitWithinTheOriginalDeadline(long retryAfterMillis) {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
-        when(bound.readPost(MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", "ratelimited", retryAfterMillis));
+        when(bound.readPost(KEY, 3)).thenThrow(new SlackSendException(7L, "D1", "ratelimited", retryAfterMillis));
 
         assertThat(adapter.execute(attempt(true)))
                 .isEqualTo(
                         retryAfterMillis == 12_345
                                 ? new ActionResult.Reread(Duration.ofSeconds(13))
                                 : new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     private MentorSlackEffectAdapter ready() {
@@ -900,7 +948,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     private static RenderProjection.Retract retract(RetractReason reason, @Nullable String providerRef) {
-        return new RenderProjection.Retract(new EffectRef(UUID.randomUUID()), ORIGINAL_MARKER, providerRef, reason);
+        return new RenderProjection.Retract(new EffectRef(UUID.randomUUID()), ORIGINAL_KEY, providerRef, reason);
     }
 
     private Proof.Allowed retraction(RetractReason reason, @Nullable String providerRef) {
@@ -910,7 +958,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     private void found(boolean more, String... ts) {
-        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(ts), more));
+        when(bound.readPost(ORIGINAL_KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of(ts), more));
     }
 
     private void deletes(String ts) {
@@ -935,29 +983,67 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     @ParameterizedTest
     @EnumSource(value = EffectKind.class, names = "RETRACT", mode = EnumSource.Mode.EXCLUDE)
-    void shouldFindAPostOfEachKindByItsMarkerWhenARestoreChecksIt(EffectKind kind) {
-        var adapter = checks(kind, MARKER, null);
-        when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of("101.000001"), false));
+    void shouldFindAPostOfEachKindByItsKeyWhenARestoreChecksIt(EffectKind kind) {
+        var adapter = checks(kind, KEY, null);
+        when(bound.readPost(KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of("101.000001"), false));
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Found("101.000001"));
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
+        verify(bound, never()).delete(anyString(), any());
+    }
+
+    /**
+     * The send writes the effect's delivery key into the post, and a restore reads Slack by the same key: for the
+     * effect itself, and for the original that a retract removes (ADR 0151). The fake history holds each post under the
+     * key that the send wrote, so a restore that read by any other value would find nothing.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = EffectKind.class,
+            names = {"ANSWER", "RETRACT"})
+    void shouldFindOnRestoreThePostThatTheSendWroteUnderTheSameKey(EffectKind checked) {
+        Map<String, String> history = new HashMap<>();
+        when(bound.readPost(anyString(), eq(3)))
+                .thenAnswer(call -> new SlackMessageService.Matches(
+                        Optional.ofNullable(history.get(call.<String>getArgument(0))).stream()
+                                .toList(),
+                        false));
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    history.put(call.<DeliveryKeys.SlackPayload>getArgument(2).key(), RECENT);
+                    return new SlackMessageService.Posted("D1", RECENT);
+                });
+        var adapter = ready();
+        allow(effect(EffectKind.ANSWER, RenderProjection.Answer.of(ANSWER, "Add a test for the retry path.", false)));
+        names("ASE");
+
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Done(RECENT));
+
+        // The runtime names the answer's key for its own check, and the same key as the original of its retract.
+        boolean retract = checked == EffectKind.RETRACT;
+        when(runtime.restoreReadback(REF))
+                .thenReturn(Optional.of(new RestoreReadback(checked, ROUTE, KEY, MARKER, retract ? RECENT : null)));
+        // A retract whose original is still there runs; an answer that Slack holds ends as found.
+        assertThat(adapter.check(restoreCheck(7L)))
+                .isEqualTo(retract ? new CheckResult.Absent() : new CheckResult.Found(RECENT));
+        verify(bound, never()).readPost(MARKER, 3);
         verify(bound, never()).delete(anyString(), any());
     }
 
     @Test
     void shouldLetAnEffectRunWhenItsCompleteHistoryHoldsNoPost() {
-        var adapter = checks(EffectKind.ANSWER, MARKER, null);
+        var adapter = checks(EffectKind.ANSWER, KEY, null);
         noPostYet();
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Absent());
-        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldNotProveAnEffectWhenTheHistoryIsIncompleteOrHoldsTwoPosts(boolean more) {
-        var adapter = checks(EffectKind.RECEIPT, MARKER, null);
-        when(bound.readPost(MARKER, 3))
+        var adapter = checks(EffectKind.RECEIPT, KEY, null);
+        when(bound.readPost(KEY, 3))
                 .thenReturn(
                         new SlackMessageService.Matches(more ? List.of() : List.of("101.000001", "102.000001"), more));
 
@@ -966,8 +1052,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldEndARetractAsDoneWhenTheOriginalPostIsGone() {
-        var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, RECENT);
-        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
+        var adapter = checks(EffectKind.RETRACT, ORIGINAL_KEY, RECENT);
+        when(bound.readPost(ORIGINAL_KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Found(RECENT));
         verify(bound, never()).delete(anyString(), any());
@@ -977,8 +1063,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"true,false", "false,false", "true,true"})
     void shouldLetARetractRunWhenTheOriginalPostIsStillThere(boolean receipt, boolean more) {
-        var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, receipt ? RECENT : null);
-        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(RECENT), more));
+        var adapter = checks(EffectKind.RETRACT, ORIGINAL_KEY, receipt ? RECENT : null);
+        when(bound.readPost(ORIGINAL_KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of(RECENT), more));
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Absent());
         verify(bound, never()).delete(anyString(), any());
@@ -987,8 +1073,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     /** Without a receipt, a done removal would settle unconfirmed; the retract reads the same absence and ends ABSENT. */
     @Test
     void shouldLetARetractRunWhenTheOriginalPostIsGoneAndHadNoReceipt() {
-        var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, null);
-        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
+        var adapter = checks(EffectKind.RETRACT, ORIGINAL_KEY, null);
+        when(bound.readPost(ORIGINAL_KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Absent());
     }
@@ -996,8 +1082,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     /** The live retract deletes at the receipt without reading, so an incomplete read must not end it. */
     @Test
     void shouldLetARetractWithAReceiptRunWhenTheReadIsIncomplete() {
-        var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, RECENT);
-        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), true));
+        var adapter = checks(EffectKind.RETRACT, ORIGINAL_KEY, RECENT);
+        when(bound.readPost(ORIGINAL_KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of(), true));
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Located());
     }
@@ -1007,8 +1093,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     @CsvSource({"88,FOUND", "90,LOCATED", "100,LOCATED"})
     void shouldLetARetractRunWhenSlackMayOnlyHideItsGonePost(long days, String result) {
         String receipt = SlackTs.ofInstant(NOW.minus(Duration.ofDays(days)));
-        var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, receipt);
-        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
+        var adapter = checks(EffectKind.RETRACT, ORIGINAL_KEY, receipt);
+        when(bound.readPost(ORIGINAL_KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
 
         assertThat(adapter.check(restoreCheck(7L)))
                 .isEqualTo(result.equals("FOUND") ? new CheckResult.Found(receipt) : new CheckResult.Located());
@@ -1018,23 +1104,23 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     @CsvSource({"none,false,true", "mine,false,true", "other,true,false", "two,true,false", "unparseable,false,false"})
     void shouldNotProveARetractWhoseReadOrReceiptProvesNothing(String post, boolean receipt, boolean more) {
         String ts = post.equals("unparseable") ? "not-a-time" : RECENT;
-        var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, receipt || post.equals("unparseable") ? ts : null);
+        var adapter = checks(EffectKind.RETRACT, ORIGINAL_KEY, receipt || post.equals("unparseable") ? ts : null);
         List<String> matches = switch (post) {
             case "mine" -> List.of(RECENT);
             case "other" -> List.of(OLD);
             case "two" -> List.of(RECENT, OLD);
             default -> List.of();
         };
-        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(matches, more));
+        when(bound.readPost(ORIGINAL_KEY, 3)).thenReturn(new SlackMessageService.Matches(matches, more));
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Unprovable("WRITE_UNCONFIRMED"));
     }
 
     @Test
-    void shouldNotProveAnEffectWhoseMarkerIsBlank() {
+    void shouldNotProveAnEffectWhoseKeyIsBlank() {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, " ", null)));
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, " ", MARKER, null)));
 
         assertThat(adapter().check(restoreCheck(7L))).isEqualTo(new CheckResult.Unprovable("WRITE_UNCONFIRMED"));
         verify(messages, never()).getIfAvailable();
@@ -1049,8 +1135,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         "body-rate_limited,RETRACT"
     })
     void shouldKeepTheBarrierWhileASlackReadCanPassWithTime(String failure, EffectKind kind) {
-        var adapter = checks(kind, MARKER, null);
-        when(bound.readPost(MARKER, 3))
+        var adapter = checks(kind, KEY, null);
+        when(bound.readPost(KEY, 3))
                 .thenThrow(
                         switch (failure) {
                             case "ratelimited" -> new SlackSendException(7L, "D1", "ratelimited", 30_000);
@@ -1067,7 +1153,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldThrowSoTheBarrierStaysWhileTheCredentialKeyIsMissing() {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, MARKER, null)));
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, KEY, MARKER, null)));
         when(messages.getIfAvailable()).thenReturn(slack);
         when(slack.bind(ROUTE)).thenThrow(new MissingCredentialKeyException("gone"));
 
@@ -1078,8 +1164,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"token_revoked,ANSWER", "invalid_auth,RETRACT", "channel_not_found,RECEIPT"})
     void shouldNotProveAnEffectWhenSlackRefusesTheReadForGood(String code, EffectKind kind) {
-        var adapter = checks(kind, MARKER, null);
-        when(bound.readPost(MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", code));
+        var adapter = checks(kind, KEY, null);
+        when(bound.readPost(KEY, 3)).thenThrow(new SlackSendException(7L, "D1", code));
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Unprovable(code));
     }
@@ -1088,7 +1174,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldNotProveAnEffectWhoseCredentialCannotBeRead() {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, MARKER, null)));
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, KEY, MARKER, null)));
         when(messages.getIfAvailable()).thenReturn(slack);
         when(slack.bind(ROUTE)).thenThrow(mock(CredentialUnreadableException.class));
 
@@ -1101,13 +1187,13 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldLetARetractWithAReceiptRunWhenItsReadFailsForGood(String failure) {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(EffectKind.RETRACT, ROUTE, ORIGINAL_MARKER, RECENT)));
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.RETRACT, ROUTE, ORIGINAL_KEY, MARKER, RECENT)));
         when(messages.getIfAvailable()).thenReturn(slack);
         if (failure.equals("credential")) {
             when(slack.bind(ROUTE)).thenThrow(mock(CredentialUnreadableException.class));
         } else {
             when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
-            when(bound.readPost(ORIGINAL_MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", failure));
+            when(bound.readPost(ORIGINAL_KEY, 3)).thenThrow(new SlackSendException(7L, "D1", failure));
         }
 
         assertThat(adapter().check(restoreCheck(7L))).isEqualTo(new CheckResult.Located());
@@ -1120,7 +1206,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldEndAnEffectOrRunARetractWhoseRouteHasNoConnection(EffectKind kind, boolean runs) {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, MARKER, runs ? RECENT : null)));
+                .thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, KEY, MARKER, runs ? RECENT : null)));
         when(messages.getIfAvailable()).thenReturn(slack);
         when(slack.bind(ROUTE)).thenReturn(Optional.empty());
 
@@ -1141,7 +1227,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldReadNoOtherWorkspacesSlackAndKnowNothingWithoutTheRuntime() {
         when(proof.getIfAvailable()).thenReturn(null, runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, MARKER, null)));
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, KEY, MARKER, null)));
         var adapter = adapter();
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Unknown());
@@ -1149,9 +1235,10 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(messages, never()).getIfAvailable();
     }
 
-    private MentorSlackEffectAdapter checks(EffectKind kind, String marker, @Nullable String receipt) {
+    private MentorSlackEffectAdapter checks(EffectKind kind, String key, @Nullable String receipt) {
         when(proof.getIfAvailable()).thenReturn(runtime);
-        when(runtime.restoreReadback(REF)).thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, marker, receipt)));
+        when(runtime.restoreReadback(REF))
+                .thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, key, MARKER, receipt)));
         when(messages.getIfAvailable()).thenReturn(slack);
         when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
         return adapter();
@@ -1226,7 +1313,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     private void noPostYet() {
-        when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
+        when(bound.readPost(KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
     }
 
     private void webAddress() {
@@ -1241,22 +1328,26 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     private void delivers() {
-        when(bound.post(anyList(), anyString(), eq(MARKER), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isTrue();
-            return new SlackMessageService.Posted("D1", "101.000001");
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isTrue();
+                    return new SlackMessageService.Posted("D1", "101.000001");
+                });
     }
 
     private void refuseAtTheFence() {
-        when(bound.post(anyList(), anyString(), eq(MARKER), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isFalse();
-            throw new SlackSendException(7L, "D1", "not_admitted");
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isFalse();
+                    throw new SlackSendException(7L, "D1", "not_admitted");
+                });
     }
 
     /** The blocks of the one admitted post under this notification text. */
     private List<LayoutBlock> posted(String fallback) {
-        verify(bound).post(blocks.capture(), eq(fallback), eq(MARKER), any());
+        verify(bound).post(blocks.capture(), eq(fallback), any(DeliveryKeys.SlackPayload.class), any());
         return blocks.getValue();
     }
 
@@ -1277,7 +1368,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     private void readyToPost() {
-        when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
+        when(bound.readPost(KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
         when(links.getIfAvailable()).thenReturn(app);
         when(app.userSettingsUrl()).thenReturn("https://app.example.test/settings");
     }
