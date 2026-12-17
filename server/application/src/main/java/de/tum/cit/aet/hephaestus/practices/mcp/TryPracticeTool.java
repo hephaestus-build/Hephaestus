@@ -73,8 +73,10 @@ class TryPracticeTool implements McpTool {
                         "Try a practice on one item",
                         "Runs one version of a practice on one pull request, merge request or issue, or on one"
                                 + " submitted version of a team's board, as a review does, and returns the trial. Save the version first with save_practice_draft."
-                                + " A board trial needs only itemId: without versionId it tries the newest submitted"
-                                + " version that can still be read, so do not look for a version id."
+                                + " For a team's board, give itemId. Its versionId is optional: without it the trial"
+                                + " reads the newest submitted version that can still be read. practiceVersionId still"
+                                + " names the practice version to try, such as a draft or a proposal. Without it the"
+                                + " trial runs the current version."
                                 + " The trial counts against the workspace's AI budget, and a workspace runs only a"
                                 + " few trials at once. It needs no undo: it changes no configuration, and its trial output"
                                 + " expires. If the trial is still running after waitSeconds, read it later with"

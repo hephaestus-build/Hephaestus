@@ -7,54 +7,53 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The codes of a trial's status, reasons and outcome, and what each one tells an admin's MCP client. The output schema
- * lists them from the Java enums, so a new value reaches the client with the server that writes it. The switches below
- * have no default: a new stop reason or outcome does not compile until it has a next step.
+ * What a trial's codes tell an admin's MCP client: which statuses are final, what each outcome means, and the next step
+ * after a stop or withheld reason. The next step is derived from the reason, so it is no new trial output (ADR 0110,
+ * update of 2026-12-17). The switches have no default: a new stop reason, outcome or candidate refusal does not
+ * compile without its meaning.
  */
 final class McpTrialCodes {
-
-    /** The withheld reason of a stored reason that the client cannot read, such as one from before 1.0. */
-    static final String UNKNOWN = "UNKNOWN";
 
     /** A reason stored in lower case, such as a candidate refusal, goes out in upper case. */
     private static final Pattern LOWER_CODE = Pattern.compile("[a-z][a-z0-9_]{0,63}");
 
     /** What the admin can do after a reason. No step names a person or a person's choice. */
     enum Step {
-        AGAIN("The run did not finish. This says nothing about the work. Try again later, and read get_review_health"
-                + " if it repeats"),
-        CHANGED("Something that the trial depends on changed before it ended: the review settings, the review model,"
-                + " the workspace's access or a source that the practice reads, or a newer review took the practice"
-                + " over. Try again"),
-        EVIDENCE("The sources could not be verified, or the captured evidence was too little or too large to measure."
-                + " Try again after the work changes, or try other work"),
-        CANCELLED("An admin cancelled the trial. Start a new one if you still need it"),
-        BUDGET("The workspace's AI budget ran out. Try again when the budget allows it"),
-        TEAM_AI("No team AI rule lets a model read this team's work. A workspace admin can change the team AI rule"),
-        NOT_PERMITTED("Hephaestus may not review this work with this practice now. This says nothing about the work."
-                + " Try other work"),
-        CHECKS("The practice waits for the item's checks. Try again when they have finished"),
-        UNFIT("The practice reads a source, or names a review event or role, that this kind of item does not offer."
-                + " Change the practice, or try another kind of item"),
-        VERSION("The submitted version that the trial read was withdrawn, erased or expired, or its item was removed."
-                + " Try a version that can still be read"),
-        REFUSED("Hephaestus refused the model's result because it did not pass the checks against the evidence, so"
-                + " no outcome goes out. Make the criteria more precise, then try again"),
+        TRY_AGAIN("The trial ended without a result because of a run or system problem. This says nothing about the"
+                + " work. Start the trial again. If this occurs again, read get_review_health"),
+        CANCELLED("A person cancelled the trial, or Hephaestus stopped it. This says nothing about the work. Start a"
+                + " new trial if you need one"),
+        CHANGED("The review settings, the review model, the workspace's access or a source that the practice reads"
+                + " changed before the trial ended. Or a newer review took the practice over. Start the trial again"),
+        EVIDENCE("Hephaestus could not verify the sources, or the captured evidence was too little or too large. This"
+                + " says nothing about the work. Try other work, or start the trial again after the work changes"),
+        BUDGET("The workspace's AI budget ran out. Start the trial again when the budget allows it"),
+        NOT_PERMITTED("Hephaestus may not review this work with this practice. This says nothing about the work. Try"
+                + " other work"),
+        TEAM_AI("No team AI rule lets a model read this team's work, so no model read it. This says nothing about the"
+                + " work"),
+        WORKSPACE_INACTIVE("The workspace is not active, so Hephaestus reviews no work in it. Start the trial again"
+                + " when the workspace is active"),
+        WAIT_FOR_CHECKS(
+                "The practice waits for the item's checks. Start the trial again when the checks have" + " finished"),
+        UNSUPPORTED_ITEM("The practice reads a source, or names a review event or role, that Hephaestus cannot use"
+                + " for this kind of item. Change the practice, or try another kind of item"),
+        VERSION_GONE("The submitted version that the trial read is no longer available, or its item was removed. Try"
+                + " a version that is still available"),
+        RESULT_REFUSED("The model's answer did not pass the checks of Hephaestus against the evidence, so no outcome"
+                + " goes out. This says nothing about the work. Start the trial again. If this occurs again, check"
+                + " the criteria and the sources that the practice reads"),
         WITHHELD("The result stays out of this answer. This says nothing about the work"),
-        UNREADABLE("A reason that this client cannot read. Open the trial in the web app");
+        OTHER("Hephaestus has no next step for this reason. Open the trial in the web app");
 
         private final String text;
 
@@ -63,21 +62,8 @@ final class McpTrialCodes {
         }
     }
 
-    /** What an outcome says about the work. */
-    enum Meaning {
-        NO_PROBLEM("the practice found no problem"),
-        PROBLEM("it found a problem"),
-        NO_RESULT("no result about the work");
-
-        private final String text;
-
-        Meaning(String text) {
-            this.text = text;
-        }
-    }
-
-    /** Every withheld reason that the client can receive, with its step, in a fixed order. */
-    static final Map<String, Step> WITHHELD_REASONS = withheldReasons();
+    /** The step of each stop reason and candidate refusal, by the code that a membership stores. */
+    private static final Map<String, Step> STORED_STEPS = storedSteps();
 
     private McpTrialCodes() {}
 
@@ -92,7 +78,6 @@ final class McpTrialCodes {
                     SUSPECT_LISTING,
                     USAGE_UNVERIFIABLE,
                     DEADLINE,
-                    CANCELLED,
                     ENUMERATION_FAILED,
                     ENUMERATION_LIMIT,
                     NO_SCAN_PRACTICES,
@@ -102,110 +87,157 @@ final class McpTrialCodes {
                     NO_SANDBOX_ROOM,
                     COMPOSITION_UNCONFIRMED,
                     PROVIDER_UNAVAILABLE,
-                    NOT_RUN -> Step.AGAIN;
+                    NOT_RUN -> Step.TRY_AGAIN;
+            // A person's cancel and a runtime cancel both write CANCELLED. No code writes CANCELLED_BY_ADMIN as a stop.
+            case CANCELLED, CANCELLED_BY_ADMIN -> Step.CANCELLED;
             case STALE_ROLLOUT_REVISION, REPLACED, MODEL_CHANGED, CONTRACT_CHANGED, SOURCES_MOVED, AUTHORITY_CHANGED ->
                 Step.CHANGED;
             case READINESS_REFUSED, EVIDENCE_TOO_LARGE -> Step.EVIDENCE;
-            case CANCELLED_BY_ADMIN -> Step.CANCELLED;
             case BUDGET -> Step.BUDGET;
+            case PERSON_DATA_ERASED -> Step.NOT_PERMITTED;
+            case PERSON_ATTRIBUTION_UNKNOWN -> Step.UNSUPPORTED_ITEM;
             case TEAM_AI_NOT_PERMITTED -> Step.TEAM_AI;
-            case PERSON_DATA_ERASED, PERSON_ATTRIBUTION_UNKNOWN -> Step.NOT_PERMITTED;
             case RESULT_WITHHELD -> Step.WITHHELD;
         };
     }
 
-    static Meaning meaning(ResultOutcome outcome) {
+    static Step step(CandidateRefusal refusal) {
+        return switch (refusal) {
+            case MALFORMED_CANDIDATE,
+                    OUTCOME_PROBLEM_MISMATCH,
+                    WARRANT_OUTCOME_MISMATCH,
+                    RESULT_CITATIONS_REQUIRED,
+                    MET_COVERAGE_INCOMPLETE,
+                    COVERAGE_INCONSISTENT,
+                    EXAMPLE_OUTCOME_MISMATCH,
+                    EXAMPLE_OVERLAPS_PROBLEM,
+                    BASIS_CITATION_OUT_OF_RANGE,
+                    DUPLICATE_PROBLEM_KEY,
+                    BASIS_STATE_UNSUPPORTED,
+                    BASIS_REVISION_UNSUPPORTED,
+                    QUOTE_UNVERIFIED,
+                    SOURCE_UNAVAILABLE,
+                    BASIS_WITNESS_MISSING,
+                    DUTY_QUOTE_UNVERIFIED,
+                    CONSULTED_SOURCE_UNREAD,
+                    ABSENCE_NOT_SEARCHED,
+                    ABSENCE_HITS_UNEXPLAINED,
+                    ABSENCE_UNBOUNDED,
+                    UNDECLARED_SOURCE_CITED,
+                    UNFINISHED_RUN_CITED,
+                    CITATION_ELEMENT_UNRESOLVED,
+                    MET_ON_INCOMPLETE_CAPTURE -> Step.RESULT_REFUSED;
+        };
+    }
+
+    /** The meaning of each outcome, from the evidence requirement in practice-feedback-language.mdx § Outcome. */
+    static String meaning(ResultOutcome outcome) {
         return switch (outcome) {
-            case MET -> Meaning.NO_PROBLEM;
-            case NOT_MET -> Meaning.PROBLEM;
-            case DOES_NOT_APPLY, COULD_NOT_DETERMINE -> Meaning.NO_RESULT;
+            case MET -> "the evidence shows that the work meets the practice, with complete relevant coverage";
+            case NOT_MET -> "the evidence shows at least one problem against the practice";
+            case DOES_NOT_APPLY ->
+                "a fact in the evidence excludes the practice from this work. This is a result, so do not start the"
+                        + " trial again for it. If you expected the practice to apply, check its Applies when condition";
+            case COULD_NOT_DETERMINE ->
+                "the evidence cannot answer at least one question that matters. Check the criteria and the sources"
+                        + " that the practice reads";
         };
     }
 
     /**
-     * The reasons that a trial's membership can hold besides the stop reasons and the candidate refusals (see
-     * {@link ReviewWithholdings}). A consent that is not in place reads as {@code ROLE_UNAVAILABLE} before it gets here.
+     * The reasons of {@link ReviewWithholdings} that are no stop reason. This list is a copy, so a test checks that every
+     * constant of that class gets a step other than {@link Step#OTHER}.
      */
-    private static Map<String, Step> withholdings() {
-        var steps = new LinkedHashMap<String, Step>();
-        Stream.of(
-                        ReviewWithholdings.ROLE_UNAVAILABLE,
-                        ReviewWithholdings.ROLE_AMBIGUOUS,
-                        ReviewWithholdings.BOT_AUTHOR,
-                        ReviewWithholdings.BOT_REVIEWER,
-                        ReviewWithholdings.OUTSIDE_REVIEW_SCOPE,
-                        ReviewWithholdings.WORKSPACE_INACTIVE)
-                .forEach(code -> steps.put(code, Step.NOT_PERMITTED));
-        Stream.of(
-                        ReviewWithholdings.CHECKS_PENDING,
-                        ReviewWithholdings.CHECKS_AWAITING_APPROVAL,
-                        ReviewWithholdings.NO_CHECKS_REPORTED)
-                .forEach(code -> steps.put(code, Step.CHECKS));
-        Stream.of(ReviewWithholdings.SOURCE_CONTRACT_UNSUPPORTED, ReviewWithholdings.ITEM_CAPABILITY_UNSUPPORTED)
-                .forEach(code -> steps.put(upper(code), Step.UNFIT));
-        steps.put(ReviewWithholdings.VERSION_UNAVAILABLE, Step.VERSION);
-        steps.put(ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE, Step.AGAIN);
-        return steps;
+    private static Step withholding(String code) {
+        return switch (code) {
+            case ReviewWithholdings.ROLE_UNAVAILABLE,
+                    ReviewWithholdings.ROLE_AMBIGUOUS,
+                    ReviewWithholdings.BOT_AUTHOR,
+                    ReviewWithholdings.BOT_REVIEWER,
+                    ReviewWithholdings.OUTSIDE_REVIEW_SCOPE,
+                    ReviewWithholdings.CONSENT_WITHHELD -> Step.NOT_PERMITTED;
+            case ReviewWithholdings.WORKSPACE_INACTIVE -> Step.WORKSPACE_INACTIVE;
+            case ReviewWithholdings.CHECKS_PENDING,
+                    ReviewWithholdings.CHECKS_AWAITING_APPROVAL,
+                    ReviewWithholdings.NO_CHECKS_REPORTED -> Step.WAIT_FOR_CHECKS;
+            case ReviewWithholdings.SOURCE_CONTRACT_UNSUPPORTED, ReviewWithholdings.ITEM_CAPABILITY_UNSUPPORTED ->
+                Step.UNSUPPORTED_ITEM;
+            case ReviewWithholdings.VERSION_UNAVAILABLE -> Step.VERSION_GONE;
+            case ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE -> Step.TRY_AGAIN;
+            default -> Step.OTHER;
+        };
     }
 
-    private static Map<String, Step> withheldReasons() {
-        var reasons = new LinkedHashMap<String, Step>();
-        for (var stop : ReviewStopReason.values()) reasons.put(stop.name(), step(stop));
-        for (var refusal : CandidateRefusal.values()) reasons.put(upper(refusal.wireValue()), Step.REFUSED);
-        withholdings().forEach(reasons::putIfAbsent);
-        reasons.put(UNKNOWN, Step.UNREADABLE);
-        return Collections.unmodifiableMap(reasons);
+    private static Map<String, Step> storedSteps() {
+        var steps = new HashMap<String, Step>();
+        for (var stop : ReviewStopReason.values()) steps.put(stop.name(), step(stop));
+        for (var refusal : CandidateRefusal.values()) steps.put(refusal.wireValue(), step(refusal));
+        return Map.copyOf(steps);
     }
 
-    /** The withheld reason as the client receives it: a code of {@link #WITHHELD_REASONS}, or {@link #UNKNOWN}. */
+    /**
+     * The step of a stored withheld reason, as the trial service gives it to staff. A consent that is not in place
+     * already reads as {@code ROLE_UNAVAILABLE}, and it would get the same step if it did not.
+     */
+    static Step step(String withheldReason) {
+        var step = STORED_STEPS.get(withheldReason);
+        return step != null ? step : withholding(withheldReason);
+    }
+
+    /**
+     * The next step of a trial: none while it runs or once it has an outcome. Otherwise the step of its withheld reason,
+     * or of its stop reason when it has none.
+     */
+    static @Nullable String nextStep(
+            boolean hasOutcome, @Nullable String withheldReason, @Nullable ReviewStopReason stopReason) {
+        if (hasOutcome) return null;
+        if (withheldReason != null) return step(withheldReason).name();
+        return stopReason == null ? null : step(stopReason).name();
+    }
+
+    /** The withheld reason as the client reads it: a code in upper case, or UNKNOWN for text that is no code. */
     static @Nullable String withheldReason(@Nullable String stored) {
         if (stored == null) return null;
-        String code = LOWER_CODE.matcher(stored).matches() ? upper(stored) : stored;
-        return WITHHELD_REASONS.containsKey(code) ? code : UNKNOWN;
+        return McpProjections.code(LOWER_CODE.matcher(stored).matches() ? stored.toUpperCase(Locale.ROOT) : stored);
     }
 
-    private static String upper(String code) {
-        return code.toUpperCase(Locale.ROOT);
+    /** The JSON Schema values of a field that is never null. */
+    static String values(Enum<?>[] values) {
+        return Arrays.stream(values).map(value -> '"' + value.name() + '"').collect(Collectors.joining(", ", "[", "]"));
     }
 
-    /** The JSON Schema values of a code that is never null. */
-    static String jsonValues(Collection<String> codes) {
-        return codes.stream().map(code -> '"' + code + '"').collect(Collectors.joining(", ", "[", "]"));
-    }
-
-    /** The JSON Schema values of a code that may be null. */
-    static String jsonValuesOrNull(Collection<String> codes) {
-        return codes.stream().map(code -> '"' + code + '"').collect(Collectors.joining(", ", "[", ", null]"));
-    }
-
-    static List<String> names(Enum<?>[] values) {
-        return Arrays.stream(values).map(Enum::name).toList();
+    /** The JSON Schema values of a field that may be null. */
+    static String valuesOrNull(Enum<?>[] values) {
+        return Arrays.stream(values)
+                .map(value -> '"' + value.name() + '"')
+                .collect(Collectors.joining(", ", "[", ", null]"));
     }
 
     static String statusText() {
-        var codes = new LinkedHashMap<String, Boolean>();
-        for (var status : ReviewStatus.values()) codes.put(status.name(), status.isTerminal());
-        return grouped(codes, terminal -> terminal ? "final" : "read the trial again with get_practice_trial");
+        var terminal = new ArrayList<String>();
+        var open = new ArrayList<String>();
+        for (var status : ReviewStatus.values()) (status.isTerminal() ? terminal : open).add(status.name());
+        return words(terminal) + " are final. While the status is " + words(open)
+                + ", read the trial again with get_practice_trial.";
     }
 
     static String outcomeText() {
-        var codes = new LinkedHashMap<String, Meaning>();
-        for (var outcome : ResultOutcome.values()) codes.put(outcome.name(), meaning(outcome));
-        return grouped(codes, meaning -> meaning.text)
-                + " null: no outcome yet, or none: see stopReason, withheldReason and outcomeRemoved.";
+        return Arrays.stream(ResultOutcome.values())
+                        .map(outcome -> outcome.name() + ": " + meaning(outcome) + ".")
+                        .collect(Collectors.joining(" "))
+                + " null: no outcome yet, or none. Then read nextStep.";
     }
 
-    static String reasonText() {
-        return grouped(WITHHELD_REASONS, step -> step.text);
+    static String nextStepText() {
+        return "What to do after stopReason or withheldReason. null while the trial runs or once it has an outcome. "
+                + Arrays.stream(Step.values())
+                        .map(step -> step.name() + ": " + step.text + ".")
+                        .collect(Collectors.joining(" "));
     }
 
-    /** "A, B: text. C: text." for each group, in the order of each group's first code. */
-    private static <G> String grouped(Map<String, G> codes, Function<G, String> text) {
-        var groups = new LinkedHashMap<G, List<String>>();
-        codes.forEach((code, group) ->
-                groups.computeIfAbsent(group, any -> new ArrayList<>()).add(code));
-        var sentences = new ArrayList<String>();
-        groups.forEach((group, members) -> sentences.add(String.join(", ", members) + ": " + text.apply(group) + "."));
-        return String.join(" ", sentences);
+    /** "A, B and C". */
+    private static String words(List<String> codes) {
+        int last = codes.size() - 1;
+        return last == 0 ? codes.getFirst() : String.join(", ", codes.subList(0, last)) + " and " + codes.get(last);
     }
 }

@@ -121,15 +121,18 @@ An empty health report means Hephaestus found no known problem. Individual revie
 
 ### Read a trial
 
-A trial result has a status, two reason codes and an outcome.
-The output schema of `try_practice` and `get_practice_trial` lists every value of each code with its meaning, so the client can explain a trial to you.
+A trial result has a status, two reason codes, an outcome and a next step.
+The output schema of `try_practice` and `get_practice_trial` describes each value, so the client can explain a trial to you.
 
 - **Status.** `COMPLETE`, `PARTIAL`, `FAILED` and `CANCELLED` are final. While a trial is `QUEUED` or `RUNNING`, the client reads it again with `get_practice_trial`.
-- **Outcome.** `MET` means that the practice found no problem, and `NOT_MET` means that it found a problem. `DOES_NOT_APPLY` and `COULD_NOT_DETERMINE` give no result about the work.
-- **Reasons.** `stopReason` and `withheldReason` say why a trial ended without an outcome. The schema gives a next step for each code, such as to try again later or to try other work. No reason judges the work.
+- **Outcome.** `MET` means that the evidence shows that the work meets the practice, with complete relevant coverage. `NOT_MET` means that the evidence shows at least one problem.
+  `DOES_NOT_APPLY` means that a fact in the evidence excludes the practice from this work. This is a result, so do not run the trial again for it.
+  `COULD_NOT_DETERMINE` means that the evidence cannot answer a question that matters.
+- **Next step.** When a trial ends without an outcome, `stopReason` and `withheldReason` say why, and `nextStep` says what to do. No reason judges the work.
 - **Withheld detail.** When `detailWithheld` is true, the problems and citations stay out of the result. The outcome still goes out.
 
-To try a practice on a team's board, give only the board's item id. The trial uses the newest submitted version that can still be read.
+To try a practice on a team's board, give the board's item id. The board's `versionId` is optional. Without it, the trial reads the newest submitted version that can still be read.
+`practiceVersionId` still names the practice version to try, such as a draft or a proposal. Without it, the trial runs the current version.
 
 ### When consent is refused
 

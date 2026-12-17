@@ -90,20 +90,26 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(output.withheldReason()).isEqualTo("UNKNOWN");
     }
 
-    /** A candidate refusal is stored in lower case; the client reads it as the upper-case code that the schema lists. */
+    /** A candidate refusal is stored in lower case; the client reads it in upper case, with its next step. */
     @Test
-    void shouldSendAStoredLowerCaseReasonAsTheCodeThatTheSchemaLists() {
+    void shouldSendAStoredLowerCaseReasonInUpperCaseWithItsNextStep() {
         var output = McpTrial.of(trial(null, "quote_unverified"), true);
 
         assertThat(output.withheldReason()).isEqualTo("QUOTE_UNVERIFIED");
-        assertThat(McpTrialCodes.WITHHELD_REASONS).containsKey("QUOTE_UNVERIFIED");
+        assertThat(output.nextStep()).isEqualTo("RESULT_REFUSED");
     }
 
     @Test
-    void shouldSendAnUnlistedCodeAsUnknownSoTheResultStillMatchesTheSchema() {
+    void shouldGiveTheOtherStepForACodeThatHasNoStep() {
         var output = McpTrial.of(trial(null, "SOME_REASON_FROM_BEFORE_ONE"), true);
 
-        assertThat(output.withheldReason()).isEqualTo("UNKNOWN");
+        assertThat(output.withheldReason()).isEqualTo("SOME_REASON_FROM_BEFORE_ONE");
+        assertThat(output.nextStep()).isEqualTo("OTHER");
+    }
+
+    @Test
+    void shouldGiveNoNextStepToATrialWithAnOutcome() {
+        assertThat(McpTrial.of(trial(notMet(), null), false).nextStep()).isNull();
     }
 
     /** The SDK validates each result against the closed output schema, so a field outside it fails the call. */
