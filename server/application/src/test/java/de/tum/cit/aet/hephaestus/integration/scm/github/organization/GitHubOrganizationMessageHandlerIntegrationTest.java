@@ -129,7 +129,6 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
                 erased,
                 identityProviders,
                 membershipRepository,
-                organizationRepository,
                 userRepository,
                 listener,
                 scopeIdResolver,

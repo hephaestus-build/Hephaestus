@@ -8,10 +8,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener.MembershipChangedEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScopeIdResolver;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
@@ -46,7 +44,6 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
     private final ErasedScmPeople erased;
     private final IdentityProviderLookup identityProviders;
     private final OrganizationMembershipRepository membershipRepository;
-    private final OrganizationRepository organizationRepository;
     private final UserRepository userRepository;
     private final OrganizationMembershipListener membershipListener;
     private final ScopeIdResolver scopeIdResolver;
@@ -59,7 +56,6 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
             ErasedScmPeople erased,
             IdentityProviderLookup identityProviders,
             OrganizationMembershipRepository membershipRepository,
-            OrganizationRepository organizationRepository,
             UserRepository userRepository,
             OrganizationMembershipListener membershipListener,
             ScopeIdResolver scopeIdResolver,
@@ -78,7 +74,6 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
         this.erased = erased;
         this.identityProviders = identityProviders;
         this.membershipRepository = membershipRepository;
-        this.organizationRepository = organizationRepository;
         this.userRepository = userRepository;
         this.membershipListener = membershipListener;
         this.scopeIdResolver = scopeIdResolver;
@@ -184,9 +179,15 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for GitHub"));
         var orgDto = event.organization();
         var userDto = event.membership().user();
-        Organization organization = storedOrganization(Objects.requireNonNull(orgDto.id()), providerId, event);
-        if (organization == null) return;
-        Long organizationId = Objects.requireNonNull(organization.getId());
+        long nativeOrganizationId = Objects.requireNonNull(orgDto.id());
+        Long organizationId = organizationProcessor.storedId(nativeOrganizationId, providerId);
+        if (organizationId == null) {
+            log.debug(
+                    "Skipped organization member event: reason=unknownOrganization, action={}, nativeOrgId={}",
+                    event.action(),
+                    nativeOrganizationId);
+            return;
+        }
         if (current.role() != null) {
             User user = userProcessor.ensureExists(userDto, providerId);
             if (user == null) {
@@ -232,21 +233,6 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
         log.info("Removed organization membership: orgId={}, userId={}", organizationId, userId);
         membershipListener.onMemberRemoved(
                 new MembershipChangedEvent(organizationId, orgDto.login(), userId, userDto.login(), null));
-    }
-
-    /** The stored organization for GitHub's id, or null when the organization has not been synced yet. */
-    private @Nullable Organization storedOrganization(
-            Long nativeOrganizationId, Long providerId, GitHubOrganizationEventDTO event) {
-        Organization organization = organizationRepository
-                .findByNativeIdAndProviderId(nativeOrganizationId, providerId)
-                .orElse(null);
-        if (organization == null) {
-            log.debug(
-                    "Skipped organization member event: reason=unknownOrganization, action={}, nativeOrgId={}",
-                    event.action(),
-                    nativeOrganizationId);
-        }
-        return organization;
     }
 
     /**
