@@ -147,8 +147,7 @@ public class AccountProvisioningService {
 
     /** No mirrored person to claim. Serialize ownership first, then competing links on the same account. */
     private ProvisionResult linkDirectly(LoginProvider provider, PersonIdentity key, long accountId) {
-        identityRepository.lockOwnership(
-                new Long[] {key.providerId()}, new String[] {key.subject()}, new String[] {key.teamKey()});
+        people.releaseDisconnectedLinks(key, accountId);
         requireActiveAccountForWrite(accountId);
         var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.teamKey()).stream()
                 .findFirst()

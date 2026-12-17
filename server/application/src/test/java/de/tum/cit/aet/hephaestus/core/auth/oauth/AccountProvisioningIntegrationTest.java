@@ -139,11 +139,14 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     void shouldLinkADisconnectedFigmaIdentityToAnotherAccountAfterFreshProof() {
         String registration = "figma-relink-" + UUID.randomUUID();
         seedProvider(registration, LoginProvider.ProviderType.FIGMA);
-        long first = persistedId(accountRepository.saveAndFlush(new Account("First")).getId());
-        long second = persistedId(accountRepository.saveAndFlush(new Account("Second")).getId());
-        var principal = new DefaultOAuth2User(
-                List.of(new SimpleGrantedAuthority("ROLE_USER")), Map.of("id", "figma-42"), "id");
-        service.resolveOrProvision(registration, principal.getName(), principal, AuthIntentCookie.Intent.link(first, null));
+        long first =
+                persistedId(accountRepository.saveAndFlush(new Account("First")).getId());
+        long second = persistedId(
+                accountRepository.saveAndFlush(new Account("Second")).getId());
+        var principal =
+                new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("ROLE_USER")), Map.of("id", "figma-42"), "id");
+        service.resolveOrProvision(
+                registration, principal.getName(), principal, AuthIntentCookie.Intent.link(first, null));
         var original = identityRepository.findByAccount_Id(first).getFirst();
         original.setDisabledAt(Instant.EPOCH);
         identityRepository.saveAndFlush(original);
@@ -152,11 +155,13 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 registration, principal.getName(), principal, AuthIntentCookie.Intent.link(second, null));
 
         assertThat(identityRepository.findByAccount_Id(first)).isEmpty();
-        assertThat(identityRepository.findActiveByAccountId(second)).singleElement().satisfies(row -> {
-            assertThat(row.getId()).isEqualTo(result.linkedIdentityId()).isNotEqualTo(original.getId());
-            assertThat(row.getProviderUserKey()).isEqualTo(principal.getName());
-            assertThat(row.getTeamKey()).isEmpty();
-        });
+        assertThat(identityRepository.findActiveByAccountId(second))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.getId()).isEqualTo(result.linkedIdentityId()).isNotEqualTo(original.getId());
+                    assertThat(row.getProviderUserKey()).isEqualTo(principal.getName());
+                    assertThat(row.getTeamKey()).isEmpty();
+                });
     }
 
     @Test
