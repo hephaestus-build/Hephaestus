@@ -41,6 +41,15 @@ public enum MentorCount {
     TEAM_REPLY_REFUSED_MEMBER_NAME(Meter.TEAM_REPLY_REFUSED, "reason", "MEMBER_NAME"),
     TEAM_REPLY_REFUSED_GRADE_WORD(Meter.TEAM_REPLY_REFUSED, "reason", "GRADE_WORD"),
     TEAM_REPLY_REFUSED_NO_CALL(Meter.TEAM_REPLY_REFUSED, "reason", "NO_CALL"),
+    // A guidance entry of a posted team reply that its check left out, by reason. The post went on without it.
+    TEAM_GUIDANCE_INVALID_SHAPE(Meter.TEAM_GUIDANCE_INVALID, "reason", "SHAPE"),
+    TEAM_GUIDANCE_INVALID_UNKNOWN_VALUE(Meter.TEAM_GUIDANCE_INVALID, "reason", "UNKNOWN_VALUE"),
+    TEAM_GUIDANCE_INVALID_NOT_ASSESSED(Meter.TEAM_GUIDANCE_INVALID, "reason", "NOT_ASSESSED"),
+    TEAM_GUIDANCE_INVALID_DUPLICATE(Meter.TEAM_GUIDANCE_INVALID, "reason", "DUPLICATE"),
+    TEAM_GUIDANCE_INVALID_TEXT(Meter.TEAM_GUIDANCE_INVALID, "reason", "TEXT"),
+    TEAM_GUIDANCE_INVALID_SOURCES(Meter.TEAM_GUIDANCE_INVALID, "reason", "SOURCES"),
+    TEAM_GUIDANCE_INVALID_UNEARNED(Meter.TEAM_GUIDANCE_INVALID, "reason", "UNEARNED"),
+    TEAM_GUIDANCE_INVALID_NOTHING_TO_RETIRE(Meter.TEAM_GUIDANCE_INVALID, "reason", "NOTHING_TO_RETIRE"),
     // A review call that the model gateway refused, for any owner, by what the attempt ended with.
     REVIEW_CALL_REFUSED_PASSING(Meter.REVIEW_CALL_REFUSED, "refusal", "passing"),
     REVIEW_CALL_REFUSED_CONSENT_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "consent_changed"),
@@ -59,6 +68,7 @@ public enum MentorCount {
         TEAM_QUESTION,
         REVISIT_REFUSED,
         TEAM_REPLY_REFUSED,
+        TEAM_GUIDANCE_INVALID,
         REVIEW_CALL_REFUSED
     }
 

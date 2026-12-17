@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.Refusal;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
@@ -44,6 +45,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -186,6 +188,58 @@ class TeamSealHandlerTest {
         assertThat(replies)
                 .containsExactlyInAnyOrder(
                         "MALFORMED", "NO_CITATION", "UNKNOWN_CITATION", "MEMBER_NAME", "GRADE_WORD", "NO_CALL");
+        var guidance = new TreeSet<String>();
+        for (var counter : meters.find(MentorMetrics.TEAM_GUIDANCE_INVALID).counters()) {
+            assertThat(counter.count()).isZero();
+            guidance.add(Objects.requireNonNull(counter.getId().getTag("reason")));
+        }
+        assertThat(guidance)
+                .containsExactlyInAnyOrderElementsOf(Arrays.stream(TeamGuidanceChange.Invalid.Reason.values())
+                        .map(Enum::name)
+                        .toList());
+    }
+
+    /**
+     * A reply whose guidance entries all fail their check is still posted, once, with no other call. Each entry is
+     * left out and counted by its reason, so an operator sees which check left it out without the reply's text.
+     */
+    @Test
+    void shouldPostTheReplyAndCountEachGuidanceEntryThatTheCheckLeftOut() {
+        prepared();
+        packet();
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called(
+                        "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
+                                + route.result().id()
+                                + "\"],\"choice\":null,\"revisits\":[],\"guidance\":["
+                                + "{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\",\"text\":\"Done.\"},"
+                                + "{\"practice\":99,\"change\":\"REVISE\",\"text\":\"Plan a fallback route.\","
+                                + "\"observations\":[\"" + route.result().id() + "\"],\"decisions\":[]}]}",
+                        "m"));
+
+        handler.run(lease);
+
+        verify(calls, times(1)).ask(any());
+        verify(attempts)
+                .commit(
+                        eq(lease),
+                        argThat(outcome -> writtenPost(outcome)
+                                && outcome instanceof Outcome.TeamReviewed reviewed
+                                && reviewed.guidance()
+                                        .equals(List.of(
+                                                new TeamGuidanceChange.Invalid(
+                                                        3L, TeamGuidanceChange.Invalid.Reason.SHAPE),
+                                                new TeamGuidanceChange.Invalid(
+                                                        99L, TeamGuidanceChange.Invalid.Reason.NOT_ASSESSED)))));
+        assertThat(meters.counter(MentorMetrics.TEAM_GUIDANCE_INVALID, "reason", "SHAPE")
+                        .count())
+                .isOne();
+        assertThat(meters.counter(MentorMetrics.TEAM_GUIDANCE_INVALID, "reason", "NOT_ASSESSED")
+                        .count())
+                .isOne();
+        assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
+                .isOne();
+        assertNoRefusedReply();
     }
 
     @Test

@@ -78,5 +78,8 @@ public final class MentorMetrics {
     /** A team post's reply that its check refused, by {@code reason}; {@code NO_CALL} when it did not call the tool. */
     public static final String TEAM_REPLY_REFUSED = "mentor.review.team.reply.refused";
 
+    /** A guidance entry of a posted team reply that its check left out, by {@code reason}. */
+    public static final String TEAM_GUIDANCE_INVALID = "mentor.review.team.guidance.invalid";
+
     private MentorMetrics() {}
 }

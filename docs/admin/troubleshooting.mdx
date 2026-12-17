@@ -373,6 +373,24 @@ No row keeps the text of a reply.
 
 **Check:** The next seal of the team's work gets a post, or the reasons show which check refuses it.
 
+## A team post goes out without some of its guidance changes
+
+**Cause:** A team post can also revise or retire the team's guidance on a practice.
+The mentor checks each guidance change alone.
+A change that fails its check is left out, and the post goes out without it.
+The team's guidance on that practice stays as it was until a later review changes it.
+A rising count means that the model's guidance changes drift from the tool's schema, or name practices that the review did not assess.
+No alert fires, because the team still gets its post.
+
+**Fix:**
+
+1. Read `mentor_review_team_guidance_invalid_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes. The reason names the check that each change failed.
+2. Note the release version. The release fixes the prompt and the tool schema that the model answered.
+3. When most changes fail for `SHAPE` or `UNKNOWN_VALUE`, ask the workspace admins to change the model. They assign another model to **Practice reviews** on the **AI models** page of the workspace.
+4. Report the reasons, the count and the release version to the maintainers. Do not send the content of the review.
+
+**Check:** The count of the reason stops rising.
+
 ## A practice script stopped without a candidate observation: `it ran out of time`
 
 **Cause:** The model provider is slow or limits the rate of calls, or the script itself is slow.
