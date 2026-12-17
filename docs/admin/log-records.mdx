@@ -220,12 +220,18 @@ It has `workspace.id` and `repository.id`.
 
 ## Review and conversation events
 
-Each record has an `event.name` and `workspace.id`.
+Each record has an `event.name`.
+The waiting sampler reports an instance-wide failure without IDs.
+A mentor request with no remaining seal omits the workspace, review and job IDs.
 
 | `event.name` | Emitted when | Fields |
 | --- | --- | --- |
 | `practice_review.stage.ended` | A stage of a review attempt ends | `review.stage.name`, `review.stage.outcome`, `duration.ms` |
 | `practice_review.ended` | A review reaches its terminal status | `review.id`, `review.kind`, `review.status`, `review.reason` |
+| `review.producer.chosen` | A seal chose the producer of a review, after the seal commits | `job.id`, `review.id`, `feedback.producer`, `feedback.producer.reason` |
+| `mentoring.review.event.taken` | The mentor's intake opened a request for a sealed review, or recorded why it opened none | `job.id`, `review.id`, `mentor.event.disposition`, `mentor.event.reason` |
+| `mentoring.review.waiting.read.failed` | The sampler could not read the waiting ages and kept the last values | `error.type` |
+| `mentoring.review.request.ended` | A review request of the mentor ended | `job.id`, `review.id`, `mentor.request.state`, `mentor.request.end_reason`, `mentor.request.work`, `mentor.request.advice`, `mentor.request.contact` |
 | `feedback.copy.settled` | Feedback reaches a destination's final state | `feedback.id`, `review.id`, `feedback.destination`, `feedback.state`, `feedback.reason` |
 | `conversation.turn.ended` | An attempt of a conversation turn ends | `turn.id`, `turn.attempt`, `turn.outcome`, `turn.surface` (`app`, `slack`, `system`) |
 | `mentor.review.call_refused` | The model gateway refused the mentor's review call for a person, a work place or a team. A final refusal ends the attempt and its request, unless the attempt lost its lease first. It is a warning when it ends the attempt, except for a changed AI choice or authorization. The call guard's refusal (`REVIEW_UNAVAILABLE`) is then a warning too. A final refusal that stored nothing is information. A passing refusal is information: a later claim can call again, or the team mentor posts the reply that it already accepted | `review.id`, `mentor.attempt.id`, `mentor.attempt.epoch`, `mentor.call.reason` (the gateway's rule, such as `BUDGET`, or `STATUS_` and the HTTP status), `mentor.attempt.end_reason` (the end reason that the attempt and its request stored, such as `LIMIT_REACHED`. `NONE`: this refusal stored nothing, so the record does not tell whether the request is open) |

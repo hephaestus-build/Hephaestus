@@ -52,6 +52,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mentor_member_rows(account bigint, store text)",
             "public.mentor_retract_states(originals uuid[])",
             "public.mentor_review_due(lim integer, max_claims integer)",
+            "public.mentor_review_oldest_waiting()",
             "public.mentor_review_owners(after bigint, lim integer)",
             "public.mentor_review_teams(after_workspace bigint, after_team uuid, lim integer)",
             "public.mentor_review_work_places(after_workspace bigint, after_place bigint, lim integer)",

@@ -487,6 +487,26 @@ groups:
         annotations:
           summary: One step of the mentor's review pass failed at least ten times in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A review whose seal chose the mentor closes at the seal and has no feedback row until the mentor answers, so no
+      # other alert sees it stall. A wait at stage attempt cannot pass two hours, when the request ends. A wait at stage
+      # event can: with the review pass off, each event stays pending. See the runbook cause.
+      - alert: HephaestusMentorReviewStalled
+        expr: max by (stage) (mentor_review_waiting_seconds{job="hephaestus"}) > 1800
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Mentor review work has waited more than 30 minutes at one stage
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The stalled alert reads the last value that a read gave, so a read that keeps failing leaves it old.
+      - alert: HephaestusMentorReviewWaitingReadFailing
+        expr: sum(increase(mentor_review_waiting_read_failed_total{job="hephaestus"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The read of the age of waiting mentor review work failed for 10 minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorReviewCallsRefused
         expr: sum by (refusal) (increase(mentor_review_call_refused_total{job="hephaestus",refusal=~"limits_changed|provider_refused|not_admitted|review_unavailable"}[15m])) >= 5
         labels:

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchorQuery;
+import de.tum.cit.aet.hephaestus.agent.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -691,7 +693,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"sealUnmeasured", "sealIfComplete", "finishInterrupted"})
-    void shouldSealWithoutAResultOrAProducerWhenTheSubmittedVersionEnded(String seal) {
+    void shouldAnnounceOnlyTheObservationsProducerWhenTheSubmittedVersionEnded(String seal) {
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         when(assignments.load(job)).thenReturn(List.of(assignment));
         submittedVersionEnded();
@@ -715,7 +717,14 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var order = inOrder(writeGuard);
         order.verify(writeGuard).holdsEndedVersion(1, job.getReviewId());
         order.verify(writeGuard).lock(1, job.getReviewId());
-        verifyNoInteractions(output, stagingStore, events);
+        verifyNoInteractions(output, stagingStore);
+        verify(events, only())
+                .publishEvent(new ReviewProducerChosen(
+                        job.getId(),
+                        job.getReviewId(),
+                        job.getWorkspaceId(),
+                        FeedbackProducer.OBSERVATIONS,
+                        FeedbackProducerReason.TEAM_MENTORING_OFF));
         verify(members, never()).fail(anyLong(), any(), any(), any(), any());
     }
 
