@@ -636,9 +636,9 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
         }
 
         /**
-         * The merge hook has no merger check of its own: the database refuses the erased merger that its upsert writes
-         * (#6188). The row is read before the commit, which wakes the restricted-identity sweep, so the sweep cannot
-         * have cleared it.
+         * The merge hook has no merger check of its own: the merger trigger clears the erased merger in its upsert's
+         * proposed row (#6188). The row is read before the commit, which wakes the restricted-identity sweep, so the
+         * sweep cannot have cleared it.
          */
         @Test
         void shouldNameNoErasedMergerOnAMergeHook() throws Exception {

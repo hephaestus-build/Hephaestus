@@ -34,7 +34,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(name = "pull_request_requested_reviewers")
-// Two writers legitimately delete these rows: a refresh that drops a reviewer and the erasure sweep (#6185). An already
+// Two writers legitimately delete these rows: a refresh that drops a reviewer and the erasure sweep (#6188). An already
 // deleted row is not an error. The entity has no version, so no optimistic lock check is skipped.
 @SQLDelete(
         sql = "DELETE FROM pull_request_requested_reviewers WHERE pull_request_id = ? AND user_id = ?",

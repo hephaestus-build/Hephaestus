@@ -184,8 +184,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
         transactions.executeWithoutResult(status -> {
             pullRequests.process(pullRequest(AFTER_ERASURE), context());
-            // Read before the commit, which wakes the restricted-identity sweep: the upsert's DO UPDATE stored no
-            // merger, so the sweep did not clear one.
+            // Read before the commit, which wakes the restricted-identity sweep, so the sweep did not clear a
+            // merger. The merger trigger clears the erased merger in the upsert's proposed row, and its DO UPDATE
+            // keeps the merger that the erasure cleared.
             assertThat(item(pullRequestId)).as("the refresh names no merger").containsEntry("merged_by_id", null);
         });
 
@@ -197,6 +198,30 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 .as("the refresh assigns the other person only")
                 .doesNotContain(erasedUser)
                 .contains(userId(OTHER_ID));
+    }
+
+    /**
+     * An earlier release left the erased person as the stored merger. The next refresh's DO UPDATE names the merger
+     * column, so the merger trigger clears it there too.
+     */
+    @Test
+    void shouldClearAnErasedMergerThatAnEarlierReleaseStoredOnTheNextRefresh() {
+        pullRequests.process(pullRequest(BEFORE_ERASURE), context());
+        long pullRequestId = itemId(12);
+        long erasedUser = userId(ERASED_ID);
+        assertThat(item(pullRequestId))
+                .as("the seed names the person as merger")
+                .containsEntry("merged_by_id", erasedUser);
+
+        transactions.executeWithoutResult(status -> {
+            // The restriction alone, without the erasure's stores, so the merger stays as an earlier release left it.
+            // It commits with the refresh, so no sweep pass sees it first.
+            restrict(ERASED_ID);
+            pullRequests.process(pullRequest(AFTER_ERASURE), context());
+            assertThat(item(pullRequestId))
+                    .as("the refresh clears the stored erased merger")
+                    .containsEntry("merged_by_id", null);
+        });
     }
 
     /**
@@ -253,8 +278,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The refresh above writes the merger through the upsert's DO UPDATE. Any other UPDATE that names an erased person
-     * in a link column is refused too, whoever writes it: an assignee or reviewer row keeps the person it named, and a
+     * The refreshes above write the merger through the upsert. Any other UPDATE that names an erased person in a link
+     * column is refused too, whoever writes it: an assignee or reviewer row keeps the person it named, and a
      * merger, resolver or actor column is cleared.
      */
     @Test
@@ -635,11 +660,12 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         restrict(ERASED_ID);
         restrict(OTHER_ID);
 
-        assertThat(sweep.repairAll())
-                .as("the actor link alone makes each person a candidate")
-                .isEqualTo(2);
+        // A scheduled pass can repair the rows first, so only the rows are asserted, not this pass's count.
+        sweep.repairAll();
         for (long person : erased)
-            assertThat(count("item_event", "actor_user_id", person)).isZero();
+            assertThat(count("item_event", "actor_user_id", person))
+                    .as("the actor link alone makes each person a candidate")
+                    .isZero();
     }
 
     /** The sweep selects by person and erases by row key: a row that moved to another person meanwhile stays. */
