@@ -48,8 +48,9 @@ import tools.jackson.databind.node.ObjectNode;
  * shape against the check in both directions.
  *
  * <p>Some rules stay in the check alone, because JSON Schema cannot state them exactly: text that is blank, that holds a
- * NUL or an unpaired surrogate, two options with the same id, and one decision revisited twice. The schema accepts such
- * a reply, and the check drops or refuses it.
+ * NUL or an unpaired surrogate, two options with the same id, one decision revisited twice, and parts on a revisit that
+ * does not conclude {@code FULLY_EVIDENCED}. The schema accepts such a reply, and the check drops or refuses it. A list
+ * of ids that names one id twice passes both: the check reads it once.
  */
 @Tag("unit")
 class TeamSealToolSchemaTest {
