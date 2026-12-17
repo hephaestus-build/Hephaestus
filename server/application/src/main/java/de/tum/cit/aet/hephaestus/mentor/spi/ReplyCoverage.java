@@ -9,8 +9,8 @@ import java.util.UUID;
  * its sources. Each row belongs to the mentor request of its source and goes with it, so an erasure of the request
  * removes it.
  *
- * <p>A source key is {@code slack:<team>:<channel>:<ts>}. Every method runs in the caller's transaction, on the server
- * role, and takes a source's row lock in ascending source-key order.
+ * <p>A source key is {@code slack:<team>:<channel>:<ts>}. {@link #cover} runs in the caller's transaction, on the
+ * server role, and locks each source's mentor request in ascending source-key order.
  */
 public interface ReplyCoverage {
 

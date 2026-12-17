@@ -13,4 +13,18 @@
             </addColumn>
         </rollback>
     </changeSet>
+    <changeSet id="1797543900000-2" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="reply_coverage" indexName="idx_reply_coverage_delivery"/>
+        </preConditions>
+        <comment>Only the removed post-timestamp queries looked up reply coverage by delivery key; every remaining query uses the primary key.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'</sql>
+        <dropIndex tableName="reply_coverage" indexName="idx_reply_coverage_delivery"/>
+        <rollback>
+            <createIndex tableName="reply_coverage" indexName="idx_reply_coverage_delivery">
+                <column name="workspace_id"/>
+                <column name="delivery_key"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>
