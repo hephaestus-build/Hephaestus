@@ -10083,6 +10083,12 @@ export const PracticeDefinitionSchema = {
 		name: {
 			type: "string",
 		},
+		questions: {
+			type: ["null", "array"],
+			items: {
+				$ref: "#/components/schemas/PracticeQuestion",
+			},
+		},
 		reads: {
 			$ref: "#/components/schemas/PracticeReads",
 		},
@@ -10113,6 +10119,7 @@ export const PracticeDefinitionSchema = {
 		"guidance",
 		"lineNotes",
 		"name",
+		"questions",
 		"reads",
 		"reviewOn",
 		"reviewedBy",
@@ -10135,6 +10142,7 @@ export const PracticeDefinitionFieldSchema = {
 		"SCAN",
 		"LINE_NOTES",
 		"GUIDANCE",
+		"QUESTIONS",
 	],
 } as const;
 
@@ -10176,6 +10184,12 @@ export const PracticeDefinitionInputSchema = {
 			type: "string",
 			minLength: 1,
 		},
+		questions: {
+			type: ["null", "array"],
+			items: {
+				$ref: "#/components/schemas/PracticeQuestion",
+			},
+		},
 		reads: {
 			$ref: "#/components/schemas/PracticeReads",
 		},
@@ -10206,6 +10220,7 @@ export const PracticeDefinitionInputSchema = {
 		"guidance",
 		"lineNotes",
 		"name",
+		"questions",
 		"reads",
 		"reviewOn",
 		"reviewedBy",
@@ -11071,6 +11086,35 @@ export const PracticeProposalSchema = {
 		"versionId",
 		"versionNumber",
 	],
+} as const;
+
+export const PracticeQuestionSchema = {
+	type: "object",
+	additionalProperties: false,
+	description:
+		"One question of a practice that Hephaestus asks on its own, in the order of the definition. A Not met names the\n first question that the work does not answer yes, by its key, and quotes its text as the criterion.",
+	properties: {
+		key: {
+			type: "string",
+			description: "stable within the practice; a problem of a Not met carries it",
+		},
+		text: {
+			type: "string",
+			description:
+				"one question, which a reviewer can answer yes, no or open from the captured work",
+		},
+	},
+	required: ["key", "text"],
+} as const;
+
+export const PracticeQuestionAnswerSchema = {
+	type: "string",
+	enum: ["YES", "NO", "OPEN", "INAPPLICABLE"],
+} as const;
+
+export const PracticeQuestionCheckSchema = {
+	type: "string",
+	enum: ["FORMAT", "EVIDENCE"],
 } as const;
 
 export const PracticeReadSourceSchema = {
@@ -18983,6 +19027,7 @@ export const ScriptStopReasonSchema = {
 		"INVALID_SCRIPT",
 		"INVALID_CANDIDATE",
 		"UNREAD_EVIDENCE",
+		"UNCHECKED_ANSWER",
 	],
 } as const;
 
@@ -21164,6 +21209,14 @@ export const TrialSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		questions: {
+			type: "array",
+			description:
+				"how the practice answered its questions, in order; empty when it asks none or the outcome is not\n     shown",
+			items: {
+				$ref: "#/components/schemas/TrialQuestionAnswer",
+			},
+		},
 		status: {
 			$ref: "#/components/schemas/ReviewStatus",
 		},
@@ -21185,8 +21238,32 @@ export const TrialSchema = {
 		"practiceState",
 		"practiceVersionId",
 		"practiceVersionNumber",
+		"questions",
 		"status",
 	],
+} as const;
+
+export const TrialAnswerCitationSchema = {
+	type: "object",
+	description:
+		"The lines that an answer to a practice question cites, by path. An answer keeps no quoted text.",
+	properties: {
+		endLine: {
+			type: "integer",
+			format: "int32",
+		},
+		path: {
+			type: "string",
+		},
+		side: {
+			$ref: "#/components/schemas/CitationSide",
+		},
+		startLine: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["endLine", "path", "startLine"],
 } as const;
 
 export const TrialCitationSchema = {
@@ -21268,6 +21345,49 @@ export const TrialProblemSchema = {
 		},
 	},
 	required: ["citations", "explanation", "severity", "summary"],
+} as const;
+
+export const TrialQuestionAnswerSchema = {
+	type: "object",
+	description:
+		"How a trial's practice answered one of its questions, in order. The trial's outcome derives from these answers.",
+	properties: {
+		answer: {
+			$ref: "#/components/schemas/PracticeQuestionAnswer",
+			description: "the answer; absent when this answer failed its check and stopped the trial",
+		},
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TrialAnswerCitation",
+			},
+		},
+		corrected: {
+			type: "boolean",
+			description: "whether the answer came after the practice's one correction",
+		},
+		key: {
+			type: "string",
+		},
+		nextStep: {
+			type: "string",
+			description:
+				"for no, the change that would make the answer yes; for open, the evidence that would settle it",
+		},
+		question: {
+			type: "string",
+			description: "the question's text in the tried version",
+		},
+		refused: {
+			$ref: "#/components/schemas/PracticeQuestionCheck",
+			description: "the check that stopped the trial at this question",
+		},
+		summary: {
+			type: "string",
+			description: "the fact about the work that decides the answer",
+		},
+	},
+	required: ["citations", "corrected", "key"],
 } as const;
 
 export const TriggerSyncJobRequestSchema = {

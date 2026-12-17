@@ -5307,6 +5307,7 @@ export type PracticeDefinition = {
 	guidance: PracticeGuidance;
 	lineNotes: boolean;
 	name: string;
+	questions: null | Array<PracticeQuestion>;
 	reads: PracticeReads;
 	reviewOn: ReviewOn;
 	reviewedBy: ReviewedBy;
@@ -5325,7 +5326,8 @@ export type PracticeDefinitionField =
 	| "SCRIPT"
 	| "SCAN"
 	| "LINE_NOTES"
-	| "GUIDANCE";
+	| "GUIDANCE"
+	| "QUESTIONS";
 
 export type PracticeDefinitionInput = {
 	about: AboutRole | null;
@@ -5334,6 +5336,7 @@ export type PracticeDefinitionInput = {
 	guidance: PracticeGuidance;
 	lineNotes: boolean;
 	name: string;
+	questions: null | Array<PracticeQuestion>;
 	reads: PracticeReads;
 	reviewOn: ReviewOn;
 	reviewedBy: ReviewedByInput;
@@ -5632,6 +5635,25 @@ export type PracticeProposal = {
 	versionId: string;
 	versionNumber: number;
 };
+
+/**
+ * One question of a practice that Hephaestus asks on its own, in the order of the definition. A Not met names the
+ * first question that the work does not answer yes, by its key, and quotes its text as the criterion.
+ */
+export type PracticeQuestion = {
+	/**
+	 * stable within the practice; a problem of a Not met carries it
+	 */
+	key: string;
+	/**
+	 * one question, which a reviewer can answer yes, no or open from the captured work
+	 */
+	text: string;
+};
+
+export type PracticeQuestionAnswer = "YES" | "NO" | "OPEN" | "INAPPLICABLE";
+
+export type PracticeQuestionCheck = "FORMAT" | "EVIDENCE";
 
 export type PracticeReadSource = {
 	need: ReadNeed;
@@ -8430,7 +8452,8 @@ export type ScriptStopReason =
 	| "CANCELLED"
 	| "INVALID_SCRIPT"
 	| "INVALID_CANDIDATE"
-	| "UNREAD_EVIDENCE";
+	| "UNREAD_EVIDENCE"
+	| "UNCHECKED_ANSWER";
 
 export type SearchWarrant = {
 	boundary?: string;
@@ -9689,12 +9712,27 @@ export type Trial = {
 	practiceState: PracticeState;
 	practiceVersionId: string;
 	practiceVersionNumber: number;
+	/**
+	 * how the practice answered its questions, in order; empty when it asks none or the outcome is not
+	 * shown
+	 */
+	questions: Array<TrialQuestionAnswer>;
 	status: ReviewStatus;
 	stopReason?: ReviewStopReason;
 	/**
 	 * why the outcome is unavailable
 	 */
 	withheldReason?: string;
+};
+
+/**
+ * The lines that an answer to a practice question cites, by path. An answer keeps no quoted text.
+ */
+export type TrialAnswerCitation = {
+	endLine: number;
+	path: string;
+	side?: CitationSide;
+	startLine: number;
 };
 
 /**
@@ -9725,6 +9763,38 @@ export type TrialProblem = {
 	nextStep?: string;
 	severity: Severity;
 	summary: string;
+};
+
+/**
+ * How a trial's practice answered one of its questions, in order. The trial's outcome derives from these answers.
+ */
+export type TrialQuestionAnswer = {
+	/**
+	 * the answer; absent when this answer failed its check and stopped the trial
+	 */
+	answer?: PracticeQuestionAnswer;
+	citations: Array<TrialAnswerCitation>;
+	/**
+	 * whether the answer came after the practice's one correction
+	 */
+	corrected: boolean;
+	key: string;
+	/**
+	 * for no, the change that would make the answer yes; for open, the evidence that would settle it
+	 */
+	nextStep?: string;
+	/**
+	 * the question's text in the tried version
+	 */
+	question?: string;
+	/**
+	 * the check that stopped the trial at this question
+	 */
+	refused?: PracticeQuestionCheck;
+	/**
+	 * the fact about the work that decides the answer
+	 */
+	summary?: string;
 };
 
 /**
