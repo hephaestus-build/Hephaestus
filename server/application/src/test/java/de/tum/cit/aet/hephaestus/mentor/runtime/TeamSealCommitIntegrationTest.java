@@ -545,7 +545,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The guidance revisions that the review's message rests on. */
-    private List<UUID> adviceSources() {
+    private List<@Nullable UUID> adviceSources() {
         return owner.queryForList(
                 "SELECT s.ref_id::uuid FROM team_message_source s JOIN team_message m ON m.id = s.message_id"
                         + " JOIN team_thread t ON t.id = m.thread_id WHERE t.review_id = ? AND s.kind = 'ADVICE'",
