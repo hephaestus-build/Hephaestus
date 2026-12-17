@@ -135,7 +135,8 @@ public class IssueContentSource {
             String gap = null;
             if (!commentsComplete(issue)) {
                 gap = issue.getCommentsCount() == null
-                        ? ScmCapturedWork.COMMENT_COUNT_UNKNOWN : ScmCapturedWork.COMMENTS_NOT_READ_WHOLE;
+                        ? ScmCapturedWork.COMMENT_COUNT_UNKNOWN
+                        : ScmCapturedWork.COMMENTS_NOT_READ_WHOLE;
             }
             var limitation = capture.discussionLimitation(issue, gap);
             if (limitation != null) limitations.put(COMMENTS, List.of(limitation));

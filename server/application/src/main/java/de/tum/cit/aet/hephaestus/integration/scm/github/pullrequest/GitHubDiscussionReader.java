@@ -75,11 +75,13 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         if (messages.comments().size() != messages.totalCount()) return Outcome.COUNT_MISMATCH;
         if (!pull) {
             return Objects.requireNonNull(transactions.execute(status -> {
-                var issue = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
+                var issue =
+                        issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
                 if (issue == null || !target.equals(Target.of(issue))) return Outcome.NOT_ADMITTED;
                 if (!storeComments(workspaceId, issue, messages)) return Outcome.NOTE_NOT_STORED;
                 return issues.supplyCommentCount(workspaceId, target.id(), messages.totalCount()) == 1
-                        ? Outcome.WHOLE : Outcome.NOT_ADMITTED;
+                        ? Outcome.WHOLE
+                        : Outcome.NOT_ADMITTED;
             }));
         }
         var decisions = response.field(root + ".reviews");
@@ -103,10 +105,12 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 || inline.threads().size() != inline.totalCount()) return Outcome.COUNT_MISMATCH;
         return Objects.requireNonNull(transactions.execute(status -> {
             var work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
-            if (!(work instanceof PullRequest current) || !target.equals(Target.of(current))) return Outcome.NOT_ADMITTED;
+            if (!(work instanceof PullRequest current) || !target.equals(Target.of(current)))
+                return Outcome.NOT_ADMITTED;
             var outcome = storeDiscussion(workspaceId, current, messages, submitted, inline);
             return pulls.recordCapturedDiscussionRead(workspaceId, target.id(), outcome == Outcome.WHOLE) == 1
-                    ? outcome : Outcome.NOT_ADMITTED;
+                    ? outcome
+                    : Outcome.NOT_ADMITTED;
         }));
     }
 

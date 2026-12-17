@@ -78,8 +78,9 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
                         visible++;
                     }
                     boolean internal = visible < count;
-                    if (issues.recordIssueDiscussion(workspaceId, target.id(), work.getCommentsCount(), visible, internal) != 1)
-                        return Outcome.NOT_ADMITTED;
+                    if (issues.recordIssueDiscussion(
+                                    workspaceId, target.id(), work.getCommentsCount(), visible, internal)
+                            != 1) return Outcome.NOT_ADMITTED;
                     return internal ? Outcome.INTERNAL_NOTE : Outcome.WHOLE;
                 })
                 .orElse(Outcome.NOT_ADMITTED);

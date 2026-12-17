@@ -993,9 +993,11 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldKeepDiscussionListsPartialAfterAWholeReadWithAnInternalNote() {
         var mr = mergeRequest(course, 88, false, MergeStateStatus.UNSTABLE, CheckState.SUCCESS, HEAD);
-        assertThat(pullRequestRepository.recordMergeRequestDiscussion(workspace.getId(), mr.getId(), true, true)).isOne();
+        assertThat(pullRequestRepository.recordMergeRequestDiscussion(workspace.getId(), mr.getId(), true, true))
+                .isOne();
         var entry = source.inspect(workspace.getId(), accountId(student), mr.getId())
-                .path("pullRequests").get(0);
+                .path("pullRequests")
+                .get(0);
         for (String field : List.of("latestReviewsStatus", "generalNotesStatus", "threadsStatus"))
             assertThat(entry.path(field).asString()).as(field).isEqualTo("TRUNCATED");
     }

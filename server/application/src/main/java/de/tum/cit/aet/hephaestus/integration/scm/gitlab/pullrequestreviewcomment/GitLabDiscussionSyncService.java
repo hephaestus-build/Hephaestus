@@ -174,8 +174,13 @@ public class GitLabDiscussionSyncService {
         });
         Outcome outcome = pages == Outcome.WHOLE ? notes.outcome : pages;
         boolean whole = outcome == Outcome.WHOLE;
-        boolean recorded = admission.write(read, () -> pullRequests.recordMergeRequestDiscussion(
-                scopeId, Objects.requireNonNull(pr.getId()), whole, notes.internal)).orElse(0) == 1;
+        boolean recorded = admission
+                        .write(
+                                read,
+                                () -> pullRequests.recordMergeRequestDiscussion(
+                                        scopeId, Objects.requireNonNull(pr.getId()), whole, notes.internal))
+                        .orElse(0)
+                == 1;
         if (pages == Outcome.WHOLE && recorded) {
             try {
                 admission.runWrite(

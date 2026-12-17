@@ -153,13 +153,15 @@ public class GitLabNoteSyncService {
                     break;
                 }
 
-                if (response == null || !response.getErrors().isEmpty()
+                if (response == null
+                        || !response.getErrors().isEmpty()
                         || !responseHandler.isWholePage(response, notesFieldPath)) break;
                 graphQlClientProvider.recordSuccess();
 
                 if (page == 0) {
                     try {
-                        Object countField = response.field(notesFieldPath + ".count").getValue();
+                        Object countField =
+                                response.field(notesFieldPath + ".count").getValue();
                         if (countField instanceof Number number) {
                             reportedTotalCount = number.intValue();
                         }
@@ -191,7 +193,8 @@ public class GitLabNoteSyncService {
                 totalSkipped += nodes.size() - synced;
 
                 // Pagination
-                GitLabPageInfo pageInfo = response.field(notesFieldPath + ".pageInfo").toEntity(GitLabPageInfo.class);
+                GitLabPageInfo pageInfo =
+                        response.field(notesFieldPath + ".pageInfo").toEntity(GitLabPageInfo.class);
 
                 if (pageInfo == null) break;
                 if (!pageInfo.hasNextPage()) {
@@ -221,17 +224,27 @@ public class GitLabNoteSyncService {
             throw conflict;
         } catch (Exception e) {
             graphQlClientProvider.recordFailure(e);
-            log.error("Note sync failed: context={}, error={}", safeContext, e.getClass().getSimpleName());
+            log.error(
+                    "Note sync failed: context={}, error={}",
+                    safeContext,
+                    e.getClass().getSimpleName());
         }
 
         if (reachedEnd && totalSkipped == internal && totalSynced + internal == reportedTotalCount) {
             int visible = totalSynced;
             boolean hidden = internal > 0;
-            admission.runWrite(read, () -> issues.recordIssueDiscussion(
-                    scopeId, Objects.requireNonNull(parent.getId()), parent.getCommentsCount(), visible, hidden));
+            admission.runWrite(
+                    read,
+                    () -> issues.recordIssueDiscussion(
+                            scopeId,
+                            Objects.requireNonNull(parent.getId()),
+                            parent.getCommentsCount(),
+                            visible,
+                            hidden));
         } else if (internal > 0) {
-            admission.runWrite(read, () -> issues.recordInternalNote(
-                    scopeId, read.repositoryId(), parent.getNumber(), Issue.class));
+            admission.runWrite(
+                    read,
+                    () -> issues.recordInternalNote(scopeId, read.repositoryId(), parent.getNumber(), Issue.class));
         }
 
         if (reportedTotalCount >= 0 && totalSynced + totalSkipped < reportedTotalCount) {

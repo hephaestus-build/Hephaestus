@@ -81,9 +81,11 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         var issue = event.issue();
         var mergeRequest = event.mergeRequest();
         if ("Issue".equals(event.noteableType()) && issue != null && issue.iid() != null)
-            issueRepository.recordInternalNote(scope, Objects.requireNonNull(repository.getId()), issue.iid(), Issue.class);
+            issueRepository.recordInternalNote(
+                    scope, Objects.requireNonNull(repository.getId()), issue.iid(), Issue.class);
         if ("MergeRequest".equals(event.noteableType()) && mergeRequest != null && mergeRequest.iid() != null)
-            issueRepository.recordInternalNote(scope, Objects.requireNonNull(repository.getId()), mergeRequest.iid(), PullRequest.class);
+            issueRepository.recordInternalNote(
+                    scope, Objects.requireNonNull(repository.getId()), mergeRequest.iid(), PullRequest.class);
     }
 
     @Transactional

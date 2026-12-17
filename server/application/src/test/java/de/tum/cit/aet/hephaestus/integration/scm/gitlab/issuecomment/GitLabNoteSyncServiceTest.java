@@ -134,7 +134,8 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(page(true));
         var hidden = Map.of("id", "gid://gitlab/Note/502", "internal", true, "system", false);
         var last = Map.of("count", 2, "nodes", List.of(hidden), "pageInfo", Map.of("hasNextPage", false));
-        scriptedResponses.add(GraphQlResponses.of(Map.of("project", Map.of("issue", Map.of("notes", last))), List.of()));
+        scriptedResponses.add(GraphQlResponses.of(
+                Map.of("project", Map.of("issue", Map.of("notes", last))), List.of()));
         when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, issue)).isOne();

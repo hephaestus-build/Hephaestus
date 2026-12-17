@@ -36,8 +36,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.IssueContentSource;
@@ -379,7 +379,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.1.0", 3);
         try (var logs = new LogCapture(ScmWorkLookup.class)) {
             sources.capture(sources.pin(item, null), request);
-            assertThat(logs.messagesAtLeast(Level.WARN)).singleElement().asString()
+            assertThat(logs.messagesAtLeast(Level.WARN))
+                    .singleElement()
+                    .asString()
                     .contains("outcome=PROVIDER_ERROR", "error=IllegalStateException")
                     .doesNotContain("private detail");
         }
@@ -468,8 +470,11 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
         long id = Objects.requireNonNull(item.sourceId());
         // A pre-migration row has a whole read but no observation of internal notes.
-        if (replies.equals("internal")) assertThat(pulls.recordCapturedDiscussionRead(item.workspaceId(), id, true)).isOne();
-        var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.1.0", 3);
+        if (replies.equals("internal"))
+            assertThat(pulls.recordCapturedDiscussionRead(item.workspaceId(), id, true))
+                    .isOne();
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.1.0", 3);
         var pinned = sources.pin(item, null);
         var captured = sources.capture(pinned, request);
 
@@ -481,7 +486,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var stored = pulls.findById(id).orElseThrow();
         if (whole || internal) {
             assertThat(stored.getDiscussionHoldsInternalNote()).isEqualTo(internal);
-            assertThat(pulls.existsUnfinishedDiscussionRead(fixture.repository().getId())).isFalse();
+            assertThat(pulls.existsUnfinishedDiscussionRead(fixture.repository().getId()))
+                    .isFalse();
             var again = sources.capture(pinned, request);
             assertThat(again.captureLimitations()).isEqualTo(captured.captureLimitations());
             assertThat(transactionAtProvider).containsExactly(false, false);
@@ -489,8 +495,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         for (var kind : ScmDiscussionSource.PULL_REQUEST) {
             assertThat(captured.completeness())
                     .containsEntry(kind, whole ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
-            if (!whole) assertThat(captured.captureLimitations())
-                    .containsEntry(kind, List.of(internal ? "INTERNAL_NOTE" : "DISCUSSION_NOT_READ_WHOLE"));
+            if (!whole)
+                assertThat(captured.captureLimitations())
+                        .containsEntry(kind, List.of(internal ? "INTERNAL_NOTE" : "DISCUSSION_NOT_READ_WHOLE"));
         }
         assertDiscussionOutcome(outcome);
         var comments = mapper.readTree(Objects.requireNonNull(captured.files().get("context/general_comments.json")))
@@ -520,7 +527,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture();
         var item = issueItem(fixture);
         long id = Objects.requireNonNull(item.sourceId());
-        if (internal) assertThat(issues.supplyCommentCount(item.workspaceId(), id, 0)).isOne();
+        if (internal)
+            assertThat(issues.supplyCommentCount(item.workspaceId(), id, 0)).isOne();
         var version = sources.pin(item, null).version();
         var event = events.record(new ItemEventInput(
                 item.workspaceId(),
@@ -559,7 +567,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         if (count == 0 || internal) {
             assertThat(stored.getCommentsCount()).isZero();
             assertThat(stored.getDiscussionHoldsInternalNote()).isEqualTo(internal);
-            assertThat(issues.existsUnknownCommentCount(item.workspaceId(), fixture.repository().getId())).isFalse();
+            assertThat(issues.existsUnknownCommentCount(
+                            item.workspaceId(), fixture.repository().getId()))
+                    .isFalse();
             var again = sources.capture(sources.pinOccasion(item, version, event), request);
             assertThat(again.captureLimitations()).isEqualTo(captured.captureLimitations());
             assertThat(transactionAtProvider).containsExactly(false);
@@ -567,10 +577,14 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             assertThat(stored.getCommentsCount()).isNull();
             assertThat(stored.getDiscussionHoldsInternalNote()).isNull();
         }
-        assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS,
-                count == 0 ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
-        if (count != 0) assertThat(captured.captureLimitations()).containsEntry(
-                IssueContentSource.COMMENTS, List.of(internal ? "INTERNAL_NOTE" : "COMMENT_COUNT_UNKNOWN"));
+        assertThat(captured.completeness())
+                .containsEntry(
+                        IssueContentSource.COMMENTS,
+                        count == 0 ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
+        if (count != 0)
+            assertThat(captured.captureLimitations())
+                    .containsEntry(
+                            IssueContentSource.COMMENTS, List.of(internal ? "INTERNAL_NOTE" : "COMMENT_COUNT_UNKNOWN"));
         assertThat(captured.contentStates()).containsEntry(IssueContentSource.COMMENTS, SourceContentState.EMPTY);
     }
 
@@ -586,10 +600,13 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(issues.findDiscussionTarget(other, pullId)).isEmpty();
         assertThat(issues.supplyCommentCount(other, issueId, 3)).isZero();
         assertThat(issues.recordIssueDiscussion(other, issueId, null, 2, true)).isZero();
-        assertThat(issues.recordInternalNote(other, repositoryId, 9, Issue.class)).isZero();
-        assertThat(issues.recordInternalNote(other, repositoryId, 7, PullRequest.class)).isZero();
+        assertThat(issues.recordInternalNote(other, repositoryId, 9, Issue.class))
+                .isZero();
+        assertThat(issues.recordInternalNote(other, repositoryId, 7, PullRequest.class))
+                .isZero();
         assertThat(pulls.recordCapturedDiscussionRead(other, pullId, true)).isZero();
-        assertThat(pulls.recordMergeRequestDiscussion(other, pullId, true, true)).isZero();
+        assertThat(pulls.recordMergeRequestDiscussion(other, pullId, true, true))
+                .isZero();
 
         var issue = issues.findById(issueId).orElseThrow();
         var pull = pulls.findById(pullId).orElseThrow();
@@ -597,17 +614,27 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(issue.getDiscussionHoldsInternalNote()).isNull();
         assertThat(pull.getDiscussionReadWhole()).isNull();
         assertThat(pull.getDiscussionHoldsInternalNote()).isNull();
-        assertThat(issues.recordInternalNote(owner.workspaceId(), repositoryId, 9, Issue.class)).isOne();
-        assertThat(issues.recordInternalNote(owner.workspaceId(), repositoryId, 7, PullRequest.class)).isOne();
-        assertThat(issues.findById(issueId).orElseThrow().getDiscussionHoldsInternalNote()).isTrue();
-        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionHoldsInternalNote()).isTrue();
+        assertThat(issues.recordInternalNote(owner.workspaceId(), repositoryId, 9, Issue.class))
+                .isOne();
+        assertThat(issues.recordInternalNote(owner.workspaceId(), repositoryId, 7, PullRequest.class))
+                .isOne();
+        assertThat(issues.findById(issueId).orElseThrow().getDiscussionHoldsInternalNote())
+                .isTrue();
+        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionHoldsInternalNote())
+                .isTrue();
 
-        assertThat(pulls.recordMergeRequestDiscussion(owner.workspaceId(), pullId, false, false)).isOne();
-        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionHoldsInternalNote()).isTrue();
-        assertThat(pulls.recordMergeRequestDiscussion(owner.workspaceId(), pullId, true, false)).isOne();
-        assertThat(issues.recordIssueDiscussion(owner.workspaceId(), issueId, null, 0, false)).isOne();
-        assertThat(issues.findById(issueId).orElseThrow().getDiscussionHoldsInternalNote()).isFalse();
-        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionHoldsInternalNote()).isFalse();
+        assertThat(pulls.recordMergeRequestDiscussion(owner.workspaceId(), pullId, false, false))
+                .isOne();
+        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionHoldsInternalNote())
+                .isTrue();
+        assertThat(pulls.recordMergeRequestDiscussion(owner.workspaceId(), pullId, true, false))
+                .isOne();
+        assertThat(issues.recordIssueDiscussion(owner.workspaceId(), issueId, null, 0, false))
+                .isOne();
+        assertThat(issues.findById(issueId).orElseThrow().getDiscussionHoldsInternalNote())
+                .isFalse();
+        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionHoldsInternalNote())
+                .isFalse();
     }
 
     @ParameterizedTest
@@ -620,8 +647,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var item = mergeRequest ? pullRequestItem(fixture) : issueItem(fixture);
         var project = admission.capture(workspaceId, repository).orElseThrow();
         var target = SyncTargetTestBuilder.syncTarget()
-                .id(project.monitorId()).scopeId(workspaceId).repositoryNameWithOwner(path)
-                .pullRequestBackfillHighWaterMark(7).pullRequestBackfillCheckpoint(0).build();
+                .id(project.monitorId())
+                .scopeId(workspaceId)
+                .repositoryNameWithOwner(path)
+                .pullRequestBackfillHighWaterMark(7)
+                .pullRequestBackfillCheckpoint(0)
+                .build();
         var targets = mock(SyncTargetProvider.class);
         var actors = mock(WorkspaceActorSelector.class);
         var mergeRequests = mock(GitLabMergeRequestSyncService.class);
@@ -629,12 +660,21 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var repair = new GitLabHistoricalBackfillService(
                 targets, repositories, actors, null, mergeRequests, mock(), mock(), pulls, issues, admission);
         int total = mergeRequest ? 1 : 0;
-        when(actors.connectedProviderId(workspaceId)).thenReturn(Optional.of(project.connection().providerId()));
+        when(actors.connectedProviderId(workspaceId))
+                .thenReturn(Optional.of(project.connection().providerId()));
         when(mergeRequests.countMergeRequests(workspaceId, path)).thenReturn(total);
-        when(targets.getSyncSession(workspaceId, IntegrationKind.GITLAB)).thenReturn(Optional.of(new SyncSession(
-                workspaceId, "group", "Group", "group", null, URL, List.of(target),
-                new SyncContext(workspaceId, "group", "Group", null))));
-        when(targets.restartCompletedBackfill(workspaceId, target.id(), total, total, true)).thenReturn(Optional.of(target));
+        when(targets.getSyncSession(workspaceId, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(new SyncSession(
+                        workspaceId,
+                        "group",
+                        "Group",
+                        "group",
+                        null,
+                        URL,
+                        List.of(target),
+                        new SyncContext(workspaceId, "group", "Group", null))));
+        when(targets.restartCompletedBackfill(workspaceId, target.id(), total, total, true))
+                .thenReturn(Optional.of(target));
         repair.repairCompletedRepositories(workspaceId, handle);
         verify(targets).restartCompletedBackfill(workspaceId, target.id(), total, total, true);
 
@@ -645,10 +685,13 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var projectData = mergeRequest
                 ? Map.of("mergeRequest", Map.of("discussions", Map.of("nodes", List.of(discussion), "pageInfo", end)))
                 : Map.of("issue", Map.of("notes", page));
-        answer(workspaceId, mergeRequest ? "GetMergeRequestDiscussions" : "GetIssueNotes",
+        answer(
+                workspaceId,
+                mergeRequest ? "GetMergeRequestDiscussions" : "GetIssueNotes",
                 call -> Mono.just(GraphQlResponses.of(Map.of("project", projectData), List.of())));
         var kind = mergeRequest ? GeneralReviewCommentContentSource.KIND : IssueContentSource.COMMENTS;
-        var captured = sources.capture(sources.pin(item, null),
+        var captured = sources.capture(
+                sources.pin(item, null),
                 new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.1.0", 3));
         assertThat(captured.captureLimitations()).containsEntry(kind, List.of("INTERNAL_NOTE"));
         assertThat(transactionAtProvider).containsExactly(false);

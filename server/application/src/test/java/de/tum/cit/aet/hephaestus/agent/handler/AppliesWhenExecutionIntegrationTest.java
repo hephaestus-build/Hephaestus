@@ -23,6 +23,8 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ScriptRunRepository;
 import de.tum.cit.aet.hephaestus.agent.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
@@ -223,6 +225,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     @Autowired
     RepositoryToMonitorRepository monitors;
 
+    @Autowired
+    IdentityRepository identities;
+
     private final JobEvidenceFiles files = mock(JobEvidenceFiles.class);
     private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
     private final WorkspaceContextBuilder context = mock(WorkspaceContextBuilder.class);
@@ -413,6 +418,12 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         connections.saveAndFlush(connection);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 pending.scenario().workspace(), repository.getNameWithOwner(), repository.getNativeId()));
+        // A connected provider makes review eligibility require an identity on it.
+        var identity = new Identity();
+        identity.setAccount(pending.scenario().account());
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey("developer");
+        identities.saveAndFlush(identity);
     }
 
     private DefaultReviewExecutionHandler bundledHandler(ReviewJob job, boolean inlineCommentPresent) {
@@ -566,8 +577,11 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         if (providerType == IdentityProviderType.GITLAB) {
             monitorScm(pending);
             assertThat(mirroredPullRequests.recordMergeRequestDiscussion(
-                    pending.scenario().workspace().getId(),
-                    Objects.requireNonNull(pending.scenario().item().getSourceId()), true, false)).isOne();
+                            pending.scenario().workspace().getId(),
+                            Objects.requireNonNull(pending.scenario().item().getSourceId()),
+                            true,
+                            false))
+                    .isOne();
         }
         var job = jobs.findById(pending.jobId()).orElseThrow();
         try (var prepared = bundledHandler(job, inlineCommentPresent).prepareInputs(job)) {

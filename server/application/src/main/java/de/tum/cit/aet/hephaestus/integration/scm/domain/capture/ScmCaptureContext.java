@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -37,13 +37,16 @@ public record ScmCaptureContext(
         return request.jobId();
     }
 
-    @Nullable String discussionLimitation(PullRequest pull) {
-        return discussionLimitation(pull,
+    @Nullable
+    String discussionLimitation(PullRequest pull) {
+        return discussionLimitation(
+                pull,
                 Boolean.TRUE.equals(pull.getDiscussionReadWhole()) ? null : ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE);
     }
 
     /** A complete mirror can still omit notes that feedback readers cannot see. */
-    @Nullable String discussionLimitation(Issue issue, @Nullable String gap) {
+    @Nullable
+    String discussionLimitation(Issue issue, @Nullable String gap) {
         var integration = pinned.integration();
         if (integration != null && integration.kind() == IntegrationKind.GITHUB) return gap;
         var internal = issue.getDiscussionHoldsInternalNote();

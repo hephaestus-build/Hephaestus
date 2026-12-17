@@ -112,7 +112,8 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         Instant now = Instant.now();
         upsert(repository, null, now);
         var issue = issues.findByRepositoryIdAndNumber(repository.getId(), 1).orElseThrow();
-        assertThat(issues.supplyCommentCount(otherWorkspace.getId(), issue.getId(), 1)).isZero();
+        assertThat(issues.supplyCommentCount(otherWorkspace.getId(), issue.getId(), 1))
+                .isZero();
         entityManager.refresh(issue);
         assertThat(issue.getCommentsCount()).isNull();
         assertThat(issues.existsUnknownCommentCount(workspace.getId(), repository.getId()))
@@ -154,7 +155,8 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
             var unknown = capture(knownZero, workspace.getId(), providerType);
             assertThat(unknown.captureLimitations())
                     .containsEntry(IssueContentSource.COMMENTS, List.of("DISCUSSION_NOT_READ_WHOLE"));
-            assertThat(issues.recordIssueDiscussion(workspace.getId(), issue.getId(), 0, 0, false)).isOne();
+            assertThat(issues.recordIssueDiscussion(workspace.getId(), issue.getId(), 0, 0, false))
+                    .isOne();
             entityManager.refresh(knownZero);
         }
         var empty = capture(knownZero, workspace.getId(), providerType);

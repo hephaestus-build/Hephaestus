@@ -520,7 +520,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(outcome).isEqualTo(expected);
         var storedPull = pullRequests.findById(id).orElseThrow();
         assertThat(storedPull.getDiscussionHoldsInternalNote()).isNull();
-        if (expected == Outcome.NOTE_NOT_STORED) assertThat(storedPull.getDiscussionReadWhole()).isFalse();
+        if (expected == Outcome.NOTE_NOT_STORED)
+            assertThat(storedPull.getDiscussionReadWhole()).isFalse();
         assertThat(pullRequests.isDiscussionReadWhole(id)).isEqualTo(complete);
         assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
                 .containsExactlyElementsOf(storedComments == 1 ? List.of("Run both examples") : List.of());
@@ -531,8 +532,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? ORDER BY native_id",
                         String.class,
                         id))
-                .containsExactlyElementsOf(
-                        List.of("Inline comment 3", "Inline comment 4", "Inline comment 5").subList(0, storedInline));
+                .containsExactlyElementsOf(List.of("Inline comment 3", "Inline comment 4", "Inline comment 5")
+                        .subList(0, storedInline));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM pull_request_review_comment WHERE pull_request_id=?"
                                 + " AND in_reply_to_id IS NOT NULL",
@@ -611,7 +612,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
             var result = context.getBean(IssueContentSource.class).capture(capture, Set.of(kind));
             assertThat(result.completeness())
                     .containsEntry(kind, complete ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
-            if (!complete) assertThat(result.captureLimitations()).containsEntry(kind, List.of("COMMENT_COUNT_UNKNOWN"));
+            if (!complete)
+                assertThat(result.captureLimitations()).containsEntry(kind, List.of("COMMENT_COUNT_UNKNOWN"));
         });
     }
 
