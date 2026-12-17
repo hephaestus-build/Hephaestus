@@ -100,6 +100,13 @@ final class RecoveryOrder {
         return (String) Objects.requireNonNull(fact.refs().get(name));
     }
 
+    /** The Slack users that a withdrawal lists. A fact that an earlier release recorded names one. */
+    static List<String> slackUserIds(Replay withdrawal) {
+        if (withdrawal.refs().get("slackUserIds") instanceof List<?> listed)
+            return listed.stream().map(String.class::cast).toList();
+        return List.of(text(withdrawal, "slackUserId"));
+    }
+
     static Instant instant(Replay fact, String name) {
         return (Instant) Objects.requireNonNull(fact.refs().get(name));
     }

@@ -157,21 +157,21 @@ public class SlackUserPreferencesService {
         }
 
         Instant decidedAt = Instant.now();
-        boolean allowed = false;
-        for (String slackUserId : slackLink.slackUserIds()) {
-            boolean decide =
-                    !channelMessagesAllowed || slackLink.connectedSlackUserIds().contains(slackUserId);
-            boolean recorded = decide
-                    && (channelMessagesAllowed
-                            ? participantConsentService.recordChannelMessageOptIn(
-                                    workspaceId, requiredTeamId, slackUserId, decidedAt)
-                            : participantConsentService.recordChannelMessageOptOut(
-                                    workspaceId, requiredTeamId, slackUserId, accountId, decidedAt));
-            // A choice made in Slack with a later time keeps its place, so the answer shows what is stored.
-            allowed |= recorded
-                    ? channelMessagesAllowed
-                    : participantConsentService.channelMessagesAllowed(workspaceId, slackUserId);
+        List<String> decided = new ArrayList<>();
+        if (channelMessagesAllowed) {
+            for (String slackUserId : slackLink.connectedSlackUserIds()) {
+                if (participantConsentService.recordChannelMessageOptIn(
+                        workspaceId, requiredTeamId, slackUserId, decidedAt)) decided.add(slackUserId);
+            }
+        } else {
+            decided.addAll(participantConsentService.recordChannelMessageOptOut(
+                    workspaceId, requiredTeamId, slackLink.slackUserIds(), accountId, decidedAt));
         }
+        // A choice made in Slack with a later time keeps its place, so the answer shows what is stored.
+        boolean allowed = slackLink.slackUserIds().stream()
+                .anyMatch(slackUserId -> decided.contains(slackUserId)
+                        ? channelMessagesAllowed
+                        : participantConsentService.channelMessagesAllowed(workspaceId, slackUserId));
         return toDto(accountId, binding, slackLink, allowed).orElseThrow(() -> notFound("Workspace is not available."));
     }
 

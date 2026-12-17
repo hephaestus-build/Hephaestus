@@ -211,7 +211,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     void shouldShowMessageUseOnWhileOneDisconnectedSlackUserIsInUseAndTurnTheRestOff() {
         link("UNEWER", account, Instant.now());
         insertMessage("own.1", null, SLACK_USER);
-        consentService.recordChannelMessageOptOut(workspace.getId(), team, "UNEWER", account, Instant.now());
+        consentService.recordChannelMessageOptOut(workspace.getId(), team, List.of("UNEWER"), account, Instant.now());
 
         assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
             assertThat(entry.slackAccountConnected()).isFalse();
@@ -238,8 +238,8 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     @WithMentorUser
     void shouldAllowOnlyTheConnectedSlackUserAndKeepTheOptOutThatADisconnectedSlackUserMadeInSlack() {
         link("UNEW", account, null);
-        consentService.recordChannelMessageOptOut(workspace.getId(), team, SLACK_USER, null, Instant.now());
-        consentService.recordChannelMessageOptOut(workspace.getId(), team, "UNEW", account, Instant.now());
+        consentService.recordChannelMessageOptOut(workspace.getId(), team, List.of(SLACK_USER), null, Instant.now());
+        consentService.recordChannelMessageOptOut(workspace.getId(), team, List.of("UNEW"), account, Instant.now());
 
         assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
             assertThat(entry.slackAccountConnected()).isTrue();

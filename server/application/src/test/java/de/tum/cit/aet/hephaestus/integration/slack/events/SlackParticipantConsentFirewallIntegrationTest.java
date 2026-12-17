@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -255,8 +256,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         subjects),
                 personWriteFence,
                 subjects);
-        var withdrawal = CompletableFuture.runAsync(() -> tx.executeWithoutResult(
-                status -> consent.recordChannelMessageOptOut(workspaceId, TEAM, ALLOWED_USER, null, Instant.now())));
+        var withdrawal = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status ->
+                consent.recordChannelMessageOptOut(workspaceId, TEAM, List.of(ALLOWED_USER), null, Instant.now())));
         ingest.commitAfter(withdrawal, () -> assertThat(withdrawal).isNotDone());
         withdrawal.get(10, TimeUnit.SECONDS);
 

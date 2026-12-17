@@ -99,7 +99,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `TEAM_MEMBER_REMOVED` | `workspaceId`, `teamId`, `accountId` | the journal event |
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
 | `SLACK_MESSAGE_CHANGED` | `workspaceId`, `messageId`, `change` | `slack.message_changed` |
-| `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserId`, `scope`, `decidedAt` | the journal event |
+| `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserIds`, `scope`, `decidedAt` | the journal event |
 | `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId` | the journal event |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
 | `SLACK_REPLIES_SETTLED` | `identities`, `replyDigests`, and optionally `accountId` | the fact's object in the journal bucket: the event does not carry `replyDigests` |
@@ -192,7 +192,10 @@ Rules for these kinds:
   After `ADMIN` or `PROVIDER`, provider sync adds the person again when the provider lists them.
   A fact from an earlier release has no `endedBy`.
   It replays as the departure only, and the membership stays. End it by hand if the person must stay out.
-- `SLACK_PARTICIPANT_WITHDRAWN`: a participant who opted out of channel ingestion. `scope` is `MONITORED_CHANNELS`.
+- `SLACK_PARTICIPANT_WITHDRAWN`: participants who opted out of channel ingestion. `scope` is `MONITORED_CHANNELS`.
+  `slackUserIds` lists the Slack users of one team that one decision withdrew.
+  A fact from an earlier release has `slackUserId` instead, with one Slack user.
+  Recovery withdraws each listed Slack user again.
   A later opt-in that the restored database holds stays.
 - `REPOSITORY_REMOVED`: the references show what the admin removed.
   With `monitorId`, the repository leaves the workspace's monitor list.
