@@ -244,6 +244,9 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         assertThat(visible(() -> owners.ofJob(member), table, row))
                 .as("the member")
                 .isZero();
+        assertThat(visible(() -> owners.ofWorkspaceJob(workspace), table, row))
+                .as("the workspace without a team")
+                .isZero();
         assertThat(visible(() -> owners.ofTeamJob(workspace, other), table, row))
                 .as("another team")
                 .isZero();

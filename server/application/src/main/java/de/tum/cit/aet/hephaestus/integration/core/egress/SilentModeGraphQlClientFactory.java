@@ -16,12 +16,14 @@ public class SilentModeGraphQlClientFactory {
         this.interceptor = interceptor;
     }
 
-    public HttpGraphQlClient create(WebClient webClient, DocumentSource documentSource) {
+    public HttpGraphQlClient create(
+            WebClient webClient, DocumentSource documentSource, GraphQlClientInterceptor... responseInterceptors) {
         WebClient guardedWebClient =
                 webClient.mutate().filter(interceptor.httpAttemptFilter()).build();
         return HttpGraphQlClient.builder(guardedWebClient)
                 .documentSource(documentSource)
                 .interceptor(interceptor)
+                .interceptor(responseInterceptors)
                 .build();
     }
 

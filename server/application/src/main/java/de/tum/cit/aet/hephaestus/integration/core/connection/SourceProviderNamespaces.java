@@ -88,6 +88,7 @@ public class SourceProviderNamespaces {
             case ConnectionConfig.GitHubPatConfig c -> c.serverUrl();
             case ConnectionConfig.GitLabConfig c -> c.serverUrl();
             case ConnectionConfig.SlackConfig ignored -> null;
+            case ConnectionConfig.FigmaConfig ignored -> null;
             case ConnectionConfig.OutlineConfig c -> c.serverUrl();
         };
     }

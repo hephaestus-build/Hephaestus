@@ -61,6 +61,13 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                 .filter(parsed -> parsed.serves(ModelKind.CHAT))
                 .orElse(null);
         if (protocol == null) return new Answer.Refused("PROTOCOL_UNSUPPORTED", true);
+        @Nullable ReasoningEffort effort = routed.model().reasoningEffort();
+        if (call.lean()) {
+            // Only an effort that an admin set lowers a model's reasoning: the Messages API call sends none, and
+            // "Provider default" leaves the provider's own. Without one, the same call would be cut again.
+            if (effort == null || protocol == LlmApiProtocol.ANTHROPIC_MESSAGES) return new Answer.Cut();
+            effort = ReasoningEffort.NONE;
+        }
         long workspace = call.review().workspaceId();
         var routing = new ProxyRouting(
                 "mentor-attempt:" + call.attemptId(),
@@ -80,11 +87,7 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                 // A model with no limit is refused by the proxy, as a sandbox's call is.
                 ProxyRouting.outputLimitOf(
                         routed.model().contextWindow(), routed.model().maxOutputTokens()));
-        var body = body(
-                protocol,
-                call.prompt(),
-                routed.model().forcedToolChoice(),
-                routed.model().reasoningEffort());
+        var body = body(protocol, call.prompt(), routed.model().forcedToolChoice(), effort);
         var previous = MDC.getCopyOfContextMap();
         try {
             // The pass may run on a thread that served another owner's work: this call names only its own.
@@ -112,9 +115,11 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                 return refused(status, response.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER));
             byte[] bytes = bytes(response.getBody());
             if (bytes.length > MAX_RESPONSE_BYTES) return new Answer.Refused("RESPONSE_TOO_LARGE", false);
+            JsonNode answer = mapper.readTree(bytes);
+            // A tool call in a cut answer can be incomplete, so a cut answer never counts as a call.
+            if ("length".equals(ModelStopReason.outcome(ModelStopReason.of(answer, protocol)))) return new Answer.Cut();
             @Nullable
-            String arguments =
-                    arguments(protocol, mapper.readTree(bytes), call.prompt().toolName());
+            String arguments = arguments(protocol, answer, call.prompt().toolName());
             return arguments == null
                     ? new Answer.NoCall()
                     : new Answer.Called(arguments, routed.model().upstreamModelId());

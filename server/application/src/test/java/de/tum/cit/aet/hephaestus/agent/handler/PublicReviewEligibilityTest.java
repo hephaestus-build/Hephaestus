@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackPlaces;
@@ -46,7 +47,8 @@ class PublicReviewEligibilityTest {
     private final ItemDescriptorRegistry catalog = mock(ItemDescriptorRegistry.class);
     private final ItemDescriptor descriptor = mock(ItemDescriptor.class);
     private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
-    private final PublicReviewEligibility eligibility = new PublicReviewEligibility(reviews, catalog, modes);
+    private final PublicReviewEligibility eligibility =
+            new PublicReviewEligibility(reviews, catalog, modes, mock(AnsweredProblems.class));
 
     @Test
     void shouldPublishOnlyPinnedAuthorResultsWithProviderCopySupport() {

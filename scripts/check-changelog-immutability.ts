@@ -18,6 +18,8 @@ import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 const directory = `${CHANGELOG_DIRECTORY}/`;
 export const MASTER_CHANGELOG = "server/application/src/main/resources/db/master.xml";
+export const LEGACY_OWNER_POLICIES =
+	"server/application/src/test/resources/architecture/legacy-owner-policies.txt";
 const master = MASTER_CHANGELOG;
 export interface ChangelogSnapshot {
 	blobs: ReadonlyMap<string, string>;
@@ -109,6 +111,24 @@ function includes(xml: string, requireAutomatic = false): string[] {
 	});
 }
 
+function ownerPolicyProblems(before: ChangelogSnapshot, after: ChangelogSnapshot): string[] {
+	if (!before.blobs.has(LEGACY_OWNER_POLICIES)) {
+		return [];
+	}
+	if (!after.blobs.has(LEGACY_OWNER_POLICIES)) {
+		return ["Keep the owner policy exception list even when it is empty."];
+	}
+	const previousTables = new Set(before.read(LEGACY_OWNER_POLICIES).split(/\s+/u));
+	return after
+		.read(LEGACY_OWNER_POLICIES)
+		.split(/\s+/u)
+		.filter((table) => table !== "" && !previousTables.has(table))
+		.map(
+			(table) =>
+				`The first migration of ${table} must include its owner policy. The exception list can only shrink.`,
+		);
+}
+
 export function violations(before: ChangelogSnapshot, after: ChangelogSnapshot): string[] {
 	const errors: string[] = [];
 	let oldIncludes: string[];
@@ -132,6 +152,7 @@ export function violations(before: ChangelogSnapshot, after: ChangelogSnapshot):
 			"The released explicit include prefix must not change; add migrations through includeAll.",
 		);
 	}
+	errors.push(...ownerPolicyProblems(before, after));
 	const previous = [...before.blobs.keys()]
 		.filter((file) => file.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`))
 		.toSorted()
@@ -161,10 +182,19 @@ function git(...args: string[]): string {
 	return execFileSync("git", args, { encoding: "utf8", maxBuffer: CAPTURE_LIMIT_BYTES });
 }
 
-/** The changelogs and master.xml of a commit, as git stores them. */
+/** The changelogs, master.xml and owner policy exceptions of a commit, as git stores them. */
 export function snapshot(revision: string): ChangelogSnapshot {
 	const commit = git("rev-parse", "--verify", "--end-of-options", `${revision}^{commit}`).trim();
-	const entries = git("ls-tree", "-r", "-z", commit, "--", directory, master);
+	const entries = git(
+		"ls-tree",
+		"-r",
+		"-z",
+		commit,
+		"--",
+		directory,
+		master,
+		LEGACY_OWNER_POLICIES,
+	);
 	const blobs = new Map<string, string>();
 	for (const entry of entries.split("\0").filter(Boolean)) {
 		const [metadata, path] = entry.split("\t");

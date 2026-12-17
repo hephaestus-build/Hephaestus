@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797430017626-1" author="hephaestus" runInTransaction="false">
+        <comment>The newest send of each feedback on the practice page, found by a range of its idempotency keys, built without blocking writes to the outbox.</comment>
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_agent_action_key_prefix; CREATE INDEX CONCURRENTLY idx_agent_action_key_prefix ON agent_action (workspace_id, idempotency_key COLLATE "C")</sql>
+        <rollback>
+            <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_agent_action_key_prefix</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

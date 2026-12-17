@@ -1,9 +1,8 @@
 # Figma plugin
 
 The Hephaestus host for FigJam and Figma Design.
-It shows what a selection holds and, on **Preview**, exactly what a review request would send.
-Preview stays in Figma.
-The plugin sends sign-in requests and, when you choose **Request review**, the selection you previewed.
+After you connect, the panel previews your FigJam selection locally.
+The plugin sends the selection only when you choose **Get feedback**.
 It then reads your team's review of that work and shows it in the panel.
 Only current members of the team can see the work and its feedback.
 Figma's client storage keeps the refresh token for this connection. The access token stays in panel memory.
@@ -28,25 +27,33 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 
 ## Request a review
 
-1. In FigJam, select the work and choose **Preview**. Untick what should stay out, and say which table rows or columns hold headers.
+1. In FigJam, select the work. Open **Review selection** to leave out items or mark the first row or column as headers.
+   When a table has headers, the panel shows your choices above **Review selection and headers**. Open it to change them.
 2. Under **Team**, choose your team. The list shows your teams across workspaces.
-   With one team, it is already chosen. With several, no team is chosen and **Request review** stays off until you choose one.
+   With one team, it is already chosen. With several, **Get feedback** stays off until you choose one.
    The plugin never picks a team from the file.
-3. Under **Submit as**, keep **New work**, or choose an item of the team to add a new version to it.
+3. If the team has previous work, **Save as** lets you keep **New work** or add a version to an existing item.
    After it stores new work, the panel chooses that work, so the next submission is its next version.
    The plugin chooses no other item for you.
-4. Choose **Request review**. The plugin sends exactly the previewed selection, then asks Hephaestus to review it.
+4. Choose **Get feedback**. The plugin sends exactly the previewed selection, then asks Hephaestus to review it.
    The button is off while the preview is missing or too large. After a change of the selection or of a choice, it stays off until the new preview shows.
-   The preview is what you send: after an edit of the selected work, choose **Preview** again to include the edit.
+   After an edit to the selected work, choose **Refresh selection** to include the edit.
    If the preview changes before the plugin has sent it, the plugin sends nothing and says so.
 5. The panel shows the review in the words that Hephaestus writes: status, audience, practice, outcome, summary, problems and the elements they cite.
    It shows the newest observations. The review page of the team in Hephaestus shows all of them.
    It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. **Check again** reads it again.
-6. After a restart, choose the team and the item. **Show the latest review** opens the newest review of that item.
+6. Choose **Show in file** under a finding to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
+   This action is available for the latest version you sent from this panel for the current team. After you close the plugin or switch teams, it cannot verify which file the citations belong to.
+   The plugin adds nothing to the board.
+7. **Back to selection** shows the new selection and stops checking for updates. After a restart, choose the team and the item.
+   **Show latest feedback** opens the newest review of that item.
 
 If the work is stored but the review request fails, **Try again** repeats only the review request.
-After a lost reply, choose **Request review** again. The plugin keeps one request key for the same selection, team and item, so Hephaestus stores one version. The key also stays when you have to reconnect in between.
+After a lost reply, choose **Get feedback** again. The plugin keeps one request key for the same selection, team and item, so Hephaestus stores one version. The key also stays when you have to reconnect in between.
 A new key starts after a success, and after any change of selection, team or item.
+
+Drag the lower right corner or focus it and use the arrow keys to resize the panel.
+Figma remembers the size on this device. Click the corner or press Enter there to reset the size.
 
 ### Limits
 
@@ -56,8 +63,8 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
 
 ## Rules the code keeps
 
-- Opening the panel reads only counts of the selection. The plugin sends no selection content before **Request review**.
-- **Preview** captures a FigJam selection as a `figma-selection/1` document: sections, tables and their cells, sticky notes, shapes, text and connectors.
+- Before you connect, the panel reads only counts of the selection.
+- The local preview captures a FigJam selection as a `figma-selection/1` document with sections, tables and their cells, sticky notes, shapes, text and connectors.
   The member sees that document, and Hephaestus stores exactly those bytes.
   Hidden layers, the contents of a hidden section, and images, media, embeds, stamps, widgets and drawings, are counted and left out.
   Colour, authors, comments and plugin data are never read, and a note gets no table position from where it sits.

@@ -19,14 +19,6 @@ public interface WorkCopyGenerationRepository extends Repository<WorkCopyGenerat
                         () -> new IllegalStateException("The copy generation lane has another owner or is exhausted."));
     }
 
-    @Transactional
-    default void raiseFloor(long workspaceId, long accountId, String copyLane, int observedMax) {
-        if (observedMax < 1 || observedMax == Integer.MAX_VALUE)
-            throw new IllegalArgumentException("A provider generation must leave room for the next copy.");
-        if (write(workspaceId, accountId, copyLane, observedMax, false).isEmpty())
-            throw new IllegalStateException("A copy generation lane already belongs to another account.");
-    }
-
     @Transactional(propagation = Propagation.MANDATORY)
     default boolean superseded(long workspaceId, String copyLane, int generation) {
         return lockedGeneration(workspaceId, copyLane)

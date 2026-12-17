@@ -13,6 +13,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
@@ -39,15 +43,19 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
 /** One leased attempt of a team review, from prepare to its commit (RV3 § 2; V24, V25). */
@@ -151,7 +159,8 @@ class TeamSealHandlerTest {
             outcomes.add(Objects.requireNonNull(counter.getId().getTag("outcome")));
         }
         assertThat(outcomes)
-                .containsExactlyInAnyOrder("WRITTEN", "ANSWER_INVALID", "NOTHING_TO_SAY", "NOT_ENABLED", "TOO_LARGE");
+                .containsExactlyInAnyOrder(
+                        "WRITTEN", "ANSWER_INVALID", "NOTHING_TO_SAY", "NOT_ENABLED", "TOO_LARGE", "OUTPUT_LIMIT");
         var reasons = new TreeSet<String>();
         for (var counter : meters.find(MentorMetrics.REVISIT_REFUSED).counters()) {
             assertThat(counter.count()).isZero();
@@ -167,6 +176,14 @@ class TeamSealHandlerTest {
                         "MISSING",
                         "LEFT_OUT",
                         "UNEARNED_CONCLUSION");
+        var replies = new TreeSet<String>();
+        for (var counter : meters.find(MentorMetrics.TEAM_REPLY_REFUSED).counters()) {
+            assertThat(counter.count()).isZero();
+            replies.add(Objects.requireNonNull(counter.getId().getTag("reason")));
+        }
+        assertThat(replies)
+                .containsExactlyInAnyOrder(
+                        "MALFORMED", "NO_CITATION", "UNKNOWN_CITATION", "MEMBER_NAME", "GRADE_WORD", "NO_CALL");
     }
 
     @Test
@@ -178,6 +195,7 @@ class TeamSealHandlerTest {
         handler.run(lease);
 
         verify(attempts).commit(lease, new Outcome.Failed(Refusal.NOT_ADMITTED));
+        assertNoRefusedReply();
     }
 
     /**
@@ -191,7 +209,7 @@ class TeamSealHandlerTest {
         "WORK_SPENT, LIMITS_CHANGED, limits_changed",
         "REVIEW_UNAVAILABLE, AUTHORIZATION_CHANGED, review_unavailable",
         "BUDGET, LIMITS_CHANGED, limits_changed",
-        "STATUS_401, PROVIDER_UNAVAILABLE, provider_unavailable"
+        "STATUS_401, PROVIDER_REFUSED, provider_refused"
     })
     void shouldEndAndCountAFinalRefusalWithoutEverRecordingAConsentChange(String reason, Refusal refusal, String tag) {
         prepared();
@@ -235,6 +253,12 @@ class TeamSealHandlerTest {
         assertRefused("passing");
     }
 
+    /** The gateway's refusal and an accepted reply are no refused reply. */
+    private void assertNoRefusedReply() {
+        assertThat(meters.get(MentorMetrics.TEAM_REPLY_REFUSED).counters())
+                .allSatisfy(counter -> assertThat(counter.count()).isZero());
+    }
+
     /** The one refused call is counted under {@code tag} and under no other value. */
     private void assertRefused(String tag) {
         assertThat(meters.get(MentorMetrics.REVIEW_CALL_REFUSED).counters())
@@ -261,6 +285,7 @@ class TeamSealHandlerTest {
                         && call.route().equals(ROUTE)
                         && call.leaseEpoch() == 2L));
         verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+        assertNoRefusedReply();
     }
 
     /** V25: a reply that fails its check gets one more call. */
@@ -273,7 +298,106 @@ class TeamSealHandlerTest {
         handler.run(lease);
 
         verify(calls, times(2)).ask(any());
+        verify(calls, never()).ask(argThat(ReviewModelCalls.Call::lean));
         verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+        assertThat(meters.counter(MentorMetrics.TEAM_REPLY_REFUSED, "reason", "MALFORMED")
+                        .count())
+                .isEqualTo(1);
+    }
+
+    /**
+     * A silent post warns once with the reason of each refused reply, in call order, and never with the reply's text.
+     * Without it, an operator cannot tell why a team sees no post.
+     */
+    @Test
+    void shouldCountAndWarnTheReasonOfEachRefusedReply() {
+        prepared();
+        packet();
+        when(calls.ask(any()))
+                .thenReturn(
+                        new ReviewModelCalls.Answer.NoCall(),
+                        new ReviewModelCalls.Answer.Called(
+                                "{\"body\": \"secret words\", \"citations\": [], \"choice\": null, \"revisits\": []}",
+                                "m"));
+        var logger = (Logger) LoggerFactory.getLogger(TeamSealHandler.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handler.run(lease);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(meters.counter(MentorMetrics.TEAM_REPLY_REFUSED, "reason", "NO_CALL")
+                        .count())
+                .isEqualTo(1);
+        assertThat(meters.counter(MentorMetrics.TEAM_REPLY_REFUSED, "reason", "NO_CITATION")
+                        .count())
+                .isEqualTo(1);
+        assertThat(appender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            Map<String, String> fields = event.getKeyValuePairs().stream()
+                    .collect(Collectors.toMap(pair -> pair.key, pair -> String.valueOf(pair.value)));
+            assertThat(fields)
+                    .containsEntry("event.name", "mentor.review.team_reply_refused")
+                    .containsEntry("review.id", review.toString())
+                    .containsEntry("mentor.reply.reasons", "NO_CALL,NO_CITATION");
+            assertThat(event.getFormattedMessage() + fields).doesNotContain("secret words");
+        });
+    }
+
+    /**
+     * A reasoning model can spend the whole output limit on its reasoning. The same call would be cut again, so the call
+     * after a cut reply asks for the least reasoning, and its reply is posted.
+     */
+    @Test
+    void shouldCallLeanAfterAReplyThatTheOutputLimitCut() {
+        prepared();
+        packet();
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Cut(), valid());
+
+        handler.run(lease);
+
+        var asked = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls, times(2)).ask(asked.capture());
+        assertThat(asked.getAllValues()).extracting(ReviewModelCalls.Call::lean).containsExactly(false, true);
+        verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+    }
+
+    /**
+     * A lean call that the limit cuts again leaves no reply to post. The post stays silent with its own outcome, never
+     * as an invalid reply, so an admin sees that the model's limit or effort needs a change.
+     */
+    @Test
+    void shouldStaySilentAsOutputLimitWhenTheLeanCallIsCutToo() {
+        prepared();
+        packet();
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Cut());
+        var logger = (Logger) LoggerFactory.getLogger(TeamSealHandler.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handler.run(lease);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        // A cut answer is no reply that the check refused, so it counts no reason and writes no refusal warning.
+        assertNoRefusedReply();
+        assertThat(appender.list).isEmpty();
+        verify(calls, times(TeamSealHandler.CALLS)).ask(any());
+        verify(attempts)
+                .commit(
+                        lease,
+                        new Outcome.Reviewed(new ReviewDecision(
+                                null, ReviewOutcome.OUTPUT_LIMIT, null, ReviewOutcome.OUTPUT_LIMIT)));
+        assertThat(meters.get(MentorMetrics.TEAM_POST)
+                        .tag("outcome", "OUTPUT_LIMIT")
+                        .counter()
+                        .count())
+                .isOne();
     }
 
     /** V25: after the second reply fails, the post stays silent and the decision records why. */

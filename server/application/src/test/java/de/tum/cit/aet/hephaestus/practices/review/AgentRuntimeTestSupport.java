@@ -207,8 +207,10 @@ class AgentRuntimeTestSupport implements InitializingBean, DisposableBean {
                     .map(lease -> new SandboxRun(sandbox, lease.fence(), lease.kind(), lease.attempt()))
                     .orElse(null));
             if (run == null) continue;
-            var composing = composeKind.prepare(run);
-            compositionClosing.withholdOpen(composing.job(), composing.identity(), CompositionStop.NO_DECISION);
+            var prepared = composeKind.prepare(run);
+            var composing = prepared.composing();
+            if (!prepared.decision().withheld())
+                compositionClosing.withholdOpen(composing.job(), composing.identity(), CompositionStop.NO_DECISION);
             transactions.executeWithoutResult(status -> composeKind.end(run, SandboxRunKind.Outcome.COMPLETED));
         }
     }

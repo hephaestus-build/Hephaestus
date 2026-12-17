@@ -1,8 +1,9 @@
 # ADR 0167: A project has one Reviews workflow
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
+**Accepted by:** the coordinator, on 2026-12-16, after review in [#6612](https://github.com/hephaestus-build/Hephaestus/pull/6612)
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
 
@@ -130,7 +131,15 @@ Course staff support a team, so they read its work and feedback. Students are to
 
 ## Confirmation
 
-Not enforced yet. Each step adds its check:
+These checks exist:
+
+- `ReviewsContractTest`: the contract of decision 4, as a JSON fixture.
+- `ReviewAudienceRequiredMigrationTest` and `ReviewAudienceStorageIntegrationTest`: the audience and the kind of version of decision 2, for reviews from before the audience columns and after.
+- `ContentAudienceGuardIntegrationTest`, `TeamAudienceIntegrationTest` and `TeamAudienceReadersArchTest`: the current-member rule of decision 3 for the content of a `TEAM` review. They do not check that each cited source still allows the read.
+- `TeamReviewRequestIntegrationTest` and `SetupReviewRequestsIntegrationTest`: the request of decision 1.
+- `TeamReviewFeedbackReadersIntegrationTest`: the counts by location and by reason of the [update of 2026-12-15](#update--2026-12-15-counts-by-location-and-by-reason).
+
+The list below is the plan from when this ADR was proposed. Where no check above covers an item, a reviewer compares changes to `review`, the scheduler, the scan routes and the review DTOs with decisions 1 to 10.
 
 - The contract: a test serializes a `REQUEST` and a `SCHEDULE` review of a repository commit and of a submitted version into the extended DTOs, and compares them with a JSON fixture.
 - The migration: a test that each review from before the audience columns gets `OPERATIONAL` or `PERSONAL`, never `TEAM`, and that every review then names its audience and kind of version.
@@ -140,8 +149,6 @@ Not enforced yet. Each step adds its check:
 - The guard: no read compares a join time with a seal. The ceiling code of #5630 is removed.
 - The seal: a test for each audience and origin that the seal records the producer of decision 7.
 - The cutover: exactly one scheduled review for each due time, and a rollback.
-
-Until each check exists, a reviewer compares changes to `review`, the scheduler, the scan routes and the review DTOs with decisions 1 to 10.
 
 ## Revisit trigger
 
@@ -154,7 +161,7 @@ A reviewed item needs readers that its audience cannot express, a second writer 
 
 ## Amendment of 2026-12-07: only current team members read team reviews
 
-**Status of this amendment:** Accepted (Felix, 2026-12-07, voice). The rest of this ADR stays proposed.
+**Status of this amendment:** Accepted (Felix, 2026-12-07, voice). The rest of this ADR stayed proposed until 2026-12-16.
 
 - **Decision 3, `TEAM` audience.** A person reads the content of a `TEAM` review only if both checks pass at the read:
   - The person is a current member of the team project now.

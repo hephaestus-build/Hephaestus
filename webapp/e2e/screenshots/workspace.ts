@@ -295,6 +295,7 @@ function feedback(
 		readAt: null,
 		response: null,
 		unverifiedHistory: false,
+		copy: { state: "POSTED", deadline: null },
 		whatGoodLooksLike: null,
 		whyItMatters: null,
 		withdrawn: false,
@@ -531,6 +532,8 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get("*/user", () => HttpResponse.json(reader)),
 	http.get("*/user/consent", () => HttpResponse.json(consent)),
 	http.get("*/user/features", () => HttpResponse.json(features)),
+	// Never restored: no banner shows.
+	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 	http.get("*/workspaces", () => HttpResponse.json([workspace])),
 	http.get(ws, () => HttpResponse.json(workspaceDetail)),
 	http.get(`${ws}/connections/catalog`, () => HttpResponse.json(integrations)),

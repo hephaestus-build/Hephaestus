@@ -20,9 +20,10 @@ public interface PersonProcessingSuppression {
     Set<UUID> suppressedReviewJobs(Collection<UUID> jobIds);
 
     /**
-     * The results among {@code resultIds} that an erasure froze for deletion, from its admission until it completes,
-     * also while it stopped and waits to resume (#5223). The erasure deletes them in a later step than the review items
-     * that name whose words they copied, so a read in between cannot check those people.
+     * The results among {@code resultIds} that an erasure froze for deletion, or for clearing their text, from its
+     * admission until it completes, also while it stopped and waits to resume (#5223). The erasure deletes them in a
+     * later step than the review items that name whose words they copied, so a read in between cannot check those
+     * people.
      */
     Set<UUID> suppressedResults(Collection<UUID> resultIds);
 

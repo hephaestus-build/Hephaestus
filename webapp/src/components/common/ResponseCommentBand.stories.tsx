@@ -38,27 +38,6 @@ export const Optional = meta.story({
 	},
 });
 
-/** A required sentence the admins read: Send does nothing until one is typed, and the field says who reads it. */
-export const Required = meta.story({
-	args: {
-		name: "Why you disagree",
-		label: "What is wrong in this feedback?",
-		placeholder: "One or two sentences on what is wrong",
-		required: true,
-		audience: "Workspace admins read your sentence, not the card.",
-	},
-	play: async ({ args, canvas }) => {
-		const field = canvas.getByRole("textbox", { name: args.label });
-		await expect(field).toBeRequired();
-		await expect(field).toHaveAccessibleDescription(args.audience);
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-		await expect(args.onSend).not.toHaveBeenCalled();
-		await userEvent.type(field, "#17 already split it.");
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-		await expect(args.onSend).toHaveBeenCalledWith("#17 already split it.");
-	},
-});
-
 /** The comment is on its way: Send says so and every control waits. */
 export const Pending = meta.story({
 	args: { pending: true, sending: true },

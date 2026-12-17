@@ -104,6 +104,27 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
         assertThat(indexer.index(fixture().getBytes(StandardCharsets.UTF_8))).isEqualTo(index);
     }
 
+    /**
+     * The plugin names each kind of node it does not read. A stamp holds no text and no relation, so the index keeps
+     * no limitation for it; every other kind stays, with its count.
+     */
+    @Test
+    void shouldKeepEachKindOfNodeThatThePluginLeftOutExceptAStamp() {
+        String document = "{\"normalizer\":\"figma-selection/1\",\"elements\":"
+                + "[{\"id\":\"4:1\",\"kind\":\"text\",\"parent\":null,\"text\":\"Use\"}],\"limitations\":["
+                + "{\"code\":\"IMAGE\",\"count\":4},{\"code\":\"MEDIA\",\"count\":1},"
+                + "{\"code\":\"EMBED\",\"count\":1},{\"code\":\"WIDGET\",\"count\":2},"
+                + "{\"code\":\"DRAWING\",\"count\":3},{\"code\":\"STAMP\",\"count\":5}]}";
+
+        assertThat(indexer.index(document.getBytes(StandardCharsets.UTF_8)).limitations())
+                .containsExactly(
+                        new SnapshotIndex.Limitation("IMAGE", 4),
+                        new SnapshotIndex.Limitation("MEDIA", 1),
+                        new SnapshotIndex.Limitation("EMBED", 1),
+                        new SnapshotIndex.Limitation("WIDGET", 2),
+                        new SnapshotIndex.Limitation("DRAWING", 3));
+    }
+
     /** The fixture with one exact change. A change that matches nothing fails, so no case passes by accident. */
     private static String changed(String document, String target, String replacement) {
         assertThat(document).contains(target);

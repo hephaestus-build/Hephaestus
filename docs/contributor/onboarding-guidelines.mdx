@@ -33,7 +33,10 @@ Three facts shape onboarding in Hephaestus.
 
 1. **Land on the home page.** A first sign-in opens the person's home: the Practice profile, or Activity where practices are off.
    Only a decision that gates the processing of their work comes first.
-   These decisions are the terms, and the AI choice where the workspace asks for it.
+   That decision is the terms.
+   The AI choice is not one.
+   It covers the person's own questions to Hephaestus.
+   Team reviews do not wait for it.
    Apple says to postpone nonessential setup.
    Apple also says to give a clear reason for a permission that the app needs to function.
 2. **Do not interrupt on load.** Do not open a modal dialog when a page loads.
@@ -107,7 +110,7 @@ It does not state a time that the server did not measure.
 | Empty state that teaches                     | A region is empty for a reason that the reader cannot see                  | `FeedbackEmpty`, `EmptyState`                                                                                       |
 | One-sentence page intro and detail on demand | A page needs more than one sentence of explanation                         | `PageHeader` with an `InfoTip`, or a closed `Collapsible` for a legend                                              |
 | Definition at the point of use               | A badge, a label, or a figure needs a definition                           | The description in its `StatusDefs` registry entry, or an `InfoTip`                                                 |
-| A setup step                                 | The product must not process the person's work without an answer           | The terms page and the AI choice page                                                                               |
+| A setup step                                 | The product must not use a thing of the person's without an answer          | The terms page and the AI choice page                                                                               |
 | Notice in the page                           | The person must know or decide something, but not now                      | `Alert` as a region named by its title, first in the main content, one at a time                                    |
 | Setup list from real facts                   | An admin setting blocks value for members, or a member has steps before their first review | One row for each fact, with its status and a link to the page that changes it: `WorkspaceSetupSummary` for admins, [Get started](#get-started) for members |
 | Example questions                            | The person sees an empty conversation                                      | The conversation greeting. A question fills the composer.                                                           |
@@ -158,7 +161,7 @@ They are a button in the sidebar on a wide window, a line on a narrow window, an
   Apple asks for onboarding that is optional and teaches in context ([HIG Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding)).
   Setup that is not essential waits.
 - **Each setup step is a server fact.** There are five kinds of rows.
-  The AI choice shows where the workspace asks for it.
+  The AI choice shows where Hephaestus can answer questions in the workspace.
   Each required account that the workspace offers has a row.
   The first practice review has a row where practices are on.
   A required integration that does not work has a row for a workspace admin. The row leads to the integration's page.

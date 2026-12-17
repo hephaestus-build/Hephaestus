@@ -2,25 +2,23 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
-import java.util.HashMap;
 import java.util.Map;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * A store whose predicate also finds the rows that copied the person's words. It binds the parameters of every store
- * and {@code :copies}, the person's exact provider identities that {@link CopiedIdentityMatch} compares.
+ * and those of {@link PersonBindings}.
  */
 class CopyingPersonDataStore extends JdbcPersonDataStore {
     private final ObjectMapper mapper;
-    private final PersonIdentityResolver identities;
+    private final PersonBindings bindings;
 
     CopyingPersonDataStore(
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
-            PersonIdentityResolver identities,
+            PersonBindings bindings,
             String store,
             String table,
             String predicate,
@@ -30,7 +28,7 @@ class CopyingPersonDataStore extends JdbcPersonDataStore {
             int order) {
         super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
         this.mapper = mapper;
-        this.identities = identities;
+        this.bindings = bindings;
     }
 
     @Override
@@ -39,9 +37,6 @@ class CopyingPersonDataStore extends JdbcPersonDataStore {
     }
 
     final Map<String, Object> bindings(PersonScope scope) {
-        var bindings = new HashMap<>(parameters(scope, mapper));
-        bindings.put(
-                "copies", mapper.writeValueAsString(CapturedPersonDataContributor.copiedIdentities(scope, identities)));
-        return bindings;
+        return bindings.of(scope, mapper);
     }
 }

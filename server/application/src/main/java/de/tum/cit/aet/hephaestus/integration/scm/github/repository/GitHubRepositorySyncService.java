@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryScopeFilter;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -226,21 +227,22 @@ public class GitHubRepositorySyncService {
 
         try {
             HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-            ClientGraphQlResponse response = Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
-                            .variable("owner", repoOwner)
-                            .variable("name", repoName)
-                            .execute())
-                    .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                            .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                            .jitter(JITTER_FACTOR)
-                            .filter(ScmTransportErrors::isTransportError)
-                            .doBeforeRetry(signal -> log.warn(
-                                    "Retrying repository sync after transport error: repoName={}, attempt={}, error={}",
-                                    safeNameWithOwner,
-                                    signal.totalRetries() + 1,
-                                    signal.failure().getClass().getSimpleName())))
-                    .timeout(syncProperties.graphqlTimeout(), timeouts)
-                    .block();
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                    Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
+                                    .variable("owner", repoOwner)
+                                    .variable("name", repoName)
+                                    .execute())
+                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                    .jitter(JITTER_FACTOR)
+                                    .filter(ScmTransportErrors::isTransportError)
+                                    .doBeforeRetry(signal -> log.warn(
+                                            "Retrying repository sync after transport error: repoName={}, attempt={}, error={}",
+                                            safeNameWithOwner,
+                                            signal.totalRetries() + 1,
+                                            signal.failure().getClass().getSimpleName())))
+                            .timeout(syncProperties.graphqlTimeout(), timeouts),
+                    syncProperties.graphqlTimeout());
 
             if (response == null || !response.isValid() || !response.getErrors().isEmpty()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);

@@ -247,6 +247,57 @@ for (const [surface, file, kind, derived] of [
 	});
 }
 
+void test("a team review's brief shows the board's snapshot whole, with its line numbers, up to the diff's bound", () => {
+	const kind = "team.work.elements";
+	const file = "inputs/context/snapshot/main.txt";
+	const board = ["Section: Station journey", "Sticky note in Pains × Ride: Hills are hard"].join(
+		"\n",
+	);
+	const root = workspace({ [file]: `${board}\n` });
+	try {
+		const team = {
+			declared: new Set([kind]),
+			available: new Set([kind]),
+			fileKinds: new Map([[file, kind]]),
+		};
+		const { text, sources } = buildBrief(root, paths, team, {
+			filePerChars: 10,
+			diffChars: 64_000,
+			totalChars: 160_000,
+		});
+		assert.ok(
+			text.includes(
+				`### \`${file}\`\n\`\`\`text\n[L1] Section: Station journey\n[L2] Sticky note in Pains × Ride: Hills are hard\n\`\`\``,
+			),
+		);
+		assert.deepStrictEqual(sources, [
+			{ path: file, supplied: true, lines: 2, bytes: Buffer.byteLength(`${board}\n`) },
+		]);
+		assert.equal(
+			buildBrief(root, paths, { ...team, declared: new Set(["docs.document.core"]) }).text.includes(
+				file,
+			),
+			false,
+		);
+		const cut = buildBrief(root, paths, team, {
+			filePerChars: 10,
+			diffChars: 20,
+			totalChars: 160_000,
+		});
+		assert.equal(cut.text.includes("Hills are hard"), false);
+		assert.deepStrictEqual(cut.sources, [
+			{
+				path: file,
+				supplied: false,
+				bytes: Buffer.byteLength(`${board}\n`),
+				omitted: "file-limit",
+			},
+		]);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 void test("nothing captured and nothing missing is an empty brief", () => {
 	const root = workspace({});
 	try {

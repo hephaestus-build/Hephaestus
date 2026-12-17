@@ -80,7 +80,7 @@ await test("captureSelection: writes the section, the table with every cell, the
 		],
 		limitations: [
 			{ code: "HIDDEN", count: 1 },
-			{ code: "NOT_CAPTURED", count: 1 },
+			{ code: "MEDIA", count: 1 },
 		],
 	});
 });
@@ -114,7 +114,7 @@ await test("captureSelection: leaves out what the member excluded, everything be
 	assert.deepStrictEqual(document.limitations, [
 		{ code: "HIDDEN", count: 1 },
 		{ code: "EXCLUDED", count: 2 },
-		{ code: "NOT_CAPTURED", count: 1 },
+		{ code: "MEDIA", count: 1 },
 	]);
 
 	const withoutSection = captureSelection([journey()], { excluded: new Set(["1:1"]) });
@@ -145,7 +145,36 @@ await test("captureSelection: reads nothing below a node it does not capture", (
 	assert.deepStrictEqual(document, {
 		normalizer: "figma-selection/1",
 		elements: [],
-		limitations: [{ code: "NOT_CAPTURED", count: 1 }],
+		limitations: [{ code: "WIDGET", count: 1 }],
+	});
+});
+
+await test("captureSelection: counts each node it does not read by its kind", () => {
+	const document = captureSelection([
+		{ id: "6:1", type: "RECTANGLE", fills: [{ type: "IMAGE" }] },
+		{ id: "6:2", type: "RECTANGLE", fills: [{ type: "SOLID" }] },
+		{ id: "6:3", type: "MEDIA" },
+		{ id: "6:4", type: "EMBED" },
+		{ id: "6:5", type: "LINK_UNFURL" },
+		{ id: "6:6", type: "WIDGET" },
+		{ id: "6:7", type: "HIGHLIGHT" },
+		{ id: "6:8", type: "VECTOR" },
+		{ id: "6:9", type: "STAMP" },
+		{ id: "6:10", type: "CODE_BLOCK" },
+		{ id: "6:11", type: "FRAME", fills: Symbol("mixed") },
+	]);
+	assert.deepStrictEqual(document, {
+		normalizer: "figma-selection/1",
+		elements: [],
+		limitations: [
+			{ code: "IMAGE", count: 1 },
+			{ code: "MEDIA", count: 1 },
+			{ code: "EMBED", count: 2 },
+			{ code: "WIDGET", count: 1 },
+			{ code: "DRAWING", count: 3 },
+			{ code: "STAMP", count: 1 },
+			{ code: "NOT_CAPTURED", count: 2 },
+		],
 	});
 });
 

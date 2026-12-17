@@ -91,6 +91,7 @@ class WorkReasonCatalogTest {
         assertThat(ConversationTurn.FailureReason.CONTEXT_ERASED.workReason().conclusion())
                 .isEqualTo(Conclusion.CANCELLED);
         assertThat(WorkReason.DELIVERY_UNCONFIRMED.conclusion()).isEqualTo(Conclusion.UNKNOWN);
+        assertThat(WorkReason.PROVIDER_REFUSED.conclusion()).isEqualTo(Conclusion.FAILED);
         assertThat(FeedbackThreadStopReason.FAILED.workReason().conclusion()).isEqualTo(Conclusion.UNKNOWN);
         assertThat(FeedbackThreadStopReason.UNAVAILABLE.workReason().conclusion())
                 .isEqualTo(Conclusion.WITHHELD);

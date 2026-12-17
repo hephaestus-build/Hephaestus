@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
 	type ChangelogSnapshot,
+	LEGACY_OWNER_POLICIES,
 	recoveryProblems,
 	violations,
 } from "./check-changelog-immutability.ts";
@@ -180,5 +181,20 @@ void test("the guard refuses the role-notice change sets that reached main witho
 	assert.deepEqual(
 		recoveryProblems(file, readFileSync(file, "utf8")).map((problem) => problem.split(":")[0]),
 		["-1", "-2", "-3"].map((id) => `${file} change set 1794580948952${id}`),
+	);
+});
+
+void test("the list of tables without owner policies can shrink but cannot trade one table for another", () => {
+	const withExceptions = (tables: string) => ({
+		...changed(current(), LEGACY_OWNER_POLICIES, tables),
+		read: () => tables,
+	});
+	const base = withExceptions("notes\nreplies\n");
+	assert.deepEqual(violations(base, withExceptions("notes\n")), []);
+	assert.deepEqual(violations(base, withExceptions("")), []);
+	assert.match(violations(base, current()).join("\n"), /Keep the owner policy exception list/u);
+	assert.match(
+		violations(base, withExceptions("notes\nmessages\n")).join("\n"),
+		/messages must include its owner policy/u,
 	);
 });

@@ -80,6 +80,7 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	scans: FileSearch,
 	members: BookUser,
 	"team-setup": Network,
+	"team-projects": Users,
 	"member-onboarding": Handshake,
 	integrations: PlugZapIcon,
 	"workspace-ai-models": BrainCircuit,

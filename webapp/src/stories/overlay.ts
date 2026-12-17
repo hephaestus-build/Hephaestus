@@ -66,8 +66,24 @@ export async function expectSettledVisible(element: HTMLElement): Promise<void> 
 			entering.map((animation) => ({ state: animation.playState, time: animation.currentTime })),
 			"The overlay still has an unfinished enter animation.",
 		).toEqual([]);
+		void expect(element.closest("[data-starting-style]")).toBeNull();
 		void expect(element).toBeVisible();
 	});
+}
+
+/**
+ * The panel is what a press at its centre reaches: no backdrop, and no level that has left, covers
+ * it. A panel shown outside the top layer sits under its own backdrop, which `toBeVisible()` cannot
+ * see.
+ */
+export async function expectPanelOnTop(panel: HTMLElement): Promise<void> {
+	const box = panel.getBoundingClientRect();
+	const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+	const reached = hit instanceof HTMLElement ? (hit.dataset.slot ?? hit.tagName) : "nothing";
+	await expect(
+		hit !== null && panel.contains(hit),
+		`A press at the centre of the panel reaches ${reached}.`,
+	).toBe(true);
 }
 
 /**

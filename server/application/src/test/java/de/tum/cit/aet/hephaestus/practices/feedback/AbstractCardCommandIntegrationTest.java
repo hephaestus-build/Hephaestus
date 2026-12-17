@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import java.sql.Timestamp;
@@ -210,14 +211,15 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
 
     /** The rows that a refused command must leave as they were. */
     long writes() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT (SELECT count(*) FROM card_command WHERE workspace_id=?)"
-                        + " + (SELECT count(*) FROM feedback_decision WHERE workspace_id=?)"
-                        + " + (SELECT count(*) FROM agent_action WHERE workspace_id=?)",
-                Long.class,
-                workspace.getId(),
-                workspace.getId(),
-                workspace.getId()));
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "SELECT (SELECT count(*) FROM card_command WHERE workspace_id=?)"
+                                + " + (SELECT count(*) FROM feedback_decision WHERE workspace_id=?)"
+                                + " + (SELECT count(*) FROM agent_action WHERE workspace_id=?)",
+                        Long.class,
+                        workspace.getId(),
+                        workspace.getId(),
+                        workspace.getId()));
     }
 
     String path(UUID page) {

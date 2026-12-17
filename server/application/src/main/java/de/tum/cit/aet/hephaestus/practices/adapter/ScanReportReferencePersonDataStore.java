@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import java.util.UUID;
@@ -16,7 +15,7 @@ final class ScanReportReferencePersonDataStore extends CopyingPersonDataStore {
             ScanReportService reports,
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
-            PersonIdentityResolver identities,
+            PersonBindings bindings,
             String store,
             String table,
             String predicate,
@@ -24,7 +23,7 @@ final class ScanReportReferencePersonDataStore extends CopyingPersonDataStore {
             String keys,
             String redaction,
             int order) {
-        super(jdbc, mapper, identities, store, table, predicate, columns, keys, redaction, order);
+        super(jdbc, mapper, bindings, store, table, predicate, columns, keys, redaction, order);
         this.reports = reports;
     }
 

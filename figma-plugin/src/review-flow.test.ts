@@ -505,6 +505,75 @@ await test("Check again keeps the review until the next answer", async () => {
 	assert.match(h.flow.view().message, /no longer available here/u);
 });
 
+await test("back to selection stops polling and keeps the selected team and work", async () => {
+	const h = setup();
+	await ready(h);
+	await h.flow.submit();
+	const { team: chosen, target } = h.flow.view();
+	h.flow.back();
+	assert.deepEqual(h.flow.view().result, []);
+	assert.equal(h.flow.view().checkAgain, false);
+	assert.equal(h.flow.view().team, chosen);
+	assert.equal(h.flow.view().target, target);
+	assert.equal(h.flow.view().canSubmit, true);
+	assert.equal(h.sleepers.length, 0);
+});
+
+await test("show in file selects a cited table once and ignores other versions and expired citations", async () => {
+	const h = setup();
+	await ready(h);
+	h.flow.setPreview({
+		...preview,
+		document: {
+			...document,
+			elements: [
+				...document.elements,
+				{
+					id: "1:3",
+					kind: "table",
+					parent: null,
+					rows: 1,
+					columns: 1,
+					headerRow: false,
+					headerColumn: false,
+				},
+				{ id: "1:3/0/0", kind: "cell", parent: "1:3", row: 0, column: 0, text: "Ride" },
+			],
+		},
+	});
+	const citation = { versionId: "v-4", snapshotId: "s-1", elementId: "1:3/0/0" };
+	const observation = {
+		observationId: "o-1",
+		practiceName: "Connections",
+		outcome: "MET",
+		outcomeText: "Met",
+		recordedAt: submitted.submittedAt,
+		problems: [],
+		citations: [citation, citation],
+	};
+	h.session.readReview.mock.mockImplementation(async () =>
+		ok({
+			...review,
+			observations: [
+				observation,
+				{
+					...observation,
+					observationId: "o-2",
+					citations: [
+						{ ...citation, versionId: "v-3" },
+						{ elementId: "1:2", versionId: "v-4" },
+					],
+				},
+			],
+		}),
+	);
+	await h.flow.submit();
+	assert.deepEqual(
+		h.flow.view().result.filter(({ tag }) => tag === "button"),
+		[{ tag: "button", text: "Show in file", nodes: ["1:3"] }],
+	);
+});
+
 await test("the result shows the server's texts and says when there is nothing to show", async () => {
 	const h = setup();
 	await ready(h);
@@ -526,7 +595,7 @@ await test("the result shows the server's texts and says when there is nothing t
 					observationId: "o-1",
 					practiceName: "Check your work",
 					outcome: "NOT_MET",
-					outcomeText: "Needs work",
+					outcomeText: "Not met",
 					recordedAt: "2026-12-10T12:00:00Z",
 					summary: "Name the goal.",
 					problems: [
@@ -534,8 +603,9 @@ await test("the result shows the server's texts and says when there is nothing t
 						{ problemId: "p-2", severity: "MINOR", severityText: "Minor" },
 					],
 					citations: [
-						{ elementId: "1:2", versionId: "v-4", label: "Sticky note: Idée" },
-						{ elementId: "1:3", versionId: "v-4" },
+						{ elementId: "1:2", versionId: "v-4", snapshotId: "s-1", label: "Sticky note: Idée" },
+						{ elementId: "1:3", versionId: "v-4", snapshotId: "s-1" },
+						{ elementId: "1:4", versionId: "v-4", label: "Old text must stay hidden" },
 					],
 				},
 			],
@@ -543,15 +613,45 @@ await test("the result shows the server's texts and says when there is nothing t
 	);
 	await h.flow.checkAgain();
 	lines = h.flow.view().result.map(({ text }) => text);
+	assert.deepEqual(
+		h.flow
+			.view()
+			.result.slice(3, 14)
+			.map(({ tag }) => tag),
+		["h3", "span", "p", "h4", "small", "small", "small", "button", "span", "aside", "span"],
+	);
+	assert.deepEqual(
+		h.flow.view().result.filter(({ tag }) => tag === "span"),
+		[
+			{ tag: "span", kind: "outcome", code: "NOT_MET", text: "Not met" },
+			{ tag: "span", kind: "severity", code: "MAJOR", text: "Important" },
+			{ tag: "span", kind: "severity", code: "MINOR", text: "Minor" },
+		],
+	);
 	assert.deepEqual(lines.slice(3), [
 		"Check your work",
-		"Needs work",
+		"Not met",
 		"Name the goal.",
-		"Important: No goal.",
+		"Cited in the work",
+		"Sticky note: Idée",
+		"An unnamed element",
+		"No longer available",
+		"Show in file",
+		"Important",
+		"No goal.",
 		"Minor",
-		"Cited elements: Sticky note: Idée",
 		"This panel shows the newest observations. The review page of your team in Hephaestus shows all of them.",
 	]);
+	// A new selection cannot make an unrelated id from the review navigable.
+	h.flow.setPreview(undefined);
+	assert.deepEqual(
+		h.flow.view().result.find(({ tag }) => tag === "button"),
+		{
+			tag: "button",
+			text: "Show in file",
+			nodes: ["1:2"],
+		},
+	);
 
 	h.session.readReview.mock.mockImplementation(async () =>
 		ok({
@@ -563,6 +663,24 @@ await test("the result shows the server's texts and says when there is nothing t
 	await h.flow.checkAgain();
 	lines = h.flow.view().result.map(({ text }) => text);
 	assert.deepEqual(lines.slice(3), ["The work ended and its evidence is gone."]);
+});
+
+await test("badge tones use the host codes and keep the server's words for unknown codes", () => {
+	const badges = textElements(
+		[
+			{ tag: "span", kind: "outcome", code: "MET", text: "Erfüllt" },
+			{ tag: "span", kind: "outcome", code: "FUTURE", text: "Met" },
+			{ tag: "span", kind: "severity", code: "MINOR", text: "Hinweis" },
+			{ tag: "span", kind: "severity", code: "MET", text: "Other" },
+		],
+		(_tag, tone) => ({ tone, textContent: "" }),
+	);
+	assert.deepEqual(badges, [
+		{ tone: "success", textContent: "Erfüllt" },
+		{ tone: "secondary", textContent: "Met" },
+		{ tone: "warning", textContent: "Hinweis" },
+		{ tone: "secondary", textContent: "Other" },
+	]);
 });
 
 await test("server text that holds HTML reaches the panel only as text", async () => {

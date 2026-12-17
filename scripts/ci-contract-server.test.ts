@@ -36,6 +36,47 @@ const pluginRepositories = async (file: string) => {
 	return block.replaceAll(/\s*\/\/.*$/gmu, "");
 };
 
+void test("Android checks shared build inputs and only iOS paths start the simulator", async () => {
+	const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+	const quality = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+	for (const event of ["pull_request", "merge_group"]) {
+		for (const [changed, runAndroid, runIos] of [
+			["ios", false, true],
+			["android", true, false],
+			["quality-config", true, false],
+			["unfiltered", true, false],
+			["neither", false, false],
+		] as const) {
+			const outputs = {
+				ios: String(changed === "ios"),
+				android: String(changed === "android"),
+				"quality-config": String(changed === "quality-config"),
+				unfiltered: String(changed === "unfiltered"),
+				should_skip: "false",
+			};
+			const needs = {
+				"detect-changes": { result: "success", outputs },
+				Security: { result: "skipped" },
+			} as const;
+			assert.equal(jobRuns(caller, "Quality", event, needs), changed !== "neither");
+			const input = (name: string) =>
+				expandExpressions(caller.getIn(["jobs", "Quality", "with", name]), { needs });
+			const inputs = {
+				ios_changed: input("ios_changed"),
+				android_changed: input("android_changed"),
+				should_skip: "false",
+			};
+			for (const name of ["ios", "swift-format", "android"]) {
+				assert.equal(
+					jobRuns(quality, name, event, {}, false, inputs),
+					name === "android" ? runAndroid : runIos,
+					`${event} ${changed} → ${name}`,
+				);
+			}
+		}
+	}
+});
+
 void describe("ci-contract: server", () => {
 	void test("server CI uses native Gradle caching and verifies JUnit selection", async () => {
 		const action = await readFile(".github/actions/setup-caches/action.yml", "utf8");
@@ -588,31 +629,25 @@ void describe("ci-contract: server", () => {
 					reporters.add(`${file}: ${name}`);
 					for (const status of ["success", "failure", "cancelled"]) {
 						for (const tests of ["success", "failure", "skipped"]) {
-							for (const chromatic of ["success", "failure", "skipped"]) {
-								const context: unknown = JSON.parse(
-									JSON.stringify({
-										job: { status },
-										steps: { tests: { outcome: tests }, chromatic: { outcome: chromatic } },
-									}),
-									data.reviver,
-								);
-								assert.ok(context instanceof data.Dictionary);
-								const failed =
-									status === "failure" ||
-									(name === "Test Results - Webapp stories" && tests === "failure") ||
-									(name === "Test Results - Chromatic" && chromatic === "failure");
-								assert.equal(
-									new Evaluator(parsed, context).evaluate().coerceString(),
-									failed ? "50" : "0",
-									`${file}: ${name}, ${status}, tests=${tests}, chromatic=${chromatic}`,
-								);
-							}
+							const context: unknown = JSON.parse(
+								JSON.stringify({ job: { status }, steps: { tests: { outcome: tests } } }),
+								data.reviver,
+							);
+							assert.ok(context instanceof data.Dictionary);
+							const failed =
+								status === "failure" ||
+								(name === "Test Results - Webapp stories" && tests === "failure");
+							assert.equal(
+								new Evaluator(parsed, context).evaluate().coerceString(),
+								failed ? "50" : "0",
+								`${file}: ${name}, ${status}, tests=${tests}`,
+							);
 						}
 					}
 				},
 			});
 		}
-		assert.equal(reporters.size, 6);
+		assert.equal(reporters.size, 5);
 	});
 
 	void test("security mutation checks follow their Gradle inputs and compile the tests once", async () => {
@@ -1000,6 +1035,7 @@ void describe("ci-contract: server", () => {
 				":(glob)**/*.gradle.kts",
 				":(glob)**/*gradle.lockfile",
 				":(glob)server/gradle/**",
+				":(glob)android/gradle/**",
 				":(glob).github/workflows/**",
 				":(glob).github/actions/**",
 			],
@@ -1017,6 +1053,9 @@ void describe("ci-contract: server", () => {
 			["pnpm-workspace.yaml", true],
 			["docker/agents/pi/pnpm-workspace.yaml", true],
 			["server/gradle.properties", true],
+			["android/gradle.properties", true],
+			["android/gradle/libs.versions.toml", true],
+			["android/app/src/main/AndroidManifest.xml", false],
 			[".github/dependency-review-config.yml", true],
 			[".changeset/review-progress.md", false],
 			["docs/user/reviews.mdx", false],

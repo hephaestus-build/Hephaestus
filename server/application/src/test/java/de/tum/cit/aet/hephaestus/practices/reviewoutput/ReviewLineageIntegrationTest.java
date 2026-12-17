@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +38,11 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     WebTestClient http;
 
     Scenario scenario;
+
+    /** The reader of a lineage. None of these reviews is a trial, so every admin reads them alike. */
+    private long reader() {
+        return Objects.requireNonNull(scenario.account().getId());
+    }
 
     @BeforeEach
     void setUp() {
@@ -89,7 +95,8 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
 
         var graph = lineage.graph(
                 result.getWorkspaceId(),
-                new ReviewLineageFilterParams(LineageKind.PROBLEM, null, null, null, problem.getId(), null));
+                new ReviewLineageFilterParams(LineageKind.PROBLEM, null, null, null, problem.getId(), null),
+                reader());
 
         assertThat(graph.edges())
                 .contains(
@@ -133,7 +140,8 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
         var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         var graph = lineage.graph(
                 r.getWorkspaceId(),
-                new ReviewLineageFilterParams(LineageKind.RESULT, null, null, r.getId(), null, null));
+                new ReviewLineageFilterParams(LineageKind.RESULT, null, null, r.getId(), null, null),
+                reader());
         assertThat(graph.rootId()).isEqualTo("result:" + r.getId());
         assertThat(graph.nodes())
                 .extracting(n -> n.kind())
@@ -148,7 +156,8 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
         var r = data.result(data.scenario(), ResultOutcome.MET, Instant.now());
         assertThatThrownBy(() -> lineage.graph(
                         scenario.workspace().getId(),
-                        new ReviewLineageFilterParams(LineageKind.RESULT, null, null, r.getId(), null, null)))
+                        new ReviewLineageFilterParams(LineageKind.RESULT, null, null, r.getId(), null, null),
+                        reader()))
                 .isInstanceOf(EntityNotFoundException.class);
     }
 
@@ -157,11 +166,13 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
         var r = data.result(scenario, ResultOutcome.MET, Instant.now());
         assertThatThrownBy(() -> lineage.graph(
                         r.getWorkspaceId(),
-                        new ReviewLineageFilterParams(LineageKind.RESULT, r.getItemId(), null, r.getId(), null, null)))
+                        new ReviewLineageFilterParams(LineageKind.RESULT, r.getItemId(), null, r.getId(), null, null),
+                        reader()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> lineage.graph(
                         r.getWorkspaceId(),
-                        new ReviewLineageFilterParams(LineageKind.REVIEW, null, null, r.getId(), null, null)))
+                        new ReviewLineageFilterParams(LineageKind.REVIEW, null, null, r.getId(), null, null),
+                        reader()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

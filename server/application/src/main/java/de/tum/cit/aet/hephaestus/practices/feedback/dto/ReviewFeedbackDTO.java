@@ -51,10 +51,4 @@ public record ReviewFeedbackDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean unverifiedHistory,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int resultCount,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) FeedbackCopyCountsDTO copyCounts,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean withdrawn,
-
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)")
-        @Nullable
-        Instant disagreedAt) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean withdrawn) {}

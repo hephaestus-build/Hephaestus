@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabRateLimitTr
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -61,7 +62,8 @@ class GitLabGraphQlConfigRateLimitFilterTest extends BaseUnitTest {
         config = new GitLabGraphQlConfig(
                 tracker,
                 new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())));
+                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
+                Clock.systemUTC());
         filter = config.rateLimitTrackingFilter();
     }
 
@@ -115,7 +117,7 @@ class GitLabGraphQlConfigRateLimitFilterTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldPassTheThrottleDeadlineToCommitCorrectionAndRetryForOtherCallers(boolean commitCorrection) {
+    void shouldPassTheThrottleDeadlineThroughForEveryCaller(boolean commitCorrection) {
         var builder = ClientRequest.create(HttpMethod.POST, GRAPHQL_URI);
         if (commitCorrection) {
             builder.attribute(GitLabGraphQlClientProvider.EXCHANGE_ATTRIBUTE, new ProviderReply.Exchange());
@@ -133,14 +135,12 @@ class GitLabGraphQlConfigRateLimitFilterTest extends BaseUnitTest {
                                         : ClientResponse.create(HttpStatus.OK).build())))
                 .thenAwait(Duration.ofSeconds(10))
                 .assertNext(response -> {
-                    assertThat(response.statusCode())
-                            .isEqualTo(commitCorrection ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.OK);
-                    if (commitCorrection)
-                        assertThat(response.headers().header(HttpHeaders.RETRY_AFTER))
-                                .containsExactly("60");
+                    assertThat(response.statusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+                    assertThat(response.headers().header(HttpHeaders.RETRY_AFTER))
+                            .containsExactly("60");
                 })
                 .verifyComplete();
-        assertThat(attempts).hasValue(commitCorrection ? 1 : 2);
+        assertThat(attempts).hasValue(1);
     }
 
     private ClientResponse responseWithRateLimitHeaders(int remaining, int limit, Instant resetAt, int observed) {

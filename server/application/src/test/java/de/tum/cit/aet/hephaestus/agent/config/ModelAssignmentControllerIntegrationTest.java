@@ -93,7 +93,7 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithAdminUser
-    @DisplayName("each binding names the members it serves, judged at each member's own ceiling")
+    @DisplayName("the review binding serves every member, and a conversation binding the members within its tier")
     void shouldNameTheMembersEachBindingServesWhenBindingsHaveDifferentTiers() {
         Workspace workspace = setupWorkspace("binding-served");
         LlmModel review = seedInstanceModel("binding-served-review");
@@ -105,7 +105,7 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
         assign(workspace, "PRACTICE_REVIEW", "IN_HOUSE", review)
                 .jsonPath("$.servedTiers")
-                .isEqualTo(List.of("IN_HOUSE", "CLOUD"));
+                .isEqualTo(List.of("IN_HOUSE", "CLOUD", "UNDECLARED"));
         // A cloud model is above the ceiling of members who keep their work in-house.
         assign(workspace, "CONVERSATION", "CLOUD", conversation)
                 .jsonPath("$.servedTiers")
@@ -120,7 +120,7 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .isOk()
                 .expectBody()
                 .jsonPath("$[?(@.purpose == 'PRACTICE_REVIEW')].servedTiers")
-                .isEqualTo(List.of(List.of("IN_HOUSE", "CLOUD")))
+                .isEqualTo(List.of(List.of("IN_HOUSE", "CLOUD", "UNDECLARED")))
                 .jsonPath("$[?(@.purpose == 'CONVERSATION')].servedTiers")
                 .isEqualTo(List.of(List.of("CLOUD")));
     }

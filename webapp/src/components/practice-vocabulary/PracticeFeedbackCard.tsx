@@ -1,6 +1,12 @@
-import { Meter, MeterTrack, MeterValue } from "@ui-sdk/react/meter";
-import { ArrowRightIcon, CheckIcon, ClockIcon, FootprintsIcon, PackageIcon } from "lucide-react";
-import { type ComponentProps, type ComponentType, type ReactNode, useId } from "react";
+import {
+	ArrowRightIcon,
+	CheckIcon,
+	ChevronRightIcon,
+	ClockIcon,
+	FootprintsIcon,
+	PackageIcon,
+} from "lucide-react";
+import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -21,14 +27,17 @@ import {
 	pillClasses,
 	UNASSIGNED_GROUP_VISUAL,
 } from "@/components/practice-vocabulary/group-visuals";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Meter, MeterSegments, MeterTrack, MeterValue } from "@/components/ui/meter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
+import { COPY_TITLE, type CopySummary, copySummaryText } from "./copy-on-the-work";
 import {
-	DISAGREEMENT_READ_PERIOD,
 	FEEDBACK_RESOLUTION_DEFS,
 	type FeedbackResolution,
 	type KnownFeedbackResolution,
@@ -157,6 +166,8 @@ export interface PracticeFeedbackCardEntry {
 	timestamp: Date;
 	/** Immutable preparation time; the footer timestamp may instead describe a later closure. */
 	preparedAt: Date;
+	/** What the closed card says about the copy on the work; absent for a card that has no copy. */
+	copySummary?: CopySummary;
 }
 
 /** The card props that let one piece of feedback be rated and answered. */
@@ -198,6 +209,58 @@ export interface FeedbackRatingProps {
 	onResolve?: (answer: ResolvingAnswer) => void;
 }
 
+/**
+ * The copy on the work, closed by default. Closed, it says the line of the page's summary. Open, only
+ * the copy's own read speaks, which may be newer. A card whose work got no copy has nothing to open.
+ */
+function CopyDisclosure({
+	summary,
+	children,
+	whileClosed,
+}: {
+	summary?: CopySummary;
+	children?: ReactNode;
+	whileClosed?: ReactNode;
+}) {
+	const [open, setOpen] = useState(false);
+	const now = new Date(useNow());
+	const lineId = useId();
+	if (summary === undefined || summary.copyState === "NONE" || children === undefined) {
+		return null;
+	}
+	return (
+		// Above the card's link, which would take a press on a command.
+		<div className={cn("relative z-10 border-t px-4 py-2", INNER_RULE)}>
+			<Collapsible open={open} onOpenChange={setOpen}>
+				<CollapsibleTrigger
+					render={
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							className="group -ml-2.5"
+							aria-describedby={open ? undefined : lineId}
+						/>
+					}
+				>
+					<ChevronRightIcon
+						aria-hidden
+						className="size-4 transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
+					/>
+					{COPY_TITLE}
+				</CollapsibleTrigger>
+				<CollapsibleContent className="pt-2 pb-1">{children}</CollapsibleContent>
+			</Collapsible>
+			{!open && (
+				<p id={lineId} className="pb-1 text-sm text-muted-foreground">
+					{copySummaryText(summary, (date) => formatDayTime(date, now))}
+				</p>
+			)}
+			{!open && whileClosed}
+		</div>
+	);
+}
+
 export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	card: PracticeFeedbackCardEntry;
 	/** Opens the practice's own words; without it, like its siblings, the button is not drawn. */
@@ -209,6 +272,18 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	 * to the work itself.
 	 */
 	onOpenObservation?: (work: WorkObservation) => void;
+	/**
+	 * The copy of this feedback on the work, under the work reviewed, behind a control that starts
+	 * closed and says the card's `copySummary`. It is mounted only while open, so a copy that reads for
+	 * itself reads for no closed card. The route supplies it, since only the feedback's owner sees it.
+	 * A card without it or without a `copySummary` has no control, as does a withdrawn card.
+	 */
+	copy?: ReactNode;
+	/**
+	 * Mounted while the copy's control is closed, and draws nothing: the route keeps following there a
+	 * command that runs on this copy, so that the closed line does not stay behind.
+	 */
+	copyWhileClosed?: ReactNode;
 	className?: string;
 }
 
@@ -219,10 +294,8 @@ const RESOLVING_ANSWERS: ResolvingAnswer[] = ["ADDRESSED", "NOT_APPLICABLE"];
  * description. The registry's "Addressed" and "Not applicable" read as statuses, not as something
  * to press. Both close the card as "Marked by
  * you" and the clean work count goes on (`practice-review-glossary.mdx` § How feedback resolves);
- * only "Not applicable" also holds back the same claim on the same work in a later review
- * (`FeedbackResponseSuppressionFilter`), so only its line says so. The card is private, so the
- * answer holds back only private feedback, never a comment on the work. A press on the chosen answer
- * takes it back.
+ * only "Not applicable" also leaves the same point out of later feedback on the same work
+ * (`AnsweredProblemsQuery`), so only its line says so. A press on the chosen answer takes it back.
  */
 const ANSWER_WORDS: Record<ResolvingAnswer, { label: string; effect: string }> = {
 	ADDRESSED: {
@@ -240,7 +313,7 @@ const DisagreeIcon = FEEDBACK_RESOLUTION_DEFS.DISAGREE.icon;
 
 const DISAGREE = {
 	label: "Disagree",
-	description: "Tell workspace admins what is wrong in this feedback.",
+	description: "Say that this feedback is wrong. Only you see your answer.",
 } as const;
 
 /**
@@ -327,6 +400,7 @@ export function PracticeFeedbackCard({
 		timestamp,
 		preparedAt,
 		unverifiedHistory,
+		copySummary,
 	},
 	usefulness,
 	resolution,
@@ -343,6 +417,8 @@ export function PracticeFeedbackCard({
 	onOpenPractice,
 	onOpenGroup,
 	onOpenObservation,
+	copy,
+	copyWhileClosed,
 	className,
 }: PracticeFeedbackCardProps) {
 	const headingId = useId();
@@ -594,6 +670,10 @@ export function PracticeFeedbackCard({
 				</div>
 			</div>
 
+			<CopyDisclosure summary={copySummary} whileClosed={copyWhileClosed}>
+				{copy}
+			</CopyDisclosure>
+
 			{/* When it was written, and how the reader rates it. */}
 			<div
 				className={cn(
@@ -657,9 +737,7 @@ export function PracticeFeedbackCard({
 						key="disagreement"
 						name="Why you disagree"
 						label="What is wrong in this feedback?"
-						placeholder="One or two sentences on what is wrong"
-						required
-						audience={`Workspace admins read your sentence, not the card. ${DISAGREEMENT_READ_PERIOD} They can correct its observations or withdraw it. Your disagreement does not close the card.`}
+						placeholder="Optional: a note to yourself"
 						pending={pending}
 						sending={pendingControl === "send"}
 						onSend={onSendDisagreement}
@@ -816,24 +894,15 @@ function CleanMeter({
 		"aria-label": "Clean work in a row",
 		"aria-describedby": description === undefined ? undefined : descriptionId,
 		getValueLabel: () => label,
-		className: cn(
-			"flex w-full flex-col gap-1.5 rounded-sm",
-			description !== undefined && FOCUS_RING,
-		),
+		size: "sm",
+		tone: "success",
+		className: "w-full",
 	} satisfies ComponentProps<typeof Meter>;
 	const parts = (
 		<>
-			<MeterValue className="text-xs text-muted-foreground tabular-nums">{label}</MeterValue>
-			<MeterTrack className="flex h-2 min-w-24 gap-1">
-				{Array.from({ length: cleanNeeded }, (_, index) => (
-					<span
-						key={index}
-						className={cn(
-							"h-2 flex-1 rounded-full",
-							index < cleanCount ? "bg-success" : "bg-border",
-						)}
-					/>
-				))}
+			<MeterValue>{label}</MeterValue>
+			<MeterTrack className="min-w-24">
+				<MeterSegments />
 			</MeterTrack>
 		</>
 	);

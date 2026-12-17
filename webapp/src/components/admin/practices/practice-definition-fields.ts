@@ -40,7 +40,7 @@ export const PRACTICE_DEFINITION_FIELDS = {
 	GUIDANCE: { label: "Guidance", key: "guidance" },
 } satisfies Record<PracticeDefinitionField, { label: string; key: keyof PracticeDefinition }>;
 
-const FIELD_ORDER = [
+export const FIELD_ORDER = [
 	"NAME",
 	"REVIEW_ON",
 	"APPLIES_WHEN",

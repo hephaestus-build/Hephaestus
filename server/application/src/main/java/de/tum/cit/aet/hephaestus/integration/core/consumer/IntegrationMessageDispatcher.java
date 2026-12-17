@@ -69,6 +69,14 @@ public class IntegrationMessageDispatcher {
                 registry.handlerCount());
     }
 
+    /** Leave a newer provider's deliveries for a server that can dispatch them. */
+    List<String> claimableProviders() {
+        return parsersByKind.keySet().stream()
+                .filter(registry::hasEnabledHandler)
+                .flatMap(kind -> ConsumerSubjectMath.streamNameFor(kind).stream())
+                .toList();
+    }
+
     /**
      * Look up the handler that owns the given subject. Returns empty if any link in the
      * chain (prefix → kind → key → handler) is missing.

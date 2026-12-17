@@ -101,11 +101,14 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Tooling and docs                                              | toolchain and agent-runtime pins, the runner and lint contracts, `gate:agents`, load-test format and syntax, agent specs, instruction mirrors, retired paths, docs format and `docs:lint`, Mermaid parse. The pinned ShellCheck on every tracked `.sh` script and the Git hooks, none of which turns errexit or pipefail off | `vp run gate:agents`, `gate:docs`, `test:agents`, `gate:shell`, `gate:no-legacy` |
 | Quality → Webapp                                                        | `vp check`, presentational components, story prose, docs color tokens, Vite build with a `routeTree.gen.ts` diff and the bundle budget against the base build                                                               | `vp run check:webapp`, `test:webapp`, `verification:webapp-build`        |
 | Quality → Webapp tests (1 of 3) to (3 of 3), Webapp test report | One third of the web app's unit tests each. The report merges the three, checks the [coverage floors](testing.mdx#web-app-coverage) on the whole suite and runs the lint-rule tests. It merges each shard's newest attempt, so **Re-run failed jobs** on one shard still reports the whole suite | `vp run test:webapp` |
-| Quality → Webapp stories                                               | Storybook interaction tests, `export:assets` diff, Storybook build, Chromatic                                                                                                                             | `vp run test:webapp:stories`                                             |
+| Quality → Webapp stories                                               | Storybook interaction tests, `export:assets` diff, Storybook build and [affected renders](#visual-review)                                                                                                                             | `vp run test:webapp:stories`                                             |
 | Quality → Webapp story plays (1) to (4) | Every story of the built Storybook in a plain frame, as the Storybook interface and Chromatic open it, one quarter of the stories per shard. A play or render that throws fails the job, even if it then passes when it opens again alone. Only when the [`story-plays` filter](#path-filters) selects it, and nightly on `main` | `vp run --filter webapp build-storybook`, then `node scripts/ci-browser.ts vp run ci:webapp-story-plays` |
 | Quality → Extension                                                     | `vp check` for `extension/`, format, unit and story tests, the production zip and its manifest check. Keeps the zip as `extension-chrome-*`                                                               | `vp run ci:extension`                                                    |
 | Quality → Windows                                                       | Every gate that needs neither Gradle, Docker nor the agent sandbox, on `windows-latest`, uncached                                                                                                         | `vp run --no-cache ci:windows`                                           |
+| Quality → Evals tests | The tests of the `evals` package, only for a pull request and a merge group ([Folder owners](#folder-owners)) | `vp run test:evals` |
 | Quality → Client generators | The [client generator round trip](#client-generator-round-trip) when the spec, the templates or the script change | `vp run gate:client-generators` |
+| Quality → Android | Debug APK and JVM unit tests on Linux | In `android/`, run `./gradlew :app:assembleDebug :app:testDebugUnitTest` |
+| Quality → Swift format and iOS | Swift format on Linux and the app build and Swift Testing on the iOS simulator on macOS | [iOS app commands](https://github.com/hephaestus-build/Hephaestus/blob/main/ios/AGENTS.md) |
 | Quality → Clean install                                                 | `vp install --frozen-lockfile` on a runner with Node and the launcher and nothing else, then `gate:toolchain` and the hooks path                                                                          | `vp install`                                                             |
 | Build → Server package                                             | `./gradlew :application:bootJar :application:testClasses`. Uploads the classes and JARs once                                                                                                              | —                                                                        |
 | Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated API drift](#generated-api-drift)). [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
@@ -151,10 +154,8 @@ Examples are the packaged server, the image digests, the release evidence and th
 If it still fails to upload, the job fails with an error that names the artifact.
 `scripts/ci-upload-artifact-retry.test.ts` lists the reports.
 
-Chromatic
-prints warnings/errors alongside the structured visual-coverage summary. Its JUnit report is retained
-with the Storybook reports. Do not publish its debug log or diagnostics file: they can contain
-credential-bearing signed URLs even when the project token is masked.
+Do not publish Chromatic debug logs or diagnostic files.
+These files can contain signed URLs with credentials.
 
 Reporter action inputs read `job.status` and explicit continued-step outcomes: status-check functions
 such as `failure()` are valid in a step's `if` condition, not in its `with` inputs. The CI contract
@@ -522,13 +523,45 @@ deterministic. Regrouping the queue cancels the runs it dissolves, and a cancele
 to nobody. A failed group also cancels its own run, but its gate verdict stays `failure`, so CI reports it.
 
 Review is a native ruleset requirement with stale approvals dismissed on every push. Authors listed
-in `REVIEW_POLICY_MAINTAINERS` receive an automated approval. Every other author needs a human with
-write access, including Renovate. Green checks and Dependency Dashboard approval do not satisfy this
+in `REVIEW_POLICY_MAINTAINERS` receive an automated approval. A [folder owner](#folder-owners) receives
+one for a change that stays in the folders of that owner. Every other change needs a human with
+write access, including Renovate's. Green checks and Dependency Dashboard approval do not satisfy this
 review requirement. Renovate includes that reminder in each pull request's body.
 
 Repository
 administrators own the allow-list. Do not add dependency bots to it. Remove the automation when
 independent maintainer review is available.
+An empty allow-list approves nobody, folder owners included.
+
+#### Folder owners
+
+`.github/CODEOWNERS` is the one record of who owns a folder.
+A person on a line of that file, who is not in `REVIEW_POLICY_MAINTAINERS`, owns the paths that the line decides.
+As on GitHub, the last line that matches a path decides it.
+The policy reads only `*` and literal paths from the root. Another pattern stops every owner approval.
+
+The workflow approves an owner's pull request when all these conditions are true:
+
+- The pull request targets the default branch, from a branch of this repository.
+- The author owns each changed file. For a renamed file, the author owns the old path and the new path.
+- The primary author of each commit is the pull request's author or a maintainer.
+- No changed file is in a `.github` or `.claude` folder.
+- No changed file has one of these names, in any folder:
+  `CODEOWNERS`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.cjs`, `binding.gyp` or `vite.config.ts`.
+  `.pnpmfile.js` and `.pnpmfile.mjs` count too, as do the other JavaScript and TypeScript names of a Vite config.
+  An install or `vp run` executes some of these from a workspace package.
+
+The name check ignores case.
+
+No maintainer approves an owner's change, so CI runs the code of an owned folder only for a pull request and a merge group.
+Such a job writes no cache.
+A run on `main` publishes caches that later runs restore, and the release is built from its commit.
+`scripts/ci-contract.test.ts` holds each job that runs `ios/`, `android/` or `evals/` to this rule.
+
+The approval does not replace `CI Status Gate`.
+The ruleset does not require a code owner's review.
+Thus, maintainers and agents change an owned folder without the owner's approval. GitHub only requests it.
+To add an owner, add a line to `CODEOWNERS`. To remove an owner, remove the line.
 
 After approving the current commit, the workflow attempts
 to minimize superseded automatic reviews. A minimization failure is a warning, not a failed approval.
@@ -546,11 +579,11 @@ The `stacked` trigger re-evaluates a layer when it joins a stack.
 GitHub applies the stack base's review rules to each layer. An earlier approval can remain
 `APPROVED` on the same commit while GitHub requires a new review in that context.
 The policy checks GitHub's current review decision before it reuses an automatic approval.
-It posts a fresh approval for a listed maintainer when GitHub reports `REVIEW_REQUIRED`.
+It posts a fresh approval for an eligible author when GitHub reports `REVIEW_REQUIRED`.
 
 ### Pull request policy
 
-The title, commit identity and attribution checks, the maintainer approval and the author assignment need write access to the pull request.
+The title, commit identity and attribution checks, the automatic approval and the author assignment need write access to the pull request.
 They do not run on `pull_request_target`.
 GitHub blocks that event by default in public repositories from 2026-12-02 ([GitHub changelog](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2)).
 Instead, two workflows split the work, as GitHub Security Lab recommends ([Preventing pwn requests](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/)):
@@ -574,7 +607,7 @@ The judging job checks the head on every page of commits and again before it pos
 A `workflow_run` job reports on the default branch, not on the pull request.
 Thus, the judging job posts its verdict on the pull request's head commit as the `Validate PR` check, with the Checks API.
 The ruleset does not require `Validate PR` or the approval job.
-The native review requirement needs the approval, so a maintainer's pull request cannot merge without this workflow.
+The native review requirement needs the approval, so a maintainer's or owner's pull request cannot merge without this workflow or a person's review.
 
 Zizmor reports every `pull_request_target` and `workflow_run` trigger as `dangerous-triggers`, and the Zizmor job fails on any finding.
 `pull-request-policy.yml` carries an ignore comment with its reason.
@@ -823,6 +856,7 @@ The required checks are job names, so a display name does not change them.
 | `pull-request.yml`                    | PR opened, edited, synchronized, reopened, ready for review                   | Records the pull request number and event action as an artifact, with read access only. Checks out and runs only the upload action, from the default branch                                                                                                               |
 | `pull-request-policy.yml`             | `pull-request.yml` completed successfully                                     | From the default branch: validates the title against the exported policy in `commitlint.config.ts`, applies the commit identity and attribution policies, and posts the `Validate PR` check. Approves a listed maintainer's pull request. Assigns the author when the pull request opens |
 | `ci-quality-gates.yml`                | Called by cicd.yml                                                            | Selects quality legs, clean-install verification and story tests                                                                                                                                                                 |
+| `ci-visual-review.yml` | Called by cicd.yml on a pull request from this repository | Publishes the Storybook preview, diffs the affected stories and posts the preview comment and status, outside CI Status Gate |
 | `cache-toolchain.yml`                 | Main push changing install inputs or setup                                    | Seeds trusted Linux x64, Linux arm64 and Windows install caches without repeating quality gates                                                                                                                                  |
 | `cache-gradle.yml`                    | Main push changing Gradle inputs, daily, or dispatch                          | The only Gradle cache producer: builds what the server jobs restore                                                                                                                                                              |
 | `ci-browser-tests.yml`              | Called by cicd.yml | Webapp and extension browser suites from the packaged server |
@@ -889,6 +923,8 @@ credential is still `GITHUB_TOKEN`, so these commits start no further workflow r
 | `setup-browsers`               | Pulls the digest-pinned Playwright image that matches the package version                                                                                                                                                                                                                                                                                                                                                                |
 | `setup-release-security-tools` | Installs Cosign, Trivy, and optionally Syft and Grype with its database for release-evidence jobs                                                                                                                                                                                                                                                                                                                                                                                  |
 | `download-trivy-db`            | Downloads with retries and mirror fallback, or restores the CI run's immutable advisory artifact. Checks freshness at consumption and records metadata as requested — [database identity](./vulnerability-remediation.mdx#advisory-database-identity) owns the rerun contract                                                                                                                                                                          |
+| `docker-hub-mirror`            | Logs out of Docker Hub, and holds the `buildkitd.toml` that gives BuildKit `mirror.gcr.io` as its Docker Hub mirror. `setup-toolchain` and the image build run it first — [Docker Hub images](#docker-hub-images) |
+| `pinned-images`                | Loads digest-pinned Docker Hub images from the Actions cache that `main` fills, or pulls them with backoff — [Docker Hub images](#docker-hub-images) |
 | `ghcr-login`                   | Authenticates Docker to GHCR                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 Browser commands run through `node scripts/ci-browser.ts <command> [arguments...]` in the official Playwright image.
@@ -1286,9 +1322,11 @@ The merge group runs the checks selected for the combined diff.
 
 Thus, such a layer runs the **light tier**: `Changes`, the quality legs except Windows, Security, Release notes and Workflow lint.
 These are format, lint, types, prose and the quality legs' own tests.
-Webapp stories builds and publishes the Storybook preview of the layer, its review of record, but it skips the story interaction tests.
+
+Webapp stories builds the Storybook of the layer but skips the interaction tests and the render checks.
 Its summary says that they did not run and that the merge group runs them.
-It packages no server, so it runs no server suite, no artifact gate, no image build and no cluster leg.
+The [Visual review](#visual-review) job still publishes the preview of the layer, its review of record.
+The layer packages no server, so it runs no server suite, no artifact gate, no image build and no cluster leg.
 `CI Status Gate` evaluates the selected checks.
 
 `Changes` reads the base from the pull request when it runs, not from the event, and publishes `light-tier`.
@@ -1335,11 +1373,15 @@ Any other pull request builds no image. The merge group builds every changed ima
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Quality → Webapp           | `webapp/**`, `docs/images/readme/**`, the root oxlint and oxfmt configs, the `scripts/check-*` files it runs, root package files                                                                                                                                                                                                                                                                  |
 | Quality → Extension        | `extension/**`. Webapp files imported by path: vocabulary registries, trace formatting, status definitions, sign-in providers, text helpers, and their imports. Webapp lint plugin and stylesheet. Root oxlint and oxfmt configs, `scripts/ci-browser.ts`, `.github/playwright-image.json`, and root package files                                                                                                                                       |
+| Quality → Android | `android/**` |
+| Quality → Swift format and iOS | Only `ios/**`. Both jobs use the Swift toolchain directly. Shared task changes and the `unfiltered` flag do not select them. |
 | Quality → Server       | `server/**` except `AGENTS.md` and `CLAUDE.md`, `scripts/run-gradlew.ts`, `scripts/check-gradle-verification-metadata.ts`, root package files                                                                                                                                                                                                                                                                                     |
-| Quality → Tooling and docs | `scripts/**`, `figma-plugin/**`, `docker/agents/**`, `server/application/src/{main,test}/resources/agent/**`, `load-tests/**`, `docs/**`, tsconfigs, oxlint and oxfmt configs, `.changeset/**`, `.migration/**`, `commitlint.config.ts`, instruction files, `.github/renovate.json`                                                                                                                                                                                                                               |
+| Quality → Tooling and docs | `scripts/**`, `figma-plugin/**`, `evals/**`, `docker/agents/**`, `server/application/src/{main,test}/resources/agent/**`, `load-tests/**`, `docs/**`, tsconfigs, oxlint and oxfmt configs, `.changeset/**`, `.migration/**`, `commitlint.config.ts`, instruction files, `.github/renovate.json`                                                                                                                                                                                                                               |
+| Quality → Evals tests        | `evals/**`                                                                                                                                                                                                                                                                                                      |
 | Quality → Webapp story plays | `webapp/.storybook/**`, `webapp/vite.config.ts`, `scripts/check-story-plays.ts`, `.github/playwright-image.json`, `ci-quality-gates.yml`. Never on a push to `main`: its merge group ran the plays, and `CI / Story plays nightly` repeats them ([Story plays in a plain frame](#story-plays-in-a-plain-frame)) |
 | Feedback eval gate | `server/application/src/main/resources/agent/*.md`, `agent/conversation/**`, `agent/review-composer*.ts`, the composer package `agent/composer/**`, `practices/**`, the `CompositionEval*` tests, `docs/contributor/practice-feedback-language.mdx`, `docs/contributor/composition-label-rubric.mdx`, `scripts/feedback-eval-gate.ts`, `scripts/feedback-eval/**`, `docker/agents/practice-scripts/**` |
-| Every quality leg          | `vite.config.ts`, `scripts/lib/push-gates.ts`, `.vite-hooks/**`, `.java-version`, `cicd.yml`, `ci-quality-gates.yml` and the setup actions: the task graph, the hooks and the JDK decide every leg's verdict, so a change to one runs all of them                                                                                                                                                                                        |
+| Quality jobs that use the shared toolchain | `vite.config.ts`, `scripts/lib/push-gates.ts`, `.vite-hooks/**`, `.java-version`, `cicd.yml`, `ci-quality-gates.yml` and the setup actions. This includes Android, which uses the repository JDK. |
+| Visual review              | `webapp/**`, `cicd.yml`, `ci-visual-review.yml`, `setup-toolchain`, `setup-browsers`, and the visual review, comment and publication scripts with their shared library and tests |
 | Build artifact gates       | contracts: the Server paths, `docker/postgres/**`, or a generated client and its generator config (`api-clients`). E2E: webapp source and the server main sources. Extension E2E: `extension/**`, the vocabulary registries and the server main sources. Image: `server/application/src/main/**`, the Gradle build scripts, catalog, locks and wrapper, `server/application/project.toml`, `server/generated-clients/**` |
 | Docker images              | `server-image`: the server sources and, because the server packages the web app (ADR 0100), the web app's build inputs and non-test source. `agent-images`: `docker/agents/**` and the agent runtime files that the agent image copies. `postgres-image`: `docker/postgres/**`                                                                                                                                                                                                                                                                                           |
 | CI config                  | one filter per leg naming its own workflow files and actions. Any `.github/workflows/**` or `.github/actions/**` change runs Actionlint and Zizmor                                                                                                                                                                                                                                                                                |
@@ -1362,9 +1404,8 @@ owns that contract and the local build commands.
 
 ## Registry authentication
 
-Image builds authenticate to `ghcr.io` with the workflow's `GITHUB_TOKEN`. Base images are pulled from
-Docker Hub anonymously, which
-[GitHub-hosted runners may do without a rate limit](https://docs.github.com/en/actions/reference/limits).
+Image builds authenticate to `ghcr.io` with the workflow's `GITHUB_TOKEN`. CI reads Docker Hub images
+anonymously, as [Docker Hub images](#docker-hub-images) describes.
 A job that reads a first-party image back — the scan, the preflight, the cluster tests — logs in as
 well, because `packages: read` alone buys nothing.
 
@@ -1394,6 +1435,43 @@ The scan resolves the immutable image reference through
 contain the requested platform. A missing platform or malformed index fails instead of falling back
 to whichever architecture the scanner's host would choose. A single manifest is resolved through
 that same immutable reference.
+
+### Docker Hub images
+
+Hosted runners come logged in to Docker Hub with a credential that GitHub does not document.
+Docker Hub can reject that credential for every runner at once, and then locks out the runners' addresses
+([actions/runner-images#15549](https://github.com/actions/runner-images/issues/15549)).
+Docker Hub also limits anonymous reads per address, and hosted runners share addresses.
+A pull request from a fork has no secret, so a login of our own cannot fix this for every run.
+
+CI therefore reads Docker Hub anonymously, and asks it as little as possible.
+`setup-toolchain` and the image build run the `docker-hub-mirror` action first, which runs `docker logout`.
+Only that bare form removes the runner's `https://index.docker.io/v1/` entry.
+CI then reads Docker Hub images in three ways:
+
+1. The `pinned-images` action loads the digest-pinned images that a job runs from the Actions cache.
+   Only a run on `main` writes that cache.
+   Every pull request, fork and merge group can read it.
+   Semgrep fills it on every push to `main`. Quality fills it only on a version bump.
+   On a miss, the action pulls each image and tries again after 30 s and 90 s.
+2. The image build gives BuildKit `mirror.gcr.io`, Google's pull-through cache of Docker Hub, through the action's `buildkitd.toml`.
+   BuildKit reads the mirror first and Docker Hub second.
+   dockerd gets no mirror. A reload of its configuration empties its `host-gateway` address, and k3d then cannot start a cluster.
+3. A job `container:` names the image on `mirror.gcr.io` directly.
+   The runner pulls it before any step, so no other path is possible, and it has no fallback.
+
+| Image | Job | Path |
+| --- | --- | --- |
+| `semgrep/semgrep` | Security / Semgrep | Cache |
+| `prom/prometheus` | Quality / Tooling and docs | Cache |
+| `swift` | Quality / Client generators | Pull with backoff. At 1.2 GB the image is too large for the cache budget |
+| `swift` | Quality / Swift format | Job container on `mirror.gcr.io` |
+| The Dockerfiles' base images | Images | BuildKit: mirror, then Docker Hub |
+| Any other Docker Hub image that dockerd pulls | Every job after `setup-toolchain` | Docker Hub |
+
+The release evidence and the image scans read Docker Hub images anonymously through Syft, Trivy and `docker buildx imagetools`, with no mirror and no cache.
+The Syft SBOM is bound to the image's repository, and a mirror must never serve evidence.
+Changing `pinned-images` requires the same reference in the script that runs the image. `scripts/ci-contract-images.test.ts` checks both.
 
 ## Image identity
 
@@ -1750,9 +1828,9 @@ When a shard drifts towards its timeout, refresh the seconds from a recent merge
 The command keeps the mean of each class's committed and measured seconds and drops classes that no longer ran.
 
 A weekly maintainer job runs `node scripts/integration-test-durations.ts drift`.
-The command measures the last five green merge groups that kept the reports of every numbered shard.
+The command measures the last ten green merge groups that kept the reports of every numbered shard.
 It exits with code 3 when the file names less than 95% of the measured classes.
-It also exits with code 3 when the slowest numbered shard takes more than 20% over the median shard.
+It also exits with code 3 when the slowest numbered shard takes more than 10% over the median shard.
 For shard balance, it counts only the runs that started after the file last changed.
 
 With `--write`, the command also rebuilds the file from the mean seconds of each class over the measured runs.
@@ -2170,9 +2248,10 @@ vp run typecheck:agents      # Agent + practice script TypeScript
 
 ## Static preview comments
 
-The Storybook preview lists every published story whose story file or component file changed.
-It uses the built Storybook index, not guessed routes.
-The index names a story's component file (`componentPath`) only when the story's `meta` names its `component`.
+The Storybook preview lists published stories whose story or component paths in the index match changed files.
+The index includes `componentPath` only when `meta` gives the `component` as a bare identifier.
+For `component: PracticeTable<PracticeStanding>`, the preview links the story only if its story file changes.
+
 The list does not follow imports.
 Thus, a change to a hook, a design token or a component that another component renders does not add the stories of that other component.
 Unpublished or deleted entries cannot link to a preview page.
@@ -2183,9 +2262,10 @@ for every variant or introducing a wide table.
 
 `scripts/render-preview-comment.ts` writes a JSON array of complete Markdown comments. The shared
 renderer keeps whole links together and repeats the group heading when a group spans comments.
-Large lists continue in numbered comments below GitHub's 65,536-character limit. Every part retains
-the preview link, total count, checked-out commit and build logs. An individual link too large to fit
-fails explicitly rather than dropping content.
+Large lists continue in numbered comments below GitHub's 65,536-character limit.
+Every part retains the preview link, the total count, and the footer with its link to the build logs.
+For a merge commit, the footer names the pull request head and the base it was merged onto.
+An individual link too large to fit fails explicitly rather than dropping content.
 
 `scripts/publish-preview-comments.ts` uses the GitHub SDK provided by `actions/github-script` to
 update the preview's existing bot comments in place. It validates the entire artifact before
@@ -2193,80 +2273,56 @@ writing, paginates existing comments, skips unchanged bodies, and deletes surplu
 publishing every current part. GitHub does not offer atomic multi-comment updates. A failed run
 fails the publication step and a retry converges without duplicate comments.
 
-The comment links point to the Storybook of the branch's latest Chromatic build.
-Each run replaces the comment, so its links match the build it lists.
-On a pull request, the **Preview / Storybook** status links to the Chromatic build of its own commit, because a later build moves the branch's Storybook.
+The comment links to the build that the **Visual review** job publishes.
+See [Visual review](#visual-review).
+The **Preview / Storybook** status links to the Chromatic build of its own commit, because a later build moves the branch's Storybook.
 
 The required docs build still runs in the tooling leg, and `vp run docs:dev` serves the docs locally.
 `cd-docs.yml` also builds a pull request's docs at `/next/`, whose link check catches a link that leaves the base path.
 
-## Chromatic visual coverage
+## Visual review
 
-The Stories job reports visual coverage separately from interaction tests and from the
-**Preview / Storybook** status that it posts on a pull request.
-A finished Chromatic build with errors, or a story that Chromatic cannot load, fails the job, as a failed interaction test does.
-A visual change to review, an account limit, a policy skip and an unfinished or unavailable build stay notices.
-They do not fail the job.
+**Webapp stories** checks the built components without a preview service.
+It follows imports in the current build and opens up to 150 affected stories.
+The plain frame check uses the viewport that the story names, or 1440 × 900 pixels if it names none.
+A render or interaction error fails this required job.
+The light tier defers these checks to the merge group.
+Pixel differences, preview publication and service failures do not change the result.
 
-Chromatic's verdict appears in a step summary, with a warning for each notice. Neither a preview link nor a passing job is visual approval. Review the linked build.
+The **Visual review** job renders affected stories from the pull request and from the base branch it merges into.
+It follows imports to find stories that a shared component affects.
+The job builds the Storybook of the merge commit and of its first parent, the tip of the base branch, for each run.
+It runs beside the required jobs and is not part of **CI Status Gate**, so it does not delay a merge.
 
-A layer of a stack in the [light tier](#light-tier-for-stacked-layers) gets the Chromatic build and the preview.
-It runs no interaction tests, so its job passes on the build alone, even if the build has errors.
-The merge group runs the full tier and fails on them.
+It renders up to 150 stories in four variants.
+It uses light and dark themes at 1440 × 900 and 320 × 568 pixels.
+Each play runs at the story's own size before the browser resizes the page for the image.
 
-| Verdict           | Meaning and action                                                                                                                                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tested-build`    | The returned build has captured snapshots and a terminal successful JUnit report with no unfinished or failed test cases. It may be a reused approved build, not new captures in this CI run.                |
-| `inherited`       | The returned build reused baseline snapshots without new captures. Valid TurboSnap coverage, but not a newly tested recovery baseline.                                                                       |
-| `quota-skipped`   | An account limit blocked coverage. The job still passes with a warning. An account owner resolves the limit.                                                                                                 |
-| `errors`          | The build has component or interaction errors, or Chromatic cannot load the Storybook or a story. The job fails. Fix the story.                                                                              |
-| `changes-pending` | The build has visual changes to review. The job passes with a warning. A reviewer inspects the changes in Chromatic. This is not visual approval.                                                            |
-| `unavailable`     | Chromatic failed or returned insufficient coverage evidence, for example an unfinished build after an account limit. The job still passes with a warning. Inspect the build, action logs and account limits. |
-| `policy-skipped`  | Fork PRs and `dependabot/` or `renovate/` branches do not run credentialed visual tests. Interaction tests still run. This is not visual approval.                                                           |
+If the job reaches the limit, the comment gives the number of affected stories that the job did not compare.
+A change to the Storybook configuration, or to a module that its preview imports, affects all stories.
+A stylesheet that no module imports gets into the stories through the Tailwind entry file, so a change to it also affects all stories.
+A change to the Vite configuration (`webapp/vite.*`), the TypeScript configuration (`webapp/tsconfig*.json`), `webapp/package.json`, or the lockfile also affects all stories.
 
-On a pull request, the **Preview / Storybook** status takes its state from this verdict.
-It is green only for `tested-build` and `inherited`, the verdicts with snapshots.
-Every other verdict with a build posts an error status that still links the build.
-Its description names the cause, for example "No visual snapshots: Chromatic account limit".
-A policy skip returns no build, so it posts no status.
+Chromatic hosts the Storybook and its `visual-review/index.html` page.
+The **Visual review** job supplies the images.
+Use the [review steps](./local-development.mdx#review-a-ui-change) to open the page and check the changes.
+
+**Preview / Storybook** shows success with the diff counts, the story limit, or the preview-only message.
+The counts include unstable stories.
+If a story could not render, the diff is not complete, and the status shows an error with the counts.
+If the preview or diff fails, the status shows an error with the cause.
+The visual review gives evidence to the reviewer.
+The story tests and their accessibility checks in **Webapp stories** give the required proof to **CI Status Gate**.
 
 Only a pull request's run posts the status, and it is not a required check, so it blocks no merge.
 A merge group's commit becomes a main commit.
 A main commit carries only the commit statuses that gate a merge: `All CI Passed` and `Full integration`.
 
-`scripts/report-chromatic.ts` requires both the action's public outputs and its fresh JUnit report.
-The workflow removes the previous report before invoking Chromatic and uses one explicit report
-filename for validation and artifact upload. The report must identify the same returned build,
-have status `PASSED` or `ACCEPTED`, and contain only successful terminal test cases with no reported
-failures. Missing, malformed, mismatched, incomplete, or nonterminal evidence is reported as unverified.
-
-[CLI exit codes](https://www.chromatic.com/docs/cli/#exit-codes) and positive capture counters alone
-are insufficient: publish-only mode can return zero even after an account-limit warning, while
-snapshot records are still `IN_PROGRESS`. Check project UI testing/review settings as well as billing
-when the log says no UI tests or UI review are enabled. Publication is not a completed visual run.
-
-Counts describe the returned build, which Chromatic can reuse. They do not establish when snapshots
-were captured. Accepted builds can retain nonzero change counts. Chromatic's JUnit writer marks both
-skipped and preserved records as skipped, so that marker alone does not reject a successful inherited
-baseline. Nor do snapshot and test counts share a promised equality: the gate checks terminal
-structured evidence instead of subtracting counters. Review this contract when updating the action.
-
-For visual verification of a fork contribution, a maintainer can review it and run a trusted
-same-repository branch. Do not expose project secrets to forks. No workflow runs on `pull_request_target`
-([Pull request policy](#pull-request-policy)).
-
-### Recovering quota and the baseline
-
-[Recover the Chromatic baseline](./recover-the-chromatic-baseline.mdx) gives the steps.
-
-### Snapshot consumption and global changes
-
-[TurboSnap](https://www.chromatic.com/docs/turbosnap/) reuses unchanged baseline snapshots.
-`webapp/chromatic.config.json` owns external-file invalidation: global styles, public files, assets
-and build configuration intentionally trigger full snapshots. Budget for those runs. Do not narrow
-`externals` or broaden `untraced` to reduce quota use or latency. Follow
-[Chromatic's external-file guidance](https://www.chromatic.com/docs/turbosnap/setup/#configure-external-files)
-when changing these boundaries, and preserve dependency stats from the single Storybook build.
+A pull request from a fork gets no preview and no visual review, because it has no Chromatic token.
+A Dependabot or Renovate branch gets none either, because a bot's branch gets no credentialed upload.
+To review a fork contribution visually, a maintainer reads it first, then pushes it to a branch in this repository.
+Do not expose project secrets to forks.
+No workflow runs on `pull_request_target` ([Pull request policy](#pull-request-policy)).
 
 ### Release tool downloads
 

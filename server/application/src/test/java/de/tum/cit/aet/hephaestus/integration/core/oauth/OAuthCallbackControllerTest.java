@@ -667,6 +667,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
             case GITHUB -> new ConnectionConfig.GitHubAppConfig(null, null, null, Set.of());
             case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null);
             case SLACK -> new ConnectionConfig.SlackConfig(null, null, null, Set.of());
+            case FIGMA -> new ConnectionConfig.FigmaConfig();
             case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of());
         };
         Connection c = new Connection(ws, kind, instanceKey, cfg);

@@ -18,6 +18,7 @@ public enum IdentityProviderType {
     GITLAB(IntegrationKind.GITLAB, true),
     SLACK(IntegrationKind.SLACK, false),
     OUTLINE(IntegrationKind.OUTLINE, false),
+    FIGMA(IntegrationKind.FIGMA, false),
     OIDC(null, false);
 
     private final @Nullable IntegrationKind kind;

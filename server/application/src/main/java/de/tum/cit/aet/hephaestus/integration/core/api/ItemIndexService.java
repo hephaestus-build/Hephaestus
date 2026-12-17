@@ -93,6 +93,16 @@ public class ItemIndexService {
         return sourceIds.isEmpty() ? List.of() : repository.findWorkspaceIdsHoldingSources(kind, sourceIds);
     }
 
+    /** Workspaces with an item of one of these kinds and sources, also a removed one. */
+    @WorkspaceAgnostic(
+            "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
+    @Transactional(readOnly = true)
+    public List<Long> workspacesWithSources(Collection<String> kinds, Collection<Long> sourceIds) {
+        return kinds.isEmpty() || sourceIds.isEmpty()
+                ? List.of()
+                : repository.findWorkspaceIdsWithSources(kinds, sourceIds);
+    }
+
     public ItemRef upsert(ItemRegistration registration) {
         Long parentId = registration.parentId();
         if (parentId != null

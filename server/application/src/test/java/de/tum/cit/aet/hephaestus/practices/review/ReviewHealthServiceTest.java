@@ -41,6 +41,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 class ReviewHealthServiceTest extends BaseUnitTest {
     private static final long WORKSPACE = 17L;
+    private static final long READER = 23L;
     private static final Instant NOW = Instant.parse("2026-11-30T12:00:00Z");
     private static final WorkspaceContext CONTEXT =
             new WorkspaceContext(WORKSPACE, "test", "Test", null, null, Set.of());
@@ -64,10 +65,10 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     void shouldReportAStallOnlyAboveBothWaitThresholdsWithNoRecentCompletion() {
         p90(2400.5);
         queue(2, NOW.minusMillis(2_400_500), 0, 0);
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
 
         queue(2, NOW.minusMillis(2_400_501), 0, 0);
-        assertThat(health.health(CONTEXT))
+        assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
@@ -75,9 +76,9 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                         "get_review_queue"));
 
         queue(2, NOW.minusSeconds(2500), 0, 1);
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
         queue(0, null, 0, 0);
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
     }
 
     @Test
@@ -85,7 +86,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
         p90(null);
         queue(4, NOW.minusSeconds(3600), null, 0, 0);
 
-        assertThat(health.health(CONTEXT))
+        assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
@@ -98,7 +99,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
         p90(null);
         queue(4, NOW.minusSeconds(7200), NOW.minusSeconds(2000), 0, 0);
 
-        assertThat(health.health(CONTEXT))
+        assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
@@ -110,10 +111,10 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     void shouldUseOnlyTheThirtyMinuteThresholdWhenP90IsMissing() {
         p90(null);
         queue(1, NOW.minusSeconds(1800), 0, 0);
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
 
         queue(1, NOW.minusSeconds(1801), 0, 0);
-        assertThat(health.health(CONTEXT))
+        assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
@@ -129,7 +130,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
         p90(null);
         queue(3, NOW.minusSeconds(2000), 0, 0);
 
-        assertThat(health.health(CONTEXT))
+        assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
@@ -139,10 +140,10 @@ class ReviewHealthServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReportBudgetOnlyWhileReviewsAreHeld() {
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
         queue(0, null, 3, 0);
 
-        assertThat(health.health(CONTEXT))
+        assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_HELD_FOR_BUDGET,
                         Severity.WARNING,
@@ -152,10 +153,10 @@ class ReviewHealthServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReportDeliveryOnlyWhilePaused() {
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
         settings(PracticeDeliveryStatus.PAUSED, 1, 2, FeedbackMode.AUTOMATIC);
 
-        assertThat(health.health(CONTEXT))
+        assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.DELIVERY_PAUSED,
                         Severity.WARNING,
@@ -165,7 +166,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReportFeedbackOffOnlyWhenAtLeastOnePracticeIsInUseAndAllEffectiveModesAreOff() {
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
 
         var draft = new Practice();
         ReflectionTestUtils.setField(draft, "state", PracticeState.DRAFT);
@@ -179,44 +180,44 @@ class ReviewHealthServiceTest extends BaseUnitTest {
         when(practices.listPractices(CONTEXT, null)).thenReturn(List.of(draft, inherited, explicit, workspaceDefault));
         settings(PracticeDeliveryStatus.ACTIVE, 1, 2, FeedbackMode.OFF);
 
-        assertThat(health.health(CONTEXT))
+        assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.FEEDBACK_OFF, Severity.WARNING, new FeedbackModeEvidenceDTO(3, 3), "list_practices"));
 
         group.setFeedbackMode(FeedbackMode.AUTOMATIC);
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
         group.setFeedbackMode(FeedbackMode.OFF);
         settings(PracticeDeliveryStatus.ACTIVE, 1, 2, FeedbackMode.AUTOMATIC);
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
 
         settings(PracticeDeliveryStatus.ACTIVE, 1, 2, FeedbackMode.OFF);
         explicit.setFeedbackMode(FeedbackMode.AUTOMATIC);
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
     }
 
     @Test
     void shouldReportNothingInScopeWhenEitherSelectionIsEmpty() {
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
         settings(PracticeDeliveryStatus.ACTIVE, 0, 2, FeedbackMode.AUTOMATIC);
-        assertThat(health.health(CONTEXT))
+        assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.NOTHING_IN_SCOPE, Severity.WARNING, new ScopeEvidenceDTO(0, 2), "get_review_settings"));
 
         settings(PracticeDeliveryStatus.ACTIVE, 1, 0, FeedbackMode.AUTOMATIC);
-        assertThat(health.health(CONTEXT))
+        assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.NOTHING_IN_SCOPE, Severity.WARNING, new ScopeEvidenceDTO(1, 0), "get_review_settings"));
     }
 
     @Test
     void shouldNotReportNothingInScopeWhenThereIsNothingToSelect() {
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
         settings(
                 PracticeDeliveryStatus.ACTIVE,
                 new PracticeReviewScopeSummaryDTO(0, 0, 0, 0, 0, 7),
                 FeedbackMode.AUTOMATIC);
 
-        assertThat(health.health(CONTEXT)).isEmpty();
+        assertThat(health.health(CONTEXT, READER)).isEmpty();
     }
 
     private void queue(long waiting, @Nullable Instant oldest, long budget, long finished) {
@@ -227,7 +228,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     private void queue(
             long waiting, @Nullable Instant oldest, @Nullable Instant readableOldest, long budget, long finished) {
         var all = new ReviewQueueSnapshot(NOW, 0, waiting, oldest, budget, List.of(), finished, finished);
-        when(queue.totals(WORKSPACE)).thenReturn(new ReviewQueueTotals(all, readableOldest));
+        when(queue.totals(WORKSPACE, READER)).thenReturn(new ReviewQueueTotals(all, readableOldest));
     }
 
     private void p90(@Nullable Double value) {
