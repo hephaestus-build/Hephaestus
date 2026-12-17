@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
@@ -65,6 +66,9 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     @Mock
     private WorkspaceOrganizationLookup organizations;
 
+    @Mock
+    private ConversationContextLocks context;
+
     private ScmWorkspaceContentEraser eraser;
 
     @BeforeEach
@@ -86,7 +90,8 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
                 repositoryMonitorService,
                 teamRepository,
                 organizationMembershipRepository,
-                eventPublisher);
+                eventPublisher,
+                context);
     }
 
     private Workspace workspaceWithMonitors(String... namesWithOwner) {
@@ -134,13 +139,15 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         order.verify(repositoryMonitorService).deleteRepositoryIfOrphaned(101L);
     }
 
+    /** The event's listeners run in no fixed order: each finds the context fence held. */
     @Test
     void erase_publishesTheDerivedRowEventBeforeDroppingTheItemsItPointsAt() {
         workspaceWithMonitors("acme/alpha");
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
-        InOrder order = inOrder(eventPublisher, repositoryMonitorService);
+        InOrder order = inOrder(context, eventPublisher, repositoryMonitorService);
+        order.verify(context).exclude(List.of(WORKSPACE_ID));
         order.verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID));
         order.verify(eventPublisher).publishEvent(new RepositoryMonitoringChangedEvent(WORKSPACE_ID, List.of(101L)));
         order.verify(repositoryMonitorService).deleteRepositoryIfOrphaned(101L);

@@ -248,3 +248,28 @@ export const DismissedWhileDeleting = meta.story({
 		);
 	},
 });
+
+export const FigmaCallback = meta.story({
+	args: {
+		providers: [
+			{
+				registrationId: "figma",
+				type: "FIGMA",
+				displayName: "Figma",
+				enabled: true,
+				seededFromEnv: true,
+				baseUrl: "https://www.figma.com",
+				scopes: "current_user:read file_content:read file_versions:read",
+				redirectUri: "https://public.example/api/login/oauth2/code/figma",
+				createdAt: new Date("2026-10-24"),
+				updatedAt: new Date("2026-10-24"),
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByLabelText("Redirect URI for Figma")).toHaveValue(
+			"https://public.example/api/login/oauth2/code/figma",
+		);
+		canvas.getByRole("button", { name: "Copy redirect URI for Figma" });
+	},
+});

@@ -278,9 +278,9 @@ function RequestStep({
 			</p>
 			<p className="text-sm text-muted-foreground">
 				The editor can then submit your work. Only current members of your team can see what it
-				submits. It can also read your feedback and your team’s feedback, and talk with the mentor,
-				in every team that you belong to. It can do nothing else in Hephaestus. You can sign it out
-				in Settings, under Active sessions.
+				submits. It can also read your feedback and your team’s feedback in every team that you
+				belong to. It can do nothing else in Hephaestus. You can sign it out in Settings, under
+				Active sessions.
 			</p>
 			<AlertRegion>
 				{notice !== undefined && (

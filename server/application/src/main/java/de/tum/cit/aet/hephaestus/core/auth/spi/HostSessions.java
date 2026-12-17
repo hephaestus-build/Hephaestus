@@ -20,13 +20,9 @@ public interface HostSessions {
 
     /**
      * A host token that is valid now: signed by this issuer, for the host audience, not revoked, and of a session that
-     * is live and of an editor-host kind.
+     * is live and of an editor-host kind. Only scopes granted by both the token and the current kind apply.
      */
-    record Verified(UUID sessionId, long accountId, InstalledClientKind kind) {
-        public List<HostScope> scopes() {
-            return kind.scopes();
-        }
-    }
+    record Verified(UUID sessionId, long accountId, InstalledClientKind kind, List<HostScope> scopes) {}
 
     /**
      * Opens the session of an approved pairing. The caller holds the account's issuance share lock and the pairing

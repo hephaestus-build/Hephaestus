@@ -63,7 +63,7 @@ class PracticeTrialServiceTest {
     /** The team item source refuses every pin with ITEM_REMOVED, so a version that ended in between reads as ended. */
     @Test
     void shouldAnswerASubmittedVersionThatEndedBeforeItsPinAsAnEndedVersion() {
-        when(targets.target(eq(WORKSPACE), any(), isNull(), any())).thenReturn(true);
+        when(targets.target(eq(WORKSPACE), eq(3L), any(), isNull(), any())).thenReturn(true);
         var ended = new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "The version is no longer available");
         when(reviews.request(any())).thenThrow(ended);
 
@@ -79,7 +79,7 @@ class PracticeTrialServiceTest {
 
     @Test
     void shouldPassOnTheCaptureFailureOfWorkThatPinsNoSubmittedVersion() {
-        when(targets.target(eq(WORKSPACE), any(), isNull(), any())).thenReturn(false);
+        when(targets.target(eq(WORKSPACE), eq(3L), any(), isNull(), any())).thenReturn(false);
         var removed = new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "The pull request was deleted");
         when(reviews.request(any())).thenThrow(removed);
 
@@ -88,7 +88,7 @@ class PracticeTrialServiceTest {
 
     @Test
     void shouldPassOnAnyOtherCaptureFailureOfASubmittedVersion() {
-        when(targets.target(eq(WORKSPACE), any(), isNull(), any())).thenReturn(true);
+        when(targets.target(eq(WORKSPACE), eq(3L), any(), isNull(), any())).thenReturn(true);
         var unavailable = new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "The pin failed");
         when(reviews.request(any())).thenThrow(unavailable);
 

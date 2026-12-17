@@ -72,11 +72,11 @@ public class ProviderReplyTest {
                         new ProviderReply.Throttled(reset)),
                 new ReplyCase(
                         IntegrationKind.GITHUB,
-                        "GitHub 200 secondary limit with Retry-After",
+                        "GitHub 200 with errors and Retry-After only",
                         signal(
                                 200,
                                 Map.of("retry-after", "600", "x-ratelimit-remaining", "4000"),
-                                List.of(error(null, "You have exceeded a secondary rate limit."))),
+                                List.of(error(null, "Temporarily unavailable."))),
                         new ProviderReply.Throttled(now.plusSeconds(600))),
                 new ReplyCase(
                         IntegrationKind.GITHUB,
@@ -135,6 +135,16 @@ public class ProviderReplyTest {
                         new ProviderReply.Throttled(now.plusSeconds(30))),
                 new ReplyCase(
                         IntegrationKind.GITLAB,
+                        "GitLab 403 throttle named in the body",
+                        refusal(403, Map.of(), "{\"message\":\"Request throttled\"}"),
+                        new ProviderReply.Throttled(now.plus(ProviderReply.UNNAMED_WAIT))),
+                new ReplyCase(
+                        IntegrationKind.GITLAB,
+                        "GitLab GraphQL TOO_MANY_REQUESTS",
+                        signal(200, Map.of(), List.of(error("TOO_MANY_REQUESTS", "Unavailable"))),
+                        new ProviderReply.Throttled(now.plus(ProviderReply.UNNAMED_WAIT))),
+                new ReplyCase(
+                        IntegrationKind.GITLAB,
                         "GitLab 429 with a Retry-After HTTP date",
                         signal(
                                 429,
@@ -166,7 +176,12 @@ public class ProviderReplyTest {
                 new ReplyCase(
                         IntegrationKind.GITHUB,
                         "a GraphQL NOT_FOUND of the whole read",
-                        signal(200, Map.of(), List.of(error("NOT_FOUND", "Could not resolve to a Repository"))),
+                        signal(
+                                200,
+                                Map.of(),
+                                List.of(error(
+                                        "NOT_FOUND",
+                                        "Could not resolve to a Repository with the name acme/go-ratelimit"))),
                         new ProviderReply.NotFound()),
                 new ReplyCase(
                         IntegrationKind.GITHUB,
@@ -187,7 +202,7 @@ public class ProviderReplyTest {
                         IntegrationKind.GITHUB,
                         "a 502",
                         signal(502, Map.of(), List.of()),
-                        new ProviderReply.Failed("HTTP 502")),
+                        new ProviderReply.Failed(ProviderReply.FailureKind.SERVER, "HTTP 502")),
                 new ReplyCase(
                         IntegrationKind.GITHUB,
                         "a 200 that spends the last of the quota is still an answer",

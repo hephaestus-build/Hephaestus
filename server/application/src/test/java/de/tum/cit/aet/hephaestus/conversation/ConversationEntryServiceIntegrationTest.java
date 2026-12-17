@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final Set<ConversationEntry.Surface> EVERY_SURFACE = ConversationTurn.Surface.APP.readable();
 
     @Autowired
     private ConversationTurnClaims claims;
@@ -682,17 +684,20 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 thread.getId(),
                 new ConversationEntryService.SearchQuery(
-                        "rebase", ConversationEntryService.SearchScope.ALL, null, null, 20));
+                        "rebase", ConversationEntryService.SearchScope.ALL, null, null, 20),
+                EVERY_SURFACE);
         List<ConversationEntryService.SearchHit> mainOnly = entries.search(
                 workspace.getId(),
                 thread.getId(),
                 new ConversationEntryService.SearchQuery(
-                        "rebase", ConversationEntryService.SearchScope.MAIN, null, null, 20));
+                        "rebase", ConversationEntryService.SearchScope.MAIN, null, null, 20),
+                EVERY_SURFACE);
         List<ConversationEntryService.SearchHit> recent = entries.search(
                 workspace.getId(),
                 thread.getId(),
                 new ConversationEntryService.SearchQuery(
-                        null, ConversationEntryService.SearchScope.THIS, null, null, 20));
+                        null, ConversationEntryService.SearchScope.THIS, null, null, 20),
+                EVERY_SURFACE);
 
         assertThat(all)
                 .extracting(ConversationEntryService.SearchHit::entryId)
@@ -767,10 +772,10 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         "searchByWorkspaceId",
                         Long.class,
                         Collection.class,
+                        Collection.class,
                         String.class,
                         Instant.class,
-                        Instant.class,
-                        int.class)
+                        Instant.class)
                 .getAnnotation(Query.class)
                 .value();
 
@@ -779,10 +784,10 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new MapSqlParameterSource()
                         .addValue("workspaceId", workspace.getId())
                         .addValue("conversationIds", List.of(main.getId()))
+                        .addValue("surfaces", List.of("APP", "SLACK", "SYSTEM"))
                         .addValue("query", "fixup", Types.VARCHAR)
                         .addValue("before", null, Types.TIMESTAMP_WITH_TIMEZONE)
-                        .addValue("after", null, Types.TIMESTAMP_WITH_TIMEZONE)
-                        .addValue("limit", 20),
+                        .addValue("after", null, Types.TIMESTAMP_WITH_TIMEZONE),
                 String.class);
 
         assertThat(String.join("\n", plan)).contains("ix_conversation_entry_text_search");
@@ -852,7 +857,8 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 main.getId(),
                 new ConversationEntryService.SearchQuery(
-                        query, ConversationEntryService.SearchScope.ALL, null, null, 20));
+                        query, ConversationEntryService.SearchScope.ALL, null, null, 20),
+                EVERY_SURFACE);
     }
 
     /** The developer's own Hephaestus messages as the person-data export writes them. */

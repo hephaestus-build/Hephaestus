@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.practices.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
@@ -89,6 +90,9 @@ class ConversationAdviceErasureIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private ConversationContextLocks context;
 
     @Autowired
     private EntityManager entityManager;
@@ -244,7 +248,11 @@ class ConversationAdviceErasureIntegrationTest extends AbstractWorkspaceIntegrat
         UUID revision = revision(1, evidence);
         Answered read = answerReading(revision, "Name the rollback.");
 
-        transactions.executeWithoutResult(status -> events.publishEvent(new ScmMirrorErasedEvent(ws)));
+        // The SCM erasure takes the fence before it publishes the event.
+        transactions.executeWithoutResult(status -> {
+            context.exclude(List.of(ws));
+            events.publishEvent(new ScmMirrorErasedEvent(ws));
+        });
 
         assertThat(revisionText(revision)).isNull();
         assertThat(redacted(read.answer())).containsExactly(true);
@@ -329,7 +337,11 @@ class ConversationAdviceErasureIntegrationTest extends AbstractWorkspaceIntegrat
         UUID revision = revision(1, observed("chat.thread", thread));
         Answered read = answerReading(revision, "Name the rollback.");
 
-        slackThreads.eraseForThreads(ws, List.of(thread));
+        // A channel erasure holds the fence when it erases its threads' results.
+        transactions.executeWithoutResult(status -> {
+            context.exclude(List.of(ws));
+            slackThreads.eraseForThreads(ws, List.of(thread));
+        });
 
         assertThat(revisionText(revision)).isNull();
         assertThat(redacted(read.answer())).containsExactly(true);

@@ -631,11 +631,11 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 		"./.github/actions/docker-hub-mirror",
 		"setup-toolchain sets up the mirror before a job reads Docker Hub",
 	);
+	const mirrorAction = await readFile(".github/actions/docker-hub-mirror/action.yml", "utf8");
 	// `docker logout docker.io` leaves the runner's https://index.docker.io/v1/ credential in place.
-	assert.match(
-		await readFile(".github/actions/docker-hub-mirror/action.yml", "utf8"),
-		/^\s*docker logout\s*$/mu,
-	);
+	assert.match(mirrorAction, /^\s*(?:run: )?docker logout\s*$/mu);
+	// A reload of dockerd's configuration empties its host-gateway address, which k3d needs.
+	assert.doesNotMatch(mirrorAction, /systemctl (?:reload|restart) docker|daemon\.json/u);
 	const sources = await workflowSources();
 	const build = parseDocument(sources.get(".github/workflows/reusable-docker-build.yml") ?? "");
 	const steps = build.getIn(["jobs", "build", "steps"]);
@@ -643,10 +643,7 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 	const uses = steps.items.map((item) => (isMap(item) ? String(item.get("uses")) : ""));
 	const mirror = uses.indexOf("./.github/actions/docker-hub-mirror");
 	const buildx = uses.findIndex((value) => value.startsWith("docker/setup-buildx-action@"));
-	assert.ok(
-		mirror !== -1 && mirror < buildx,
-		"dockerd pulls the BuildKit image anonymously, through the mirror",
-	);
+	assert.ok(mirror !== -1 && mirror < buildx, "dockerd pulls the BuildKit image anonymously");
 	assert.equal(
 		step(build, ["jobs", "build"], "docker/setup-buildx-action").get("buildkitd-config"),
 		".github/actions/docker-hub-mirror/buildkitd.toml",
@@ -680,4 +677,51 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 		assert.ok(pinned !== undefined, script);
 		assert.ok(quality.includes(`images: ${pinned}`), `ci-quality-gates.yml loads ${pinned}`);
 	}
+});
+
+function envValue(scope: unknown, name: string): unknown {
+	return isMap(scope) && isMap(scope.get("env")) ? scope.getIn(["env", name]) : undefined;
+}
+
+// The image list names the cache entry, so a job finds the entry only if the warm job wrote that list.
+await test("The warm job writes every image list that a job reads from the cache", async () => {
+	const warmer = ".github/workflows/cache-images.yml";
+	const lists = new Map<string, Set<string>>();
+	for (const [file, source] of await workflowSources()) {
+		const workflow = parseDocument(source);
+		const jobs = workflow.get("jobs");
+		for (const definition of isMap(jobs) ? jobs.items.map((item) => item.value) : []) {
+			const steps = isMap(definition) ? definition.get("steps") : undefined;
+			for (const item of isSeq(steps) ? steps.items : []) {
+				const inputs = isMap(item) ? item.get("with") : undefined;
+				if (
+					!isMap(item) ||
+					item.get("uses") !== "./.github/actions/pinned-images" ||
+					!isMap(inputs) ||
+					inputs.get("cache") === "false"
+				) {
+					continue;
+				}
+				const images = String(inputs.get("images")).replaceAll(
+					/\$\{\{\s*env\.(?<name>\w+)\s*\}\}/gu,
+					(_, name: string) => String(envValue(definition, name) ?? envValue(workflow, name)),
+				);
+				const list = images
+					.split("\n")
+					.map((image) => image.trim())
+					.filter((image) => image !== "")
+					.toSorted()
+					.join("\n");
+				for (const image of list.split("\n")) {
+					// `docker save` of a name without a tag would write every local tag of that name.
+					assert.match(image, /^\S+:[^\s:@/]+@sha256:[a-f0-9]{64}$/u, file);
+				}
+				lists.set(list, (lists.get(list) ?? new Set()).add(file));
+			}
+		}
+	}
+	const read = [...lists].filter(([, files]) => !files.has(warmer)).map(([list]) => list);
+	assert.deepEqual(read, [], `${warmer} writes no entry for these lists`);
+	const unread = [...lists].filter(([, files]) => files.size === 1 && files.has(warmer));
+	assert.deepEqual(unread, [], `${warmer} writes an entry that no job reads`);
 });

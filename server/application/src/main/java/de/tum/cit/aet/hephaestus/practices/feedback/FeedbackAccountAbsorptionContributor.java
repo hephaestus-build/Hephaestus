@@ -5,8 +5,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
+// After the results (20): erasers lock results before their feedback, so a merge that did the reverse could deadlock
+// with them.
 @Component
-@Order(20)
+@Order(25)
 @RequiredArgsConstructor
 public class FeedbackAccountAbsorptionContributor implements AccountAbsorptionContributor {
 

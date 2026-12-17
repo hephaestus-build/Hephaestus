@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationRedactionSeed;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
@@ -32,11 +33,13 @@ final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore imple
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
     private final PersonConversationReplies replies;
+    private final ConversationContextLocks context;
 
     ExternalFeedbackPersonDataStore(
             FeedbackCopyCleanupCustody custody,
             PersonFeedbackAnswerRedaction answers,
             PersonConversationReplies replies,
+            ConversationContextLocks context,
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
             PersonBindings bindings,
@@ -52,14 +55,20 @@ final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore imple
         this.custody = custody;
         this.answers = answers;
         this.replies = replies;
+        this.context = context;
     }
 
     /**
      * Redacts the answers that each copy names, then deletes the copies, in one transaction. A copy names its answer
-     * by the receipt's entry and by the turn that claimed it, also when no receipt bound an entry (#5150).
+     * by the receipt's entry and by the turn that claimed it, also when no receipt bound an entry (#5150). It holds the
+     * context fence of the copies' workspaces before it reads the answers, as a channel erasure does before it reads
+     * the copies, so the two never lock the trees and the copies in opposite orders.
      */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+        context.exclude(selection.rows().stream()
+                .map(row -> Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))))
+                .toList());
         var claimed = claimedAnswers(selection, null);
         if (!claimed.isEmpty()) answers.redact(claimed);
         return super.erase(selection, frozenScope);

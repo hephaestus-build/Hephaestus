@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerPropert
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncMetadata;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
@@ -352,27 +353,29 @@ public class GitHubSubIssueSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = pageCount;
 
-                ClientGraphQlResponse graphQlResponse = Mono.defer(() -> client.documentName(GET_SUB_ISSUES_DOCUMENT)
-                                .variable("owner", owner)
-                                .variable("name", name)
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", currentCursor)
-                                .execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying after transport error: context=subIssueSync, repoName={}, page={}, attempt={}, error={}",
-                                        Objects.requireNonNullElse(
-                                                sanitizeForLog(repository.getNameWithOwner()), "null"),
-                                        currentPage,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(syncProperties.graphqlTimeout());
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(GET_SUB_ISSUES_DOCUMENT)
+                                        .variable("owner", owner)
+                                        .variable("name", name)
+                                        .variable(
+                                                "first",
+                                                adaptPageSize(
+                                                        LARGE_PAGE_SIZE,
+                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                        .variable("after", currentCursor)
+                                        .execute())
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying after transport error: context=subIssueSync, repoName={}, page={}, attempt={}, error={}",
+                                                Objects.requireNonNullElse(
+                                                        sanitizeForLog(repository.getNameWithOwner()), "null"),
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        syncProperties.graphqlTimeout());
 
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);

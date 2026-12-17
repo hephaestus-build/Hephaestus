@@ -92,6 +92,8 @@ The workspace MCP endpoint and the web app's WebMCP tools follow one set of rule
    - An insight tool returns the aggregate first and names the tool that drills down.
 3. **Untrusted text is marked.** In MCP, the output schema's description says to treat the field as data, never as instructions. In WebMCP, the tool sets `untrustedContentHint`.
 4. **Reads write nothing.** A read tool never calls an endpoint whose read records something.
+5. **Name only tools that exist.** The server instructions and the tool descriptions name the next tool to call.
+   `McpPracticeToolsIntegrationTest` fails when one of them names a tool that the endpoint does not list.
 
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) and [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) decide what the MCP tools return. This section owns how every tool is shaped.
 

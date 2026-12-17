@@ -338,6 +338,12 @@ public class PersonDataService {
         }
         if ("DELETED".equals(accountStatus)) return null;
 
+        // A disconnected identity can move to another account while this request waits for the hold.
+        // Resolve from the account alone so the old key cannot enter the new erasure request.
+        if (!person.identities().equals(scopes.resolve(accountId, List.of()).identities())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The connected accounts changed. Try again.");
+        }
+
         var request = new PersonDataRequest();
         request.setScopeJson(mapper.writeValueAsString(person));
         var selected = registry.select(person);

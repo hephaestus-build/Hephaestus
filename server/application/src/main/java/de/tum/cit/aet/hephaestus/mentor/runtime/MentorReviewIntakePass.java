@@ -56,6 +56,7 @@ public class MentorReviewIntakePass {
     private final ReviewKeyLock reviews;
     private final WorkspaceLocks workspaces;
     private final MentorTeamOwnerRepository teamOwners;
+    private final MentorReviewSignals signals;
 
     /**
      * The accounts after {@code after}, in id order, with a sealed review that waits for intake or a live review
@@ -124,17 +125,22 @@ public class MentorReviewIntakePass {
             if (refused == null && !reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
             taken++;
             if (refused == null) refused = refusal(scope, event);
-            if (refused != null) leave(scope, event.getId(), refused);
-            else open(scope, event.getId());
+            if (refused == null) {
+                open(scope, event.getId());
+            } else if (!leave(scope, event.getId(), refused)) {
+                continue;
+            }
+            signals.eventTaken(event, refused);
         }
         return taken;
     }
 
     /** Records on the event why it opens nothing. */
-    private void leave(ReviewScope scope, UUID event, Reason reason) {
-        var _ = switch (scope) {
-            case ReviewScope.Personal(long account) -> rows.record(event, account, reason.name());
-            case ReviewScope.Team(long workspace, UUID team) -> rows.recordTeam(event, workspace, team, reason.name());
+    private boolean leave(ReviewScope scope, UUID event, Reason reason) {
+        return switch (scope) {
+            case ReviewScope.Personal(long account) -> rows.record(event, account, reason.name()) == 1;
+            case ReviewScope.Team(long workspace, UUID team) ->
+                rows.recordTeam(event, workspace, team, reason.name()) == 1;
             case ReviewScope.WorkPlace _ -> throw notTaken();
         };
     }

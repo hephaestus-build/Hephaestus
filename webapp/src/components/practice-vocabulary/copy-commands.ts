@@ -32,6 +32,31 @@ export const COMMAND_LABEL: Record<CopyCommand, string> = {
 	REQUEST_NEW_COPY: "Request a new copy",
 };
 
+/**
+ * A card that shows only its copy offers POST_EXACT only to undo the person's withdrawal. The person
+ * never read the words on that card, so its label, preview and running line speak of the copy.
+ */
+export const RESTORE_COPY = {
+	label: "Put the copy back on the work",
+	pending: "Putting the copy back on the work…",
+	preview: {
+		title: "Put the copy back on the work?",
+		result: "Hephaestus posts the same copy on the work again. The card shows whether it is on it.",
+		reverse: "Later, you may be able to withdraw it again. The card shows it when you can.",
+	},
+};
+
+/** The label of a command's button and of its confirmation. */
+export function commandLabel(command: CopyCommand, copyOnly: boolean): string {
+	return command === "POST_EXACT" && copyOnly ? RESTORE_COPY.label : COMMAND_LABEL[command];
+}
+
+/**
+ * What a withdrawal leaves on a card that shows the feedback's words. A card that shows only its copy
+ * leaves it out: the page no longer shows that feedback.
+ */
+export const PAGE_KEEPS_FEEDBACK = "Your practice page keeps this feedback.";
+
 /** What a command does, said before the person confirms it, with the way back. */
 export const COMMAND_PREVIEW: Record<
 	CopyCommand,
@@ -39,7 +64,7 @@ export const COMMAND_PREVIEW: Record<
 > = {
 	WITHDRAW: {
 		title: "Withdraw the copy from the work?",
-		result: "These copies are removed from the work. Your practice page keeps this feedback.",
+		result: "These copies are removed from the work.",
 		reverse: "Later, you may be able to post the same words again. The card shows it when you can.",
 	},
 	POST_EXACT: {
@@ -92,7 +117,10 @@ export const SENDING_TEXT = "Sending your command…";
 export const CHECKING_TEXT = "Checking the copy again…";
 
 /** What a running command says; a command that this build does not know says only that it runs. */
-export function pendingText(command: string): string {
+export function pendingText(command: string, copyOnly: boolean): string {
+	if (command === "POST_EXACT" && copyOnly) {
+		return RESTORE_COPY.pending;
+	}
 	return PENDING_TEXT.get(command) ?? "A change to the copy is running…";
 }
 

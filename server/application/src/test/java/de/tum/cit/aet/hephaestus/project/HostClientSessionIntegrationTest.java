@@ -156,30 +156,39 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
         }
     }
 
-    // A6: the host token carries the host audience, the kind's three scopes, the session id and no roles
+    // A6: the host token carries the host audience, the kind's scopes, the session id and no roles
     @Test
     void shouldIssueATokenWithTheHostAudienceTheKindsScopesAndNoRoles() {
         var claims = McpAuthorizationFlow.payload(session.accessToken());
 
         assertThat(claims.path("aud").toString()).contains("-host");
         assertThat(claims.path("scope").asString().split(" "))
-                .containsExactlyInAnyOrder(
-                        HostScope.SUBMIT.value(),
-                        HostScope.READ_FEEDBACK.value(),
-                        HostScope.MENTOR_CONVERSATION.value());
+                .containsExactlyInAnyOrder(HostScope.SUBMIT.value(), HostScope.READ_FEEDBACK.value());
         assertThat(claims.has("roles")).isFalse();
         assertThat(claims.path("sid").asString()).isEqualTo(sessionId(session).toString());
         assertThat(claims.path("sub").asString()).isEqualTo(Long.toString(member));
     }
 
-    // A8: a path under the host API that names no route answers 404 with a valid token
     @Test
-    void shouldAnswerNotFoundForAnUnknownHostRoute() {
+    void shouldDenyUnlistedHostPathsEvenWhenTheTokenHoldsEveryScope() {
+        var token = session.accessToken();
+        assertThat(List.of(McpAuthorizationFlow.payload(token)
+                        .path("scope")
+                        .asString()
+                        .split(" ")))
+                .containsExactlyInAnyOrderElementsOf(
+                        Arrays.stream(HostScope.values()).map(HostScope::value).toList());
+        for (String path : List.of("/host/nothing", teamPath(course, team) + "/nothing")) {
+            assertThat(problem(host.get(token, path), HttpStatus.FORBIDDEN))
+                    .as(path)
+                    .containsEntry("status", 403);
+        }
+    }
+
+    // A8: a workspace host path without a team still answers like an unknown team.
+    @Test
+    void shouldAnswerNotFoundForAWorkspaceHostRouteWithoutATeam() {
         var unknown = unknownTeam();
-        host.get(session.accessToken(), "/host/nothing")
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
         String workspace = "/workspaces/" + course.getWorkspaceSlug() + "/host";
         for (String uri : List.of(workspace, workspace + "/nothing", workspace + "/teams")) {
             assertThat(stable(problem(host.get(session.accessToken(), uri), HttpStatus.NOT_FOUND)))

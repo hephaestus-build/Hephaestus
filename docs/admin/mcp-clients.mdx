@@ -14,25 +14,28 @@ It can also export a practice as [practice files](/user/practice-files), check a
 A new practice starts as a draft.
 The client can put it in use only after a trial of the current draft version returns a result.
 If you see `TRIAL_REQUIRED`, run `try_practice` on that version and wait for the result.
-For a practice in use, a change to the criteria saves the whole edit as a proposal.
+For a practice in use, a change to the criteria, the name or **Why it matters** saves the whole edit as a proposal.
+The reviewer reads all three. Other guidance can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 It can try a draft on a pull request, merge request, issue or submitted version of a team's board.
 To find a team's board, the client lists the team projects with `list_team_projects`: each team's name, the practices that the team's review setup names, and the ids of the team's open submission items, such as boards.
 It lists the 20 most recently created items of each team and says when a team has more.
 An item whose versions all ended stays listed, and a trial on it is refused with the reason.
-`try_practice` runs on a team's item only when you are a current member of that team.
-While the review setup names a practice that Hephaestus does not review, the team's review requests are refused.
 It reads no team member and no submitted work.
+To try a draft on a team's board, you must belong to that team.
+A board practice reviews a team's boards only when the team's review setup offers it.
+A review request of the team checks only the practices of the setup that Hephaestus reviews at that time.
 A practice that you put in use starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
 Reviews still run it, and each run uses your AI budget.
 To stop it, set it to reviewed by nobody. It stays in use.
 A practice in use cannot become a draft again.
 The client never reads observations, feedback, conversations or secrets.
 A practice export can include the practice's own script file.
-For a trial that its admin started, the client reads the status, the reasons and the outcome.
-It also reads the problems, with their cited paths, lines and quoted work, but only when every person to whom the review attributes the work chose **Cloud**.
-For a team's submitted board, a team AI rule must permit it instead.
+For a trial you started, the client reads the status and the reasons.
+For a team's board, it reads the outcome, problems and citations only while you belong to the team and the course permits AI review of team work.
+For a pull request, merge request or issue, the client reads the outcome.
+It also reads the problems, with their cited paths, lines and quoted work, only when every person to whom the review attributes the work chose **Cloud**.
 A trial records no observation and sends no feedback.
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the practice tools.
 [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue, timing and health tools.
@@ -69,7 +72,8 @@ Instance admin access without a membership does not count.
    claude mcp add --transport http hephaestus https://<instance host>/api/workspaces/<workspace slug>/mcp
    ```
 
-2. Start the client's sign-in. The client opens a browser.
+2. Start the client's sign-in. In Claude Code, type `/mcp`, select the server, then select **Authenticate**. The client opens a browser.
+   The client must identify itself with a client metadata document. Hephaestus does not register clients itself.
 3. Sign in to Hephaestus if you are not signed in.
 4. Read the consent page. It shows the host that publishes the client's metadata, the name that the client gives itself, the workspace, and what the client may read and change.
 5. Select **Allow** to approve, or **Deny** to refuse. If you signed in more than 5 minutes ago, Hephaestus asks you to confirm access first and then returns you to the same request.
@@ -108,7 +112,7 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, the team projects with their review setups, review status, review health, the review queue, and review timing. |
-| `practices:write` | Also change it: practices, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or team board, and read what the trial found. |
+| `practices:write` | Also change it: practices, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or a board of your team, and read what the trial found. |
 
 The client asks for its scopes, and the consent page lists each one.
 A client that you allowed only to read asks again when it first tries a change.
@@ -146,7 +150,9 @@ Each of these ends a client's access at once:
 - A change to the account's passkeys (adding, removing or recovering one, or turning personal protection on or off) ends them all.
 - A refresh token that comes back after the client renewed it ends that client's access, and the audit log records why.
 
-A demotion or removal from the workspace takes effect on the client's next call, and its next renewal ends its access.
+After a demotion or removal from the workspace, the client's next call fails and its next renewal ends its access.
+Before Hephaestus returns a trial, it checks the client's write access and your admin or owner role again.
+If either ends while the client waits, the trial can finish, but the client receives no trial result.
 
 ## Limits
 

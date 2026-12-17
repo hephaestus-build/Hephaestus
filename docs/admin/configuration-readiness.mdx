@@ -90,7 +90,16 @@ It needs at least 32 printable, non-space ASCII characters, and must differ from
 `auth.state-cookie-key` checks `HEPHAESTUS_AUTH_STATE_COOKIE_KEY`, a Base64-encoded 32-byte key that seals the OAuth state.
 `auth.login-provider` checks that at least one GitHub, GitLab or OpenID Connect sign-in provider is enabled in the provider catalog of the instance.
 Environment provider entries only seed the catalog.
-Slack and Outline only link accounts, so they do not satisfy this check.
+Slack, Outline, and Figma only link accounts, so they do not satisfy this check.
+
+### Link a Figma account
+
+Set `config.figma.oauthClientId` in the Helm values.
+Add `FIGMA_OAUTH_CLIENT_SECRET` to the release Secret and upgrade the release.
+In **Instance administration** under **Login providers**, copy the redirect URI for Figma.
+Register that URI in the Figma app with the scopes `current_user:read`, `file_content:read`, and `file_versions:read`.
+If two instances use the same app, register the URI from each instance.
+After the first start, edit the credentials or disable the provider in **Login providers**.
 
 ### Recent sign-in for sensitive actions
 

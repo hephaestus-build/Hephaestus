@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
@@ -28,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -207,6 +209,7 @@ public class PracticesPersonDataCatalog
     private final AdviceRedaction advice;
     private final FeedbackResultErasure lateFeedback;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
+    private final ConversationContextLocks context;
 
     @Override
     public void eraseAccount(long accountId) {
@@ -241,6 +244,7 @@ public class PracticesPersonDataCatalog
                 custody,
                 answers,
                 replies,
+                context,
                 jdbc,
                 mapper,
                 bindings,
@@ -500,7 +504,8 @@ public class PracticesPersonDataCatalog
                             // results, also after the request was admitted, go with them (#5350, ADR 0160). Feedback
                             // that copied the person goes too when its results stay. The step's count includes that
                             // feedback, because no feedback step selected it. Advice copies only the words of the
-                            // results that are its sources, so it goes with them.
+                            // results that are its sources, so it goes with them. The context fence of every workspace
+                            // comes first, before the first workspace's results.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 Map<Long, Set<UUID>> deleted = new TreeMap<>();
@@ -511,9 +516,18 @@ public class PracticesPersonDataCatalog
                                                             row.columns().get("workspace_id"))))
                                             .add(UUID.fromString(Objects.requireNonNull(
                                                     row.columns().get("id"))));
+                                // This read only names the workspaces to fence. The feedback is read after the
+                                // results are locked, so feedback that commits during the fence wait is seen.
+                                Set<Long> fenced = new TreeSet<>(deleted.keySet());
+                                fenced.addAll(jdbc.queryForList(
+                                        "SELECT DISTINCT f.workspace_id FROM feedback f WHERE f.id IN("
+                                                + FEEDBACK_IDS_OF_COPIES + ")",
+                                        bindings(frozenScope),
+                                        Long.class));
+                                context.exclude(fenced);
                                 deleted.forEach(lateFeedback::lockResults);
                                 Map<Long, Set<UUID>> copying = new TreeMap<>();
-                                deleted.keySet().forEach(workspace -> ids(copying, workspace));
+                                fenced.forEach(workspace -> ids(copying, workspace));
                                 jdbc.query(
                                         "SELECT f.workspace_id,f.id FROM feedback f WHERE f.id IN("
                                                 + FEEDBACK_IDS_OF_COPIES + ")",
@@ -522,6 +536,12 @@ public class PracticesPersonDataCatalog
                                             ids(copying, row.getLong(1))
                                                     .add(Objects.requireNonNull(row.getObject(2, UUID.class)));
                                         });
+                                // Feedback in a workspace that only this read names committed during the wait. Its
+                                // fence comes after the result locks. Only one person erasure pass at a time holds
+                                // the copy fence, and only these passes hold the fences of several workspaces. Any
+                                // other holder of this fence locks rows of its own workspace only, and no result
+                                // locked above is in it, so this wait closes no cycle of waits.
+                                context.exclude(copying.keySet());
                                 long late = 0;
                                 for (var group : copying.entrySet())
                                     late += lateFeedback.delete(

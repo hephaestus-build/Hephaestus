@@ -500,7 +500,8 @@ While the team mentor is off, the handler answers 404, and the tool refuses with
   The order is by creation: a new version does not move an item.
 - **What the setup names.** `practiceSlugs` names the practices of the setup, also a practice that Hephaestus does not review.
   `list_practices` gives each one's `reviewedBy`.
-  While the setup names a practice that Hephaestus does not review, the team's review requests are refused: the review gate drops that practice, and the planner refuses a request whose practices it cannot all select.
+  A review request of the team checks only the setup's practices that Hephaestus reviews at that time.
+  It is refused only when Hephaestus reviews none of them ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), decision 10).
 - **Page size.** A page holds 5 teams, not the handler's default of 50, and each team lists its 20 most recently created items.
   `moreItems` says when a team has more, so a client never claims that it saw every board. The item read fetches one more item for each team to tell, in the same query.
   A setup can offer 20 practices, so a full page of 50 teams does not fit `McpResultSize.BUDGET_BYTES` ([Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)).

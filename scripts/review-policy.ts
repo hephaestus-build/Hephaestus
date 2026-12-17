@@ -107,11 +107,11 @@ export const isForeignAuthor = (
 	);
 };
 
-// What decides review or CI, or what an install or `vp run` executes from a workspace package, keeps a
-// maintainer's review, whoever owns the folder around it. Case is ignored: macOS reads `.Claude` as
-// `.claude`.
+// What decides review or CI, what an install or `vp run` executes from a workspace package, and what a
+// Gradle wrapper makes CI download and run keep a maintainer's review, whoever owns the folder around
+// it. Case is ignored: macOS reads `.Claude` as `.claude`.
 const MAINTAINER_ONLY =
-	/(?:^|\/)(?:(?:\.github|\.claude)(?:\/|$)|(?:CODEOWNERS|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.[cm]?js|binding\.gyp|vite\.config\.[cm]?[jt]s)$)/iu;
+	/(?:^|\/)(?:(?:\.github|\.claude|gradle\/wrapper)(?:\/|$)|(?:CODEOWNERS|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.[cm]?js|binding\.gyp|vite\.config\.[cm]?[jt]s|gradlew(?:\.bat)?)$)/iu;
 
 const parseCodeowners = (codeowners: string) =>
 	codeowners
@@ -145,11 +145,20 @@ const matchesPattern = (pattern: string, path: string): boolean => {
 		: path === anchored || path.startsWith(`${anchored}/`);
 };
 
-/** The people CODEOWNERS names for a path. As on GitHub, the last matching line decides. */
+/**
+ * The people CODEOWNERS names for a path. As on GitHub, the last matching line decides. A line that
+ * names no person also matches in another case: macOS reads `ios/CI` as `ios/ci`.
+ */
 export const ownersOf = (codeowners: string, path: string): readonly string[] =>
 	parseCodeowners(codeowners)
 		// Every line is read before one is chosen, so an unreadable pattern cannot go unnoticed.
-		.map(({ pattern, logins }) => ({ logins, matches: matchesPattern(pattern, path) }))
+		.map(({ pattern, logins }) => ({
+			logins,
+			matches:
+				logins.length === 0
+					? matchesPattern(pattern.toLowerCase(), path.toLowerCase())
+					: matchesPattern(pattern, path),
+		}))
 		.toReversed()
 		.find(({ matches }) => matches)?.logins ?? [];
 

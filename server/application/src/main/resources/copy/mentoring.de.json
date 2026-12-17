@@ -146,6 +146,7 @@
   "work.reason.delivery-off": "Die Zustellung ist ausgeschaltet.",
   "work.reason.delivery-unconfirmed": "Hephaestus konnte die Zustellung nicht bestätigen.",
   "work.reason.digest-conflict": "Der Inhalt stimmte nicht mit der gespeicherten Version überein.",
+  "work.reason.diverted": "Der Mentor hat den Nachrichtentext nicht erhalten.",
   "work.reason.drain-graceful": "Der Server hat keine neue Arbeit mehr angenommen.",
   "work.reason.drain-immediate": "Der Server hat die Arbeit sofort gestoppt.",
   "work.reason.duplicate": "Zum selben Problem gab es bereits eine Nachricht.",

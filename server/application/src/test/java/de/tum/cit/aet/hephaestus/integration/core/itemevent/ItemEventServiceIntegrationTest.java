@@ -31,8 +31,10 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -216,10 +218,17 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = ItemEventState.class,
-            names = {"RECORDED", "WAITING"})
-    void shouldExpireOnlyPendingEventsAndKeepTheirNativeFacts(ItemEventState pendingState) {
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "RECORDED, -, PENDING_DEADLINE_EXCEEDED",
+                "WAITING, BUDGET_EXHAUSTED, PENDING_DEADLINE_EXCEEDED",
+                "WAITING, CONSENT_WITHHELD, CONSENT_WITHHELD",
+            })
+    void shouldExpireOnlyPendingEventsAndKeepTheirNativeFacts(
+            ItemEventState pendingState,
+            @Nullable ReviewRequestReason waitingReason,
+            ReviewRequestReason expiredReason) {
         transactions.executeWithoutResult(status -> {
             var pending = input();
             var now = pending.occurredAt();
@@ -235,11 +244,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             UUID expiredId = writer.record(old);
             if (pendingState != ItemEventState.RECORDED) {
                 assertThat(service.decide(
-                                old.workspaceId(),
-                                expiredId,
-                                ItemEventState.RECORDED,
-                                pendingState,
-                                ReviewRequestReason.BUDGET_EXHAUSTED))
+                                old.workspaceId(), expiredId, ItemEventState.RECORDED, pendingState, waitingReason))
                         .isTrue();
             }
             var current = input();
@@ -249,7 +254,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             var expired =
                     events.findByIdAndWorkspaceId(expiredId, old.workspaceId()).orElseThrow();
             assertThat(expired.getState()).isEqualTo(ItemEventState.EXPIRED);
-            assertThat(expired.getReason()).isEqualTo(ReviewRequestReason.PENDING_DEADLINE_EXCEEDED);
+            assertThat(expired.getReason()).isEqualTo(expiredReason);
             assertThat(expired.getItemVersion()).isEqualTo(old.itemVersion());
             assertThat(expired.getOccurredAt()).isEqualTo(old.occurredAt());
             assertThat(events.findByIdAndWorkspaceId(currentId, current.workspaceId())

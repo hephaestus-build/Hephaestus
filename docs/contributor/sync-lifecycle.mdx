@@ -52,6 +52,19 @@ GitLab merge request sync treats an absent or failed count or lock field as unkn
 checked at its own GraphQL error path, so an error in one field does not discard valid sibling
 values. An unknown note count cannot skip discussion sync.
 
+### A provider limits requests
+
+For ordinary GitHub and GitLab GraphQL requests, each server remembers the retry deadline for the endpoint and credential.
+A request before that deadline returns the same limit without contacting the provider.
+The shared page reader waits up to two minutes and retries the same page once.
+The wait does not use the request timeout.
+Some sync loops, such as GitHub issue sync, can wait longer or retry again within their own limits.
+Sync does not retry a mutation this way.
+
+A GitHub installation keeps its deadline when its token changes.
+A different credential can continue to sync.
+A rate limit does not prove that a repository is missing.
+
 ### A refused credential pauses the sync
 
 A connection whose provider refused its credential (`CREDENTIAL_REVOKED`) is not eligible for sync.

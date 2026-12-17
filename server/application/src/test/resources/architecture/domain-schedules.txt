@@ -9,6 +9,7 @@ de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper.sweepCopies 
 de.tum.cit.aet.hephaestus.conversation.support.SupportShareRetentionSweeper.sweep | Support shares must expire even when nobody reads them.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.run | The pass processes due mentor work for both accounts and teams.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick | The runner claims due review attempts when slots become available.
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewWaiting.sample | Each server must measure stalled work even when its review pass is off. Scrapes must not query the database.
 de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionResultSweeper.sweep | Results for ended versions need cleanup without another review.
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackDeliveryFreshness.sample | The delivery alert needs the age of the oldest waiting item.
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackMarkRecovery.reconsider | Recovery rechecks feedback marks that normal delivery could not settle.

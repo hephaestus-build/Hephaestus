@@ -4,6 +4,6 @@
  */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Integration · Figma",
-        allowedDependencies = {"core", "core::runtime", "integration.core::spi"})
+        allowedDependencies = {"core", "core::auth-spi", "core::runtime", "integration.core::spi"})
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.integration.figma;
