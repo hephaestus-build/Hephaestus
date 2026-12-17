@@ -10797,7 +10797,8 @@ paths:
     post:
       description: Stores the question before anything is shown and queues a turn.
         A question while Hephaestus answers waits as a follow-up. Repeating a requestId
-        returns the first submission.
+        with the same text and attachments returns the first submission. The same
+        requestId with other text or attachments is refused.
       operationId: submitConversationTurn
       parameters:
       - description: Workspace slug
@@ -10828,9 +10829,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus declines the developer (conversation-refused),\
-            \ too many follow-ups wait, the requestId was used for another message,\
-            \ the parent cannot have a thread, or something attached is not available\
-            \ to the developer now (conversation-rejected)"
+            \ too many follow-ups wait, the requestId was used for a message with\
+            \ other text or attachments, the parent cannot have a thread, or something\
+            \ attached is not available to the developer now (conversation-rejected)"
         "4XX":
           content:
             application/problem+json:
@@ -24062,7 +24063,9 @@ components:
           type: string
           format: uuid
           description: "Chosen by the app for each message. Sending the same id again\
-            \ returns the first submission, so a retried request never asks twice."
+            \ with the same text and attachments returns the first submission, so\
+            \ a retried request never asks twice. The same id with other text or attachments\
+            \ is refused (conversation-rejected)."
         text:
           type: string
           description: The developer's words

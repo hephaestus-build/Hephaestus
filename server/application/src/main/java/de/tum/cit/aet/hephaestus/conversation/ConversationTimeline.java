@@ -182,19 +182,34 @@ public class ConversationTimeline {
 
     /**
      * The submission of {@code requestId} that the account already made in its main conversation, or in its thread on
-     * {@code parentEntryId}. It reads and writes nothing else. A question erased since comes back as the erased entry,
-     * with none of its words.
+     * {@code parentEntryId}. It reads and writes nothing else. A repeat must be the same question: other words or other
+     * attachments under the same request id are another message, so the id is reused
+     * ({@link ConversationRejectedException.Reason#REQUEST_ID_REUSED}). A question erased since has no words left to
+     * compare. It comes back as the erased entry, with none of its words, and the repeat's words are neither stored nor
+     * echoed. Its attachments are ids and are still compared.
      */
     @Transactional(readOnly = true)
     public Optional<ConversationTurnService.Submission> repeat(
-            long workspaceId, long accountId, @Nullable UUID parentEntryId, String requestId) {
+            long workspaceId,
+            long accountId,
+            @Nullable UUID parentEntryId,
+            String requestId,
+            String text,
+            List<ConversationAnchors.Anchor> anchors) {
         return turns.findByWorkspaceIdAndRequestId(workspaceId, requestId)
                 .filter(turn -> turn.getAccountId() == accountId)
                 .filter(turn -> Objects.equals(
                         parentEntryId,
                         conversation(workspaceId, turn.getConversationId()).getParentEntryId()))
-                .map(turn -> new ConversationTurnService.Submission(
-                        turn, entries.findStimulus(turn.getWorkspaceId(), turn.getId()), false));
+                .map(turn -> {
+                    ConversationEntry question = entries.findStimulus(turn.getWorkspaceId(), turn.getId());
+                    boolean sameWords =
+                            question.isRedacted() || question.getText().equals(text);
+                    if (!sameWords || !ConversationAnchors.of(turn).equals(anchors)) {
+                        throw new ConversationRejectedException(ConversationRejectedException.Reason.REQUEST_ID_REUSED);
+                    }
+                    return new ConversationTurnService.Submission(turn, question, false);
+                });
     }
 
     /** Checks ownership before a writer locks and loads the turn. */
