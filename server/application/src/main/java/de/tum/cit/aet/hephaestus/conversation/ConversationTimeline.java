@@ -47,6 +47,7 @@ public class ConversationTimeline {
     private final ConversationTurnWaits waits;
     private final ConversationTurnProgress progress;
     private final ConversationEntryViews views;
+    private final ConversationBasis basis;
 
     /**
      * The partial answers of running turns reach this process only while it listens to the ledger, from the moment the
@@ -65,6 +66,7 @@ public class ConversationTimeline {
 
     @Transactional(readOnly = true)
     public ConversationDTO conversation(long workspaceId, long accountId) {
+        basis.beforeRead(workspaceId, accountId);
         long scopeEpoch = scopeEpoch(workspaceId, accountId);
         Optional<Conversation> found = main(workspaceId, accountId);
         if (found.isEmpty()) {
@@ -110,6 +112,7 @@ public class ConversationTimeline {
     @Transactional(readOnly = true)
     public CursorPageDTO<ConversationEntryDTO> entries(
             long workspaceId, long accountId, @Nullable String cursor, int size) {
+        basis.beforeRead(workspaceId, accountId);
         long before = seqBefore(cursor);
         return main(workspaceId, accountId)
                 .map(main -> page(main, before, size))
@@ -120,6 +123,7 @@ public class ConversationTimeline {
     @Transactional(readOnly = true)
     public ConversationThreadDTO thread(
             long workspaceId, long accountId, UUID parentEntryId, @Nullable String cursor, int size) {
+        basis.beforeRead(workspaceId, accountId);
         long before = seqBefore(cursor);
         ConversationEntry parent = ownedEntry(workspaceId, accountId, parentEntryId)
                 .filter(entry -> entry.getKind().isMessage())
@@ -138,6 +142,7 @@ public class ConversationTimeline {
 
     @Transactional(readOnly = true)
     public ConversationTurnDTO turn(long workspaceId, long accountId, UUID turnId) {
+        basis.beforeRead(workspaceId, accountId);
         long scopeEpoch = scopeEpoch(workspaceId, accountId);
         ConversationTurn turn = ownedTurn(workspaceId, accountId, turnId);
         Conversation conversation = conversation(workspaceId, turn.getConversationId());
@@ -152,6 +157,7 @@ public class ConversationTimeline {
 
     @Transactional(readOnly = true)
     public ConversationEntryDTO entry(long workspaceId, long accountId, UUID entryId) {
+        basis.beforeRead(workspaceId, accountId);
         ConversationEntry entry = ownedEntry(workspaceId, accountId, entryId)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationEntry", entryId.toString()));
         return views.dtos(owner(entry), List.of(entry)).getFirst();
@@ -222,6 +228,7 @@ public class ConversationTimeline {
     /** The account's turn as the live stream sends it. Empty when it is another account's or the app does not show it. */
     @Transactional(readOnly = true)
     public Optional<ConversationTurnDTO> liveTurn(long workspaceId, long accountId, UUID turnId) {
+        basis.beforeRead(workspaceId, accountId);
         long scopeEpoch = scopeEpoch(workspaceId, accountId);
         return turns.findByIdAndWorkspaceId(turnId, workspaceId)
                 .filter(turn ->
@@ -244,6 +251,7 @@ public class ConversationTimeline {
      */
     @Transactional(readOnly = true)
     public Optional<ConversationEntryDTO> liveEntry(long workspaceId, long accountId, UUID entryId) {
+        basis.beforeRead(workspaceId, accountId);
         Optional<ConversationEntry> changed =
                 entries.findByIdAndWorkspaceId(entryId, workspaceId).filter(entry -> entry.getAccountId() == accountId);
         if (changed.isEmpty()) {
@@ -354,7 +362,10 @@ public class ConversationTimeline {
                 turn.getSurface(),
                 running ? (working ? ConversationTurn.Phase.WORKING : ConversationTurn.Phase.STARTING) : null,
                 ConversationTurn.MAX_ATTEMPTS,
-                partial == null || !running ? null : ConversationTurnPartialDTO.from(partial),
+                // An answer based on team evidence must pass the final check before any part reaches the app.
+                partial == null || !running || !turn.getAnchors().isEmpty()
+                        ? null
+                        : ConversationTurnPartialDTO.from(partial),
                 turn.getError(),
                 turn.getStatus() == ConversationTurn.Status.FAILED
                         ? ConversationTurn.FailureReason.of(turn.getFailureCause())

@@ -135,6 +135,11 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     Optional<ConversationEntry> findByIdAndWorkspaceId(UUID id, Long workspaceId);
 
+    @Query("""
+            SELECT e.id FROM ConversationEntry e WHERE e.workspaceId = :workspaceId AND e.basisId = :basisId
+            """)
+    List<UUID> entriesOf(@Param("workspaceId") long workspaceId, @Param("basisId") UUID basisId);
+
     /** The same visibility predicate for a live entry as for a page or search. */
     @Query(
             value =
@@ -698,7 +703,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /** The account's messages and replies without link quotes, in every workspace, oldest first. */
     @WorkspaceAgnostic("The self-service export reads the account's own messages in every workspace")
     @Query(value = """
-            SELECT e.id AS id, w.slug AS workspace, e.conversation_id AS conversationId, e.surface AS surface,
+            SELECT e.id AS id, e.workspace_id AS workspaceId, w.slug AS workspace, e.conversation_id AS conversationId, e.surface AS surface,
                    e.kind AS author, e.text AS text,
                    e.created_at AS writtenAt, e.edited_at AS editedAt
             FROM conversation_entry e
@@ -711,6 +716,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     interface OwnMessage {
         UUID getId();
+
+        long getWorkspaceId();
 
         String getWorkspace();
 

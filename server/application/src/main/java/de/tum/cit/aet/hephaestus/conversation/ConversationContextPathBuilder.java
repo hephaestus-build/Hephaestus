@@ -93,6 +93,7 @@ public class ConversationContextPathBuilder {
         ConversationTurn turn = turns.findByIdAndWorkspaceId(turnId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
         Conversation conversation = conversation(workspaceId, turn.getConversationId());
+        basis.beforeRead(workspaceId, conversation.getAccountId());
         conversations.shareByIdAndWorkspaceId(conversation.rootId(), workspaceId);
         Set<ConversationEntry.Surface> readable = turn.getSurface().readable();
         ConversationEntry.Surface own = turn.getSurface().entrySurface();

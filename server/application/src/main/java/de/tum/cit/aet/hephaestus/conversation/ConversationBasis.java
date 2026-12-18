@@ -10,6 +10,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,6 +61,8 @@ public class ConversationBasis {
     private final ConversationRepository conversations;
     private final AdviceRevisionTexts adviceTexts;
     private final OutlineDocumentStates outlineDocuments;
+    private final ObjectProvider<ConversationAnchors> attachments;
+    private final ApplicationEventPublisher events;
 
     /**
      * A source outside the conversation that a file of the documents archive holds.
@@ -98,6 +102,15 @@ public class ConversationBasis {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean bindSources(long workspaceId, UUID turnId, Collection<Source> sources) {
+        // The build read the attachments outside this handoff. A withdrawal in between must stop those bytes.
+        var turn = turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow();
+        UUID basisId = turn.getBasisId();
+        if (basisId != null
+                && !turn.getAnchors().isEmpty()
+                && sourceEdges.teamTurn(workspaceId, basisId).isPresent()) {
+            holdTeamEvidence(turn);
+            if (!attachments.getObject().stillAvailable(turn)) return false;
+        }
         if (sources.isEmpty()) return true;
         Set<Long> read = sources.stream()
                 .filter(source -> source.kind() == BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT)
@@ -192,13 +205,41 @@ public class ConversationBasis {
 
     /**
      * Whether a source of the basis was erased after the attempt read it: an entry, an advice revision that lost its
-     * text, or an Outline document that is tombstoned or gone. The caller holds a lock of its tree.
+     * text, a lost Outline document, or team evidence the asker can no longer read. The caller holds the tree.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean lostSource(long workspaceId, UUID basisId) {
-        return edges.hasErasedEntry(workspaceId, basisId)
+        return lostSource(workspaceId, basisId, false);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    void holdTeamEvidence(ConversationTurn turn) {
+        if (!turn.getAnchors().isEmpty()) attachments.getObject().hold(turn);
+    }
+
+    /** A question with attachments also fails if the build could not supply all of them. */
+    boolean lostSource(long workspaceId, UUID basisId, boolean attached) {
+        if (edges.hasErasedEntry(workspaceId, basisId)
                 || adviceTexts.anyWithoutText(workspaceId, adviceEdges.revisionsOf(workspaceId, basisId))
-                || lostOutlineDocument(workspaceId, basisId);
+                || lostOutlineDocument(workspaceId, basisId)) return true;
+        var turnId = sourceEdges.teamTurn(workspaceId, basisId);
+        if (turnId.isEmpty()) return attached;
+        return turns.findByIdAndWorkspaceId(turnId.get(), workspaceId)
+                .filter(turn -> basisId.equals(turn.getBasisId()))
+                .filter(attachments.getObject()::stillAvailable)
+                .isEmpty();
+    }
+
+    record RevokedTeamAnswers(long workspaceId, long accountId, List<UUID> turnIds) {}
+
+    /** Remove answers that lost evidence after the attempt ended. Returns whether a reader must reload its rows. */
+    public boolean beforeRead(long workspaceId, long accountId) {
+        var anchors = attachments.getIfAvailable();
+        if (anchors == null) return false;
+        var revoked = anchors.revokedAnswers(workspaceId, accountId);
+        if (revoked.isEmpty()) return false;
+        events.publishEvent(new RevokedTeamAnswers(workspaceId, accountId, revoked));
+        return true;
     }
 
     private boolean lostOutlineDocument(long workspaceId, UUID basisId) {

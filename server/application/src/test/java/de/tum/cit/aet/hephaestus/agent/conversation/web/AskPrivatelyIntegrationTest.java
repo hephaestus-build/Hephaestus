@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedElements;
@@ -91,9 +90,6 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationAnchors attachments;
-
-    @Autowired
-    private ConversationTurnClaims claims;
 
     @Autowired
     private ConversationTurnService turns;
@@ -633,12 +629,20 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                     .doesNotContain(SUMMARY);
         }
 
+        UUID answerId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM conversation_entry WHERE workspace_id = ? AND turn_id = ? AND kind = 'ANSWER'",
+                UUID.class,
+                id(course),
+                turnId));
         var shown = timeline.entries(id(course), member, null, ConversationTimeline.DEFAULT_PAGE)
                 .content();
         assertThat(shown)
                 .filteredOn(entry -> turnId.equals(entry.turnId()))
                 .extracting(ConversationEntryDTO::kind, ConversationEntryDTO::text)
                 .containsExactly(tuple(ConversationEntryDTO.Kind.USER, "CANARY-QUESTION what does our review say?"));
+        var replay = timeline.liveEntry(id(course), member, answerId).orElseThrow();
+        assertThat(replay.deleted()).isTrue();
+        assertThat(replay.text()).isEmpty();
         var failed = timeline.turn(id(course), member, turnId);
         assertThat(failed.status()).isEqualTo(ConversationTurn.Status.FAILED);
         assertThat(failed.failureReason()).isEqualTo(ConversationTurn.FailureReason.CONTEXT_ERASED);
@@ -718,9 +722,8 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     /** Claims the submitted turn and ends it with one answer, as a finished run does. */
     private void answer(ConversationTurnService.Submission submitted) {
-        ConversationTurn running = claims.claimNext().orElseThrow();
-        assertThat(running.getId()).isEqualTo(submitted.turn().getId());
-        finish(running, "Look at the fallback of the route.");
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        finish(read(member, submitted).running(), "Look at the fallback of the route.");
     }
 
     /** Ends the running attempt with one answer, as a finished run does. */

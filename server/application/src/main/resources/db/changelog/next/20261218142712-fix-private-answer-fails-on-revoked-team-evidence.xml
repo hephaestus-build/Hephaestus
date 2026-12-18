@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797604032455-1" author="hephaestus">
+        <comment>The situation can supply a team's evidence at one submitted version.</comment>
+        <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_source_kind</sql>
+        <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_source_kind CHECK (source_kind IN ('OUTLINE_DOCUMENT', 'REPOSITORY', 'TEAM_EVIDENCE'))</sql>
+        <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_via</sql>
+        <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_via CHECK (via IN ('ARCHIVE', 'FETCH', 'LOAD', 'SITUATION'))</sql>
+        <rollback>
+            <sql>DELETE FROM public.basis_source_edge WHERE source_kind = 'TEAM_EVIDENCE' OR via = 'SITUATION'</sql>
+            <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_via</sql>
+            <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_via CHECK (via IN ('ARCHIVE', 'FETCH', 'LOAD'))</sql>
+            <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_source_kind</sql>
+            <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_source_kind CHECK (source_kind IN ('OUTLINE_DOCUMENT', 'REPOSITORY'))</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

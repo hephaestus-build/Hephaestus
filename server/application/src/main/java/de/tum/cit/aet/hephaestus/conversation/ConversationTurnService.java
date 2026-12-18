@@ -17,6 +17,7 @@ import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +41,7 @@ public class ConversationTurnService {
     private final ConversationTurnRepository turns;
     private final ConversationEntryService entryService;
     private final ConversationRedaction redaction;
+    private final ConversationBasis basis;
     private final PersonDataCopyFence copies;
     private final PersonDataWriteFence writeFence;
     private final ConversationTurnProgress progress;
@@ -54,6 +56,7 @@ public class ConversationTurnService {
             ConversationTurnRepository turns,
             ConversationEntryService entryService,
             ConversationRedaction redaction,
+            ConversationBasis basis,
             PersonDataCopyFence copies,
             PersonDataWriteFence writeFence,
             ConversationTurnProgress progress,
@@ -66,6 +69,7 @@ public class ConversationTurnService {
         this.turns = turns;
         this.entryService = entryService;
         this.redaction = redaction;
+        this.basis = basis;
         this.copies = copies;
         this.writeFence = writeFence;
         this.progress = progress;
@@ -321,6 +325,25 @@ public class ConversationTurnService {
     }
 
     /**
+     * Delivery can be the first read after a version expires. The reader can have a read-only transaction, so
+     * commit the redaction separately before it loads any messages. The run has settled, and stays settled.
+     */
+    @EventListener
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void revokeTeamAnswers(ConversationBasis.RevokedTeamAnswers revoked) {
+        for (UUID id : revoked.turnIds()) {
+            var turn = turns.lockByIdAndWorkspaceId(id, revoked.workspaceId()).orElse(null);
+            if (turn == null
+                    || turn.getAccountId() != revoked.accountId()
+                    || turn.getStatus() != ConversationTurn.Status.DONE) continue;
+            redaction.redactAttempt(turn);
+            turn.end(ConversationTurn.Status.FAILED, LEASE_EXPIRED, Objects.requireNonNull(turn.getFinishedAt()));
+            turn.recordFailure(ConversationTurn.CONTEXT_CHANGED_CAUSE, null, null);
+            changed(turn, false);
+        }
+    }
+
+    /**
      * Ends the attempt for the server, after its run's holder did not: a stopped turn whose holder did not end it in its
      * grace, or a turn past its deadline. It stores no entries, because only the holder has them; the partial answer
      * readers saw last settles the feedback it called. The caller locked the turn and ends its run.
@@ -525,13 +548,13 @@ public class ConversationTurnService {
     @Transactional(readOnly = true)
     public Optional<Answer> findAnswer(long workspaceId, UUID turnId) {
         // Empty when the turn or its conversation is gone, for example after the person's erasure.
-        Optional<ConversationTurn> found = find(workspaceId, turnId);
-        if (found.isEmpty()) return Optional.empty();
-        ConversationTurn turn = found.get();
-        Optional<Long> owner =
-                conversations.findAccountIdByIdAndWorkspaceId(turn.getConversationId(), turn.getWorkspaceId());
+        var owner = turns.findAccountIdByIdAndWorkspaceId(turnId, workspaceId);
         if (owner.isEmpty()) return Optional.empty();
         long accountId = owner.get();
+        basis.beforeRead(workspaceId, accountId);
+        Optional<ConversationTurn> found = find(workspaceId, turnId);
+        if (found.isEmpty() || found.get().getAccountId() != accountId) return Optional.empty();
+        ConversationTurn turn = found.get();
         List<ConversationEntry> messages = entries
                 .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(workspaceId, turnId, ConversationEntry.Kind.ANSWER)
                 .stream()
@@ -556,6 +579,7 @@ public class ConversationTurnService {
         if (appended.isEmpty()) {
             return false;
         }
+        basis.holdTeamEvidence(turn);
         Conversation conversation = entryService.lockWithTree(turn.getWorkspaceId(), turn.getConversationId());
         // A redaction locks this tree first, so the question cannot be erased after this read.
         ConversationEntry question = entries.findStimulus(turn.getWorkspaceId(), turn.getId());

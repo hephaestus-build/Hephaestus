@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedElements;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultHolds;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -68,6 +69,12 @@ class ConversationAnchorsTest extends BaseUnitTest {
 
     @Mock
     ConversationTurnRepository turns;
+
+    @Mock
+    BasisSourceEdgeRepository sources;
+
+    @Mock
+    ResultHolds results;
 
     /**
      * The team AI rule (ADR 0165) stops team evidence before any of it is read, as the model proxy refuses team work
@@ -283,6 +290,8 @@ class ConversationAnchorsTest extends BaseUnitTest {
                 new TeamItemAttribution(teamItems, suppression),
                 assessments,
                 turns,
+                sources,
+                results,
                 JsonMapper.builder().build());
     }
 

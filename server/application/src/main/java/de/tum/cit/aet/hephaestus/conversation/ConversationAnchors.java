@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedElements;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultHolds;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.nio.charset.StandardCharsets;
@@ -29,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -92,6 +94,8 @@ public class ConversationAnchors {
     private final TeamItemAttribution attribution;
     private final AssessmentPort assessments;
     private final ConversationTurnRepository turns;
+    private final BasisSourceEdgeRepository sources;
+    private final ResultHolds results;
     private final ObjectMapper mapper;
 
     @Schema(name = "ConversationAnchorKind")
@@ -143,6 +147,63 @@ public class ConversationAnchors {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.ANCHOR_UNAVAILABLE);
         }
         return List.copyOf(anchors);
+    }
+
+    /** Hold the version and results before the tree, in the order that an erasure takes them. */
+    void hold(ConversationTurn turn) {
+        var anchors = of(turn);
+        if (anchors.isEmpty()) return;
+        Anchor first = anchors.getFirst();
+        var version = work(first);
+        UUID team = first.teamId();
+        if (version == null || team == null) return;
+        results.holdWithVersions(
+                turn.getWorkspaceId(),
+                team,
+                List.of(version.versionId()),
+                anchors.stream()
+                        .filter(anchor -> anchor.kind() == Kind.OBSERVATION)
+                        .map(ConversationAnchors::observation)
+                        .flatMap(Optional::stream)
+                        .toList(),
+                List.of());
+    }
+
+    boolean stillAvailable(ConversationTurn turn) {
+        var anchors = of(turn);
+        return !anchors.isEmpty()
+                && anchors.size() == turn.getAnchors().size()
+                && check(turn.getWorkspaceId(), turn.getAccountId(), anchors).stream()
+                        .allMatch(Checked::available);
+    }
+
+    /**
+     * A version end or result erasure is permanent. A change to membership, model or team settings alone only
+     * hides the labels on a past answer. Read no team text, including when the owner has since left.
+     */
+    List<UUID> revokedAnswers(long workspaceId, long accountId) {
+        var reads = sources.teamReads(workspaceId, accountId);
+        if (reads.isEmpty()) return List.of();
+        var states = versions.states(
+                workspaceId,
+                reads.stream().map(ConversationAnchors::version).distinct().toList());
+        var stored = results.stored(
+                workspaceId,
+                reads.stream()
+                        .map(BasisSourceEdgeRepository.TeamRead::getObservation)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList());
+        return reads.stream()
+                .filter(read -> states.get(version(read)) != SubmittedVersions.State.AVAILABLE
+                        || (read.getObservation() != null && !stored.contains(read.getObservation())))
+                .map(BasisSourceEdgeRepository.TeamRead::getTurnId)
+                .distinct()
+                .toList();
+    }
+
+    private static SubmittedVersions.Ref version(BasisSourceEdgeRepository.TeamRead read) {
+        return new SubmittedVersions.Ref(read.getItemId(), UUID.fromString(read.getVersion()));
     }
 
     /** Each anchor as {@code accountId} may read it now, on the model a turn of theirs would be admitted with now. */
@@ -295,15 +356,33 @@ public class ConversationAnchors {
      * @param onTeamModel whether the attempt runs on the course-approved model, which alone may read team work. The
      *     attempt's admitted model decides it, not the person's choice now, because that model receives this text.
      */
+    @Transactional
     public Optional<String> situation(long workspaceId, UUID turnId, long accountId, boolean onTeamModel) {
-        var anchors = turns.findByIdAndWorkspaceId(turnId, workspaceId)
-                .map(ConversationAnchors::of)
-                .orElse(List.of());
+        var turn = turns.findByIdAndWorkspaceId(turnId, workspaceId).orElse(null);
+        if (turn == null) return Optional.empty();
+        var anchors = of(turn);
         if (anchors.isEmpty()) return Optional.empty();
         ArrayNode attached = mapper.createArrayNode();
         boolean missing = false;
         boolean cut = false;
         List<Checked> all = check(workspaceId, accountId, anchors, () -> onTeamModel);
+        UUID basisId = turn.getBasisId();
+        if (basisId != null && turn.getStatus() == ConversationTurn.Status.RUNNING) {
+            // The edge covers the full set. Never release a subset without a basis for its words.
+            if (all.stream().allMatch(Checked::available)) {
+                var work = Objects.requireNonNull(work(anchors.getFirst()));
+                sources.bindTeamEvidence(
+                        workspaceId,
+                        basisId,
+                        turnId,
+                        work.teamItemId(),
+                        work.versionId().toString());
+            } else {
+                all = anchors.stream()
+                        .map(anchor -> new Checked(anchor.kind(), anchor, false, null, null, null))
+                        .toList();
+            }
+        }
         var texts = all.stream()
                 .map(Checked::element)
                 .filter(Objects::nonNull)

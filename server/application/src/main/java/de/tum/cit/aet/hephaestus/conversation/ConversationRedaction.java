@@ -175,6 +175,11 @@ public class ConversationRedaction {
 
     private record Conversation(long workspaceId, UUID id, long accountId) {}
 
+    /** Every stored entry of the attempt, including any tool calls, summaries and prompt snapshots. */
+    void redactAttempt(ConversationTurn turn) {
+        redactWithReaders(entries.entriesOf(turn.getWorkspaceId(), Objects.requireNonNull(turn.getBasisId())));
+    }
+
     /**
      * Erases every copy of these entries' words, and the stored reasoning of their trees, but keeps the entries: an edit
      * replaced their text. The caller locked
@@ -203,14 +208,17 @@ public class ConversationRedaction {
      * cannot end after it.
      *
      * @param attempt the turn whose attempt appended the entries, with its start and its basis
-     * @return whether a source of the attempt's basis was erased after the attempt read it: an entry, or an advice
-     *     revision that lost its text ({@link ConversationBasis#lostSource})
+     * @return whether the attempt lost a source of its basis ({@link ConversationBasis#lostSource})
      */
     @Transactional
     public boolean eraseStaleCopies(ConversationTurn attempt, List<ConversationEntry> appended) {
         Instant attemptStart = Objects.requireNonNull(attempt.getStartedAt(), "A held turn has started");
         UUID attemptBasis = attempt.getBasisId();
-        boolean basisLost = attemptBasis != null && basis.lostSource(attempt.getWorkspaceId(), attemptBasis);
+        boolean basisLost = attemptBasis != null
+                && basis.lostSource(
+                        attempt.getWorkspaceId(),
+                        attemptBasis,
+                        !attempt.getAnchors().isEmpty());
         List<UUID> stale = new ArrayList<>();
         for (ConversationEntry entry : appended) {
             if (isStaleSummary(entry, attemptStart) || quotesChanged(entry, attemptStart)) {

@@ -292,6 +292,7 @@ public class ConversationEntryService {
                 .findByIdAndWorkspaceId(turn.getConversationId(), workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Conversation", turn.getConversationId().toString()));
+        basis.beforeRead(workspaceId, conversation.getAccountId());
         conversations.shareByIdAndWorkspaceId(conversation.rootId(), workspaceId);
         List<SearchHit> hits = search(
                 workspaceId, turn.getConversationId(), search, turn.getSurface().readable());
