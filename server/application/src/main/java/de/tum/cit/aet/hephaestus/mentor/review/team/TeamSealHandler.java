@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamReviewWork;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
@@ -120,8 +121,9 @@ public class TeamSealHandler implements TeamReviewWork {
      * that fails without ending the attempt leaves the accepted reply to post: only its revisits are left out. A reply
      * that the output limit cut makes the next call lean: a reasoning model that spent the limit on its reasoning would
      * spend it again on the same prompt. When the last call is cut too, the post stays silent as {@code OUTPUT_LIMIT}.
-     * A guidance entry that the check left out gets no other call: the post goes without it, counted by its reason.
-     * Each malformed reply, revisit and guidance entry is also counted by its {@link ReplyShape}.
+     * A guidance entry that the check left out, or a choice that it dropped, gets no other call: the post goes without
+     * it, counted by its reason, and a dropped choice also warns. Each malformed reply, choice, revisit and guidance
+     * entry is also counted by its {@link ReplyShape}.
      */
     private CommitResult post(TeamAttemptLease lease, FrozenRoute route, TeamSealRead.Packet packet) {
         var prompt = new TeamReviewPrompt(SYSTEM, packet.ready().payload(), TOOL, TOOL_DESCRIPTION, TOOL_PARAMETERS);
@@ -192,6 +194,13 @@ public class TeamSealHandler implements TeamReviewWork {
                         lease,
                         new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post, best.guidance())));
         if (answered(committed)) {
+            var dropped = best.droppedChoice();
+            if (dropped != null) {
+                counts.increment(droppedChoice(dropped.reason()));
+                var shape = dropped.shape();
+                if (shape != null) counts.replyShape(shape);
+                warnChoiceDropped(lease, packet.review(), dropped);
+            }
             for (var refused : best.refusedRevisits()) {
                 counts.increment(refusedRevisit(refused.reason()));
                 var shape = refused.shape();
@@ -262,6 +271,24 @@ public class TeamSealHandler implements TeamReviewWork {
                 .log("The check refused every reply of the team mentor, so its post stays silent");
     }
 
+    /**
+     * Says why the posted reply went out without its choice: the reason, and the schema path and rule of a malformed
+     * choice. Never the text of the choice or a key that the model chose.
+     */
+    private static void warnChoiceDropped(
+            TeamAttemptLease lease, SealedReviewRef review, TeamSealLoop.ChoiceDropped dropped) {
+        var shape = dropped.shape();
+        log.atWarn()
+                .addKeyValue("event.name", "mentor.review.team_choice_dropped")
+                .addKeyValue("workspace.id", review.workspaceId())
+                .addKeyValue("review.id", review.reviewId())
+                .addKeyValue("mentor.attempt.id", lease.attemptId())
+                .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
+                .addKeyValue("mentor.reply.reasons", dropped.reason().name())
+                .addKeyValue("mentor.reply.shapes", shape == null ? "" : shape.code())
+                .log("The check dropped the choice of the team mentor's reply, so its post goes out without it");
+    }
+
     private static String name(TeamSealReply.@Nullable Reason reason) {
         return reason == null ? "NO_CALL" : reason.name();
     }
@@ -290,6 +317,18 @@ public class TeamSealHandler implements TeamReviewWork {
             case MISSING -> MentorCount.REVISIT_REFUSED_MISSING;
             case LEFT_OUT -> MentorCount.REVISIT_REFUSED_LEFT_OUT;
             case UNEARNED_CONCLUSION -> MentorCount.REVISIT_REFUSED_UNEARNED_CONCLUSION;
+        };
+    }
+
+    private static MentorCount droppedChoice(TeamSealReply.Reason reason) {
+        return switch (reason) {
+            case MALFORMED -> MentorCount.TEAM_CHOICE_DROPPED_MALFORMED;
+            case NO_CITATION -> MentorCount.TEAM_CHOICE_DROPPED_NO_CITATION;
+            case UNKNOWN_CITATION -> MentorCount.TEAM_CHOICE_DROPPED_UNKNOWN_CITATION;
+            case MEMBER_NAME -> MentorCount.TEAM_CHOICE_DROPPED_MEMBER_NAME;
+            case GRADE_WORD -> MentorCount.TEAM_CHOICE_DROPPED_GRADE_WORD;
+            case MISSING, LEFT_OUT, UNEARNED_CONCLUSION ->
+                throw new IllegalArgumentException("The check drops no choice for " + reason.name());
         };
     }
 

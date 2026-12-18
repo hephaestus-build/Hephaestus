@@ -943,7 +943,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
             List<TeamGuidanceSince> guidance) {
         var packet = packet(dropped, guidance);
         var reply = new TeamSealReply.Accepted(
-                "The route still has no fallback.", List.of(result), choice, revisits, List.of(), List.of());
+                "The route still has no fallback.", List.of(result), choice, null, revisits, List.of(), List.of());
         var post = TeamSealPost.of(team, review, request(), packet, reply);
         return new Outcome.TeamReviewed(
                 new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post, List.of());

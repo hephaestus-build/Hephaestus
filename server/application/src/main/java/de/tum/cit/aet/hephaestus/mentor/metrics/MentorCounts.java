@@ -30,6 +30,7 @@ public final class MentorCounts {
                 case REVISIT_REFUSED -> Counter.builder(MentorMetrics.REVISIT_REFUSED);
                 case TEAM_REPLY_REFUSED -> Counter.builder(MentorMetrics.TEAM_REPLY_REFUSED);
                 case TEAM_GUIDANCE_INVALID -> Counter.builder(MentorMetrics.TEAM_GUIDANCE_INVALID);
+                case TEAM_CHOICE_DROPPED -> Counter.builder(MentorMetrics.TEAM_CHOICE_DROPPED);
                 case REVIEW_CALL_REFUSED -> Counter.builder(MentorMetrics.REVIEW_CALL_REFUSED);
             };
             String label = count.label();
@@ -58,7 +59,7 @@ public final class MentorCounts {
         }
     }
 
-    /** Counts a reply, revisit or guidance entry that breaks the tool's shape at the part of its path. */
+    /** Counts a reply, choice, revisit or guidance entry that breaks the tool's shape at the part of its path. */
     public void replyShape(ReplyShape shape) {
         Objects.requireNonNull(
                         Objects.requireNonNull(replyShapes.get(shape.path().part()))

@@ -50,6 +50,12 @@ public enum MentorCount {
     TEAM_GUIDANCE_INVALID_SOURCES(Meter.TEAM_GUIDANCE_INVALID, "reason", "SOURCES"),
     TEAM_GUIDANCE_INVALID_UNEARNED(Meter.TEAM_GUIDANCE_INVALID, "reason", "UNEARNED"),
     TEAM_GUIDANCE_INVALID_NOTHING_TO_RETIRE(Meter.TEAM_GUIDANCE_INVALID, "reason", "NOTHING_TO_RETIRE"),
+    // A choice of a posted team reply that its check dropped, by reason. The post went on without it.
+    TEAM_CHOICE_DROPPED_MALFORMED(Meter.TEAM_CHOICE_DROPPED, "reason", "MALFORMED"),
+    TEAM_CHOICE_DROPPED_NO_CITATION(Meter.TEAM_CHOICE_DROPPED, "reason", "NO_CITATION"),
+    TEAM_CHOICE_DROPPED_UNKNOWN_CITATION(Meter.TEAM_CHOICE_DROPPED, "reason", "UNKNOWN_CITATION"),
+    TEAM_CHOICE_DROPPED_MEMBER_NAME(Meter.TEAM_CHOICE_DROPPED, "reason", "MEMBER_NAME"),
+    TEAM_CHOICE_DROPPED_GRADE_WORD(Meter.TEAM_CHOICE_DROPPED, "reason", "GRADE_WORD"),
     // A review call that the model gateway refused, for any owner, by what the attempt ended with.
     REVIEW_CALL_REFUSED_PASSING(Meter.REVIEW_CALL_REFUSED, "refusal", "passing"),
     REVIEW_CALL_REFUSED_CONSENT_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "consent_changed"),
@@ -69,6 +75,7 @@ public enum MentorCount {
         REVISIT_REFUSED,
         TEAM_REPLY_REFUSED,
         TEAM_GUIDANCE_INVALID,
+        TEAM_CHOICE_DROPPED,
         REVIEW_CALL_REFUSED
     }
 

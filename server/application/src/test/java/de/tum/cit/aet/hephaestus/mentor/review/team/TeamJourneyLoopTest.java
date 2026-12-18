@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Refused;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Rule;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
@@ -45,6 +46,7 @@ class TeamJourneyLoopTest {
             "We will check the step-free route to the return point, because the map currently"
                     + " assumes it exists. Next review: look for a route observation or an explicit unknown.";
     private static final Instant START = Instant.parse("2026-12-01T09:00:00Z");
+    private static final String BODY = "The map shows the return points.";
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final UUID v1 = UUID.randomUUID();
@@ -119,35 +121,96 @@ class TeamJourneyLoopTest {
                 });
     }
 
-    /** V50a (1): a problem that is not a candidate is refused, so the post offers no choice on it. */
+    /** V50a (1): a choice on a problem that is not a candidate is dropped, so the post offers no choice on it. */
     @Test
-    void shouldRefuseAChoiceOnAProblemThatIsNotACandidate() {
+    void shouldDropAChoiceOnAProblemThatIsNotACandidate() {
         var packet = packet(onV1, List.of());
         var candidates = TeamChoices.of(packet, List.of());
+        var unknown = new TeamSealLoop.ChoiceDropped(Reason.UNKNOWN_CITATION);
 
-        assertThat(check(packet, candidates, choice(entrance, v1Result), revisits()))
-                .isEqualTo(new Refused(Reason.UNKNOWN_CITATION));
-        assertThat(check(packet, candidates, choice(UUID.randomUUID(), v1Result), revisits()))
-                .isEqualTo(new Refused(Reason.UNKNOWN_CITATION));
-        assertThat(check(packet, List.of(), choice(route, v1Result), revisits()))
+        assertThat(dropped(check(packet, candidates, choice(entrance, v1Result), revisits())))
+                .isEqualTo(unknown);
+        assertThat(dropped(check(packet, candidates, choice(UUID.randomUUID(), v1Result), revisits())))
+                .isEqualTo(unknown);
+        assertThat(dropped(check(packet, List.of(), choice(route, v1Result), revisits())))
                 .as("no candidate means no prompt")
-                .isEqualTo(new Refused(Reason.UNKNOWN_CITATION));
+                .isEqualTo(unknown);
     }
 
-    /** V51: the mentor drafts no note; a reply that carries one is refused as a whole. */
+    /** V51: the mentor drafts no note; a choice that carries one is dropped, and the post goes out without it. */
     @Test
-    void shouldRefuseADraftedNote() {
+    void shouldDropAChoiceThatCarriesADraftedNote() {
         var packet = packet(onV1, List.of());
         var reply = reply(packet, choice(route, v1Result), revisits());
         reply.withObject("choice").put("draftNote", "We will check the route.");
 
-        assertThat(TeamSealReply.check(
-                        mapper,
-                        mapper.writeValueAsString(reply),
-                        packet,
-                        TeamChoices.of(packet, List.of()),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of())))
-                .isEqualTo(malformed(Path.CHOICE, Rule.UNKNOWN_KEY));
+        assertThat(dropped(check(packet, reply)))
+                .isEqualTo(new TeamSealLoop.ChoiceDropped(
+                        Reason.MALFORMED, new ReplyShape(Path.CHOICE, Rule.UNKNOWN_KEY)));
+    }
+
+    /**
+     * A dropped choice leaves the body as the model wrote it. The post carries no choice and no option text, and the
+     * check adds nothing to the body: the prompt asks for a body that reads complete without the choice.
+     */
+    @Test
+    void shouldPostTheBodyAloneWhenItsChoiceIsDropped() {
+        var packet = packet(onV1, List.of());
+        var reply = reply(packet, choice(route, v1Result), revisits());
+        option(reply, 0).put("id", "Verify");
+        var checked = check(packet, reply);
+        assertThat(dropped(checked))
+                .isEqualTo(new TeamSealLoop.ChoiceDropped(
+                        Reason.MALFORMED, new ReplyShape(Path.CHOICE_OPTION_ID, Rule.WRONG_FORM)));
+        var accepted = (Accepted) checked;
+
+        var post = TeamSealPost.of(
+                new ReviewScope.Team(41, UUID.randomUUID()), UUID.randomUUID(), UUID.randomUUID(), packet, accepted);
+
+        assertThat(post.content()).isInstanceOfSatisfying(TeamPost.Composed.class, composed -> {
+            assertThat(composed.choice()).isNull();
+            assertThat(composed.body()).isEqualTo(BODY);
+            assertThat(composed.toString()).doesNotContain("Verify", "Compare another return point");
+        });
+    }
+
+    /**
+     * A choice of the tool's shape that fails a later check is dropped alone, with its reason, and the post goes out:
+     * the post does not need its choice.
+     */
+    @ParameterizedTest
+    @MethodSource("choiceChecks")
+    void shouldDropAChoiceThatFailsACheckAndKeepThePost(Reason reason, Consumer<ObjectNode> change) {
+        var packet = packet(onV1, List.of());
+        var reply = reply(packet, choice(route, v1Result), revisits());
+        change.accept(reply);
+
+        assertThat(dropped(check(packet, reply))).isEqualTo(new TeamSealLoop.ChoiceDropped(reason));
+    }
+
+    static Stream<Arguments> choiceChecks() {
+        return Stream.of(
+                Arguments.of(
+                        Reason.NO_CITATION,
+                        Named.<Consumer<ObjectNode>>of(
+                                "no citation", reply -> choiceOf(reply).putArray("citations"))),
+                Arguments.of(
+                        Reason.UNKNOWN_CITATION,
+                        Named.<Consumer<ObjectNode>>of(
+                                "a citation that the review does not hold",
+                                reply -> choiceOf(reply)
+                                        .putArray("citations")
+                                        .add(UUID.randomUUID().toString()))),
+                Arguments.of(
+                        Reason.MEMBER_NAME,
+                        Named.<Consumer<ObjectNode>>of(
+                                "an option names a member",
+                                reply -> option(reply, 0).put("text", "Ask Alex Morgan to verify the route"))),
+                Arguments.of(
+                        Reason.GRADE_WORD,
+                        Named.<Consumer<ObjectNode>>of(
+                                "an option grades the work",
+                                reply -> option(reply, 0).put("text", "Score the current route"))));
     }
 
     /** v2: the route change is shown, and the entrance stays uncertain in the same revisit. */
@@ -242,31 +305,21 @@ class TeamJourneyLoopTest {
     }
 
     /**
-     * A malformed choice, or revisits that do not name their decision once, refuse the whole reply. The refusal names
-     * the schema path and the rule, never a key that the model chose. A choice is changed on v1, which offers one, and
-     * a revisit on v2, where the decision is due.
+     * A malformed choice is dropped alone, and the post goes out without it. The drop names the schema path and the
+     * rule, never a key that the model chose. The choice is changed on v1, which offers one.
      */
     @ParameterizedTest
-    @MethodSource("wholeReplyShapes")
-    void shouldRefuseTheReplyWithThePathAndRuleOfAMalformedChoiceOrRevisits(
-            Path path, Rule rule, Consumer<ObjectNode> change) {
-        boolean ofChoice = path.part() == ReplyShape.Part.CHOICE;
-        var packet = ofChoice ? packet(onV1, List.of()) : packet(onV2, List.of(decision));
-        var reply = ofChoice
-                ? reply(packet, choice(route, v1Result), revisits())
-                : reply(packet, null, revisits(revisit("CHANGE_SHOWN", "The route is documented.", v2Result)));
+    @MethodSource("choiceShapes")
+    void shouldDropAMalformedChoiceWithItsPathAndRule(Path path, Rule rule, Consumer<ObjectNode> change) {
+        var packet = packet(onV1, List.of());
+        var reply = reply(packet, choice(route, v1Result), revisits());
         change.accept(reply);
 
-        assertThat(TeamSealReply.check(
-                        mapper,
-                        mapper.writeValueAsString(reply),
-                        packet,
-                        TeamChoices.of(packet, List.of()),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of())))
-                .isEqualTo(malformed(path, rule));
+        assertThat(dropped(check(packet, reply)))
+                .isEqualTo(new TeamSealLoop.ChoiceDropped(Reason.MALFORMED, new ReplyShape(path, rule)));
     }
 
-    static Stream<Arguments> wholeReplyShapes() {
+    static Stream<Arguments> choiceShapes() {
         return Stream.of(
                 shape(Path.CHOICE, Rule.WRONG_TYPE, "choice is text", reply -> reply.put("choice", "verify")),
                 shape(
@@ -361,7 +414,26 @@ class TeamJourneyLoopTest {
                         Path.CHOICE_CITATIONS,
                         Rule.OUT_OF_RANGE,
                         "too many citations",
-                        reply -> tooMany(choiceOf(reply).putArray("citations"))),
+                        reply -> tooMany(choiceOf(reply).putArray("citations"))));
+    }
+
+    /**
+     * Revisits that are no list, or that do not name their decision once, refuse the whole reply: a revisit touches a
+     * recorded team decision. The refusal names the schema path and the rule. The revisit is changed on v2, where the
+     * decision is due.
+     */
+    @ParameterizedTest
+    @MethodSource("wholeReplyShapes")
+    void shouldRefuseTheReplyWithThePathAndRuleOfMalformedRevisits(Path path, Rule rule, Consumer<ObjectNode> change) {
+        var packet = packet(onV2, List.of(decision));
+        var reply = reply(packet, null, revisits(revisit("CHANGE_SHOWN", "The route is documented.", v2Result)));
+        change.accept(reply);
+
+        assertThat(check(packet, reply)).isEqualTo(malformed(path, rule));
+    }
+
+    static Stream<Arguments> wholeReplyShapes() {
+        return Stream.of(
                 shape(Path.REVISITS, Rule.WRONG_TYPE, "revisits are an object", reply -> reply.putObject("revisits")),
                 shape(
                         Path.REVISIT,
@@ -501,6 +573,17 @@ class TeamJourneyLoopTest {
         return new Refused(Reason.MALFORMED, new ReplyShape(path, rule));
     }
 
+    /** Why the check dropped the choice of a reply that it accepted with its body and without the choice. */
+    private static TeamSealLoop.ChoiceDropped dropped(TeamSealReply.Checked checked) {
+        assertThat(checked).isInstanceOf(Accepted.class);
+        var accepted = (Accepted) checked;
+        assertThat(accepted.body()).isEqualTo(BODY);
+        assertThat(accepted.choice()).isNull();
+        var dropped = accepted.droppedChoice();
+        assertThat(dropped).isNotNull();
+        return dropped;
+    }
+
     private List<Reason> refusals(TeamSealPacket packet, ArrayNode revisits) {
         var checked = check(packet, List.of(), null, revisits);
         assertThat(checked).isInstanceOf(Accepted.class);
@@ -546,9 +629,19 @@ class TeamJourneyLoopTest {
                 new TeamSealReply.MemberNames(Set.of("Alex Morgan"), Set.of()));
     }
 
+    /** The reply as it stands, with the candidates of the packet and the one member's name. */
+    private TeamSealReply.Checked check(TeamSealPacket packet, ObjectNode reply) {
+        return TeamSealReply.check(
+                mapper,
+                mapper.writeValueAsString(reply),
+                packet,
+                TeamChoices.of(packet, List.of()),
+                new TeamSealReply.MemberNames(Set.of("Alex Morgan"), Set.of()));
+    }
+
     /** A reply whose body cites the current review's result, which every packet here holds. */
     private ObjectNode reply(TeamSealPacket packet, @Nullable ObjectNode choice, ArrayNode revisits) {
-        var reply = mapper.createObjectNode().put("body", "The map shows the return points.");
+        var reply = mapper.createObjectNode().put("body", BODY);
         reply.putArray("citations").add(packet.results().getFirst().id().toString());
         if (choice == null) reply.putNull("choice");
         else reply.set("choice", choice);

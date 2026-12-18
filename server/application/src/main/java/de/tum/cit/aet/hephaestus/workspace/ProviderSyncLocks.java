@@ -14,11 +14,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The one way into a provider sync's membership writes. It holds the person-data keys of every person that the sync
- * may write, and only then locks the workspace. Each admission in the sync locks that person's account row. An
- * administrator's erasure of a person holds the person's key and then locks both their account rows. So a sync that
- * locked the administrator's row and then waited for the person's key would deadlock with that erasure (#6190). Call
- * it before anything else in the transaction locks an account or a workspace row. The sync then writes no human that
- * it did not name here: one listed after this read keeps their grant until the next sync.
+ * may write, then the workspace, and then their account rows in id order. An administrator's erasure of a person
+ * holds the person's key and then locks both their account rows, so the sync takes no row before the keys (#6190).
+ * A team join, a submission and a team mentor run lock the workspace and then an account row, so the sync takes the
+ * accounts after the workspace. Call it before anything else in the transaction locks an account or a workspace row.
+ * The sync then writes no human that it did not name here: one listed after this read keeps their grant until the
+ * next sync. A departure of a member that it did not name takes their account row without waiting.
  */
 @Service
 @RequiredArgsConstructor
@@ -26,7 +27,7 @@ public class ProviderSyncLocks {
 
     private final WorkspaceRepository workspaces;
     private final GitProviderRegistry providers;
-    // PeopleRegistryService exists in the server role only; a sync that names nobody needs none.
+    // PeopleRegistryService exists in the server role only. A sync reads it only to name someone or end a membership.
     private final ObjectProvider<PeopleRegistry> people;
 
     /** The hold, or empty when the workspace no longer exists. */
@@ -50,6 +51,14 @@ public class ProviderSyncLocks {
     private Optional<ProviderSync> hold(long workspaceId, Collection<PersonIdentity> identities) {
         var held = Set.copyOf(identities);
         if (!held.isEmpty()) people.getObject().holdBeforeEnsuring(held);
-        return workspaces.findByIdForUpdate(workspaceId).map(workspace -> new ProviderSync(workspace, held));
+        return workspaces
+                .findByIdForUpdate(workspaceId)
+                .map(workspace -> new ProviderSync(
+                        workspace,
+                        held,
+                        held.isEmpty()
+                                ? new PeopleRegistry.HeldAccounts(Set.of(), Set.of())
+                                : people.getObject().holdAccounts(held),
+                        accountId -> people.getObject().tryHoldUnerased(accountId)));
     }
 }

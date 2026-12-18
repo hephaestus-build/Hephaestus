@@ -198,6 +198,13 @@ class TeamSealHandlerTest {
                 .containsExactlyInAnyOrderElementsOf(Arrays.stream(TeamGuidanceChange.Invalid.Reason.values())
                         .map(Enum::name)
                         .toList());
+        var choices = new TreeSet<String>();
+        for (var counter : meters.find(MentorMetrics.TEAM_CHOICE_DROPPED).counters()) {
+            assertThat(counter.count()).isZero();
+            choices.add(Objects.requireNonNull(counter.getId().getTag("reason")));
+        }
+        assertThat(choices)
+                .containsExactlyInAnyOrder("MALFORMED", "NO_CITATION", "UNKNOWN_CITATION", "MEMBER_NAME", "GRADE_WORD");
         var shapes = new TreeSet<String>();
         for (var counter : meters.find(MentorMetrics.TEAM_REPLY_SHAPE).counters()) {
             assertThat(counter.count()).isZero();
@@ -263,6 +270,75 @@ class TeamSealHandlerTest {
         assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
                 .isOne();
         assertNoRefusedReply();
+    }
+
+    /**
+     * A reply whose choice fails its check is posted at once without the choice, with no other call. The drop is counted
+     * by its reason and, for a malformed choice, by its shape. One warning names the reason and the shape, never the
+     * text of the choice or a key that the model chose.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        MALFORMED        | choice.problem:WRONG_FORM | {"problem":"secret words","options":[{"id":"a","text":"secret words"},{"id":"b","text":"Compare"}],"citations":["%s"]}
+        UNKNOWN_CITATION | ''                        | {"problem":"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01","options":[{"id":"a","text":"secret words"},{"id":"b","text":"Compare"}],"citations":["%s"]}
+        """)
+    void shouldPostWithoutTheChoiceAndCountAndWarnWhyTheCheckDroppedIt(String reason, String shape, String choice) {
+        prepared();
+        packet();
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called(
+                        "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
+                                + route.result().id()
+                                + "\"],\"choice\":"
+                                + choice.formatted(route.result().id()) + ",\"revisits\":[]}",
+                        "m"));
+        var logger = (Logger) LoggerFactory.getLogger(TeamSealHandler.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handler.run(lease);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        verify(calls, times(1)).ask(any());
+        verify(attempts)
+                .commit(
+                        eq(lease),
+                        argThat(outcome -> writtenPost(outcome)
+                                && outcome instanceof Outcome.TeamReviewed reviewed
+                                && reviewed.post().content() instanceof TeamPost.Composed composed
+                                && composed.choice() == null));
+        assertThat(meters.counter(MentorMetrics.TEAM_CHOICE_DROPPED, "reason", reason)
+                        .count())
+                .isOne();
+        assertThat(meters.get(MentorMetrics.TEAM_REPLY_SHAPE).counters().stream()
+                        .mapToDouble(counter -> counter.count())
+                        .sum())
+                .isEqualTo(shape.isEmpty() ? 0.0 : 1.0);
+        if (!shape.isEmpty()) {
+            assertThat(meters.counter(MentorMetrics.TEAM_REPLY_SHAPE, "part", "choice", "rule", "WRONG_FORM")
+                            .count())
+                    .isOne();
+        }
+        assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
+                .isOne();
+        assertNoRefusedReply();
+        assertThat(appender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            Map<String, String> fields = event.getKeyValuePairs().stream()
+                    .collect(Collectors.toMap(pair -> pair.key, pair -> String.valueOf(pair.value)));
+            assertThat(fields)
+                    .containsEntry("event.name", "mentor.review.team_choice_dropped")
+                    .containsEntry("workspace.id", "41")
+                    .containsEntry("review.id", review.toString())
+                    .containsEntry("mentor.attempt.id", lease.attemptId().toString())
+                    .containsEntry("mentor.attempt.epoch", "2")
+                    .containsEntry("mentor.reply.reasons", reason)
+                    .containsEntry("mentor.reply.shapes", shape);
+            assertThat(event.getFormattedMessage() + fields).doesNotContain("secret words", "Compare");
+        });
     }
 
     @Test
