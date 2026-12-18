@@ -6,8 +6,10 @@ import preview from "#.storybook/preview";
 import { RemovableToken } from "@/components/common/RemovableToken";
 import { Button } from "@/components/ui/button";
 import { writeDraft } from "@/lib/composer-drafts";
+import { pageBridge } from "@/lib/page-tools/bridge";
 import { expectSettledVisible } from "@/stories/overlay";
 
+import { ComposerDescription } from "./composer-description";
 import { ConversationComposer, type ConversationComposerProps } from "./ConversationComposer";
 
 const meta = preview.meta({
@@ -37,7 +39,8 @@ function oneLineHeight(field: HTMLElement): number {
 /**
  * Enter sends; Shift+Enter starts a new line; an empty message does not send. Empty, the field is
  * one line tall; it grows with each line written, and is one line again once the message is sent.
- * On a touch screen, whose keyboard has no Shift, Return starts a new line and Send sends.
+ * After a click on Send, focus is back in the field for the next message. On a touch screen, whose
+ * keyboard has no Shift, Return starts a new line and Send sends.
  */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
@@ -52,6 +55,10 @@ export const Default = meta.story({
 		await expect(args.onSend).toHaveBeenCalledWith("First line\nsecond line");
 		await expect(field).toHaveValue("");
 		await expect(field.getBoundingClientRect().height).toBe(empty);
+		await userEvent.type(field, "Clicked");
+		await userEvent.click(canvas.getByRole("button", { name: "Send message" }));
+		await expect(args.onSend).toHaveBeenLastCalledWith("Clicked");
+		await expect(field).toHaveFocus();
 	},
 });
 
@@ -157,14 +164,27 @@ export const PhoneBusyWithLongPage = meta.story({
 	play: keepsControlsApart("From Practice review settings of the payments workspace"),
 });
 
-/** The private conversation says, for as long as the composer shows, that only the person reads it. */
+/**
+ * The private conversation says, for as long as the composer shows, that only the person reads it.
+ * The field reads the conversation's AI disclosure with it.
+ */
 export const PrivateAudience = meta.story({
 	args: { audience: { kind: "PRIVATE" } },
+	decorators: [
+		(Story) => (
+			<ComposerDescription value="story-disclosure">
+				<p id="story-disclosure" className="text-xs text-muted-foreground">
+					Answers come from AI.
+				</p>
+				<Story />
+			</ComposerDescription>
+		),
+	],
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Only you")).toBeVisible();
 		await expect(
 			canvas.getByRole("textbox", { name: "Message Hephaestus" }),
-		).toHaveAccessibleDescription(/Only you/u);
+		).toHaveAccessibleDescription("Only you Answers come from AI.");
 	},
 });
 
@@ -244,5 +264,33 @@ export const LongTeamName = meta.story({
 		await expect(shown.getBoundingClientRect().right).toBeLessThanOrEqual(
 			field.getBoundingClientRect().right,
 		);
+	},
+});
+
+/** The page tools find the composer by its name and write in it; Send stays the person's to press. */
+export const FoundByPageTools = meta.story({
+	play: async ({ args, canvas }) => {
+		const { agent } = await pageBridge();
+		await expect(await agent.query({ kind: "textarea" })).toMatchObject([
+			{ component: "textarea", label: "Message Hephaestus" },
+		]);
+		const written = await agent.act({
+			steps: [
+				{ ref: "Message Hephaestus", action: "setValue", args: ["What should I read first?"] },
+			],
+		});
+		await expect(written).toMatchObject({ ok: true });
+		await waitFor(async () => {
+			await expect(canvas.getByRole("textbox", { name: "Message Hephaestus" })).toHaveValue(
+				"What should I read first?",
+			);
+		});
+		await expect(await agent.query({ text: "Send message" })).toMatchObject([
+			{ component: "button", label: "Send message" },
+		]);
+		// ADR 0170: page tools write values and never press, so sending stays the person's.
+		const sent = await agent.act({ steps: [{ ref: "Send message", action: "press" }] });
+		await expect(sent.error?.message).toMatch(/refused/u);
+		await expect(args.onSend).not.toHaveBeenCalled();
 	},
 });

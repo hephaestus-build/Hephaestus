@@ -20,7 +20,7 @@
 	"src/components/common/FormErrorSummary.tsx": { "focus": 1 },
 	"src/components/common/InfiniteListEnd.tsx": { "focus": 1 },
 	"src/components/common/ResponseButton.tsx": { "aria": 1 },
-	"src/components/conversation/ConversationComposer.tsx": { "keydown": 1, "focus": 2 },
+	"src/components/conversation/ConversationComposer.tsx": { "focus": 2 },
 	"src/components/conversation/ConversationPanel.tsx": { "focus": 1 },
 	"src/components/conversation/ConversationTimelineRow.tsx": { "aria": 2 },
 	"src/components/conversation/MessageActions.tsx": { "aria": 1 },
