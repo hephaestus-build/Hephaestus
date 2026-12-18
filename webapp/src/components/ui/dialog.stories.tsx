@@ -166,3 +166,63 @@ export const LongContent = meta.story({
 		await expect(bottom).toBeLessThanOrEqual(window.innerHeight);
 	},
 });
+
+function DockedPanel() {
+	return (
+		<>
+			<Button variant="outline">Page action</Button>
+			<Dialog modal={false}>
+				<DialogTrigger render={<Button variant="outline" />}>Send feedback</DialogTrigger>
+				<DialogContent placement="docked" showCloseButton={false}>
+					<DialogHeader className="border-b p-4">
+						<DialogTitle>Send feedback</DialogTitle>
+					</DialogHeader>
+					<DialogBody>
+						<Input aria-label="Your feedback" className="my-4" />
+					</DialogBody>
+				</DialogContent>
+			</Dialog>
+		</>
+	);
+}
+
+/** A docked panel leaves the page usable: Tab leaves it, and a press on the page keeps it open. */
+export const Docked = meta.story({
+	render: () => <DockedPanel />,
+	play: async ({ canvas, userEvent }) => {
+		const trigger = canvas.getByRole("button", { name: "Send feedback" });
+		await userEvent.click(trigger);
+		const dialog = await screen.findByRole("dialog", { name: "Send feedback" });
+		await expect(dialog).not.toHaveAttribute("aria-modal", "true");
+		await waitFor(async () =>
+			expect(within(dialog).getByRole("textbox", { name: "Your feedback" })).toHaveFocus(),
+		);
+
+		const outside = canvas.getByRole("button", { name: "Page action" });
+		outside.focus();
+		await expect(outside).toHaveFocus();
+		await userEvent.click(outside);
+		await expect(screen.getByRole("dialog", { name: "Send feedback" })).toBeVisible();
+
+		within(dialog).getByRole("textbox", { name: "Your feedback" }).focus();
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(trigger).toHaveFocus());
+		await expect(screen.queryByRole("dialog")).toBeNull();
+	},
+});
+
+/** The docked panel fits at 320 px. */
+export const DockedReflow = meta.story({
+	render: () => <DockedPanel />,
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Send feedback" }));
+		const dialog = await screen.findByRole("dialog", { name: "Send feedback" });
+		const { left, right } = dialog.getBoundingClientRect();
+		await expect(left).toBeGreaterThanOrEqual(0);
+		await expect(right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+			document.documentElement.clientWidth,
+		);
+	},
+});
