@@ -224,8 +224,6 @@ function DestinationsForm({
 							{limitInvalid && <FieldError match>Enter a whole number from 0 to 1000.</FieldError>}
 						</FieldContent>
 						<NumberInput
-							min={0}
-							max={DAILY_LIMIT_MAX}
 							step={1}
 							value={limit === "" ? null : Number(limit)}
 							onValueChange={(next) => setLimit(next === null ? "" : String(next))}

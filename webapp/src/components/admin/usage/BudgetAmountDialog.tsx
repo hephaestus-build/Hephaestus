@@ -126,7 +126,6 @@ function BudgetAmountDialogContent({
 						<Field invalid={isInvalid}>
 							<FieldLabel>{fieldLabel}</FieldLabel>
 							<NumberInput
-								min={0}
 								step={0.01}
 								value={isEmpty ? null : parsed}
 								onValueChange={(next) => {

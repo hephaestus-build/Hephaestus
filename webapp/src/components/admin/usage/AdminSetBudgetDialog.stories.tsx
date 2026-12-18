@@ -61,7 +61,7 @@ export const ServerRejectionSitsAtTheField = meta.story({
 	args: { serverError: "Monthly budget must not exceed 99999999.99." },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
-		const field = dialog.getByRole("spinbutton", { name: "Monthly budget (USD)" });
+		const field = dialog.getByRole("textbox", { name: "Monthly budget (USD)" });
 		await expect(field).toHaveAttribute("aria-invalid", "true");
 		await expect(field).toHaveAccessibleDescription(/must not exceed/iu);
 	},

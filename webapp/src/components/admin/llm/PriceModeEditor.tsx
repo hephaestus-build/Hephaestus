@@ -68,7 +68,6 @@ export function PriceModeEditor({
 					)}
 				</FieldLabel>
 				<NumberInput
-					min={0}
 					step={0.01}
 					value={value[key] ?? null}
 					onValueChange={(next) => set(key, next ?? undefined)}

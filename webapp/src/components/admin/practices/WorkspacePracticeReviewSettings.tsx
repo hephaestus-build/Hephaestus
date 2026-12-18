@@ -282,8 +282,6 @@ function CooldownField({
 			<FieldLabel>Time between reviews (minutes)</FieldLabel>
 			<NumberInput
 				name="practice-review-cooldown"
-				min={0}
-				max={1440}
 				step={1}
 				value={draft.trim() === "" ? null : Number(draft)}
 				onValueChange={(next) => setDraft(next === null ? "" : String(next))}
@@ -297,7 +295,7 @@ function CooldownField({
 				disabled={policy.pending}
 				className="max-w-32"
 			>
-				<NumberInputControl />
+				<NumberInputControl data-agent-confirm="Sets the minimum time between reviews of the same pull or merge request in this workspace." />
 			</NumberInput>
 			<FieldDescription>
 				Minimum time between reviews of the same pull or merge request, from 0 to 1,440 minutes.

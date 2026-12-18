@@ -294,7 +294,7 @@ describe("workspace AI models route", () => {
 		);
 		const reset = row("Practice reviews");
 		fireEvent.click(advancedButton(reset));
-		expect(timeoutInput(reset).value).toBe("10800");
+		expect(timeoutInput(reset).value).toBe("10,800");
 	});
 
 	it("shows every tier of a purpose as the server routes it once a save lands", async () => {
@@ -506,7 +506,7 @@ describe("workspace AI models route", () => {
 		await screen.findByRole("button", { name: /Practice reviews/u });
 		expect(pickerOf(row("Practice reviews")).textContent).toContain("GPT Other");
 		fireEvent.click(advancedButton(row("Practice reviews")));
-		expect(timeoutInput(row("Practice reviews")).value).toBe("1200");
+		expect(timeoutInput(row("Practice reviews")).value).toBe("1,200");
 	});
 
 	it("hides the assignments when one read is refused, even while another only failed", async () => {
@@ -833,7 +833,7 @@ it("resets model drafts on workspace navigation while a previous workspace save 
 	});
 	await waitFor(() => expect(pickerOf(row("Practice reviews")).textContent).toContain("GPT Other"));
 	fireEvent.click(advancedButton(row("Practice reviews")));
-	expect(timeoutInput(row("Practice reviews")).value).toBe("1200");
+	expect(timeoutInput(row("Practice reviews")).value).toBe("1,200");
 	await act(async () => {
 		release();
 	});
@@ -845,7 +845,7 @@ it("resets model drafts on workspace navigation while a previous workspace save 
 			listModelAssignmentsQueryKey({ path: { workspaceSlug: "other" } }),
 		)?.[0],
 	).toMatchObject({ instanceModelId: 21, timeoutSeconds: 1200 });
-	expect(timeoutInput(row("Practice reviews")).value).toBe("1200");
+	expect(timeoutInput(row("Practice reviews")).value).toBe("1,200");
 });
 
 it("opens the purpose a link names, and drops the name from the address when the reader closes it", async () => {

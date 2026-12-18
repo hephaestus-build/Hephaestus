@@ -47,7 +47,7 @@ export const Error = meta.story({
 	},
 });
 
-/** A Hephaestus answer stops after 15 minutes, so a longer timeout is lowered to 900 seconds when it is committed. */
+/** A Hephaestus answer stops after 15 minutes, so its timeout cannot be set longer. */
 export const AnswerCeiling = meta.story({
 	args: {
 		target: { purpose: "CONVERSATION", tier: "IN_HOUSE" },
@@ -67,10 +67,11 @@ export const AnswerCeiling = meta.story({
 		await userEvent.clear(timeout);
 		await userEvent.type(timeout, "1200");
 		await userEvent.click(canvas.getByRole("button", { name: "Save assignment for In-house" }));
-		await expect(timeout).toHaveValue("900");
-		await expect(args.onSave).toHaveBeenCalledWith(
-			{ purpose: "CONVERSATION", tier: "IN_HOUSE" },
-			expect.objectContaining({ timeoutSeconds: 900 }),
-		);
+		await expect(
+			canvas.getByText(
+				"Hephaestus stops an answer after 15 minutes, so enter 900 seconds or less.",
+			),
+		).toBeVisible();
+		await expect(args.onSave).not.toHaveBeenCalled();
 	},
 });

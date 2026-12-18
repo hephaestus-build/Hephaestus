@@ -266,7 +266,6 @@ function TokenLimitField({ label, value, onChange, error, limit, source }: Token
 				{label} <span className="font-normal text-muted-foreground">(optional)</span>
 			</FieldLabel>
 			<NumberInput
-				min={0}
 				step={1}
 				value={value === "" ? null : Number(value)}
 				onValueChange={(next) => onChange(next === null ? "" : String(next))}

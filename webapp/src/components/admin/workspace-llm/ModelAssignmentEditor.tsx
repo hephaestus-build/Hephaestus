@@ -255,8 +255,6 @@ export function ModelAssignmentEditor({
 								<Field invalid={Boolean(timeoutError)}>
 									<FieldLabel>Timeout (seconds){forRow}</FieldLabel>
 									<NumberInput
-										min={MIN_TIMEOUT_SECONDS}
-										max={ceiling.max}
 										value={timeoutSeconds === "" ? null : Number(timeoutSeconds)}
 										onValueChange={(next) => setTimeoutSeconds(next === null ? "" : String(next))}
 										disabled={pending}

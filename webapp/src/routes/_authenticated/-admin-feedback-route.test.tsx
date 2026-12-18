@@ -207,7 +207,7 @@ describe("instance product feedback destinations", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		await user.type(privateRepository, "hephaestus-build/product-feedback");
-		const limit = screen.getByRole("spinbutton", { name: "Daily draft limit" });
+		const limit = screen.getByRole("textbox", { name: "Daily draft limit" });
 		await user.clear(limit);
 		await user.type(limit, "20");
 		await user.click(screen.getByRole("checkbox", { name: "Ask everyone to choose again" }));

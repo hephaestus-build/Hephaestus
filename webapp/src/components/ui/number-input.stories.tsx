@@ -73,7 +73,7 @@ export const InAField = meta.story({
 	},
 });
 
-/** Arrow keys step by one, Page keys by ten, Home and End go to the bounds, and text that is not a number is not kept. */
+/** With bounds, arrow keys step by one, Page keys by ten, Home and End go to the bounds, and text that is not a number is not kept. */
 export const Keyboard = meta.story({
 	args: { defaultValue: 50, min: 0, max: 100 },
 	play: async ({ canvas, userEvent }) => {
@@ -100,21 +100,30 @@ export const Keyboard = meta.story({
 	},
 });
 
-/** A typed value outside the bounds is clamped to the bound when it is committed. */
-export const MinMax = meta.story({
-	args: { defaultValue: 2, min: 1, max: 8 },
+/** A typed value outside a form's range stays as typed, so the form can say why it is wrong; `min` and `max` are not passed. */
+export const OutOfRangeIsKept = meta.story({
+	args: { defaultValue: 2 },
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Daily draft limit" });
 		await userEvent.clear(field);
-		await userEvent.keyboard("20{Enter}");
-		await expect(field).toHaveValue("8");
-		await expect(field).toHaveValue("8");
-		await userEvent.keyboard("{ArrowUp}");
-		await expect(field).toHaveValue("8");
+		await userEvent.keyboard("2000{Enter}");
+		await expect(field).toHaveValue("2,000");
+		await expect(args.onValueChange).toHaveBeenLastCalledWith(2000, expect.anything());
 		await userEvent.clear(field);
-		await userEvent.keyboard("0{Enter}");
-		await expect(field).toHaveValue("1");
-		await expect(args.onValueCommit).toHaveBeenLastCalledWith(1, expect.anything());
+		await userEvent.keyboard("-5{Enter}");
+		await expect(args.onValueChange).toHaveBeenLastCalledWith(-5, expect.anything());
+	},
+});
+
+/** A decimal that the step does not hold is kept too: 25.004 is not rounded to 25. */
+export const UnroundedIsKept = meta.story({
+	args: { defaultValue: 1, step: 0.01 },
+	play: async ({ args, canvas, userEvent }) => {
+		const field = canvas.getByRole("textbox", { name: "Daily draft limit" });
+		await userEvent.clear(field);
+		await userEvent.keyboard("25.004{Enter}");
+		await expect(field).toHaveValue("25.004");
+		await expect(args.onValueChange).toHaveBeenLastCalledWith(25.004, expect.anything());
 	},
 });
 
