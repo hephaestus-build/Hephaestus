@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -168,13 +168,13 @@ afterEach(() => {
 async function fillRelease(user: ReturnType<typeof userEvent.setup>) {
 	await user.click(await screen.findByRole("combobox", { name: "Workspace" }, ROUTE_RENDER_WAIT));
 	await user.click(await screen.findByRole("option", { name: "Intro Course (intro-course)" }));
-	fireEvent.change(screen.getByLabelText("First day (UTC)"), { target: { value: "2026-04-01" } });
-	fireEvent.change(screen.getByLabelText(/^Last day \(UTC\)/u), {
-		target: { value: "2026-09-30" },
-	});
-	fireEvent.change(screen.getByLabelText(/^Use allowed through \(UTC\)/u), {
-		target: { value: "2027-09-30" },
-	});
+	// A click on the label focuses the first part of the day, and each part moves on when it is full.
+	await user.click(screen.getByText("First day (UTC)"));
+	await user.keyboard("04012026");
+	await user.click(screen.getByText(/^Last day \(UTC\)/u));
+	await user.keyboard("09302026");
+	await user.click(screen.getByText(/^Use allowed through \(UTC\)/u));
+	await user.keyboard("09302027");
 }
 
 describe("research datasets route", () => {
