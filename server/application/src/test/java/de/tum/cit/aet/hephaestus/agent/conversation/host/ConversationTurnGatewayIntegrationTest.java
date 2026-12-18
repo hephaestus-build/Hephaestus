@@ -496,7 +496,6 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
         var model = beans.getBean(LlmModelRepository.class)
                 .saveAndFlush(LlmCatalogTestFixtures.model(connection, slug, "restart-model"));
         var defaults = LlmCatalogTestFixtures.admittedConversationConfig();
-        var price = Objects.requireNonNull(defaults.priceSnapshot());
         var llm = new ConversationLlmConfig(
                 "openai-completions",
                 upstream,
@@ -508,7 +507,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 connection.getId(),
                 model.getId(),
                 workspace.getId(),
-                price,
+                defaults.price(),
                 defaults.timeoutSeconds());
         beans.getBean(ConversationTurnService.class)
                 .admit(
@@ -516,7 +515,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                         turn.getId(),
                         turn.getAttempt(),
                         turn.getRunId(),
-                        ConversationTurnStarter.admission(llm, price).toJson());
+                        ConversationTurnStarter.admission(llm).toJson());
     }
 
     /** Each host endpoint, the body the host sends ({@code null} for none), and the status the gateway answers. */

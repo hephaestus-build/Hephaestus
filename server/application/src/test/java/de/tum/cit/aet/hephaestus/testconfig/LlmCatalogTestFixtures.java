@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
@@ -99,7 +100,7 @@ public final class LlmCatalogTestFixtures {
                 1L,
                 1L,
                 null,
-                new LlmPriceSnapshot(
+                LlmPriceJson.write(new LlmPriceSnapshot(
                         UsageFundingSource.INSTANCE,
                         UsagePricingState.PRICED,
                         12L,
@@ -107,7 +108,7 @@ public final class LlmCatalogTestFixtures {
                         new BigDecimal("10"),
                         BigDecimal.ZERO,
                         BigDecimal.ZERO,
-                        BigDecimal.ZERO),
+                        BigDecimal.ZERO)),
                 ModelAssignmentLimits.MAX_CONVERSATION_TURN_SECONDS);
     }
 }

@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.agent.conversation;
 
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.agent.catalog.ModelBindingSource;
 import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.agent.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentLimits;
+import de.tum.cit.aet.hephaestus.agent.run.model.AdmittedRunModel;
+import de.tum.cit.aet.hephaestus.agent.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agent.runtime.PiRuntimeFactory;
-import de.tum.cit.aet.hephaestus.agent.usage.AdmittedLlmModel;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Slim projection of the LLM fields a Hephaestus turn runs with — the
  * same resolved, non-secret shape the practice-review path freezes into {@code ConfigSnapshot}.
+ *
+ * @param price the rates frozen at admission, opaque to Mentor
  */
 public record ConversationLlmConfig(
         String apiProtocol,
@@ -26,7 +26,7 @@ public record ConversationLlmConfig(
         @Nullable Long connectionId,
         @Nullable Long modelId,
         @Nullable Long workspaceId,
-        @Nullable LlmPriceSnapshot priceSnapshot,
+        JsonNode price,
         int timeoutSeconds) {
     public ConversationLlmConfig {
         // Reserve shutdown time even for bindings persisted below the runnable floor or above the Hephaestus turn
@@ -37,21 +37,20 @@ public record ConversationLlmConfig(
                 ModelAssignmentLimits.MAX_CONVERSATION_TURN_SECONDS);
     }
 
-    public static ConversationLlmConfig fromAdmission(ModelBindingSource config, AdmittedLlmModel admitted) {
-        ResolvedLlmModel resolved = admitted.resolved();
-        LlmModelResolver.ConnectionRef ref = admitted.connection();
+    public static ConversationLlmConfig fromAdmission(AdmittedRunModel admitted) {
+        ModelTarget target = admitted.target();
         return new ConversationLlmConfig(
-                resolved.apiProtocol(),
-                resolved.baseUrl(),
-                resolved.upstreamModelId(),
-                resolved.contextWindow(),
-                resolved.maxOutputTokens(),
-                resolved.reasoningEffort(),
-                ref.scope(),
-                ref.connectionId(),
-                ref.modelId(),
-                ref.workspaceId(),
+                admitted.protocol(),
+                admitted.baseUrl(),
+                admitted.upstreamModelId(),
+                admitted.contextWindow(),
+                admitted.maxOutputTokens(),
+                admitted.reasoningEffort(),
+                target.scope(),
+                target.connectionId(),
+                target.modelId(),
+                target.workspaceId(),
                 admitted.price(),
-                config.getTimeoutSeconds());
+                admitted.timeoutSeconds());
     }
 }

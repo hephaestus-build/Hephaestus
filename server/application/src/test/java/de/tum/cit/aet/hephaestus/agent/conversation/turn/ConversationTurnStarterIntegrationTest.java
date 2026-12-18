@@ -96,8 +96,9 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
                 .hasValueSatisfying(admitted -> {
                     assertThat(admitted.model()).isEqualTo("test-model");
                     assertThat(LlmPriceJson.read(admitted.price()))
-                            .contains(Objects.requireNonNull(LlmCatalogTestFixtures.admittedConversationConfig()
-                                    .priceSnapshot()));
+                            .isPresent()
+                            .isEqualTo(LlmPriceJson.read(LlmCatalogTestFixtures.admittedConversationConfig()
+                                    .price()));
                 });
         assertThat(LlmPriceJson.read(ConversationTurnAdmission.read(row.getAdmission(), LlmPriceJson::isPrice)
                                 .orElseThrow()
@@ -122,7 +123,7 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
                         admitted.connectionId(),
                         admitted.modelId(),
                         admitted.workspaceId(),
-                        admitted.priceSnapshot(),
+                        admitted.price(),
                         admitted.timeoutSeconds()));
 
         assertThat(ConversationTurnStarts.start(beans, starter, workspace.getId(), main.getId()))
