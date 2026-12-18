@@ -15,7 +15,7 @@ class AgentRunPurgeContributor implements WorkspacePurgeContributor {
         runs.deleteWorkspace(workspaceId);
     }
 
-    /** After the domain rows that point to the runs: the turns at -60 and the review jobs at -53. */
+    /** After the domain rows that point to the runs, such as conversation turns and review jobs. */
     @Override
     public int getOrder() {
         return -52;

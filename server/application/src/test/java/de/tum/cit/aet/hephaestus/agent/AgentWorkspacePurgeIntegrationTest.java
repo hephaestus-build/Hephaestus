@@ -47,6 +47,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.jdbc.JdbcTestUtils;
 import tools.jackson.databind.ObjectMapper;
 
 class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
@@ -114,6 +115,7 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
 
         assertThat(jobRepository.findByIdAndWorkspaceId(purgedData.jobId(), purgedWorkspace.getId()))
                 .isEmpty();
+        assertThat(runsOf(purgedWorkspace)).isZero();
         assertThat(bindingRepository.findByWorkspaceId(purgedWorkspace.getId())).isEmpty();
         assertThat(modelRepository.findByWorkspaceId(purgedWorkspace.getId())).isEmpty();
         assertThat(connectionRepository.findByWorkspaceId(purgedWorkspace.getId()))
@@ -122,6 +124,7 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
 
         assertThat(jobRepository.findById(otherData.jobId())).isPresent();
+        assertThat(runsOf(otherWorkspace)).isOne();
         assertThat(bindingRepository.findByWorkspaceId(otherWorkspace.getId())).hasSize(1);
         assertThat(modelRepository.findByWorkspaceId(otherWorkspace.getId())).hasSize(1);
         assertThat(connectionRepository.findByWorkspaceId(otherWorkspace.getId()))
@@ -172,6 +175,10 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
                         "You cannot delete this workspace while AI runs are queued, running, or waiting for feedback"
                                 + " delivery. Cancel queued and running runs, wait for pending feedback delivery to"
                                 + " finish, then try again.");
+    }
+
+    private int runsOf(Workspace workspace) {
+        return JdbcTestUtils.countRowsInTableWhere(jdbc, "agent_run", "workspace_id = " + workspace.getId());
     }
 
     private AgentData seedAgentData(Workspace workspace, String suffix) {
