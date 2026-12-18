@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.mcp.McpTrialFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialCitationDTO;
@@ -53,6 +56,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -110,6 +115,12 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TeamReviewQueryService teamReviews;
+
+    @Autowired
+    private PracticeVersionService versions;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -686,6 +697,78 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("Only a team's submitted work has versions to name.");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
                 .isZero();
+    }
+
+    @Test
+    void shouldRefuseATrialOfAPracticeOfAnotherKindAndSayWhatItReviews() {
+        var first = submit(student, team, null);
+        var pullRequests = versions.create(new PracticeVersionService.NewPractice(
+                workspace(),
+                "name-the-change",
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                course.account().getId()));
+        var body = new HashMap<>(trialOf(board(first), null));
+        body.put("practiceSlug", pullRequests.getSlug());
+
+        refused(body, "trial.refused.other-kind");
+    }
+
+    /** A stopped practice is reviewed by nobody, so a version copied from it cannot be tried until that changes. */
+    @Test
+    void shouldRefuseATrialOfAVersionThatHephaestusDoesNotReviewAndSaySo() {
+        var first = submit(student, team, null);
+        redefine("{reviewedBy,by}", "\"NOBODY\"");
+
+        refused(trialOf(board(first), null), "trial.refused.not-reviewed-by-hephaestus");
+    }
+
+    @Test
+    void shouldRefuseATrialOfAVersionThatAsksForAnEventThatABoardDoesNotOffer() {
+        var first = submit(student, team, null);
+        redefine("{reviewOn,events}", "[\"scm.pull_request.opened\"]");
+
+        refused(trialOf(board(first), null), "trial.refused.unoffered-capabilities");
+    }
+
+    @Test
+    void shouldRefuseATrialOfAVersionWhoseReadsHephaestusCannotCaptureForABoard() {
+        var first = submit(student, team, null);
+        redefine("{reads,sources}", "[{\"source\":\"outline.documents\",\"need\":\"REQUIRED\"}]");
+
+        refused(trialOf(board(first), null), "trial.refused.uncapturable-reads");
+    }
+
+    /** The label code names the cause; the detail is its catalog text, with the next step. No review starts. */
+    private void refused(Map<String, String> body, String code) {
+        start(body)
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.TRIAL_REFUSED.uri().toString())
+                .jsonPath("$.label.code")
+                .isEqualTo(code)
+                .jsonPath("$.detail")
+                .isEqualTo(MentoringCopy.text(code));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isZero();
+    }
+
+    /** Rewrites the current version as a stored version can hold it: authoring refuses each of these definitions. */
+    private void redefine(String path, String value) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            int rewritten = jdbc.update(
+                    "UPDATE practice_version SET definition = jsonb_set(definition, CAST(? AS text[]), CAST(? AS jsonb))"
+                            + " WHERE id = ?",
+                    path,
+                    value,
+                    course.practice().getCurrentVersion().getId());
+            assertThat(rewritten).isEqualTo(1);
+        });
     }
 
     private Map<String, String> trialOf(long itemId, @Nullable UUID versionId) {

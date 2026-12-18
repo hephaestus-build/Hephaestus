@@ -15,12 +15,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { type ProjectComparisonState, ProjectReviewComparison } from "./ProjectReviewComparison";
 import type {
+	TeamChoicePoint as TeamChoicePointData,
 	TeamCitation,
 	TeamEntryData,
 	TeamMemberWords,
 	TeamQuestionAnswerState,
 } from "./team-place-entries";
 import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
+import { TeamChoicePoint } from "./TeamChoicePoint";
 import { TeamCitations } from "./TeamCitations";
 import { TeamMemberMessage } from "./TeamMemberMessage";
 import { TeamMentorMessage } from "./TeamMentorMessage";
@@ -63,12 +65,20 @@ export type ProjectReviewState = PanelState<{
 
 export type ProjectProblem = ProjectObservation["problems"][number];
 
+/** The element that names a problem. A choice moves focus here when it opens the problem's form. */
+export const problemAnchorId = (problemId: string) => `problem-${problemId}`;
+
 export interface ProjectReviewPageProps {
 	state: ProjectReviewState;
 	/** The team's decisions, below the observations. Only a review whose content is shown has them. */
 	decisions?: ReactNode;
 	/** What a member does about one problem, such as opening the form that records a decision on it. */
 	problemDecision?: (problem: ProjectProblem, observation: ProjectObservation) => ReactNode;
+	/**
+	 * What a member does about a choice that Hephaestus offers: opens the form that records a decision on the choice's
+	 * problem. Nothing when the page has no form for that problem, so the choice shows its options without a button.
+	 */
+	choiceAction?: (choicePoint: TeamChoicePointData) => (() => void) | undefined;
 	/** Withdraws the reviewed version. Shown only while the version's content is. */
 	withdraw?: ReactElement;
 	/** The form that asks Hephaestus in the discussion. Shown below the messages once they have loaded. */
@@ -86,6 +96,7 @@ export function ProjectReviewPage({
 	state,
 	decisions,
 	problemDecision,
+	choiceAction,
 	withdraw,
 	askQuestion,
 	memberMessageAction,
@@ -100,6 +111,7 @@ export function ProjectReviewPage({
 						state={state}
 						decisions={decisions}
 						problemDecision={problemDecision}
+						choiceAction={choiceAction}
 						withdraw={withdraw}
 						askQuestion={askQuestion}
 						memberMessageAction={memberMessageAction}
@@ -121,12 +133,19 @@ function ReviewBody({
 	state,
 	decisions,
 	problemDecision,
+	choiceAction,
 	withdraw,
 	askQuestion,
 	memberMessageAction,
 }: Pick<
 	ProjectReviewPageProps,
-	"state" | "decisions" | "problemDecision" | "withdraw" | "askQuestion" | "memberMessageAction"
+	| "state"
+	| "decisions"
+	| "problemDecision"
+	| "choiceAction"
+	| "withdraw"
+	| "askQuestion"
+	| "memberMessageAction"
 >) {
 	if (state.status === "loading") {
 		return (
@@ -187,6 +206,7 @@ function ReviewBody({
 					>
 						<Discussion
 							state={state.discussion}
+							choiceAction={choiceAction}
 							askQuestion={askQuestion}
 							memberMessageAction={memberMessageAction}
 						/>
@@ -210,11 +230,12 @@ const ANSWER_STATE_TEXT: Readonly<Record<TeamQuestionAnswerState, string>> = {
 
 function Discussion({
 	state,
+	choiceAction,
 	askQuestion,
 	memberMessageAction,
 }: { state: ProjectDiscussionState } & Pick<
 	ProjectReviewPageProps,
-	"askQuestion" | "memberMessageAction"
+	"choiceAction" | "askQuestion" | "memberMessageAction"
 >) {
 	const keepFocusOnDiscussion = useFocusOnLeave(DISCUSSION_HEADING_ID);
 	switch (state.status) {
@@ -252,7 +273,14 @@ function Discussion({
 											)}
 										</TeamMemberMessage>
 									) : (
-										<TeamMentorMessage message={entry.message} />
+										<TeamMentorMessage message={entry.message}>
+											{entry.message.choicePoint !== undefined && (
+												<ChoicePoint
+													choicePoint={entry.message.choicePoint}
+													choiceAction={choiceAction}
+												/>
+											)}
+										</TeamMentorMessage>
 									)}
 								</div>
 							))}
@@ -263,6 +291,18 @@ function Discussion({
 			);
 		}
 	}
+}
+
+function ChoicePoint({
+	choicePoint,
+	choiceAction,
+}: {
+	choicePoint: TeamChoicePointData;
+	choiceAction: ProjectReviewPageProps["choiceAction"];
+}) {
+	return (
+		<TeamChoicePoint choicePoint={choicePoint} onRecordDecision={choiceAction?.(choicePoint)} />
+	);
 }
 
 /** Where Hephaestus's answer to a question stands, and what the reader can do with the message. */
@@ -329,7 +369,14 @@ function Observations({
 								<ul className="list-disc ps-5 text-sm">
 									{observation.problems.map((problem) => (
 										<li key={problem.id}>
-											<span dir="auto">{problem.summary}</span>
+											<span
+												id={problemAnchorId(problem.id)}
+												tabIndex={-1}
+												dir="auto"
+												className="rounded-sm focus:ring-2 focus:ring-ring focus-visible:outline-hidden"
+											>
+												{problem.summary}
+											</span>
 											{problemDecision !== undefined && (
 												<div className="my-2">{problemDecision(problem, observation)}</div>
 											)}

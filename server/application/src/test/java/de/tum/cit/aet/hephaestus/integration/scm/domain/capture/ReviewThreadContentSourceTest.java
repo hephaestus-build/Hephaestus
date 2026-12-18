@@ -15,12 +15,15 @@ import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
@@ -69,6 +72,9 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     @Mock
     private DeliveredPullRequestCommentLookup deliveredComments;
 
+    @Mock
+    private IdentityProviderLookup providerLookup;
+
     private ReviewThreadContentSource provider;
 
     @BeforeEach
@@ -76,7 +82,12 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         var pull = new PullRequest();
         pull.setDiscussionReadWhole(true);
         provider = new ReviewThreadContentSource(
-                objectMapper, pullRequestRepository, threadRepository, reviewRepository, deliveredComments);
+                objectMapper,
+                pullRequestRepository,
+                threadRepository,
+                reviewRepository,
+                deliveredComments,
+                new ErasedGitLabReviews(reviewRepository, providerLookup));
         lenient()
                 .when(deliveredComments.findForPullRequest(anyLong(), anyLong(), any()))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of()));
@@ -421,6 +432,34 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         // no per-row "effective"/"superseded" flag. Raw rows only; the agent judges.
         assertThat(out.has("changesRequestedUnaddressed")).isFalse();
         assertThat(decisions.get(0).has("superseded")).isFalse();
+    }
+
+    /** An erased reviewer's GitLab approval has no author: it is no one's decision, so the capture lists none (#6209). */
+    @Test
+    void shouldLeaveAnErasedReviewersGitLabApprovalOutOfTheDecisions() throws Exception {
+        PullRequestReview erased =
+                review(PullRequestReview.State.APPROVED, "gone", Instant.parse("2025-06-01T10:00:00Z"));
+        erased.setId(41L);
+        erased.setAuthor(null);
+        PullRequestReview live =
+                review(PullRequestReview.State.APPROVED, "reviewer-a", Instant.parse("2025-06-01T11:00:00Z"));
+        live.setId(42L);
+        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), any(), any()))
+                .thenReturn(List.of(erased, live));
+        when(providerLookup.findByType(IdentityProviderType.GITLAB))
+                .thenReturn(List.of(new IdentityProviderLookup.Provider(
+                        7L, IdentityProviderType.GITLAB, "https://gitlab.example")));
+        when(reviewRepository.findAuthorlessIds(List.of(41L), List.of(7L))).thenReturn(List.of(41L));
+
+        Map<String, byte[]> files = new HashMap<>();
+        files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
+                .files());
+
+        JsonNode decisions = objectMapper.readTree(files.get(FILE_KEY)).get("reviewDecisions");
+        assertThat(decisions)
+                .singleElement()
+                .satisfies(decision ->
+                        assertThat(decision.path("author").asString()).isEqualTo("reviewer-a"));
     }
 
     @Test

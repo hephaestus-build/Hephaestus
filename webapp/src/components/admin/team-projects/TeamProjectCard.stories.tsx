@@ -1,7 +1,15 @@
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { ADA, GRACE, WAYFINDING } from "./fixtures";
+import {
+	ADA,
+	ALL_STOPPED,
+	GRACE,
+	OFFERED,
+	PRACTICES,
+	WAYFINDING,
+	WITH_STOPPED_PRACTICE,
+} from "./fixtures";
 import { TeamProjectCard } from "./TeamProjectCard";
 
 const meta = preview.meta({
@@ -14,6 +22,9 @@ const meta = preview.meta({
 		onAddMember: fn(),
 		onRemoveMember: fn(),
 		onRemoveTeam: fn(),
+		practices: PRACTICES,
+		onOfferSetup: fn(),
+		onWithdrawSetup: fn(),
 	},
 });
 
@@ -80,5 +91,75 @@ export const WriteError = meta.story({
 		await expect(
 			canvas.getByText("Your last change to this team was not saved. Try again."),
 		).toBeVisible();
+	},
+});
+
+/** No setup: the card says so and offers one. */
+export const NoReviewSetup = meta.story({
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByText(/No review setup\./u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Withdraw review setup" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Offer a review setup" }));
+		await expect(args.onOfferSetup).toHaveBeenCalledWith(args.team);
+	},
+});
+
+/** An offered setup names each practice and who reviews it. Replacing and withdrawing both start from the card. */
+export const OfferedReviewSetup = meta.story({
+	args: { team: OFFERED },
+	play: async ({ args, canvas }) => {
+		const list = within(canvas.getByRole("list", { name: /Practices in the review setup/u }));
+		await expect(list.getByText("Board clarity")).toBeVisible();
+		await expect(list.getByText("Meaningful labels")).toBeVisible();
+		await expect(list.getAllByText("Reviewed by Hephaestus")).toHaveLength(2);
+		await userEvent.click(canvas.getByRole("button", { name: "Replace review setup" }));
+		await expect(args.onOfferSetup).toHaveBeenCalledWith(OFFERED);
+		await userEvent.click(canvas.getByRole("button", { name: "Withdraw review setup" }));
+		await expect(args.onWithdrawSetup).toHaveBeenCalledWith(OFFERED);
+	},
+});
+
+/** A practice that people review stays in the setup, and the card says Hephaestus gives no review for it. */
+export const ReviewSetupWithStoppedPractice = meta.story({
+	args: { team: WITH_STOPPED_PRACTICE },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Reviewed by People")).toBeVisible();
+		await expect(
+			canvas.getByText("Hephaestus gives no review for this practice. A review request skips it."),
+		).toBeVisible();
+		await expect(canvas.queryByText(/reviews none of these practices/u)).toBeNull();
+	},
+});
+
+/** When Hephaestus reviews none of the setup's practices, a review request is refused, and the card says so. */
+export const ReviewSetupWithoutAnyReview = meta.story({
+	args: { team: ALL_STOPPED },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				"Hephaestus reviews none of these practices, so a review request is refused.",
+			),
+		).toBeVisible();
+	},
+});
+
+/** A withdrawal that the server refused leaves the setup on the card and says the change was not saved. */
+export const WithdrawFailed = meta.story({
+	args: { team: OFFERED, writeError: true },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Your last change to this team was not saved. Try again."),
+		).toBeVisible();
+		await expect(canvas.getByText("Board clarity")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Withdraw review setup" })).toBeEnabled();
+	},
+});
+
+/** While a change is in flight, the setup's controls start no second one. */
+export const ReviewSetupPending = meta.story({
+	args: { team: OFFERED, pending: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Replace review setup" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Withdraw review setup" })).toBeDisabled();
 	},
 });

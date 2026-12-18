@@ -42,7 +42,8 @@ public abstract class BaseGitServiceEntity {
     protected Long id;
 
     /**
-     * The provider's original numeric ID (always stored as a positive value).
+     * The provider's original numeric ID, stored as a positive value. One exception: the erasure replaces the ID of an
+     * erased person's GitLab review with {@code -id}, because GitLab sync derived it from that person's user ID.
      * <p>
      * Combined with {@link #provider}, this uniquely identifies the entity
      * across all provider instances.

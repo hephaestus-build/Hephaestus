@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.integration.core.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.Label;
@@ -58,6 +59,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitLabIssueProcessor.class);
 
     private final IssueRepository issueRepository;
+    private final IssueWriter issueWriter;
     private final MilestoneRepository milestoneRepository;
     private final IssueTypeRepository issueTypeRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -66,6 +68,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     public GitLabIssueProcessor(
             GitLabUserService gitLabUserService,
             IssueRepository issueRepository,
+            IssueWriter issueWriter,
             MilestoneRepository milestoneRepository,
             IssueTypeRepository issueTypeRepository,
             UserRepository userRepository,
@@ -75,6 +78,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             GitLabItemIdentity identity) {
         super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
         this.issueRepository = issueRepository;
+        this.issueWriter = issueWriter;
         this.milestoneRepository = milestoneRepository;
         this.issueTypeRepository = issueTypeRepository;
         this.eventPublisher = eventPublisher;
@@ -397,13 +401,14 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         Long issueTypeId = resolveIssueTypeId(data.typeName(), repository);
 
         Instant now = Instant.now();
-        int written = issueRepository.upsertCore(
+        var write = issueWriter.writeReusableNumber(new IssueWriter.Snapshot(
                 nativeId,
                 providerId,
+                repository.getId(),
                 issueNumber,
                 Objects.requireNonNullElse(sanitize(data.title()), ""),
                 sanitize(data.description()),
-                issueState.name(),
+                issueState,
                 stateReason,
                 data.webUrl(),
                 null, // GitLab omits locking; null preserves the stored value through COALESCE.
@@ -413,24 +418,16 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                 parseGitLabTimestamp(data.createdAt()),
                 parseGitLabTimestamp(data.updatedAt()),
                 author != null ? author.getId() : null,
-                repository.getId(),
                 milestoneId,
-                issueTypeId,
-                null, // parentIssueId
-                null, // subIssuesTotal
-                null, // subIssuesCompleted
-                null, // subIssuesPercentCompleted
-                /* sameItemOnly= */ true);
+                issueTypeId));
 
-        Issue issue = issueRepository
-                .findByRepositoryIdAndNumber(repository.getId(), issueNumber)
-                .orElse(null);
+        Issue issue = write.stored().orElse(null);
 
         if (issue == null) {
             return new GitLabItemWrite.Skipped<>();
         }
 
-        if (written == 0) {
+        if (!write.applied()) {
             // Another issue can have taken the empty number since the lock found none; the guarded write refused it.
             if (identity.refuses(
                     GitLabItemIdentity.Path.ISSUE_SYNC,
@@ -626,13 +623,14 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         Long providerId = Objects.requireNonNull(repository.getProvider().getId());
 
         Instant now = Instant.now();
-        int written = issueRepository.upsertCore(
+        var write = issueWriter.writeReusableNumber(new IssueWriter.Snapshot(
                 nativeId,
                 providerId,
+                repository.getId(),
                 issueNumber,
                 Objects.requireNonNullElse(sanitize(title), ""),
                 sanitize(description),
-                issueState.name(),
+                issueState,
                 stateReason,
                 htmlUrl,
                 null, // locked — not in webhook, null lets COALESCE preserve existing or default
@@ -642,22 +640,14 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                 parseGitLabTimestamp(createdAt),
                 parseGitLabTimestamp(updatedAt),
                 author != null ? author.getId() : null,
-                repository.getId(),
                 milestoneId,
-                issueTypeId,
-                null,
-                null,
-                null,
-                null,
-                /* sameItemOnly= */ true);
+                issueTypeId));
 
-        Issue issue = issueRepository
-                .findByRepositoryIdAndNumber(repository.getId(), issueNumber)
-                .orElse(null);
+        Issue issue = write.stored().orElse(null);
 
         if (issue != null) {
             // Another issue can have taken the empty number since the lock found none; the guarded write refused it.
-            if (written == 0) {
+            if (!write.applied()) {
                 identity.refuses(
                         GitLabItemIdentity.Path.ISSUE_WEBHOOK,
                         repository.getId(),

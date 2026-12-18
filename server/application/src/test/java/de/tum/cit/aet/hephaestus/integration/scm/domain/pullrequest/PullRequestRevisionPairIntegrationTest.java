@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
@@ -17,6 +18,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,7 +41,27 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
-    private record Fixture(long providerId, long authorId, long repositoryId) {}
+    private record Fixture(long providerId, long authorId, long repositoryId, PullRequestChange.Numbering numbering) {}
+
+    // Exercise the SQL guard directly, as when another transaction inserts after an empty lookup.
+    @ParameterizedTest
+    @CsvSource({"4001, -1", "4002, 1"})
+    void shouldReturnTheStoredPairWhenTheVersionIsOlderOrTheNumberBelongsToAnotherItem(
+            long nativeId, long secondsNewer) {
+        Fixture fixture = createFixture(IdentityProviderType.GITLAB);
+        PullRequest before = read(fixture);
+        Instant version = Objects.requireNonNull(before.getUpdatedAt()).plusSeconds(secondsNewer);
+        var change = change(
+                fixture, nativeId, version, new PullRequestChange.Revision("feature", "main", "new-head", "new-base"));
+
+        var result = change.upsert(pullRequests, Instant.now());
+
+        assertThat(result.written()).isFalse();
+        assertThat(result.stored().getId()).isEqualTo(before.getId());
+        assertThat(result.stored().getNativeId()).isEqualTo(4001L);
+        assertThat(result.stored().getHeadRefOid()).isEqualTo("old-head");
+        assertThat(result.stored().getBaseRefOid()).isEqualTo("old-base");
+    }
 
     @ParameterizedTest
     @EnumSource(
@@ -153,7 +175,10 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         Fixture fixture = new Fixture(
                 Objects.requireNonNull(provider.getId()),
                 Objects.requireNonNull(author.getId()),
-                Objects.requireNonNull(repository.getId()));
+                Objects.requireNonNull(repository.getId()),
+                providerType == IdentityProviderType.GITLAB
+                        ? PullRequestChange.Numbering.REUSABLE
+                        : PullRequestChange.Numbering.STABLE);
         upsert(fixture, "old-head", "old-base");
         return fixture;
     }
@@ -164,41 +189,30 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
 
     private void upsert(Fixture fixture, @Nullable String head, @Nullable String base, @Nullable String target) {
         Instant now = Instant.now();
-        pullRequests.upsertCore(
-                4001L,
-                fixture.providerId(),
-                42,
+        var change = change(fixture, 4001L, now, new PullRequestChange.Revision("feature", target, head, base));
+        assertThat(change.upsert(pullRequests, now).written()).isTrue();
+    }
+
+    private PullRequestChange change(
+            Fixture fixture, long nativeId, Instant version, PullRequestChange.Revision revision) {
+        return new PullRequestChange(
+                new PullRequestChange.Identity(
+                        fixture.providerId(), nativeId, fixture.repositoryId(), 42, fixture.numbering()),
                 "Pull request",
                 "body",
-                "OPEN",
-                null,
+                Issue.State.OPEN,
                 "https://scm.example/owner/repo/pull/42",
                 false,
+                version,
+                version,
                 null,
-                0,
-                now,
-                now,
-                now,
                 fixture.authorId(),
-                fixture.repositoryId(),
-                null,
                 null,
                 false,
-                false,
-                1,
-                2,
-                1,
-                1,
-                null,
-                null,
-                null,
-                "feature",
-                target,
-                head,
-                base,
-                null,
-                null,
-                /* sameItemOnly= */ false);
+                new PullRequestChange.Merge(false, null, null, null),
+                revision,
+                new PullRequestChange.Counts(0, 1, 2, 1, 1),
+                PullRequestChange.Readiness.OMITTED);
     }
 
     private PullRequest read(Fixture fixture) {

@@ -267,6 +267,27 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                 .isEqualTo("COMMENTED");
     }
 
+    /**
+     * Erased reviewers' GitLab approvals have no author and sort with the standing approvals. A full page of them ahead
+     * of a live approval leaves that approval unread, so the list says it is cut and claims no missing approval (#6209).
+     */
+    @Test
+    void shouldCallTheReviewsCutWhenErasedApprovalsFillThePageAheadOfALiveOne() {
+        PullRequest mr = mergeRequest(course, 26, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
+        review(mr, tutor, PullRequestReview.State.APPROVED, "", at("09:00"));
+        for (int minute = 10; minute < 40; minute++) {
+            PullRequestReview erased = review(mr, tutor, PullRequestReview.State.APPROVED, "", at("10:" + minute));
+            erased.setAuthor(null);
+            erased.setNativeId(-Objects.requireNonNull(erased.getId()));
+            reviewRepository.save(erased);
+        }
+
+        JsonNode entry = inspect(mr);
+
+        assertThat(entry.path("latestReviewsStatus").asString()).isEqualTo("TRUNCATED");
+        assertThat(entry.path("latestReviews")).isEmpty();
+    }
+
     @Test
     void shouldReportAGreenMergeRequestWithNoReviewerNotes() {
         PullRequest mr = mergeRequest(course, 2, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);

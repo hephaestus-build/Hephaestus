@@ -127,9 +127,13 @@ class ReviewPlanner {
                     .orElseThrow(() -> new ReviewRequestRejected(
                             ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "Select a practice of this workspace."));
             selected = switch (gate.trial(workspace, pinned, practice, version(request, practice))) {
-                case GateDecision.Skip skip ->
-                    throw new ReviewRequestRejected(
-                            ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.reason(), skip.eventReason());
+                case GateDecision.Skip skip -> {
+                    var refusal = skip.trialRefusal();
+                    throw refusal != null
+                            ? ReviewRequestRejected.trialRefused(refusal)
+                            : new ReviewRequestRejected(
+                                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.reason(), skip.eventReason());
+                }
                 case GateDecision.Run run -> run.matchedPractices();
             };
             gated = selected;

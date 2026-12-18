@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestChange;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.RequestedReviewer;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.ReviewDecision;
@@ -766,60 +767,51 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         if (closedAtTimestamp == null && isMerged) {
             closedAtTimestamp = mergedAtTimestamp;
         }
-        int written = 0;
-        if (!sameVersion) {
-            written = pullRequestRepository.upsertCore(
-                    nativeId,
-                    providerId,
-                    mrNumber,
-                    Objects.requireNonNullElse(sanitize(data.title()), ""),
-                    sanitize(data.description()),
-                    mrState.name(),
-                    null, // stateReason
+        PullRequest pr;
+        if (sameVersion) {
+            pr = existingOpt.orElseThrow();
+        } else {
+            var change = new PullRequestChange(
+                    new PullRequestChange.Identity(
+                            providerId, nativeId, repositoryId, mrNumber, PullRequestChange.Numbering.REUSABLE),
+                    data.title(),
+                    data.description(),
+                    mrState,
                     data.webUrl(),
                     data.discussionLocked(),
-                    closedAtTimestamp,
-                    data.commentsCount(),
-                    now,
                     parseGitLabTimestamp(data.createdAt()),
                     fetchedUpdatedAt,
+                    closedAtTimestamp,
                     author != null ? author.getId() : null,
-                    repository.getId(),
                     milestoneId,
-                    mergedAtTimestamp,
                     data.draft(),
-                    isMerged,
-                    data.commitCount(),
-                    data.additions(),
-                    data.deletions(),
-                    data.fileCount(),
-                    null,
-                    null,
-                    null, // mergeable: likewise
-                    data.sourceBranch(),
-                    data.targetBranch(),
-                    data.diffHeadSha(),
-                    null, // baseRefOid: recorded with the review snapshot below, as for mergeable
-                    mergeUser != null ? mergeUser.getId() : null,
-                    data.mergeCommitSha(),
-                    /* sameItemOnly= */ true);
-        }
-
-        PullRequest pr = sameVersion
-                ? existingOpt.orElseThrow()
-                : pullRequestRepository
-                        .findByRepositoryIdAndNumber(repository.getId(), mrNumber)
-                        .orElseThrow(() -> new IllegalStateException(
-                                "PullRequest not found after upsert: nativeId=" + nativeId + ", iid=" + data.iid()));
-
-        if (!sameVersion && written == 0) {
-            // Another merge request can have taken the empty number since the lock found none; the guarded write
-            // refused it.
-            if (identity.refuses(
-                    GitLabItemIdentity.Path.MERGE_REQUEST_SYNC, repositoryId, mrNumber, pr.getNativeId(), nativeId)) {
-                return new GitLabItemWrite.HeldByAnother<>();
+                    new PullRequestChange.Merge(
+                            isMerged,
+                            mergedAtTimestamp,
+                            mergeUser != null ? mergeUser.getId() : null,
+                            data.mergeCommitSha()),
+                    // Only the accepted review snapshot below may supply the base and readiness.
+                    new PullRequestChange.Revision(data.sourceBranch(), data.targetBranch(), data.diffHeadSha(), null),
+                    new PullRequestChange.Counts(
+                            data.commentsCount(),
+                            data.commitCount(),
+                            data.additions(),
+                            data.deletions(),
+                            data.fileCount()),
+                    PullRequestChange.Readiness.OMITTED);
+            var result = change.upsert(pullRequestRepository, now);
+            pr = result.stored();
+            if (!result.written()) {
+                if (identity.refuses(
+                        GitLabItemIdentity.Path.MERGE_REQUEST_SYNC,
+                        repositoryId,
+                        mrNumber,
+                        pr.getNativeId(),
+                        nativeId)) {
+                    return new GitLabItemWrite.HeldByAnother<>();
+                }
+                return new GitLabItemWrite.Stored<>(pr);
             }
-            return new GitLabItemWrite.Stored<>(pr);
         }
         pr.setProvider(repository.getProvider());
 
@@ -1022,48 +1014,29 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         if (closedAtTimestamp == null && isMerged) {
             closedAtTimestamp = mergedAtTimestamp;
         }
-        int written = pullRequestRepository.upsertCore(
-                nativeId,
-                providerId,
-                mrNumber,
-                Objects.requireNonNullElse(sanitize(title), ""),
-                sanitize(description),
-                mrState.name(),
-                null,
+        var change = new PullRequestChange(
+                new PullRequestChange.Identity(
+                        providerId, nativeId, repository.getId(), mrNumber, PullRequestChange.Numbering.REUSABLE),
+                title,
+                description,
+                mrState,
                 htmlUrl,
-                null, // isLocked: not in webhook — null lets COALESCE preserve existing or default
-                closedAtTimestamp,
-                null, // Webhooks omit comment counts; null preserves the stored value through COALESCE.
-                now, // lastSyncAt
+                null, // Webhooks omit the discussion lock.
                 parseGitLabTimestamp(createdAt),
                 parseGitLabTimestamp(updatedAt),
+                closedAtTimestamp,
                 author != null ? author.getId() : null,
-                repository.getId(),
                 milestoneId,
-                mergedAtTimestamp,
                 draft,
-                isMerged,
-                null,
-                null,
-                null,
-                null, // Webhooks omit change counts; null preserves stored values.
-                null,
-                null,
-                null, // reviewDecision, mergeStateStatus, mergeable — not in webhook
-                sourceBranch,
-                targetBranch,
-                headRefOid,
-                null, // A changed head without a provider base invalidates the stored diff pair.
-                mergedBy != null ? mergedBy.getId() : null,
-                mergeCommitSha, // An absent merge commit must preserve the stored value.
-                /* sameItemOnly= */ true);
+                new PullRequestChange.Merge(
+                        isMerged, mergedAtTimestamp, mergedBy != null ? mergedBy.getId() : null, mergeCommitSha),
+                new PullRequestChange.Revision(sourceBranch, targetBranch, headRefOid, null),
+                PullRequestChange.Counts.OMITTED,
+                PullRequestChange.Readiness.OMITTED);
+        var result = change.upsert(pullRequestRepository, now);
+        PullRequest pr = result.stored();
 
-        PullRequest pr = pullRequestRepository
-                .findByRepositoryIdAndNumber(repository.getId(), mrNumber)
-                .orElseThrow(() -> new IllegalStateException(
-                        "PullRequest not found after upsert: nativeId=" + nativeId + ", number=" + mrNumber));
-
-        if (written == 0) {
+        if (!result.written()) {
             // Another merge request can have taken the empty number since the lock found none; the guarded write
             // refused it.
             identity.refuses(

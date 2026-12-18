@@ -284,6 +284,25 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
         }
 
         @Test
+        void shouldKeepSyncedCountsWhenANewerWebhookOmitsThem() throws Exception {
+            var synced = mergeRequestProcessor.processFromSync(
+                    syncedMergeRequest(true, "MERGEABLE", List.of(), List.of()),
+                    ProcessingContext.forSync(null, savedRepo));
+            PullRequest before = Objects.requireNonNull(synced.item());
+            assertThat(before.getCommits()).isOne();
+
+            receive(update("2026-01-31 19:12:00 +0100", "Edited\u0000 description"));
+
+            PullRequest after = pullRequestRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR2_IID)
+                    .orElseThrow();
+            assertThat(after.getId()).isEqualTo(before.getId());
+            assertThat(after.getNativeId()).isEqualTo(NATIVE_MR2_ID);
+            assertThat(after.getBody()).isEqualTo("Edited description");
+            assertThat(after.getCommits()).isOne();
+        }
+
+        @Test
         void shouldReportAnEditedDescriptionButNotAnUpdateThatLeftTheTextAlone() throws Exception {
             receive(update("2026-01-31 19:04:04 +0100", null));
             eventListener.clear();

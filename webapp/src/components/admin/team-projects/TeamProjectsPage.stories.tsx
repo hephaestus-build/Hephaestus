@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { ADA, ALAN, EMPTY_TEAM, GRACE, WAYFINDING } from "./fixtures";
+import { ADA, ALAN, EMPTY_TEAM, GRACE, OFFERED, PRACTICES, WAYFINDING } from "./fixtures";
 import { TeamProjectsPage } from "./TeamProjectsPage";
 
 const meta = preview.meta({
@@ -13,12 +13,15 @@ const meta = preview.meta({
 			status: "ready",
 			teams: [WAYFINDING, EMPTY_TEAM],
 			workspaceMembers: [ADA, ALAN, GRACE],
+			practices: PRACTICES,
 		},
 		mentor: { enabled: true, pending: false, onChange: fn() },
 		onCreate: fn(),
 		onAddMember: fn(),
 		onRemoveMember: fn(),
 		onRemoveTeam: fn(),
+		onOfferSetup: fn(),
+		onWithdrawSetup: fn(),
 	},
 	decorators: [
 		(Story) => (
@@ -101,7 +104,7 @@ export const Error = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { state: { status: "ready", teams: [], workspaceMembers: [ADA] } },
+	args: { state: { status: "ready", teams: [], workspaceMembers: [ADA], practices: PRACTICES } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No team projects yet" })).toBeVisible();
 	},
@@ -165,5 +168,26 @@ export const ChangesToSeveralTeams = meta.story({
 			empty.getByText("Your last change to this team was not saved. Try again."),
 		).toBeVisible();
 		await expect(empty.getByRole("button", { name: "Remove team project" })).toBeEnabled();
+	},
+});
+
+/** A team with an offered setup shows its practices, and a team without one offers it. */
+export const ReviewSetups = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			teams: [OFFERED, EMPTY_TEAM],
+			workspaceMembers: [ADA, ALAN, GRACE],
+			practices: PRACTICES,
+		},
+	},
+	play: async ({ args, canvas }) => {
+		const offered = within(canvas.getByRole("article", { name: "Team Wayfinding" }));
+		await expect(offered.getByText("Board clarity")).toBeVisible();
+		await userEvent.click(offered.getByRole("button", { name: "Withdraw review setup" }));
+		await expect(args.onWithdrawSetup).toHaveBeenCalledWith(OFFERED);
+		const bare = within(canvas.getByRole("article", { name: "Team Canteen" }));
+		await userEvent.click(bare.getByRole("button", { name: "Offer a review setup" }));
+		await expect(args.onOfferSetup).toHaveBeenCalledWith(EMPTY_TEAM);
 	},
 });

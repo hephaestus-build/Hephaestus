@@ -93,6 +93,12 @@ final class RunnerEnd {
         return parts.matches() && ERRORS.contains(parts.group(2)) ? cause : null;
     }
 
+    /** The queued job's failure message, with its last attempt's crash when one was recorded. */
+    static String retriesExhausted(ReviewJob job) {
+        String why = describeProgramFailure(job.getCapture(), job.spentAttempts() - 1);
+        return why == null ? ReviewRunKind.RETRIES_EXHAUSTED : ReviewRunKind.RETRIES_EXHAUSTED + " " + why;
+    }
+
     /**
      * Why the attempts ended, for a job whose retries ran out; null when the review programs of the attempt that spent
      * the last retry did not record a crash. The record names the retries spent before its attempt ({@code spent}), not

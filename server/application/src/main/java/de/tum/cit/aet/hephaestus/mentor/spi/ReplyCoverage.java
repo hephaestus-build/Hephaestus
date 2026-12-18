@@ -9,8 +9,8 @@ import java.util.UUID;
  * its sources. Each row belongs to the mentor request of its source and goes with it, so an erasure of the request
  * removes it.
  *
- * <p>A source key is {@code slack:<team>:<channel>:<ts>}. Every method runs in the caller's transaction, on the server
- * role, and takes a source's row lock in ascending source-key order.
+ * <p>A source key is {@code slack:<team>:<channel>:<ts>}. {@link #cover} runs in the caller's transaction, on the
+ * server role, and locks each source's mentor request in ascending source-key order.
  */
 public interface ReplyCoverage {
 
@@ -27,7 +27,4 @@ public interface ReplyCoverage {
 
     /** Covers {@code sources}, at most 10, with the effect that has {@code deliveryKey}. All or nothing; never throws for a conflict. */
     Cover cover(long workspaceId, String deliveryKey, List<Source> sources);
-
-    /** Records the receipt's post {@code ts} on every row of {@code deliveryKey}. */
-    void markPosted(long workspaceId, String deliveryKey, String postTs);
 }

@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796895821853-1" author="hephaestus">
+        <comment>Replace old GitLab review IDs and remove retained copies of them. Rollback cannot restore erased identifiers or files.</comment>
+        <sql splitStatements="false"><![CDATA[
+DO $correction$
+DECLARE
+    provider record;
+    corrected bigint;
+    provider_ids jsonb;
+    old_reviews jsonb := '[]'::jsonb;
+    matched_counts jsonb;
+    counts record;
+BEGIN
+    FOR provider IN
+        SELECT p.id, row_number() OVER (ORDER BY p.id) AS ordinal
+        FROM identity_provider p WHERE p.type = 'GITLAB' ORDER BY p.id
+    LOOP
+        WITH old_ids AS MATERIALIZED (
+            SELECT r.id, r.native_id FROM pull_request_review r
+            WHERE r.provider_id = provider.id AND r.native_id > 0 AND r.author_id IS NULL
+        ), rewritten AS (
+            UPDATE pull_request_review r SET native_id = -r.id FROM old_ids o WHERE r.id = o.id
+            RETURNING r.provider_id, o.native_id
+        )
+        SELECT count(*), COALESCE(jsonb_agg(to_jsonb(rewritten)), '[]'::jsonb)
+        INTO corrected, provider_ids FROM rewritten;
+        old_reviews := old_reviews || provider_ids;
+        RAISE NOTICE 'GitLab provider ordinal %: corrected review count %', provider.ordinal, corrected;
+    END LOOP;
+    IF old_reviews = '[]'::jsonb THEN RETURN; END IF;
+
+    WITH item_providers AS (
+        SELECT i.id, i.workspace_id, pr.provider_id
+        FROM item i
+        LEFT JOIN item parent ON parent.id = i.parent_id AND parent.workspace_id = i.workspace_id
+        JOIN issue pr ON pr.id = CASE
+            WHEN i.kind = 'scm.pull_request' THEN i.source_id
+            WHEN i.kind = 'scm.pull_request_review' AND parent.kind = 'scm.pull_request' THEN parent.source_id
+        END
+    ), job_providers AS (
+        SELECT j.id, j.workspace_id, p.provider_id
+        FROM review_job j
+        JOIN review r ON r.id = j.review_id AND r.workspace_id = j.workspace_id
+        JOIN item_providers p ON p.id = r.item_id AND p.workspace_id = r.workspace_id
+    ), files AS MATERIALIZED (
+        SELECT 'attempt' AS form, f.job_id, f.workspace_id, f.attempt, NULL::uuid AS copy_id,
+            NULL::uuid AS review_id, NULL::bigint AS practice_id, NULL::bigint AS item_id, f.path,
+            convert_from(f.content, 'UTF8') AS content,
+            NULLIF(convert_from(m.content, 'UTF8')::jsonb->>'provider_id', '') AS metadata_provider,
+            p.provider_id
+        FROM review_attempt_input f
+        LEFT JOIN review_attempt_input m ON m.job_id = f.job_id AND m.workspace_id = f.workspace_id
+            AND m.attempt = f.attempt AND m.run_id = f.run_id
+            AND m.path = regexp_replace(f.path, 'review_threads\.json$', 'metadata.json')
+        LEFT JOIN job_providers p ON p.id = f.job_id AND p.workspace_id = f.workspace_id
+        WHERE f.path LIKE '%/review_threads.json'
+        UNION ALL
+        SELECT 'basis', b.job_id, b.workspace_id, b.admission_attempt, b.copy_id, NULL, NULL, NULL, f.key,
+            convert_from(decode(f.value, 'base64'), 'UTF8'),
+            CASE WHEN f.key LIKE '%/review_threads.json' THEN
+                NULLIF(convert_from(decode(b.payload->'files'->>regexp_replace(
+                    f.key, 'review_threads\.json$', 'metadata.json'), 'base64'), 'UTF8')::jsonb->>'provider_id', '')
+            END,
+            p.provider_id
+        FROM review_composition_basis b
+        CROSS JOIN LATERAL jsonb_each_text(COALESCE(b.payload->'files', '{}'::jsonb)) f
+        LEFT JOIN job_providers p ON p.id = b.job_id AND p.workspace_id = b.workspace_id
+        WHERE f.key LIKE '%/review_threads.json' OR (f.key LIKE 'context/staged/%.txt' AND EXISTS (
+            SELECT 1 FROM jsonb_array_elements(COALESCE(convert_from(decode(
+                b.payload->'files'->>'INDEX.json', 'base64'), 'UTF8')::jsonb->'citableTexts', '[]'::jsonb)) t
+            WHERE t->>'source' = 'scm.review-threads' AND t->>'path' LIKE '%/review_threads.json'
+              AND t->>'stagedPath' = f.key
+        ))
+        UNION ALL
+        SELECT 'staged', m.job_id, m.workspace_id, m.staged_attempt,
+            (m.staged_payload->'evidence'->>'copyId')::uuid, m.review_id, m.practice_id, m.item_id, f.key,
+            convert_from(decode(f.value, 'base64'), 'UTF8'), NULL, p.provider_id
+        FROM review_item m
+        CROSS JOIN LATERAL jsonb_each_text(COALESCE(m.staged_payload#>'{evidence,files}', '{}'::jsonb)) f
+        LEFT JOIN item_providers p ON p.id = m.item_id AND p.workspace_id = m.workspace_id
+        WHERE f.key LIKE 'context/staged/%.txt' AND EXISTS (
+            SELECT 1 FROM jsonb_array_elements(COALESCE(m.staged_payload#>'{evidence,citableTexts}', '[]'::jsonb)) t
+            WHERE t->>'source' = 'scm.review-threads' AND t->>'path' LIKE '%/review_threads.json'
+              AND t->>'stagedPath' = f.key
+        )
+    ), documents AS (
+        SELECT f.*, CASE WHEN pg_input_is_valid(f.content, 'jsonb') THEN f.content::jsonb END AS document,
+            COALESCE(f.metadata_provider, f.provider_id::text) AS source_provider
+        FROM files f
+    ), corrected_review_files AS MATERIALIZED (
+        SELECT f.form, f.job_id, f.workspace_id, f.attempt, f.copy_id, f.review_id, f.practice_id, f.item_id, f.path,
+            f.source_provider IS NULL AS provider_unproven
+        FROM documents f
+        WHERE EXISTS (
+            SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(f.document->'reviewDecisions') = 'array'
+                THEN f.document->'reviewDecisions' ELSE '[]'::jsonb END) decision
+            JOIN jsonb_to_recordset(old_reviews) AS ids(provider_id bigint, native_id bigint)
+                ON to_jsonb(ids.native_id) = decision->'nativeId'
+                AND (f.source_provider IS NULL OR ids.provider_id::text = f.source_provider)
+        )
+    ), revoked AS (
+        -- Revoke authority when removing bytes. Keep receipt coordinates for the server and sandbox cleanup.
+        UPDATE person_evidence_copy c SET state = 'ERASED'
+        WHERE EXISTS (SELECT 1 FROM corrected_review_files f
+            WHERE f.job_id = c.job_id AND f.workspace_id = c.workspace_id
+              AND (f.copy_id = c.id OR (f.form = 'attempt' AND f.attempt::text = c.payload->>'attempt')))
+    ), stopped AS (
+        -- The normal job/run cancellation records the reason when the server starts.
+        UPDATE review_job j SET capture = COALESCE(j.capture, '{}'::jsonb) || '{"inputsErased":true}'::jsonb
+        WHERE j.admission_digest IS NULL AND j.status IN ('QUEUED', 'RUNNING') AND EXISTS (
+            SELECT 1 FROM corrected_review_files f WHERE f.job_id = j.id AND f.workspace_id = j.workspace_id)
+    ), discarded AS (
+        DELETE FROM review_attempt_input i WHERE EXISTS (SELECT 1 FROM corrected_review_files f
+            WHERE f.form = 'attempt' AND f.job_id = i.job_id AND f.workspace_id = i.workspace_id AND f.attempt = i.attempt)
+    ), cleared_basis AS (
+        UPDATE review_composition_basis b SET payload = jsonb_set(b.payload, '{files}', (b.payload->'files') - f.paths)
+        FROM (SELECT job_id, workspace_id, array_agg(path) AS paths FROM corrected_review_files
+            WHERE form = 'basis' GROUP BY job_id, workspace_id) f
+        WHERE b.job_id = f.job_id AND b.workspace_id = f.workspace_id
+    ), cleared_staging AS (
+        UPDATE review_item m SET staged_payload = jsonb_set(m.staged_payload, '{evidence,files}',
+            (m.staged_payload#>'{evidence,files}') - f.paths)
+        FROM (SELECT review_id, workspace_id, practice_id, item_id, array_agg(path) AS paths
+            FROM corrected_review_files WHERE form = 'staged' GROUP BY review_id, workspace_id, practice_id, item_id) f
+        WHERE m.review_id = f.review_id AND m.workspace_id = f.workspace_id
+          AND m.practice_id = f.practice_id AND m.item_id = f.item_id
+    )
+    SELECT jsonb_agg(to_jsonb(report) ORDER BY report.form) INTO matched_counts
+    FROM (
+        SELECT form, count(*) AS files, count(*) FILTER (WHERE provider_unproven) AS unproven
+        FROM corrected_review_files GROUP BY form
+    ) report;
+
+    FOR counts IN SELECT * FROM jsonb_to_recordset(matched_counts) AS r(form text, files bigint, unproven bigint)
+    LOOP
+        RAISE NOTICE 'Retained GitLab review copies, form %: removed %, without provider proof %',
+            counts.form, counts.files, counts.unproven;
+    END LOOP;
+END
+$correction$;
+        ]]></sql>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION enforce_gitlab_review_author() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.author_id IS NULL AND (TG_OP = 'INSERT' OR NEW.native_id IS DISTINCT FROM -NEW.id)
+       AND EXISTS (SELECT 1 FROM public.identity_provider p WHERE p.id = NEW.provider_id AND p.type = 'GITLAB') THEN
+        RAISE EXCEPTION 'A GitLab review requires a resolved author' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER require_gitlab_review_author
+    AFTER INSERT OR UPDATE OF author_id, native_id, provider_id ON pull_request_review
+    FOR EACH ROW EXECUTE FUNCTION enforce_gitlab_review_author();
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $$ BEGIN RAISE EXCEPTION 'Erased GitLab review identifiers cannot be restored'; END $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

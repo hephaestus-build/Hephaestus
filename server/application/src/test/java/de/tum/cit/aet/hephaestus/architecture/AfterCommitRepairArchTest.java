@@ -64,7 +64,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     "agent.job.FeedbackRepairWake.observed",
                     new Repair(
                             RepairKind.DURABLE,
-                            "The publication registry and NotificationRedeliveryJob redeliver the wake; ReviewRunKind.resumeComposition locks and changes only a COMPLETED job.",
+                            "The publication registry and NotificationRedeliveryJob redeliver the wake; ReviewCompositionResume.resumeComposition locks and changes only a COMPLETED job.",
                             "notification.NotificationRedeliveryJob.resubmitFailed",
                             true)),
             Map.entry(

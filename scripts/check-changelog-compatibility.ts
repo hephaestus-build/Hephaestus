@@ -91,6 +91,24 @@ function changeSets(file: string, xml: string): ChangeSet[] {
 	}));
 }
 
+/**
+ * Each table in the public schema that raw SQL creates unconditionally. `IF NOT EXISTS`, and a create in a `DO` block
+ * or a function body, can leave a released table in place, so they add no table. A comment or a string literal creates
+ * nothing. One pass reads comments, strings and dollar-quoted bodies from left to right, as PostgreSQL does, so that a
+ * `--` inside a string cannot hide the end of a body. PostgreSQL folds an unquoted name to lower case.
+ */
+const createdTables = (sql: string): string[] =>
+	[
+		...sql
+			.replaceAll(
+				/--[^\n]*|\/\*[\s\S]*?\*\/|(?<!\w)[eE]'(?:[^'\\]|\\[\s\S]|'')*'|'(?:[^']|'')*'|\$(?<tag>\w*)\$[\s\S]*?\$\k<tag>\$/gu,
+				" ",
+			)
+			.matchAll(
+				/\bcreate\s+(?:unlogged\s+)?table\s+(?!if\s+not\s+exists\b)(?:"?public"?\s*\.\s*)?"?(?<table>\w+)(?!\w)(?!"?\s*\.)/giu,
+			),
+	].map((match) => (match.groups?.table ?? "").toLowerCase());
+
 /** What new change sets add: the previous release knows none of it, so it never writes it. */
 interface Additions {
 	readonly tables: ReadonlySet<string>;
@@ -105,6 +123,11 @@ function additions(sets: readonly ChangeSet[]): Additions {
 	for (const { changes } of sets) {
 		for (const table of elements(changes, "createTable")) {
 			tables.add(attribute(table, "tableName"));
+		}
+		for (const sql of elements(changes, "sql")) {
+			for (const table of createdTables(text(sql))) {
+				tables.add(table);
+			}
 		}
 		for (const added of elements(changes, "addColumn")) {
 			for (const column of elements(added, "column")) {
@@ -355,9 +378,9 @@ const sqlProblems = (changes: Element): string[] => [
 ];
 
 /**
- * The change sets in the new changelogs that the previous release cannot run beside. The guard reads each change set
- * alone, except that a drop is exempt for an object that an earlier new change set adds. A later change set never
- * repairs an earlier one. Changelogs run in file name order, as Liquibase's includeAll runs them.
+ * The change sets in the new changelogs that the previous release cannot run beside. A rule does not apply to an
+ * object that the new changelogs add. Only the drop rule reads the order: a drop is exempt only for an object that an
+ * earlier new change set adds. Changelogs run in file name order, as Liquibase's includeAll runs them.
  */
 export function violations({ changelogs, contractions }: CompatibilityInput): string[] {
 	const unreadable = [...changelogs.keys()]

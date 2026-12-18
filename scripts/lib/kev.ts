@@ -5,6 +5,7 @@
  * A listed CVE is urgent whatever its severity or fix state, so a scheduled rescan reports a match at once
  * instead of waiting for a fix to make the finding blocking.
  */
+import { ArtifactHttpError, type ArtifactPolicy, requestArtifact } from "./artifact-http.ts";
 import { asArray, asRecord, asString } from "./json.ts";
 
 export const KEV_FEED =
@@ -58,23 +59,24 @@ export function parseKev(value: unknown): KevCatalog {
 	return { catalogVersion, entries };
 }
 
-/** One HTTPS request with no redirect, bounded in time and size. */
-export async function fetchKev(): Promise<KevCatalog> {
-	const response = await fetch(KEV_FEED, {
-		redirect: "error",
-		signal: AbortSignal.timeout(60_000),
-	});
-	if (response.status !== 200 || response.body === null) {
-		throw new Error(`the KEV catalog answered ${response.status}`);
-	}
-	const chunks: Uint8Array[] = [];
-	let size = 0;
-	for await (const chunk of response.body) {
-		size += chunk.byteLength;
-		if (size > KEV_LIMIT_BYTES) {
-			throw new Error(`the KEV catalog exceeds ${KEV_LIMIT_BYTES} bytes`);
+/**
+ * HTTPS with no redirect, bounded in time and size. A 5xx, 429 or network failure is tried again, four attempts in
+ * all, 5 s, 10 s and 15 s apart.
+ */
+const KEV_POLICY: ArtifactPolicy = { attempts: 4, delayMs: 5000, timeoutMs: 60_000 };
+
+export async function fetchKev(policy: ArtifactPolicy = KEV_POLICY): Promise<KevCatalog> {
+	try {
+		const { bytes } = await requestArtifact(
+			KEV_FEED,
+			{ accept: "application/json", redirects: false, maxBytes: KEV_LIMIT_BYTES },
+			policy,
+		);
+		return parseKev(JSON.parse(new TextDecoder().decode(bytes)));
+	} catch (error) {
+		if (error instanceof ArtifactHttpError) {
+			throw new Error(`the KEV catalog answered ${error.status}`, { cause: error });
 		}
-		chunks.push(chunk);
+		throw error;
 	}
-	return parseKev(JSON.parse(Buffer.concat(chunks).toString("utf8")));
 }

@@ -3073,7 +3073,8 @@ export const ConversationTurnRequestSchema = {
 		},
 		text: {
 			type: "string",
-			description: "The developer's words",
+			description:
+				"The developer's words. Text with a character that cannot be stored, such as half of an emoji or a null character, is refused (400).",
 			minLength: 1,
 		},
 	},
@@ -12233,6 +12234,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#step-up-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#submission-busy",
 		"https://docs.hephaestus.build/contributor/api-error-handling#sync-not-supported",
+		"https://docs.hephaestus.build/contributor/api-error-handling#trial-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-outline-collection",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-item",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-team",

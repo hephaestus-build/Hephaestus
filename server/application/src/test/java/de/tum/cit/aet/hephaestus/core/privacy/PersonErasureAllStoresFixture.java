@@ -1241,11 +1241,11 @@ final class PersonErasureAllStoresFixture {
         replyCoverage(account, workspace, mentorRequest(account, source, "PERSONAL", null, null, null), sourceKey);
     }
 
-    /** The Slack post that answers a mentor question. Row-level security hides it from an unbound application role. */
+    /** The delivery that answers a mentor question. Row-level security hides it from an unbound application role. */
     private void replyCoverage(long account, long workspace, UUID request, String sourceKey) {
         owner.update("""
-                INSERT INTO reply_coverage(workspace_id, source_key, account_id, request_id, delivery_key, post_ts)
-                VALUES (?, ?, ?, ?, ?, '1700000000.000200')
+                INSERT INTO reply_coverage(workspace_id, source_key, account_id, request_id, delivery_key)
+                VALUES (?, ?, ?, ?, ?)
                 """, workspace, sourceKey, account, request, sourceKey + "-delivery");
         seeded.add(new SeededRow("reply_coverage", Map.of("workspace_id", workspace, "source_key", sourceKey)));
     }

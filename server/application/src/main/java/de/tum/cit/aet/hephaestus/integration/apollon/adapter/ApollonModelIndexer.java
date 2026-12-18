@@ -8,6 +8,7 @@ import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.UNK
 import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.UNSUPPORTED_CONTENT;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal.UNSUPPORTED_VERSION;
 
+import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndex;
@@ -363,9 +364,7 @@ public class ApollonModelIndexer implements SnapshotIndexer {
         JsonNode value = node.path(key);
         if (!value.isString()) throw new SnapshotRefusedException(MALFORMED);
         String text = value.stringValue();
-        // PostgreSQL cannot store a NUL or a lone surrogate.
-        if (text.codePoints().anyMatch(c -> c == 0 || (c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE)))
-            throw new SnapshotRefusedException(MALFORMED);
+        if (!StorableText.isStorable(text)) throw new SnapshotRefusedException(MALFORMED);
         return text;
     }
 

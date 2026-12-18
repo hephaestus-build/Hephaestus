@@ -49,6 +49,7 @@ public class ScmWorkItemLister implements ItemLister {
     private final ObjectMapper mapper;
     private final ScmItemQueryRepository queries;
     private final PlatformTransactionManager transactions;
+    private final ScmWorkLookup workLookup;
 
     @Override
     public ItemKind containerKind() {
@@ -82,7 +83,7 @@ public class ScmWorkItemLister implements ItemLister {
         if (request.cursor() == null) {
             List<ListedItem> items = new ArrayList<>();
             var rows = request.memberKind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
-                    ? queries.listReviews(repositoryId)
+                    ? attributable(queries.listReviews(repositoryId))
                     : queries.listWork(
                             repositoryId, request.memberKind().equals(ScmItemEvents.ISSUE) ? "ISSUE" : "PULL_REQUEST");
             for (var item : work.register(request.container(), request.memberKind(), rows)) {
@@ -148,6 +149,7 @@ public class ScmWorkItemLister implements ItemLister {
         }
         int end = (int) Math.min(cursor.items().size(), (long) cursor.offset() + Math.min(1000, request.limit()));
         boolean complete = end == cursor.items().size();
+        var page = listed(cursor, end);
         String next = null;
         if (!complete) {
             byte[] bytes = mapper.writeValueAsBytes(new Cursor(
@@ -157,10 +159,38 @@ public class ScmWorkItemLister implements ItemLister {
                     cursor.memberKind(),
                     end,
                     cursor.items()));
-            if (bytes.length > MAX_CURSOR_BYTES)
-                return new ItemPage(cursor.items().subList(cursor.offset(), end), null, false, "ENUMERATION_LIMIT");
+            if (bytes.length > MAX_CURSOR_BYTES) return new ItemPage(page, null, false, "ENUMERATION_LIMIT");
             next = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         }
-        return new ItemPage(cursor.items().subList(cursor.offset(), end), next, complete, null);
+        return new ItemPage(page, next, complete, null);
+    }
+
+    /** The listed reviews without those whose GitLab reviewer was erased: those are nobody's work (#6209). */
+    private List<ScmItemQueryRepository.WorkRow> attributable(List<ScmItemQueryRepository.WorkRow> rows) {
+        var dropped = workLookup.unattributable(
+                rows.stream().map(ScmItemQueryRepository.WorkRow::getSourceId).toList());
+        return dropped.isEmpty()
+                ? rows
+                : rows.stream()
+                        .filter(row -> !dropped.contains(row.getSourceId()))
+                        .toList();
+    }
+
+    /**
+     * The page's entries. A review whose GitLab reviewer was erased after the listing began is dropped, so a page can
+     * hold fewer entries than its limit; the cursor still advances over the whole slice (#6209).
+     */
+    private List<ListedItem> listed(Cursor cursor, int end) {
+        var slice = cursor.items().subList(cursor.offset(), end);
+        if (!cursor.memberKind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) || slice.isEmpty()) return slice;
+        var dropped = workLookup.unattributable(slice.stream()
+                .map(entry -> entry.item().sourceId())
+                .filter(Objects::nonNull)
+                .toList());
+        return dropped.isEmpty()
+                ? slice
+                : slice.stream()
+                        .filter(entry -> !dropped.contains(entry.item().sourceId()))
+                        .toList();
     }
 }

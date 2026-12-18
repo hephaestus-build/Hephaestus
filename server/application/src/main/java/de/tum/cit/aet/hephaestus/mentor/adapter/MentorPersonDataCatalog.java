@@ -151,7 +151,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "native_message_id,producer,revision,state",
                         "id",
                         395),
-                // Request erasure cascades to coverage. This store also exports its source and post
+                // Request erasure cascades to coverage. This store also exports its source and delivery
                 // references.
                 new LiveJdbcPersonDataStore(
                         jdbc,
@@ -159,7 +159,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                         "reply_coverage",
                         "reply_coverage",
                         "t.account_id = :account",
-                        "workspace_id,source_key,request_id,delivery_key,post_ts",
+                        "workspace_id,source_key,request_id,delivery_key",
                         "workspace_id,source_key",
                         "",
                         397),

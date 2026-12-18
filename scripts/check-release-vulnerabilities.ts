@@ -9,6 +9,7 @@ import {
 	imagePath,
 	SYFT_COMPONENT_CATALOGERS,
 } from "./check-release-sbom.ts";
+import { ArtifactHttpError, type ArtifactPolicy, requestArtifact } from "./lib/artifact-http.ts";
 import { isSet } from "./lib/env.ts";
 import { asString, isRecord as record, readJsonFileSync } from "./lib/json.ts";
 import { run } from "./lib/process.ts";
@@ -761,32 +762,34 @@ export function advisoryFile(id: string): string {
 
 const GO_ADVISORY_LIMIT_BYTES = 1024 * 1024;
 
+/** Four attempts in all, 2 s, 4 s and 6 s apart, each with its own 10 s deadline. */
+const GO_ADVISORY_POLICY: ArtifactPolicy = { attempts: 4, delayMs: 2000, timeoutMs: 10_000 };
+
 /**
- * The published bytes of one official Go advisory: a single HTTPS request with no redirect, retry, cache
- * or credential, bounded in time and size. Anything else throws, and a gate without the bytes reuses
+ * The published bytes of one official Go advisory: HTTPS with no redirect, cache or credential, bounded in time and
+ * size. A 5xx, 429 or network failure is tried again. Anything else throws, and a gate without the bytes reuses
  * nothing.
  */
-export async function fetchGoAdvisory(id: string): Promise<Uint8Array> {
+export async function fetchGoAdvisory(
+	id: string,
+	policy: ArtifactPolicy = GO_ADVISORY_POLICY,
+): Promise<Uint8Array> {
 	if (!GO_ADVISORY_ID.test(id)) {
 		throw new Error(`malformed Go advisory id: ${id}`);
 	}
-	const response = await fetch(`https://vuln.go.dev/ID/${id}.json`, {
-		redirect: "error",
-		signal: AbortSignal.timeout(10_000),
-	});
-	if (response.status !== 200 || response.body === null) {
-		throw new Error(`Go advisory ${id} answered ${response.status}`);
-	}
-	const chunks: Uint8Array[] = [];
-	let size = 0;
-	for await (const chunk of response.body) {
-		size += chunk.byteLength;
-		if (size > GO_ADVISORY_LIMIT_BYTES) {
-			throw new Error(`Go advisory ${id} exceeds ${GO_ADVISORY_LIMIT_BYTES} bytes`);
+	try {
+		const { bytes } = await requestArtifact(
+			`https://vuln.go.dev/ID/${id}.json`,
+			{ accept: "application/json", redirects: false, maxBytes: GO_ADVISORY_LIMIT_BYTES },
+			policy,
+		);
+		return bytes;
+	} catch (error) {
+		if (error instanceof ArtifactHttpError) {
+			throw new Error(`Go advisory ${id} answered ${error.status}`, { cause: error });
 		}
-		chunks.push(chunk);
+		throw error;
 	}
-	return Buffer.concat(chunks);
 }
 
 /** Reject incomplete reports, while retaining Trivy's complete no-package image reports. */

@@ -14,7 +14,13 @@ import { getInitials } from "@/lib/avatar";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 
-import { personLabel, type TeamProjectPerson, type TeamProjectRow } from "./team-projects";
+import {
+	personLabel,
+	type TeamProjectPerson,
+	type TeamProjectRow,
+	type TeamReviewPractice,
+} from "./team-projects";
+import { TeamReviewSetup } from "./TeamReviewSetup";
 
 export interface TeamProjectCardProps {
 	team: TeamProjectRow;
@@ -25,6 +31,12 @@ export interface TeamProjectCardProps {
 	onRemoveMember: (team: TeamProjectRow, member: TeamProjectPerson) => void;
 	/** Asks before the team is removed; see `RemoveTeamProjectDialog`. */
 	onRemoveTeam: (team: TeamProjectRow) => void;
+	/** Every active practice, to name the practices of the team's review setup. */
+	practices: readonly TeamReviewPractice[];
+	/** Opens the offer of a review setup; see `OfferReviewSetupDialog`. */
+	onOfferSetup: (team: TeamProjectRow) => void;
+	/** Asks before the setup is withdrawn; see `WithdrawReviewSetupDialog`. */
+	onWithdrawSetup: (team: TeamProjectRow) => void;
 	/** A change to this team is in flight. */
 	pending?: boolean;
 	/** The last change to this team was not saved. */
@@ -32,7 +44,7 @@ export interface TeamProjectCardProps {
 }
 
 /**
- * One team project on the staff screen: its members, adding or removing a member, and removing
+ * One team project on the staff screen: its members, adding or removing a member, its review setup, and removing
  * the team. A change that was not saved says so here, on the team it concerns.
  */
 export function TeamProjectCard({
@@ -41,6 +53,9 @@ export function TeamProjectCard({
 	onAddMember,
 	onRemoveMember,
 	onRemoveTeam,
+	practices,
+	onOfferSetup,
+	onWithdrawSetup,
 	pending = false,
 	writeError = false,
 }: TeamProjectCardProps) {
@@ -130,6 +145,14 @@ export function TeamProjectCard({
 					</Button>
 				</div>
 			)}
+			<TeamReviewSetup
+				teamName={team.name}
+				setup={team.reviewSetup}
+				practices={practices}
+				onOffer={() => onOfferSetup(team)}
+				onWithdraw={() => onWithdrawSetup(team)}
+				pending={pending}
+			/>
 			<Button
 				variant="ghost"
 				size="sm"
