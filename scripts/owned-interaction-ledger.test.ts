@@ -46,7 +46,6 @@ void test("against the debt base, a count and the files may only fall", () => {
 	const base = { "src/a.tsx": { focus: 2, part: 1 }, "src/b.tsx": { aria: 1 } };
 	assert.deepEqual(growth(base, base), [], "unchanged");
 	assert.deepEqual(growth({ "src/a.tsx": { focus: 1 } }, base), [], "shrunk");
-	assert.deepEqual(growth(base, undefined), [], "the first baseline");
 	assert.deepEqual(growth({ ...base, "src/a.tsx": { focus: 3, part: 1 } }, base), [
 		"src/a.tsx#focus#3: baseline growth is forbidden. Fix the debt and delete this entry.",
 	]);

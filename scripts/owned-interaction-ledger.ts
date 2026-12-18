@@ -4,7 +4,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { baseSource, ratchetProblems } from "./lib/debt-ratchet.ts";
+import { baseSource, debtBase, ratchetProblems } from "./lib/debt-ratchet.ts";
 import { asRecord, parseJson, readJsonFileSync } from "./lib/json.ts";
 
 const KINDS = ["keydown", "focus", "aria", "role", "part"] as const;
@@ -75,22 +75,23 @@ export function countIds(baseline: Record<string, unknown>): string[] {
  * The counts that grew against the baseline at the debt base, or a file that the base did not list. The lint rule
  * keeps the baseline equal to the code, so a fall is already in the file.
  */
-export function growth(
-	baseline: Record<string, unknown>,
-	base: Record<string, unknown> | undefined,
-): string[] {
+export function growth(baseline: Record<string, unknown>, base: Record<string, unknown>): string[] {
 	const ids = countIds(baseline);
-	return ratchetProblems(ids, ids, base === undefined ? undefined : countIds(base));
+	return ratchetProblems(ids, ids, countIds(base));
 }
 
 if (import.meta.main) {
 	const baseline = asRecord(readJsonFileSync(path.join(ROOT, BASELINE)), BASELINE);
 	if (process.argv.includes("--check")) {
 		const base = baseSource(BASELINE, ROOT);
-		const problems = growth(
-			baseline,
-			base === undefined ? undefined : asRecord(parseJson(base), `${BASELINE} at the debt base`),
-		);
+		// The baseline is committed, so a base without it is a base that cannot be compared, not a first baseline.
+		if (base === undefined) {
+			console.error(
+				`${BASELINE} is not in the debt base ${debtBase(BASELINE, ROOT)}, so its growth cannot be checked. Run git fetch origin main, or set PR_BASE_SHA to a commit that has it.`,
+			);
+			process.exit(1);
+		}
+		const problems = growth(baseline, asRecord(parseJson(base), `${BASELINE} at the debt base`));
 		if (problems.length > 0) {
 			console.error(
 				`${BASELINE} may only shrink. Remove the new interaction code instead of raising its count (webapp/DESIGN.md § Layers):\n${problems.join("\n")}`,
