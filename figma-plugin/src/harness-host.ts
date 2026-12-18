@@ -94,6 +94,11 @@ export interface HostOptions {
 	readonly editorType?: "figjam" | "figma";
 	/** `figma.command`: the relaunch command that started the plugin, or "" from the plugins menu. */
 	readonly command?: string;
+	/**
+	 * `figma.fileKey`: Figma gives it only to private plugins (`enablePrivatePluginApi`), so a development or public
+	 * plugin reads undefined.
+	 */
+	readonly fileKey?: string;
 }
 
 /** Settles the microtasks and timers that the bundle queued. */
@@ -153,7 +158,12 @@ function isNode(value: unknown): value is { readonly type: unknown } {
 }
 
 /** A host with the board on its one page. */
-export function figmaHost({ board, editorType = "figjam", command = "" }: HostOptions): Host {
+export function figmaHost({
+	board,
+	editorType = "figjam",
+	command = "",
+	fileKey,
+}: HostOptions): Host {
 	const page = figmaNode({ id: "0:1", type: "PAGE", name: "Page 1", children: [...board] });
 	const byId = new Map<string, FakeNode>();
 	index(page, byId);
@@ -314,6 +324,7 @@ export function figmaHost({ board, editorType = "figjam", command = "" }: HostOp
 		{
 			editorType,
 			command,
+			fileKey,
 			mixed: Symbol("figma.mixed"),
 			currentPage: recorded("figma.currentPage", currentPage, missing, isEnded),
 			root: recorded(
