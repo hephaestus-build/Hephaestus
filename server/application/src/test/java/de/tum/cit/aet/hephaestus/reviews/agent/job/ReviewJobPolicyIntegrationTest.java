@@ -1186,7 +1186,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         } else {
             verify(admission, never()).finishInterrupted(any(), any());
             assertThat(after.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-            assertThat(after.spentAttempts()).as("an attempt that moved nothing spends a retry").isEqualTo(spent + 1);
+            assertThat(after.spentAttempts())
+                    .as("an attempt that moved nothing spends a retry")
+                    .isEqualTo(spent + 1);
         }
         assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "sandbox")
                         .count())
