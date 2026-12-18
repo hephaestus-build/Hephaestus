@@ -11,14 +11,12 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection.SyncCredential;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -41,7 +39,7 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
     private WorkspaceScopeFilter workspaceScopeFilter;
 
     @Mock
-    private ConnectionService connectionService;
+    private WorkspaceSourceConnection sourceConnection;
 
     @Mock
     private WorkspaceDataSyncTrigger gitHubTrigger;
@@ -72,7 +70,7 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
                 syncProps,
                 workspaceRepository,
                 workspaceScopeFilter,
-                connectionService,
+                sourceConnection,
                 List.of(gitHubTrigger, gitLabTrigger),
                 executor);
     }
@@ -84,19 +82,24 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
         return workspace;
     }
 
+    private void gitLab(long workspaceId) {
+        when(sourceConnection.syncCredential(workspaceId)).thenReturn(new SyncCredential.Present());
+        when(sourceConnection.activeKind(workspaceId)).thenReturn(Optional.of(IntegrationKind.GITLAB));
+    }
+
+    /** A GitHub App connection has no stored token to read. */
+    private void gitHubApp(long workspaceId) {
+        when(sourceConnection.syncCredential(workspaceId)).thenReturn(new SyncCredential.NotNeeded());
+        when(sourceConnection.activeKind(workspaceId)).thenReturn(Optional.of(IntegrationKind.GITHUB));
+    }
+
     @Test
     void shouldActivateHealthyWorkspacesWhenAnotherWorkspaceCredentialIsUnreadable() {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM))
                 .thenReturn(List.of(workspace(5), workspace(9), workspace(12)));
-        when(connectionService.findActiveProviderKind(5)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(connectionService.findActiveBearerToken(5, IntegrationKind.GITLAB))
-                .thenThrow(new CredentialUnreadableException(50, IntegrationKind.GITLAB, new IllegalStateException()));
-        when(connectionService.findActiveProviderKind(9)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(connectionService.findActiveBearerToken(9, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(new BearerToken("glpat-healthy", null)));
-        // A GitHub App connection has no stored token to read.
-        when(connectionService.findActiveProviderKind(12)).thenReturn(Optional.of(IntegrationKind.GITHUB));
-        when(connectionService.findActiveGitHubPatConfig(12)).thenReturn(Optional.empty());
+        when(sourceConnection.syncCredential(5)).thenReturn(new SyncCredential.Unreadable(50, IntegrationKind.GITLAB));
+        gitLab(9);
+        gitHubApp(12);
 
         service.activateAllWorkspaces();
 
@@ -108,26 +111,20 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
     @Test
     void shouldSkipPatWorkspaceWithoutTokenWhenGitHubAppWorkspaceActivates() {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(7), workspace(12)));
-        when(connectionService.findActiveProviderKind(7)).thenReturn(Optional.of(IntegrationKind.GITHUB));
-        when(connectionService.findActiveGitHubPatConfig(7))
-                .thenReturn(Optional.of(new ConnectionConfig.GitHubPatConfig(null, null, Set.of())));
-        when(connectionService.findActiveBearerToken(7, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
-        when(connectionService.findActiveProviderKind(12)).thenReturn(Optional.of(IntegrationKind.GITHUB));
-        when(connectionService.findActiveGitHubPatConfig(12)).thenReturn(Optional.empty());
+        when(sourceConnection.syncCredential(7)).thenReturn(new SyncCredential.Missing(IntegrationKind.GITHUB));
+        gitHubApp(12);
 
         service.activateAllWorkspaces();
 
         verify(gitHubTrigger).syncOnStartup(12, true);
         verify(gitHubTrigger, never()).syncOnStartup(eq(7L), anyBoolean());
-        verify(connectionService, never()).findActiveBearerToken(12, IntegrationKind.GITHUB);
     }
 
     @Test
     void shouldRunStartupSyncWithoutFullSyncWhenFullStartupSyncIsDisabled() {
         service = activationService(false, new TaskExecutorAdapter(Runnable::run));
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(12)));
-        when(connectionService.findActiveProviderKind(12)).thenReturn(Optional.of(IntegrationKind.GITHUB));
-        when(connectionService.findActiveGitHubPatConfig(12)).thenReturn(Optional.empty());
+        gitHubApp(12);
 
         service.activateAllWorkspaces();
 
@@ -144,11 +141,8 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
             service = activationService(true, new TaskExecutorAdapter(pool));
             when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM))
                     .thenReturn(List.of(workspace(12), workspace(9)));
-            when(connectionService.findActiveProviderKind(12)).thenReturn(Optional.of(IntegrationKind.GITHUB));
-            when(connectionService.findActiveGitHubPatConfig(12)).thenReturn(Optional.empty());
-            when(connectionService.findActiveProviderKind(9)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-            when(connectionService.findActiveBearerToken(9, IntegrationKind.GITLAB))
-                    .thenReturn(Optional.of(new BearerToken("glpat-healthy", null)));
+            gitHubApp(12);
+            gitLab(9);
             doAnswer(inv -> {
                         gitHubStarted.countDown();
                         assertThat(releaseGitHub.await(10, TimeUnit.SECONDS)).isTrue();

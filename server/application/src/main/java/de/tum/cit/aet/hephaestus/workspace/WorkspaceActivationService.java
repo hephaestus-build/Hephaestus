@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.workspace;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection.SyncCredential;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +32,7 @@ public class WorkspaceActivationService {
     private final WorkspaceRepository workspaceRepository;
 
     private final WorkspaceScopeFilter workspaceScopeFilter;
-    private final ConnectionService connectionService;
+    private final WorkspaceSourceConnection sourceConnection;
 
     /**
      * Per-kind sync triggers, collected through the SPI so workspace activation never
@@ -48,13 +47,13 @@ public class WorkspaceActivationService {
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepository workspaceRepository,
             WorkspaceScopeFilter workspaceScopeFilter,
-            ConnectionService connectionService,
+            WorkspaceSourceConnection sourceConnection,
             List<WorkspaceDataSyncTrigger> dataSyncTriggerList,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.workspaceRepository = workspaceRepository;
         this.workspaceScopeFilter = workspaceScopeFilter;
-        this.connectionService = connectionService;
+        this.sourceConnection = sourceConnection;
         Map<IntegrationKind, WorkspaceDataSyncTrigger> map = new EnumMap<>(IntegrationKind.class);
         for (WorkspaceDataSyncTrigger t : dataSyncTriggerList) {
             map.put(t.kind(), t);
@@ -122,51 +121,24 @@ public class WorkspaceActivationService {
             return true;
         }
 
-        var providerKind = connectionService.findActiveProviderKind(workspace.getId());
-        if (providerKind.isEmpty()) {
-            // No active SCM connection — nothing to sync until one is bound.
-            return false;
-        }
-        try {
-            return switch (providerKind.get()) {
-                case GITHUB -> {
-                    if (connectionService
-                                    .findActiveGitHubPatConfig(workspace.getId())
-                                    .isPresent()
-                            && !hasBearerToken(workspace.getId(), IntegrationKind.GITHUB)) {
-                        log.info(
-                                "Skipped workspace activation: reason=patModeWithoutToken, workspaceId={}",
-                                workspace.getId());
-                        yield true;
-                    }
-                    yield false;
-                }
-                case GITLAB -> {
-                    if (!hasBearerToken(workspace.getId(), IntegrationKind.GITLAB)) {
-                        log.info(
-                                "Skipped workspace activation: reason=gitlabPatModeWithoutToken, workspaceId={}",
-                                workspace.getId());
-                        yield true;
-                    }
-                    yield false;
-                }
-                case SLACK, OUTLINE, FIGMA -> false;
-            };
-        } catch (CredentialUnreadableException e) {
-            log.error(
-                    "Skipped workspace activation: reason=credentialUnreadable, workspaceId={}, connectionId={}, kind={}",
-                    workspace.getId(),
-                    e.connectionId(),
-                    e.kind());
-            return true;
-        }
-    }
-
-    private boolean hasBearerToken(long workspaceId, IntegrationKind kind) {
-        return connectionService
-                .findActiveBearerToken(workspaceId, kind)
-                .map(b -> b.token() != null && !b.token().isBlank())
-                .orElse(false);
+        return switch (sourceConnection.syncCredential(workspace.getId())) {
+            case SyncCredential.NotNeeded _, SyncCredential.Present _ -> false;
+            case SyncCredential.Missing missing -> {
+                log.info(
+                        "Skipped workspace activation: reason=patModeWithoutToken, workspaceId={}, kind={}",
+                        workspace.getId(),
+                        missing.kind());
+                yield true;
+            }
+            case SyncCredential.Unreadable unreadable -> {
+                log.error(
+                        "Skipped workspace activation: reason=credentialUnreadable, workspaceId={}, connectionId={}, kind={}",
+                        workspace.getId(),
+                        unreadable.connectionId(),
+                        unreadable.kind());
+                yield true;
+            }
+        };
     }
 
     /**
@@ -193,15 +165,13 @@ public class WorkspaceActivationService {
         log.info("Starting monitoring on startup: workspaceId={}, fullSync={}", workspace.getId(), fullSync);
 
         // Set workspace context for the sync operations (enables MDC logging).
-        Long installationId = connectionService
-                .findActiveGitHubAppConfig(workspace.getId())
-                .map(ConnectionConfig.GitHubAppConfig::installationId)
-                .orElse(null);
+        Long installationId =
+                sourceConnection.appInstallationId(workspace.getId()).orElse(null);
         WorkspaceContext workspaceContext = WorkspaceContext.fromWorkspace(workspace, Set.of(), installationId);
         WorkspaceContextHolder.setContext(workspaceContext);
         try {
             IntegrationKind kind =
-                    connectionService.findActiveProviderKind(workspace.getId()).orElse(IntegrationKind.GITHUB);
+                    sourceConnection.activeKind(workspace.getId()).orElse(IntegrationKind.GITHUB);
             WorkspaceDataSyncTrigger trigger = dataSyncTriggers.get(kind);
             if (trigger == null) {
                 log.debug(

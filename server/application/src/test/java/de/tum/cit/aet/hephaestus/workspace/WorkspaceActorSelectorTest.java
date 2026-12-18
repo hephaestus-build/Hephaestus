@@ -5,14 +5,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection.SourceInstance;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class WorkspaceActorSelectorTest extends BaseUnitTest {
@@ -20,14 +18,13 @@ class WorkspaceActorSelectorTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 7L;
     private static final List<Long> LINK_ORDER = List.of(11L, 22L);
 
-    private final ConnectionService connections = mock(ConnectionService.class);
+    private final WorkspaceSourceConnection connections = mock(WorkspaceSourceConnection.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
-    private final WorkspaceActorSelector selector =
-            new WorkspaceActorSelector(connections, mock(IdentityProviderLookup.class), providers);
+    private final WorkspaceActorSelector selector = new WorkspaceActorSelector(connections, providers);
 
     @Test
     void shouldSelectTheFirstLinkedActorWhenTheWorkspaceHasNoActiveScmConnection() {
-        when(connections.findActiveProviderKind(WORKSPACE_ID)).thenReturn(Optional.empty());
+        when(connections.activeInstance(WORKSPACE_ID)).thenReturn(Optional.empty());
 
         assertThat(selector.select(WORKSPACE_ID, LINK_ORDER)).contains(11L);
     }
@@ -50,9 +47,7 @@ class WorkspaceActorSelectorTest extends BaseUnitTest {
     }
 
     private void connectGitLab() {
-        when(connections.findActiveProviderKind(WORKSPACE_ID)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(connections.findActiveGitLabConfig(WORKSPACE_ID))
-                .thenReturn(Optional.of(
-                        new ConnectionConfig.GitLabConfig("https://gitlab.lrz.de", 42L, null, Set.of(), null)));
+        when(connections.activeInstance(WORKSPACE_ID))
+                .thenReturn(Optional.of(new SourceInstance(IntegrationKind.GITLAB, "https://gitlab.lrz.de")));
     }
 }

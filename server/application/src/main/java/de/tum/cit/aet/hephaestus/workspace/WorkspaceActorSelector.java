@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -15,16 +11,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class WorkspaceActorSelector {
 
-    private final ConnectionService connectionService;
-    private final IdentityProviderLookup identityProviders;
+    private final WorkspaceSourceConnection sourceConnection;
     private final GitProviderRegistry providers;
 
-    public WorkspaceActorSelector(
-            ConnectionService connectionService,
-            IdentityProviderLookup identityProviders,
-            GitProviderRegistry providers) {
-        this.connectionService = connectionService;
-        this.identityProviders = identityProviders;
+    public WorkspaceActorSelector(WorkspaceSourceConnection sourceConnection, GitProviderRegistry providers) {
+        this.sourceConnection = sourceConnection;
         this.providers = providers;
     }
 
@@ -36,12 +27,13 @@ public class WorkspaceActorSelector {
         if (memberIdsInLinkOrder.size() <= 1) {
             return memberIdsInLinkOrder.stream().findFirst();
         }
-        Set<Long> onConnectedInstance = connectedInstance(workspaceId)
+        Set<Long> onConnectedInstance = sourceConnection
+                .activeInstance(workspaceId)
                 .map(instance -> memberIdsInLinkOrder.stream()
                         .filter(id -> providers
                                 .actor(id)
                                 .map(actor -> actor.providerType()
-                                                .equals(instance.type().name())
+                                                .equals(instance.kind().name())
                                         && actor.serverUrl().equals(instance.serverUrl()))
                                 .orElse(false))
                         .collect(Collectors.toSet()))
@@ -57,29 +49,6 @@ public class WorkspaceActorSelector {
      * without a connection or before anything from that instance was recorded.
      */
     public Optional<Long> connectedProviderId(long workspaceId) {
-        return connectedInstance(workspaceId)
-                .flatMap(instance -> identityProviders.findId(instance.type(), instance.serverUrl()));
+        return sourceConnection.activeIdentityProviderId(workspaceId);
     }
-
-    private Optional<ConnectedInstance> connectedInstance(long workspaceId) {
-        var kind = connectionService.findActiveProviderKind(workspaceId).orElse(null);
-        if (kind == IntegrationKind.GITHUB) {
-            var server = connectionService
-                    .findActiveGitHubAppConfig(workspaceId)
-                    .map(config -> Objects.requireNonNullElse(config.serverUrl(), "https://github.com"))
-                    .or(() -> connectionService
-                            .findActiveGitHubPatConfig(workspaceId)
-                            .map(config -> Objects.requireNonNullElse(config.serverUrl(), "https://github.com")));
-            return server.map(url -> new ConnectedInstance(IdentityProviderType.GITHUB, url));
-        }
-        if (kind == IntegrationKind.GITLAB)
-            return connectionService
-                    .findActiveGitLabConfig(workspaceId)
-                    .map(config -> new ConnectedInstance(
-                            IdentityProviderType.GITLAB,
-                            Objects.requireNonNullElse(config.serverUrl(), "https://gitlab.com")));
-        return Optional.empty();
-    }
-
-    private record ConnectedInstance(IdentityProviderType type, String serverUrl) {}
 }

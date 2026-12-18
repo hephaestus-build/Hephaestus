@@ -239,4 +239,3 @@ de.tum.cit.aet.hephaestus.practices.repository.PracticeRepositoryService -> de.t
 de.tum.cit.aet.hephaestus.practices.repository.PracticeRepositorySetting -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
 de.tum.cit.aet.hephaestus.practices.result.ResultView -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
 de.tum.cit.aet.hephaestus.practices.review.ReviewGate -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
-de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceSyncTargetProvider -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
