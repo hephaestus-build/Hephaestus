@@ -373,6 +373,21 @@ await test("a pass that arrives after the deadline is a timeout", async () => {
 	assert.equal(settled.responsive, false);
 });
 
+await test("a read that settles while the event loop is late still shows a responsive frame", async () => {
+	const stalled = [event("storyRenderPhaseChanged", { storyId: STORY, phase: "playing" })];
+	// The read answers at once, but a busy event loop resumes the wait only after the deadline.
+	const busy = async () => {
+		const resume = Date.now() + 30;
+		while (Date.now() < resume) {
+			// Blocks the event loop, as a loaded CI runner does.
+		}
+		return stalled;
+	};
+	const settled = await awaitOutcome(busy, STORY, 20, 5);
+	assert.equal(settled.outcome, "timeout");
+	assert.equal(settled.responsive, true);
+});
+
 await test("a read that never settles ends the wait on time", async () => {
 	const started = Date.now();
 	const settled = await awaitOutcome(never, STORY, 40, 5);
