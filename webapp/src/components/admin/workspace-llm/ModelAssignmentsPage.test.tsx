@@ -179,43 +179,35 @@ describe("ModelAssignmentsPage", () => {
 		expect(onSave).not.toHaveBeenCalled();
 	});
 
-	it("rejects a timeout below the floor and only saves once it is corrected", () => {
+	it("raises a timeout below the floor to the floor and saves it", () => {
 		const { onSave } = renderPage();
 		const inHouse = reviewsInHouse();
 
 		fireEvent.click(inHouse.getByRole("button", { name: /^Advanced/u }));
 		const timeout = timeoutInput(inHouse);
 		fireEvent.change(timeout, { target: { value: "5" } });
+		fireEvent.blur(timeout);
+
+		expect(timeout.value).toBe("30");
 		fireEvent.click(saveButton(inHouse));
 
-		inHouse.getByText("Enter a whole number of seconds, 30 or more.");
-		expect(onSave).not.toHaveBeenCalled();
-
-		fireEvent.change(timeout, { target: { value: "45" } });
-		fireEvent.click(saveButton(inHouse));
-
+		expect(inHouse.queryByText("Enter a whole number of seconds, 30 or more.")).toBeNull();
 		expect(onSave).toHaveBeenCalledWith(
 			{ purpose: "PRACTICE_REVIEW", tier: "IN_HOUSE" },
-			expect.objectContaining({ timeoutSeconds: 45 }),
+			expect.objectContaining({ timeoutSeconds: 30 }),
 		);
 	});
 
-	it("rejects a timeout above the ceiling, says why, and accepts the ceiling itself", () => {
+	it("lowers a timeout above the ceiling to the ceiling and saves it", () => {
 		const { onSave } = renderPage();
 		const inHouse = reviewsInHouse();
 
 		fireEvent.click(inHouse.getByRole("button", { name: /^Advanced/u }));
 		const timeout = timeoutInput(inHouse);
 		fireEvent.change(timeout, { target: { value: "14400" } });
-		fireEvent.click(saveButton(inHouse));
+		fireEvent.blur(timeout);
 
-		inHouse.getByText(
-			"One attempt of a review stops after three hours, so enter 10800 seconds or less.",
-		);
-		expect(timeout.getAttribute("aria-invalid")).toBe("true");
-		expect(onSave).not.toHaveBeenCalled();
-
-		fireEvent.change(timeout, { target: { value: "10800" } });
+		expect(timeout.value).toBe("10,800");
 		fireEvent.click(saveButton(inHouse));
 
 		expect(onSave).toHaveBeenCalledWith(

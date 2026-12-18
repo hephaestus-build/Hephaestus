@@ -63,10 +63,32 @@ const rejects =
 
 export const InvalidEmptyValue = meta.story({ play: rejects("", /enter an amount/iu) });
 
-/** Rejected in the field, not by a native browser bubble. */
-export const InvalidSubCentValue = meta.story({ play: rejects("25.005", /two decimal places/iu) });
+/** The field snaps a typed amount to a whole cent when it is committed, so no sub-cent amount reaches the server. */
+export const SubCentValueSnapsToACent = meta.story({
+	play: async ({ args }) => {
+		const dialog = await capDialog();
+		const input = dialog.getByLabelText(/monthly cap/iu);
+		await userEvent.clear(input);
+		await userEvent.type(input, "25.005");
+		await userEvent.click(dialog.getByRole("button", { name: /save cap/iu }));
 
-export const InvalidNegativeValue = meta.story({ play: rejects("-5", /\$0 or more/iu) });
+		await expect(args.onSubmit).toHaveBeenCalledOnce();
+		await expect(args.onSubmit).toHaveBeenCalledWith(expect.toBeOneOf([25, 25.01]));
+	},
+});
+
+/** The minus sign is refused in a field whose minimum is zero, so a negative amount cannot be typed. */
+export const NegativeSignIsRefused = meta.story({
+	play: async ({ args }) => {
+		const dialog = await capDialog();
+		const input = dialog.getByLabelText(/monthly cap/iu);
+		await userEvent.clear(input);
+		await userEvent.type(input, "-5");
+		await expect(input).toHaveValue("5");
+		await userEvent.click(dialog.getByRole("button", { name: /save cap/iu }));
+		await expect(args.onSubmit).toHaveBeenCalledWith(5);
+	},
+});
 
 /** The estimate rounds to whole units: to the cent beside a round `$50` it would overclaim. */
 export const WithLiveCurrencyHint = meta.story({

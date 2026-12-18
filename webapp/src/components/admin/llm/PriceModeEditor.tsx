@@ -8,6 +8,7 @@ import {
 	FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { type PricingMode, priceLabel } from "@/lib/llm-pricing";
 import { hasText } from "@/lib/text";
@@ -50,7 +51,6 @@ export function PriceModeEditor({
 		label: string,
 		required: boolean,
 	) => {
-		const id = `${idPrefix}-${key}`;
 		let error: string | undefined;
 		if (key === "per1mInputUsd") {
 			error = errors?.per1mInputUsd;
@@ -67,19 +67,15 @@ export function PriceModeEditor({
 						</span>
 					)}
 				</FieldLabel>
-				<Input
-					id={id}
-					type="number"
+				<NumberInput
 					min={0}
-					step="0.01"
-					inputMode="decimal"
-					value={value[key] == null ? "" : String(value[key])}
-					onChange={(e) => {
-						const raw = e.target.value;
-						set(key, raw === "" ? undefined : Number(raw));
-					}}
-					aria-required={required}
-				/>
+					step={0.01}
+					value={value[key] ?? null}
+					onValueChange={(next) => set(key, next ?? undefined)}
+					required={required}
+				>
+					<NumberInputControl />
+				</NumberInput>
 				{hasText(error) && <FieldError match>{error}</FieldError>}
 			</Field>
 		);

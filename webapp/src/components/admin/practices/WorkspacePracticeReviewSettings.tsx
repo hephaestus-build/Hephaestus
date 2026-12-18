@@ -18,7 +18,7 @@ import {
 	FieldError,
 	FieldLabel,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import { Switch } from "@/components/ui/switch";
 import { reviewModelRunnable } from "./review/review-readiness";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
@@ -280,23 +280,25 @@ function CooldownField({
 	return (
 		<Field invalid={invalid}>
 			<FieldLabel>Time between reviews (minutes)</FieldLabel>
-			<Input
+			<NumberInput
 				name="practice-review-cooldown"
-				type="number"
-				autoComplete="off"
 				min={0}
 				max={1440}
 				step={1}
-				value={draft}
-				disabled={policy.pending}
-				onChange={(event) => setDraft(event.currentTarget.value)}
-				onBlur={() => {
-					if (parsed.success && parsed.data !== value) {
-						void policy.onUpdate({ cooldownMinutes: parsed.data });
+				value={draft.trim() === "" ? null : Number(draft)}
+				onValueChange={(next) => setDraft(next === null ? "" : String(next))}
+				onValueCommit={(next) => {
+					// The commit has clamped and snapped `next`; `draft` still holds the text before it.
+					const committed = cooldownSchema.safeParse(next ?? undefined);
+					if (committed.success && committed.data !== value) {
+						void policy.onUpdate({ cooldownMinutes: committed.data });
 					}
 				}}
+				disabled={policy.pending}
 				className="max-w-32"
-			/>
+			>
+				<NumberInputControl />
+			</NumberInput>
 			<FieldDescription>
 				Minimum time between reviews of the same pull or merge request, from 0 to 1,440 minutes.
 			</FieldDescription>

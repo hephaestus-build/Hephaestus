@@ -45,6 +45,7 @@ import {
 	FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
 	Select,
@@ -246,7 +247,6 @@ function limitHint(
 }
 
 interface TokenLimitFieldProps {
-	id: string;
 	label: string;
 	value: string;
 	onChange: (value: string) => void;
@@ -258,32 +258,25 @@ interface TokenLimitFieldProps {
 }
 
 /** One token limit: the admin's override, with the value the model runs with and where it comes from. */
-function TokenLimitField({
-	id,
-	label,
-	value,
-	onChange,
-	error,
-	limit,
-	source,
-}: TokenLimitFieldProps) {
+function TokenLimitField({ label, value, onChange, error, limit, source }: TokenLimitFieldProps) {
 	const described = source !== null;
 	return (
 		<Field invalid={Boolean(error)}>
 			<FieldLabel>
 				{label} <span className="font-normal text-muted-foreground">(optional)</span>
 			</FieldLabel>
-			<Input
-				id={id}
-				type="number"
+			<NumberInput
 				min={0}
 				step={1}
-				value={value}
-				placeholder={
-					source && source !== "ADMIN" && limit !== undefined ? String(limit) : undefined
-				}
-				onChange={(e) => onChange(e.target.value)}
-			/>
+				value={value === "" ? null : Number(value)}
+				onValueChange={(next) => onChange(next === null ? "" : String(next))}
+			>
+				<NumberInputControl
+					placeholder={
+						source && source !== "ADMIN" && limit !== undefined ? String(limit) : undefined
+					}
+				/>
+			</NumberInput>
 			{described && <FieldDescription>{limitHint(limit, source)}</FieldDescription>}
 			{hasText(error) && <FieldError match>{error}</FieldError>}
 		</Field>
@@ -569,7 +562,6 @@ export function LlmModelFields({
 					<FieldGroup className="pt-4">
 						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 							<TokenLimitField
-								id={`${idPrefix}-context-window`}
 								label="Context window"
 								value={value.contextWindow}
 								onChange={(contextWindow) => update({ contextWindow })}
@@ -578,7 +570,6 @@ export function LlmModelFields({
 								source={limits === undefined ? null : limits.contextWindowSource}
 							/>
 							<TokenLimitField
-								id={`${idPrefix}-max-output`}
 								label="Max output tokens"
 								value={value.maxOutputTokens}
 								onChange={(maxOutputTokens) => update({ maxOutputTokens })}
