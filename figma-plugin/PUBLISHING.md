@@ -22,6 +22,30 @@ Connect in your browser and choose the matching code.
 You can check the selection and leave out notes before you send it.
 Hephaestus stores the copy you send and shares the feedback with current members of your team.
 
+## Real Figma check
+
+The unit tests run the plugin against fakes of Figma's nodes. Only real Figma shows what Figma gives the plugin.
+Do this check on the folder that you hand over, before a maintainer tests the plugin by hand and before each publication.
+A failed step stops the hand test and the publication.
+
+Use the Figma desktop app, a test team and the [fixture file](test-fixtures/README.md).
+Before you start, open the console: **Plugins → Development → Show/Hide console**.
+Attach the evidence to the pull request or the release issue. Do not commit it.
+
+| Step | It passes when | Evidence |
+|---|---|---|
+| 1. [Import the plugin and the widget](README.md#build-and-import-for-development) from the built folder. | **Plugins → Development** and **Widgets → Development** show them with the name of the instance. | A screenshot of each menu |
+| 2. Select each fixture as its section in the fixture file says, and open the plugin. | Each fixture shows its preview, and the console shows no error. | A screenshot of each preview, and the console export |
+| 3. Choose **Connect to Hephaestus**, then choose the code in the browser. | The panel shows your teams. | A screenshot of the panel |
+| 4. Select `table-in-section`, choose the team and choose **Get feedback**. | The panel shows the review, with the elements that each finding cites. | A screenshot of the review |
+| 5. Choose **Show in file** under a finding. | Figma selects the cited elements. | A screenshot of the selection |
+| 6. Close the plugin. Open it again, choose the team and the item, then **Show latest feedback**. | The panel shows the same review. | A screenshot of the review |
+| 7. Select the reviewed item and choose its relaunch button. | The plugin opens on that item. | A screenshot of the button and the panel |
+| 8. Put the launcher card into a section, then click it. | The section is selected, and the panel opens for it. | A screenshot of the panel |
+| 9. Choose **Sign out**. | The panel asks you to connect, and it shows no feedback. | A screenshot, and the console export of the whole session |
+
+To export the console, right-click in it and choose **Save as…**.
+
 ## Release checklist
 
 - [ ] Choose the audience first. Use [an internal plugin](https://help.figma.com/hc/en-us/articles/4404228629655) for one organization.
@@ -34,6 +58,7 @@ Hephaestus stores the copy you send and shares the feedback with current members
       Publish the widget from **Widgets → Manage widgets** with the same listing.
 - [ ] [Build the production folder and import it](README.md#build-and-import-for-development) from the release revision.
       Check that its manifest allows network access to `https://hephaestus.build` only.
+- [ ] Do the [real Figma check](#real-figma-check) on the production folder, and attach its evidence.
 - [ ] In a test team, connect and select a sample board. Exclude one note.
       Confirm that the submitted copy omits it. Read the feedback, then sign out.
 - [ ] In **Plugins → Manage plugins**, open the plugin menu and choose **Publish**.
