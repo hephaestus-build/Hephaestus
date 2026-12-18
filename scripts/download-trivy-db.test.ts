@@ -271,6 +271,8 @@ void test(
 	{ skip: process.platform === "win32" },
 	async (context) => {
 		const workflow = parseDocument(await readFile(".github/workflows/rescan-images.yml", "utf8"));
+		// A job that waits for a failed job is skipped, and a skipped job opens no issue.
+		assert.equal(workflow.getIn(["jobs", "advisory-snapshot", "needs"]), undefined);
 		for (const owner of [[], ["steps", 1]]) {
 			for (const key of ["if", "continue-on-error"]) {
 				assert.equal(
