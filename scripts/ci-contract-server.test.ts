@@ -247,7 +247,12 @@ void describe("ci-contract: server", () => {
 					return [key, String(matches)];
 				}),
 			);
-			const run = { full, releaseCandidate: candidate, filter: selected };
+			const run = {
+				full,
+				releaseCandidate: candidate,
+				filter: selected,
+				pullRequest: { head: { repo: { full_name: "owner/repo" } } },
+			};
 			const output = (name: string) =>
 				evaluateTierOutput(
 					String(caller.getIn(["jobs", "detect-changes", "outputs", name])),
@@ -265,11 +270,16 @@ void describe("ci-contract: server", () => {
 				`\${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}`,
 			);
 			const server = output("server-tests") === "true";
-			// Every server pull request runs the numbered shards, as the merge group does.
-			assert.equal(output("full-integration"), "true", label);
+			// A same-repository pull request leaves the numbered shards and the database tests to its merge
+			// group, unless it carries `ci:full`, its read failed or it is a release candidate.
+			const shards = event !== "pull_request" || full !== "false" || candidate === "true";
+			assert.equal(output("full-integration"), String(shards), label);
 			assert.deepEqual(
-				server ? serverShards(caller, output("full-integration") === "true", only) : [],
-				server ? [...(only ? [] : SERVER_TIERS), ...integrationShards()] : [],
+				server ? serverShards(caller, shards, only) : [],
+				server
+					? [...(only ? [] : SERVER_TIERS), ...(shards ? integrationShards() : ["review"])]
+					: [],
+				label,
 			);
 			const contracts = expandExpressions(
 				caller.getIn(["jobs", "Build", "with", "contracts_changed"]),
@@ -282,7 +292,7 @@ void describe("ci-contract: server", () => {
 					},
 				},
 			);
-			// Every server pull request runs the database tests too; the drills follow the migrations.
+			// The database tests follow the shards or the migrations; the drills follow the migrations.
 			const databaseTier = expandExpressions(
 				caller.getIn(["jobs", "Build", "with", "database_tier"]),
 				{
@@ -320,7 +330,9 @@ void describe("ci-contract: server", () => {
 					}),
 					// The contract checks gate both jobs; within them, a server change selects the database tests.
 					contracts === "true" &&
-						(name === "server-database" ? database || server : database || readsDrillInputs),
+						(name === "server-database"
+							? database || (server && shards)
+							: database || readsDrillInputs),
 					`${name}: ${label}`,
 				);
 			}

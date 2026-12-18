@@ -87,18 +87,25 @@ export function isLatencySample(jobs: readonly { name: string }[]) {
 	return !jobs.some((job) => job.name === "Release evidence preflight");
 }
 
-// A server pull request also runs the numbered shards and the database tests, and a migration
-// pull request the drills. The browser suites run only in the queue tier.
-const QUEUE_ONLY_JOBS = [/^Browser tests \/ Webapp$/u, /^Browser tests \/ Extension$/u];
+// A migration pull request also runs the database tests and the drills. The browser suites and the
+// numbered integration shards run only in the queue tier and on a ready fork pull request.
+const QUEUE_ONLY_JOBS = [
+	/^Browser tests \/ Webapp$/u,
+	/^Browser tests \/ Extension$/u,
+	/^Server tests \/ Integration \(\d+ of \d+\)$/u,
+];
 
-// The jobs that a pull request outside the light tier can skip while its merge group runs them: the
-// browser suites, and the drills unless it changes a migration. The shards and the database tests run on
-// every server pull request, so their merge-group failures come from the merged result, not from a gap
-// that the revert criterion asks about. ci-contract-merge-queue.test.ts ties this list to the tier guards.
-export const QUEUE_TIER_JOBS = [...QUEUE_ONLY_JOBS, /^Build \/ PostgreSQL drill/u];
+// The jobs that a same-repository pull request outside the light tier can skip while its merge group runs
+// them: the browser suites, the numbered shards, and the database tests and the drills unless it changes
+// a migration. ci-contract-merge-queue.test.ts ties this list to the tier guards.
+export const QUEUE_TIER_JOBS = [
+	...QUEUE_ONLY_JOBS,
+	/^Build \/ Database migrations$/u,
+	/^Build \/ PostgreSQL drill/u,
+];
 
 /**
- * A PR that exercised server tests without browser suites.
+ * A PR that exercised server tests without browser suites or numbered integration shards.
  * Migration-only PRs exercise review instead of Unit; their database checks stay in this cohort.
  */
 export function isFastTier(jobs: readonly { name: string }[]) {

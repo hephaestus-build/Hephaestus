@@ -139,11 +139,12 @@ jobs:
       # the full tier. Release evidence selection is separate. Every merge group still runs the
       # queue tier: ci-cd.mdx § Two verification tiers.
       queue-tier: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && steps.opt_in.outputs.full != 'false') }}
-      # The numbered integration shards, which the `Full integration` status reports on. A pull request
-      # runs them as the merge group does, so a failing class shows on the pull request first. A layer
-      # of a stack runs the light tier, and a draft runs the draft tier: its clause here is the
-      # negation of `draft-tier`. A failed label read selects them. ci-cd.mdx § Server suites on pull requests.
-      full-integration: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.draft != 'true' || steps.opt_in.outputs.full != 'false' || steps.release_candidate.outputs.release-candidate == 'true')) }}
+      # The numbered integration shards and the database tests, which the `Full integration` status
+      # reports on. The merge group runs them on the merged result, so a same-repository pull request
+      # leaves them to it. `ci:full`, a failed label read or a release candidate selects them. A fork's
+      # author cannot add `ci:full`, so a ready fork pull request runs them; its clause is the negation
+      # of `draft-tier`. ci-cd.mdx § Server suites on pull requests.
+      full-integration: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.full != 'false' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event.pull_request.head.repo.full_name != github.repository && steps.opt_in.outputs.draft != 'true'))) }}
       # A draft builds no image: no cluster jobs, no image scan, unless it carries `ci:images`.
       # A release candidate always builds its evidence. Marking it ready starts the ordinary run.
       # ci-cd.mdx § Draft tier.

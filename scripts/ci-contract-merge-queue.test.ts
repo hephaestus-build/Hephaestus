@@ -256,22 +256,25 @@ void describe("ci-contract: merge-queue", () => {
 				`server change, ${JSON.stringify(filter)}`,
 			);
 		}
-		// Every pull request but a layer of a stack or a draft runs the numbered shards, as the merge group
-		// does, so a failing class shows on the pull request first. `ci:full` or a failed read selects them.
+		// A same-repository pull request leaves the numbered shards to its merge group, which runs them on
+		// the merged result. `ci:full`, a failed read or a release candidate selects them. A ready fork pull
+		// request runs them, because its author cannot add `ci:full`. A layer of a stack runs neither.
 		// The draft state is the live read, so a payload that still says draft does not decide it.
-		const draftOnly = { draft: "true", pullRequest: { draft: true } };
+		const own = { head: { repo: { full_name: "owner/repo" } } };
+		const forkHead = { head: { repo: { full_name: "contributor/repo" } } };
+		const draftOnly = { draft: "true", pullRequest: { ...own, draft: true } };
 		const fullIntegration = String(
 			orchestrator.getIn(["jobs", "detect-changes", "outputs", "full-integration"]),
 		);
 		// The rest of the queue tier stays with `ci:full` on a pull request.
 		for (const [event, run, shards, queue] of [
-			["pull_request", { full: "false", light: "false" }, "true", "false"],
-			["pull_request", { full: "true", light: "false" }, "true", "true"],
-			["pull_request", {}, "true", "true"],
-			["pull_request", { full: "true", light: "true" }, "false", "false"],
+			["pull_request", { full: "false", light: "false", pullRequest: own }, "false", "false"],
+			["pull_request", { full: "true", light: "false", pullRequest: own }, "true", "true"],
+			["pull_request", { pullRequest: own }, "true", "true"],
+			["pull_request", { full: "true", light: "true", pullRequest: own }, "false", "false"],
 			["pull_request", { full: "false", light: "false", ...draftOnly }, "false", "false"],
 			["pull_request", { full: "true", light: "false", ...draftOnly }, "true", "true"],
-			["pull_request", { pullRequest: { draft: true } }, "true", "true"],
+			["pull_request", { pullRequest: { ...own, draft: true } }, "true", "true"],
 			[
 				"pull_request",
 				{ full: "false", light: "false", ...draftOnly, releaseCandidate: "true" },
@@ -280,8 +283,31 @@ void describe("ci-contract: merge-queue", () => {
 			],
 			[
 				"pull_request",
-				{ full: "false", light: "false", draft: "false", pullRequest: { draft: true } },
+				{ full: "false", light: "false", draft: "false", pullRequest: forkHead },
 				"true",
+				"false",
+			],
+			[
+				"pull_request",
+				{
+					full: "false",
+					light: "false",
+					draft: "false",
+					pullRequest: { ...forkHead, draft: true },
+				},
+				"true",
+				"false",
+			],
+			[
+				"pull_request",
+				{ full: "false", light: "false", draft: "true", pullRequest: { ...forkHead, draft: true } },
+				"false",
+				"false",
+			],
+			[
+				"pull_request",
+				{ full: "false", light: "true", draft: "false", pullRequest: forkHead },
+				"false",
 				"false",
 			],
 			["merge_group", {}, "true", "true"],
@@ -331,14 +357,11 @@ void describe("ci-contract: merge-queue", () => {
 				if (/inputs\.(?:queue_tier|full_integration) == 'true'/u.test(condition)) {
 					const name = `${caller} / ${String(entry.value.get("name"))}`;
 					guarded.push(String(entry.key));
-					// Every server pull request runs the shards (`full_integration`) and the database tests
-					// (`database_tier`), so only the other guarded jobs count toward the revert criterion.
-					const everyServerPullRequest =
-						/inputs\.(?:full_integration|database_tier) == 'true'/u.test(condition);
-					assert.equal(
+					// A same-repository pull request leaves every guarded job to its merge group, so each counts
+					// toward the revert criterion.
+					assert.ok(
 						QUEUE_TIER_JOBS.some((pattern) => pattern.test(name)),
-						!everyServerPullRequest,
-						`report-ci-latency.ts counts ${name} as queue tier: ${String(!everyServerPullRequest)} expected`,
+						`report-ci-latency.ts counts ${name} as queue tier`,
 					);
 				}
 			}
