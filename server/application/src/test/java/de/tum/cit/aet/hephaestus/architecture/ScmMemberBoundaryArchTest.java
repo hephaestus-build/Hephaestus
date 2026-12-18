@@ -72,6 +72,7 @@ class ScmMemberBoundaryArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldRejectAPrivateReviewSidePassedBetweenAdapterCalls() {
+        assertThat(new Transfer().threadData().side()).isEqualTo(PullRequestReviewComment.Side.LEFT);
         var transfer = classesWithTests.that(JavaClass.Predicates.equivalentTo(Transfer.class));
         assertThat(memberRule().evaluate(transfer).getFailureReport().getDetails())
                 .containsExactly("architecture.ScmMemberBoundaryArchTest ->"
