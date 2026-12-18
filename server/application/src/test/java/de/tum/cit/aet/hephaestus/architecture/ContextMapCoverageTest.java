@@ -33,20 +33,21 @@ class ContextMapCoverageTest {
     }
 
     @Test
-    void shouldGenerateTheContextMapFromVerifiedModules() throws Exception {
+    void shouldGenerateTheContextMapForEveryModule() throws Exception {
+        // verify() caches even a failed attempt. Only ModulithVerificationTest should report its verdict.
         var modules = ModulithVerificationTest.applicationModules();
-        modules.verify();
         Files.createDirectories(OUTPUT);
         var stale = OUTPUT.resolve("obsolete-module.puml");
         Files.writeString(stale, "A module that no longer exists");
         // Documenter's default clean removes stale modules before it writes this run's diagrams and canvases.
         new Documenter(modules, Documenter.Options.defaults().withOutputFolder(OUTPUT.toString())).writeDocumentation();
         assertThat(stale).doesNotExist();
-        assertThat(OUTPUT.resolve("all-docs.adoc")).isRegularFile();
-        try (var paths = Files.list(OUTPUT)) {
-            assertThat(paths.map(path -> path.getFileName().toString()).toList())
-                    .anyMatch(name -> name.endsWith(".puml"))
-                    .anyMatch(name -> name.endsWith(".adoc") && !name.equals("all-docs.adoc"));
+        assertThat(OUTPUT.resolve("all-docs.adoc")).isNotEmptyFile();
+        assertThat(OUTPUT.resolve("components.puml")).isNotEmptyFile();
+        for (var module : modules) {
+            var name = "module-" + module.getIdentifier();
+            assertThat(OUTPUT.resolve(name + ".puml")).isNotEmptyFile();
+            assertThat(OUTPUT.resolve(name + ".adoc")).isNotEmptyFile();
         }
     }
 }

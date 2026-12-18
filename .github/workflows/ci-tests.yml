@@ -75,12 +75,16 @@ jobs:
           TASK: test:server:${{ env.TEST_TIER }}
         run: vp run "$TASK"
       - name: Keep the generated context map
-        if: env.TEST_TIER == 'architecture' && success()
+        if: env.TEST_TIER == 'architecture' && !cancelled()
         uses: ./.github/actions/upload-artifact-retry
         with:
           required: "false"
           name: server-context-map-${{ github.run_attempt }}
-          path: server/application/build/spring-modulith-docs
+          path: |
+            server/application/build/spring-modulith-docs
+            server/application/build/test-results/architectureTest/TEST-*.ModulithVerificationTest.xml
+            server/application/build/test-results/architectureTest/TEST-*.ContextMapCoverageTest.xml
+            server/application/build/reports/verticals
           retention-days: 14
           if-no-files-found: warn
       - name: Upload test results

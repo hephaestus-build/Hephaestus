@@ -341,10 +341,13 @@ The test fails until the table is complete.
 
 ### Context map
 
-The architecture tier generates the context map from the verified module model. CI retains it in `server-context-map-<attempt>` for fourteen days.
-The artifact contains the overview and per-module C4 diagrams, module canvases and `all-docs.adoc`.
+The architecture tier uses the same module model for verification and the context map.
+CI keeps `server-context-map-<attempt>` for fourteen days, even if a test fails.
+Read the JUnit XML for `ModulithVerificationTest` in `test-results/architectureTest/` to see whether verification passed.
+`spring-modulith-docs/` contains the overview and per-module C4 diagrams, module canvases and `all-docs.adoc`.
+The artifact also includes `reports/verticals/` when the architecture tests produce it.
 
-Run `./gradlew :application:architectureTest --tests '*ContextMapCoverageTest'` from `server/` to write the same files under `application/build/spring-modulith-docs`.
+Run `./gradlew :application:architectureTest --tests '*ModulithVerificationTest' --tests '*ContextMapCoverageTest'` from `server/` to verify the modules and write the map under `application/build/spring-modulith-docs`.
 Do not keep a hand-drawn copy of the graph. The table below owns the relationships. Each module declaration owns its dependency list.
 
 | Module | Responsibility | Relationship | Decision |
