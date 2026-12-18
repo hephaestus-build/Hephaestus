@@ -1,0 +1,7 @@
+# k3s's containerd reads Docker Hub through Google's pull-through cache first. When the mirror does not
+# answer, k3s falls back to Docker Hub itself. Each CI `k3d cluster create` passes this file with
+# --registry-config. docs/contributor/ci-cd.mdx § Docker Hub images.
+mirrors:
+  docker.io:
+    endpoint:
+      - https://mirror.gcr.io
