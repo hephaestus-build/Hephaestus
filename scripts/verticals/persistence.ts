@@ -10,20 +10,24 @@ import {
 	type Sources,
 	typeName,
 } from "./plan.ts";
+import { javaTokens } from "./references.ts";
 
 function resolve(file: string, source: string, name: string) {
 	if (name.startsWith(`${root}.`)) {
 		return name;
 	}
 	const first = name.split(".")[0] ?? "";
-	const imported = [...source.matchAll(/^import (?<type>[\w.]+);/gmu)]
+	const code = source.replaceAll(javaTokens, " ");
+	const imported = [...code.matchAll(/\bimport\s+(?:static\s+)?(?<type>[\w.]+)\s*;/gu)]
 		.map((match) => match.groups?.type ?? "")
 		.find((type) => type.endsWith(`.${first}`));
 	if (imported !== undefined) {
 		return `${imported}${name.slice(first.length)}`;
 	}
 	if (
-		new RegExp(String.raw`\b(?:record|class|enum|interface) ${first}\b`, "u").test(source) &&
+		new RegExp(String.raw`\b(?:record|class|enum|interface)\s+${RegExp.escape(first)}\b`, "u").test(
+			code,
+		) &&
 		!typeName(file).endsWith(`.${first}`)
 	) {
 		return `${typeName(file)}.${name}`;
@@ -154,6 +158,72 @@ export function* listeners(file: string, source: string, restricted = false) {
 	}
 }
 
+// Modulith stores the runtime class. Only a record or final class proves that
+// every publication has the listener parameter's exact binary name.
+export function fixedEventType(files: Sources, event: string) {
+	const outer = event.split("$")[0] ?? "";
+	if (!outer.startsWith(`${root}.`)) {
+		return false;
+	}
+	const file = `${main}${outer.slice(root.length + 1).replaceAll(".", "/")}.java`;
+	const source = files.get(file) ?? "";
+	const binaryName = event.slice(event.lastIndexOf(".") + 1);
+	const scope: string[] = [];
+	let pending = "";
+	for (const token of source
+		.replaceAll(javaTokens, " ")
+		.matchAll(
+			/(?<![\w.])(?<kind>record|final\s+class|class|interface|enum)\s+(?<name>\w+)|[{}]/gu,
+		)) {
+		if (token[0] === "{") {
+			scope.push(pending);
+			pending = "";
+		} else if (token[0] === "}") {
+			scope.pop();
+		} else {
+			pending = token.groups?.name ?? "";
+			if ([...scope, pending].join("$") === binaryName) {
+				return token.groups?.kind === "record" || token.groups?.kind?.startsWith("final") === true;
+			}
+		}
+	}
+	return false;
+}
+
+// Balance calls after masking Java literals and comments. A nested factory can
+// put a Class anywhere in the object graph that Jackson writes.
+function* serializedClasses(source: string) {
+	const code = source.replaceAll(javaTokens, " ");
+	if (!/\.\s*class\b/u.test(code)) {
+		return;
+	}
+	const calls: string[] = [];
+	for (const token of code.matchAll(
+		/(?:(?<method>\b\w+)\s*)?\(|\)|(?<type>\b[\w$]+(?:\s*\.\s*[\w$]+)*?)(?:\s*\[\s*\])*\s*\.\s*class\b/gu,
+	)) {
+		if (token[0] === ")") {
+			calls.pop();
+		} else if (token.groups?.type === undefined) {
+			calls.push(token.groups?.method ?? "");
+		} else {
+			const writer = calls.some((name) =>
+				/^(?:writeValue(?:AsBytes|AsString)?|valueToTree|putPOJO)$/u.test(name),
+			);
+			// A conversion's last argument specifies its result type. Only the
+			// converted object enters the collection.
+			const conversion =
+				/^(?:convertValue|treeToValue|readValue|getObject|queryForObject)$/u.test(
+					calls.at(-1) ?? "",
+				) &&
+				/,\s*$/u.test(code.slice(0, token.index)) &&
+				/^\s*\)/u.test(code.slice(token.index + token[0].length));
+			if (writer || (!conversion && calls.some((name) => /^(?:put|set|add)$/u.test(name)))) {
+				yield token.groups.type.replaceAll(/\s/gu, "");
+			}
+		}
+	}
+}
+
 // event_type and listener_id are independent. Changing a listener can strand
 // the old row even when the event lives in an entirely different module.
 export function inventory(files: Sources, move: Move) {
@@ -197,12 +267,17 @@ export function inventory(files: Sources, move: Move) {
 				record("event_publication unresolved listener", file, typeName(file), true);
 				continue;
 			}
-			const { signature, event, outer, stable, pinned, phase } = listener;
+			const { signature, event, stable, pinned, phase } = listener;
 			if (phase !== undefined) {
 				record("transaction listener outside registry", file, `${phase} ${signature}`, false);
 				continue;
 			}
-			record("event_publication.event_type", file, event, moved(event) || !definitions.has(outer));
+			record(
+				"event_publication.event_type",
+				file,
+				event,
+				moved(event) || !fixedEventType(files, event),
+			);
 			if (
 				stable !== undefined &&
 				[...(move.names.edits.get(file)?.keys() ?? [])].some((from) => stable.includes(from))
@@ -352,12 +427,6 @@ export function inventory(files: Sources, move: Move) {
 			}
 			record(json ? "jsonb class name" : "class name", file, target, moved(target));
 		}
-		for (const match of code.matchAll(
-			/\b(?:put|set|add|writeValueAsBytes|writeValueAsString|valueToTree|putPOJO)\s*\([^;()]*?\b(?<type>[\w.$]+)\.class\s*\)/gu,
-		)) {
-			const target = resolve(file, code, match.groups?.type ?? "");
-			record("serialized class literal", file, target, moved(target));
-		}
 		if (!json && !(code.includes("JsonNode") && /\.(?:put|set)\(/u.test(code))) {
 			return;
 		}
@@ -421,6 +490,14 @@ export function inventory(files: Sources, move: Move) {
 		publications(file, source);
 		serializers(file, code);
 		classNames(file, code);
+		for (const name of serializedClasses(source)) {
+			const target = resolve(file, source, name);
+			const unresolved =
+				target === `${packageName(file)}.${name}` &&
+				!definitions.has(`${packageName(file)}.${name.split(".")[0] ?? ""}`) &&
+				/\bimport\s+(?:static\s+)?[\w.]+\.\*\s*;/u.test(source);
+			record("serialized class literal", file, target, moved(target) || unresolved);
+		}
 	}
 	return { entries: [...entries].toSorted(), blocked: [...blocked].toSorted() };
 }

@@ -33,9 +33,12 @@ Shared code and resources keep their paths.
 Review the inventory on the **old** tree. It includes consumers outside the selected owners.
 
 - Check both `event_type` and `listener_id` for `event_publication`. A fixed listener ID does not stabilize its event type.
+  The registry stores the runtime class. The check stops unless it can identify the exact listener parameter
+  as a record or final class. For a nested event, it checks the full path of enclosing types.
   Check each overload separately. Use the `$` separator for nested event classes.
   A move that changes a stored event type or an implicit listener ID stops the plan.
 - Check Jackson type IDs, job classes and lock names, JSON writers, `jsonb` columns and literal class names in changelogs.
+  Jackson can store a class name even when the class literal is inside a nested call such as `Map.of(...)`.
   Keep stored values readable. Never edit a released migration to change a reference.
 - Check class-derived metrics, logger keys in application and Helm YAML, Spring scans, AOT and reflection hints,
   ArchUnit patterns, Modulith dependencies, query literals and GitHub source links in the docs.

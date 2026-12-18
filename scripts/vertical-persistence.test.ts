@@ -64,6 +64,99 @@ class Consumer {
 	assert.ok(inspect(files).blocked.some((line) => line.includes("event_publication.event_type")));
 });
 
+void test("a pinned listener on a base type cannot prove the published event's binary name", () => {
+	const base = `${main}core/event/Notice.java`;
+	const consumer = `${main}core/event/Consumer.java`;
+	const requested = `${main}account/Requested.java`;
+	const files = new Map([
+		[base, "public interface Notice {}"],
+		[
+			consumer,
+			`package ${root}.core.event;
+class Consumer {
+ @ApplicationModuleListener(id="notice") void on(Notice event) {}
+}`,
+		],
+		[
+			requested,
+			`package ${root}.account;
+import ${typeName(base)};
+record Requested() implements Notice {
+ void publish() { publisher.publishEvent(new Requested()); }
+}`,
+		],
+	]);
+	const move = plan("pilot", files);
+	assert.equal(move.paths.get(requested), `${main}accounts/Requested.java`);
+	const risk = `event_publication.event_type ${typeName(base)} in ${consumer}`;
+	assert.deepEqual(inventory(files, move).blocked, [risk]);
+	files.delete(requested);
+	for (const source of [
+		"public interface Notice {}",
+		"public abstract class Notice {}",
+		"public class Notice {} // record Notice() {}",
+		'class Other { String text = "final class Notice {}"; record Notice() {} }',
+	]) {
+		files.set(base, source);
+		assert.deepEqual(inspect(files).blocked, [risk], source);
+	}
+	files.set(base, "public final class Notice {}");
+	assert.deepEqual(inspect(files).blocked, []);
+});
+
+void test("the exact nested event must be concrete even when its host is final", () => {
+	const base = `${main}core/event/Events.java`;
+	const files = new Map([
+		[base, "final class Events { interface Notice {} class Other { record Notice() {} } }"],
+		[
+			`${main}core/event/Consumer.java`,
+			'@ApplicationModuleListener(id="notice") void on(Events.Notice e) {}',
+		],
+	]);
+	assert.match(inspect(files).blocked.join("\n"), /event_type .*Events\$Notice/u);
+	files.set(base, "final class Events { record Notice() {} }");
+	assert.deepEqual(inspect(files).blocked, []);
+});
+
+void test("Jackson writes check every class literal inside their argument list", () => {
+	const file = `${main}core/event/Writer.java`;
+	const requested = `${main}account/Requested.java`;
+	const writer = (body: string, imported = typeName(requested)) =>
+		inspect(
+			new Map([
+				[requested, "record Requested() {}"],
+				[
+					file,
+					`package ${root}.core.event;
+import ${imported};
+class Writer { void write() { ${body} } }`,
+				],
+			]),
+		);
+	const risk = `serialized class literal ${typeName(requested)} in ${file}`;
+	for (const body of [
+		"mapper.writeValueAsString(Requested.class);",
+		'mapper.writeValueAsString(Map.of("type", Requested.class));',
+		'mapper.writeValueAsBytes(Map.of(");", String.class, key(), List.of(Requested.class)));',
+		"mapper.valueToTree(List.of(/* ) */ nested(Requested . class), other()));",
+		`node.putPOJO("type", Map.of("name", ${typeName(requested)}.class));`,
+		'mapper.writeValue(out, Map.of("type", Requested.class));',
+		"values.add(List.of(Requested[].class));",
+		'mapper.writeValueAsString(Map.of("/*", Requested./* type */class));',
+	]) {
+		assert.ok(writer(body).blocked.includes(risk), body);
+	}
+	assert.deepEqual(
+		writer('use(mapper.writeValueAsString("Requested.class"), Requested.class);').blocked,
+		[],
+	);
+	assert.deepEqual(writer("list.add(mapper.convertValue(value, Requested.class));").blocked, []);
+	assert.match(
+		writer("mapper.valueToTree(List.of(Requested.class));", `${root}.account.*`).blocked.join("\n"),
+		/serialized class literal/u,
+	);
+});
+
 void test("only explicit non-commit phases of Spring transaction listeners are outside the registry", () => {
 	const file = `${auth}Audit.java`;
 	const source = `package ${root}.core.auth;

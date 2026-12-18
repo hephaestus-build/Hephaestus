@@ -63,7 +63,7 @@ function lookup(move: Names) {
 	};
 }
 
-const javaTokens =
+export const javaTokens =
 	/\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:[^'\\\n]|\\.)'|"""(?:[^"\\]|"(?!"")|\\[\s\S])*"""|"(?:[^"\\\n]|\\.)*"/gu;
 const className = /\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu;
 const scans =
