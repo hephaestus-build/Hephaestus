@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @Profile("!specs & !cds-training")
-@WorkspaceAgnostic("Bounded by the at most nine combinations of class, proof state and reason: one grouped count and"
+@WorkspaceAgnostic("Bounded by the allowed combinations of class, proof state and reason: one grouped count and"
         + " oldest change time of every workspace's monitored repositories for operator gauges, with no repository"
         + " content")
 public class RepositoryReadersMeter {

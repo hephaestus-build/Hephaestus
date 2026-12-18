@@ -33,6 +33,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -680,19 +682,70 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(readers(monitor)).isEmpty();
     }
 
-    /** A revoked credential lists nothing that proves readers, even with a read begun before the revocation. */
-    @Test
-    void shouldNotProveReadersThroughARevokedCredential() {
-        var monitor = monitor("credential-revoked");
-        ReadersRead beforeRevocation = read(monitor);
+    @ParameterizedTest
+    @ValueSource(strings = {"CREDENTIAL_REVOKED", "PROVIDER_SUSPENDED"})
+    void shouldRequireANewListingAfterTheConnectionRecovers(String problem) {
+        var monitor = monitor("blocked");
+        var other = monitor("unaffected");
+        listed(monitor, 11L);
+        listed(other, 12L);
+        var before = read(monitor);
+        long unaffected = generation(other);
 
-        jdbc.update(
-                "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?",
-                scope(monitor));
-        provider.recordRepositoryReaders(beforeRevocation, new ReaderListing.Listed(Set.of(11L)));
-        provider.recordRepositoryReaders(read(monitor), new ReaderListing.Listed(Set.of(11L)));
+        jdbc.update("UPDATE connection SET attention_problem = ? WHERE workspace_id = ?", problem, scope(monitor));
+        var during = read(monitor);
+        assertThat(generation(monitor)).isGreaterThan(before.generation());
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED " + problem);
+        assertThat(readers(monitor)).isEmpty();
+        assertThat(generation(other)).isEqualTo(unaffected);
+        assertThat(readers(other)).containsExactly(12L);
 
+        provider.recordRepositoryReaders(before, new ReaderListing.Listed(Set.of(11L)));
+        provider.recordRepositoryReaders(during, new ReaderListing.Listed(Set.of(11L)));
+        provider.recordRepositoryReaders(before, new ReaderListing.Stopped(ProofReason.RATE_LIMITED));
+        provider.recordRepositoryLoss(before);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED " + problem);
+        assertThat(readers(monitor)).isEmpty();
+        assertThat(provider.isRepositoryUnavailable(scope(monitor), monitor.getId()))
+                .isTrue();
+
+        var inFlight = read(monitor);
+        jdbc.update("UPDATE connection SET attention_problem = NULL WHERE workspace_id = ?", scope(monitor));
+        assertThat(generation(monitor)).isGreaterThan(inFlight.generation());
+        provider.recordRepositoryReaders(inFlight, new ReaderListing.Listed(Set.of(11L)));
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
+        assertThat(readers(monitor)).isEmpty();
+
+        confirm(observations, read(monitor), false);
+        listed(monitor, 13L);
+        assertThat(proof(monitor)).isEqualTo("RESTRICTED PROVEN READERS_LISTED");
+        assertThat(readers(monitor)).containsExactly(13L);
+    }
+
+    @Test
+    void shouldEndAListingThatHoldsTheConnectionWhenTheCredentialIsRevoked() throws Exception {
+        var monitor = monitor("listing-then-revocation");
+        long workspace = scope(monitor);
+        var holderPid = new CompletableFuture<Integer>();
+        var release = new CountDownLatch(1);
+        var listing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            listed(monitor, 11L);
+            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            awaitLatch(release);
+        }));
+        CompletableFuture<Integer> revocation;
+        try {
+            int holder = holderPid.get(30, TimeUnit.SECONDS);
+            revocation = CompletableFuture.supplyAsync(() -> jdbc.update(
+                    "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?",
+                    workspace));
+            awaitBlockedBy(holder, "the revocation waits for the listing's connection lock");
+        } finally {
+            release.countDown();
+        }
+        listing.get(30, TimeUnit.SECONDS);
+        revocation.get(30, TimeUnit.SECONDS);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
         assertThat(readers(monitor)).isEmpty();
     }
 

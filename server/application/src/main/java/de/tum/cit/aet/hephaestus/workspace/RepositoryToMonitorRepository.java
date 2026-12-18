@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryToMonitor, Long> {
 
     @WorkspaceAgnostic(
-            "Bounded by the at most nine combinations of class, proof state and reason; returns counts and the oldest time"
+            "Bounded by the allowed combinations of class, proof state and reason; returns counts and the oldest time"
                     + " that an active workspace's proof was current, for the instance-wide operator gauges")
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.workspace.RepositoryReadersCount(

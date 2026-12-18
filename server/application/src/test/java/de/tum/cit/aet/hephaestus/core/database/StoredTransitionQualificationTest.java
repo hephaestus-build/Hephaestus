@@ -20,6 +20,16 @@ import org.junit.jupiter.api.Test;
 @Tag("database")
 class StoredTransitionQualificationTest {
 
+    private static final String MONITORED_REPOSITORY = """
+            INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                VALUES(997112,'w997112','W997112','w997112','ORG','ACTIVE');
+            INSERT INTO connection(id,workspace_id,kind,instance_key,state,config)
+                VALUES(997112,997112,'GITHUB','997112','ACTIVE',
+                    '{"type":"GITHUB_APP","installationId":997112,"enabledStreams":[],"serverUrl":"https://github.com"}');
+            INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id)
+                VALUES(997112,997112,'[]','repo/w997112',997112);
+            """;
+
     /**
      * The registered transitions. Each one arranges a row in its source state, moves it to its target state, and
      * proves that the row reached it.
@@ -142,7 +152,29 @@ class StoredTransitionQualificationTest {
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED'
                         AND proof_reason = 'READERS_NOT_LISTABLE'
                         AND NOT EXISTS (SELECT 1 FROM resource_reader WHERE repository_to_monitor_id = 997111)
-                    FROM repository_to_monitor WHERE id = 997111"""));
+                    FROM repository_to_monitor WHERE id = 997111"""),
+            new StoredTransition(
+                    "repository_to_monitor PENDING -> FAILED CREDENTIAL_REVOKED",
+                    MONITORED_REPOSITORY,
+                    "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE id = 997112",
+                    """
+                    SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'CREDENTIAL_REVOKED'
+                    FROM repository_to_monitor WHERE id = 997112"""),
+            new StoredTransition(
+                    "repository_to_monitor PENDING -> FAILED PROVIDER_SUSPENDED",
+                    MONITORED_REPOSITORY,
+                    "UPDATE connection SET attention_problem = 'PROVIDER_SUSPENDED' WHERE id = 997112",
+                    """
+                    SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'PROVIDER_SUSPENDED'
+                    FROM repository_to_monitor WHERE id = 997112"""),
+            new StoredTransition(
+                    "repository_to_monitor FAILED -> PENDING after repair",
+                    MONITORED_REPOSITORY
+                            + "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE id = 997112",
+                    "UPDATE connection SET attention_problem = NULL WHERE id = 997112",
+                    """
+                    SELECT visibility_class = 'UNPROVEN' AND proof_state = 'PENDING' AND proof_reason = 'AWAITING_READERS'
+                    FROM repository_to_monitor WHERE id = 997112"""));
 
     @Test
     void shouldApplyEveryRegisteredTransitionOnTheMigratedSchema() {
