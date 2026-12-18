@@ -59,6 +59,29 @@ export const Pressed = meta.story({
 
 export const PressedDark = meta.story({ ...Pressed.input, globals: { theme: "dark" } });
 
+/** `quiet` takes the quiet button's look, for a toggle in a row of quiet actions, such as a vote. */
+export const QuietPressed = meta.story({
+	args: { variant: "quiet", defaultPressed: true },
+	play: async ({ canvas }) => {
+		const toggle = canvas.getByRole("button", { name: "Set by hand" });
+		await expect(toggle).toHaveAttribute("aria-pressed", "true");
+		await expect(getComputedStyle(toggle).backgroundColor).toBe(themeColor(toggle, "muted"));
+		await expect(getComputedStyle(toggle).color).toBe(themeColor(toggle, "foreground", "color"));
+	},
+});
+
+/** Not pressed, `quiet` rests muted with no ground, as the quiet button does. */
+export const QuietNotPressed = meta.story({
+	args: { variant: "quiet" },
+	play: async ({ canvas }) => {
+		const toggle = canvas.getByRole("button", { name: "Set by hand" });
+		await expect(toggle).toHaveAttribute("aria-pressed", "false");
+		await expect(getComputedStyle(toggle).color).toBe(
+			themeColor(toggle, "muted-foreground", "color"),
+		);
+	},
+});
+
 /**
  * Focus draws a solid line in the ring colour as the outline, outside the border, so a selected
  * toggle shows its focus and keeps its selected border.
