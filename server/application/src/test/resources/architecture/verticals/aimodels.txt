@@ -47,6 +47,13 @@ aimodels.agent.config.PersonalModelAdmissionAdapter -> mentor.spi.PersonalReadin
 aimodels.agent.config.PersonalModelAdmissionAdapter -> mentor.spi.PersonalResultAuthority
 aimodels.agent.config.PersonalModelAdmissionAdapter -> mentor.spi.PersonalRoute
 aimodels.agent.config.PracticeReviewReadinessAdapter -> reviews.practices.spi.PracticeReviewReadiness
+aimodels.agent.productfeedback.DraftReportRuns -> operations.productfeedback.drafting.ProductFeedbackDrafts
+aimodels.agent.productfeedback.DraftReportRuns -> operations.productfeedback.drafting.ProductFeedbackDrafts$Subject
+aimodels.agent.productfeedback.DraftReportSandboxRun -> operations.productfeedback.drafting.ProductFeedbackDraftCalls
+aimodels.agent.productfeedback.DraftReportSandboxRun -> operations.productfeedback.drafting.ProductFeedbackDraftCalls$DraftCall
+aimodels.agent.productfeedback.DraftReportSandboxRun -> operations.productfeedback.drafting.ProductFeedbackDrafts
+aimodels.agent.productfeedback.DraftReportSandboxRun -> operations.productfeedback.drafting.ProductFeedbackDrafts$Queue
+aimodels.agent.productfeedback.DraftReportSandboxRun -> operations.productfeedback.drafting.ProductFeedbackDrafts$Subject
 aimodels.agent.proxy.JobTokenAuthenticationFilter -> reviews.agent.job.ReviewJobRepository
 aimodels.agent.proxy.JobTokenAuthenticationFilter -> reviews.agent.job.ReviewRunKind
 aimodels.agent.proxy.JobTokenAuthenticationProvider -> reviews.agent.job.ReviewJobRepository

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -21,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.modulith.core.ApplicationModules;
 
 class VerticalBoundaryArchTest extends HephaestusArchitectureTest {
-    private static final String FIXTURE = BASE_PACKAGE + ".architecture.verticalfixture";
+    private static final String FIXTURE = VerticalBoundaryArchTest.class.getPackageName() + ".verticalfixture";
     private static final String REVERSE = "accounts.ReverseLookup -> workspaces.Workspace";
     private static final Map<JavaClass, String> NAMES =
             fixture(Workspace.class, AccountContract.class, ReverseLookup.class, Replacement.class, Transfer.class)

@@ -145,7 +145,7 @@ delivery practices.feedback.MonotoneCopy*
 workspaces practices.mcp.GetReviewSettings*
 practices practices.spi.PracticeScriptRun*
 work agent.context.PreparedEvidence*
-operations agent.productfeedback.drafting
+aimodels agent.productfeedback.drafting
 workspaces integration.core.spi.AboutRole*
 delivery integration.core.spi.Delivered*
 work integration.core.spi.Submitted*
@@ -230,7 +230,7 @@ mentor practices.spi.Feedback*
 mentor practices.spi.Prepared*
 mentor practices.weeklydigest
 mentor agent.job.Composition*
-operations agent.productfeedback
+aimodels agent.productfeedback
 work integration.core.item
 work integration.core.sync
 reviews practices.groupdetail
