@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.webauthn;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Clock;

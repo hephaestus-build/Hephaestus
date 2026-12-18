@@ -78,8 +78,9 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
     /** What a grant is for, read as a projection so the exchange's locked read stays the first load of the row. */
     record Target(String resource, String scopes) {}
 
-    @Query("SELECT new de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository$Target(g.resource, g.scopes)"
-            + " FROM McpClientGrant g WHERE g.id = :id")
+    @Query(
+            "SELECT new de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository$Target(g.resource, g.scopes)"
+                    + " FROM McpClientGrant g WHERE g.id = :id")
     @WorkspaceAgnostic("The token endpoint reads a code's grant by id before a workspace context exists")
     Optional<Target> findTarget(@Param("id") UUID id);
 

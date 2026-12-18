@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.notification.preferences;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.NotificationPreferencesExportQuery.Preferences;
+import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import java.time.Instant;

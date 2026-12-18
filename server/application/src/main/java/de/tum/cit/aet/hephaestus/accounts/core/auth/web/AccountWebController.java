@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.web;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.core.AuditLedger;
-import de.tum.cit.aet.hephaestus.core.Audited;
-import de.tum.cit.aet.hephaestus.core.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.AuthIntentCookie;
-import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.webauthn.PasskeyAssurancePolicy;
+import de.tum.cit.aet.hephaestus.core.AuditLedger;
+import de.tum.cit.aet.hephaestus.core.Audited;
+import de.tum.cit.aet.hephaestus.core.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;

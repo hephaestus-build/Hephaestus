@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;

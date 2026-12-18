@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.IdentityAttributes;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.IdentityAttributes;
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;

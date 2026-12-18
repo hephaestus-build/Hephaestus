@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.CommittedConsentQuery;
@@ -7,10 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.FirstAgreementAnswers;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.core.ControlledClock;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.event.AiChoiceChangedEvent;
 import java.time.Clock;
 import java.time.Instant;

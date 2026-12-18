@@ -5,6 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorker;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.activity.ActivityFact;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog;
@@ -38,16 +48,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -434,8 +434,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     /** A direct purge marks the account through Accounts once, in the transaction that admits its erasure. */
     @Test
     void shouldMarkTheAccountThroughAccountsOnceWhenADirectPurgeAdmitsItsErasure() {
-        long accountId =
-                Objects.requireNonNull(accounts.saveAndFlush(new Account("Purged directly")).getId());
+        long accountId = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Purged directly")).getId());
         var bean = beans.getBean(AccountDeletion.class);
         var marks = new ArrayList<String>();
         var recording = new AccountDeletion() {
@@ -463,7 +463,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(marks).containsExactly("startErasureOnce " + accountId);
         var tombstone = accounts.findById(accountId).orElseThrow();
         assertThat(tombstone.getStatus()).isEqualTo(Account.Status.DELETED);
-        assertThat(tombstone.getDeletedAt()).as("the mark set the deletion time").isNotNull();
+        assertThat(tombstone.getDeletedAt())
+                .as("the mark set the deletion time")
+                .isNotNull();
     }
 
     private PersonDataService erasure(PrivacyJournalShipping shipping, AccountDeletion accountDeletion) {

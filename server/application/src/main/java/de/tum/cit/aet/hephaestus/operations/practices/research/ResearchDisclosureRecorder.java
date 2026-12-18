@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.practices.research;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.ResearchDisclosureAudit;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.ResearchParticipationQuery.GrantStanding;
+import de.tum.cit.aet.hephaestus.core.auth.spi.ResearchDisclosureAudit;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ResearchSubjectReference;

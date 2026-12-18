@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.accounts.core.auth.webauthn;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;

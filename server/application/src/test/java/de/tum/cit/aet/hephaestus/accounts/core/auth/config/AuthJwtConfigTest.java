@@ -8,10 +8,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.AccessTokenAdmission;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.core.security.StoredSystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;

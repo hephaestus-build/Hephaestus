@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.accounts.core.auth.provider;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PinnedOAuthApp;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;

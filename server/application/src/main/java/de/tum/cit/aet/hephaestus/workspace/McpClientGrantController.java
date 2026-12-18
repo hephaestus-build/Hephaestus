@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.workspace;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.McpClientGrants;
 import de.tum.cit.aet.hephaestus.core.AuditLedger;
 import de.tum.cit.aet.hephaestus.core.Audited;
 import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;

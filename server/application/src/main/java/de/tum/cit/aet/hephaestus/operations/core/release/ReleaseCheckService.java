@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.operations.core.release;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.operations.core.release.ReleaseCheckClient.Failed;
 import de.tum.cit.aet.hephaestus.operations.core.release.ReleaseCheckClient.Found;
 import de.tum.cit.aet.hephaestus.operations.core.release.ReleaseCheckClient.NotModified;
 import de.tum.cit.aet.hephaestus.operations.core.release.ReleaseStatusDTO.LatestReleaseDTO;
 import de.tum.cit.aet.hephaestus.operations.core.release.ReleaseStatusDTO.ReleaseStartDTO;
-import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.github.resilience4j.core.IntervalFunction;
 import java.time.Clock;
 import java.time.Duration;

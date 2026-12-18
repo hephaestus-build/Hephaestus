@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.workspace;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.AccountPreferencesQueryAdapter;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;

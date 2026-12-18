@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
@@ -13,6 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.core.event.AccountDeletionRequestedEvent;
 import de.tum.cit.aet.hephaestus.core.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;

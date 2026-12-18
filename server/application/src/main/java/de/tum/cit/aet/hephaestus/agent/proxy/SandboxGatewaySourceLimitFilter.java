@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitProperties;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.RateLimitResponse;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;

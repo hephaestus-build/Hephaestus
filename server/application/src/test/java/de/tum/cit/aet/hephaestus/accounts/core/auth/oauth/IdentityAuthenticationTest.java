@@ -7,14 +7,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventWriter;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.CookieBearerTokenResolver;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.stepup.RecentSignInPolicy;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.stepup.StepUpRequiredException;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.webauthn.PasskeyAssurancePolicy;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventWriter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;

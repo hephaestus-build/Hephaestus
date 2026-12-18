@@ -6,9 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.core.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;

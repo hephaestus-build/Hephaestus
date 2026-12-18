@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.operations.conversation.support;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationSupportQuery;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory.AccountView;
+import de.tum.cit.aet.hephaestus.conversation.ConversationSupportQuery;
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.web;
 
-import de.tum.cit.aet.hephaestus.core.AuditLedger;
-import de.tum.cit.aet.hephaestus.core.Audited;
-import de.tum.cit.aet.hephaestus.core.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.core.AuditLedger;
+import de.tum.cit.aet.hephaestus.core.Audited;
+import de.tum.cit.aet.hephaestus.core.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;

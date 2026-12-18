@@ -14,8 +14,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
@@ -25,6 +23,8 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.core.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;

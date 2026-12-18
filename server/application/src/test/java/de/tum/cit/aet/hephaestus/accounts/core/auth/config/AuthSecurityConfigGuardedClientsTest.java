@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.core.security.SecurityHeaders;

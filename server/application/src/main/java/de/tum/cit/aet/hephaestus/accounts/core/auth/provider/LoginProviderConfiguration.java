@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.provider;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;

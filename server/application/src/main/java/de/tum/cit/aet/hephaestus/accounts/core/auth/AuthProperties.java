@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth;
 
-import de.tum.cit.aet.hephaestus.core.EvaluationCredentials;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.core.EvaluationCredentials;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.core.web.PublicApiSettings;
 import java.net.URI;

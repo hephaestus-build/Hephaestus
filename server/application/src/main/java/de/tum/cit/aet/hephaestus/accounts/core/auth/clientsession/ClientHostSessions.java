@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.core.ControlledClock;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;

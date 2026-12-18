@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth;
 
-import de.tum.cit.aet.hephaestus.core.ControlledClock;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.ClientSession;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.ClientSessionService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientKind;
@@ -14,6 +10,10 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt.RevokedReason;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.core.ControlledClock;
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;

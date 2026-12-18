@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.accounts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportBundleAssembler
 import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;

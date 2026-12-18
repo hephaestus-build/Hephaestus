@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.core.release;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.operations.core.release.ReleaseStatusDTO.LatestReleaseDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.operations.core.release.ReleaseStatusDTO.LatestReleaseDTO;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Duration;

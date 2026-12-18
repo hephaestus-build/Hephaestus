@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.export;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.dto.ExportStatusDTO;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.export.dto.ExportStatusDTO;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;

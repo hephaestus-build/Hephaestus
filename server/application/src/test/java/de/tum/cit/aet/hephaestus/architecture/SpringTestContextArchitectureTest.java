@@ -153,7 +153,9 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("practices.groupdetail.PracticeGroupReviewHistoryIntegrationTest", "review-evidence"),
             assignment("practices.reviewoutput.ReviewResultListVisibilityIntegrationTest", "review-evidence"),
             assignment("practices.profile.PracticeProfileReviewIntegrationTest", "review-evidence"),
-            assignment("operations.practices.research.ResearchDisclosureControllerIntegrationTest", "research-disclosure-http"),
+            assignment(
+                    "operations.practices.research.ResearchDisclosureControllerIntegrationTest",
+                    "research-disclosure-http"),
             assignment("practices.review.AbstractResultAdmissionIntegrationTest", "review-resultadmission"),
             assignment("practices.result.OwnWithdrawnFeedbackIntegrationTest", "review-evidence"),
             assignment("practices.review.WorkAcrossWorkspacesIntegrationTest", "review-evidence"),
@@ -173,7 +175,9 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("performance.SignedInApiReadCostIntegrationTest", "signed-in-read-cost"),
             assignment("operations.productfeedback.ProductFeedbackEmailIntegrationTest", "email-capture"),
             assignment("operations.productfeedback.ProductFeedbackUpdateEmailIntegrationTest", "email-capture"),
-            assignment("operations.productfeedback.AbstractProductFeedbackFilingIntegrationTest", "product-feedback-github"),
+            assignment(
+                    "operations.productfeedback.AbstractProductFeedbackFilingIntegrationTest",
+                    "product-feedback-github"),
             assignment(
                     "operations.productfeedback.PrivateDestinationOutOfWorkspacesIntegrationTest",
                     "product-feedback-private-withdrawal"),

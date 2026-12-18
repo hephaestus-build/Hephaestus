@@ -5,10 +5,10 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.web.AccountExportController;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportService;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.web.AccountExportController;
 import de.tum.cit.aet.hephaestus.practices.scan.ScanController;
 import de.tum.cit.aet.hephaestus.practices.scan.ScanExportService;
 import de.tum.cit.aet.hephaestus.practices.scan.ScanQueryService;

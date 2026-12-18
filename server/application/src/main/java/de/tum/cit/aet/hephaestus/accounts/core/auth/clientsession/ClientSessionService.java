@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrant;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository;
-import de.tum.cit.aet.hephaestus.core.ControlledClock;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrant;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.core.ControlledClock;
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;

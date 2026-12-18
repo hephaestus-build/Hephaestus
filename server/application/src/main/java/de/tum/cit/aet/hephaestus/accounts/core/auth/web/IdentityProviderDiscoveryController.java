@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.web;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.dev.DevLoginService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProviderService;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.ProviderNamespace;
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;

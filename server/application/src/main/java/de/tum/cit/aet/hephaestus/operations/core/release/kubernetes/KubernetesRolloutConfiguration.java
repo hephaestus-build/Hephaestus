@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.core.release.kubernetes;
 
-import de.tum.cit.aet.hephaestus.operations.core.release.ReleaseProperties;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.operations.core.release.ReleaseProperties;
 import io.fabric8.kubernetes.client.Config;
 import io.fabric8.kubernetes.client.ConfigBuilder;
 import io.fabric8.kubernetes.client.KubernetesClientBuilder;

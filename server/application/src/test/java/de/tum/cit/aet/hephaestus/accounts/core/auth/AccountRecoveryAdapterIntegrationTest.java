@@ -2,14 +2,14 @@ package de.tum.cit.aet.hephaestus.accounts.core.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.audit.AuditAccounts;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AccountAuditExport;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.core.audit.AuditAccounts;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AccountAuditExport;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
@@ -42,9 +42,7 @@ class AccountRecoveryAdapterIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadOnlyTheSelectedAccountThroughTheRepositoryContracts(
-            @Autowired AuditAccounts actors,
-            @Autowired AccountAuditExport audit,
-            @Autowired AuthEventLogger logger) {
+            @Autowired AuditAccounts actors, @Autowired AccountAuditExport audit, @Autowired AuthEventLogger logger) {
         long owner = account("Export owner");
         long other = account("Other account");
         assertThat(logger.event(AuthEvent.EventType.LOGIN, AuthEvent.Result.SUCCESS)

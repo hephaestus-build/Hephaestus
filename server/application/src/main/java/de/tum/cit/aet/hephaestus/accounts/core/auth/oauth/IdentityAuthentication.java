@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.oauth;
 
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.CookieBearerTokenResolver;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.stepup.RecentSignInPolicy;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.stepup.StepUpRequiredException;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.webauthn.PasskeyAssurancePolicy;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;

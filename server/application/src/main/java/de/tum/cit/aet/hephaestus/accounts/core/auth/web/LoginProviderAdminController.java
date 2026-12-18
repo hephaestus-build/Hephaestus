@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.core.AuditLedger;
 import de.tum.cit.aet.hephaestus.core.Audited;
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.core.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.PublicApiUrls;
 import io.swagger.v3.oas.annotations.Operation;

@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.mcp;
 
-import de.tum.cit.aet.hephaestus.core.AuditLedger;
-import de.tum.cit.aet.hephaestus.core.Audited;
-import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.core.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.dto.McpConsentRedirectDTO;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.dto.McpConsentRequestDTO;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.dto.McpTokenErrorDTO;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.dto.McpTokenResponseDTO;
+import de.tum.cit.aet.hephaestus.core.AuditLedger;
+import de.tum.cit.aet.hephaestus.core.Audited;
+import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.core.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;

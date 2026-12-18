@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.dev.DevLoginService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProviderService;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.web.IdentityProviderDiscoveryController.IdentityProviderViewDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;

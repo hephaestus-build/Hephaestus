@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.config;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.AccessTokenAdmission;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.CookieBearerTokenResolver;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.StaleAuthCookieFilter;
 import de.tum.cit.aet.hephaestus.core.security.StoredSystemSecrets;

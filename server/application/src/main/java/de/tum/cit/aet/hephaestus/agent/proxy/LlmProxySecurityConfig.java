@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 
 import static org.springframework.security.oauth2.core.authorization.OAuth2AuthorizationManagers.hasScope;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitProperties;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.RateLimitResponse;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
@@ -12,9 +15,6 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxOutputArchive;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnProgress;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitProperties;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.RateLimitResponse;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.web.PayloadSizeFilter;
 import jakarta.servlet.DispatcherType;

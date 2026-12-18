@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.practices.research;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.operations.core.release.RunningRelease;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.operations.core.release.RunningRelease;
 import de.tum.cit.aet.hephaestus.practices.BundledStandards;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

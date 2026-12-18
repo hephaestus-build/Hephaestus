@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicActivityReadRequestMatcher;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicUsageReadRequestMatcher;
-import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationController;
-import de.tum.cit.aet.hephaestus.config.CorsProperties;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitFilter;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicActivityReadRequestMatcher;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicUsageReadRequestMatcher;
+import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationController;
+import de.tum.cit.aet.hephaestus.config.CorsProperties;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.core.security.SecurityHeaders;

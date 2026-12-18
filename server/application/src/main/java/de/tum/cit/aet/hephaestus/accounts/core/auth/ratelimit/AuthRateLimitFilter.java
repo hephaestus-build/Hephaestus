@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicActivityReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicUsageReadRequestMatcher;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.core.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;

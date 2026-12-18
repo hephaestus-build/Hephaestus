@@ -11,9 +11,9 @@ import static de.tum.cit.aet.hephaestus.practices.spi.AdviceRefusal.TEXT_INVALID
 import static de.tum.cit.aet.hephaestus.practices.spi.AdviceRefusal.VERSION_MOVED;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.advice.PracticeAdviceReceipt.Kind;

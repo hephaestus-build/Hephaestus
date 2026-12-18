@@ -192,7 +192,8 @@ class AccountErasureMarkIntegrationTest extends BaseIntegrationTest {
     }
 
     private long account(String name, String status, @Nullable Instant deletedAt) {
-        long id = Objects.requireNonNull(accounts.saveAndFlush(new Account(name)).getId());
+        long id =
+                Objects.requireNonNull(accounts.saveAndFlush(new Account(name)).getId());
         jdbc.update(
                 "UPDATE account SET status = ?, deleted_at = ? WHERE id = ?",
                 status,

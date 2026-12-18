@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository;
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountSessionRevocationContributor;
-import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.ClientSessionRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.ClientSignInHandoffRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountSessionRevocationContributor;
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
