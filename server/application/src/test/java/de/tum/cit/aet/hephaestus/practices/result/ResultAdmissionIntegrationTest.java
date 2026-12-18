@@ -898,13 +898,14 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                 : json.treeToValue(report, TrialReport.class)
                                         .answersOf(candidate.practiceId(), candidate.itemId()))
                 .isEmpty();
-        assertThat(jdbc.sql("SELECT staged_payload->'evidence' ? 'questions' FROM review_item"
-                                + " WHERE workspace_id=:ws AND review_id=:review")
-                        .param("ws", pending.review().getWorkspaceId())
-                        .param("review", pending.review().getId())
-                        .query(Boolean.class)
-                        .single())
-                .isFalse();
+        var stagedEvidence = json.readTree(jdbc.sql("SELECT staged_payload->>'evidence' FROM review_item"
+                        + " WHERE workspace_id=:ws AND review_id=:review")
+                .param("ws", pending.review().getWorkspaceId())
+                .param("review", pending.review().getId())
+                .query(String.class)
+                .single());
+        assertThat(stagedEvidence.isObject()).isTrue();
+        assertThat(stagedEvidence.has("questions")).isFalse();
     }
 
     private void stageWithAnswers(ReviewAdmissionData.Pending pending, ResultCandidate candidate) {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentItemDescriptor;
@@ -88,8 +89,13 @@ class PracticeFilesTest extends BaseUnitTest {
 
     @Test
     void shouldRoundTripTheQuestionsInTheirOrder() {
+        // A scan, a practice with its own script, or one that reads the repository files cannot have questions.
+        var checkout = new SourceKind("scm.repository.tree");
         var practice = catalog.catalog().practices().stream()
-                .filter(candidate -> candidate.definition().definition().scan() == null)
+                .filter(candidate -> candidate.definition().definition().scan() == null
+                        && candidate.definition().definition().script() == null
+                        && candidate.definition().definition().reads().sources().stream()
+                                .noneMatch(read -> read.source().equals(checkout)))
                 .findFirst()
                 .orElseThrow();
         ObjectNode tree = json.valueToTree(practice.definition().definition());
