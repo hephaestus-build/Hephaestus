@@ -255,6 +255,65 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /**
+     * A writer holds a person's key and then locks the workspace. A provider sync that locked the workspace before it
+     * asked for the same key would wait behind a queued erasure of that person while the writer waits for the sync, and
+     * the three deadlock (#6190). The sync takes the keys before the workspace, so it holds nothing while it waits.
+     */
+    @Test
+    void shouldLetAWriterLockTheWorkspaceWhileAProviderSyncWaitsBehindAnErasure() throws Exception {
+        var fixture = memberFixture();
+        var administratorUser =
+                persistUser("erasing-admin-" + UUID.randomUUID().toString().substring(0, 8));
+        long administratorId = accountId(administratorUser);
+        jdbc.update("UPDATE account SET status='ACTIVE',app_role='APP_ADMIN' WHERE id=?", administratorId);
+        var actor = actor(userRepository.findById(fixture.userId()).orElseThrow());
+        var person = new PersonIdentity(actor.providerId(), actor.providerUserKey(), null);
+        UUID request = Objects.requireNonNull(personData
+                .preview(administratorId, fixture.accountId(), List.of())
+                .request()
+                .getId());
+        long workspaceId = fixture.workspace().getId();
+
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger writerBackend = new AtomicInteger();
+        Future<Throwable> writer = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+            assertThat(personFence.holdForWrite(List.of(person))).isTrue();
+            writerBackend.set(backend());
+            writing.countDown();
+            await(release);
+            jdbc.queryForObject("SELECT 1 FROM workspace WHERE id = ? FOR SHARE", Integer.class, workspaceId);
+        })));
+        try {
+            assertThat(writing.await(30, SECONDS)).isTrue();
+            AtomicInteger erasureBackend = new AtomicInteger();
+            Future<Throwable> erasure = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+                erasureBackend.set(backend());
+                personData.requestErasure(request, administratorId, true, false);
+            })));
+            awaitBlockedBy(erasureBackend, writerBackend.get(), erasure);
+            AtomicInteger syncBackend = new AtomicInteger();
+            Future<Throwable> sync = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+                syncBackend.set(backend());
+                var held = providerSyncLocks
+                        .lockUsers(workspaceId, List.of(fixture.userId()))
+                        .orElseThrow();
+                workspaceMembershipService.applyProviderGrant(held, fixture.userId(), Membership.WorkspaceRole.MEMBER);
+            })));
+            awaitBlockedBy(syncBackend, erasureBackend.get(), sync);
+            release.countDown();
+
+            assertThat(writer.get(30, SECONDS)).as("the writer").isNull();
+            assertThat(erasure.get(30, SECONDS)).as("the erasure").isNull();
+            assertThat(sync.get(30, SECONDS)).as("the sync").isNull();
+        } finally {
+            release.countDown();
+        }
+        assertThat(jdbc.queryForObject("SELECT state FROM person_data_request WHERE id=?", String.class, request))
+                .isEqualTo("ERASING");
+    }
+
+    /**
      * A sync writes only the people whose keys it holds. A member listed after the sync chose whom to hold keeps their
      * grant, and a new person listed then is not added: the next sync decides both.
      */

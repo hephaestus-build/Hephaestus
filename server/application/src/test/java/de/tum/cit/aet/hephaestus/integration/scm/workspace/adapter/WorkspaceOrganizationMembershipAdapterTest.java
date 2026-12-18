@@ -195,8 +195,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
         adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true));
 
-        verifyNoInteractions(connections);
-        verify(membershipService, never()).syncWorkspaceMembers(any(), any());
+        verifyNoInteractions(connections, membershipService);
     }
 
     @Test
