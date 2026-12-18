@@ -2,7 +2,7 @@ import { globSync, readFileSync } from "node:fs";
 
 import { listeners } from "./verticals/persistence.ts";
 import {
-	classify,
+	mappedOwner,
 	destination,
 	main,
 	root,
@@ -32,8 +32,8 @@ function movedTarget(files: Sources, old: string) {
 		["java", main],
 		["test", testRoot],
 	] as const) {
-		const owner = classify(scope, path);
-		if (!owner.startsWith("owner:")) {
+		const owner = mappedOwner(scope, path);
+		if (!owner?.startsWith("owner:")) {
 			continue;
 		}
 		const target = dir + destination(owner.slice(6), path);

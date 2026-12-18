@@ -92,6 +92,10 @@
 			"to": "shared:audit"
 		},
 		{
+			"path": "test:core/auth/web/AuthAuditControllerIntegrationTest.java",
+			"to": "shared:audit"
+		},
+		{
 			"path": "java:core/auth/web/CurrentAccount.java",
 			"to": "shared:security"
 		},
@@ -150,10 +154,6 @@
 		{
 			"path": "java:core/auth/spi/WorkspaceElevationAudit.java",
 			"to": "shared:audit"
-		},
-		{
-			"path": "java:core/auth/export/AccountExportRequested.java",
-			"to": "shared:privacy"
 		},
 		{
 			"path": "java:integration/core/connection/OutlineOriginBackfillChange.java",

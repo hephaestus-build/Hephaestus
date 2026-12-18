@@ -4,6 +4,10 @@ import { test } from "node:test";
 import { staleLiterals } from "./check-moved-literals.ts";
 import { main, root, testRoot } from "./verticals/plan.ts";
 
+void test("a literal with no mapped destination does not break the evergreen check", () => {
+	assert.deepEqual(staleLiterals(new Map([[`${testRoot}Fixture.java`, `"${root}.zzz.Foo"`]])), []);
+});
+
 void test("a query fails after a move even in a text block, a test, a formula or a native query", () => {
 	const old = `${root}.workspace.Workspace`;
 	const current = `${root}.workspaces.Workspace`;

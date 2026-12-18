@@ -23,7 +23,7 @@ const rules = mapping.rules
 	})
 	.toSorted((a, b) => b.rank - a.rank);
 
-export function classify(space: string, path: string): string {
+export function mappedOwner(space: string, path: string) {
 	const first = path.split("/")[0] ?? "";
 	// Practices and mentor already exist and still have exceptions under their roots.
 	if (
@@ -58,7 +58,15 @@ export function classify(space: string, path: string): string {
 			return winner.to;
 		}
 	}
-	throw new Error(`unmapped: ${space}:${path}`);
+	return undefined;
+}
+
+export function classify(space: string, path: string) {
+	const owner = mappedOwner(space, path);
+	if (owner === undefined) {
+		throw new Error(`unmapped: ${space}:${path}`);
+	}
+	return owner;
 }
 
 export function assignment(file: string) {

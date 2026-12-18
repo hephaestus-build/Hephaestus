@@ -73,7 +73,11 @@ void test("the longest matching rule owns a file, with test overrides and no wil
 	for (const suffix of ["", "s", "Facts", "Stage"]) {
 		assert.equal(classify("java", `practices/spi/FeedbackCheck${suffix}.java`), "owner:mentor");
 	}
-	assert.equal(classify("java", "core/auth/export/AccountExportRequested.java"), "shared:privacy");
+	assert.equal(classify("java", "core/auth/export/AccountExportRequested.java"), "owner:accounts");
+	assert.equal(
+		classify("test", "core/auth/web/AuthAuditControllerIntegrationTest.java"),
+		"shared:audit",
+	);
 	assert.equal(classify("java", "core/auth/export/AccountExport.java"), "owner:accounts");
 	assert.equal(
 		classify("java", "integration/core/spi/ProviderPersonLookup.java"),
