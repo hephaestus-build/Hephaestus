@@ -4,9 +4,10 @@
  */
 export interface CapabilityNode {
 	readonly type: string;
-	getRelaunchData?: () => Record<string, string>;
-	setRelaunchData?: (data: Record<string, string>) => void;
-	getPluginDataKeys?: () => string[];
+	// Figma's own methods need their node as `this`, so the types refuse a call on a detached method.
+	getRelaunchData?: (this: CapabilityNode) => Record<string, string>;
+	setRelaunchData?: (this: CapabilityNode, data: Record<string, string>) => void;
+	getPluginDataKeys?: (this: CapabilityNode) => string[];
 }
 
 export interface NodeInspection {
