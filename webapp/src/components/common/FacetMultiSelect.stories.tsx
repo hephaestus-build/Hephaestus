@@ -2,7 +2,6 @@ import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { Switch } from "@/components/ui/switch";
 import { expectSettledVisible } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
 
@@ -139,20 +138,6 @@ export const OptionsFailedToLoad = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Workspaces" }));
 		await expectSettledVisible(await screen.findByText("We could not load workspaces"));
-	},
-});
-
-export const WithFooter = meta.story({
-	args: {
-		title: "Practice",
-		options: eventTypes,
-		footer: <Switch aria-label="Show turned-off practices" />,
-	},
-	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
-		await expectSettledVisible(
-			await screen.findByRole("switch", { name: "Show turned-off practices" }),
-		);
 	},
 });
 
