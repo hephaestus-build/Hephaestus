@@ -149,6 +149,8 @@ export interface ScopeRecords {
 	assignedInputs: Map<string, PracticeInputs>;
 	assignmentReceipts: Map<string, readonly ReadReceipt[]>;
 	blockedPractices: Map<string, UnratedReason>;
+	/** Practices whose last submission the host could not check, and why. */
+	hostCheckFailures: Map<string, "verification_timeout" | "host_check_failed">;
 	skippedPractices: Set<string>;
 	/** runner-debug.json's required brief sources of each practice. */
 	practiceSources: Record<string, RequiredSourceTrace[]>;
@@ -332,6 +334,7 @@ export async function runScope(
 		assignedInputs,
 		assignmentReceipts,
 		blockedPractices,
+		hostCheckFailures,
 		skippedPractices,
 		practiceSources,
 		questionAnswers,
@@ -460,13 +463,20 @@ export async function runScope(
 		}
 		await Promise.race([promptPractice(session, onceMore, slug), safety.elapsed, interrupted]);
 		if (endedUnrecorded(slug)) {
-			blockedPractices.set(slug, "off-format");
+			blockedPractices.set(slug, unrecordedReason(slug));
 			diagnose("practice.not_reached", {
 				...placeOf(label),
 				practice: practiceAt(slug),
-				reason: "off_format",
+				reason: hostCheckFailures.get(slug) ?? "off_format",
 			});
 		}
+	}
+	/**
+	 * Why a session that sent no accepted result ended without one. Our host's failed check of its last submission
+	 * says nothing about the reply's format.
+	 */
+	function unrecordedReason(slug: string): UnratedReason {
+		return hostCheckFailures.has(slug) ? "unavailable" : "off-format";
 	}
 	function noResultReason(slug: string, signal: AbortSignal): UnratedReason {
 		if (signal.aborted) {
@@ -482,7 +492,7 @@ export async function runScope(
 		if (trace.modelError) {
 			return "unavailable";
 		}
-		return blockedPractices.get(slug) ?? "off-format";
+		return blockedPractices.get(slug) ?? unrecordedReason(slug);
 	}
 	/**
 	 * Reviews a practice by its questions: one fresh session per call, whose only tool is the answer tool. Every answer

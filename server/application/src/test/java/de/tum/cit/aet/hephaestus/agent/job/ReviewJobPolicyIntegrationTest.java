@@ -1101,6 +1101,45 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.FAILED);
     }
 
+    /**
+     * A runner that staged what it could and left a practice open, such as one whose result check keeps failing on the
+     * host, exits partial. An attempt that moved nothing on spends a retry. At the limit, the attempt seals what
+     * earlier attempts staged, records the rest as incomplete, and ends: no further attempt runs.
+     */
+    @ParameterizedTest(name = "at the retry limit: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldRetryAPartialAttemptOnlyUntilTheLimitAndThenRecordItIncomplete(boolean atLimit) {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var fence = claimLeased(job).orElseThrow().fence();
+        // This job's run stages nothing, so its limit is the configured retries, with no extra sealing attempt.
+        int spent = runs().reviewRetries() - (atLimit ? 0 : 1);
+        jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", spent, job.getRunId());
+        var admission = mock(ResultAdmissionService.class);
+        when(admission.hasStaged(any())).thenReturn(true);
+        when(admission.sealIfComplete(any())).thenReturn(false);
+        // The attempt ended no practice that an earlier attempt left open: it moved nothing on.
+        when(admission.endedPractices(any())).thenReturn(0);
+        var metrics = new SimpleMeterRegistry();
+
+        measure(results(metrics, null, admission), job, fence, SandboxLayout.EXIT_PARTIAL_REVIEW);
+
+        var after = jobs.findById(job.getId()).orElseThrow();
+        if (atLimit) {
+            verify(admission).finishInterrupted(any(), eq(ReviewStopReason.EXECUTION_INCOMPLETE));
+            assertThat(after.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+            assertThat(after.getExitCode()).isEqualTo(SandboxLayout.EXIT_PARTIAL_REVIEW);
+            assertThat(after.spentAttempts()).as("no further retry").isEqualTo(spent);
+            assertThat(RuntimeJobTestData.runState(jdbc, after)).isEqualTo("ENDED");
+        } else {
+            verify(admission, never()).finishInterrupted(any(), any());
+            assertThat(after.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+            assertThat(after.spentAttempts()).as("an attempt that moved nothing spends a retry").isEqualTo(spent + 1);
+        }
+        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "sandbox")
+                        .count())
+                .isEqualTo(atLimit ? 0 : 1);
+    }
+
     @Test
     void shouldStartTheJobOfARunThatItsSandboxLeasedInTheSameTransaction() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
