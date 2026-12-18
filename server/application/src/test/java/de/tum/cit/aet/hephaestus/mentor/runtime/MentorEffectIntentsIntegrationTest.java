@@ -448,16 +448,23 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         Object first = effect(key).get("id");
         var original = messages(request);
         assertThat(original).hasSize(1);
+        var replay = new Outcome.Answered(answered.basis(), "Use an early return.");
 
-        assertThat(commit(lease, answered)).isEqualTo(new CommitResult.Lost());
+        assertThat(commit(lease, replay)).isEqualTo(new CommitResult.Lost());
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             owners.ofJob(account);
             var row =
                     attemptRows.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow();
-            effects.settled(row, MentorRequest.State.ANSWERED, answered);
+            effects.settled(row, MentorRequest.State.ANSWERED, replay);
         });
 
         assertThat(messages(request)).isEqualTo(original);
+        assertThat(owner.queryForObject(
+                        "SELECT text FROM mentor_message WHERE account_id = ? AND request_id = ? AND kind = 'ANSWER'",
+                        String.class,
+                        account,
+                        request))
+                .isEqualTo(answered.text());
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_effect WHERE account_id = ? AND effect_key = ?",
                         Integer.class,
