@@ -55,7 +55,7 @@ public class ItemEventService {
 
     /**
      * Tells an operator that a record that Hephaestus stored of the work cannot serve an occasion. Only a repair of the
-     * record helps. The message names the record by its id. Its cause can quote the record, so it stays out of the log.
+     * record helps. The occasion's ids name the record. Neither the message nor its cause is logged: they can quote it.
      */
     @Transactional(propagation = Propagation.SUPPORTS)
     public void reportInvalidRecord(long workspaceId, long itemId, UUID eventId, ItemCaptureException invalid) {
@@ -63,11 +63,11 @@ public class ItemEventService {
             throw new IllegalArgumentException("Only an invalid stored record is reported");
         log.error(
                 "A stored record of the work is invalid, so the occasion is withheld: workspaceId={}, itemId={},"
-                        + " eventId={}, record={}",
+                        + " eventId={}, reason={}",
                 workspaceId,
                 itemId,
                 eventId,
-                invalid.getMessage());
+                invalid.code());
         ReviewRefusalRecorder.record(meters, "submission", invalid.code().name());
     }
 

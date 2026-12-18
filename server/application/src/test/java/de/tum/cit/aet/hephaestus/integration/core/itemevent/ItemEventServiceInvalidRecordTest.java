@@ -36,7 +36,7 @@ class ItemEventServiceInvalidRecordTest extends BaseUnitTest {
             meters);
 
     @Test
-    void shouldLogTheRecordIdAndCountTheRefusalWithoutTheRecordContent() {
+    void shouldLogTheOccasionIdsAndCountTheRefusalWithoutTheRecordContent() {
         var logger = (Logger) LoggerFactory.getLogger(ItemEventService.class);
         var appender = new ListAppender<ILoggingEvent>();
         appender.start();
@@ -67,8 +67,8 @@ class ItemEventServiceInvalidRecordTest extends BaseUnitTest {
             assertThat(line.getLevel()).isEqualTo(Level.ERROR);
             assertThat(line.getThrowableProxy()).isNull();
             assertThat(line.getFormattedMessage())
-                    .contains("eventId=" + eventId, "Retained occasion evidence is unreadable: eventId=9")
-                    .doesNotContain("private words");
+                    .contains("workspaceId=7", "itemId=11", "eventId=" + eventId, "reason=STORED_RECORD_INVALID")
+                    .doesNotContain("Retained occasion evidence", "private words");
         });
     }
 
