@@ -39,12 +39,12 @@ public class LlmModelToolChoiceTests {
 
     /** The button: tests the instance model, and refuses a result for a connection that changed meanwhile. */
     public LlmModelCapabilitiesDTO testInstance(long id) {
-        return test(instanceModels.get(id));
+        return test(instanceModels.get(id), true);
     }
 
     /** The button: tests the workspace's own model with its own connection, and bills the workspace. */
     public LlmModelCapabilitiesDTO testWorkspace(WorkspaceContext context, long id) {
-        return test(context, workspaceModels.get(context, id));
+        return test(context, workspaceModels.get(context, id), true);
     }
 
     /**
@@ -57,7 +57,7 @@ public class LlmModelToolChoiceTests {
         try {
             LlmModel model = instanceModels.get(id);
             if (!applies(model.getConnection().getApiProtocol())) return null;
-            return test(model).error();
+            return test(model, false).error();
         } catch (InvalidInputException | EntityNotFoundException changed) {
             // Another save changed or removed the model during the test; that save tests it again.
             return ToolChoiceTestError.PROBE_UNAVAILABLE;
@@ -69,7 +69,7 @@ public class LlmModelToolChoiceTests {
         try {
             WorkspaceLlmModel model = workspaceModels.get(context, id);
             if (!applies(model.getConnection().getApiProtocol())) return null;
-            return test(context, model).error();
+            return test(context, model, false).error();
         } catch (InvalidInputException | EntityNotFoundException changed) {
             return ToolChoiceTestError.PROBE_UNAVAILABLE;
         }
@@ -123,7 +123,8 @@ public class LlmModelToolChoiceTests {
                 .log("Tool choice test did not finish; the model keeps its earlier result");
     }
 
-    private LlmModelCapabilitiesDTO test(LlmModel model) {
+    /** @param byAdmin whether an admin asked for this test, whose result then gets its own audit row */
+    private LlmModelCapabilitiesDTO test(LlmModel model, boolean byAdmin) {
         var connection = model.getConnection();
         var target = new LlmProbeTarget(
                 connection.getBaseUrl(),
@@ -135,11 +136,13 @@ public class LlmModelToolChoiceTests {
                         UsageFundingSource.INSTANCE, connection.getId(), model.getId(), null),
                 target,
                 model.getUpstreamModelId());
-        instanceModels.recordCapability(model.getId(), model.getUpstreamModelId(), target, result);
+        if (byAdmin) instanceModels.recordCapability(model.getId(), model.getUpstreamModelId(), target, result);
+        else instanceModels.recordServerTestResult(model.getId(), model.getUpstreamModelId(), target, result);
         return result;
     }
 
-    private LlmModelCapabilitiesDTO test(WorkspaceContext context, WorkspaceLlmModel model) {
+    /** @param byAdmin whether an admin asked for this test, whose result then gets its own audit row */
+    private LlmModelCapabilitiesDTO test(WorkspaceContext context, WorkspaceLlmModel model, boolean byAdmin) {
         var connection = model.getConnection();
         var target = new LlmProbeTarget(
                 connection.getBaseUrl(),
@@ -151,7 +154,9 @@ public class LlmModelToolChoiceTests {
                         UsageFundingSource.WORKSPACE, connection.getId(), model.getId(), context.id()),
                 target,
                 model.getUpstreamModelId());
-        workspaceModels.recordCapability(context, model.getId(), model.getUpstreamModelId(), target, result);
+        if (byAdmin)
+            workspaceModels.recordCapability(context, model.getId(), model.getUpstreamModelId(), target, result);
+        else workspaceModels.recordServerTestResult(context, model.getId(), model.getUpstreamModelId(), target, result);
         return result;
     }
 }

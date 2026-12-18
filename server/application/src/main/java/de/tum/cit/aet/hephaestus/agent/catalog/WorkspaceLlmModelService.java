@@ -162,6 +162,7 @@ public class WorkspaceLlmModelService {
         return saved;
     }
 
+    /** The result of the admin's own test of the model, with its audit row. */
     @Transactional
     public void recordCapability(
             WorkspaceContext context,
@@ -169,7 +170,36 @@ public class WorkspaceLlmModelService {
             String upstream,
             LlmProbeTarget target,
             LlmModelCapabilitiesDTO capability) {
-        if (capability.forcedToolChoice() == null) return;
+        var change = storeCapability(context, id, upstream, target, capability);
+        if (change == null) return;
+        configAudit.record(ConfigAuditEntry.updated(
+                ConfigAuditEntityType.WORKSPACE_LLM_MODEL, id, context.id(), change.before(), change.after()));
+    }
+
+    /**
+     * The result of a test that the server ran on its own, after a save, a key change or at start. It writes no audit
+     * row: no admin made this change, and the save that started it already wrote its own.
+     */
+    @Transactional
+    public void recordServerTestResult(
+            WorkspaceContext context,
+            Long id,
+            String upstream,
+            LlmProbeTarget target,
+            LlmModelCapabilitiesDTO capability) {
+        storeCapability(context, id, upstream, target, capability);
+    }
+
+    private record CapabilityChange(WorkspaceLlmModelSnapshot before, WorkspaceLlmModelSnapshot after) {}
+
+    /** Stores a finished result on the unchanged model, and returns the change, or null for no result. */
+    private @Nullable CapabilityChange storeCapability(
+            WorkspaceContext context,
+            Long id,
+            String upstream,
+            LlmProbeTarget target,
+            LlmModelCapabilitiesDTO capability) {
+        if (capability.forcedToolChoice() == null) return null;
         var model = modelRepository
                 .findByIdAndWorkspaceIdForUpdate(id, context.id())
                 .orElseThrow(() -> new EntityNotFoundException("WorkspaceLlmModel", id));
@@ -183,12 +213,7 @@ public class WorkspaceLlmModelService {
             throw new InvalidInputException("The model connection changed. Test it again.");
         var before = WorkspaceLlmModelSnapshot.of(model);
         model.setForcedToolChoice(capability.forcedToolChoice());
-        configAudit.record(ConfigAuditEntry.updated(
-                ConfigAuditEntityType.WORKSPACE_LLM_MODEL,
-                model.getId(),
-                context.id(),
-                before,
-                WorkspaceLlmModelSnapshot.of(model)));
+        return new CapabilityChange(before, WorkspaceLlmModelSnapshot.of(model));
     }
 
     @Transactional

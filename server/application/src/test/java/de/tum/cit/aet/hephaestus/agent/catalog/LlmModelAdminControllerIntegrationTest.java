@@ -124,7 +124,8 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
 
         when(capabilityProbe.probe(any(), any(), anyString()))
                 .thenReturn(LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.NO_CALL));
-        var answeredWithoutCall = createModel(connection.getId(), "answers-without-the-call");
+        // A second connection: a connection holds each upstream model once, and createModel always asks for gpt-5.
+        var answeredWithoutCall = createModel(seedConnection().getId(), "answers-without-the-call");
         assertThat(answeredWithoutCall.toolChoiceTestError()).isEqualTo(ToolChoiceTestError.NO_CALL);
         assertThat(llmModelRepository
                         .findById(answeredWithoutCall.id())

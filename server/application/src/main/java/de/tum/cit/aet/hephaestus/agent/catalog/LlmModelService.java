@@ -159,9 +159,27 @@ public class LlmModelService {
         return saved;
     }
 
+    /** The result of the admin's own test of the model, with its audit row. */
     @Transactional
     public void recordCapability(Long id, String upstream, LlmProbeTarget target, LlmModelCapabilitiesDTO capability) {
-        if (capability.forcedToolChoice() == null) return;
+        LlmModel model = storeCapability(id, upstream, target, capability);
+        if (model != null) llmModelAudit.modelUpdated(model.getId(), model.getConnection().getId(), model.getSlug());
+    }
+
+    /**
+     * The result of a test that the server ran on its own, after a save, a key change or at start. It writes no audit
+     * row: no admin made this change, and the save that started it already wrote its own.
+     */
+    @Transactional
+    public void recordServerTestResult(
+            Long id, String upstream, LlmProbeTarget target, LlmModelCapabilitiesDTO capability) {
+        storeCapability(id, upstream, target, capability);
+    }
+
+    /** Stores a finished result on the unchanged model, and returns the model, or null for no result. */
+    private @Nullable LlmModel storeCapability(
+            Long id, String upstream, LlmProbeTarget target, LlmModelCapabilitiesDTO capability) {
+        if (capability.forcedToolChoice() == null) return null;
         var model =
                 modelRepository.findByIdForUpdate(id).orElseThrow(() -> new EntityNotFoundException("LlmModel", id));
         var connection = model.getConnection();
@@ -173,7 +191,7 @@ public class LlmModelService {
         if (!upstream.equals(model.getUpstreamModelId()) || !target.equals(current))
             throw new InvalidInputException("The model connection changed. Test it again.");
         model.setForcedToolChoice(capability.forcedToolChoice());
-        llmModelAudit.modelUpdated(model.getId(), connection.getId(), model.getSlug());
+        return model;
     }
 
     @Transactional
