@@ -11,6 +11,31 @@ function header(source: string) {
 
 const outerType = /(?:[a-z]\w*\.)+[A-Z]\w*/u;
 
+function imports(declaration: string) {
+	return declaration.match(/^import .*;$/gmu) ?? [];
+}
+
+function redundantImport(
+	line: string,
+	origins: Sources,
+	input: string,
+	original: string,
+	pkg: string,
+) {
+	const type = /^import (?<name>[\w.]+);/u.exec(line)?.groups?.name;
+	if (type === undefined) {
+		return false;
+	}
+	const old = origins.get(type);
+	const simple = type.slice(type.lastIndexOf(".") + 1);
+	return (
+		old !== undefined &&
+		(old !== `${packageName(original)}.${simple}` ||
+			type === `${pkg}.${simple}` ||
+			!new RegExp(String.raw`\b${simple}\b`, "u").test(input))
+	);
+}
+
 // ChangeType can import a transitive type or drop a static or Javadoc import.
 // Retain the input bindings, including nested types. An added type from the
 // recipe can only be necessary if it used to be a sibling of the caller.
@@ -29,13 +54,13 @@ export function headerRecipe(result: Sources, move: Move, before: Sources) {
 		const target = move.paths.get(file) ?? file;
 		const pkg = packageName(target);
 		const filePattern = projectPath(file);
-		const replace = (find: string, replacement: string) => {
+		const replace = (find: string, replacement: string, capture = "") => {
 			sources.set(file, source);
 			recipeList.push({
 				"org.openrewrite.text.FindAndReplace": {
 					filePattern,
 					find,
-					replace: replacement.replaceAll("$", String.raw`\$`),
+					replace: capture + replacement.replaceAll("$", String.raw`\$`),
 					caseSensitive: true,
 					regex: true,
 				},
@@ -51,35 +76,26 @@ export function headerRecipe(result: Sources, move: Move, before: Sources) {
 			continue;
 		}
 		const remap = (line: string) => line.replace(outerType, (name) => move.types.get(name) ?? name);
-		const required = new Set((header(input).match(/^import .*;$/gmu) ?? []).map(remap));
-		const updated = current
-			.replace(/^package [\w.]+;/u, `package ${pkg};`)
-			.replaceAll(/^import (?:static )?[\w.$]+;\r?\n/gmu, (line) => {
-				const next = remap(line);
-				if (required.delete(next.trim())) {
-					return next;
-				}
-				const type = /^import (?<name>[\w.]+);/u.exec(next)?.groups?.name;
-				if (type !== undefined) {
-					const old = origins.get(type);
-					const simple = type.slice(type.lastIndexOf(".") + 1);
-					if (
-						old !== undefined &&
-						(old !== `${packageName(original)}.${simple}` ||
-							type === `${pkg}.${simple}` ||
-							!new RegExp(String.raw`\b${simple}\b`, "u").test(input))
-					) {
-						return "";
-					}
-				}
-				return next;
-			});
-		const complete =
-			required.size === 0
-				? updated
-				: updated.replace(/\r?\n/u, (eol) => [eol, ...required, ""].join(eol));
-		if (complete !== current) {
-			replace(String.raw`(?m)^\Q${current}\E`, complete);
+		const required = new Set(imports(header(input)).map(remap));
+		// Avoid repeating entire import blocks in the recipe. A large move can
+		// otherwise exceed the YAML reader's document limit. Anchor each change
+		// to the declaration so an import in a text block stays untouched.
+		const prefix = String.raw`(?m)^(package [\w.]+;\r?\n(?:[\t ]*\r?\n|import (?:static )?[\w.$]+;\r?\n)*?)`;
+		for (const line of imports(current)) {
+			const next = remap(line);
+			if (!required.delete(next) && redundantImport(next, origins, input, original, pkg)) {
+				replace(String.raw`${prefix}\Q${line}\E\r?\n`, "", "$1");
+				continue;
+			}
+			if (next !== line) {
+				replace(String.raw`${prefix}\Q${line}\E`, next, "$1");
+			}
+		}
+		if (target !== file || required.size > 0) {
+			const declaration = `package ${pkg};`;
+			const eol = current.includes("\r\n") ? "\r\n" : "\n";
+			const additions = required.size > 0 ? [eol, ...required].join(eol) : "";
+			replace(String.raw`(?m)^\Qpackage ${packageName(file)};\E`, declaration + additions);
 		}
 		if (file !== target) {
 			recipeList.push({

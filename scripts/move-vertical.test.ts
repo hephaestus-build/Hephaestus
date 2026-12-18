@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { completeHeaders, rewrite } from "./vertical-rewrite.ts";
 import { movedTree, writeChanges } from "./vertical-trees.ts";
+import { headerRecipe } from "./verticals/headers.ts";
 import { inventory } from "./verticals/persistence.ts";
 import { classify, plan, recipe, root, typeName } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
@@ -187,6 +188,19 @@ void test("removing an unused dependency removes only its line and leaves no spa
 	assert.match(check().join(""), /^review /u);
 	after.set(moduleFile, clean.replace('    "accounts",', '    \n    "accounts",'));
 	assert.match(check().join(""), /^unexpected /u);
+});
+
+void test("the header recipe only encodes changed imports even for large callers", () => {
+	const file = `${tests}architecture/Guard.java`;
+	const caller = (count: number) => {
+		const imports = Array.from({ length: count }, (_, i) => `import example.Type${i};\n`).join("");
+		const source = `package ${root}.architecture;\n${imports}import ${root}.account.Person;\nclass Guard { Person p; }\n`;
+		const files = new Map([[file, source]]);
+		return headerRecipe(files, move, files).yaml;
+	};
+	const change = caller(1);
+	assert.match(change, /accounts\.Person;/u);
+	assert.equal(caller(500), change);
 });
 
 if (import.meta.main && process.argv.includes("--rewrite")) {
