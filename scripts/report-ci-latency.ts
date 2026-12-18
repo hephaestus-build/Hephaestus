@@ -87,18 +87,25 @@ export function isLatencySample(jobs: readonly { name: string }[]) {
 	return !jobs.some((job) => job.name === "Release evidence preflight");
 }
 
-// A server pull request also runs the numbered shards and the database tests, and a migration
-// pull request the drills. The browser suites run only in the queue tier.
-const QUEUE_ONLY_JOBS = [/^Browser tests \/ Webapp$/u, /^Browser tests \/ Extension$/u];
+// A migration pull request also runs the database tests and the drills. The browser suites and the
+// numbered integration shards run only in the queue tier and on a ready fork pull request.
+const QUEUE_ONLY_JOBS = [
+	/^Browser tests \/ Webapp$/u,
+	/^Browser tests \/ Extension$/u,
+	/^Server tests \/ Integration \(\d+ of \d+\)$/u,
+];
 
-// The jobs that a pull request outside the light tier can skip while its merge group runs them: the
-// browser suites, and the drills unless it changes a migration. The shards and the database tests run on
-// every server pull request, so their merge-group failures come from the merged result, not from a gap
-// that the revert criterion asks about. ci-contract-merge-queue.test.ts ties this list to the tier guards.
-export const QUEUE_TIER_JOBS = [...QUEUE_ONLY_JOBS, /^Build \/ PostgreSQL drill/u];
+// The jobs that a same-repository pull request outside the light tier can skip while its merge group runs
+// them: the browser suites, the numbered shards, and the database tests and the drills unless it changes
+// a migration. ci-contract-merge-queue.test.ts ties this list to the tier guards.
+export const QUEUE_TIER_JOBS = [
+	...QUEUE_ONLY_JOBS,
+	/^Build \/ Database migrations$/u,
+	/^Build \/ PostgreSQL drill/u,
+];
 
 /**
- * A PR that exercised server tests without browser suites.
+ * A PR that exercised server tests without browser suites or numbered integration shards.
  * Migration-only PRs exercise review instead of Unit; their database checks stay in this cohort.
  */
 export function isFastTier(jobs: readonly { name: string }[]) {
@@ -114,8 +121,11 @@ export function isFastTier(jobs: readonly { name: string }[]) {
 	);
 }
 
-/** Fewer completed groups than this cannot support the revert criterion's 10 %. */
+/** Fewer completed groups than this cannot support the revert criterion. */
 export const MINIMUM_GROUPS = 20;
+
+/** The queue-tier failure share above which the revert criterion applies (ci-cd.mdx § Two verification tiers). */
+export const QUEUE_TIER_REVERT_SHARE = 0.2;
 
 // A cancel job that ran reports as `<caller> / Cancel this run`; a skipped call keeps the caller name.
 const verdictJob =
@@ -324,7 +334,7 @@ export function renderLatencyBudget(
 		"",
 		`## Merge groups failed by the queue tier, last ${FAILURE_WINDOW_DAYS} days`,
 		"",
-		`${share} of ${failures.groups} completed groups failed a queue-tier job; ${failures.fastTierFailed} more failed only fast-tier jobs. Revert criterion: above 10 %.`,
+		`${share} of ${failures.groups} completed groups failed a queue-tier job; ${failures.fastTierFailed} more failed only fast-tier jobs. Revert criterion: above ${String(QUEUE_TIER_REVERT_SHARE * 100)} %.`,
 		"",
 		`## Merge-group cancellations, last ${CANCELLATION_WINDOW_DAYS} days (first attempts)`,
 		"",
@@ -724,9 +734,9 @@ if (import.meta.main) {
 			"::warning title=Merge-group cancellation guard::Non-own-failure cancellations exceed 10 percent or have unknown causes; inspect the seven-day counts and retained evidence.\n",
 		);
 	}
-	if (failures.queueTierShare !== null && failures.queueTierShare > 0.1) {
+	if (failures.queueTierShare !== null && failures.queueTierShare > QUEUE_TIER_REVERT_SHARE) {
 		process.stdout.write(
-			"::warning title=Queue tier catches too much::More than 10 % of merge groups in 14 days failed a queue-tier job; ci-cd.mdx § Two verification tiers names the revert.\n",
+			`::warning title=Queue tier catches too much::More than ${String(QUEUE_TIER_REVERT_SHARE * 100)} % of merge groups in 14 days failed a queue-tier job; ci-cd.mdx § Two verification tiers names the revert.\n`,
 		);
 	}
 }
