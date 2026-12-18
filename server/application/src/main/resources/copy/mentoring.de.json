@@ -345,7 +345,7 @@
   "review.refused.personal-repository-review": "Eine Prüfung eines Repository ist für die Workspace-Admins, nicht für eine Person.",
   "review.refused.setup-without-budget": "Diese Prüfeinrichtung hat kein Budget, das eine Prüfung eines Repository braucht.",
   "problem.review-refused": "Hephaestus kann diese Prüfung nicht starten.",
-  "work-unreadable.item-removed": "Hephaestus kann diese Arbeit nicht lesen, weil ihre Quelle sagt, dass sie entfernt wurde.",
+  "work-unreadable.item-removed": "Hephaestus kann diese Arbeit nicht lesen, weil die Arbeit oder die zu lesende Version nicht verfügbar ist.",
   "work-unreadable.item-not-visible": "Hephaestus kann diese Arbeit gerade nicht lesen, weil es sie hier nicht lesen darf.",
   "work-unreadable.version-unavailable": "Hephaestus kann diese Arbeit gerade nicht lesen, weil die zu lesende Version nicht verfügbar ist.",
   "work-unreadable.source-too-large": "Hephaestus kann diese Arbeit nicht lesen, weil ihre Quelle größer als das Erfassungslimit ist.",

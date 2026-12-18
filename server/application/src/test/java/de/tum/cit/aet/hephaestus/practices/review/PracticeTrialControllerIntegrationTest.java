@@ -372,7 +372,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         var started = listed(ofTheItem);
         assertThat(started).contains(trial.toString());
         // A trial records no result, so the filter by practice does not list it, as list_reviews says.
-        assertThat(listed(Map.of("practiceSlug", scenario.practice().getSlug()))).doesNotContain(trial.toString());
+        assertThat(listed(Map.of("practiceSlug", scenario.practice().getSlug())))
+                .doesNotContain(trial.toString());
         assertThat(call("get_review", theTrial).get("id").asString()).isEqualTo(trial.toString());
 
         asTheToolsCaller(admin());

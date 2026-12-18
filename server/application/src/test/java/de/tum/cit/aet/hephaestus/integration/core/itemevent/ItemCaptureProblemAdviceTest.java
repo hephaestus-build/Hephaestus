@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -79,6 +80,32 @@ class ItemCaptureProblemAdviceTest extends BaseUnitTest {
                 .isEqualTo("git fetch failed");
         assertThat(appender.list.get(1).getLevel()).isEqualTo(Level.INFO);
         assertThat(appender.list.get(1).getThrowableProxy()).isNull();
+    }
+
+    /**
+     * Each site that refuses with ITEM_REMOVED, by its own message: a deleted document or pull request, an item that is
+     * gone, a file missing at the pinned commit, and a submitted version that ended or is malformed. The answer is one
+     * sentence that is true for every cause, so it never says that the work was removed when it was not.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Document was removed",
+                "Reviewed pull request is unavailable",
+                "SCM item is unavailable",
+                "Assigned file is unavailable at the pinned commit",
+                "The submitted version is not available"
+            })
+    void shouldAnswerEveryItemRemovedSiteWithASentenceThatIsTrueForItsCause(String site) {
+        var answer = advice.handle(new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, site));
+
+        var detail = Objects.requireNonNull(answer.getBody()).getDetail();
+        assertThat(detail)
+                .isEqualTo(MentoringCopy.text("work-unreadable.item-removed"))
+                .isEqualTo(
+                        "Hephaestus cannot read this work, because the work or the version to read is not available.")
+                .doesNotContain("removed")
+                .doesNotContain(site);
     }
 
     /** ADR 0125 decision 1: staff never read that a consent is not in place, so it answers as work not visible. */
