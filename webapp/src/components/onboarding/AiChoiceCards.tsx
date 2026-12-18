@@ -1,4 +1,3 @@
-import { Radio, RadioIndicator } from "@ui-sdk/react/radio";
 import {
 	CircleCheckIcon,
 	CircleMinusIcon,
@@ -22,7 +21,7 @@ import {
 	type MemberAiChoiceFact,
 } from "@/components/practice-vocabulary/data-handling-defs";
 import { Badge } from "@/components/ui/badge";
-import { RadioGroup } from "@/components/ui/radio-group";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 
 export const AI_CHOICES = statusValues(MEMBER_AI_CHOICE_DEFS);
 
@@ -60,36 +59,16 @@ export function AiChoiceCards({ labelledBy, saved, onChoice, workspace }: AiChoi
 			defaultValue={saved}
 			onValueChange={onChoice}
 			data-agent-hidden
-			className="group/ai-choice-group min-w-0 gap-3 md:grid-cols-3 data-disabled:opacity-50"
+			className="min-w-0 gap-3 md:grid-cols-3 data-disabled:opacity-50"
 		>
 			{AI_CHOICES.map((value) => {
 				const { label, description, facts, icon: Icon, ceiling } = MEMBER_AI_CHOICE_DEFS[value];
 				return (
-					<Radio
+					<RadioGroupCard
 						key={value}
 						value={value}
-						render={
-							<button
-								type="button"
-								className={cn(
-									"group/ai-choice relative grid min-h-11 min-w-0 cursor-pointer content-start gap-0.5 rounded-lg border border-input bg-transparent px-3 py-2.5 text-start text-sm leading-snug select-none dark:bg-input/20",
-									"not-data-disabled:hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-hidden motion-safe:transition-colors data-disabled:cursor-not-allowed",
-									"group-aria-invalid/ai-choice-group:border-destructive data-checked:border-primary/40 data-checked:bg-muted dark:data-checked:bg-muted",
-									"md:grid-rows-subgrid md:gap-2.5",
-									workspace ? "md:row-span-5" : "md:row-span-4",
-								)}
-							/>
-						}
+						className={cn("md:grid-rows-subgrid", workspace ? "md:row-span-5" : "md:row-span-4")}
 					>
-						<RadioIndicator
-							keepMounted
-							aria-hidden="true"
-							className="absolute end-4 top-4 flex size-4 items-center justify-center rounded-full border border-control-edge dark:bg-input/30 data-checked:border-primary data-checked:bg-primary data-checked:after:size-2 data-checked:after:rounded-full data-checked:after:bg-primary-foreground dark:data-checked:bg-primary"
-						/>
-						<span
-							aria-hidden="true"
-							className="pointer-events-none absolute -inset-px rounded-lg opacity-0 ring-2 ring-primary group-data-checked/ai-choice:opacity-100 motion-safe:transition-opacity"
-						/>
 						<span data-slot="ai-choice-header" className="flex items-start gap-3 p-1 pe-7">
 							<span
 								className={cn(
@@ -144,7 +123,7 @@ export function AiChoiceCards({ labelledBy, saved, onChoice, workspace }: AiChoi
 								</span>
 							);
 						})}
-					</Radio>
+					</RadioGroupCard>
 				);
 			})}
 		</RadioGroup>

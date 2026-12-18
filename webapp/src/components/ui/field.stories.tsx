@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 
+const color = (element: HTMLElement) => getComputedStyle(element).color;
+
 const meta = preview.meta({
 	component: Field,
 	tags: ["autodocs"],
@@ -59,6 +61,30 @@ export const WithError = meta.story({
 		await expect(field).toHaveAccessibleDescription(
 			"This name appears on your profile. This name is already in use.",
 		);
+	},
+});
+
+/**
+ * With `invalidTint="messages"` an invalid field colors its description and error, and leaves the
+ * label and the control's content alone, as a field around choice cards needs.
+ */
+export const InvalidMessagesOnly = meta.story({
+	args: {
+		invalid: true,
+		invalidTint: "messages",
+		children: (
+			<>
+				<FieldDescription>This name appears on your profile.</FieldDescription>
+				<FieldError match>This name is already in use.</FieldError>
+			</>
+		),
+	},
+	play: async ({ canvas }) => {
+		const input = canvas.getByRole("textbox", { name: "Display name" });
+		await expect(input).toHaveAttribute("aria-invalid", "true");
+		const error = canvas.getByText("This name is already in use.");
+		await expect(color(canvas.getByText("This name appears on your profile."))).toBe(color(error));
+		await expect(color(canvas.getByText("Display name"))).not.toBe(color(error));
 	},
 });
 

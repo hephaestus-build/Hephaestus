@@ -63,8 +63,14 @@ function FieldGroup({
 
 // `:not([popover])`: an open select or popover renders in place in the top layer, so it is a child
 // here too, and `w-full` on a top-layer element is the width of the viewport.
-const fieldVariants = cva("group/field flex w-full gap-2 data-[invalid]:text-destructive", {
+const fieldVariants = cva("group/field flex w-full gap-2", {
 	variants: {
+		// `field` colors every child while the field is invalid. `messages` colors only the description
+		// and the error, for a field that wraps content with its own colors, such as choice cards.
+		invalidTint: {
+			field: "data-[invalid]:text-destructive",
+			messages: "",
+		},
 		orientation: {
 			vertical: "flex-col [&>*:not([popover])]:w-full [&>.sr-only]:w-auto",
 			horizontal:
@@ -81,13 +87,15 @@ const fieldVariants = cva("group/field flex w-full gap-2 data-[invalid]:text-des
 function Field({
 	className,
 	orientation = "vertical",
+	invalidTint = "field",
 	...props
 }: Omit<Styled<React.ComponentProps<typeof FieldPrimitive>>, "children"> &
 	VariantProps<typeof fieldVariants> & { children?: React.ReactNode }) {
 	return (
 		<FieldPrimitive
 			data-orientation={orientation}
-			className={cn(fieldVariants({ orientation }), className)}
+			data-invalid-tint={invalidTint}
+			className={cn(fieldVariants({ orientation, invalidTint }), className)}
 			{...props}
 		/>
 	);
@@ -139,7 +147,7 @@ function FieldDescription({
 	return (
 		<FieldDescriptionPrimitive
 			className={cn(
-				"text-left text-sm leading-normal font-normal text-muted-foreground group-has-[[data-orientation=horizontal]]/field:text-balance [[data-variant=legend]+&]:-mt-1.5",
+				"text-left text-sm leading-normal font-normal text-muted-foreground group-has-[[data-orientation=horizontal]]/field:text-balance group-[[data-invalid][data-invalid-tint=messages]]/field:text-destructive [[data-variant=legend]+&]:-mt-1.5",
 				"last:mt-0 nth-last-2:-mt-1",
 				"[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
 				className,

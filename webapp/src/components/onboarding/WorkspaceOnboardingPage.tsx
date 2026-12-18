@@ -1,4 +1,3 @@
-import { Field, FieldDescription, FieldError } from "@ui-sdk/react/field";
 import { CheckIcon, InfoIcon, Link2Icon, SparklesIcon } from "lucide-react";
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 import { hasText } from "@/lib/text";
@@ -22,6 +21,7 @@ import { DataHandlingBadge } from "@/components/practice-vocabulary/DataHandling
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError } from "@/components/ui/field";
 import {
 	Item,
 	ItemActions,
@@ -200,7 +200,11 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 					)}
 					{state.status === "ready" && (
 						<>
-							<Field disabled={saving} className="flex min-w-0 flex-col gap-4">
+							<Field
+								invalidTint="messages"
+								disabled={saving}
+								className="flex min-w-0 flex-col gap-4"
+							>
 								<div>
 									<p
 										id={`${id}-ai-choice`}
@@ -209,7 +213,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 										<StepMarker icon={SparklesIcon} done={answered} />
 										<span>Which AI may answer your questions?</span>
 									</p>
-									<FieldDescription className="text-sm text-pretty text-muted-foreground">
+									<FieldDescription className="text-pretty">
 										Reviews in {state.data.workspaceName} use the model that the workspace chose.
 										Your AI choice covers your own questions to Hephaestus. No AI also stops reviews
 										about you. Cloud also allows in-house models. What Hephaestus syncs and stores
@@ -229,9 +233,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 										conversationSetUp,
 									}}
 								/>
-								<FieldError match="valueMissing" className="text-sm text-destructive">
-									Choose an AI option before saving.
-								</FieldError>
+								<FieldError match="valueMissing">Choose an AI option before saving.</FieldError>
 								{choice !== undefined && models.length > 0 && (
 									<WorkspaceModels
 										workspaceName={state.data.workspaceName}
