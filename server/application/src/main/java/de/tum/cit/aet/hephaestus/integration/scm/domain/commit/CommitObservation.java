@@ -26,13 +26,10 @@ public record CommitObservation(
         GIT
     }
 
-    /** A fallback supplies no statistics. A regular push can report a file count but has no line counts. */
+    /** A push has no line counts. The file list can be missing or empty even when sync has counted files. */
     public void storePush(CommitRepository commits, boolean asFallback, @Nullable Integer changedFiles) {
-        if (asFallback) {
-            storeProviderCommit(commits, null, null, null);
-        } else {
-            storeProviderCommit(commits, 0, 0, changedFiles);
-        }
+        Integer files = asFallback || changedFiles == null || changedFiles == 0 ? null : changedFiles;
+        storeProviderCommit(commits, null, null, files);
     }
 
     public void storeProviderCommit(

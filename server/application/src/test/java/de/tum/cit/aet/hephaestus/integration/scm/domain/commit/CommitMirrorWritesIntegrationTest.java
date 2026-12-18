@@ -89,12 +89,50 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
         assertActors(sha, confirmed, confirmed);
         match.storeEmailResolvedCommit(commits);
         assertActors(sha, confirmed, confirmed);
+        assertCounts(sha, 2, 1, 1);
         assertThat(commits.findGitDetailsCapturedShas(repository.getId(), List.of(sha)))
                 .isEmpty();
         assertThat(commits.findByShaAndRepositoryId(sha, repository.getId())
                         .orElseThrow()
                         .getMessage())
                 .isEmpty();
+    }
+
+    @Test
+    void shouldPreserveProviderCountsAcrossLaterPushesAndFallbacks() {
+        String sha = sha();
+        var commit = observation(sha, null, null);
+        commit.storeProviderCommit(commits, 120, 30, 4);
+
+        commit.storePush(commits, false, 4);
+        assertCounts(sha, 120, 30, 4);
+        commit.storePush(commits, false, null);
+        assertCounts(sha, 120, 30, 4);
+        commit.storePush(commits, false, 0);
+        assertCounts(sha, 120, 30, 4);
+        commit.storePush(commits, true, 1);
+        assertCounts(sha, 120, 30, 4);
+    }
+
+    @Test
+    void shouldFillMissingCountsWhenThePushArrivesBeforeTheProviderSync() {
+        String sha = sha();
+        var commit = observation(sha, null, null);
+        commit.storePush(commits, false, 4);
+        assertCounts(sha, 0, 0, 4);
+
+        commit.storeProviderCommit(commits, 120, 30, 4);
+        assertCounts(sha, 120, 30, 4);
+    }
+
+    private void assertCounts(String sha, int additions, int deletions, int files) {
+        assertThat(jdbc.queryForMap(
+                        "SELECT additions, deletions, changed_files FROM git_commit WHERE repository_id = ? AND sha = ?",
+                        repository.getId(),
+                        sha))
+                .containsEntry("additions", additions)
+                .containsEntry("deletions", deletions)
+                .containsEntry("changed_files", files);
     }
 
     private CommitObservation observation(String sha, @Nullable Long author, @Nullable Long committer) {
