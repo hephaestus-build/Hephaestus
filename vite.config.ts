@@ -609,6 +609,10 @@ export default defineConfig({
 			"job:start": run("node scripts/job.ts start"),
 			"job:wait": run("node scripts/job.ts wait"),
 			"pr:rebase-generated": run("node scripts/rebase-generated.ts"),
+			"move:vertical": run("node scripts/move-vertical.ts apply"),
+			"move:plan": run("node scripts/move-vertical.ts plan"),
+			"move:proof": run("node scripts/move-vertical.ts proof"),
+			"move:rebase": run("node scripts/rebase-over-move.ts"),
 			"report:decisions": run("node scripts/decisions-index.ts"),
 			"release:version": run("changeset version && node scripts/sync-release-version.ts"),
 

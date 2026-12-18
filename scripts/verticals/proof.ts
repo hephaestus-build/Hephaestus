@@ -1,0 +1,200 @@
+import { type Move, packageName, root, type Sources, typeName } from "./plan.ts";
+
+// Compare headers only where Java permits them. A line in a text block that
+// happens to look like an import is application data.
+function header(source: string) {
+	const declaration = /^package (?<pkg>[\w.]+);\r?\n/mu.exec(source);
+	if (!declaration) {
+		return;
+	}
+	const start = declaration.index + declaration[0].length;
+	const imports =
+		/^(?:[\t ]*\r?\n|import (?:static )?[\w.$]+;\r?\n)*/u.exec(source.slice(start))?.[0] ?? "";
+	return {
+		pkg: declaration.groups?.pkg,
+		imports: imports.split(/\r?\n/u).filter((line) => line.startsWith("import ")),
+		body: source.slice(0, declaration.index) + source.slice(start + imports.length),
+	};
+}
+
+function remap(name: string, move: Move) {
+	const match = /^(?<type>[\w.]+?\.[A-Z][\w$]*)/u.exec(name)?.groups?.type;
+	if (match === undefined) {
+		return name;
+	}
+	return (move.types.get(match) ?? match) + name.slice(match.length);
+}
+
+type Header = NonNullable<ReturnType<typeof header>>;
+
+function importsMatch(before: Header, after: Header, move: Move, declared: ReadonlySet<string>) {
+	const expected = new Set(
+		before.imports.map((line) =>
+			line.replace(/(?<name>[\w.$]+);$/u, (_, name: string) => `${remap(name, move)};`),
+		),
+	);
+	// A missing import is also a change. Check the original body independently
+	// of the binding recipes. Exclude comments, string data and qualified names.
+	const code = before.body.replaceAll(
+		/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu,
+		"",
+	);
+	const explicit = new Set(before.imports.map((line) => line.slice(line.lastIndexOf(".") + 1, -1)));
+	for (const simple of new Set(code.match(/(?<![\w$.])[A-Z]\w*/gu))) {
+		const old = `${before.pkg ?? ""}.${simple}`;
+		if (!declared.has(old) || explicit.has(simple)) {
+			continue;
+		}
+		const target = remap(old, move);
+		if (target !== `${after.pkg ?? ""}.${simple}`) {
+			expected.add(`import ${target};`);
+		}
+	}
+	if (new Set(after.imports).size !== after.imports.length) {
+		return false;
+	}
+	for (const line of after.imports) {
+		if (expected.delete(line)) {
+			continue;
+		}
+		// Splitting a package makes a previously implicit type reference explicit.
+		// Static imports and unrelated types cannot enter through this exception.
+		const name = /^import (?<name>[\w.]+);$/u.exec(line)?.groups?.name;
+		if (name === undefined) {
+			return false;
+		}
+		const simple = name.slice(name.lastIndexOf(".") + 1);
+		const old = `${before.pkg ?? ""}.${simple}`;
+		if (
+			!declared.has(old) ||
+			remap(old, move) !== name ||
+			name === `${after.pkg ?? ""}.${simple}` ||
+			!new RegExp(String.raw`\b${simple}\b`, "u").test(before.body)
+		) {
+			return false;
+		}
+	}
+	return expected.size === 0;
+}
+
+// Compare literal changes against the old tree. No recipe, patch or rename
+// similarity score is input to this proof.
+function metadata(file: string, body: string, move: Move) {
+	const changes = move.names.edits.get(file);
+	if (!changes) {
+		return body;
+	}
+	return body.replaceAll(
+		/"(?<literal>[.\w$*:-]+)"|github\.com\/hephaestus-build\/Hephaestus\/(?:tree|blob)\/main\/[\w/$.-]+|\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu,
+		(value: string) => {
+			if (changes.has(value)) {
+				return changes.get(value) ?? value;
+			}
+			if (value.startsWith(`"${root}.`)) {
+				return `"${changes.get(value.slice(1, -1)) ?? value.slice(1, -1)}"`;
+			}
+			return value;
+		},
+	);
+}
+
+// Print an untruncated hunk even when a file contains several independent edits.
+function difference(file: string, left: string, right: string, expected = left) {
+	const before = (left === right ? expected : left).split("\n");
+	const after = right.split("\n");
+	let first = 0;
+	while (first < before.length && before[first] === after[first]) {
+		first += 1;
+	}
+	while (before.length > first && after.length > first && before.at(-1) === after.at(-1)) {
+		before.pop();
+		after.pop();
+	}
+	return [
+		`${file} @ ${first + 1}`,
+		...before.slice(first).map((line) => `-${line}`),
+		...after.slice(first).map((line) => `+${line}`),
+	].join("\n");
+}
+
+function qualifiedReferences(file: string, body: string, move: Move) {
+	const expected = metadata(file, body, move);
+	// Source references must follow their types. A parser can also update
+	// qualified names in documentation, which still belong in the remainder.
+	const qualified = expected.replaceAll(
+		/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*|\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu,
+		(name) => remap(name, move),
+	);
+	const withDocs = qualified.replaceAll(
+		/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu,
+		(part) =>
+			part.startsWith("/")
+				? part.replaceAll(/\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu, (name) =>
+						remap(name, move),
+					)
+				: part,
+	);
+
+	return { qualified, withDocs };
+}
+
+export function prove(before: Sources, after: Sources, move: Move) {
+	const remainder: string[] = [];
+	let ok = true;
+	const extra = new Map(after);
+	const declared = new Set(
+		[...before.keys()].filter((file) => file.endsWith(".java")).map(typeName),
+	);
+	for (const [file, source] of before) {
+		const target = move.paths.get(file) ?? file;
+		const result = extra.get(target);
+		extra.delete(target);
+		if (result === undefined) {
+			ok = false;
+			remainder.push(`missing ${target} (from ${file})`);
+			continue;
+		}
+		if (!file.endsWith(".java")) {
+			const expected = metadata(file, source, move);
+			if (expected !== result) {
+				ok = false;
+			}
+			if (source !== result || move.names.edits.has(file)) {
+				remainder.push(`external name ${difference(file, source, result, expected)}`);
+			}
+			continue;
+		}
+		const left = header(source);
+		const right = header(result);
+		if (
+			!left ||
+			!right ||
+			left.pkg !== packageName(file) ||
+			right.pkg !== packageName(target) ||
+			!importsMatch(left, right, move, declared)
+		) {
+			ok = false;
+			remainder.push(`unexpected header or file change ${difference(target, source, result)}`);
+			continue;
+		}
+		const { qualified, withDocs } = qualifiedReferences(file, left.body, move);
+		if (qualified !== right.body && withDocs !== right.body) {
+			ok = false;
+			remainder.push(`unexpected ${difference(target, left.body, right.body, qualified)}`);
+		} else if (left.body !== right.body) {
+			remainder.push(`review ${difference(target, left.body, right.body)}`);
+		}
+	}
+	for (const [file, source] of move.create) {
+		if (extra.get(file) !== source) {
+			ok = false;
+		}
+		remainder.push(`package metadata ${difference(file, "", extra.get(file) ?? "<missing>")}`);
+		extra.delete(file);
+	}
+	for (const [file, source] of extra) {
+		ok = false;
+		remainder.push(`unexpected new file ${difference(file, "", source)}`);
+	}
+	return { ok, remainder };
+}
