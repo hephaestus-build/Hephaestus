@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.conversation;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -152,34 +151,10 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
             @Param("version") String version);
 
     @Query(value = """
-            SELECT turn_id FROM basis_source_edge
+            SELECT * FROM basis_source_edge
             WHERE workspace_id = :workspaceId AND basis_id = :basisId AND source_kind = 'TEAM_EVIDENCE'
             """, nativeQuery = true)
-    Optional<UUID> teamTurn(@Param("workspaceId") long workspaceId, @Param("basisId") UUID basisId);
-
-    interface TeamRead {
-        UUID getTurnId();
-
-        long getItemId();
-
-        String getVersion();
-
-        @Nullable
-        UUID getObservation();
-    }
-
-    /** The bound version and each result the attempt read, including work with no results. */
-    @Query(value = """
-            SELECT t.id AS "turnId", b.source_id AS "itemId", b.source_revision AS "version",
-                   CAST(a.anchor ->> 'revision' AS uuid) AS "observation"
-            FROM basis_source_edge b
-            JOIN conversation_turn t ON t.workspace_id = b.workspace_id AND t.id = b.turn_id AND t.basis_id = b.basis_id
-            LEFT JOIN LATERAL jsonb_array_elements(t.anchors) AS a(anchor) ON a.anchor ->> 'kind' = 'OBSERVATION'
-            WHERE b.workspace_id = :workspaceId AND b.source_kind = 'TEAM_EVIDENCE'
-              AND t.account_id = :owner AND t.status = 'DONE'
-            ORDER BY t.id
-            """, nativeQuery = true)
-    List<TeamRead> teamReads(@Param("workspaceId") long workspaceId, @Param("owner") long owner);
+    Optional<BasisSourceEdge> teamEvidence(@Param("workspaceId") long workspaceId, @Param("basisId") UUID basisId);
 
     /** The sources of this kind that the basis read. */
     @Query(value = """

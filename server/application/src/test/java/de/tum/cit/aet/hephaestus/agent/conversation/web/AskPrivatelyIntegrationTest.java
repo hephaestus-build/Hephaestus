@@ -25,9 +25,9 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchorUseDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
-import de.tum.cit.aet.hephaestus.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.conversation.ConversationPartialUpdates;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
@@ -66,6 +66,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Ask privately (#5411, proof rows 7b and 7c): a member attaches the team's work at one version and observations of its
@@ -99,9 +100,6 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationSituation situations;
-
-    @Autowired
-    private ConversationContextPathBuilder contexts;
 
     @Autowired
     private ConversationTurnRepository turnRows;
@@ -586,16 +584,12 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     /** When the attached evidence is revoked, relative to the turn that reads it. */
     enum Revoked {
         BEFORE_THE_READ,
-        DURING_THE_TURN,
-        AFTER_THE_TURN,
-        BEFORE_REPLAY
+        DURING_THE_TURN
     }
 
     /**
-     * #6000: no answer that repeats attached evidence is delivered once the evidence is revoked, whether before the
-     * attempt reads it, while the attempt runs or after the turn ended, and no later turn replays it. The evidence goes
-     * as in production: the version reaches its expiry date and the sweeps run. The scripted answer repeats what its
-     * situation gave it, as a model that quotes its input does. The developer's question stays.
+     * The attempt fails if it could not read the evidence or lost it before storing the answer. The developer's
+     * question stays. Revocation of copies already stored by a completed turn belongs to #5881.
      */
     @ParameterizedTest
     @EnumSource(Revoked.class)
@@ -610,24 +604,17 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         } else {
             assertThat(read.situation()).contains(SUMMARY);
         }
-        if (revoked == Revoked.DURING_THE_TURN) expire();
+        // The model has composed its answer from its last read. A partial reply must wait for the same final check.
         String reply = quoting(read.situation());
+        boolean sent = turns.updatePartial(
+                id(course),
+                turnId,
+                read.running().getAttempt(),
+                Objects.requireNonNull(read.running().getRunId()),
+                ConversationPartialUpdates.whole(
+                        JsonNodeFactory.instance.objectNode().put("text", reply)));
+        if (revoked == Revoked.DURING_THE_TURN) expire();
         finish(read.running(), reply);
-        if (revoked == Revoked.AFTER_THE_TURN || revoked == Revoked.BEFORE_REPLAY) {
-            assertThat(turns.require(id(course), turnId).getStatus()).isEqualTo(ConversationTurn.Status.DONE);
-            assertThat(storedAnswer(turnId)).contains(reply);
-            expire();
-        }
-
-        if (revoked == Revoked.BEFORE_REPLAY) {
-            var next = ask(member, List.of(), "And after that?");
-            assertThat(contexts.forTurn(id(course), next.turn().getId(), ZoneOffset.UTC)
-                            .entries()
-                            .toString())
-                    .as("the next turn's context before the app reloads")
-                    .contains("CANARY-QUESTION")
-                    .doesNotContain(SUMMARY);
-        }
 
         UUID answerId = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM conversation_entry WHERE workspace_id = ? AND turn_id = ? AND kind = 'ANSWER'",
@@ -647,6 +634,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         assertThat(failed.status()).isEqualTo(ConversationTurn.Status.FAILED);
         assertThat(failed.failureReason()).isEqualTo(ConversationTurn.FailureReason.CONTEXT_ERASED);
         assertThat(failed.error()).isEqualTo("Hephaestus could not finish this reply. Try again.");
+        assertThat(sent).as("a partial answer reached the ledger").isFalse();
         assertThat(storedAnswer(turnId)).doesNotContain(reply, SUMMARY);
         assertThat(turns.findAnswer(id(course), turnId).orElseThrow().answerEntryId())
                 .isNull();

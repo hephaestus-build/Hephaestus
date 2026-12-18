@@ -397,6 +397,8 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
         String getSurface();
 
         long getScopeEpoch();
+
+        boolean getAttached();
     }
 
     /**
@@ -408,7 +410,8 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
     @WorkspaceAgnostic("The worker holds the attempt's claim; the statement returns the turn's workspace")
     @Query(value = """
             SELECT t.workspace_id AS workspaceId, t.conversation_id AS conversationId, t.account_id AS accountId,
-                   t.surface AS surface, t.started_at AS startedAt, c.scope_epoch AS scopeEpoch
+                   t.surface AS surface, t.started_at AS startedAt, c.scope_epoch AS scopeEpoch,
+                   t.anchors <> CAST('[]' AS jsonb) AS attached
               FROM conversation_turn t
               JOIN conversation c ON c.workspace_id = t.workspace_id AND c.account_id = t.account_id
                                  AND c.parent_conversation_id IS NULL

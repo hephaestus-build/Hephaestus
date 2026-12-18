@@ -279,7 +279,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
     }
 
     private ConversationAnchors service() {
-        return new ConversationAnchors(
+        var access = new TeamEvidenceAccess(
                 teams,
                 audience,
                 teamAi,
@@ -289,10 +289,9 @@ class ConversationAnchorsTest extends BaseUnitTest {
                 elements,
                 new TeamItemAttribution(teamItems, suppression),
                 assessments,
-                turns,
-                sources,
-                results,
-                JsonMapper.builder().build());
+                results);
+        return new ConversationAnchors(
+                teamAi, teamModel, access, turns, sources, JsonMapper.builder().build());
     }
 
     private void assertRefusedBeforeAnyTeamRead() {

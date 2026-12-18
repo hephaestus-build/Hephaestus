@@ -56,7 +56,6 @@ public class ConversationSituation {
                 .findByIdAndWorkspaceId(turn.getConversationId(), workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Conversation", turn.getConversationId().toString()));
-        basis.beforeRead(workspaceId, conversation.getAccountId());
         var _ = conversations
                 .shareByIdAndWorkspaceId(conversation.rootId(), workspaceId)
                 .orElseThrow();

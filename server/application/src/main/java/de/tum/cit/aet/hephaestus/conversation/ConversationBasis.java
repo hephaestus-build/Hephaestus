@@ -4,14 +4,13 @@ import de.tum.cit.aet.hephaestus.conversation.spi.OutlineDocumentStates;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceRevisionTexts;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,8 +60,8 @@ public class ConversationBasis {
     private final ConversationRepository conversations;
     private final AdviceRevisionTexts adviceTexts;
     private final OutlineDocumentStates outlineDocuments;
-    private final ObjectProvider<ConversationAnchors> attachments;
-    private final ApplicationEventPublisher events;
+    // Only the server role can read submitted team work.
+    private final Optional<TeamEvidenceAccess> teamEvidence;
 
     /**
      * A source outside the conversation that a file of the documents archive holds.
@@ -105,11 +104,12 @@ public class ConversationBasis {
         // The build read the attachments outside this handoff. A withdrawal in between must stop those bytes.
         var turn = turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow();
         UUID basisId = turn.getBasisId();
-        if (basisId != null
-                && !turn.getAnchors().isEmpty()
-                && sourceEdges.teamTurn(workspaceId, basisId).isPresent()) {
-            holdTeamEvidence(turn);
-            if (!attachments.getObject().stillAvailable(turn)) return false;
+        if (basisId != null && !turn.getAnchors().isEmpty()) {
+            var edge = sourceEdges.teamEvidence(workspaceId, basisId);
+            if (edge.isPresent()) {
+                holdTeamEvidence(turn);
+                if (!teamEvidence.orElseThrow().stillAvailable(turn, edge.get())) return false;
+            }
         }
         if (sources.isEmpty()) return true;
         Set<Long> read = sources.stream()
@@ -212,9 +212,8 @@ public class ConversationBasis {
         return lostSource(workspaceId, basisId, false);
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
     void holdTeamEvidence(ConversationTurn turn) {
-        if (!turn.getAnchors().isEmpty()) attachments.getObject().hold(turn);
+        if (!turn.getAnchors().isEmpty()) teamEvidence.orElseThrow().hold(turn);
     }
 
     /** A question with attachments also fails if the build could not supply all of them. */
@@ -222,24 +221,13 @@ public class ConversationBasis {
         if (edges.hasErasedEntry(workspaceId, basisId)
                 || adviceTexts.anyWithoutText(workspaceId, adviceEdges.revisionsOf(workspaceId, basisId))
                 || lostOutlineDocument(workspaceId, basisId)) return true;
-        var turnId = sourceEdges.teamTurn(workspaceId, basisId);
-        if (turnId.isEmpty()) return attached;
-        return turns.findByIdAndWorkspaceId(turnId.get(), workspaceId)
+        var edge = sourceEdges.teamEvidence(workspaceId, basisId);
+        if (edge.isEmpty()) return attached;
+        var source = edge.get();
+        return turns.findByIdAndWorkspaceId(source.getTurnId(), workspaceId)
                 .filter(turn -> basisId.equals(turn.getBasisId()))
-                .filter(attachments.getObject()::stillAvailable)
+                .filter(turn -> teamEvidence.orElseThrow().stillAvailable(turn, source))
                 .isEmpty();
-    }
-
-    record RevokedTeamAnswers(long workspaceId, long accountId, List<UUID> turnIds) {}
-
-    /** Remove answers that lost evidence after the attempt ended. Returns whether a reader must reload its rows. */
-    public boolean beforeRead(long workspaceId, long accountId) {
-        var anchors = attachments.getIfAvailable();
-        if (anchors == null) return false;
-        var revoked = anchors.revokedAnswers(workspaceId, accountId);
-        if (revoked.isEmpty()) return false;
-        events.publishEvent(new RevokedTeamAnswers(workspaceId, accountId, revoked));
-        return true;
     }
 
     private boolean lostOutlineDocument(long workspaceId, UUID basisId) {

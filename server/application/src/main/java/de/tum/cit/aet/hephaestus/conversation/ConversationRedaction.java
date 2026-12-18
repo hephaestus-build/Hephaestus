@@ -175,11 +175,6 @@ public class ConversationRedaction {
 
     private record Conversation(long workspaceId, UUID id, long accountId) {}
 
-    /** Every stored entry of the attempt, including any tool calls, summaries and prompt snapshots. */
-    void redactAttempt(ConversationTurn turn) {
-        redactWithReaders(entries.entriesOf(turn.getWorkspaceId(), Objects.requireNonNull(turn.getBasisId())));
-    }
-
     /**
      * Erases every copy of these entries' words, and the stored reasoning of their trees, but keeps the entries: an edit
      * replaced their text. The caller locked
@@ -194,6 +189,11 @@ public class ConversationRedaction {
                     ids, entries.unredactedAmong(ids).toArray(UUID[]::new), ERASED, false, false, false);
             entries.dropReasoningInTreesOf(ids);
         }
+    }
+
+    /** Hold the version and results before the tree, in the order an erasure takes them, until eraseStaleCopies. */
+    void holdSources(ConversationTurn attempt) {
+        basis.holdTeamEvidence(attempt);
     }
 
     /**

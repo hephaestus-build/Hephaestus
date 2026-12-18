@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountConversationExport;
-import de.tum.cit.aet.hephaestus.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -20,19 +19,10 @@ import org.springframework.stereotype.Component;
 class ConversationExportAdapter implements AccountConversationExport {
     private final ConversationEntryRepository entries;
     private final PendingAnswerRedactions pending;
-    private final ConversationBasis basis;
 
     @Override
     public List<Message> messages(long accountId) {
         var own = entries.findOwnMessages(accountId);
-        boolean changed = false;
-        for (long workspaceId : own.stream()
-                .map(ConversationEntryRepository.OwnMessage::getWorkspaceId)
-                .distinct()
-                .toList()) {
-            changed |= basis.beforeRead(workspaceId, accountId);
-        }
-        if (changed) own = entries.findOwnMessages(accountId);
         var frozen = pending.pendingAmong(
                 accountId,
                 own.stream().map(ConversationEntryRepository.OwnMessage::getId).toList());

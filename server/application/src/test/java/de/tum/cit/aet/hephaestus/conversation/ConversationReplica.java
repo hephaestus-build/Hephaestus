@@ -23,8 +23,7 @@ public final class ConversationReplica {
                 turns,
                 beans.getBean(ConversationTurnWaits.class),
                 progress,
-                beans.getBean(ConversationEntryViews.class),
-                beans.getBean(ConversationBasis.class));
+                beans.getBean(ConversationEntryViews.class));
     }
 
     public void deliver(ConversationLedgerEvents.LedgerChanged event) {

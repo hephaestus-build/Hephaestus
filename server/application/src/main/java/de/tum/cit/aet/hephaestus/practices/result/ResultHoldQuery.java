@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHolds;
 import java.util.Collection;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -18,11 +17,6 @@ class ResultHoldQuery implements ResultHolds {
 
     private final ResultRepository results;
     private final SubmittedVersions versions;
-
-    @Override
-    public Set<UUID> stored(long workspaceId, Collection<UUID> resultIds) {
-        return resultIds.isEmpty() ? Set.of() : Set.copyOf(results.findStoredIds(workspaceId, resultIds));
-    }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
