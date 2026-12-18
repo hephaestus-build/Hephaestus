@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.core.settings.spi.RestoreBarrierQuery;
+import de.tum.cit.aet.hephaestus.core.egress.RestoreBarrierQuery;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;

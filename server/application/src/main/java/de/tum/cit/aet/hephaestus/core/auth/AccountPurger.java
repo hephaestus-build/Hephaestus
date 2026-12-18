@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.core.auth;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
-import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.core.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -31,14 +31,14 @@ public class AccountPurger {
     private final AccountRepository accountRepository;
     private final AccountErasureRepository erasureRepository;
     private final List<AccountErasureContributor> erasureContributors;
-    private final ObjectProvider<PersonDataService> personErasure;
+    private final ObjectProvider<AccountErasure> personErasure;
     private final PrivacyJournal journal;
 
     public AccountPurger(
             AccountRepository accountRepository,
             AccountErasureRepository erasureRepository,
             List<AccountErasureContributor> erasureContributors,
-            ObjectProvider<PersonDataService> personErasure,
+            ObjectProvider<AccountErasure> personErasure,
             PrivacyJournal journal) {
         this.accountRepository = accountRepository;
         this.erasureRepository = erasureRepository;

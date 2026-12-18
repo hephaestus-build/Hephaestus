@@ -26,7 +26,7 @@ import {
 	FieldLegend,
 	FieldSet,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import { Switch } from "@/components/ui/switch";
 import { hasText } from "@/lib/text";
 import type { BindingTarget, BindingWrite } from "./ModelAssignmentsPage";
@@ -254,16 +254,13 @@ export function ModelAssignmentEditor({
 							<FieldGroup>
 								<Field invalid={Boolean(timeoutError)}>
 									<FieldLabel>Timeout (seconds){forRow}</FieldLabel>
-									<Input
-										id={`${rowId}-timeout`}
-										type="number"
-										inputMode="numeric"
-										min={MIN_TIMEOUT_SECONDS}
-										max={ceiling.max}
-										value={timeoutSeconds}
-										onChange={(e) => setTimeoutSeconds(e.target.value)}
+									<NumberInput
+										value={timeoutSeconds === "" ? null : Number(timeoutSeconds)}
+										onValueChange={(next) => setTimeoutSeconds(next === null ? "" : String(next))}
 										disabled={pending}
-									/>
+									>
+										<NumberInputControl inputMode="numeric" />
+									</NumberInput>
 									{hasText(timeoutError) && <FieldError match>{timeoutError}</FieldError>}
 								</Field>
 							</FieldGroup>

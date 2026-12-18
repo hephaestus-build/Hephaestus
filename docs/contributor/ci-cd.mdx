@@ -711,6 +711,8 @@ A run that a regroup cancelled has the verdict `cancelled`, and CI does not comm
 The merge-queue experiment did not exercise the reporter after a cancel. The first failed merge group on `main` confirms it.
 The gate does not publish the `All CI Passed` status after a cancel.
 No ruleset requires that status.
+A fork's token cannot write statuses, so a fork's run publishes no `All CI Passed` status.
+Its `CI Status Gate` job ends in the verdict instead.
 
 **The cheap legs run first.**
 The heavy legs start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
@@ -1545,6 +1547,9 @@ Every consumer resolves an image through its build commit.
 Pushes, dispatches, and merge groups use `github.sha`.
 A push that reuses its merge group's image publishes the same digest under that tag.
 Pull requests use their head SHA because `github.sha` is a merge commit with no image tag.
+
+The image is still built from that merge commit, and the head SHA only tags it.
+Thus, a job that runs a pull request's images checks out `github.sha`, so that its chart, scripts and CI files are the tree of the images.
 
 Within a run, the vulnerability scan ignores tags.
 It reads the digest that its own build job exported.

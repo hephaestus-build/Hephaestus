@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.mcp;
 
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpCallGrant;
-import de.tum.cit.aet.hephaestus.core.auth.mcp.McpGrantGuard;
-import de.tum.cit.aet.hephaestus.core.auth.mcp.McpScope;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -20,15 +18,15 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Answers a call of a write tool under a grant without {@code practices:write} with 403 {@code insufficient_scope}
  * before the MCP server runs it, so the client can ask the admin for that scope (ADR 0110 decision 14). It runs after
- * {@link McpGrantGuard}, which leaves the checked grant on the request.
+ * {@link McpRequestGuard}, which leaves the checked grant on the request.
  */
 final class McpWriteScopeFilter implements HandlerFilterFunction<ServerResponse, ServerResponse> {
 
     private final Set<String> writeTools;
     private final JsonMapper jsonMapper;
-    private final McpGrantGuard grantGuard;
+    private final McpRequestGuard grantGuard;
 
-    McpWriteScopeFilter(List<McpTool> tools, JsonMapper jsonMapper, McpGrantGuard grantGuard) {
+    McpWriteScopeFilter(List<McpTool> tools, JsonMapper jsonMapper, McpRequestGuard grantGuard) {
         this.writeTools = tools.stream()
                 .filter(McpTool::writes)
                 .map(tool -> tool.definition().name())
@@ -51,7 +49,7 @@ final class McpWriteScopeFilter implements HandlerFilterFunction<ServerResponse,
         Charset charset =
                 request.headers().contentType().map(MediaType::getCharset).orElse(StandardCharsets.UTF_8);
         if (callsAWriteTool(new String(body, charset))) {
-            return grantGuard.insufficientScope(request.pathVariable("workspaceSlug"), McpScope.WRITE);
+            return grantGuard.insufficientWriteScope(request.pathVariable("workspaceSlug"));
         }
         // The body is read once; the MCP server reads this copy of it.
         return next.handle(ServerRequest.from(request).body(body).build());

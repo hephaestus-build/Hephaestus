@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.core.spi;
 
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 
 public interface LineNoteWriter {
     IntegrationKind kind();
@@ -13,6 +15,20 @@ public interface LineNoteWriter {
     LiveHead liveHead(FeedbackTarget target);
 
     CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence);
+
+    /** One event for the whole package, even when it contains many copies. */
+    default CopyWriteResult notSent(
+            FeedbackTarget target, OnWorkPackage publication, CopyNotSentReason reason, Level level) {
+        LoggerFactory.getLogger(getClass())
+                .atLevel(level)
+                .addKeyValue("event.name", "feedback.package.not_sent")
+                .addKeyValue("integration.kind", kind().name())
+                .addKeyValue("workspace.id", target.item().workspaceId())
+                .addKeyValue("item.id", target.item().itemId())
+                .addKeyValue("feedback.reason", reason.name())
+                .log("Feedback package was not sent");
+        return publication.notSent(reason);
+    }
 
     @Nullable
     List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication);

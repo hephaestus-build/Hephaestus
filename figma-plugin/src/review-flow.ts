@@ -170,8 +170,9 @@ function resultLines(
 		}
 		return lines;
 	}
-	if (review.observations.length === 0) {
-		lines.push({ tag: "p", text: "This review has no observations yet." });
+	// Only the server knows why a review shows no observation: still running, withheld, failed or cancelled.
+	if (review.observations.length === 0 && review.observationsText !== undefined) {
+		lines.push({ tag: "p", text: review.observationsText });
 	}
 	for (const observation of review.observations) {
 		lines.push(
@@ -264,6 +265,8 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 	let watching: AbortController | undefined;
 
 	const chosenItem = () => items.find(({ itemId }) => String(itemId) === target);
+	// A closed review does not reopen, so the panel stops reading it.
+	const canCheckAgain = () => open !== undefined && open.review?.closed !== true;
 
 	function view(): ReviewView {
 		const ready = team !== undefined && preview !== undefined && !preview.tooLarge;
@@ -298,7 +301,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			message,
 			retry: retry !== undefined,
 			latest: !busy && chosenItem()?.latestReview !== undefined,
-			checkAgain: open !== undefined,
+			checkAgain: canCheckAgain(),
 			announcement: shown?.statusText ?? "",
 			result:
 				shown === undefined
@@ -413,7 +416,10 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		void loadItems();
 	}
 
-	/** One read of the open review, and how long to wait before the next one. `undefined` ends the polling. */
+	/**
+	 * One read of the open review, and how long to wait before the next one. `undefined` ends the polling: the review
+	 * has closed, or the member can no longer read it.
+	 */
 	async function readOnce(
 		chosen: HostTeam,
 		reviewId: string,
@@ -429,7 +435,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 				open.review = answer.value;
 			}
 			emit();
-			return 0;
+			return answer.value.closed ? undefined : 0;
 		}
 		const { problem } = answer;
 		if (problem.status === 429) {

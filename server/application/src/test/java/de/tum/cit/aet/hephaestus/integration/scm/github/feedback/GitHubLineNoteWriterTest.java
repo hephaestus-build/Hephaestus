@@ -10,11 +10,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.conformance.InlineFeedbackContract;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
@@ -30,6 +32,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.nio.charset.StandardCharsets;
@@ -243,6 +246,18 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     @Test
+    void shouldWarnOnceWhenDraftCreationFailsAndThePendingReviewIsDiscarded() {
+        failThread = 2;
+        var publication = publication();
+        try (var logs = new LogCapture(GitHubLineNoteWriter.class)) {
+            assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
+                    .isEqualTo(publication.notSent(CopyNotSentReason.DRAFTS_DISCARDED));
+            assertThat(logs.messagesAtLeast(Level.WARN)).containsExactly("Feedback package was not sent");
+        }
+        assertThat(reviews).isEmpty();
+    }
+
+    @Test
     void shouldAdoptTheSamePendingReviewWhenItCouldNotBeDeletedAfterPartialDraftFailure() {
         failThread = 2;
         failDelete = true;
@@ -294,11 +309,24 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     @Test
     void shouldRefuseAnotherPendingReviewWithoutChangingIt() {
         reviews.add(review("PRR_9", "Unrelated draft"));
-        assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
-                        .receipts())
-                .noneMatch(CopyReceipt::acknowledged);
+        var publication = publication();
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.REVIEW_CONFLICT));
         assertThat(writes).isEmpty();
         assertThat(reviews.getFirst().get("body")).isEqualTo("Unrelated draft");
+    }
+
+    @Test
+    void shouldExplainExistingNotesWithoutAMatchingReview() {
+        var publication = publication();
+        writer.postPackage(TARGET, publication, (ids, done) -> true);
+        assertThat(threads).isNotEmpty();
+        reviews.clear();
+        writes.clear();
+
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.PENDING_REVIEW_MISSING));
+        assertThat(writes).isEmpty();
     }
 
     @Test
@@ -323,6 +351,9 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         assertThat(reviews).isEmpty();
         assertThat(threads).isEmpty();
         assertThat(refused.receipts()).hasSize(3).noneMatch(CopyReceipt::unconfirmed);
+        assertThat(refused.receipts())
+                .extracting(CopyReceipt::notSentReason)
+                .containsOnly(CopyNotSentReason.DRAFTS_DISCARDED);
 
         var next = writer.postPackage(TARGET, otherPublication(), (ids, done) -> true);
         assertThat(next.receipts()).hasSize(3).allMatch(CopyReceipt::acknowledged);
@@ -347,7 +378,20 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         writer.postPackage(TARGET, publication(), (ids, done) -> true);
         when(provider.isRateLimitCritical(1L)).thenReturn(true);
         var before = List.copyOf(writes);
-        writer.postPackage(TARGET, publication(), (ids, done) -> true);
+        var publication = publication();
+        try (var logs = new LogCapture(GitHubLineNoteWriter.class)) {
+            assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
+                    .isEqualTo(publication.notSent(CopyNotSentReason.RATE_LIMITED));
+            assertThat(logs.events("feedback.package.not_sent"))
+                    .singleElement()
+                    .satisfies(event -> assertThat(event)
+                            .containsEntry("integration.kind", "GITHUB")
+                            .containsEntry("feedback.reason", "RATE_LIMITED")
+                            .containsEntry("workspace.id", "1")
+                            .containsEntry(
+                                    "item.id", Long.toString(TARGET.item().itemId())));
+            assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
+        }
         assertThat(writes).isEqualTo(before);
         when(provider.isRateLimitCritical(1L)).thenReturn(false);
         failThread = 0;

@@ -395,4 +395,19 @@ describe("WorkspacePracticeReviewSettings", () => {
 			screen.getByRole("radio", { name: "Selected repositories" }).getAttribute("aria-disabled"),
 		).not.toBe("true");
 	});
+
+	it("keeps 1441 minutes as typed, says why it is wrong and saves nothing", async () => {
+		const onUpdate = vi.fn();
+		await renderSettings({ policy: { settings, pending: false, onUpdate, onReset: vi.fn() } });
+		const field = screen.getByRole<HTMLInputElement>("textbox", {
+			name: "Time between reviews (minutes)",
+		});
+
+		fireEvent.change(field, { target: { value: "1441" } });
+		fireEvent.blur(field);
+
+		expect(field.value).toBe("1,441");
+		screen.getByText("Enter a whole number from 0 to 1,440.");
+		expect(onUpdate).not.toHaveBeenCalled();
+	});
 });

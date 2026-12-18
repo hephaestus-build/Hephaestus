@@ -1680,9 +1680,10 @@ jobs:
       contents: read
       packages: read
     steps:
+      # The tree that the images were built from: on a pull request, the merge commit `github.sha`.
+      # The head commit only tags its images.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
           persist-credentials: false
 
@@ -1751,18 +1752,9 @@ jobs:
         run: node scripts/check-previous-verifier.ts --preflight "$RELEASE" evidence/manifest.json security/release-images.json
 
       # An exit status cannot say which subject carries which finding.
-      # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
-      - name: Check out the upload action of this workflow
-        if: ${{ !cancelled() }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: workflow-actions
-          sparse-checkout: .github/actions/upload-artifact-retry
-          persist-credentials: false
       - name: Upload the evidence bundle
         if: ${{ !cancelled() }}
-        uses: ./workflow-actions/.github/actions/upload-artifact-retry
+        uses: ./.github/actions/upload-artifact-retry
         with:
           name: release-evidence-preflight
           path: evidence
@@ -1814,9 +1806,10 @@ jobs:
       contents: read
       packages: read
     steps:
+      # The tree that the images were built from: on a pull request, the merge commit `github.sha`.
+      # The head commit only tags its images.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
           persist-credentials: false
 
@@ -1844,18 +1837,9 @@ jobs:
           node scripts/pull-images.ts "$IMAGE" "$APPLICATION_IMAGE"
           node scripts/sandbox-security.ts --image "$IMAGE" --application-image "$APPLICATION_IMAGE" --report "$RUNNER_TEMP/sandbox-security.json"
 
-      # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
-      - name: Check out the upload action of this workflow
-        if: always()
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: workflow-actions
-          sparse-checkout: .github/actions/upload-artifact-retry
-          persist-credentials: false
       - name: Retain sandbox qualification summary
         if: always()
-        uses: ./workflow-actions/.github/actions/upload-artifact-retry
+        uses: ./.github/actions/upload-artifact-retry
         with:
           required: "false"
           name: sandbox-security-summary
@@ -2055,6 +2039,18 @@ jobs:
               cancelled: ['error', 'CI was cancelled before it finished'],
             };
             const [state, description] = REPORTED[outcome] ?? REPORTED.failure;
+            // A fork's token cannot write statuses. The job's own conclusion, the required
+            // `CI Status Gate` check, carries the verdict instead.
+            const fork = context.payload.pull_request !== undefined &&
+              context.payload.pull_request.head.repo?.full_name !== `${context.repo.owner}/${context.repo.repo}`;
+            if (fork) {
+              if (state === 'success') {
+                core.notice(description);
+              } else {
+                core.setFailed(description);
+              }
+              return;
+            }
             await github.rest.repos.createCommitStatus({
               owner: context.repo.owner,
               repo: context.repo.repo,

@@ -1,10 +1,46 @@
-import type { LlmModelCapabilities } from "@/api/types.gen";
+import type { LlmModelCapabilities, ToolChoiceTestError } from "@/api/types.gen";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
 
 export type ToolChoiceTestState =
 	| { status: "idle" }
 	| { status: "testing" }
 	| { status: "failed"; message: string };
+
+/**
+ * Why a tool-choice test did not finish. The server names the class only, never the provider's
+ * answer. A test that does not finish never changes the saved result.
+ */
+const TOOL_CHOICE_TEST_ERRORS: Record<ToolChoiceTestError, string> = {
+	PROBE_UNAVAILABLE: "The test could not be sent.",
+	BUDGET: "The AI budget is used up, so the test was not sent.",
+	AUTH: "The provider did not accept the key.",
+	TIMEOUT: "The provider did not answer in time.",
+	PROVIDER_ERROR: "The provider answered with an error.",
+	NO_CALL: "The model answered without the tool call, which does not settle the test.",
+};
+
+/** A newer server can name a class that this build does not know. */
+const TEST_ERROR_MESSAGES = new Map<string, string>(Object.entries(TOOL_CHOICE_TEST_ERRORS));
+
+function testErrorMessage(error: string | undefined): string {
+	return (
+		(error === undefined ? undefined : TEST_ERROR_MESSAGES.get(error)) ??
+		"The test was inconclusive."
+	);
+}
+
+/**
+ * Warns after a save whose tool-choice test did not finish. The save itself succeeded, so it is no
+ * error, and a test that finished or did not run says nothing.
+ */
+export function warnUntestedToolChoice(error: ToolChoiceTestError | undefined) {
+	if (error !== undefined) {
+		toast.warning("Tool choice not tested", {
+			description: `${testErrorMessage(error)} The model is saved and stays not tested.`,
+		});
+	}
+}
 
 /** A probe for another model does not belong to the open form. */
 export function toolChoiceTestState(
@@ -36,7 +72,7 @@ export function toolChoiceTestState(
 			if (probe.data?.forcedToolChoice === undefined) {
 				return {
 					status: "failed",
-					message: "The test was inconclusive. The previous result is kept.",
+					message: `${testErrorMessage(probe.data?.error)} The previous result is kept.`,
 				};
 			}
 			return { status: "idle" };

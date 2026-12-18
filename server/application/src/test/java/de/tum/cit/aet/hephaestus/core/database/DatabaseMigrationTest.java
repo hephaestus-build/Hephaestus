@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -365,7 +364,7 @@ class DatabaseMigrationTest {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS (SELECT FROM public.system_secret WHERE name = ?)",
                 Boolean.class,
-                RowSweepAdmission.KEY_NAME));
+                RowSweepAdmissionKey.NAME));
     }
 
     private static String[] arguments(TestDatabase database) {

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.commit;
 
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import java.util.List;
@@ -32,6 +33,7 @@ public class CommitAuthorResolver {
             Pattern.compile("^([1-9]\\d{0,17})\\+[^@]+@users\\.noreply\\.github\\.com$", Pattern.CASE_INSENSITIVE);
 
     private final UserRepository userRepository;
+    private final ErasedScmPeople erased;
 
     /**
      * Resolve a user's database ID by email, with GitHub noreply fallback.
@@ -54,7 +56,8 @@ public class CommitAuthorResolver {
             return null;
         }
         Long nativeId = extractNativeIdFromNoreply(email);
-        return nativeId == null
+        // The tombstone of an erased person keeps its native id: their noreply address names nobody (#6189).
+        return nativeId == null || erased.erased(providerId, nativeId)
                 ? null
                 : userRepository
                         .findGitHubUserIdByNativeId(nativeId, providerId)

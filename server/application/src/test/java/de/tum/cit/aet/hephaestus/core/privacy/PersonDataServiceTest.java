@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -59,7 +58,7 @@ class PersonDataServiceTest extends BaseUnitTest {
                 requests,
                 new PersonDataErasureHold(
                         suppression, mock(PersonDataWriteFence.class), mock(PersonDataCopyFence.class)),
-                mock(IssuedJwtRepository.class),
+                mock(ErasureTokens.class),
                 mock(PlatformTransactionManager.class),
                 mapper,
                 mock(JdbcTemplate.class),

@@ -288,6 +288,21 @@ The server log shows `reason=nameHeldByAnotherMonitor` with the workspace and th
 
 **Check:** On the **AI models** page of the workspace, the **Practice reviews** row shows the model and does not read **Not ready**.
 
+## Reviews run without a required tool call
+
+**Cause:** The review model shows **Not tested** or **The model decides**, so reviews let the model decide when to call its tool.
+`llm_review_models_unforced_tool_choice` in [Metrics](./metrics.mdx#review-model-tool-choice-metric) counts these models.
+**Not tested** means that no tool-choice test finished. **The model decides** means that the model rejected a required tool.
+
+**Fix:**
+
+1. Open the model on the **AI models** page of the instance or the workspace.
+2. Click **Test tool choice**.
+3. If the test does not finish, correct the cause that the form names, such as the key or the budget. Then test again.
+4. If the result is **The model decides**, assign a model that accepts a required tool, or accept less reliable reviews.
+
+**Check:** The model row shows no tool-choice badge. On the next sample, the gauge no longer counts the model.
+
 ## A sandbox Pod is refused or cannot start
 
 **Cause:** An admission policy, a full quota, an image pull, or a missing [sandbox prerequisite](./sandboxes#sandbox-prerequisites) stops the Pod.

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.practices.BundledStandards;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
@@ -193,7 +194,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 at.minus(1, ChronoUnit.DAYS),
                 at.plus(1, ChronoUnit.DAYS),
                 useUntil,
-                Map.<String, ResearchDatasetAssembler.BundledStandard>of(),
+                Map.<String, BundledStandards.Standard>of(),
                 new ResearchDataset.StandardSource(
                         ResearchDisclosureService.CATALOG_RESOURCE, "0.0.0-development", "DEVELOPMENT", null),
                 ResearchPseudonyms.fresh(new SecureRandom()));

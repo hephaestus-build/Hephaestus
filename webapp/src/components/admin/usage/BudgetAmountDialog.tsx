@@ -13,7 +13,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 
 import { type Fx, FxApprox, fxCapHint } from "./fx";
 
@@ -125,22 +125,22 @@ function BudgetAmountDialogContent({
 					<FieldGroup>
 						<Field invalid={isInvalid}>
 							<FieldLabel>{fieldLabel}</FieldLabel>
-							<Input
-								type="number"
-								inputMode="decimal"
-								min={0}
+							<NumberInput
 								step={0.01}
-								placeholder="e.g. 25.00"
-								value={value}
-								onChange={(event) => {
-									setValue(event.target.value);
+								value={isEmpty ? null : parsed}
+								onValueChange={(next) => {
+									setValue(next === null ? "" : String(next));
 									setShowError(false);
 									setDismissedServerError(serverError ?? null);
 								}}
 								disabled={pending}
-								// oxlint-disable-next-line jsx-a11y/no-autofocus -- The budget-cap dialog opens to collect this one amount and holds no other writable control.
-								autoFocus
-							/>
+							>
+								<NumberInputControl
+									placeholder="e.g. 25.00"
+									// oxlint-disable-next-line jsx-a11y/no-autofocus -- The budget-cap dialog opens to collect this one amount and holds no other writable control.
+									autoFocus
+								/>
+							</NumberInput>
 							{fxHint != null && (
 								<FieldDescription>
 									<FxApprox conversion={fxHint.conversion} />

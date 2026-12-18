@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.core.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
@@ -18,7 +18,7 @@ import org.springframework.beans.factory.ObjectProvider;
 /** The purge of an account's rows records the account erasure in the purge's transaction. */
 class AccountPurgerTest extends BaseUnitTest {
     @Mock
-    private ObjectProvider<PersonDataService> personErasure;
+    private ObjectProvider<AccountErasure> personErasure;
 
     @Test
     void shouldRecordTheAccountErasureWhenThePurgeDeletesTheAccountRows() {

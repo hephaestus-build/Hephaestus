@@ -1681,6 +1681,13 @@ export const zHostPairingApprovalRequest = z.object({
 });
 
 /**
+ * A pairing request that the member has not approved yet. Waiting is no error
+ */
+export const zHostPairingPending = z.object({
+	status: z.enum(["PENDING"]),
+});
+
+/**
  * The account that the approval page showed
  */
 export const zHostPairingRefusalRequest = z.object({
@@ -1734,10 +1741,12 @@ export const zHostReviewObservation = z.object({
  */
 export const zHostReview = z.object({
 	audienceText: z.string(),
+	closed: z.boolean(),
 	evidenceAvailable: z.boolean(),
 	evidenceText: z.string().optional(),
 	itemId: z.int(),
 	observations: z.array(zHostReviewObservation),
+	observationsText: z.string().optional(),
 	reviewId: z.uuid(),
 	sequence: z
 		.int()
@@ -2442,13 +2451,6 @@ export const zCreateWorkspaceLlmConnectionRequest = z.object({
 export const zLlmDataOperator = z.enum(["OWN_ORGANISATION", "PROVIDER"]);
 
 export const zLlmLimitSource = z.enum(["ADMIN", "DISCOVERED", "CATALOG", "DERIVED"]);
-
-/**
- * A synthetic probe result, not a claim about the quality of the model's answers.
- */
-export const zLlmModelCapabilities = z.object({
-	forcedToolChoice: z.boolean().optional(),
-});
 
 /**
  * Token limits the model runs with, each with where its value comes from
@@ -4121,43 +4123,6 @@ export const zCreateWorkspaceLlmModelRequest = z.object({
 	reasoningEffort: zReasoningEffort.optional(),
 	slug: z.string().min(0).max(63).optional(),
 	upstreamModelId: z.string().min(0).max(256),
-});
-
-/**
- * Instance catalog model
- */
-export const zLlmModel = z.object({
-	brand: zAiModelBrand.optional(),
-	callPoolId: z.int().optional(),
-	connectionDisplayName: z.string(),
-	connectionId: z.int(),
-	contextWindow: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	currentPrice: zLlmModelPrice.optional(),
-	dataHandlingNote: z.string().optional(),
-	dataHandlingTier: zDataHandlingTier,
-	displayName: z.string(),
-	enabled: z.boolean(),
-	forcedToolChoice: z.boolean().optional(),
-	grantedWorkspaceIds: z.array(z.int()),
-	id: z.int(),
-	limits: zLlmModelLimits,
-	maxOutputTokens: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	operatedBy: zLlmDataOperator.optional(),
-	readiness: zLlmModelReadiness,
-	reasoningEffort: zReasoningEffort.optional(),
-	slug: z.string(),
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	upstreamModelId: z.string(),
-	visibility: zModelVisibility,
 });
 
 export const zRecordResearchRemovals = z.object({
@@ -7077,6 +7042,57 @@ export const zReviewOverview = z.object({
 });
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zToolChoiceTestError = z.string();
+
+/**
+ * Instance catalog model
+ */
+export const zLlmModel = z.object({
+	brand: zAiModelBrand.optional(),
+	callPoolId: z.int().optional(),
+	connectionDisplayName: z.string(),
+	connectionId: z.int(),
+	contextWindow: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	currentPrice: zLlmModelPrice.optional(),
+	dataHandlingNote: z.string().optional(),
+	dataHandlingTier: zDataHandlingTier,
+	displayName: z.string(),
+	enabled: z.boolean(),
+	forcedToolChoice: z.boolean().optional(),
+	grantedWorkspaceIds: z.array(z.int()),
+	id: z.int(),
+	limits: zLlmModelLimits,
+	maxOutputTokens: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	operatedBy: zLlmDataOperator.optional(),
+	readiness: zLlmModelReadiness,
+	reasoningEffort: zReasoningEffort.optional(),
+	slug: z.string(),
+	toolChoiceTestError: zToolChoiceTestError.optional(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	upstreamModelId: z.string(),
+	visibility: zModelVisibility,
+});
+
+/**
+ * A synthetic probe result, not a claim about the quality of the model's answers.
+ */
+export const zLlmModelCapabilities = z.object({
+	error: zToolChoiceTestError.optional(),
+	forcedToolChoice: z.boolean().optional(),
+});
+
+/**
  * How many rows match
  */
 export const zTotalCount = z.object({
@@ -8442,6 +8458,7 @@ export const zWorkspaceLlmModel = z.object({
 	readiness: zLlmModelReadiness,
 	reasoningEffort: zReasoningEffort.optional(),
 	slug: z.string(),
+	toolChoiceTestError: zToolChoiceTestError.optional(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	upstreamModelId: z.string(),
 });

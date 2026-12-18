@@ -1,4 +1,3 @@
-import { Field, FieldDescription } from "@ui-sdk/react/field";
 import { type SubmitEvent, useId, useState } from "react";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -9,6 +8,7 @@ import {
 	type PersonalUseControlProps,
 } from "@/components/settings/PersonalUseControl";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export interface AiChoiceSectionProps {
@@ -92,12 +92,12 @@ function AiChoiceForm({
 
 	return (
 		<form onSubmit={submit} className="flex w-full min-w-0 flex-col gap-4">
-			<Field disabled={busy} className="flex min-w-0 flex-col gap-4">
+			<Field invalidTint="error" disabled={busy} className="flex min-w-0 flex-col gap-4">
 				<div>
 					<p id={labelId} className="text-base leading-snug font-medium text-pretty">
 						Which AI may answer your questions?
 					</p>
-					<FieldDescription className="text-sm text-pretty text-muted-foreground">
+					<FieldDescription className="text-pretty">
 						Your answer covers your own questions to Hephaestus. Practice reviews use the model that
 						each workspace chose. No AI also stops reviews about you. Cloud also allows in-house
 						models. Each workspace shows the models it runs for your answer.

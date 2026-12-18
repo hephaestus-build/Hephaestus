@@ -65,6 +65,28 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
         """, nativeQuery = true)
     List<String> findDistinctUnresolvedCommitterEmailsByRepositoryId(@Param("repositoryId") Long repositoryId);
 
+    /**
+     * Whether the person a provider names by its own user id for this commit is erased (#6189). The id is read on the
+     * provider of the commit's repository, as {@link CommitContributorRepository#upsertContributorByNativeUserId}
+     * resolves it; null when the commit is gone.
+     */
+    @WorkspaceAgnostic("The commit mirror checks its contributor within the provider of its stored repository")
+    @Query(value = """
+        SELECT public.person_identity_erased(r.provider_id, CAST(:nativeUserId AS text), '')
+        FROM git_commit c JOIN repository r ON r.id = c.repository_id
+        WHERE c.id = :commitId
+        """, nativeQuery = true)
+    @Nullable
+    Boolean nativeUserErased(@Param("commitId") long commitId, @Param("nativeUserId") long nativeUserId);
+
+    /** The provider of a stored commit's repository; null when the commit is gone. */
+    @WorkspaceAgnostic("The commit mirror reads the provider of one stored commit's repository")
+    @Query(value = """
+        SELECT r.provider_id FROM git_commit c JOIN repository r ON r.id = c.repository_id WHERE c.id = :commitId
+        """, nativeQuery = true)
+    @Nullable
+    Long providerIdOfCommit(@Param("commitId") long commitId);
+
     /** Sets {@code author_id} only where still NULL, so a concurrent resolver's write is never clobbered. */
     @WorkspaceAgnostic("Author resolution links the commits of one shared repository to the user an email resolves to")
     @Modifying
@@ -72,6 +94,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     @Query(value = """
         UPDATE git_commit SET author_id = :authorId, updated_at = NOW()
         WHERE repository_id = :repositoryId AND author_id IS NULL AND author_email = :email
+          AND NOT public.scm_user_erased(CAST(:authorId AS bigint))
         """, nativeQuery = true)
     int bulkUpdateAuthorIdByEmail(
             @Param("email") String email,
@@ -85,6 +108,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     @Query(value = """
         UPDATE git_commit SET committer_id = :committerId, updated_at = NOW()
         WHERE repository_id = :repositoryId AND committer_id IS NULL AND committer_email = :email
+          AND NOT public.scm_user_erased(CAST(:committerId AS bigint))
         """, nativeQuery = true)
     int bulkUpdateCommitterIdByEmail(
             @Param("email") String email,
@@ -110,6 +134,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
         UPDATE git_commit SET author_id = :userId, updated_at = NOW()
         WHERE repository_id = :repositoryId AND author_id IS NULL AND author_email = :email
           AND NOT EXISTS (SELECT 1 FROM answers WHERE state IN ('RESOLVED', 'NO_ACCOUNT'))
+          AND NOT public.scm_user_erased(CAST(:userId AS bigint))
         """, nativeQuery = true)
     int bulkUpdateAuthorIdFromStoredEmail(
             @Param("email") String email, @Param("repositoryId") Long repositoryId, @Param("userId") Long userId);
@@ -133,6 +158,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
         UPDATE git_commit SET committer_id = :userId, updated_at = NOW()
         WHERE repository_id = :repositoryId AND committer_id IS NULL AND committer_email = :email
           AND NOT EXISTS (SELECT 1 FROM answers WHERE state IN ('RESOLVED', 'NO_ACCOUNT'))
+          AND NOT public.scm_user_erased(CAST(:userId AS bigint))
         """, nativeQuery = true)
     int bulkUpdateCommitterIdFromStoredEmail(
             @Param("email") String email, @Param("repositoryId") Long repositoryId, @Param("userId") Long userId);

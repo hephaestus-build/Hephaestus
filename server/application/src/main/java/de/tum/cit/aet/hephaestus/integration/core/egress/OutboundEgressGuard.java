@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.core.egress;
 
-import de.tum.cit.aet.hephaestus.core.settings.spi.RestoreBarrierQuery;
-import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.core.egress.RestoreBarrierQuery;
+import de.tum.cit.aet.hephaestus.core.egress.SilentModeQuery;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;

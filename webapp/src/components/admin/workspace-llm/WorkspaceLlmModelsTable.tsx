@@ -1,7 +1,8 @@
 import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import type { WorkspaceLlmModel } from "@/api/types.gen";
+import type { LlmApiProtocol, WorkspaceLlmModel } from "@/api/types.gen";
+import { LlmModelToolChoiceStatus } from "@/components/admin/llm/LlmModelToolChoiceStatus";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { AiMark } from "@/components/icons/AiMark";
 import { DataHandlingBadge } from "@/components/practice-vocabulary/DataHandlingBadge";
@@ -20,6 +21,8 @@ import { priceLabel } from "@/lib/llm-pricing";
 
 export interface WorkspaceLlmModelsTableProps {
 	providerName: string;
+	/** The provider's API, which decides whether reviews can require a tool call at all. */
+	apiProtocol: LlmApiProtocol;
 	models: WorkspaceLlmModel[];
 	/** Ids of the models with a write in flight. */
 	mutatingIds: ReadonlySet<number>;
@@ -31,6 +34,7 @@ const COLUMNS = 5;
 
 export function WorkspaceLlmModelsTable({
 	providerName,
+	apiProtocol,
 	models,
 	mutatingIds,
 	onEdit,
@@ -89,7 +93,13 @@ export function WorkspaceLlmModelsTable({
 									{priceLabel(model, "workspace")}
 								</TableCell>
 								<TableCell>
-									<ModelReadinessStatus readiness={model.readiness} />
+									<div className="flex flex-col items-start gap-1">
+										<ModelReadinessStatus readiness={model.readiness} />
+										<LlmModelToolChoiceStatus
+											apiProtocol={apiProtocol}
+											forcedToolChoice={model.forcedToolChoice}
+										/>
+									</div>
 								</TableCell>
 								<TableCell className="text-right">
 									<div className="flex justify-end gap-1">

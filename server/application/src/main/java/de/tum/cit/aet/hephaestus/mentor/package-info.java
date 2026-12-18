@@ -19,7 +19,7 @@
             "core::security",
             "core::web",
             // The contact decisions stop every notification while the instance is in silent mode.
-            "core::settings-spi",
+            "core::silent-mode",
             // The team seal takes the team redaction lock before the first guidance entry row it writes.
             "core::team-redaction",
             // A team review's ending posts its fixed line, and an answer's receipt reads its sources, through the
