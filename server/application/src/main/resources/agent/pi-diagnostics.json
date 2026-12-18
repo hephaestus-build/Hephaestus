@@ -245,7 +245,7 @@
 		"turn": "count",
 		"turns": "count",
 		"unanswered_calls": "count",
-		"verification_step": ["verify_citation", "prove_searches"],
+		"verification_step": ["measure_coverage", "prove_searches", "verify_citation"],
 		"waited_ms": "count",
 		"waits": "count",
 		"withheld": "count",

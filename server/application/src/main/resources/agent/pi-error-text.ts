@@ -14,7 +14,7 @@ export function errorText(e: unknown): string {
 }
 
 /** The steps of a result check that read the host's files. The sandbox driver loads this module, so it imports none. */
-export type VerificationStep = "verify_citation" | "prove_searches";
+export type VerificationStep = "verify_citation" | "prove_searches" | "measure_coverage";
 
 /** A verification step that the host could not run, such as a read of a captured file. It says nothing about the result. */
 export class HostCheckError extends Error {

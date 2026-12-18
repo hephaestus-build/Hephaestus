@@ -210,6 +210,7 @@ A second such answer stops the review: `off-format` for a missing or incomplete 
 Only a refusal (`RefusalError`) is about the answer.
 A check that reads only the result and the staged inputs can fail only on the result, so whatever it throws is a refusal.
 The steps that read the host's files or run workers name their refusals.
+So does the read of a checkout file that coverage compares with a captured copy.
 Their timeout (`VerificationTimeoutError`) or other failure (`HostCheckError`) says nothing about the answer.
 It spends no correction, and the review ends as `unavailable`.
 

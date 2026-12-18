@@ -1947,9 +1947,7 @@ async function runReview(): Promise<void> {
 						citation.sourceKind === TREE_SOURCE &&
 						proof !== undefined &&
 						review.reads.hasCompleteRead(sourcePath) &&
-						createHash("sha256")
-							.update(readFileSync(nodePath.resolve(CWD, sourcePath)))
-							.digest("hex") === proof.sha256
+						checkoutFileDigest(sourcePath) === proof.sha256
 					) {
 						return [sourcePath];
 					}
@@ -1960,6 +1958,17 @@ async function runReview(): Promise<void> {
 			review.reads,
 			signal,
 		);
+	}
+
+	/** The digest of a checkout file that the session read whole. A read that fails is the host's, not the result's. */
+	function checkoutFileDigest(sourcePath: string): string {
+		let bytes: Buffer;
+		try {
+			bytes = readFileSync(nodePath.resolve(CWD, sourcePath));
+		} catch (error) {
+			throw new HostCheckError("measure_coverage", error);
+		}
+		return createHash("sha256").update(bytes).digest("hex");
 	}
 
 	/** Why a result cites or consulted a source kind that its practice does not declare. Null: it does not. */
