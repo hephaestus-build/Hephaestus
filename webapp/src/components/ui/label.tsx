@@ -23,7 +23,6 @@ type LabelProps = Omit<React.ComponentProps<typeof LabelPrimitive>, "className">
 function Label({ className, ...props }: LabelProps) {
 	return (
 		<LabelPrimitive
-			data-slot="label"
 			// `peer-aria-disabled:` as well as `peer-disabled:`: a control that stays focusable while it is
 			// disabled carries only `aria-disabled`, which `:disabled` cannot match, so a label beside one
 			// needs the ARIA hook to dim with it.
