@@ -146,11 +146,6 @@ public class RepositoryTreeContentSource {
             throw new IllegalStateException("Repository-tree capture requires a pull request review");
         }
         ScmCapturedWork metadata = request.work();
-        if (metadata.repositoryId() <= 0) {
-            throw new ItemCaptureException(
-                    ItemCaptureCode.STORED_RECORD_INVALID,
-                    "Pull request job has no repository_id: jobId=" + request.jobId());
-        }
         String commitSha = metadata.head();
         if (commitSha == null || commitSha.isBlank()) {
             throw new ItemCaptureException(

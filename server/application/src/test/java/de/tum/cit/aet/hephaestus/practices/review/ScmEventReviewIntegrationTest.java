@@ -4178,7 +4178,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         publish(prepared);
         var occasion = event(prepared);
         when(budget.canRequest(anyLong(), eq(ReviewKind.ITEM), isNull())).thenReturn(true);
-        jdbc.update("UPDATE item_event SET evidence = '{\"schema\":99}' WHERE id = ?", occasion.getId());
+        // A record of the current schema without its fields is corrupt. A newer schema would be a newer server's
+        // record.
+        jdbc.update("UPDATE item_event SET evidence = '{\"schema\":1}' WHERE id = ?", occasion.getId());
 
         // A corrupt record is no missing original, and no retry repairs it: the occasion is withheld with no usable
         // record, an operator reads an error, and the publication completes.
@@ -6114,8 +6116,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(incompletePublications(occasion)).isEmpty();
             String retained = Objects.requireNonNull(jdbc.queryForObject(
                     "SELECT evidence::text FROM item_event WHERE id=?", String.class, occasion.getId()));
+            // A record that a newer server wrote fails this offer, and a later offer can pass.
             jdbc.update(
-                    "UPDATE item_event SET evidence = jsonb_set(evidence, '{sourceId}', '0'), decided_at=? WHERE id=?",
+                    "UPDATE item_event SET evidence = jsonb_set(evidence, '{schema}', to_jsonb(CAST(? AS integer))),"
+                            + " decided_at=? WHERE id=?",
+                    ScmOccasionEvidence.SCHEMA + 1,
                     Timestamp.from(clock.instant().minus(ledger.pullRequestQuietWindow())),
                     occasion.getId());
 

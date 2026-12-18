@@ -37,7 +37,7 @@ class ScmRetainedOccasionEvidenceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAPinnedRecordThatCannotBeReadAsAnInvalidStoredRecordNamedByItsEvent() {
-        var item = new ItemRef(7L, 11L, new ItemKind("scm.pull_request"), null, null, null);
+        var item = new ItemRef(7L, 11L, new ItemKind("scm.pull_request"), 5L, null, null);
         var eventId = UUID.randomUUID();
         when(events.evidence(7L, 11L, eventId))
                 .thenReturn(new ItemEventService.RetainedEvidence(
@@ -63,7 +63,7 @@ class ScmRetainedOccasionEvidenceTest extends BaseUnitTest {
 
     @Test
     void shouldRetryAPinnedRecordOfANewerSchemaThatANewerServerWrote() {
-        var item = new ItemRef(7L, 11L, new ItemKind("scm.pull_request"), null, null, null);
+        var item = new ItemRef(7L, 11L, new ItemKind("scm.pull_request"), 5L, null, null);
         var eventId = UUID.randomUUID();
         when(events.evidence(7L, 11L, eventId))
                 .thenReturn(new ItemEventService.RetainedEvidence(

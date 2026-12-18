@@ -174,14 +174,16 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                 .hasMessageContaining("Could not capture repository tree");
     }
 
-    /** A review job that Hephaestus stored without its repository, head or base is invalid: no retry adds them. */
+    /**
+     * A review job that Hephaestus stored without its head or base is invalid: no retry adds them. A job without its
+     * repository cannot exist, because {@code ScmCapturedWork} refuses it.
+     */
     @ParameterizedTest
-    @ValueSource(strings = {"repository_id", "commit_sha", "base_ref_oid"})
-    void shouldRefuseAJobWithoutItsRepositoryHeadOrBaseAsAnInvalidStoredRecord(String missing) {
+    @ValueSource(strings = {"commit_sha", "base_ref_oid"})
+    void shouldRefuseAJobWithoutItsHeadOrBaseAsAnInvalidStoredRecord(String missing) {
         var metadata =
                 new ObjectMapper().createObjectNode().put("repository_id", 17L).put("commit_sha", "0".repeat(40));
         switch (missing) {
-            case "repository_id" -> metadata.put("repository_id", 0L);
             case "commit_sha" -> metadata.putNull("commit_sha");
             default -> metadata.put("base_ref_oid", "");
         }
