@@ -806,6 +806,18 @@ groups:
         annotations:
           summary: A server could not build a captured checkout again, so a review attempt ended as a capture failure
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusStoredRecordInvalid
+        expr: >-
+          sum(
+            increase(practice_review_refused_total{job="hephaestus",reason="STORED_RECORD_INVALID"}[1h]) > 0
+            or (practice_review_refused_total{job="hephaestus",reason="STORED_RECORD_INVALID"} > 0
+                unless practice_review_refused_total{job="hephaestus",reason="STORED_RECORD_INVALID"} offset 1h)
+          ) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A record that Hephaestus stored of some work is not valid, so no review of that work can read it
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewFeedbackUnconfirmed
         expr: sum(increase(agent_job_composition_stopped_total{job="hephaestus",outcome="unrecorded"}[1h])) > 0
         labels:

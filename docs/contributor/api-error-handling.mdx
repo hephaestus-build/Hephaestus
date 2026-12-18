@@ -376,12 +376,19 @@ Hephaestus cannot read the work that a review request or a trial names.
 The `label` code is `work-unreadable.<capture-code>`, and `detail` gives its text.
 The answer never contains the internal capture message.
 
-- 422 for a condition that stays: `item-removed`, `item-not-visible`, `version-unavailable` and `source-too-large`.
+- 422 for a condition that stays: `item-removed`, `item-not-visible`, `version-unavailable`, `source-too-large` and `unreadable-file-kind`.
+  `unreadable-file-kind` means that the work holds a kind of file that Hephaestus cannot read, such as a binary file.
   A request on an occasion can also answer `occasion-evidence-unavailable`.
-- 503 for a condition that another attempt may pass: `source-not-ready`, `capture-failed` and `checkout-unverified`.
+- 503 for a condition that another attempt can pass: `source-not-ready`, `capture-failed` and `checkout-unverified`.
+  `capture-failed` is a temporary failure only.
+  The provider, the network, the local Git mirror or a file on this server failed.
   The answer has no `Retry-After`, because no source gives a time.
   The condition clears when the provider finishes its ingest or an admin restores the credentials.
   It also clears when this server can rebuild its copy of the work.
+- 500 for `stored-record-invalid`: a record that Hephaestus stored itself is not valid, so only a repair of the record helps.
+  The `detail` says only that Hephaestus could not read the work.
+  The server logs the event `request.work_unreadable` at ERROR with the record's id, never its content.
+  It counts the refusal on `practice_review_refused_total` with the reason `STORED_RECORD_INVALID`.
 - A consent that is not in place answers as `item-not-visible`.
   Staff do not read a person's own choices (ADR 0125 decision 1).
 

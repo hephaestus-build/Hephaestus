@@ -26,6 +26,7 @@
 		"practice.program_finished",
 		"practice.program_log",
 		"practice.program_step",
+		"practice.questions",
 		"practice.result_refused",
 		"practice.staging_failed",
 		"practice.unsubmitted",
@@ -66,6 +67,7 @@
 	"fields": {
 		"admitted": "count",
 		"after_ms": "count",
+		"answered": "count",
 		"api_protocol": [
 			"anthropic-messages",
 			"azure-openai-responses",
@@ -90,6 +92,7 @@
 		"codemode": "flag",
 		"compactions": "count",
 		"context_window": "count",
+		"corrected": "flag",
 		"delay_ms": "count",
 		"duration_ms": "count",
 		"eligible": "count",
@@ -114,6 +117,7 @@
 			"UnratedError.refused",
 			"UnratedError.too-large",
 			"UnratedError.unavailable",
+			"UnratedError.unchecked-answer",
 			"UnreadEvidenceError",
 			"ZodError",
 			"not_an_error",
@@ -161,6 +165,7 @@
 			"refused",
 			"too-large",
 			"unavailable",
+			"unchecked-answer",
 			"unread-evidence"
 		],
 		"provider_retries": "count",
@@ -168,6 +173,7 @@
 		"ratio": "ratio",
 		"reason": [
 			"ceiling_before_start",
+			"host_check_failed",
 			"identity",
 			"no_practice",
 			"off_format",
@@ -239,7 +245,7 @@
 		"turn": "count",
 		"turns": "count",
 		"unanswered_calls": "count",
-		"verification_step": ["verify_citation", "prove_searches"],
+		"verification_step": ["measure_coverage", "prove_searches", "verify_citation"],
 		"waited_ms": "count",
 		"waits": "count",
 		"withheld": "count",

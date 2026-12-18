@@ -132,7 +132,7 @@ A candidate that code decided stops with the stop reason `unread-evidence` after
 
 Core verifies the quote against captured text and fills coordinates.
 An ambiguous quote is refused.
-A duty basis must quote the practice criteria and cite the captured event.
+A duty basis must quote the practice criteria, or give the exact text of one of its pinned questions, and cite the captured event.
 Domain citation verifiers own change-side, version and basis checks.
 
 In `submit_result`, cite the source you read with `path`, `startLine`, optional `endLine`, and a required exact `quote`.
@@ -175,6 +175,79 @@ Both paths use the same candidate and evidence checks.
 Drafts belong to one practice session and create no product records.
 Only the complete candidate returned by the script reaches admission.
 Removing a draft does not repair or remove a recorded Problem.
+
+## Ask a practice's questions
+
+A practice can have one to three ordered questions ([Practice files](/user/practice-files#ask-questions)).
+Then `ctx.review` does not open one free session.
+It asks each question in a session of its own, and the only tool of that session is `answer_question`.
+The runner forces that tool on each call where the provider supports a forced tool choice.
+One call answers one question.
+
+`pi-question-review.ts` holds the loop and the derivation. The runner injects the model call and the check.
+
+The runner reviews by questions only when the brief supplies every relevant source whole.
+Otherwise, the review stops with `too-large`.
+A scan practice has no questions.
+Nor has a practice with its own script, because its questions would replace the review that the script asks for.
+
+A practice that reads a source in `ReviewCapabilities.toolReadSources`, such as `scm.repository.tree`, has no questions either.
+A question session has only the answer tool, and no brief holds such a source.
+The validator refuses these combinations when a version is saved.
+The runner's `too-large` stop for a practice that reads the checkout is only an invariant behind it.
+
+An answer is `yes`, `no`, `open` or `inapplicable`, with a one-line summary and at least one citation.
+A `no` names the change that makes it `yes` in `nextStep`. An `open` names the evidence that settles it.
+The host checks each answer as soon as it arrives:
+
+1. It derives the result from the answers so far.
+2. It validates that result as `submit_result` validates a submission: citations, quotes, coverage and declared sources.
+   Nothing is kept and no refusal is counted.
+
+The answer that ends the questions decides the result, so the host keeps that result through `submit_result`'s own path.
+Before the runner keeps the first result of a practice, admission checks it.
+A correction that admission asks for is a refusal too.
+
+An answer that is missing, incomplete or refused gets the practice's one correction.
+The next session names the refusal.
+A second such answer stops the review: `off-format` for a missing or incomplete answer, `unchecked-answer` for one that the runner refused.
+After the correction, a refusal of admission does not stop the review.
+The runner keeps the result as the draft, and admission withholds it with its own code, such as `source_unavailable`.
+
+Only a refusal (`RefusalError`) is about the answer.
+A check that reads only the result and the staged inputs can fail only on the result, so whatever it throws is a refusal.
+The steps that read the host's files or run workers name their refusals.
+So does the read of a checkout file that coverage compares with a captured copy.
+Their timeout (`VerificationTimeoutError`) or other failure (`HostCheckError`) says nothing about the answer.
+It spends no correction, and the review ends as `unavailable`.
+
+The stored error of a stopped review is a fixed sentence: a refusal can quote the work, so only the model reads it.
+
+Later sessions see only the checked summaries and citations of earlier answers.
+
+The first answer that is not `yes` ends the questions, and the host derives the outcome:
+
+| Answers | Derived result |
+| --- | --- |
+| All `yes` | `MET`, citing the lines of every answer |
+| `no` | `NOT_MET` with one problem: its basis is a duty whose `criterionQuote` is the question's text |
+| `open` | `COULD_NOT_DETERMINE`, with the question as the open question |
+| `inapplicable` at the first question, with a `prerequisite` quoted verbatim from the criteria | `DOES_NOT_APPLY`. The summary is `ruledOutBy`. |
+| `inapplicable` at a later question, or without a verified prerequisite | `COULD_NOT_DETERMINE` |
+
+Admission checks the kept result again as any result.
+If it refuses the result, staging withholds it with the refusal code of admission.
+
+A `NOT_MET` that names a question says that the work lacks something.
+Thus, the absence rule of admission applies to it, through the source of each citation of its duty problem.
+If the capture of that source left out content, admission withholds the result with `source_unavailable` or `absence_unbounded`.
+The left-out content could hold the answer.
+
+For a trial, the stage request carries the answers, and the trial's report keeps them (`TrialReport` version 2).
+A stored answer keeps its key, answer, summary, next step, correction and the path and lines it cites.
+It keeps no quoted text.
+A version 1 report has no answers.
+Other reviews keep no answers.
 
 ## Compare what scripts send
 

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeGuidance;
+import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
@@ -16,6 +17,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -34,7 +36,12 @@ public record PracticeDefinitionInputDTO(
         @JsonProperty(required = true) @JsonSetter(nulls = Nulls.FAIL)
         boolean lineNotes,
 
-        @JsonProperty(required = true) @NotNull @Valid PracticeGuidance guidance)
+        @JsonProperty(required = true) @NotNull @Valid PracticeGuidance guidance,
+
+        // Absent or null: the practice asks no questions, and Hephaestus reviews it in one free session.
+        // Optional, so a client built before questions existed still sends a valid definition.
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true) @Valid @Nullable
+        List<PracticeQuestion> questions)
         implements ClosedPracticeInput {
     public PracticeDefinition toDefinition() {
         return new PracticeDefinition(
@@ -48,6 +55,7 @@ public record PracticeDefinitionInputDTO(
                 script,
                 scan,
                 lineNotes,
-                guidance);
+                guidance,
+                questions);
     }
 }

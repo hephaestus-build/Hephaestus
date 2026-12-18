@@ -317,6 +317,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance());
+                definition.guidance(),
+                null);
     }
 }

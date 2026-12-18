@@ -90,7 +90,7 @@ await test("previewOf: says what was left out and why", () => {
 		"1 widget is left out.",
 		"2 drawings are left out, so arrows drawn by hand do not count.",
 		"4 stamps are left out.",
-		"1 item of another kind is left out.",
+		"1 item is left out because Hephaestus cannot read it.",
 	]);
 });
 

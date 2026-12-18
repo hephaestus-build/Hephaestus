@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.submission.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -73,7 +74,7 @@ public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog {
     }
 
     /** A store that erases only after it holds the person's versions. */
-    private final class Held extends LiveJdbcPersonDataStore {
+    private final class Held extends LiveJdbcPersonDataStore implements HoldsWorkspaceRows {
         Held(String table, String predicate, String columns, String redaction, int order) {
             super(jdbc, mapper, table, table, predicate, columns, "id,workspace_id", redaction, order);
         }
@@ -83,12 +84,17 @@ public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog {
          * neither a workspace purge nor a removal can deadlock with the erasure.
          */
         @Override
-        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-            var person = JdbcPersonDataStore.parameters(frozenScope, mapper);
+        public void holdWorkspaceRows(PersonDataSelection selection, PersonScope frozenScope) {
             workspaces.holdForErasure(jdbc.query(
                     "SELECT DISTINCT workspace_id FROM team_item_version WHERE submitted_by=:account",
-                    person,
+                    JdbcPersonDataStore.parameters(frozenScope, mapper),
                     (rs, row) -> rs.getLong(1)));
+        }
+
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            var person = JdbcPersonDataStore.parameters(frozenScope, mapper);
+            holdWorkspaceRows(selection, frozenScope);
             jdbc.queryForList(
                     "SELECT id FROM team_item_version WHERE submitted_by=:account ORDER BY id FOR UPDATE",
                     person,

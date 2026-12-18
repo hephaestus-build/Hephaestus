@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -239,6 +241,36 @@ class PreparationFailureTest {
                 Arguments.of(ItemCaptureCode.ITEM_REMOVED, false),
                 Arguments.of(ItemCaptureCode.ITEM_NOT_VISIBLE, false),
                 Arguments.of(ItemCaptureCode.CONSENT_WITHHELD, false),
-                Arguments.of(ItemCaptureCode.VERSION_UNAVAILABLE, false));
+                Arguments.of(ItemCaptureCode.VERSION_UNAVAILABLE, false),
+                Arguments.of(ItemCaptureCode.UNREADABLE_FILE_KIND, false),
+                Arguments.of(ItemCaptureCode.STORED_RECORD_INVALID, false));
+    }
+
+    /**
+     * A kind of file that Hephaestus cannot read, or an invalid stored record, reads the same on every attempt. The
+     * diagnosis keeps the capture code, which tells it from a collection that another attempt can pass.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = ItemCaptureCode.class,
+            names = {"UNREADABLE_FILE_KIND", "STORED_RECORD_INVALID"})
+    void shouldStopACaptureThatCannotPassAgainWithoutAnotherAttempt(ItemCaptureCode code) {
+        var lasting = new ItemCaptureException(code, "private path");
+
+        var failure = PreparationFailure.of(PreparationFailure.Stage.INPUTS, lasting);
+
+        assertThat(failure.kind()).isEqualTo(PreparationFailure.Kind.SOURCE_CAPTURE);
+        assertThat(failure.reason()).isEqualTo(JobPreparationException.Reason.REQUIRED_SOURCE_COLLECTION_FAILED);
+        assertThat(failure.captureCode()).isEqualTo(code);
+        assertThat(ReviewAttemptResults.isRetryablePreparation(lasting)).isFalse();
+    }
+
+    /** A file that Hephaestus cannot read leaves the practice not ready; an invalid stored record is a failure. */
+    @Test
+    void shouldGiveAnUnreadableFileKindNotReadyAndAnInvalidStoredRecordNoCarriedReason() {
+        assertThat(PreparationFailure.carriedReason(ItemCaptureCode.UNREADABLE_FILE_KIND))
+                .isEqualTo(ReviewStopReason.READINESS_REFUSED);
+        assertThat(PreparationFailure.carriedReason(ItemCaptureCode.STORED_RECORD_INVALID))
+                .isNull();
     }
 }

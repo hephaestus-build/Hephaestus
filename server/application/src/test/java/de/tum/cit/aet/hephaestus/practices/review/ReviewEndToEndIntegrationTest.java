@@ -1656,7 +1656,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 base.script(),
                 base.scan(),
                 base.lineNotes(),
-                base.guidance());
+                base.guidance(),
+                null);
         Practice practice = practiceVersions.create(
                 new PracticeVersionService.NewPractice(workspace.getId(), slug, kind, definition, null, 0, null));
         practice.setFeedbackMode(FeedbackMode.OFF);

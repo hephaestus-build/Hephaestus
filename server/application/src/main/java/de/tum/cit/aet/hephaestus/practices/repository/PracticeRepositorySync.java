@@ -193,7 +193,8 @@ class PracticeRepositorySync {
                 current.script(),
                 current.scan(),
                 current.lineNotes(),
-                current.guidance()));
+                current.guidance(),
+                current.questions()));
         // Checked here, outside the transactional write: a refusal inside it would roll back the whole sync.
         try {
             pins.validate(practice.getKind(), retired);

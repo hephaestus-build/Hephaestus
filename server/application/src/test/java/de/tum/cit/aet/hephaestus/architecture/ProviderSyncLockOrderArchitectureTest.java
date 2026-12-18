@@ -1,19 +1,35 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaCodeUnit;
+import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
+import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -22,19 +38,32 @@ import org.junit.jupiter.api.Test;
  * the person-data keys of every person that the sync may write before it locks a row. An administrator's erasure of a
  * person holds the person's key and then locks the person's and the administrator's account rows. A class that makes a
  * provider sync must therefore lock no account or workspace row itself, and admit no human itself. Otherwise it can
- * hold the administrator's row while it waits for the person's key, and deadlock with that erasure (#6190).
+ * hold the administrator's row while it waits for the person's key, and deadlock with that erasure (#6190). A member
+ * event handler runs a membership listener, which makes a provider sync in the same transaction, so the same holds for
+ * it: a workspace row that it locked first would come before the people's keys and accounts (#6803).
  */
 class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> ADMITS_A_HUMAN = Set.of("ensureHuman", "claim");
 
+    private static final String IDENTITY_KEY_LOCK = "de.tum.cit.aet.hephaestus.core.auth.IdentityKeyLock";
+
+    private static final Set<String> HOLDS_KEYS = Set.of("holdBeforeEnsuring", "ensureHuman", "claim");
+
+    private static final Set<String> COPY_FENCE_WAITS =
+            Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");
+
     private static final DescribedPredicate<JavaClass> MAKES_A_PROVIDER_SYNC =
-            new DescribedPredicate<>("make a provider sync") {
+            new DescribedPredicate<>("make a provider sync or run a membership listener") {
                 @Override
                 public boolean test(JavaClass input) {
                     return !input.isEquivalentTo(ProviderSyncLocks.class)
-                            && input.getMethodCallsFromSelf().stream()
-                                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(ProviderSyncLocks.class));
+                            && input.getMethodCallsFromSelf().stream().anyMatch(call -> {
+                                JavaClass owner = call.getTargetOwner();
+                                return owner.isEquivalentTo(ProviderSyncLocks.class)
+                                        || owner.isEquivalentTo(OrganizationMembershipListener.class)
+                                        || owner.isEquivalentTo(TeamMembershipListener.class);
+                            });
                 }
             };
 
@@ -47,6 +76,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                     boolean rowLock = name.startsWith("lock") || name.endsWith("ForUpdate");
                     return owner.isAssignableTo(WorkspaceLocks.class)
                             || (owner.isAssignableTo(WorkspaceRepository.class) && rowLock)
+                            || (owner.isAssignableTo(WorkspaceSummaryQuery.class) && rowLock)
                             || (owner.isAssignableTo(AccountRepository.class) && rowLock)
                             || (owner.isAssignableTo(PeopleRegistry.class) && ADMITS_A_HUMAN.contains(name))
                             || (owner.isEquivalentTo(MembershipService.class) && name.equals("accountIdForUser"));
@@ -54,14 +84,179 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
             };
 
     @Test
-    @DisplayName("a class that makes a provider sync locks no account or workspace row itself")
+    @DisplayName("a class that makes a provider sync or runs a membership listener locks no account or workspace row")
     void shouldLockNoRowBesideAProviderSync() {
         ArchRule rule = noClasses()
                 .that(MAKES_A_PROVIDER_SYNC)
                 .should()
                 .callMethodWhere(LOCKS_AN_ACCOUNT_OR_WORKSPACE_ROW)
-                .because("ProviderSyncLocks holds every person's key before any row, as an erasure does; a row locked"
-                        + " first can deadlock with an administrator's erasure of a person (#6190)");
+                .because("ProviderSyncLocks holds every person's key before any row, as an erasure does, and the"
+                        + " workspace before the accounts; a row locked first can deadlock with an erasure"
+                        + " (#6190, #6803)");
         rule.check(classes);
+    }
+
+    /**
+     * The order that {@link ProviderSyncLocks} states: the copy fence, then person keys, then workspace rows, then
+     * account rows. An erasure admission holds the copy fence while it waits for a person's key, and a member sync holds
+     * keys and the workspace while it waits for the accounts that it lists. A method that takes two of them in the other
+     * order can close a cycle with them (#6803). Each rule sees a lock that the method takes, by a call or a method
+     * reference, itself or in a method that one of its calls runs, and the named entry points of keys and provider
+     * syncs. It orders locks by line, not by path: two locks on one line, or on two branches of a callee, are not
+     * ordered here. A try-lock of the copy fence never waits. The rules are a ratchet, not a proof.
+     */
+    @Test
+    @DisplayName("a method locks no workspace row after an account row")
+    void shouldLockWorkspaceRowsBeforeAccountRows() {
+        methods()
+                .should(takeNoLockAfter(
+                        "an account row lock",
+                        access -> locks(access, AccountRepository.class),
+                        "workspace row lock",
+                        ProviderSyncLockOrderArchitectureTest::locksAWorkspace))
+                .because("a member sync holds the workspace and then waits for the account rows (#6803)")
+                .check(classes);
+    }
+
+    @Test
+    @DisplayName("a method waits for the copy fence before it locks a workspace row")
+    void shouldWaitForTheCopyFenceBeforeAWorkspaceRow() {
+        methods()
+                .should(takeNoLockAfter(
+                        "a workspace row lock",
+                        ProviderSyncLockOrderArchitectureTest::locksAWorkspace,
+                        "copy fence wait",
+                        ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence))
+                .because("an erasure holds the copy fence while it waits for a person's key, and a member sync holds"
+                        + " that key while it waits for the workspace (#6803)")
+                .check(classes);
+    }
+
+    @Test
+    @DisplayName("a method waits for the copy fence before it holds a person's key")
+    void shouldWaitForTheCopyFenceBeforeAPersonsKey() {
+        methods()
+                .should(takeNoLockAfter(
+                        "a person's key",
+                        ProviderSyncLockOrderArchitectureTest::holdsAPersonsKey,
+                        "copy fence wait",
+                        ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence))
+                .because("an erasure admission holds the copy fence and then waits for the person's key (#6803)")
+                .check(classes);
+    }
+
+    private static ArchCondition<JavaMethod> takeNoLockAfter(
+            String first,
+            Predicate<JavaCodeUnitAccess<?>> firstLock,
+            String later,
+            Predicate<JavaCodeUnitAccess<?>> laterLock) {
+        return new ArchCondition<>("take no " + later + " after " + first) {
+            @Override
+            public void check(JavaMethod method, ConditionEvents events) {
+                int firstLine = firstLine(method, firstLock);
+                accesses(method)
+                        .filter(access -> access.getLineNumber() > firstLine && laterLock.test(access))
+                        .forEach(access -> events.add(SimpleConditionEvent.violated(
+                                method,
+                                access.getDescription() + " is a " + later + " after " + first + " of line "
+                                        + firstLine)));
+            }
+        };
+    }
+
+    /** The methods that the code unit calls or references. */
+    private static Stream<JavaCodeUnitAccess<?>> accesses(JavaCodeUnit unit) {
+        return Stream.concat(unit.getMethodCallsFromSelf().stream(), unit.getMethodReferencesFromSelf().stream());
+    }
+
+    /** Whether the access waits for the copy fence, or runs a method that does. */
+    private static boolean waitsForTheCopyFence(JavaCodeUnitAccess<?> access) {
+        return reaches(access, ProviderSyncLockOrderArchitectureTest::copyFenceWait);
+    }
+
+    /**
+     * Whether the access holds a person's key through the write fence, or runs a method that holds one before it waits
+     * for the copy fence. A method that waits for the copy fence first, such as a mentor attempt's prepare, holds the
+     * fence already when a later step of its caller asks for it again.
+     */
+    private static boolean holdsAPersonsKey(JavaCodeUnitAccess<?> access) {
+        return keyHold(access)
+                || runs(access)
+                        .anyMatch(method -> firstLine(method, ProviderSyncLockOrderArchitectureTest::keyHold)
+                                < firstLine(method, ProviderSyncLockOrderArchitectureTest::copyFenceWait));
+    }
+
+    private static boolean copyFenceWait(JavaCodeUnitAccess<?> access) {
+        return access.getTargetOwner().isAssignableTo(PersonDataCopyFence.class)
+                && COPY_FENCE_WAITS.contains(access.getName());
+    }
+
+    /**
+     * A hold of a person's key: the write fence, or an entry point that holds keys before it returns. The entry points
+     * are named because their fence sits two or three calls deep, beyond the one call that the rules follow.
+     */
+    private static boolean keyHold(JavaCodeUnitAccess<?> access) {
+        JavaClass owner = access.getTargetOwner();
+        String name = access.getName();
+        return owner.isAssignableTo(PersonDataWriteFence.class)
+                || owner.getName().equals(IDENTITY_KEY_LOCK)
+                || (owner.isAssignableTo(PeopleRegistry.class) && HOLDS_KEYS.contains(name))
+                || (owner.isEquivalentTo(ProviderSyncLocks.class) && name.startsWith("lock"));
+    }
+
+    /** A workspace row lock, or a provider sync's lock, which locks the workspace two calls deep. */
+    private static boolean workspaceLock(JavaCodeUnitAccess<?> access) {
+        return rowLock(access, WorkspaceRepository.class)
+                || (access.getTargetOwner().isEquivalentTo(ProviderSyncLocks.class)
+                        && access.getName().startsWith("lock"));
+    }
+
+    private static int firstLine(JavaCodeUnit unit, Predicate<JavaCodeUnitAccess<?>> lock) {
+        return accesses(unit)
+                .filter(lock)
+                .mapToInt(JavaCodeUnitAccess::getLineNumber)
+                .min()
+                .orElse(Integer.MAX_VALUE);
+    }
+
+    /** Whether the access row-locks the repository's table, or runs a method that does. */
+    private static boolean locks(JavaCodeUnitAccess<?> access, Class<?> repository) {
+        return reaches(access, inner -> rowLock(inner, repository));
+    }
+
+    /** Whether the access locks a workspace row, or runs a method that does. */
+    private static boolean locksAWorkspace(JavaCodeUnitAccess<?> access) {
+        return reaches(access, ProviderSyncLockOrderArchitectureTest::workspaceLock);
+    }
+
+    private static boolean reaches(JavaCodeUnitAccess<?> access, Predicate<JavaCodeUnitAccess<?>> lock) {
+        return lock.test(access)
+                || runs(access).anyMatch(method -> accesses(method).anyMatch(lock));
+    }
+
+    private static boolean rowLock(JavaCodeUnitAccess<?> access, Class<?> repository) {
+        String name = access.getName();
+        return access.getTargetOwner().isAssignableTo(repository)
+                && (name.startsWith("lock")
+                        || name.startsWith("tryLock")
+                        || name.contains("ForUpdate")
+                        || name.contains("ForShare"));
+    }
+
+    /** The production methods that the access can run: the target and its overrides in the target's subclasses. */
+    private static Stream<JavaMethod> runs(JavaCodeUnitAccess<?> access) {
+        JavaClass owner = access.getTargetOwner();
+        if (!owner.getPackageName().startsWith(BASE_PACKAGE)) return Stream.empty();
+        List<String> parameters = access.getTarget().getRawParameterTypes().stream()
+                .map(JavaClass::getName)
+                .toList();
+        return Stream.concat(Stream.of(owner), owner.getAllSubclasses().stream())
+                .filter(HephaestusArchitectureTest::inProduction)
+                .flatMap(type -> type.getMethods().stream())
+                .filter(method -> method.getName().equals(access.getName())
+                        && method.getRawParameterTypes().stream()
+                                .map(JavaClass::getName)
+                                .toList()
+                                .equals(parameters));
     }
 }

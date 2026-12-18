@@ -108,7 +108,13 @@ record PreparationFailure(
                         case CONSENT_WITHHELD -> JobPreparationException.Reason.CONSENT_WITHHELD;
                         case VERSION_UNAVAILABLE -> JobPreparationException.Reason.REVIEW_RANGE_UNAVAILABLE;
                         case SOURCE_TOO_LARGE -> JobPreparationException.Reason.REQUIRED_SOURCE_TOO_LARGE;
-                        case SOURCE_NOT_READY, CAPTURE_FAILED, CHECKOUT_UNVERIFIED, OCCASION_EVIDENCE_UNAVAILABLE ->
+                        // The capture code that the diagnosis keeps tells a lasting cause from one that can pass.
+                        case SOURCE_NOT_READY,
+                                CAPTURE_FAILED,
+                                CHECKOUT_UNVERIFIED,
+                                OCCASION_EVIDENCE_UNAVAILABLE,
+                                UNREADABLE_FILE_KIND,
+                                STORED_RECORD_INVALID ->
                             JobPreparationException.Reason.REQUIRED_SOURCE_COLLECTION_FAILED;
                     };
             }
@@ -183,13 +189,16 @@ record PreparationFailure(
     }
 
     /**
-     * The carried reason for a practice that a stop before measurement leaves open, when its capture code gives one: a
-     * version that can no longer be read never ran it, and a source over its capture limit is more than a sandbox holds.
-     * Both are carried, so the next readiness edge selects the practice again. Null for any other cause.
+     * The reason for a practice that a stop before measurement leaves open, when its capture code gives one: a version
+     * that can no longer be read never ran it, a source over its capture limit is more than a sandbox holds, and a kind
+     * of file that Hephaestus cannot read leaves a required source unread, so the practice is not ready. Each is carried,
+     * so the next readiness edge selects the practice again. Null for any other cause, such as an invalid stored record:
+     * the preparation failed.
      */
     static @Nullable ReviewStopReason carriedReason(@Nullable ItemCaptureCode code) {
         if (code == ItemCaptureCode.VERSION_UNAVAILABLE) return ReviewStopReason.NOT_RUN;
         if (code == ItemCaptureCode.SOURCE_TOO_LARGE) return ReviewStopReason.EVIDENCE_TOO_LARGE;
+        if (code == ItemCaptureCode.UNREADABLE_FILE_KIND) return ReviewStopReason.READINESS_REFUSED;
         return null;
     }
 

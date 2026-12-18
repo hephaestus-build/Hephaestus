@@ -76,6 +76,7 @@ public class TeamBoardDescriptor implements ItemDescriptor {
                 List.of(),
                 Set.of(),
                 Set.of(),
+                Set.of(),
                 Set.of());
     }
 }

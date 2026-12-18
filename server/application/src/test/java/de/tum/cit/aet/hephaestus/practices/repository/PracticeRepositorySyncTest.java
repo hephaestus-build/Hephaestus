@@ -436,7 +436,8 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance());
+                definition.guidance(),
+                null);
     }
 
     private static CatalogPracticeDocument document(PracticeDefinition definition) {

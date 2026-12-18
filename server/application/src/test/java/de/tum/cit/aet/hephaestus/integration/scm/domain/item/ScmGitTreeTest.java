@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -8,6 +10,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.RepositoryKey;
@@ -72,6 +76,47 @@ class ScmGitTreeTest extends BaseUnitTest {
                 }
             }
             verify(manager, times(1)).read(eq(key), any());
+        }
+    }
+
+    /**
+     * An assigned file over the capture limit, or one that Hephaestus cannot read, reads the same on every attempt, so
+     * the capture names the size or the kind of file and no retry follows.
+     */
+    @Test
+    void shouldRefuseAnAssignedFileOverTheLimitOrOfAKindThatHephaestusCannotRead() throws Exception {
+        try (var repository = Git.init().setDirectory(root.toFile()).call()) {
+            GitTestFixtures.disableSigning(repository.getRepository());
+            Files.writeString(root.resolve("large.txt"), "a".repeat(ScmGitTree.MAX_FILE_BYTES + 1));
+            Files.write(root.resolve("binary.bin"), new byte[] {0, 1, 2});
+            Files.writeString(root.resolve("a.java"), "class A {}\n");
+            repository.add().addFilepattern(".").call();
+            String commit = repository
+                    .commit()
+                    .setSign(false)
+                    .setMessage("fixture")
+                    .setAuthor("Test", "test@example.org")
+                    .setCommitter("Test", "test@example.org")
+                    .call()
+                    .name();
+            var key = new RepositoryKey(1, 2);
+            var manager = mock(GitRepositoryManager.class);
+            when(manager.read(eq(key), any())).thenAnswer(call -> {
+                GitRepositoryManager.MirrorRead<?> operation = call.getArgument(1);
+                return operation.apply(repository.getRepository());
+            });
+            var tree = new ScmGitTree(manager, mock(GitTreeSnapshots.class));
+            var index = tree.index(key, commit);
+
+            assertThatThrownBy(() -> tree.content(key, index.assigned("large.txt")))
+                    .isInstanceOfSatisfying(
+                            ItemCaptureException.class,
+                            refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.SOURCE_TOO_LARGE));
+            assertThatThrownBy(() -> tree.content(key, index.assigned("binary.bin")))
+                    .isInstanceOfSatisfying(
+                            ItemCaptureException.class,
+                            refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.UNREADABLE_FILE_KIND));
+            assertThat(tree.content(key, index.assigned("a.java"))).isEqualTo("class A {}\n".getBytes(UTF_8));
         }
     }
 

@@ -750,7 +750,7 @@ export type RequestHostReviewErrors = {
 	 */
 	429: ProblemDetail;
 	/**
-	 * Hephaestus could not read the version (work-unreadable). Another attempt may pass, and no time is known
+	 * Hephaestus could not read the version (work-unreadable). Another attempt can pass, and no time is known
 	 */
 	503: ProblemDetail;
 	/**

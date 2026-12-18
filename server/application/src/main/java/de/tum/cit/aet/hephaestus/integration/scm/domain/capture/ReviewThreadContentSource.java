@@ -172,7 +172,7 @@ public class ReviewThreadContentSource {
                     decisionArray.size());
             return root;
         } catch (JacksonException e) {
-            throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Review-thread collection failed", e);
+            throw new ItemCaptureException(ItemCaptureCode.STORED_RECORD_INVALID, "Review-thread collection failed", e);
         }
     }
 

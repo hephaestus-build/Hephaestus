@@ -87,6 +87,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppressionCause;
+import de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -625,6 +626,44 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(RuntimeJobTestData.runState(jdbc, failed)).isEqualTo("ENDED");
     }
 
+    /**
+     * A file kind that Hephaestus cannot read and an invalid stored record fail on every attempt, so neither spends a
+     * retry. Only the invalid record counts as a refusal, because only a repair helps it.
+     */
+    @ParameterizedTest
+    @CsvSource({"UNREADABLE_FILE_KIND, 0", "STORED_RECORD_INVALID, 1"})
+    void shouldFailAnAttemptWhoseCaptureNoRetryCanPassWithoutARequeue(ItemCaptureCode code, double refusals) {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var fence = claimLeased(job).orElseThrow().fence();
+        var metrics = new SimpleMeterRegistry();
+        var failure = new ItemCaptureException(code, "unreadable: eventId=9");
+
+        results(metrics)
+                .unprepared(
+                        jobs.findById(job.getId()).orElseThrow(),
+                        fence,
+                        PreparationFailure.of(PreparationFailure.Stage.INPUTS, failure),
+                        failure);
+
+        var failed = jobs.findById(job.getId()).orElseThrow();
+        assertThat(failed.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(RuntimeJobTestData.runState(jdbc, failed)).isEqualTo("ENDED");
+        var diagnosis = Objects.requireNonNull(failed.getCapture()).path("preparationFailure");
+        assertThat(diagnosis.path("reason").asString()).isEqualTo("REQUIRED_SOURCE_COLLECTION_FAILED");
+        assertThat(diagnosis.path("captureCode").asString()).isEqualTo(code.name());
+        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "preparation")
+                        .count())
+                .isZero();
+        assertThat(metrics.counter(
+                                IntegrationCoreMetrics.PRACTICE_REVIEW_REFUSED,
+                                "phase",
+                                "execution",
+                                "reason",
+                                "STORED_RECORD_INVALID")
+                        .count())
+                .isEqualTo(refusals);
+    }
+
     @Test
     void shouldRequeueAnAttemptWhoseSourceIsNotReadyYetAndSpendARetry() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
@@ -1051,6 +1090,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         "VERSION_UNAVAILABLE, NOT_RUN",
         "SOURCE_TOO_LARGE, EVIDENCE_TOO_LARGE",
         "CONTRACT_INVALID, PREPARATION_FAILED",
+        "UNREADABLE_FILE_KIND, READINESS_REFUSED",
+        "STORED_RECORD_INVALID, PREPARATION_FAILED",
         "WORKSPACE_BUDGET, EVIDENCE_TOO_LARGE"
     })
     void shouldSealStagedWorkWithACarriedReasonWhenTheAttemptStopsBeforeItMeasures(
@@ -1062,6 +1103,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         RuntimeException failure = switch (cause) {
             case "VERSION_UNAVAILABLE" -> new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "moved");
             case "SOURCE_TOO_LARGE" -> new ItemCaptureException(ItemCaptureCode.SOURCE_TOO_LARGE, "too large");
+            case "UNREADABLE_FILE_KIND" -> new ItemCaptureException(ItemCaptureCode.UNREADABLE_FILE_KIND, "binary");
+            case "STORED_RECORD_INVALID" ->
+                new ItemCaptureException(ItemCaptureCode.STORED_RECORD_INVALID, "invalid: eventId=9");
             case "WORKSPACE_BUDGET" -> new WorkspaceBudgetExceededException(2048, 1024);
             default ->
                 new JobPreparationException(

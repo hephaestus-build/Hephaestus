@@ -32,6 +32,7 @@ import {
 	createBashToolDefinition,
 	createGrepToolDefinition,
 	defineTool,
+	type ToolDefinition,
 	ModelRuntime,
 	SessionManager,
 	SettingsManager,
@@ -47,7 +48,7 @@ import {
 import { assessmentCacheExtension } from "./pi-assessment-cache.ts";
 import { CHANGE_ROOT, pinnedCheckout, readChange, safeRepositoryPath } from "./pi-change.ts";
 import { type DiagnosticValue, diagnose, errorKind, ms } from "./pi-diagnostics.ts";
-import { errorText } from "./pi-error-text.ts";
+import { errorText, HostCheckError, type VerificationStep } from "./pi-error-text.ts";
 import { waitForGateway } from "./pi-gateway-wait.ts";
 import {
 	type ModelWait,
@@ -93,10 +94,21 @@ import {
 	submissionExtension,
 } from "./pi-provider.ts";
 import {
+	ANSWER_TOOL,
+	answerOf,
+	answerToolSchema,
+	checkRefusal,
+	type KeepRefusal,
+	type PracticeQuestion,
+	type QuestionAnswer,
+	type StoredAnswer,
+} from "./pi-question-review.ts";
+import {
 	CONVERSATION_THREAD,
 	citationCorrectionExample,
 	citesReviewedTurn,
 	normalizeSubmission,
+	normalizeCitation,
 	normalizeProblem,
 	validateCitationSources,
 	type CitationSources,
@@ -107,11 +119,14 @@ import {
 	validateEvidenceSources,
 	validateInapplicabilityScope,
 	validateSearchScope,
+	RefusalError,
 } from "./pi-result-normalize.ts";
+import { resultToolSchemas } from "./pi-result-schema.ts";
 import {
 	buildResultTools,
-	type VerificationStep,
+	asRefusal,
 	VerificationTimeoutError,
+	verificationFailure,
 } from "./pi-result-tools.ts";
 import { type BriefSource, buildBrief } from "./pi-review-brief.ts";
 import {
@@ -153,6 +168,7 @@ import {
 import { openRunSession } from "./pi-session.ts";
 import { SUPPORTED_SCHEMA_VERSION, taskPaths, resolveTaskPaths } from "./pi-task-paths.ts";
 import { hasText, isBlank } from "./pi-text.ts";
+import { toolArgumentValidator, unwrapToolArguments } from "./pi-tool-validation.ts";
 import { proveSearches } from "./pi-verified-search.ts";
 import { parseDiff } from "./work/practice-scripts/kits/scm/diff-parser.ts";
 import { spawnedLines } from "./work/practice-scripts/kits/scm/grep.ts";
@@ -361,7 +377,7 @@ interface Validated {
 }
 
 /** The evidence check refused a MET result whose required or cited sources were not read completely. */
-class UnreadEvidenceError extends Error {
+class UnreadEvidenceError extends RefusalError {
 	constructor(message: string) {
 		super(message);
 		this.name = "UnreadEvidenceError";
@@ -482,7 +498,20 @@ type Recorded =
 			filled: string[];
 	  })
 	| { kind: "duplicate"; slug: string }
-	| { kind: "refused"; slug: string; reason: string; timedOutStep?: VerificationStep };
+	| {
+			kind: "refused";
+			slug: string;
+			reason: string;
+			unfinished?: UnfinishedCheck;
+			/** Admission's correction: the result is the draft all the same. */
+			admission?: true;
+	  };
+
+/** A check that the host could not finish. It names no fault in the result, so it spends no refusal. */
+interface UnfinishedCheck {
+	reason: "verification_timeout" | "host_check_failed";
+	step: VerificationStep;
+}
 
 const SUBMIT_VERIFICATION_MS = 25_000;
 
@@ -510,6 +539,8 @@ export interface ActiveReview {
 	reads: SessionReads;
 	reader?: EvidenceReader;
 	domainReads: Receipts;
+	/** The tool that every call of this review's session must use; a question session answers only with its tool. */
+	forcedTool?: string;
 }
 
 interface SubmitResultDetails {
@@ -952,6 +983,8 @@ async function runReview(): Promise<void> {
 	const assignedInputs = new Map<string, PracticeInputs>();
 	const assignmentReceipts = new Map<string, readonly ReadReceipt[]>();
 	const runtimeNonResults: { practiceSlug: string; reason: string }[] = [];
+	/** The answers to each practice's questions; a trial keeps them beside its result. */
+	const questionAnswers = new Map<string, StoredAnswer[]>();
 	function admissionRequest() {
 		return {
 			contractVersion: 3,
@@ -1016,6 +1049,9 @@ async function runReview(): Promise<void> {
 						results.length > 0
 							? []
 							: [{ practiceSlug, reason: runtimeReasons[stop] ?? "EXECUTION_FAILED" }],
+					...(questionAnswers.has(practiceSlug)
+						? { questions: [{ practiceSlug, answers: questionAnswers.get(practiceSlug) }] }
+						: {}),
 				},
 				async (body, signal) =>
 					fetch(`${LLM_PROXY_URL}/stage-result`, {
@@ -1291,7 +1327,22 @@ async function runReview(): Promise<void> {
 		return { ...problem, key: problem.key };
 	}
 
+	/** Checks a result as submit_result keeps it. It throws a refusal, a timeout or a failed host read, nothing else. */
 	async function validateSubmission(
+		raw: unknown,
+		slug: string,
+		measureCoverage: (citations: readonly Citation[]) => Coverage,
+		reads: SessionReads,
+		signal: AbortSignal,
+	): Promise<Validated> {
+		try {
+			return await checkSubmission(raw, slug, measureCoverage, reads, signal);
+		} catch (error) {
+			throw asRefusal(error);
+		}
+	}
+
+	async function checkSubmission(
 		raw: unknown,
 		slug: string,
 		measureCoverage: (citations: readonly Citation[]) => Coverage,
@@ -1392,10 +1443,7 @@ async function runReview(): Promise<void> {
 		try {
 			await awaitAbortable(signal, operation);
 		} catch (error) {
-			if (signal.aborted || (error instanceof DOMException && error.name === "TimeoutError")) {
-				throw new VerificationTimeoutError(step);
-			}
-			throw error;
+			throw verificationFailure(step, error, signal.aborted);
 		} finally {
 			diagnose("practice.verification_step", {
 				practice: practiceAt(slug),
@@ -1417,7 +1465,7 @@ async function runReview(): Promise<void> {
 			citation.path === preparedInput &&
 			existsSync(`${CWD}/${preparedInput}`)
 		) {
-			throw new Error(
+			throw new RefusalError(
 				`${citation.path} is generated practice preparation, not captured evidence. Read the captured source paths in the review brief, or read(${JSON.stringify({ path: taskEnvelope.paths.manifest })}), then cite a captured source listed there.`,
 			);
 		}
@@ -1441,7 +1489,7 @@ async function runReview(): Promise<void> {
 					? `Corrected citation example: ${JSON.stringify({ path: recordPath, startLine: line + 1, quote: commit })}. ` +
 						"Cite the captured commit record for commit facts. Reassess your claim against that record."
 					: `Read the captured commit record, for example read(${JSON.stringify({ path: recordPath ?? `${taskEnvelope.paths.contextRoot}/commits.json` })}), then quote its exact text.`;
-			throw new Error(
+			throw new RefusalError(
 				`A Git log is not the content of ${citation.path}. The captured HEAD identifies the tree. It is not a repository file that can quote Git history. ${example}`,
 			);
 		}
@@ -1453,7 +1501,7 @@ async function runReview(): Promise<void> {
 				? resolveCited(citation, content)
 				: resolveCapturedText(citation, registered);
 		if ("mismatch" in resolved) {
-			throw new Error(
+			throw new RefusalError(
 				`citation does not match ${citation.path}:${citation.startLine}-${citation.endLine} ` +
 					`(${citation.side ?? "text"}) in '${citation.sourcePath}': ${resolved.mismatch}. ${citationCorrectionExample(citation, typeof content === "string" ? content : null)}`,
 			);
@@ -1482,7 +1530,7 @@ async function runReview(): Promise<void> {
 	function requireCitationCapabilities(citation: Citation): void {
 		const flags = citationCapabilities.get(citation.sourceKind);
 		if (flags === undefined) {
-			throw new Error(
+			throw new RefusalError(
 				`the source catalog declares no citation capabilities for ${citation.sourceKind}`,
 			);
 		}
@@ -1498,7 +1546,7 @@ async function runReview(): Promise<void> {
 					? { commit: citation.commit }
 					: {}),
 			};
-			throw new Error(
+			throw new RefusalError(
 				`${capabilityError} for ${citation.sourcePath}. Corrected citation example: ${JSON.stringify(corrected)}.`,
 			);
 		}
@@ -1518,7 +1566,7 @@ async function runReview(): Promise<void> {
 			return only;
 		}
 		const commits = [...new Set(matches.map((entry) => entry.commit ?? "none"))];
-		throw new Error(
+		throw new RefusalError(
 			`citation names text captured at several commits (${commits.join(", ")}); add the commit you read. Corrected citation example: ${JSON.stringify({ ...citation, commit: commits[0] })}.`,
 		);
 	}
@@ -1627,7 +1675,7 @@ async function runReview(): Promise<void> {
 		}
 		const match = /^repos\/(?<repository>[A-Za-z0-9_-]+)\/\.git\/HEAD$/u.exec(citation.sourcePath);
 		if (!match?.groups || typeof match.groups.repository !== "string") {
-			throw new Error("Repository citation requires a captured repository HEAD");
+			throw new RefusalError("Repository citation requires a captured repository HEAD");
 		}
 		return nodePath.resolve(CWD, "repos", match.groups.repository);
 	}
@@ -1856,6 +1904,90 @@ async function runReview(): Promise<void> {
 
 	const IDENTICAL_REFUSAL_ABORT = 2;
 
+	/** Validates a result for the open review as submit_result does, with no refusal counted. */
+	async function validateFor(
+		review: ActiveReview,
+		raw: unknown,
+		signal: AbortSignal,
+	): Promise<Validated> {
+		const { slug } = review;
+		return validateSubmission(
+			raw,
+			slug,
+			(citations) => {
+				const citedPaths = citations.flatMap((citation) => {
+					// Governed scan reads already carry a pinned, complete file receipt.
+					if (
+						review.reader?.readReceipts.some(
+							(receipt) =>
+								receipt.status === "COMPLETE" &&
+								receipt.sourceKind === citation.sourceKind &&
+								receipt.sourcePath === citation.sourcePath &&
+								receipt.path === citation.path &&
+								(citation.commit === undefined || receipt.version === citation.commit),
+						) === true
+					) {
+						return [];
+					}
+					if (assignedInputs.get(slug)?.scope.kind === "SCAN") {
+						return [citation.path];
+					}
+					if (citation.sourceKind === DIFF_SOURCE) {
+						return [`${CHANGE_ROOT}/diff.patch`];
+					}
+					const matches = capturedTexts.filter(
+						(entry) =>
+							entry.source === citation.sourceKind &&
+							entry.path === citation.path &&
+							entry.side === (citation.side ?? "NEW") &&
+							(citation.commit === undefined || entry.commit === citation.commit),
+					);
+					const proof = matches.length > 1 ? reviewedVersion(citation, matches) : matches[0];
+					const sourcePath =
+						citation.sourceKind === TREE_SOURCE
+							? nodePath.relative(
+									CWD,
+									nodePath.resolve(citationRepository(citation), citation.path),
+								)
+							: citation.sourcePath;
+					// The checkout can cover a captured copy only when the complete bytes match.
+					if (
+						citation.sourceKind === TREE_SOURCE &&
+						proof !== undefined &&
+						review.reads.hasCompleteRead(sourcePath) &&
+						checkoutFileDigest(sourcePath) === proof.sha256
+					) {
+						return [sourcePath];
+					}
+					return [proof?.stagedPath ?? sourcePath];
+				});
+				return review.reads.coverage(review.reader, review.domainReads, citedPaths);
+			},
+			review.reads,
+			signal,
+		);
+	}
+
+	/** The digest of a checkout file that the session read whole. A read that fails is the host's, not the result's. */
+	function checkoutFileDigest(sourcePath: string): string {
+		let bytes: Buffer;
+		try {
+			bytes = readFileSync(nodePath.resolve(CWD, sourcePath));
+		} catch (error) {
+			throw new HostCheckError("measure_coverage", error);
+		}
+		return createHash("sha256").update(bytes).digest("hex");
+	}
+
+	/** Why a result cites or consulted a source kind that its practice does not declare. Null: it does not. */
+	function undeclaredReason(slug: string, candidate: Candidate): string | null {
+		const { readable } = declaredSourcesOf(slug);
+		const undeclared = undeclaredCitedKinds(candidate, readable);
+		return undeclared.length === 0
+			? null
+			: `the result cites or consulted ${undeclared.map((kind) => `\`${kind}\``).join(", ")}, which ${slug} does not declare. Cite only: ${[...readable].toSorted().join(", ")}.`;
+	}
+
 	async function record(raw: unknown): Promise<Recorded> {
 		const review = sessionState().activeReview;
 		if (review === null) {
@@ -1895,66 +2027,15 @@ async function runReview(): Promise<void> {
 		const deadline = new AbortController();
 		const timer = setTimeout(() => deadline.abort(), SUBMIT_VERIFICATION_MS);
 		try {
-			validated = await validateSubmission(
-				raw,
-				slug,
-				(citations) => {
-					const citedPaths = citations.flatMap((citation) => {
-						// Governed scan reads already carry a pinned, complete file receipt.
-						if (
-							review.reader?.readReceipts.some(
-								(receipt) =>
-									receipt.status === "COMPLETE" &&
-									receipt.sourceKind === citation.sourceKind &&
-									receipt.sourcePath === citation.sourcePath &&
-									receipt.path === citation.path &&
-									(citation.commit === undefined || receipt.version === citation.commit),
-							) === true
-						) {
-							return [];
-						}
-						if (assignedInputs.get(slug)?.scope.kind === "SCAN") {
-							return [citation.path];
-						}
-						if (citation.sourceKind === DIFF_SOURCE) {
-							return [`${CHANGE_ROOT}/diff.patch`];
-						}
-						const matches = capturedTexts.filter(
-							(entry) =>
-								entry.source === citation.sourceKind &&
-								entry.path === citation.path &&
-								entry.side === (citation.side ?? "NEW") &&
-								(citation.commit === undefined || entry.commit === citation.commit),
-						);
-						const proof = matches.length > 1 ? reviewedVersion(citation, matches) : matches[0];
-						const sourcePath =
-							citation.sourceKind === TREE_SOURCE
-								? nodePath.relative(
-										CWD,
-										nodePath.resolve(citationRepository(citation), citation.path),
-									)
-								: citation.sourcePath;
-						// The checkout can cover a captured copy only when the complete bytes match.
-						if (
-							citation.sourceKind === TREE_SOURCE &&
-							proof !== undefined &&
-							review.reads.hasCompleteRead(sourcePath) &&
-							createHash("sha256")
-								.update(readFileSync(nodePath.resolve(CWD, sourcePath)))
-								.digest("hex") === proof.sha256
-						) {
-							return [sourcePath];
-						}
-						return [proof?.stagedPath ?? sourcePath];
-					});
-					return review.reads.coverage(review.reader, review.domainReads, citedPaths);
-				},
-				review.reads,
-				deadline.signal,
-			);
+			validated = await validateFor(review, raw, deadline.signal);
 		} catch (error) {
 			if (error instanceof VerificationTimeoutError) {
-				return { kind: "refused", slug, reason: error.message, timedOutStep: error.step };
+				const unfinished = { reason: "verification_timeout", step: error.step } as const;
+				return { kind: "refused", slug, reason: error.message, unfinished };
+			}
+			if (error instanceof HostCheckError) {
+				const unfinished = { reason: "host_check_failed", step: error.step } as const;
+				return { kind: "refused", slug, reason: error.message, unfinished };
 			}
 			countRefusal(slug);
 			const reason = errorText(error);
@@ -1969,11 +2050,10 @@ async function runReview(): Promise<void> {
 			clearTimeout(timer);
 		}
 		const { candidate, notes } = validated;
-		const { readable } = declaredSourcesOf(slug);
-		const undeclared = undeclaredCitedKinds(candidate, readable);
-		if (undeclared.length > 0) {
+		const undeclared = undeclaredReason(slug, candidate);
+		if (undeclared !== null) {
 			countRefusal(slug);
-			const reason = `the result cites or consulted ${undeclared.map((kind) => `\`${kind}\``).join(", ")}, which ${slug} does not declare. Cite only: ${[...readable].toSorted().join(", ")}.`;
+			const reason = undeclared;
 			sessionState().refusedItems.set(sent, { reason, resent: 0 });
 			return { kind: "refused", slug, reason };
 		}
@@ -1987,7 +2067,7 @@ async function runReview(): Promise<void> {
 			// The checked result stays the draft, so a session that sends nothing more is staged with it and admission
 			// records its refusal. The correction is admission's, not the runner's: it spends no refusal allowance and
 			// caches no answer, so the same result sent again reaches staging.
-			return { kind: "refused", slug, reason: correction };
+			return { kind: "refused", slug, reason: correction, admission: true };
 		}
 		return {
 			kind: previous === null ? "stored" : "revised",
@@ -2104,14 +2184,14 @@ async function runReview(): Promise<void> {
 			.join("\n");
 	}
 
-	function logRefusal(slug: string, reason: string, timedOutStep?: VerificationStep): void {
+	function logRefusal(slug: string, reason: string, unfinished?: UnfinishedCheck): void {
 		const state = sessionState();
 		// The reason quotes the model's result and the reviewed file, so the line names only its length.
 		diagnose("practice.result_refused", {
 			practice: practiceAt(slug),
 			reason_chars: reason.length,
-			reason: timedOutStep === undefined ? undefined : "verification_timeout",
-			verification_step: timedOutStep,
+			reason: unfinished?.reason,
+			verification_step: unfinished?.step,
 		});
 		if (state.currentTurn) {
 			state.currentTurn.refused += 1;
@@ -2136,56 +2216,215 @@ async function runReview(): Promise<void> {
 		return review;
 	}
 
+	/** Records a submitted result for the open review and answers as submit_result answers the model. */
+	function submitFor(review: ActiveReview) {
+		return async (
+			toolCallId: string,
+			params: unknown,
+		): Promise<AgentToolResult<SubmitResultDetails>> => {
+			const state = sessionState();
+			requireOpenReview(review);
+			if (!isRecord(params) || Array.isArray(params)) {
+				const reason = "the arguments must be one result object";
+				logRefusal("(not an object)", reason);
+				return refusal(toolCallId, `result refused — ${reason}. Nothing changed.`);
+			}
+			const outcome = await record(params);
+			const stored = outcome.kind === "stored" || outcome.kind === "revised" ? 1 : 0;
+			if (outcome.kind === "refused") {
+				logRefusal(outcome.slug, outcome.reason, outcome.unfinished);
+			}
+			if (state.currentTurn) {
+				state.currentTurn.stored += stored;
+				state.sessionGuards.stored += stored;
+			}
+			if (stored > 0) {
+				persistRecordedNotes();
+			}
+			const head = `${outcome.slug}:`;
+			let text: string;
+			if (outcome.kind === "stored" || outcome.kind === "revised") {
+				text = `${head} ${outcome.kind}${outcome.negative ? " (negative)" : ""}. This is a local result awaiting server admission.${outcome.filled.map((line) => `\n   ${line}`).join("")}`;
+			} else if (outcome.kind === "duplicate") {
+				text = `${head} already submitted; this result changed nothing, so do not send it again.`;
+			} else {
+				text = `${head} refused — ${outcome.reason}`;
+			}
+			if (blockedPractices.has(outcome.slug) && refusalLimited(outcome.slug)) {
+				text += `\nNo longer accepted (refusal limit): ${outcome.slug}.`;
+			}
+			const details: SubmitResultDetails = {
+				inserted: outcome.kind === "stored" ? 1 : 0,
+				revised: outcome.kind === "revised" ? 1 : 0,
+				duplicates: outcome.kind === "duplicate" ? 1 : 0,
+				refused: outcome.kind === "refused" ? 1 : 0,
+			};
+			if (stored === 0) {
+				return refusal(toolCallId, text);
+			}
+			return { content: [{ type: "text", text }], details, terminate: true };
+		};
+	}
+
 	function buildReviewResultTools(review: ActiveReview) {
 		return buildResultTools({
 			sourceKinds: availableSourceKindValues,
 			contextRoot: taskEnvelope.paths.contextRoot,
 			drafts: () => requireOpenReview(review).problems,
 			validateProblem: async (raw) => validateProblemDraft(raw, requireOpenReview(review).slug),
-			submit: async (toolCallId, params): Promise<AgentToolResult<SubmitResultDetails>> => {
-				const state = sessionState();
-				requireOpenReview(review);
-				if (!isRecord(params) || Array.isArray(params)) {
-					const reason = "the arguments must be one result object";
-					logRefusal("(not an object)", reason);
-					return refusal(toolCallId, `result refused — ${reason}. Nothing changed.`);
-				}
-				const outcome = await record(params);
-				const stored = outcome.kind === "stored" || outcome.kind === "revised" ? 1 : 0;
-				if (outcome.kind === "refused") {
-					logRefusal(outcome.slug, outcome.reason, outcome.timedOutStep);
-				}
-				if (state.currentTurn) {
-					state.currentTurn.stored += stored;
-					state.sessionGuards.stored += stored;
-				}
-				if (stored > 0) {
-					persistRecordedNotes();
-				}
-				const head = `${outcome.slug}:`;
-				let text: string;
-				if (outcome.kind === "stored" || outcome.kind === "revised") {
-					text = `${head} ${outcome.kind}${outcome.negative ? " (negative)" : ""}. This is a local result awaiting server admission.${outcome.filled.map((line) => `\n   ${line}`).join("")}`;
-				} else if (outcome.kind === "duplicate") {
-					text = `${head} already submitted; this result changed nothing, so do not send it again.`;
-				} else {
-					text = `${head} refused — ${outcome.reason}`;
-				}
-				if (blockedPractices.has(outcome.slug) && refusalLimited(outcome.slug)) {
-					text += `\nNo longer accepted (refusal limit): ${outcome.slug}.`;
-				}
-				const details: SubmitResultDetails = {
-					inserted: outcome.kind === "stored" ? 1 : 0,
-					revised: outcome.kind === "revised" ? 1 : 0,
-					duplicates: outcome.kind === "duplicate" ? 1 : 0,
-					refused: outcome.kind === "refused" ? 1 : 0,
-				};
-				if (stored === 0) {
-					return refusal(toolCallId, text);
-				}
-				return { content: [{ type: "text", text }], details, terminate: true };
-			},
+			submit: submitFor(review),
 		});
+	}
+
+	/** The only tool of a question session. It keeps the answer; the host checks it after the call. */
+	function buildAnswerTools(onAnswer: (answer: QuestionAnswer | null) => void) {
+		const parameters: ToolDefinition["parameters"] = answerToolSchema(
+			resultToolSchemas(availableSourceKindValues).citation,
+		);
+		const validate = toolArgumentValidator(parameters);
+		return [
+			defineTool({
+				name: ANSWER_TOOL,
+				exposure: "model-only",
+				executionMode: "sequential",
+				label: "Answer Question",
+				description:
+					"Answer the one question of this session: yes, no, open or inapplicable, the summary that decides it, and the lines of the brief that show it. " +
+					'Citation example: {"path":"src/Auth.java","startLine":10,"quote":"insecure();"}. The example shows the shape, not evidence for this review.',
+				parameters,
+				prepareArguments: (raw) => validate(unwrapToolArguments(raw)),
+				execute: async (_id, params) => {
+					onAnswer(answerOf(params));
+					return {
+						content: [{ type: "text" as const, text: "Answer received. The host checks it." }],
+						details: {},
+						terminate: true,
+					};
+				},
+			}),
+		];
+	}
+
+	/** Checks a result that the host derived from a practice's answers, as submit_result would; nothing is kept. */
+	async function checkDerived(
+		review: ActiveReview,
+		raw: Record<string, unknown>,
+	): Promise<string | null> {
+		const submit = submitTool(review);
+		const deadline = new AbortController();
+		const timer = setTimeout(() => deadline.abort(), SUBMIT_VERIFICATION_MS);
+		try {
+			let prepared: unknown;
+			try {
+				prepared = submit.prepareArguments?.(raw) ?? raw;
+			} catch (error) {
+				// The arguments are the derived result alone, so whatever their check throws is about the result.
+				throw asRefusal(error);
+			}
+			const { candidate } = await validateFor(review, prepared, deadline.signal);
+			return undeclaredReason(review.slug, candidate);
+		} catch (error) {
+			return checkRefusal(error);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	/**
+	 * Keeps the result that a practice's last answer decided, through the path that keeps a submit_result. Null: the
+	 * review's draft holds it. Otherwise the refusal that the practice's one correction answers, which admission's
+	 * correction is too. A check that did not finish ends the review as unavailable. Only the model reads a reason.
+	 */
+	async function submitDerived(
+		review: ActiveReview,
+		raw: Record<string, unknown>,
+	): Promise<KeepRefusal | null> {
+		requireOpenReview(review);
+		let prepared: unknown;
+		try {
+			prepared = submitTool(review).prepareArguments?.(raw) ?? raw;
+		} catch (error) {
+			// The arguments are the derived result alone, so whatever their check throws is about the result.
+			const reason = checkRefusal(asRefusal(error));
+			logRefusal(review.slug, reason);
+			return { reason, admission: false };
+		}
+		let outcome: Recorded;
+		try {
+			outcome = await record(prepared);
+		} catch (error) {
+			const kind = error instanceof Error ? error.name : typeof error;
+			throw new UnratedError("unavailable", `the result of ${review.slug} was not kept (${kind})`);
+		}
+		if (outcome.kind === "refused") {
+			logRefusal(outcome.slug, outcome.reason, outcome.unfinished);
+			if (outcome.unfinished !== undefined) {
+				throw new UnratedError(
+					"unavailable",
+					`the check of the result of ${review.slug} did not finish (${outcome.unfinished.reason})`,
+				);
+			}
+			return { reason: outcome.reason, admission: outcome.admission === true };
+		}
+		const state = sessionState();
+		const stored = outcome.kind === "duplicate" ? 0 : 1;
+		if (state.currentTurn) {
+			state.currentTurn.stored += stored;
+			state.sessionGuards.stored += stored;
+		}
+		if (stored > 0) {
+			persistRecordedNotes();
+		}
+		return null;
+	}
+
+	function submitTool(review: ActiveReview) {
+		const tool = buildReviewResultTools(review).find((entry) => entry.name === "submit_result");
+		if (tool === undefined) {
+			throw new Error("submit_result is not built");
+		}
+		return tool;
+	}
+
+	/** The source kinds that the runner resolves for an answer's citations; an unresolved one names none. */
+	function citedSourceKinds(slug: string, citations: readonly Record<string, unknown>[]): string[] {
+		return citations.flatMap((citation) => {
+			try {
+				return [normalizeCitation(citation, "", { sources: citationSources(slug) }).sourceKind];
+			} catch {
+				return [];
+			}
+		});
+	}
+
+	/** One question of a practice, in a fresh session that may only answer it. */
+	function questionTurnText(
+		heading: string,
+		slug: string,
+		brief: string,
+		questions: readonly PracticeQuestion[],
+		index: number,
+		earlier: readonly QuestionAnswer[],
+		correction: string | null,
+	): string {
+		const question = questions[index];
+		if (question === undefined) {
+			throw new Error(`question ${index + 1} of ${slug} does not exist`);
+		}
+		const answered = earlier.map((answer, at) => {
+			const cited = answer.citations
+				.map((citation) => `${String(citation.path)}:${String(citation.startLine)}`)
+				.join(", ");
+			return `- ${questions[at]?.text ?? ""}\n  yes: ${answer.summary} (cites ${cited})`;
+		});
+		return `${openingIfNeeded(brief)}${heading}
+
+${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}
+
+## Question ${index + 1} of ${questions.length}
+${question.text}
+${answered.length === 0 ? "" : `\n### Answered before, and checked\n${answered.join("\n")}\n`}${correction === null ? "" : `\n### Correction\nThe host refused your last answer to this question: ${correction}\nAnswer it again. This is the only correction of this practice.\n`}
+Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quote each line you cite exactly as the brief shows it, without its [L<n>] prefix. Answer yes only when the cited lines show it. Answer no when they show the opposite, and name the one change that would make it yes. Answer open when they do not settle it, and name the evidence that would. Answer inapplicable only for the first question, when the work lacks the subject that the criteria require, and quote those words of the criteria as the prerequisite. The host derives the result from your answers.`;
 	}
 
 	function accumulateUsage(report: UsageReport): void {
@@ -2984,10 +3223,13 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				cacheExtension,
 				// A session with no practice reads only what every session reads.
 				declaredSourcesExtension(declaredSourcesOf(practice), CWD),
-				submissionExtension(
-					providerConfig ?? {},
-					() => scope.activeReview?.requireSubmission === true,
-				),
+				submissionExtension(providerConfig ?? {}, () => {
+					const review = scope.activeReview;
+					if (review?.forcedTool !== undefined) {
+						return review.forcedTool;
+					}
+					return review?.requireSubmission === true ? "submit_result" : null;
+				}),
 				...(practiceId === undefined ? [] : [practiceHeaderExtension(practiceId)]),
 			];
 		}
@@ -3191,6 +3433,12 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				jobFiles,
 				practiceTurnText,
 				buildReviewResultTools,
+				questionTurnText,
+				buildAnswerTools,
+				checkDerived,
+				submitDerived,
+				citedSourceKinds,
+				criteriaTextOf: (slug) => criteriaFileOf(slug) ?? "",
 			},
 			records: {
 				reviewState,
@@ -3200,6 +3448,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				blockedPractices,
 				skippedPractices,
 				practiceSources: runnerDebug.practiceSources,
+				questionAnswers,
 			},
 			persistence: {
 				persistReviewState,

@@ -82,6 +82,7 @@ it("shows the outcome for the selected proposal and pins the version it replaces
 				itemId: "1",
 				createdAt: "2026-10-01T10:00:00Z",
 				outcomeRemoved: false,
+				questions: [],
 				outcome: {
 					outcome: "MET",
 					summary: "The risk is clear.",

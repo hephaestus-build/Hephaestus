@@ -42,10 +42,13 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateParser;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -654,5 +657,82 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.MALFORMED_CANDIDATE));
+    }
+
+    @Test
+    void shouldAcceptADutyQuoteThatIsExactlyAPinnedQuestion() {
+        var definition = DefinitionTestFixtures.withQuestions(
+                DefinitionTestFixtures.definition("Describe the change", "Explain the change and its purpose."),
+                List.of(new PracticeQuestion("names-goal", "Does the description name the goal of the change?")));
+
+        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified("its purpose", definition))
+                .isTrue();
+        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(
+                        "Does the description name the goal of the change?", definition))
+                .isTrue();
+        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified("name the goal", definition))
+                .as("a question counts only by its exact text")
+                .isFalse();
+        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(
+                        "Does the description name the goal of the change?",
+                        DefinitionTestFixtures.definition(
+                                "Describe the change", "Explain the change and its purpose.")))
+                .as("a question of another version is not pinned")
+                .isFalse();
+        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(" ", definition)).isFalse();
+    }
+
+    /** The runtime reads the same cases ({@code pi-question-review.spec.ts}), so both sides hold one rule. */
+    @Test
+    void shouldHoldAPrerequisiteOnlyAsAQuoteOfWholeWordsFromTheCriteria() throws Exception {
+        try (var input =
+                Objects.requireNonNull(getClass().getResourceAsStream("/agent/prerequisite-quote-cases.json"))) {
+            for (var fixture : MAPPER.readTree(input)) {
+                assertThat(CandidateEvidenceVerifier.prerequisiteQuoted(
+                                fixture.path("quote").asString(),
+                                fixture.path("criteria").asString()))
+                        .as(fixture.path("name").asString())
+                        .isEqualTo(fixture.path("quoted").asBoolean());
+            }
+        }
+    }
+
+    /**
+     * The runtime derives Does not apply for a practice that asks questions only from a prerequisite that it quotes from
+     * the criteria. Admission checks that again, because the result crosses the sandbox boundary. A practice without
+     * questions names its prerequisite in its own words.
+     */
+    @Test
+    void shouldRefuseDoesNotApplyOfAPracticeThatAsksQuestionsUnlessItsPrerequisiteQuotesTheCriteria() {
+        var verifier = verifier(TEXT);
+        lenient()
+                .when(files.verificationDirectory())
+                .thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
+        var asking = RuntimeReviewTestData.asking(
+                assignment(), List.of(new PracticeQuestion("names-clear", "Does the document use clear names?")));
+
+        assertThatThrownBy(() ->
+                        verifier.verifyCandidate(files, asking, ReviewKind.ITEM, inapplicable("clear"), captured(true)))
+                .isInstanceOfSatisfying(
+                        CandidateEvidenceVerifier.Unverified.class,
+                        refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.DUTY_QUOTE_UNVERIFIED));
+        assertThat(verifier.verifyCandidate(
+                                files, asking, ReviewKind.ITEM, inapplicable("Use clear names"), captured(true))
+                        .outcome())
+                .isEqualTo(ResultOutcome.DOES_NOT_APPLY);
+        assertThat(verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, inapplicable("clear"), captured(true))
+                        .outcome())
+                .isEqualTo(ResultOutcome.DOES_NOT_APPLY);
+    }
+
+    private Candidate inapplicable(String prerequisite) {
+        return CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"DOES_NOT_APPLY","summary":"The document names nothing","explanation":"The captured body names nothing",
+             "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+             "startLine":999,"endLine":999,"quote":"Exact quote"}],
+             "evidence":{"inapplicability":{"consulted":["docs.document.core"],"prerequisite":"%s",
+               "ruledOutBy":"The document names nothing"}},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """.formatted(prerequisite)));
     }
 }

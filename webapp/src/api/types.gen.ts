@@ -4927,6 +4927,7 @@ export type OmissionReason =
 	| "off-format"
 	| "refused"
 	| "error"
+	| "unchecked-answer"
 	| "cancelled";
 
 export type OpenQuestion = {
@@ -5315,6 +5316,7 @@ export type PracticeDefinition = {
 	guidance: PracticeGuidance;
 	lineNotes: boolean;
 	name: string;
+	questions?: null | Array<PracticeQuestion>;
 	reads: PracticeReads;
 	reviewOn: ReviewOn;
 	reviewedBy: ReviewedBy;
@@ -5333,7 +5335,8 @@ export type PracticeDefinitionField =
 	| "SCRIPT"
 	| "SCAN"
 	| "LINE_NOTES"
-	| "GUIDANCE";
+	| "GUIDANCE"
+	| "QUESTIONS";
 
 export type PracticeDefinitionInput = {
 	about: AboutRole | null;
@@ -5342,6 +5345,7 @@ export type PracticeDefinitionInput = {
 	guidance: PracticeGuidance;
 	lineNotes: boolean;
 	name: string;
+	questions?: null | Array<PracticeQuestion>;
 	reads: PracticeReads;
 	reviewOn: ReviewOn;
 	reviewedBy: ReviewedByInput;
@@ -5640,6 +5644,25 @@ export type PracticeProposal = {
 	versionId: string;
 	versionNumber: number;
 };
+
+/**
+ * One question of a practice that Hephaestus asks on its own, in the order of the definition. A Not met names the
+ * first question that the work does not answer yes, by its key, and quotes its text as the criterion.
+ */
+export type PracticeQuestion = {
+	/**
+	 * stable within the practice; a problem of a Not met carries it
+	 */
+	key: string;
+	/**
+	 * one question, which a reviewer can answer yes, no or open from the captured work
+	 */
+	text: string;
+};
+
+export type PracticeQuestionAnswer = "YES" | "NO" | "OPEN" | "INAPPLICABLE";
+
+export type PracticeQuestionCheck = "FORMAT" | "EVIDENCE";
 
 export type PracticeReadSource = {
 	need: ReadNeed;
@@ -8438,7 +8461,8 @@ export type ScriptStopReason =
 	| "CANCELLED"
 	| "INVALID_SCRIPT"
 	| "INVALID_CANDIDATE"
-	| "UNREAD_EVIDENCE";
+	| "UNREAD_EVIDENCE"
+	| "UNCHECKED_ANSWER";
 
 export type SearchWarrant = {
 	boundary?: string;
@@ -9702,12 +9726,27 @@ export type Trial = {
 	practiceState: PracticeState;
 	practiceVersionId: string;
 	practiceVersionNumber: number;
+	/**
+	 * how the practice answered its questions, in order; empty when it asks none or the outcome is not
+	 * shown
+	 */
+	questions: Array<TrialQuestionAnswer>;
 	status: ReviewStatus;
 	stopReason?: ReviewStopReason;
 	/**
 	 * why the outcome is unavailable
 	 */
 	withheldReason?: string;
+};
+
+/**
+ * The lines that an answer to a practice question cites, by path. An answer keeps no quoted text.
+ */
+export type TrialAnswerCitation = {
+	endLine: number;
+	path: string;
+	side?: CitationSide;
+	startLine: number;
 };
 
 /**
@@ -9738,6 +9777,38 @@ export type TrialProblem = {
 	nextStep?: string;
 	severity: Severity;
 	summary: string;
+};
+
+/**
+ * How a trial's practice answered one of its questions, in order. The trial's outcome derives from these answers.
+ */
+export type TrialQuestionAnswer = {
+	/**
+	 * the answer; absent when this answer failed its check and stopped the trial
+	 */
+	answer?: PracticeQuestionAnswer;
+	citations: Array<TrialAnswerCitation>;
+	/**
+	 * whether the answer came after the practice's one correction
+	 */
+	corrected: boolean;
+	key: string;
+	/**
+	 * for no, the change that would make the answer yes; for open, the evidence that would settle it
+	 */
+	nextStep?: string;
+	/**
+	 * the question's text in the tried version
+	 */
+	question?: string;
+	/**
+	 * the check that stopped the trial at this question
+	 */
+	refused?: PracticeQuestionCheck;
+	/**
+	 * the fact about the work that decides the answer
+	 */
+	summary?: string;
 };
 
 /**
@@ -20917,7 +20988,7 @@ export type RequestHostReviewErrors = {
 	 */
 	429: ProblemDetail;
 	/**
-	 * Hephaestus could not read the version (work-unreadable). Another attempt may pass, and no time is known
+	 * Hephaestus could not read the version (work-unreadable). Another attempt can pass, and no time is known
 	 */
 	503: ProblemDetail;
 	/**
@@ -23761,11 +23832,11 @@ export type StartPracticeTrialErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable or work-unreadable.source-too-large. Accept codes that the client does not know
+	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
-	 * Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready, work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt may pass, and no time is known
+	 * Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready, work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt can pass, and no time is known
 	 */
 	503: ProblemDetail;
 	/**
@@ -24895,11 +24966,11 @@ export type RequestReviewData = {
 
 export type RequestReviewErrors = {
 	/**
-	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable or work-unreadable.source-too-large. Accept codes that the client does not know
+	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
-	 * Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready, work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt may pass, and no time is known
+	 * Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready, work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt can pass, and no time is known
 	 */
 	503: ProblemDetail;
 	/**
@@ -28653,7 +28724,7 @@ export type RequestTeamReviewErrors = {
 	 */
 	429: ProblemDetail;
 	/**
-	 * Hephaestus could not read the version (work-unreadable). Another attempt may pass, and no time is known
+	 * Hephaestus could not read the version (work-unreadable). Another attempt can pass, and no time is known
 	 */
 	503: ProblemDetail;
 	/**
@@ -28778,7 +28849,7 @@ export type WithdrawTeamVersionData = {
 
 export type WithdrawTeamVersionErrors = {
 	/**
-	 * You cannot withdraw this version: its workspace is not active, the team mentor is off, your account is not active, you are not a current member of the team project, or the team project has no such version
+	 * You cannot withdraw this version: its workspace is not active, your account is not active, you are not a current member of the team project, or the team project has no such version
 	 */
 	404: ProblemDetail;
 	/**

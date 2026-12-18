@@ -1,0 +1,30 @@
+package de.tum.cit.aet.hephaestus.practices;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.Objects;
+
+/**
+ * One question of a practice that Hephaestus asks on its own, in the order of the definition. A Not met names the
+ * first question that the work does not answer yes, by its key, and quotes its text as the criterion.
+ *
+ * @param key stable within the practice; a problem of a Not met carries it
+ * @param text one question, which a reviewer can answer yes, no or open from the captured work
+ */
+@Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
+public record PracticeQuestion(
+        @JsonProperty(required = true) String key,
+        @JsonProperty(required = true) String text) implements ClosedPracticeInput {
+    /** The shape of a problem key, so the key of a question is the key of its problem. */
+    public static final String KEY_PATTERN = "[a-z0-9][a-z0-9-]{0,63}";
+
+    /** The questions of one practice. Each question costs a model call, and the call budget fits them. */
+    public static final int MAX_COUNT = 3;
+
+    public static final int TEXT_MAX_LENGTH = 500;
+
+    public PracticeQuestion {
+        Objects.requireNonNull(key);
+        Objects.requireNonNull(text);
+    }
+}

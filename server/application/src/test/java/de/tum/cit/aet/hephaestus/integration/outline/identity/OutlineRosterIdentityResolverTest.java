@@ -2,13 +2,10 @@ package de.tum.cit.aet.hephaestus.integration.outline.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
-import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
@@ -20,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.MembershipRoster;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -30,7 +28,6 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
     void creatorsAndEditorsResolveOnceOnTheirOwningServerAndTeamWithoutChangingMembershipControls() {
         var connections = mock(ConnectionService.class);
         var providers = mock(GitProviderRegistry.class);
-        var people = mock(PeopleRegistry.class);
         var memberships = mock(MembershipRoster.class);
         var workspace = new Workspace();
         workspace.setId(7L);
@@ -42,10 +39,6 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         ReflectionTestUtils.setField(connection, "id", 21L);
         when(connections.findInWorkspace(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
-        when(people.ensureHuman(new PersonIdentity(3L, "creator", "team-a"), "Ada"))
-                .thenReturn(new HumanAccount.Ensured(55L));
-        when(people.ensureHuman(new PersonIdentity(3L, "editor", "team-a"), "Grace"))
-                .thenReturn(new HumanAccount.Ensured(56L));
         var document = new OutlineDocument();
         document.setWorkspaceId(7L);
         document.setConnectionId(21L);
@@ -54,11 +47,15 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         document.setUpdatedBySubject("editor");
         document.setUpdatedByName("Grace");
         document.setCollaboratorSubjects(List.of("creator", "editor", "unknown-profile"));
-        new OutlineRosterIdentityResolver(connections, providers, people, memberships, mock(PersonDataWriteFence.class))
+        new OutlineRosterIdentityResolver(connections, providers, memberships, mock(PersonDataWriteFence.class))
                 .recordAuthors(document);
-        verify(memberships).ensureMember(7L, 55L);
-        verify(memberships).ensureMember(7L, 56L);
-        verify(people, never()).ensureHuman(new PersonIdentity(3L, "unknown-profile", "team-a"), "unknown-profile");
+        // Both authors in one call, and no collaborator without a known profile.
+        verify(memberships)
+                .admitMembers(
+                        7L,
+                        Map.of(
+                                new PersonIdentity(3L, "creator", "team-a"), "Ada",
+                                new PersonIdentity(3L, "editor", "team-a"), "Grace"));
     }
 
     /** #5774 A8: the write holds the fence for every subject and strips exactly the refused ones. The words stay. */
@@ -102,8 +99,7 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         document.setUpdatedByName("Grace");
         document.setCollaboratorSubjects(List.of("editor", "colleague"));
 
-        new OutlineRosterIdentityResolver(
-                        connections, providers, mock(PeopleRegistry.class), mock(MembershipRoster.class), fence)
+        new OutlineRosterIdentityResolver(connections, providers, mock(MembershipRoster.class), fence)
                 .admitAuthors(document);
 
         assertThat(document.getCreatedBySubject()).isEqualTo("creator");
@@ -144,8 +140,7 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         document.setCreatedBySubject("creator");
         document.setCollaboratorSubjects(List.of("colleague"));
 
-        new OutlineRosterIdentityResolver(
-                        connections, providers, mock(PeopleRegistry.class), mock(MembershipRoster.class), fence)
+        new OutlineRosterIdentityResolver(connections, providers, mock(MembershipRoster.class), fence)
                 .admitAuthors(document);
 
         assertThat(document.getCreatedBySubject()).isEqualTo("creator");

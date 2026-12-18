@@ -13,13 +13,33 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The one way into a provider sync's membership writes. It holds the person-data keys of every person that the sync
- * may write, then the workspace, and then their account rows in id order. An administrator's erasure of a person
- * holds the person's key and then locks both their account rows, so the sync takes no row before the keys (#6190).
- * A team join, a submission and a team mentor run lock the workspace and then an account row, so the sync takes the
- * accounts after the workspace. Call it before anything else in the transaction locks an account or a workspace row.
- * The sync then writes no human that it did not name here: one listed after this read keeps their grant until the
- * next sync. A departure of a member that it did not name takes their account row without waiting.
+ * The one way into a provider sync's membership writes, and the one statement of the order in which people and
+ * workspaces are locked:
+ *
+ * <ol>
+ *   <li>Fences come before every row. A writer waits for the copy fence ({@code PersonDataCopyFence}) first, and a
+ *       writer of several people then holds all their person-data keys: native, then ownership keys. An erasure
+ *       admission holds the copy fence and the person's keys exclusive and then locks the person's and the
+ *       administrator's account rows, so a row held while waiting for a fence can close a cycle with it (#6190,
+ *       #6803). A writer of one account, such as a team join, takes that account's write fence after the workspace
+ *       row. That fence holds the account's native keys shared and no ownership key. The only holder of an
+ *       exclusive native key is an erasure admission, which locks no workspace row. A claim holds ownership keys
+ *       exclusive and then locks workspace rows, but a writer of one account never takes an ownership key.
+ *   <li>Workspace rows come before account rows, each in id order. A provider sync, a team join, a submission, a
+ *       withdrawal, a team mentor run, the claim of an unclaimed account and each erasure step
+ *       ({@code HoldsWorkspaceRows}) take them so. An erasure step holds the person's and the administrator's account
+ *       rows only after its workspaces (#6803). The personal space step is the one exception: it locks the person's
+ *       personal workspace after the accounts. Its {@code prepareErasure} suspended that workspace first, so a writer
+ *       that shares it then finds it inactive and locks no account row after it.
+ *   <li>Connections and the rows below them come after, as {@code docs/contributor/transactions.mdx} lists them.
+ * </ol>
+ *
+ * <p>Call it before anything else in the transaction locks an account or a workspace row; a member event handler calls
+ * it before its route lock. The sync locks the account rows of the people that it names, except those that an erasure
+ * is deleting: the erasure's steps hold them. It reads that status under the people's keys, which every erasure
+ * admission takes exclusive before it marks the account. The sync then writes no human that it did not name here: one
+ * listed after this read keeps their grant until the next sync. A departure of a member that it did not name
+ * share-locks their account row with {@code SKIP LOCKED}, never waiting, and keeps that lock until commit.
  */
 @Service
 @RequiredArgsConstructor

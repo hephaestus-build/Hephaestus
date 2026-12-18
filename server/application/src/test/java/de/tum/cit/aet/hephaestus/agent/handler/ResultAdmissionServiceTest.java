@@ -607,7 +607,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         "docs:one",
                         mapper.createObjectNode().put("summary", summary),
                         List.of())),
-                List.of());
+                List.of(),
+                null);
     }
 
     /** The repository's targeted capture write, applied to the entity as the database would apply it. */
@@ -681,7 +682,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(),
-                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)));
+                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)),
+                null);
 
         var first = service.stage(identity(), request);
 

@@ -5,13 +5,17 @@ import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEvent;
 import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository;
+import de.tum.cit.aet.hephaestus.integration.core.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,6 +26,8 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -32,16 +38,37 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class ItemEventService {
+    private static final Logger log = LoggerFactory.getLogger(ItemEventService.class);
+
     private final ItemEventRepository repository;
     private final ItemRepository items;
     private final ApplicationEventPublisher publisher;
     private final Clock clock;
     private final ItemEventLedgerProperties properties;
+    private final MeterRegistry meters;
     private @Nullable EvaluationObservations evaluation;
 
     @Autowired(required = false)
     public void setEvaluationObservations(EvaluationObservations observer) {
         evaluation = observer;
+    }
+
+    /**
+     * Tells an operator that a record that Hephaestus stored of the work cannot serve an occasion. Only a repair of the
+     * record helps. The occasion's ids name the record. Neither the message nor its cause is logged: they can quote it.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public void reportInvalidRecord(long workspaceId, long itemId, UUID eventId, ItemCaptureException invalid) {
+        if (invalid.code() != ItemCaptureCode.STORED_RECORD_INVALID)
+            throw new IllegalArgumentException("Only an invalid stored record is reported");
+        log.error(
+                "A stored record of the work is invalid, so the occasion is withheld: workspaceId={}, itemId={},"
+                        + " eventId={}, reason={}",
+                workspaceId,
+                itemId,
+                eventId,
+                invalid.code());
+        ReviewRefusalRecorder.record(meters, "submission", invalid.code().name());
     }
 
     @Transactional(readOnly = true)

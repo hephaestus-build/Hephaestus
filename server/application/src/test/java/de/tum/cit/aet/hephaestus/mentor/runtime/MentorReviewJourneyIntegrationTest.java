@@ -409,8 +409,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                             review.identity().jobId(),
                             review.identity().attempt(),
                             List.of(),
-                            List.of(new RuntimeNonResultDTO(
-                                    review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED))));
+                            List.of(new RuntimeNonResultDTO(review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED)),
+                            null));
             sealForTheMentor(review);
             close(review, ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_INCOMPLETE);
 
@@ -790,7 +790,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                                     main.itemVersion(),
                                     notMetCandidate(withheldText),
                                     List.of())),
-                            List.of()));
+                            List.of(),
+                            null));
             // The sibling's captured evidence expired before the seal, so the seal withholds its result.
             jdbc.update(
                     "UPDATE review_item SET staged_payload = jsonb_set(staged_payload, '{evidence,expiresAt}',"
@@ -1373,7 +1374,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                         review.itemVersion(),
                         candidate,
                         List.of())),
-                List.of());
+                List.of(),
+                null);
     }
 
     /** One problem that the pull request's own record shows, at the quoted line. */

@@ -53,6 +53,10 @@ jobs:
         run: node scripts/resolve-release-images.ts "$COMMIT" release-images.tsv
       - name: Free disk space for the cluster
         run: node scripts/prepare-kubernetes-runner.ts
+      # dockerd has no Docker Hub mirror, so the node image comes from the Actions cache.
+      - uses: ./.github/actions/pinned-images
+        with:
+          images: ${{ env.NODE_IMAGE }}
       - name: Create a server and an agent node
         run: |
           set -euo pipefail
@@ -60,8 +64,9 @@ jobs:
           # k3d pulls its node, tools and proxy images without a retry.
           k3d_version="$(k3d version | sed -n 's/^k3d version v//p')"
           : "${k3d_version:?k3d did not report its version}"
-          node scripts/pull-images.ts "$NODE_IMAGE" "ghcr.io/k3d-io/k3d-tools:$k3d_version" "ghcr.io/k3d-io/k3d-proxy:$k3d_version"
+          node scripts/pull-images.ts "ghcr.io/k3d-io/k3d-tools:$k3d_version" "ghcr.io/k3d-io/k3d-proxy:$k3d_version"
           k3d cluster create hephaestus --agents 1 --image "$NODE_IMAGE" --wait \
+            --registry-config .github/actions/docker-hub-mirror/k3s-registries.yaml \
             --k3s-arg "--kubelet-arg=pod-max-pids=4096@all" --port "127.0.0.1:443:443@loadbalancer"
       - name: Install the latest release, then upgrade to the candidate
         run: node scripts/chart-upgrade-drill.ts --work "$RUNNER_TEMP/kubernetes-cluster" --images release-images.tsv --commit "$COMMIT"

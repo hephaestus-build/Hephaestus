@@ -205,7 +205,7 @@ const NOTE: Record<SelectionDocument["limitations"][number]["code"], (value: num
 		`${count(value, "drawing is", "drawings are")} left out, so arrows drawn by hand do not count.`,
 	STAMP: (value) => `${count(value, "stamp is", "stamps are")} left out.`,
 	NOT_CAPTURED: (value) =>
-		`${count(value, "item of another kind is", "items of other kinds are")} left out.`,
+		`${count(value, "item is", "items are")} left out because Hephaestus cannot read ${value === 1 ? "it" : "them"}.`,
 };
 
 /**
