@@ -940,6 +940,25 @@ jobs:
               - 'deploy/platform/k3s-agent-sandbox.yaml'
               - 'deploy/platform/k3s-containerd.toml.tmpl'
               - 'deploy/platform/k3s-config.yaml'
+              # The check of the policy against the supported release's archived reports.
+              - 'scripts/check-policy-against-release.ts'
+              - 'scripts/supported-release.ts'
+              - 'scripts/plan-release.ts'
+              - 'scripts/verify-release-evidence.ts'
+              - 'scripts/release-image-lock.ts'
+              - 'scripts/release-source-sbom.ts'
+              - 'scripts/commit-image-lock.ts'
+              - 'scripts/owned-code-sbom.ts'
+              - 'scripts/owned-source-sbom.ts'
+              - 'scripts/lib/previous-release.ts'
+              - 'scripts/lib/release-headings.ts'
+              - 'scripts/lib/release-identities.ts'
+              - 'scripts/lib/release-sbom-contract.ts'
+              - 'scripts/lib/release-signer.ts'
+              - 'scripts/lib/release-version.ts'
+              - 'scripts/lib/upgrade-floor.ts'
+              - 'scripts/lib/git-environment.ts'
+              - 'security/release-identities.json'
               - '.github/workflows/cicd.yml'
             docker-config:
               - '.github/workflows/reusable-docker-build.yml'
@@ -1245,6 +1264,14 @@ jobs:
       - name: Enforce the release vulnerability policy on the platform images
         if: ${{ !cancelled() }}
         run: node scripts/scan-platform-images.ts --policy
+
+      # Hosts still run the supported release, so the policy must accept its archived reports too.
+      # Without this step, only the nightly release rescan finds a dropped exception that it still needs.
+      - name: Check the policy against the supported release
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-policy-against-release.ts security/vulnerability-policy.json
 
       # The gate's exit status alone cannot say which digest carries which finding.
       - name: Upload the vulnerability policy results
