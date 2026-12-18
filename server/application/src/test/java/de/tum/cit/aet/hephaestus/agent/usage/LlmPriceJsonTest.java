@@ -70,14 +70,4 @@ class LlmPriceJsonTest extends BaseUnitTest {
         assertThat(LlmPriceJson.read(JsonNodeFactory.instance.stringNode("3.5")))
                 .isEmpty();
     }
-
-    /** A turn whose rates cannot be read is billed unpriced, so its month reads unverifiable rather than free. */
-    @Test
-    void shouldBillUnpricedWhenTheRatesCannotBeRead() {
-        var broken = stored();
-        broken.put("pricingState", "NOT_A_STATE");
-
-        assertThat(LlmPriceJson.read(broken).orElseGet(LlmPriceSnapshot::unpricedInstance))
-                .isEqualTo(LlmPriceSnapshot.unpricedInstance());
-    }
 }

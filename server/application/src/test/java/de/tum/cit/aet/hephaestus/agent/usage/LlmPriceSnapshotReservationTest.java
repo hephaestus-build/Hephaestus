@@ -27,6 +27,22 @@ class LlmPriceSnapshotReservationTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReserveInputAtTheCacheReadRateWhenItIsTheDearest() {
+        var price = new LlmPriceSnapshot(
+                UsageFundingSource.WORKSPACE,
+                UsagePricingState.PRICED,
+                null,
+                3L,
+                new BigDecimal("1"),
+                new BigDecimal("1"),
+                new BigDecimal("5"),
+                new BigDecimal("2"));
+
+        assertThat(price.reservation(1_000_000, 0))
+                .hasValueSatisfying(cost -> assertThat(cost).isEqualByComparingTo("5"));
+    }
+
+    @Test
     void shouldReserveAMissingRateAsZeroWhenTheModelIsPriced() {
         var price = new LlmPriceSnapshot(
                 UsageFundingSource.INSTANCE, UsagePricingState.PRICED, 1L, null, null, BigDecimal.ONE, null, null);

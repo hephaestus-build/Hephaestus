@@ -118,11 +118,12 @@ public record LlmPriceSnapshot(
      * rate, cache rates included, and a missing rate as zero. Exact: unlike {@link #upperBound}, it neither rounds to
      * the ledger nor caps.
      *
-     * @return zero for a model without charge; empty for an unpriced model
+     * @return zero for a model without charge; empty for an unpriced model, or a price that names no pricing state, as
+     *     a price read from JSON can
      */
     public Optional<BigDecimal> reservation(long inputTokens, long outputTokens) {
         if (pricingState == UsagePricingState.NO_CHARGE) return Optional.of(BigDecimal.ZERO);
-        if (pricingState == UsagePricingState.UNPRICED) return Optional.empty();
+        if (pricingState != UsagePricingState.PRICED) return Optional.empty();
         var inputRate = Objects.requireNonNullElse(per1mInputUsd, BigDecimal.ZERO);
         if (per1mCacheReadUsd != null) inputRate = inputRate.max(per1mCacheReadUsd);
         if (per1mCacheWriteUsd != null) inputRate = inputRate.max(per1mCacheWriteUsd);

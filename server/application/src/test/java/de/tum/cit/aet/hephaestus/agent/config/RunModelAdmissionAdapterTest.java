@@ -166,6 +166,9 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
                 .isEmpty();
         assertThat(models.cost(mapper.createObjectNode().put("pricingState", "NOT_A_STATE"), 1, 1))
                 .isEmpty();
+        assertThat(models.cost(mapper.createObjectNode().put("fundingSource", "WORKSPACE"), 1, 1))
+                .as("a price that names no pricing state is not free")
+                .isEmpty();
     }
 
     @Test
