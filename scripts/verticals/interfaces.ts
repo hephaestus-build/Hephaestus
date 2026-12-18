@@ -1,6 +1,8 @@
 import type { Sources } from "./plan.ts";
 import type { Names } from "./references.ts";
 
+import mapping from "./mapping.json" with { type: "json" };
+
 const typeName = (file: string) => file.slice(file.indexOf("/java/") + 6, -5).replaceAll("/", ".");
 const packageName = (file: string) =>
 	file.slice(file.indexOf("/java/") + 6, file.lastIndexOf("/")).replaceAll("/", ".");
@@ -14,6 +16,12 @@ interface Member {
 	key: string;
 	destination: string;
 	annotation: string;
+}
+
+function grants(source: string, token: string, values: string[]) {
+	// Leave each grant on its own line so the next move can remove it independently.
+	const indent = /\r?\n[\t ]*$/u.exec(source.slice(0, source.indexOf(token)))?.[0];
+	return values.map((value) => `"${value}"`).join(`,${indent ?? " "}`);
 }
 
 function code(source: string) {
@@ -119,12 +127,42 @@ export function splitInterfaces(
 			retained.add(key);
 		}
 	}
+	// The pilot leaves the package annotation on the original half and
+	// creates <owner>.<original>. The new half can be private.
+	function earlierSplits() {
+		const packages = new Map(
+			sources.filter((file) => file.endsWith(info)).map((file) => [relative(file), file]),
+		);
+		const split = new Set<string>();
+		for (const [pkg, file] of packages) {
+			const [prefix = "", ...rest] = pkg.split(".");
+			const original = packages.get(rest.join("."));
+			if (
+				original !== undefined &&
+				Object.hasOwn(mapping.targets, `owner:${prefix}`) &&
+				named.test(files.get(original) ?? "")
+			) {
+				split.add(original);
+				split.add(file);
+			}
+		}
+		return split;
+	}
+	const earlier = earlierSplits();
 	const contracts = new Map<string, Member>();
+	const splits = new Set<string>();
 	for (const [key, group] of members) {
-		if (new Set(group.map((m) => m.destination)).size < 2) {
+		const split = new Set(group.map((m) => m.destination)).size > 1;
+		if (split) {
+			splits.add(key);
+		} else if (!group.some((m) => earlier.has(m.annotation))) {
 			continue;
 		}
 		for (const member of group) {
+			contracts.set(typeName(member.file), member);
+			if (!split) {
+				continue;
+			}
 			// A moved SPI must not join an unrelated interface of the same
 			// name (for example, account goals and provider identities).
 			const alias = member.destination;
@@ -135,11 +173,11 @@ export function splitInterfaces(
 			) {
 				member.destination = `${alias.slice(0, alias.indexOf("::"))}::${key.replaceAll(/\.|::/gu, "-")}`;
 			}
-			contracts.set(typeName(member.file), member);
 		}
 	}
 
 	const dependencies = new Map<string, Map<string, Set<string>>>();
+	const previousUses = new Set<string>();
 	const published = new Set<string>();
 	function collectDependencies() {
 		for (const file of sources) {
@@ -153,6 +191,7 @@ export function splitInterfaces(
 			}
 			const consumer = owner(target(file), true);
 			for (const { key, destination } of uses(file, source, contracts)) {
+				previousUses.add(`${owner(file, false)}:${key}`);
 				if (destination.startsWith(`${consumer}::`)) {
 					continue;
 				}
@@ -168,11 +207,9 @@ export function splitInterfaces(
 	if (contracts.size > 0) {
 		collectDependencies();
 	}
-	const splits = new Set<string>();
 	function publish() {
 		for (const { file, key, destination, annotation } of contracts.values()) {
-			splits.add(key);
-			if (key === destination) {
+			if (!splits.has(key) || key === destination) {
 				continue;
 			}
 			const name = destination.split("::")[1];
@@ -230,6 +267,9 @@ export function splitInterfaces(
 				replacements.set(key, [key]);
 			} else if (splits.has(key)) {
 				replacements.set(key, [...(used?.get(key) ?? [])].toSorted());
+			} else if (previousUses.has(`${relative(file)}:${key}`) && used?.has(key) !== true) {
+				// The last consumer left after the interface split. Only retire an existing grant.
+				replacements.set(key, []);
 			} else if (move.modules.get(key)?.startsWith(`${consumer}::`) === true) {
 				replacements.set(key, []);
 			}
@@ -238,7 +278,7 @@ export function splitInterfaces(
 			// An OPEN module also has callers that used its base name. A sibling
 			// inside the old module needed no permission to use its own interface.
 			for (const [key, values] of used ?? []) {
-				if (keys.includes(key)) {
+				if (!splits.has(key) || keys.includes(key)) {
 					continue;
 				}
 				const parent = key.split("::")[0];
@@ -267,7 +307,7 @@ export function splitInterfaces(
 			if (source.split(token).length !== 2) {
 				reference("Modulith dependency", file, key);
 			} else if (values.length > 0) {
-				reference("Modulith dependency", file, key, token, values.map((v) => `"${v}"`).join(", "));
+				reference("Modulith dependency", file, key, token, grants(source, token, values));
 			} else if (allowed.includes(`${token},`)) {
 				reference("Modulith unused dependency", file, key, `${token},`, "");
 			} else if (keys.length === 1) {
