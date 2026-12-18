@@ -79,6 +79,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -1493,11 +1494,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         UUID feedback =
                 ConversationFeedbackRows.claimedWithReadableSupport(jdbc, support, running.getId(), FEEDBACK_TEXT);
         endWithFeedback(running, feedback);
-        Runnable withdraw = () -> decisions.decide(
-                workspace.getId(),
-                feedback,
-                account,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Incorrect advice."));
+        Runnable withdraw = () -> withdrawFeedback(feedback);
         var sent = new AtomicInteger();
         when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(invocation -> {
             SlackMessageService.Outgoing post = invocation.getArgument(1);
@@ -1529,6 +1526,57 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(jdbc.queryForObject(
                         "SELECT write_started_at IS NULL FROM agent_action WHERE id=?", Boolean.class, action(asked)))
                 .isTrue();
+    }
+
+    private void withdrawFeedback(UUID feedback) {
+        decisions.decide(
+                workspace.getId(),
+                feedback,
+                account,
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Incorrect advice."));
+    }
+
+    @Test
+    void shouldSendOnlyTheRestOfTheAnswerWhenTheNextClaimFollowsARefusedQuote() {
+        var support = readableFeedbackSupport();
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        UUID feedback =
+                ConversationFeedbackRows.claimedWithReadableSupport(jdbc, support, running.getId(), FEEDBACK_TEXT);
+        endWithFeedback(running, feedback);
+        var sent = new ArrayList<SlackMessageService.Outgoing>();
+        var send = admittedPost(invocation -> {
+            sent.add(invocation.getArgument(1));
+            return new SlackMessageService.Posted("D9", "200.1");
+        });
+        when(slack.postAdmitted(anyLong(), any(), any()))
+                .thenAnswer(invocation -> {
+                    SlackMessageService.Outgoing post = invocation.getArgument(1);
+                    assertThat(post.text()).contains(FEEDBACK_TEXT);
+                    withdrawFeedback(feedback);
+                    return send.answer(invocation);
+                })
+                .thenAnswer(send);
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                .containsInstanceOf(ActionResult.Abandoned.class);
+        assertThat(sent).isEmpty();
+        expired(asked);
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked))).containsInstanceOf(ActionResult.Done.class);
+        ConversationReceipts.awaitSettled(jdbc);
+
+        assertThat(sent).singleElement().satisfies(post -> {
+            assertThat(mapper.writeValueAsString(post)).doesNotContain(FEEDBACK_TEXT, feedback.toString());
+            assertThat(post.text()).contains("Here is what I saw.", "What do you think?");
+            assertThat(post.blocks().getFirst())
+                    .isInstanceOfSatisfying(
+                            MarkdownBlock.class,
+                            block -> assertThat(block.getText())
+                                    .isEqualToNormalizingWhitespace("Here is what I saw. What do you think?"));
+        });
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(ConversationFeedbackRows.settled(jdbc, feedback)).isEqualTo("FAILED/FAILED/-");
     }
 
     @Test
