@@ -19,6 +19,8 @@ const providers = `${directory}provider-coupling.txt`;
 const schedules = `${directory}domain-schedules.txt`;
 const dead = `${directory}dead-stores.txt`;
 const frozen = `${directory}verticals/accounts.txt`;
+const privateScm = `${directory}private-scm-review-members.txt`;
+const legacyScm = `${directory}legacy-scm-members.txt`;
 const old = `${root}.account.Reader`;
 const moved = `${root}.accounts.Reader`;
 const entity = `${root}.core.auth.Person`;
@@ -45,6 +47,8 @@ const before = new Map([
 	],
 	[keys, `${DEBT_MARKER}\nfk: person (core) -> team (workspace)\n`],
 	[frozen, `${DEBT_MARKER}\n# scope: projected\naccounts.Reader -> reviews.Other\n`],
+	[privateScm, `${DEBT_MARKER}\naccount.Reader -> workspace.Team$State${reason}\n`],
+	[legacyScm, `${DEBT_MARKER}\nworkspace.Team -> core.auth.Person$Nested${reason}\n`],
 ]);
 const move = plan("pilot", before);
 const expected = new Map([
@@ -57,6 +61,8 @@ const expected = new Map([
 		`${DEBT_MARKER}\naccounts ${moved} reads team of workspace x2\nworkspace ${root}.workspace.Team reads person of accounts x3\n`,
 	],
 	[keys, `${DEBT_MARKER}\nfk: person (accounts) -> team (workspace)\n`],
+	[privateScm, `${DEBT_MARKER}\naccounts.Reader -> workspace.Team$State${reason}\n`],
+	[legacyScm, `${DEBT_MARKER}\nworkspace.Team -> accounts.core.auth.Person$Nested${reason}\n`],
 ]);
 const after = new Map([...before, ...expected, ...move.create]);
 for (const [file, dest] of move.paths) {
@@ -93,6 +99,8 @@ void test("the proof rejects stale, additional, replaced or removed exemptions a
 		[reads, "x2", "x1"],
 		[reads, "x3", "x4 | explained"],
 		[keys, "team", "other"],
+		[privateScm, "accounts.Reader", "account.Reader"],
+		[legacyScm, "$Nested", "$Other"],
 		[frozen, "projected", "declared"],
 		[frozen, "accounts.Reader -> reviews.Other\n", ""],
 	] as const) {
@@ -115,6 +123,14 @@ void test("a recipe edit cannot authorize a different exemption", () => {
 });
 
 void test("unknown types, ambiguous table owners and duplicate projected entries stop the plan", () => {
+	assert.throws(
+		() =>
+			plan(
+				"pilot",
+				new Map(before).set(privateScm, `${DEBT_MARKER}\naccount.Reader -> missing.Type`),
+			),
+		/Unresolved/u,
+	);
 	assert.throws(() => plan("pilot", new Map(before).set(bypasses, `${old}Missing`)), /Unresolved/u);
 	assert.throws(() => plan("pilot", new Map(before).set(bypasses, `${old}\n${old}`)), /duplicate/u);
 	const conflict = new Map(before).set(
@@ -156,8 +172,12 @@ void test("the gate requires the source to disappear and its mapped destination 
 		}).trim();
 	git("init", "--quiet");
 	writeChanges(cwd, new Map(), before, [...before.keys()]);
+	mkdirSync(path.join(cwd, main, "unrelated"));
+	const unrelated = path.join(cwd, main, "unrelated/UnmappedFile.java");
+	writeFileSync(unrelated, "class UnmappedFile {}");
 	git("add", "server");
 	const base = git("write-tree");
+	rmSync(unrelated);
 	writeChanges(cwd, before, after, move.external);
 	assert.deepEqual(projectedBaselines(cwd, base), expected);
 	const original = `${main}account/Reader.java`;

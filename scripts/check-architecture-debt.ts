@@ -6,11 +6,12 @@ import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { snapshot as sourceSnapshot } from "./vertical-trees.ts";
-import { classify, destination, main, packageName } from "./verticals/plan.ts";
+import { destination, main, mappedOwner, packageName } from "./verticals/plan.ts";
 import {
 	BASELINE_DIRECTORY,
 	DEBT_MARKER,
 	isDebt,
+	isFrozenScm,
 	projectStores,
 	storeEntry,
 	TABLE,
@@ -68,9 +69,7 @@ export function baselineCount(
 		return [];
 	}
 	const previous = entries(name, projected ?? base ?? "");
-	const frozen =
-		base !== undefined &&
-		(name === "private-scm-review-members.txt" || name === "legacy-scm-members.txt");
+	const frozen = base !== undefined && isFrozenScm(name);
 	const problems: string[] = [];
 	let total = 0;
 	for (const [key, entry] of entries(name, source)) {
@@ -107,8 +106,8 @@ export function projectedBaselines(cwd: string, revision: string) {
 			continue;
 		}
 		const relative = file.slice(main.length);
-		const assigned = classify("java", relative);
-		if (!assigned.startsWith("owner:")) {
+		const assigned = mappedOwner("java", relative);
+		if (assigned === null || !assigned.startsWith("owner:")) {
 			continue;
 		}
 		const target = main + destination(assigned.slice("owner:".length), relative);

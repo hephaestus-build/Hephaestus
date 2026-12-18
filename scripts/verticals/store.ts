@@ -12,6 +12,10 @@ export function isDebt(source: string) {
 	return source.split("\n", 1)[0]?.trim() === DEBT_MARKER;
 }
 
+export function isFrozenScm(name: string) {
+	return name === "private-scm-review-members.txt" || name === "legacy-scm-members.txt";
+}
+
 // LegacyBoundaryBaseline separates a reason with " |". A field name can contain a literal #.
 export function storeEntry(raw: string) {
 	const line = raw.trim();
@@ -97,6 +101,25 @@ export function projectStores(files: Sources, paths: Sources) {
 		return file;
 	}
 	function project(name: string, key: string) {
+		if (isFrozenScm(name)) {
+			const edge = key.split(" -> ");
+			if (edge.length !== 2) {
+				throw new Error(`Unresolved SCM link: ${key}`);
+			}
+			return edge
+				.map((member) => {
+					const outer = /^(?<outer>(?:[a-z]\w*\.)+[A-Z]\w*)(?:\$\w+)*$/u.exec(member)?.groups
+						?.outer;
+					if (outer === undefined) {
+						throw new Error(`Unresolved SCM member: ${member}`);
+					}
+					const file = source(`${root}.${outer}`);
+					return (
+						typeName(paths.get(file) ?? file).slice(root.length + 1) + member.slice(outer.length)
+					);
+				})
+				.join(" -> ");
+		}
 		if (name === "provider-coupling.txt") {
 			const path = /^\S+\.java(?= )/u.exec(key)?.[0];
 			if (path === undefined) {

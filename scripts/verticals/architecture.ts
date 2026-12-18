@@ -396,8 +396,6 @@ function vendorPattern(source: string, move: Names) {
 
 type Reference = (surface: string, file: string, name: string, from?: string, to?: string) => void;
 
-// These references can use an unchanged prefix or a pattern from a previous
-// plan, so a lookup by the whole literal cannot see all of their changes.
 function memberReference(
 	file: string,
 	key: string,
@@ -429,6 +427,8 @@ function memberReference(
 	return false;
 }
 
+// These references can use an unchanged prefix or a pattern from a previous
+// plan, so a lookup by the whole literal cannot see all of their changes.
 export function architectureLiteral(
 	file: string,
 	source: string,
