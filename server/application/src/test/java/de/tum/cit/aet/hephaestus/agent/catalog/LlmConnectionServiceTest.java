@@ -220,6 +220,8 @@ class LlmConnectionServiceTest extends BaseUnitTest {
             assertThat(connection.getDisplayName()).isEqualTo("Old name");
             assertThat(connection.apiKey(secrets)).isEqualTo("sk-stored");
             assertThat(connection.isEnabled()).isTrue();
+            // The key did not change, so the models keep their results and are not tested again.
+            verifyNoInteractions(toolChoiceTests);
         }
 
         @Test
@@ -229,6 +231,8 @@ class LlmConnectionServiceTest extends BaseUnitTest {
             connectionService.update(5L, new UpdateLlmConnectionRequestDTO(null, "sk-new", true, null, null, null));
 
             assertThat(connection.apiKey(secrets)).isNull();
+            // A cleared key is a key change too. The test then cannot finish, so each model keeps its result.
+            verify(toolChoiceTests).retestInstanceConnection(5L);
         }
 
         @Test
