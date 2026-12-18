@@ -242,28 +242,19 @@ Add ordinary framework and SPI dependencies to the reviewed list in `MentoringLo
 Keep the debt lists for exceptions.
 
 `node scripts/check-architecture-debt.ts --json` prints the total of each debt list.
-The same file includes the source dependencies. The architecture tier keeps a snapshot as `architecture.json` with the context map.
-The snapshot records one revision. The push gate compares both revisions with the same rules.
+The architecture tier keeps these counts in `architecture.json` with the context map.
+The snapshot records one revision. The push gate checks the change against the branch base.
 
-- `module` records each direction between declared modules once. A new direction fails the gate, so a clean module cannot join a cycle.
-- `internal-import` counts imports below a module root unless a named interface exposes the package or type. This includes open modules.
-- `private-link` identifies the caller file and the private type in an import, fully qualified reference or selection through an imported type.
-  Two nested types in one file count separately. A named interface on one type does not expose the other.
-- `private-scm-review-members` counts the remaining links in a set of five that the previous check missed.
-  Four refer to `RequestedReviewer.ReviewState` and one refers to `PullRequestReviewComment.Side`.
-  A type-use annotation such as `@Nullable` does not change the link. Each caller and type pair counts once.
-  The total can only decrease or stay the same. The check on each pair also prevents a new caller from replacing an old one.
-- `allowed` and `debt` count distinct referenced source files per caller file and pair of target owners.
-  Both counts can only fall or stay the same. See `scripts/lib/server-ownership.ts` for the target directions and the most specific path rules.
-- `repository` counts direct calls on repository variables across owners. It checks each repository for methods with
-  `@Modifying`, derived delete and remove methods, and standard Spring Data write operations such as `save`.
-  The check uses method names. It cannot distinguish overloaded signatures.
-  `sql` counts literal writes to another owner's mapped table. Both counts can only fall or stay the same.
+Spring Modulith verifies declared dependencies, cycles and named interfaces.
+The shared SCM mirror is still open. `ScmMemberBoundaryArchTest` checks the nested types that other modules use from its domain.
+The test checks each type separately. For example, exposing a writer does not expose a record inside it.
+It also checks the review state in the map that a caller passes to `replaceRequestedReviewers`.
 
-An absent pair has count zero. The source check recognizes imports and fully qualified references to inlined constants.
-It can miss indirect calls, dynamic SQL, same-package references and changes that Hibernate flushes without a repository call.
-Check the compiled dependencies, table ownership and transaction tests before you move a write.
-The [target modules](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) are proposed.
+The ArchUnit rule freezes each pair of a caller and a nested type once.
+The list `private-scm-review-members.txt` tracks four links to `RequestedReviewer.ReviewState` and one to `PullRequestReviewComment.Side`.
+The list `legacy-scm-members.txt` tracks the other existing pairs.
+Remove an entry when you remove its last use. Do not add or replace an entry in either list.
+See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) for the proposed modules and the limits of the bytecode check.
 
 Two more counts give estimates and do not affect the check.
 `tables` counts distinct table names in mapping annotations.

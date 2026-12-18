@@ -1,0 +1,83 @@
+package de.tum.cit.aet.hephaestus.architecture;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tngtech.archunit.core.domain.Dependency;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaType;
+import com.tngtech.archunit.lang.ArchCondition;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
+import com.tngtech.archunit.library.freeze.FreezingArchRule;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.springframework.modulith.NamedInterface;
+
+/** Modulith permits access to the open SCM mirror. Naming a writer does not publish its member types. */
+class ScmMemberBoundaryArchTest extends HephaestusArchitectureTest {
+    private static final String DOMAIN = BASE_PACKAGE + ".integration.scm.domain.";
+
+    // The fixtures in ADR 0188 show why we accept three bytecode limits instead of parsing source:
+    // SOURCE annotation arguments, inlined constants and class literals in CLASS-retained type-use annotations.
+    @Test
+    void shouldUseOnlyPublishedScmMembersOutsideTheMirror() {
+        var mirror = ModulithVerificationTest.applicationModules()
+                .getModuleByName("integration.scm")
+                .orElseThrow();
+        var rule = classes().should(new ArchCondition<JavaClass>("use only published SCM members outside the mirror") {
+            private final Set<String> seen = new HashSet<>();
+
+            @Override
+            public void check(JavaClass caller, ConditionEvents events) {
+                if (mirror.contains(caller.getName())) return;
+                for (String link : links(caller)) {
+                    if (seen.add(link)) events.add(SimpleConditionEvent.violated(caller, link));
+                }
+            }
+        });
+        FreezingArchRule.freeze(rule)
+                .persistIn(LegacyBoundaryBaseline.frozen("private-scm-review-members", "legacy-scm-members"))
+                .associateViolationLinesVia(String::equals)
+                .check(classes);
+    }
+
+    static Set<String> links(JavaClass caller) {
+        var direct = caller.getDirectDependenciesFromSelf().stream().map(Dependency::getTargetClass);
+        // The call descriptor erases the review state in Map<User, ReviewState>. The callee retains it.
+        var parameters = caller.getMethodCallsFromSelf().stream()
+                .filter(call -> call.getTargetOwner().getPackageName().startsWith(DOMAIN))
+                .flatMap(call -> call.getTarget().resolveMember().stream())
+                .flatMap(method -> method.getParameterTypes().stream())
+                .map(JavaType::getAllInvolvedRawTypes)
+                .flatMap(Set::stream);
+        String owner = caller.getName().split("[$]", 2)[0].substring(BASE_PACKAGE.length() + 1);
+        return Stream.concat(direct, parameters)
+                .map(JavaClass::getBaseComponentType)
+                .filter(type -> type.isNestedClass() && type.getPackageName().startsWith(DOMAIN))
+                .filter(type -> !type.isAnnotatedWith(NamedInterface.class))
+                .map(type -> owner + " -> " + type.getName().substring(BASE_PACKAGE.length() + 1))
+                .collect(Collectors.toSet());
+    }
+
+    @Test
+    void shouldDistinguishPrivateSiblingsEvenWithATypeAnnotation() {
+        var before = links(classesWithTests.get(Before.class));
+        var after = links(classesWithTests.get(After.class));
+        assertThat(before).singleElement().asString().endsWith("Issue$UnstoredNotes");
+        assertThat(after).singleElement().asString().endsWith("Issue$StateReason");
+        assertThat(links(classesWithTests.get(Annotated.class))).isEqualTo(after);
+    }
+
+    private record Before(Issue.UnstoredNotes notes) {}
+
+    private record After(Issue.StateReason reason) {}
+
+    private record Annotated(Issue.@Nullable StateReason reason) {}
+}

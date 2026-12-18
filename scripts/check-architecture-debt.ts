@@ -5,7 +5,6 @@ import path from "node:path";
 import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
-import { growth, verticalCounts, type JavaSource } from "./lib/vertical-dependencies.ts";
 
 /** Java checks each list against the code. This gate checks the reasons for changes against the base. */
 export const BASELINE_DIRECTORY = "server/application/src/test/resources/architecture";
@@ -67,12 +66,19 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 		return [];
 	}
 	const previous = entries(name, base ?? "");
+	const frozen =
+		base !== undefined &&
+		(name === "private-scm-review-members.txt" || name === "legacy-scm-members.txt");
 	const problems: string[] = [];
 	let total = 0;
 	for (const [key, entry] of entries(name, source)) {
 		total += entry.count;
 		const old = previous.get(key);
-		if ((old === undefined || entry.count > old.count) && entry.reason === "") {
+		if (frozen && (old === undefined || entry.count > old.count)) {
+			problems.push(
+				`${name}:${String(entry.line)}: cannot add or replace a frozen SCM link: ${key}`,
+			);
+		} else if ((old === undefined || entry.count > old.count) && entry.reason === "") {
 			problems.push(
 				`${name}:${String(entry.line)}: ${key} (${String(old?.count ?? 0)} -> ${String(entry.count)}). Append " | " and a one-line reason for this exception.`,
 			);
@@ -198,7 +204,7 @@ function metrics(lean: Leanness): Record<string, number> {
 	return { tables: lean.tables, "core-provider-branches": lean.coreProviderBranches };
 }
 
-function sources(cwd: string): JavaSource[] {
+function sources(cwd: string): { relative: string; source: string }[] {
 	const root = path.join(cwd, SOURCE_ROOT);
 	if (!existsSync(root)) {
 		throw new Error(`Missing Java source root ${root}`);
@@ -209,71 +215,17 @@ function sources(cwd: string): JavaSource[] {
 	}));
 }
 
-// Read the base in one Git process. A text slice would truncate non-ASCII sources
-// because cat-file reports byte counts.
-function baseSources(cwd: string, revision: string): JavaSource[] {
-	const files = git(["ls-tree", "-r", "--name-only", revision, "--", SOURCE_ROOT], cwd)
-		.split("\n")
-		.filter((file) => file.endsWith(".java"));
-	if (files.length === 0) {
-		return [];
-	}
-	const batch = execFileSync("git", ["cat-file", "--batch"], {
-		cwd,
-		env: environmentWithoutGitRepository(),
-		maxBuffer: CAPTURE_LIMIT_BYTES,
-		input: files.map((file) => `${revision}:${file}\n`).join(""),
-	});
-	let cursor = 0;
-	return files.map((file) => {
-		const start = batch.indexOf(10, cursor) + 1;
-		const header = batch.toString("utf8", cursor, start - 1);
-		const size = Number(header.split(" ")[2]);
-		const end = start + size;
-		if (!header.includes(" blob ") || !Number.isSafeInteger(size) || batch[end] !== 10) {
-			throw new Error(`Cannot read ${file} at ${revision}`);
-		}
-		cursor = end + 1;
-		return {
-			relative: file.slice(SOURCE_ROOT.length + 1),
-			source: batch.toString("utf8", start, end),
-		};
-	});
-}
-
-function reportShrinks(
-	previous: ReadonlyMap<string, number>,
-	current: ReadonlyMap<string, number>,
-): void {
-	for (const [key, before] of previous) {
-		const after = current.get(key) ?? 0;
-		if (after < before) {
-			console.log(`${key}: ${String(before)} -> ${String(after)}`);
-		}
-	}
-}
-
 if (import.meta.main) {
 	const cwd = process.cwd();
 	const snapshot = process.argv.includes("--snapshot");
 	const revision = snapshot ? undefined : debtBase(BASELINE_DIRECTORY, cwd);
 	const counts = measure(cwd, revision);
-	const files = sources(cwd);
-	const current = verticalCounts(files);
 	const found = counts.flatMap((count) => count.problems);
-	if (revision !== undefined) {
-		const previous = verticalCounts(baseSources(cwd, revision));
-		found.push(...growth(previous, current));
-		if (!process.argv.includes("--json")) {
-			reportShrinks(previous, current);
-		}
-	}
 	if (snapshot || process.argv.includes("--json")) {
 		console.log(
 			JSON.stringify({
 				...Object.fromEntries(counts.map((count) => [count.baseline, count.total])),
-				...metrics(leanness(files)),
-				...Object.fromEntries([...current].toSorted(([a], [b]) => a.localeCompare(b))),
+				...metrics(leanness(sources(cwd))),
 			}),
 		);
 	} else {

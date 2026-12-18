@@ -53,17 +53,36 @@ Keep one database and the migration history. Move one operation with its callers
 
 ## Consequences
 
-The application can reject a provider-specific dependency before compilation.
+The architecture tier can reject a dependency on an internal type after compilation.
 A move can require a new port and a test of the transaction across it.
-The ownership map has maintenance cost while existing packages contain several responsibilities.
+Each open module needs explicit limits until its callers use only its contracts.
 
 ## Confirmation
 
-`ModulithVerificationTest` verifies declared modules. `ProviderCouplingArchTest` checks source dependencies.
+`ModulithVerificationTest` verifies declared modules. `ProviderCouplingArchTest` counts provider names and item kinds.
 `RepositoryOwnershipArchTest` and `TableOwnershipArchTest` check persistence boundaries.
-`vp run gate:architecture-debt` compares target counts against the branch base.
+`ScmMemberBoundaryArchTest` freezes caller and member type pairs across the open SCM boundary.
+`vp run gate:architecture-debt` compares the debt lists against the branch base.
 The [context map](../contributor/system-design.mdx) describes the current modules.
 Full closure is not enforced yet. Review each remaining open module, event subscription and shared writer before closure.
+
+### Bytecode fixtures
+
+We compiled pairs of small records with Java 25. We changed one nested type while the caller stayed the same.
+We froze the first dependency with ArchUnit 1.5.1 and checked the second against it.
+
+| Change | Result |
+| --- | --- |
+| Replace `Issue.UnstoredNotes` with `Issue.StateReason` in a record | Rejected |
+| Make the same change in `Issue.@Nullable StateReason` | Rejected |
+| Change a class literal in a declaration annotation with class retention | Rejected |
+| Change a class literal in an annotation with source retention | Undetected |
+| Read an inlined integer constant from the other nested type | Undetected |
+| Change the class literal in `Issue.@Tag(Issue.StateReason.class) State` | Undetected |
+
+The last fixture used a type annotation with class retention. The class file retained the annotation.
+ArchUnit imported the declared type only. The first two undetected changes leave no reference to the member type in the caller.
+We accept these limits. A separate source parser would have to resolve Java names and types a second time.
 
 ## Revisit trigger
 

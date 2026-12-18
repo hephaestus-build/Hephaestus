@@ -1,0 +1,6 @@
+# debt: shrink-only
+activity.overview.WorkItemQueryRepository -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | The activity query projects the stored review state.
+integration.scm.github.common.BaseGitHubProcessor -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | The GitHub reviewer map supplies no state for a new request.
+integration.scm.gitlab.pullrequest.GitLabMergeRequestProcessor -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | The webhook applies the reviewer map to the shared pull request.
+integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | Readiness sync reconciles review states in the same map.
+integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor -> integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side | The thread processor passes the side of the diff to the shared thread.
