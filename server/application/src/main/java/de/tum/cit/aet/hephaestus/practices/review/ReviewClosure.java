@@ -181,6 +181,7 @@ class ReviewClosure {
                             : "The review ended before this practice was measured.",
                     at);
         }
+        var byPractice = members.stream().collect(Collectors.groupingBy(ReviewItem::getPracticeId));
         for (var assignment : assignments.lockAssignments(workspaceId, review.getId())) {
             var status = assignment.getStatus();
             if (status == ReviewPracticeStatus.DONE
@@ -194,9 +195,7 @@ class ReviewClosure {
                 assignment.finish();
                 continue;
             }
-            var own = members.stream()
-                    .filter(member -> member.getPracticeId() == assignment.getPracticeId())
-                    .toList();
+            var own = byPractice.getOrDefault(assignment.getPracticeId(), List.of());
             if (own.stream().anyMatch(ReviewItem::producedCandidate)) assignment.finish();
             else
                 assignment.withhold(own.stream()

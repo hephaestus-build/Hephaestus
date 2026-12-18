@@ -46,6 +46,11 @@ public enum CandidateRefusal {
         return wireValue;
     }
 
+    /** The stored reasons of every candidate refusal. */
+    public static Set<String> wireValues() {
+        return WIRE_VALUES;
+    }
+
     /** Whether {@code reason} is the stored reason of a candidate refusal. */
     public static boolean isWireValue(@Nullable String reason) {
         return reason != null && WIRE_VALUES.contains(reason);

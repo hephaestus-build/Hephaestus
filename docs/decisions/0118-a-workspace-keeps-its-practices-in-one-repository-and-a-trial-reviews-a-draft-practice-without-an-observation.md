@@ -334,6 +334,18 @@ This amends decisions 7 and 10 and the write tools in ADR 0110.
 `McpWriteToolsIntegrationTest` checks the version, isolation of trial details and the live definition.
 `PracticeDraftControllerIntegrationTest` checks workspace isolation and stale approval.
 
+## Note of 2026-12-18: a refused candidate counts as tried
+
+The update of 2026-11-22 says that a withheld trial does not count for decision 5.
+This note does not change the decision. It states what "withheld" means there.
+
+- A practice of an item review ends Done when its run produced a candidate observation, also when admission refused that candidate.
+  Such a trial ran the version to the end, so it counts as tried.
+- A practice ends Withheld only when a rule or a failure stopped it before it produced a candidate. Such a trial does not count.
+- A Done practice shows the reason of its refused candidate from the membership. An erasure that removes the membership removes the reason too.
+
+`ResultAdmissionIntegrationTest#shouldFinishTheTrialPracticeExactlyWhenItsRunProducedACandidate` checks each path.
+
 ## Revisit trigger
 
 Revisit when:

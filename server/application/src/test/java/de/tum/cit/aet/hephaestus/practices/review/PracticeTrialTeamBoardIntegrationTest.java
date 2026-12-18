@@ -1177,7 +1177,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A report that an erasure clears after the read read it, and before the read confirms it, shows nothing: the read
-     * confirms that the report is still stored before it shows it.
+     * confirms that the report is still stored before it shows it. That holds also for a clear while the read reads who
+     * may read the report.
      */
     @Test
     void shouldShowNothingOfAReportClearedAfterTheReadReadIt() {
@@ -1189,8 +1190,10 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         String report =
                 owner.queryForObject("SELECT CAST(report AS text) FROM review WHERE id = ?", String.class, trial);
         var clearOnRead = new AtomicBoolean();
+        var reportRead = new AtomicBoolean();
         doAnswer(call -> {
                     var read = storedReport(trial);
+                    reportRead.set(true);
                     // The owner's connection commits the clear on its own, after the read read the report.
                     if (clearOnRead.compareAndSet(true, false))
                         assertThat(owner.update("UPDATE review SET report = NULL WHERE id = ?", trial))
@@ -1214,6 +1217,23 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertThat(overMcp.path("outcome").isNull()).isTrue();
         assertThat(overMcp.path("outcomeRemoved").asBoolean()).isTrue();
         assertThat(overMcp.toString()).doesNotContain(QUOTE);
+
+        owner.update("UPDATE review SET report = CAST(? AS jsonb) WHERE id = ?", report, trial);
+        reportRead.set(false);
+        var clearInRules = new AtomicBoolean(true);
+        doAnswer(call -> {
+                    // The owner's connection commits the clear on its own, while the read reads the person's choice.
+                    if (reportRead.get() && clearInRules.compareAndSet(true, false))
+                        assertThat(owner.update("UPDATE review SET report = NULL WHERE id = ?", trial))
+                                .isOne();
+                    return call.callRealMethod();
+                })
+                .when(suppression)
+                .isAccountSuppressed(eq(account));
+        var clearedWhileRulesRead = trials.get(workspaceId, trial, account);
+        assertThat(clearInRules).isFalse();
+        assertThat(clearedWhileRulesRead.outcome()).isNull();
+        assertThat(clearedWhileRulesRead.outcomeRemoved()).isTrue();
     }
 
     /** Ends the erasure requests as an erasure completes, which ends their freezes. */
@@ -1475,7 +1495,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .isOne();
         assertThat(aiPolicy.refusesTeamWork(workspace(), trial)).isTrue();
         // The claim cancels the trial before any model call; the test stores a report to read the rule for it.
-        completed(started);
+        sealed(started, null);
         assertThat(trials.forClient(workspace(), trial, admin).mayReadDetail()).isFalse();
 
         // Each member's own choice does not decide the team's shared work; the team rule does.
@@ -1682,7 +1702,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
 
     private UUID completed(TrialDTO trial, @Nullable List<QuestionAnswer> answers) {
         sealed(trial, answers);
-        jdbc.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", trial.id());
+        close(trial.id(), ReviewStatus.COMPLETE, null);
         return trial.id();
     }
 

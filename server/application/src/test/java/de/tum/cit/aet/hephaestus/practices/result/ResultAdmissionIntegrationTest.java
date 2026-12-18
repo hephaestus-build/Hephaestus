@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswersDTO;
@@ -67,6 +68,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.practices.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FrozenModel;
@@ -219,6 +221,12 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     PracticeTrialService trials;
+
+    @Autowired
+    ReviewSummaryQueryService summaries;
+
+    @Autowired
+    EndedVersionAssignments endedVersions;
 
     @Autowired
     ReviewItemRepository memberRows;
@@ -853,9 +861,13 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         POLICY_AT_ADMISSION("WITHHELD", "TEAM_AI_NOT_PERMITTED", false),
         REFUSED_AT_STAGING("DONE", null, true),
         POLICY_AT_STAGING("WITHHELD", "TEAM_AI_NOT_PERMITTED", false),
+        // The port that ReviewOutputService.prepareStage records a verification refusal through
+        // (ReviewOutputServiceTest.shouldWithholdAnUnverifiedPracticeThroughTheOneMembershipPort).
         REFUSED_AT_VERIFICATION("DONE", null, true),
         COPY_REFUSED("WITHHELD", "COPY_AUTHORITY_UNAVAILABLE", false),
-        STAGED_AT_CLOSURE("WITHHELD", null, false),
+        VERSION_ENDED("WITHHELD", "VERSION_UNAVAILABLE", false),
+        LISTED_AT_CLOSURE("WITHHELD", "NOT_RUN", false),
+        STAGED_AT_CLOSURE("WITHHELD", "NOT_RUN", false),
         FAILED_IN_THE_RUN("WITHHELD", "EXECUTION_FAILED", false),
         CAPTURE_FAILED("FAILED", "PREPARATION_FAILED", false);
 
@@ -872,15 +884,17 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     /**
      * A trial's practice ends done exactly when its run produced a candidate, kept or refused on any path, and withheld
-     * with its membership's reason otherwise. Once an erasure removed the membership, the trial reads as a removed
-     * outcome on the web and over MCP exactly when it produced one.
+     * with its membership's reason otherwise. A done practice whose candidate was refused shows the refusal's reason,
+     * read from the membership. Once an erasure removed the membership and cleared the report, the practice shows no
+     * reason, and the trial reads as a removed outcome on the web and over MCP exactly when it produced one.
      */
     @ParameterizedTest
     @EnumSource(TrialEnd.class)
     void shouldFinishTheTrialPracticeExactlyWhenItsRunProducedACandidate(TrialEnd end) {
         var pending = admissions.pending(
                 scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        if (end == TrialEnd.POLICY_AT_ADMISSION || end == TrialEnd.POLICY_AT_STAGING) teamAudience(pending);
+        boolean team = end == TrialEnd.POLICY_AT_ADMISSION || end == TrialEnd.POLICY_AT_STAGING;
+        if (team) teamAudience(pending);
         running(pending, 1);
         long ws = pending.review().getWorkspaceId();
         var id = new ReviewAssignmentId(
@@ -913,6 +927,11 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 stageWithAnswers(pending, kept);
                 staging.refuseCopy(ws, pending.jobId(), 1, id);
             }
+            case VERSION_ENDED ->
+                new TransactionTemplate(transactions)
+                        .executeWithoutResult(
+                                status -> endedVersions.withholdEndedVersion(ws, id.reviewId(), pending.jobId(), 1));
+            case LISTED_AT_CLOSURE -> {}
             case FAILED_IN_THE_RUN ->
                 assignments.fail(ws, id, pending.jobId(), ReviewStopReason.EXECUTION_FAILED, "The run failed.");
             case CAPTURE_FAILED ->
@@ -941,18 +960,37 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var practice = admittedAndFinished(pending);
         assertThat(practice.get(0)).isEqualTo(end == TrialEnd.KEPT_AT_ADMISSION);
         assertThat(practice.get(1)).isEqualTo(end.practice);
-        if (end.reason != null) assertThat(practiceReason(pending)).isEqualTo(end.reason);
+        assertThat(practiceReason(pending)).isEqualTo(end.reason);
+        var member = memberStateAndReason(pending);
+        var refusal =
+                end.candidate && end != TrialEnd.KEPT_AT_ADMISSION ? member.substring("WITHHELD ".length()) : null;
+        if (refusal != null)
+            assertThat(CandidateRefusal.isWireValue(refusal)).as(member).isTrue();
+        if (end == TrialEnd.REFUSED_AT_VERIFICATION) assertThat(refusal).isEqualTo("quote_unverified");
+        // A team review may hide its list of practices, so only the other paths read it here.
+        if (!team) assertThat(shownReason(ws, id.reviewId())).isEqualTo(refusal != null ? refusal : end.reason);
         assertThat(jdbc.sql("DELETE FROM review_item WHERE workspace_id = :ws AND review_id = :review")
                         .param("ws", ws)
                         .param("review", id.reviewId())
                         .update())
                 .isOne();
+        // An erasure removes the membership and clears the trial's report.
+        jdbc.sql("UPDATE review SET report = NULL WHERE workspace_id = :ws AND id = :review")
+                .param("ws", ws)
+                .param("review", id.reviewId())
+                .update();
+        if (!team) assertThat(shownReason(ws, id.reviewId())).isEqualTo(end.reason);
         assertThat(trials.get(ws, id.reviewId(), scenarioAccountId).outcomeRemoved())
                 .isEqualTo(end.candidate);
         assertThat(McpTrialFixtures.response(json, trials.forClient(ws, id.reviewId(), scenarioAccountId))
                         .path("outcomeRemoved")
                         .asBoolean())
                 .isEqualTo(end.candidate);
+    }
+
+    /** The reason that the review's list of practices shows for its one practice. */
+    private @Nullable String shownReason(long ws, UUID review) {
+        return summaries.detail(ws, review).practices().getFirst().reason();
     }
 
     private @Nullable String practiceReason(ReviewAdmissionData.Pending pending) {

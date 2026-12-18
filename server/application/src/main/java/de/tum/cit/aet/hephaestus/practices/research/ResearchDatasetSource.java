@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.research;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchSnapshot.BasisRow;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchSnapshot.DecisionRow;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchSnapshot.FeedbackRow;
@@ -14,6 +15,8 @@ import de.tum.cit.aet.hephaestus.practices.research.ResearchSnapshot.ResultRow;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchSnapshot.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchSnapshot.ReviewRow;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchSnapshot.ReviewSubjectRow;
+import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewUsageSnapshot;
 import java.time.Instant;
@@ -135,21 +138,25 @@ class ResearchDatasetSource {
                         row.getUnattributedResults(),
                         Arrays.stream(row.getDevelopers()).boxed().collect(Collectors.toSet())))
                 .toList();
-        var reviewPractices = rows.reviewPractices(workspaceId, accounts, from, to).stream()
-                .map(row -> new ReviewPracticeRow(
-                        row.getReviewId(),
-                        row.getPracticeId(),
-                        row.getPracticeVersionId(),
-                        row.getStatus(),
-                        row.getReason(),
-                        row.getItemsListed(),
-                        row.getListingComplete(),
-                        row.getAssignments(),
-                        row.getListed(),
-                        row.getJudged(),
-                        row.getReused(),
-                        row.getWithheld()))
-                .toList();
+        var reviewPractices =
+                rows.reviewPractices(workspaceId, accounts, from, to, CandidateRefusal.wireValues()).stream()
+                        .map(row -> new ReviewPracticeRow(
+                                row.getReviewId(),
+                                row.getPracticeId(),
+                                row.getPracticeVersionId(),
+                                row.getStatus(),
+                                ReviewPractice.shownReason(
+                                        ReviewPracticeStatus.valueOf(row.getStatus()),
+                                        row.getReason(),
+                                        row.getCandidateRefusal()),
+                                row.getItemsListed(),
+                                row.getListingComplete(),
+                                row.getAssignments(),
+                                row.getListed(),
+                                row.getJudged(),
+                                row.getReused(),
+                                row.getWithheld()))
+                        .toList();
         var items = rows.items(workspaceId, accounts, from, to).stream()
                 .map(row -> new ItemRow(row.getId(), row.getKind()))
                 .toList();

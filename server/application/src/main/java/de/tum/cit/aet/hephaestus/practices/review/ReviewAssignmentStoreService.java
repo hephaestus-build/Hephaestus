@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
-import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
@@ -32,7 +31,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -229,9 +227,7 @@ public class ReviewAssignmentStoreService
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public List<WithheldItem> withholdEndedVersion(long workspaceId, UUID reviewId, UUID jobId, int attempt) {
-        var review = fence.lock(workspaceId, reviewId, jobId, attempt);
-        var assigned = practices.lockAssignments(workspaceId, reviewId).stream()
-                .collect(Collectors.toMap(ReviewPractice::getPracticeId, Function.identity()));
+        fence.lock(workspaceId, reviewId, jobId, attempt);
         var withheld = new ArrayList<WithheldItem>();
         for (var member :
                 items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId, jobId)) {
@@ -242,10 +238,6 @@ public class ReviewAssignmentStoreService
                         ReviewWithholdings.VERSION_UNAVAILABLE,
                         "The submitted version that it reviewed is no longer available.",
                         clock.instant());
-                // Both rows: a practice without a listed assignment would read as finished at the review's end.
-                if (review.getKind() == ReviewKind.ITEM)
-                    Objects.requireNonNull(assigned.get(locked.getPracticeId()))
-                            .withhold(ReviewWithholdings.VERSION_UNAVAILABLE);
                 withheld.add(new WithheldItem(
                         locked.getPracticeId(), locked.getItemId(), ReviewWithholdings.VERSION_UNAVAILABLE));
             }
@@ -265,10 +257,6 @@ public class ReviewAssignmentStoreService
             throw new IllegalStateException("This review no longer accepts withholding.");
         if (message.length() > 1000)
             throw new IllegalArgumentException("Use a withholding detail of at most 1000 characters.");
-        var assignment = practices.lockAssignments(workspaceId, id.reviewId()).stream()
-                .filter(p -> p.getPracticeId() == id.practiceId())
-                .findFirst()
-                .orElseThrow();
         var member = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId())
                 .orElseThrow();
         if (member.getState() != ReviewItemState.LISTED
@@ -285,11 +273,6 @@ public class ReviewAssignmentStoreService
         if (member.getStagedAttempt() != null) {
             member.setStagedAttempt(null);
             payloads.write(workspaceId, id.reviewId(), id.practiceId(), id.itemId(), null);
-        }
-        // The rule of ReviewClosure.closeMembers: a refused candidate was still produced, so its practice is done.
-        if (review.getKind() == ReviewKind.ITEM) {
-            if (member.producedCandidate()) assignment.finish();
-            else assignment.withhold(reason);
         }
     }
 }

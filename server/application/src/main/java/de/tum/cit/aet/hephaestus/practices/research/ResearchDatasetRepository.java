@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.research;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -138,6 +139,10 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
         """, nativeQuery = true)
     List<ReviewSubjectRow> reviewSubjects(long workspaceId, Long[] accounts, Instant from, Instant to);
 
+    /**
+     * Each practice of the window's reviews. {@code candidateRefusal} is the reason of a practice whose run produced
+     * only refused candidates, as {@code ReviewItemRepository.candidateRefusals} reads it.
+     */
     @Query(value = """
         SELECT rp.review_id AS reviewId, rp.practice_id AS practiceId, rp.practice_version_id AS practiceVersionId, rp.status, rp.reason,
                rp.items_listed AS itemsListed, rp.listing_complete AS listingComplete,
@@ -145,7 +150,10 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
                count(a.item_id) FILTER (WHERE a.state = 'LISTED') AS listed,
                count(a.item_id) FILTER (WHERE a.state = 'JUDGED') AS judged,
                count(a.item_id) FILTER (WHERE a.state = 'REUSED') AS reused,
-               count(a.item_id) FILTER (WHERE a.state = 'WITHHELD') AS withheld
+               count(a.item_id) FILTER (WHERE a.state = 'WITHHELD') AS withheld,
+               CASE WHEN count(a.item_id) FILTER (WHERE a.state IN ('JUDGED', 'REUSED', 'TRIED')) = 0
+                    THEN min(a.reason) FILTER (WHERE a.state = 'WITHHELD' AND a.reason IN (:refusals))
+               END AS candidateRefusal
           FROM review_practice rp
           LEFT JOIN review_item a ON a.workspace_id = rp.workspace_id AND a.review_id = rp.review_id
                                  AND a.practice_id = rp.practice_id
@@ -155,7 +163,8 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
          GROUP BY rp.review_id, rp.practice_id, rp.practice_version_id, rp.status, rp.reason,
                   rp.items_listed, rp.listing_complete
         """, nativeQuery = true)
-    List<ReviewPracticeRow> reviewPractices(long workspaceId, Long[] accounts, Instant from, Instant to);
+    List<ReviewPracticeRow> reviewPractices(
+            long workspaceId, Long[] accounts, Instant from, Instant to, Collection<String> refusals);
 
     @Query(value = """
         SELECT i.id, i.kind FROM item i
@@ -339,6 +348,9 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
 
         @Nullable
         String getReason();
+
+        @Nullable
+        String getCandidateRefusal();
 
         @Nullable
         Integer getItemsListed();
