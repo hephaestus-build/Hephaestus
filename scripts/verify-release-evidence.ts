@@ -474,8 +474,15 @@ function command(commandName: string, args: string[], capture = false, cwd?: str
 	return result.stdout;
 }
 
-/** Authenticate the evidence bytes before archived policy, advisory or native file identities are read. */
-export function verifyEvidenceChecksums(directory: string, release: string): Set<string> {
+/**
+ * Authenticate the evidence bytes before archived policy, advisory or native file identities are read. A partial
+ * download checks only the files present. Its reader then requires each file it reads to be covered.
+ */
+export function verifyEvidenceChecksums(
+	directory: string,
+	release: string,
+	partial = false,
+): Set<string> {
 	const checksums = path.resolve(directory, "SHA256SUMS");
 	const bundle = `${checksums}.sigstore.json`;
 	if (!existsSync(bundle)) {
@@ -495,7 +502,12 @@ export function verifyEvidenceChecksums(directory: string, release: string): Set
 		],
 		true,
 	);
-	command("sha256sum", ["-c", "SHA256SUMS"], true, directory);
+	command(
+		"sha256sum",
+		["-c", ...(partial ? ["--ignore-missing"] : []), "SHA256SUMS"],
+		true,
+		directory,
+	);
 	const files = new Set<string>();
 	for (const line of readFileSync(checksums, "utf8").trimEnd().split("\n")) {
 		const file = /^[a-f0-9]{64} [ *](?<file>[A-Za-z0-9][A-Za-z0-9._-]*)$/u.exec(line)?.groups?.file;
