@@ -255,6 +255,10 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                                 + " admin opens it in Practice setup and sets Reviewed by to Hephaestus. For a"
                                 + " practice edited in the practice repository, change or restore its folder there"
                                 + " and sync the repository, or choose Edit in Hephaestus on the practice first.");
+        assertThat(problem)
+                .extractingByKey("label")
+                .extracting("code")
+                .isEqualTo("review.refused.setup-practices-stopped");
         assertThat(reviewsOf(version)).isEmpty();
         assertThat(setupPractices(setup)).containsExactly(practiceId, other);
     }

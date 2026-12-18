@@ -190,7 +190,7 @@ public class ReviewServiceImpl implements ReviewService {
             if (unavailable.code() != ItemCaptureCode.OCCASION_EVIDENCE_UNAVAILABLE) throw unavailable;
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    "The occasion kept no record of the work as it was.",
+                    ReviewRefusal.OCCASION_EVIDENCE_UNAVAILABLE,
                     ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE,
                     unavailable);
         }

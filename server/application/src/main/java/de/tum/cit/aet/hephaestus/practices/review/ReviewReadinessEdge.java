@@ -118,7 +118,7 @@ class ReviewReadinessEdge {
         if (selected.isEmpty() && !waiting.isEmpty())
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    "Every selected practice has feedback mode Off and waits for a milestone of the work.",
+                    ReviewRefusal.FEEDBACK_MODE_OFF,
                     ReviewRequestReason.FEEDBACK_MODE_OFF);
         if (occasions.stream().anyMatch(name -> itemOptions.occasion(kind, name) == OccasionKind.MILESTONE))
             return selected;
@@ -132,7 +132,7 @@ class ReviewReadinessEdge {
         if (pending.isEmpty())
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    "Every selected practice already has a current result.",
+                    ReviewRefusal.ALREADY_CURRENT,
                     ReviewRequestReason.ALREADY_CURRENT);
         return pending;
     }

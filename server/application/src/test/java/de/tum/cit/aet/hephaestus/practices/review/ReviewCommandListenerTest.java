@@ -74,7 +74,7 @@ class ReviewCommandListenerTest extends BaseUnitTest {
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
                 .thenThrow(new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                        "Hephaestus does not review work by bots.",
+                        ReviewRefusal.BOT_WORK,
                         ReviewRequestReason.BOT_REVIEWER));
 
         listener.on(command(ADDRESS));
@@ -87,7 +87,7 @@ class ReviewCommandListenerTest extends BaseUnitTest {
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
                 .thenThrow(new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
-                        "No AI review can start now.",
+                        ReviewRefusal.OWN_AI_CHOICE,
                         ReviewRequestReason.MEMBER_AI_DECLINED));
 
         listener.on(command(ADDRESS));

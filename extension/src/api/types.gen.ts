@@ -20892,13 +20892,17 @@ export type RequestHostReviewErrors = {
 	 */
 	409: ProblemDetail;
 	/**
-	 * The version was withdrawn or has expired, or the workspace reviews no such work now
+	 * The version was withdrawn or has expired, or the workspace reviews no such work now. The problem type (review-refused or work-unreadable) and the label code name the cause, such as review.refused.version-ended or review.refused.team-ai-not-permitted. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
 	 * The member's review requests or the workspace's AI budget are used up. Retry-After, where present, says when to ask again.
 	 */
 	429: ProblemDetail;
+	/**
+	 * Hephaestus could not read the version (work-unreadable). Another attempt may pass, and no time is known
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -23736,9 +23740,17 @@ export type StartPracticeTrialData = {
 
 export type StartPracticeTrialErrors = {
 	/**
-	 * Hephaestus cannot try this version on this item (trial-refused). The label code names the cause: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. Accept codes that the client does not know
+	 * The practice, the version or the item does not exist in this workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable or work-unreadable.source-too-large. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
+	/**
+	 * Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready, work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt may pass, and no time is known
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -24866,6 +24878,14 @@ export type RequestReviewData = {
 
 export type RequestReviewErrors = {
 	/**
+	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable or work-unreadable.source-too-large. Accept codes that the client does not know
+	 */
+	422: ProblemDetail;
+	/**
+	 * Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready, work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt may pass, and no time is known
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -24879,7 +24899,7 @@ export type RequestReviewError = RequestReviewErrors[keyof RequestReviewErrors];
 
 export type RequestReviewResponses = {
 	/**
-	 * OK
+	 * What happened to the request, and the review that it started
 	 */
 	200: ReviewRequestOutcome;
 };
@@ -28608,13 +28628,17 @@ export type RequestTeamReviewErrors = {
 	 */
 	409: ProblemDetail;
 	/**
-	 * The version was withdrawn or has expired, or the workspace reviews no such work now
+	 * The version was withdrawn or has expired, or the workspace reviews no such work now. The problem type (review-refused or work-unreadable) and the label code name the cause, such as review.refused.version-ended or review.refused.team-ai-not-permitted. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
 	 * The caller's hourly requests or the workspace's AI budget are used up
 	 */
 	429: ProblemDetail;
+	/**
+	 * Hephaestus could not read the version (work-unreadable). Another attempt may pass, and no time is known
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

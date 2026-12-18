@@ -88,7 +88,10 @@ public class TeamReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "422",
-            description = "The version was withdrawn or has expired, or the workspace reviews no such work now",
+            description = "The version was withdrawn or has expired, or the workspace reviews no such work now. The"
+                    + " problem type (review-refused or work-unreadable) and the label code name the cause, such as"
+                    + " review.refused.version-ended or review.refused.team-ai-not-permitted. Accept codes that the"
+                    + " client does not know",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -103,6 +106,14 @@ public class TeamReviewController {
     @ApiResponse(
             responseCode = "429",
             description = "The caller's hourly requests or the workspace's AI budget are used up",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "Hephaestus could not read the version (work-unreadable). Another attempt may pass, and"
+                    + " no time is known",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

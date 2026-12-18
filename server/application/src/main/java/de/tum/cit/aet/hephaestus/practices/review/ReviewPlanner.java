@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
@@ -52,8 +53,6 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ReviewPlanner {
-    private static final String CANNOT_TRY = "Hephaestus cannot try this practice on this work now.";
-
     private final ReviewRepository reviews;
     private final ReviewItemRepository memberships;
     private final PracticeRepository practices;
@@ -101,10 +100,10 @@ class ReviewPlanner {
         if (request.kind() == ReviewKind.SCAN) {
             if (!coverage.admitsRepositoryItem(workspace, ref.itemId()))
                 throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "The repository is outside the review scope.");
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.REPOSITORY_OUT_OF_SCOPE);
             if (!items.isScanScope(ref.kind()))
                 throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "Select a repository for a scan.");
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.SCAN_NEEDS_REPOSITORY);
             selected = practices.findByWorkspaceId(request.workspaceId()).stream()
                     .filter(p -> {
                         var d = json.convertValue(p.getCurrentVersion().getDefinition(), PracticeDefinition.class);
@@ -121,18 +120,19 @@ class ReviewPlanner {
                     .sorted(Comparator.comparing(Practice::getId))
                     .toList();
         } else if (request.origin() == ReviewOrigin.TRIAL) {
-            // Loaded by its id, as a draft practice is loaded nowhere else; the trial tries the version it names.
+            // Loaded by its id, as a draft practice is loaded nowhere else; the trial tries the version it names. A
+            // practice deleted since the trial named it answers as a practice that never existed.
+            long practiceId = request.practiceIds().getFirst();
             var practice = practices
-                    .findById(request.practiceIds().getFirst())
-                    .orElseThrow(() -> new ReviewRequestRejected(
-                            ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "Select a practice of this workspace."));
+                    .findById(practiceId)
+                    .orElseThrow(() -> new EntityNotFoundException("Practice", practiceId));
             selected = switch (gate.trial(workspace, pinned, practice, version(request, practice))) {
                 case GateDecision.Skip skip -> {
                     var refusal = skip.trialRefusal();
                     throw refusal != null
                             ? ReviewRequestRejected.trialRefused(refusal)
                             : new ReviewRequestRejected(
-                                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.reason(), skip.eventReason());
+                                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.refusal(), skip.eventReason());
                 }
                 case GateDecision.Run run -> run.matchedPractices();
             };
@@ -148,7 +148,7 @@ class ReviewPlanner {
                 case GateDecision.Skip skip ->
                     throw new ReviewRequestRejected(
                             ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                            "No practice can review this item.",
+                            ReviewRefusal.NO_PRACTICE,
                             skip.eventReason());
                 case GateDecision.Run run -> run.matchedPractices();
             };
@@ -163,7 +163,7 @@ class ReviewPlanner {
                                         .toList()
                                         .containsAll(request.practiceIds()))))
             throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "Select eligible practices from this workspace.");
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.PRACTICES_NOT_ELIGIBLE);
         var checksOfItem =
                 request.kind() == ReviewKind.ITEM ? items.checks(ref.kind()).orElse(null) : null;
         var checksSource = checksOfItem == null ? null : checksOfItem.source();
@@ -183,10 +183,11 @@ class ReviewPlanner {
         // A scan lists the files of its commit for its file practices; without one it has nothing to list.
         if (request.kind() == ReviewKind.SCAN && planned.stream().noneMatch(p -> p.level() == PracticeLevel.MEMBER))
             throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "A scan reviews at least one practice per file.");
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.SCAN_NEEDS_FILE_PRACTICE);
         // A trial with nothing to try would end at once; it is refused instead, with the reason it could not run.
         if (request.origin() == ReviewOrigin.TRIAL && planned.getFirst().reason() != null) {
-            var refusal = new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, CANNOT_TRY);
+            var refusal =
+                    new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.CANNOT_TRY);
             refusal.getBody().setProperty("withheldReason", planned.getFirst().reason());
             throw refusal;
         }
@@ -225,7 +226,7 @@ class ReviewPlanner {
             checks.put("ref", branch);
             if (request.scanRef() != null && !request.scanRef().equals(branch)) {
                 var refusal = new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.REF_UNSUPPORTED, "Only the default branch supports scans.");
+                        ReviewRequestRejected.Reason.REF_UNSUPPORTED, ReviewRefusal.DEFAULT_BRANCH_ONLY);
                 refusal.getBody().setProperty("supportedRef", branch);
                 throw refusal;
             }
@@ -252,10 +253,7 @@ class ReviewPlanner {
         boolean trial = request.origin() == ReviewOrigin.TRIAL;
         var refusal = new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
-                ownChoice
-                        ? "No AI review can start now, because your AI choice does not allow one."
-                                + " You can change it under Your AI choice in User settings."
-                        : trial ? CANNOT_TRY : "No practice can review this item.",
+                ownChoice ? ReviewRefusal.OWN_AI_CHOICE : trial ? ReviewRefusal.CANNOT_TRY : ReviewRefusal.NO_PRACTICE,
                 ReviewRequestReason.MEMBER_AI_DECLINED);
         if (ownChoice) refusal.getBody().setProperty("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name());
         else if (trial) refusal.getBody().setProperty("withheldReason", ReviewWithholdings.ROLE_UNAVAILABLE);
@@ -266,15 +264,19 @@ class ReviewPlanner {
         return json.convertValue(version.getDefinition(), PracticeDefinition.class);
     }
 
-    /** The version that the request measures: the current one, or for a trial the version it names. */
+    /**
+     * The version that the request measures: the current one, or for a trial the version it names. A version of
+     * another practice or another workspace answers as a practice that does not exist, so the answer tells nothing of
+     * where the version is.
+     */
     PracticeVersion version(ReviewRequest request, Practice practice) {
-        var id = request.practiceVersionId();
-        if (id == null) return practice.getCurrentVersion();
+        var named = request.practiceVersionId();
+        if (named == null) return practice.getCurrentVersion();
+        long id = named;
         return practiceVersions
                 .findByIdAndWorkspaceId(id, request.workspaceId())
                 .filter(version -> Objects.equals(version.getPractice().getId(), practice.getId()))
-                .orElseThrow(() -> new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "Select a version of this practice."));
+                .orElseThrow(() -> new EntityNotFoundException("Practice", id));
     }
 
     /** An optional read of the checks never waits: the practice judges without them, as it would with none. */
@@ -352,8 +354,8 @@ class ReviewPlanner {
         throw new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
                 refusal == ReviewRequestReason.OUT_OF_REVIEW_SCOPE
-                        ? "This work or this person is outside the workspace’s review scope."
-                        : "Hephaestus does not review work by bots.",
+                        ? ReviewRefusal.OUT_OF_REVIEW_SCOPE
+                        : ReviewRefusal.BOT_WORK,
                 refusal);
     }
 
