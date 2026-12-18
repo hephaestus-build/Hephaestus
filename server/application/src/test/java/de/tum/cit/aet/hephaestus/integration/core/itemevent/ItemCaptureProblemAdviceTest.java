@@ -127,7 +127,9 @@ class ItemCaptureProblemAdviceTest extends BaseUnitTest {
         try {
             var cause = new IllegalArgumentException("Unexpected character: 'private words of the work'");
             answer = advice.handle(new ItemCaptureException(
-                    ItemCaptureCode.STORED_RECORD_INVALID, "Retained occasion evidence is unreadable: eventId=9", cause));
+                    ItemCaptureCode.STORED_RECORD_INVALID,
+                    "Retained occasion evidence is unreadable: eventId=9",
+                    cause));
         } finally {
             logger.detachAppender(appender);
         }
@@ -136,12 +138,15 @@ class ItemCaptureProblemAdviceTest extends BaseUnitTest {
         assertThat(answer.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER)).isFalse();
         var code = MentoringCopy.code("work-unreadable.", ItemCaptureCode.STORED_RECORD_INVALID);
         assertWorkUnreadable(answer.getBody(), code);
-        assertThat(MentoringCopy.text(code)).isEqualTo("Hephaestus cannot read this work, because its saved record of the work is not valid. Another attempt does not help.");
+        assertThat(MentoringCopy.text(code))
+                .isEqualTo(
+                        "Hephaestus cannot read this work, because its saved record of the work is not valid. Another attempt does not help.");
         var line = appender.list.getFirst();
         assertThat(line.getLevel()).isEqualTo(Level.ERROR);
         assertThat(line.getThrowableProxy()).isNull();
         assertThat(line.getKeyValuePairs())
-                .anySatisfy(pair -> assertThat(pair.value).isEqualTo("Retained occasion evidence is unreadable: eventId=9"))
+                .anySatisfy(
+                        pair -> assertThat(pair.value).isEqualTo("Retained occasion evidence is unreadable: eventId=9"))
                 .noneSatisfy(pair -> assertThat(String.valueOf(pair.value)).contains("private words"));
         assertThat(meters.get(IntegrationCoreMetrics.PRACTICE_REVIEW_REFUSED)
                         .tag("phase", "submission")

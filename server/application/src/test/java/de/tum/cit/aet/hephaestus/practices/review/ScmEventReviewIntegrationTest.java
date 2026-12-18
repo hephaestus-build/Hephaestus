@@ -2234,7 +2234,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     void shouldWithholdAnOccasionWhoseRetainedRecordNamesOtherWork(String path) {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
-        // The record still reads, but it names other work, at its top or in its work: a corrupt record that only a repair
+        // The record still reads, but it names other work, at its top or in its work: a corrupt record that only a
+        // repair
         // helps.
         jdbc.update(
                 "UPDATE item_event SET evidence = jsonb_set(evidence, CAST(? AS text[]), '0') WHERE id = ?",
@@ -2284,7 +2285,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     void shouldWithholdAPinnedOccasionWhoseRetainedRecordPinsNoVersion() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
-        // The record reads as an unpinned one, while the ledger pinned the occasion: a corrupt record that only a repair
+        // The record reads as an unpinned one, while the ledger pinned the occasion: a corrupt record that only a
+        // repair
         // helps. A manual request still captures the current work.
         jdbc.update(
                 "UPDATE item_event SET evidence = jsonb_set(jsonb_set(jsonb_set(evidence, '{itemVersion}', 'null'),"

@@ -54,7 +54,9 @@ public class ItemCaptureProblemAdvice {
                                 .addKeyValue("error.message", capture.getMessage())
                                 .addKeyValue(
                                         "exception.cause.type",
-                                        cause == null ? "none" : cause.getClass().getName())
+                                        cause == null
+                                                ? "none"
+                                                : cause.getClass().getName())
                         : log.atInfo();
         line.addKeyValue("event.name", "request.work_unreadable")
                 .addKeyValue("capture.code", code.name())

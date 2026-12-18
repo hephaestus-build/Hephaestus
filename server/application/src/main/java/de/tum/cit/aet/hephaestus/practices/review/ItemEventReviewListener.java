@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.integration.core.api.OccasionSettlement;
-import de.tum.cit.aet.hephaestus.integration.core.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventState;
@@ -25,7 +24,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -65,7 +63,6 @@ public class ItemEventReviewListener {
     private final ReviewStart starts;
     private final ReviewFreshness freshness;
     private final ApplicationEventPublisher publisher;
-    private final MeterRegistry meters;
 
     /**
      * Each step that can fetch from the provider runs with no transaction: the stale results' source reads, and the
@@ -216,17 +213,8 @@ public class ItemEventReviewListener {
             refusal = stopped;
         }
         var settlement = settlement(refusal);
-        if (refusal instanceof ItemCaptureException invalid && invalid.code() == ItemCaptureCode.STORED_RECORD_INVALID) {
-            // Only a repair of the record helps. The message names the record by its id; its cause can quote it.
-            log.error(
-                    "A stored record of the work is invalid, so the occasion is withheld: workspaceId={}, itemId={},"
-                            + " eventId={}, record={}",
-                    workspaceId,
-                    itemId,
-                    newest.id(),
-                    invalid.getMessage());
-            ReviewRefusalRecorder.record(meters, "submission", invalid.code().name());
-        }
+        if (refusal instanceof ItemCaptureException invalid && invalid.code() == ItemCaptureCode.STORED_RECORD_INVALID)
+            events.reportInvalidRecord(workspaceId, itemId, newest.id(), invalid);
         transactions.run(() -> {
             lockWorkspace(workspaceId);
             var ids = window.stream().map(ItemEventService.Open::id).collect(Collectors.toSet());

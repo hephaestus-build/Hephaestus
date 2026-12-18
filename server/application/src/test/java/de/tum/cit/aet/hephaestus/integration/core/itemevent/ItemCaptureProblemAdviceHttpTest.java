@@ -61,7 +61,10 @@ class ItemCaptureProblemAdviceHttpTest extends BaseUnitTest {
                 .andExpect(jsonPath("$.type")
                         .value(ProblemType.WORK_UNREADABLE.uri().toString()))
                 .andExpect(jsonPath("$.label.code").value(label))
-                .andExpect(jsonPath("$.detail").value("Hephaestus cannot read this work, because its saved record of the work is not valid. Another attempt does not help."));
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value(
+                                        "Hephaestus cannot read this work, because its saved record of the work is not valid. Another attempt does not help."));
     }
 
     @ParameterizedTest

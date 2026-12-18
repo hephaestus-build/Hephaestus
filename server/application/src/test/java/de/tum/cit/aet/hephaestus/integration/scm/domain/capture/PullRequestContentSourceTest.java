@@ -1185,8 +1185,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             byte[] small = Objects.requireNonNull(provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF))
                     .files()
                     .get(PullRequestContentSource.COMMITS_FILE));
-            int overhead = objectMapper
-                            .writeValueAsBytes(
+            int overhead = objectMapper.writeValueAsBytes(
                                     objectMapper.readTree(small).path("commits").path(0))
                             .length
                     - 1;

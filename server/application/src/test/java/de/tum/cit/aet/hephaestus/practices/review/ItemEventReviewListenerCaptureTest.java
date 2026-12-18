@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,7 +18,6 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventView;
-import de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
@@ -34,7 +32,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -70,7 +67,6 @@ class ItemEventReviewListenerCaptureTest {
     private final PracticeItemOptions itemOptions = mock(PracticeItemOptions.class);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final UUID occasion = UUID.randomUUID();
-    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     private final ItemEventReviewListener listener = new ItemEventReviewListener(
             events,
@@ -84,8 +80,7 @@ class ItemEventReviewListenerCaptureTest {
             transactions,
             mock(ReviewStart.class),
             mock(ReviewFreshness.class),
-            mock(ApplicationEventPublisher.class),
-            meters);
+            mock(ApplicationEventPublisher.class));
 
     @ParameterizedTest
     @CsvSource({
@@ -107,19 +102,29 @@ class ItemEventReviewListenerCaptureTest {
     }
 
     @Test
-    void shouldCountAnInvalidStoredRecordAsARefusedSubmissionWhenItWithholdsTheOccasion() {
+    void shouldReportAnInvalidStoredRecordWhenItWithholdsTheOccasion() {
         offer(ItemCaptureCode.STORED_RECORD_INVALID);
 
         listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
 
-        assertThat(meters.counter(
-                                IntegrationCoreMetrics.PRACTICE_REVIEW_REFUSED,
-                                "phase",
-                                "submission",
-                                "reason",
-                                "STORED_RECORD_INVALID")
-                        .count())
-                .isEqualTo(1.0);
+        verify(events)
+                .reportInvalidRecord(
+                        eq(WORKSPACE),
+                        eq(ITEM),
+                        eq(occasion),
+                        argThat(invalid -> invalid.code() == ItemCaptureCode.STORED_RECORD_INVALID));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ItemCaptureCode.class,
+            names = {"VERSION_UNAVAILABLE", "OCCASION_EVIDENCE_UNAVAILABLE", "UNREADABLE_FILE_KIND"})
+    void shouldReportNoRecordForAnotherWithheldOccasion(ItemCaptureCode code) {
+        offer(code);
+
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+
+        verify(events, never()).reportInvalidRecord(anyLong(), anyLong(), any(), any());
     }
 
     @ParameterizedTest

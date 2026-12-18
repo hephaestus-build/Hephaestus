@@ -79,14 +79,16 @@ class TeamItemSourceTest extends BaseUnitTest {
     void shouldRefuseStoredLinesWithAGapRatherThanMoveACitation() {
         stored(new Line("main", "MAIN", "[]", "First", 1, 1), new Line("main", "MAIN", "[]", "Third", 3, 3));
 
-        assertStoredRecordInvalid(() -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
+        assertStoredRecordInvalid(
+                () -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
     }
 
     @Test
     void shouldRefuseAnElementWhoseTextHasMoreLinesThanItsStoredRange() {
         stored(new Line("main", "MAIN", "[]", "First\nSecond", 1, 1));
 
-        assertStoredRecordInvalid(() -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
+        assertStoredRecordInvalid(
+                () -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
     }
 
     @Test
@@ -107,7 +109,8 @@ class TeamItemSourceTest extends BaseUnitTest {
     void shouldRefuseASnapshotKeyThatCannotNameAFile() {
         stored(new Line("../main", "MAIN", "[]", "Board", 1, 1));
 
-        assertStoredRecordInvalid(() -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
+        assertStoredRecordInvalid(
+                () -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
     }
 
     @Test
