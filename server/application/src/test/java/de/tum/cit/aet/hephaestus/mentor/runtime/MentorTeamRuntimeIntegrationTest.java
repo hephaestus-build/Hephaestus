@@ -605,7 +605,8 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                     .as("the waiting run holds no lock on the workspace row")
                     .isEqualTo(1);
         });
-        assertThat(read.get(10, TimeUnit.SECONDS)).isNotNull();
+        // The probe is the proof; after the release the read only has to finish without an error.
+        assertThat(read).succeedsWithin(Duration.ofSeconds(10));
     }
 
     /** The pass lists a team while it has a live request or a sealed review that waits, in order, after a cursor. */

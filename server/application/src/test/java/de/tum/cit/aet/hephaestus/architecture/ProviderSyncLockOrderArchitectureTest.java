@@ -46,6 +46,10 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> ADMITS_A_HUMAN = Set.of("ensureHuman", "claim");
 
+    private static final String IDENTITY_KEY_LOCK = "de.tum.cit.aet.hephaestus.core.auth.IdentityKeyLock";
+
+    private static final Set<String> HOLDS_KEYS = Set.of("holdBeforeEnsuring", "ensureHuman", "claim");
+
     private static final Set<String> COPY_FENCE_WAITS =
             Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");
 
@@ -97,8 +101,9 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
      * account rows. An erasure admission holds the copy fence while it waits for a person's key, and a member sync holds
      * keys and the workspace while it waits for the accounts that it lists. A method that takes two of them in the other
      * order can close a cycle with them (#6803). Each rule sees a lock that the method takes, by a call or a method
-     * reference, itself or in a method that one of its calls runs. Two locks on one line are not ordered here, and a
-     * try-lock of the copy fence never waits.
+     * reference, itself or in a method that one of its calls runs, and the named entry points of keys and provider
+     * syncs. It orders locks by line, not by path: two locks on one line, or on two branches of a callee, are not
+     * ordered here. A try-lock of the copy fence never waits. The rules are a ratchet, not a proof.
      */
     @Test
     @DisplayName("a method locks no workspace row after an account row")
@@ -108,7 +113,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                         "an account row lock",
                         access -> locks(access, AccountRepository.class),
                         "workspace row lock",
-                        access -> locks(access, WorkspaceRepository.class)))
+                        ProviderSyncLockOrderArchitectureTest::locksAWorkspace))
                 .because("a member sync holds the workspace and then waits for the account rows (#6803)")
                 .check(classes);
     }
@@ -119,7 +124,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
         methods()
                 .should(takeNoLockAfter(
                         "a workspace row lock",
-                        access -> locks(access, WorkspaceRepository.class),
+                        ProviderSyncLockOrderArchitectureTest::locksAWorkspace,
                         "copy fence wait",
                         ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence))
                 .because("an erasure holds the copy fence while it waits for a person's key, and a member sync holds"
@@ -186,8 +191,24 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 && COPY_FENCE_WAITS.contains(access.getName());
     }
 
+    /**
+     * A hold of a person's key: the write fence, or an entry point that holds keys before it returns. The entry points
+     * are named because their fence sits two or three calls deep, beyond the one call that the rules follow.
+     */
     private static boolean keyHold(JavaCodeUnitAccess<?> access) {
-        return access.getTargetOwner().isAssignableTo(PersonDataWriteFence.class);
+        JavaClass owner = access.getTargetOwner();
+        String name = access.getName();
+        return owner.isAssignableTo(PersonDataWriteFence.class)
+                || owner.getName().equals(IDENTITY_KEY_LOCK)
+                || (owner.isAssignableTo(PeopleRegistry.class) && HOLDS_KEYS.contains(name))
+                || (owner.isEquivalentTo(ProviderSyncLocks.class) && name.startsWith("lock"));
+    }
+
+    /** A workspace row lock, or a provider sync's lock, which locks the workspace two calls deep. */
+    private static boolean workspaceLock(JavaCodeUnitAccess<?> access) {
+        return rowLock(access, WorkspaceRepository.class)
+                || (access.getTargetOwner().isEquivalentTo(ProviderSyncLocks.class)
+                        && access.getName().startsWith("lock"));
     }
 
     private static int firstLine(JavaCodeUnit unit, Predicate<JavaCodeUnitAccess<?>> lock) {
@@ -201,6 +222,11 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     /** Whether the access row-locks the repository's table, or runs a method that does. */
     private static boolean locks(JavaCodeUnitAccess<?> access, Class<?> repository) {
         return reaches(access, inner -> rowLock(inner, repository));
+    }
+
+    /** Whether the access locks a workspace row, or runs a method that does. */
+    private static boolean locksAWorkspace(JavaCodeUnitAccess<?> access) {
+        return reaches(access, ProviderSyncLockOrderArchitectureTest::workspaceLock);
     }
 
     private static boolean reaches(JavaCodeUnitAccess<?> access, Predicate<JavaCodeUnitAccess<?>> lock) {

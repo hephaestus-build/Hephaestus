@@ -179,6 +179,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   It does not lock the account row of a person being erased, because the erasure's steps hold that row.
   It reads that status under the people's keys, and an erasure admission takes those keys exclusive first.
   Each erasure step locks its workspaces before the account rows of the person and the administrator.
+  The personal space step is the one exception, because the erasure suspended that workspace first.
   So do a team join, a submission, a withdrawal, a team mentor run and the claim of an unclaimed account.
   `ProviderSyncLocks` states this order in one place.
   The copy fence comes before the workspace too.
