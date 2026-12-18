@@ -435,7 +435,7 @@ The chart script `files/database-roles.sh` sets up the owner and the application
 Both SQL files need `psql` 15 or later and PostgreSQL 16 or later, and they stop with a message on an older version.
 `scram-sha-256.pl` needs Perl 5.10 or later with the module `Digest::SHA`.
 On RHEL and its minimal images, install the package `perl-Digest-SHA`.
-Hephaestus itself needs PostgreSQL 18 ([External database](./external-database#before-you-start)).
+Hephaestus itself needs PostgreSQL 18 or 19 ([External database](./external-database#before-you-start)).
 
 `database-roles.sql` is idempotent:
 

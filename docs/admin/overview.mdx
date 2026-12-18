@@ -26,7 +26,7 @@ People who change the code need the [Contributor guide](/contributor/overview).
 | --- | --- | --- |
 | Cluster | Use the signed Helm chart on a Kubernetes version supported upstream at release (1.35 minimum) or on one Linux host with the pinned k3s. | [Cluster requirements](./helm-chart#supported-clusters), [compatibility policy](./compatibility-policy#supported-deployment), [Kubernetes](./kubernetes), [k3s](./k3s), [managed cluster](./managed-cluster) |
 | Capacity | One host with practice reviews needs 4 vCPU, 16 GiB of memory, and 150 GiB of disk. | [Sizing and scaling](./sizing) |
-| Database | Use the bundled PostgreSQL 18 or operate an external PostgreSQL 18 with the required extensions. | [External database](./external-database) |
+| Database | Use the bundled PostgreSQL or operate an external PostgreSQL 19 or 18 with the required extensions. | [External database](./external-database) |
 | Review sandboxes | Review Pods need a restricted namespace, a compatible runtime, enforced NetworkPolicy, and encrypted node storage. | [Sandbox prerequisites](./sandboxes#sandbox-prerequisites) |
 | GitHub | The GitHub App needs read access to sync work and write access to deliver feedback. | [Full GitHub App permissions](./github-app-permissions) |
 | GitLab access | Connect one gitlab.com or self-managed instance. Use `read_user` for OAuth and an Owner group token with `api` for the workspace. | [Connect GitLab](./connect-gitlab), [Create a workspace](/user/workspace#create-a-workspace) |
