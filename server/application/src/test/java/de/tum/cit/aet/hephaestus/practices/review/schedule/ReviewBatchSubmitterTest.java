@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.practices.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchOrigin;
@@ -123,7 +124,10 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
         var batch = batch();
         var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null, null);
         when(items.find(1, 7)).thenReturn(Optional.of(ref));
-        when(reviews.request(ArgumentMatchers.any())).thenThrow(new ReviewRequestRejected(reason, "Unavailable"));
+        var refusal = reason == ReviewRequestRejected.Reason.MEMBER_AI_DECLINED
+                ? new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE)
+                : new ReviewRequestRejected(reason, "Unavailable");
+        when(reviews.request(ArgumentMatchers.any())).thenThrow(refusal);
         return submitter.offer(batch, 7, null);
     }
 }

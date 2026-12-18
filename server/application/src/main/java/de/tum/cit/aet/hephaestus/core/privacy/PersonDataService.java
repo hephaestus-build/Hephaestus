@@ -321,8 +321,8 @@ public class PersonDataService {
     }
 
     private @Nullable PersonDataRequest admitAccount(long accountId) {
-        PersonScope person = scopes.resolve(accountId, List.of());
-        hold.acquire(person);
+        PersonScope held = scopes.resolve(accountId, List.of());
+        hold.acquire(held);
         var accountStatus =
                 jdbc.queryForObject("SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, accountId);
         var active = jdbc.query(
@@ -338,9 +338,11 @@ public class PersonDataService {
         }
         if ("DELETED".equals(accountStatus)) return null;
 
-        // A disconnected identity can move to another account while this request waits for the hold.
-        // Resolve from the account alone so the old key cannot enter the new erasure request.
-        if (!person.identities().equals(scopes.resolve(accountId, List.of()).identities())) {
+        // A writer that held one of the person's keys while the hold waited can have committed a first mirror row, and
+        // a disconnected identity can have moved to another account. Resolve again under the hold, from the account
+        // alone, and freeze that scope: the old key cannot enter the request, and the new row is in its selection.
+        PersonScope person = scopes.resolve(accountId, List.of());
+        if (!person.identities().equals(held.identities())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The connected accounts changed. Try again.");
         }
 

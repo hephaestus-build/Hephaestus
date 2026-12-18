@@ -98,6 +98,7 @@ class TeamDecisionReferencesIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         course = scenario.workspace();
+        teams.teamMentoring(course, true);
         practice = Objects.requireNonNull(scenario.practice().getId());
         a = account();
         c = account();
@@ -318,7 +319,9 @@ class TeamDecisionReferencesIntegrationTest extends BaseIntegrationTest {
         UUID problem = problem(version, "TEAM", SEALED);
         var otherPractice = new StoredRef(version, practice + 1, IDENTITY);
         var otherIdentity = new StoredRef(version, practice, "key:another");
-        long otherWorkspace = Objects.requireNonNull(data.scenario().workspace().getId());
+        var other = data.scenario().workspace();
+        teams.teamMentoring(other, true);
+        long otherWorkspace = Objects.requireNonNull(other.getId());
 
         assertThat(references.resolve(ws(), team, List.of(stored(), otherPractice, otherIdentity), a))
                 .containsOnlyKeys(stored());

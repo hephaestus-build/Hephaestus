@@ -26,6 +26,8 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSupersession;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyInput;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
@@ -36,18 +38,23 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.server.ResponseStatusException;
 
 @Tag("unit")
@@ -60,14 +67,16 @@ class FeedbackPreparationServiceTest {
     final PracticePageSupportReader support = mock(PracticePageSupportReader.class);
     final UUID reviewId = UUID.randomUUID(), resultId = UUID.randomUUID();
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
+    final PracticeVersionRepository versions = mock(PracticeVersionRepository.class);
+    final RepeatedSummaryCheck repeated = mock(RepeatedSummaryCheck.class);
     final FeedbackPreparationService service = new FeedbackPreparationService(
             reviews,
             results,
             basis,
             catalog,
             Clock.fixed(now, ZoneOffset.UTC),
-            mock(PracticeVersionRepository.class),
-            mock(RepeatedSummaryCheck.class),
+            versions,
+            repeated,
             mock(FeedbackSupersession.class),
             support,
             composition);
@@ -119,6 +128,53 @@ class FeedbackPreparationServiceTest {
                 Map.of(),
                 null,
                 null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true,Test this case.,",
+        "false,Test this case.,REPEATS_DELIVERED_NOTE",
+        "true,,REPEATS_DELIVERED_NOTE",
+        "true,' ',EMPTY_AFTER_SANITIZE"
+    })
+    void shouldAllowTheSameDirectionOnlyForCommandsWithNotes(
+            boolean command, @Nullable String text, @Nullable FeedbackStopReason reason) {
+        var descriptor = mock(ItemDescriptor.class);
+        when(descriptor.copyCapabilities()).thenReturn(Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
+        when(catalog.descriptorFor(any())).thenReturn(Optional.of(descriptor));
+        var version = TestEntities.practiceVersion();
+        long versionId = Objects.requireNonNull(version.getId());
+        when(versions.findByIdAndWorkspaceId(versionId, 1L)).thenReturn(Optional.of(version));
+        when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId)))
+                .thenReturn(List.of(resultBuilder(result(resultId, 3))
+                        .practiceVersionId(versionId)
+                        .build()));
+        when(reviews.requestedByComment(1, reviewId, 3)).thenReturn(command);
+        String body = "See the review notes on the changed files.";
+        when(repeated.repeats(1, 3, 7, body)).thenReturn(true);
+        var summary = new FeedbackCopyInput(
+                UUID.randomUUID(), FeedbackCopyKind.SUMMARY, 0, null, null, null, null, null, "summary");
+        var note = new FeedbackCopyInput(
+                UUID.randomUUID(), FeedbackCopyKind.LINE_NOTE, 1, text, "A.java", 1, 1, null, "line");
+        var draft = new FeedbackDraft(
+                FeedbackIds.onWork(1, reviewId, 7),
+                1,
+                reviewId,
+                3L,
+                7,
+                FeedbackDestination.ON_WORK,
+                FeedbackState.READY,
+                null,
+                body,
+                List.of(new FeedbackBasisInput(resultId, null, 0)),
+                text == null ? List.of(summary) : List.of(summary, note),
+                Map.of(),
+                null,
+                null);
+
+        var prepared = service.prepare(draft, Optional.empty()).draft();
+        assertThat(prepared.state()).isEqualTo(reason == null ? FeedbackState.READY : FeedbackState.WITHHELD);
+        assertThat(prepared.stopReason()).isEqualTo(reason);
     }
 
     @Test

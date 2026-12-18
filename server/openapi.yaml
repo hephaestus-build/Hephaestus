@@ -10823,6 +10823,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ConversationSubmission"
           description: The stored question and its turn
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request is not valid, such as blank text or a character\
+            \ that cannot be stored. Nothing is stored. A field that breaks a rule\
+            \ is named in errors."
         "409":
           content:
             application/problem+json:
@@ -11152,7 +11160,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "The version was withdrawn or has expired, or the workspace\
-            \ reviews no such work now"
+            \ reviews no such work now. The problem type (review-refused or work-unreadable)\
+            \ and the label code name the cause, such as review.refused.version-ended\
+            \ or review.refused.team-ai-not-permitted. Accept codes that the client\
+            \ does not know"
         "429":
           content:
             application/problem+json:
@@ -11166,6 +11177,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus could not read the version (work-unreadable). Another\
+            \ attempt may pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -14494,18 +14512,51 @@ paths:
               $ref: "#/components/schemas/StartTrialRequest"
         required: true
       responses:
-        "200":
+        "202":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Trial"
-          description: OK
+          description: "The trial, queued or running"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The practice, the version or the item does not exist in this\
+            \ workspace"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus cannot try this version on this item. The problem\
+            \ type and the label code name the cause. trial-refused: trial.refused.other-kind,\
+            \ trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities\
+            \ or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown,\
+            \ review.refused.trial-kind-unreadable, review.refused.version-not-nameable,\
+            \ review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive,\
+            \ review.refused.practices-disabled, review.refused.requested-reviews-disabled,\
+            \ review.refused.practices-not-eligible, review.refused.out-of-review-scope,\
+            \ review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try,\
+            \ which carries withheldReason. work-unreadable: work-unreadable.item-removed,\
+            \ work-unreadable.item-not-visible, work-unreadable.version-unavailable\
+            \ or work-unreadable.source-too-large. Accept codes that the client does\
+            \ not know"
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready,\
+            \ work-unreadable.capture-failed or work-unreadable.checkout-unverified.\
+            \ Another attempt may pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -15902,13 +15953,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReviewRequestOutcome"
-          description: OK
+          description: "What happened to the request, and the review that it started"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus cannot review this item. The problem type and the\
+            \ label code name the cause. review-refused: review.refused.no-practice,\
+            \ review.refused.workspace-inactive, review.refused.practices-disabled,\
+            \ review.refused.requested-reviews-disabled, review.refused.practices-not-eligible,\
+            \ review.refused.out-of-review-scope, review.refused.bot-work or review.refused.own-ai-choice.\
+            \ work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible,\
+            \ work-unreadable.version-unavailable or work-unreadable.source-too-large.\
+            \ Accept codes that the client does not know"
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready,\
+            \ work-unreadable.capture-failed or work-unreadable.checkout-unverified.\
+            \ Another attempt may pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -17981,8 +18053,8 @@ paths:
       description: "Each practice with its counts, and each file with what became\
         \ of each of its practices, sorted by path. Only the workspace's owner and\
         \ admins read this route; any other reader gets 403. Coverage for a team review\
-        \ requires current team membership. Other administrators get a 404 for the\
-        \ coverage. Team members can use getTeamReviewFileCoverage."
+        \ requires current team membership while team mentoring is on. Other administrators\
+        \ get a 404 for the coverage. Team members can use getTeamReviewFileCoverage."
       operationId: getReviewFileCoverage
       parameters:
       - description: Workspace slug
@@ -18012,7 +18084,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review that the reader may read
+          description: No review that the reader may read. A team review reads only
+            while team mentoring is on
         "4XX":
           content:
             application/problem+json:
@@ -19542,7 +19615,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review that the reader may read
+          description: "No review that the reader may read, or team mentoring is off\
+            \ in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -19592,7 +19666,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review that the reader may read
+          description: "No review that the reader may read, or team mentoring is off\
+            \ in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -19658,7 +19733,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review that the reader may read
+          description: "No review that the reader may read, or team mentoring is off\
+            \ in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -19722,9 +19798,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "No review whose discussion you may ask in: you are not a current\
-            \ member of its team, its submitted version has ended, it has no discussion,\
-            \ the request key belongs to another question, or Hephaestus answers no\
-            \ team questions on this server"
+            \ member of its team, team mentoring is off in the workspace, its submitted\
+            \ version has ended, it has no discussion, the request key belongs to\
+            \ another question, or Hephaestus answers no team questions on this server"
         "429":
           content:
             application/problem+json:
@@ -19854,7 +19930,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review that the reader may read
+          description: "No review that the reader may read, or team mentoring is off\
+            \ in the workspace"
         "410":
           content:
             application/problem+json:
@@ -20572,7 +20649,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No team project that the reader may read
+          description: "No team project that the reader may read, or team mentoring\
+            \ is off in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -20688,7 +20766,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "No team project, or no problem, that you may read"
+          description: "No team project, or no problem, that you may read, or team\
+            \ mentoring is off in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -20823,7 +20902,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No team project that the reader may read
+          description: "No team project that the reader may read, or team mentoring\
+            \ is off in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -20895,7 +20975,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "The version was withdrawn or has expired, or the workspace\
-            \ reviews no such work now"
+            \ reviews no such work now. The problem type (review-refused or work-unreadable)\
+            \ and the label code name the cause, such as review.refused.version-ended\
+            \ or review.refused.team-ai-not-permitted. Accept codes that the client\
+            \ does not know"
         "429":
           content:
             application/problem+json:
@@ -20909,6 +20992,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus could not read the version (work-unreadable). Another\
+            \ attempt may pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -20958,7 +21048,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review of this team project that the reader may read
+          description: "No review of this team project that the reader may read, or\
+            \ team mentoring is off"
         "4XX":
           content:
             application/problem+json:
@@ -24068,7 +24159,8 @@ components:
             \ is refused (conversation-rejected)."
         text:
           type: string
-          description: The developer's words
+          description: "The developer's words. Text with a character that cannot be\
+            \ stored, such as half of an emoji or a null character, is refused (400)."
           minLength: 1
       required:
       - requestId
@@ -31703,14 +31795,17 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens
       - https://docs.hephaestus.build/contributor/api-error-handling#session-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict
+      - https://docs.hephaestus.build/contributor/api-error-handling#review-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#step-up-required
       - https://docs.hephaestus.build/contributor/api-error-handling#submission-busy
       - https://docs.hephaestus.build/contributor/api-error-handling#sync-not-supported
+      - https://docs.hephaestus.build/contributor/api-error-handling#trial-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#unknown-outline-collection
       - https://docs.hephaestus.build/contributor/api-error-handling#unknown-item
       - https://docs.hephaestus.build/contributor/api-error-handling#unknown-team
       - https://docs.hephaestus.build/contributor/api-error-handling#unsupported-kind
+      - https://docs.hephaestus.build/contributor/api-error-handling#work-unreadable
       - https://docs.hephaestus.build/contributor/api-error-handling#workspace-budget-exceeded
       - https://docs.hephaestus.build/contributor/api-error-handling#workspace-owner-required
     ProcessingStatus:

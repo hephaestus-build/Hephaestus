@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
@@ -68,6 +69,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
@@ -445,12 +447,14 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 inlineComments,
                 mock(ReviewRepositoryPreparer.class),
                 delivered);
+        var reviews = mock(PullRequestReviewRepository.class);
         var threads = new ReviewThreadContentSource(
                 mapper,
                 pullRequests,
                 mock(PullRequestReviewThreadRepository.class),
-                mock(PullRequestReviewRepository.class),
-                delivered);
+                reviews,
+                delivered,
+                new ErasedGitLabReviews(reviews, mock(IdentityProviderLookup.class)));
         var general = new GeneralReviewCommentContentSource(
                 mapper, mock(IssueCommentRepository.class), pullRequests, delivered);
         var metadata = mapper.createObjectNode()

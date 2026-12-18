@@ -36,6 +36,12 @@ public class ReviewJobAssignments {
                 .orElseThrow(() -> invalid("The review does not belong to this job's workspace"));
     }
 
+    /** Only a command on this job's own work can request a reply. */
+    public boolean requestedByComment(ReviewJob job) {
+        return reviews.requestedByComment(
+                job.getWorkspaceId(), job.getReviewId(), job.getInput().itemId());
+    }
+
     public List<ReviewAssignmentSnapshot> load(ReviewJob job) {
         return load(job.getWorkspaceId(), job.getReviewId(), job.getInput());
     }

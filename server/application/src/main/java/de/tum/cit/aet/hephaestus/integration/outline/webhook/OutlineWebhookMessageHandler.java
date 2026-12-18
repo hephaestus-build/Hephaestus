@@ -31,7 +31,7 @@ import tools.jackson.databind.ObjectMapper;
  * event name, while the specific event still travels on the subject and dedup key for observability.
  *
  * <p>The workspace is resolved from the subscription id in the (HMAC-covered) body, never from the subject. The
- * receiver verified the delivery against the route it was posted to ({@link OutlineWebhookController#HEADER_ROUTE});
+ * receiver verified the delivery against the route it was posted to ({@link ProviderEvent#OUTLINE_ROUTE});
  * a delivery whose route is not the one that subscription registered was signed for another connection and is
  * dropped.
  * Throwing propagates to the consumer's poison handler rather than being swallowed.
@@ -78,7 +78,7 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
             log.debug("outline.consumer: no ACTIVE subscription for delivery, skipping");
             return;
         }
-        if (!subscription.get().route().equals(stored.header(OutlineWebhookController.HEADER_ROUTE))) {
+        if (!subscription.get().route().equals(stored.header(ProviderEvent.OUTLINE_ROUTE))) {
             log.warn("outline.consumer: delivery route does not match its subscription, dropping");
             return;
         }

@@ -130,11 +130,6 @@ de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java 
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java OUTLINE x2
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
-de/tum/cit/aet/hephaestus/integration/core/connection/api/ConnectionAdminService.java FIGMA x1 | Reject workspace credential installation for a member grant.
-de/tum/cit/aet/hephaestus/integration/core/connection/api/ConnectionAdminService.java GITHUB x1
-de/tum/cit/aet/hephaestus/integration/core/connection/api/ConnectionAdminService.java GITLAB x4
-de/tum/cit/aet/hephaestus/integration/core/connection/api/ConnectionAdminService.java OUTLINE x1
-de/tum/cit/aet/hephaestus/integration/core/connection/api/ConnectionAdminService.java SLACK x1
 de/tum/cit/aet/hephaestus/integration/core/connection/identity/GitLabWorkspaceInstance.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderOAuthExchangeRepairs.java SLACK x5
 de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderResourceRegistrations.java GITLAB x3

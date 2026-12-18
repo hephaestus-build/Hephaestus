@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitDetailsPersister.Outcome;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.DataSource;
@@ -257,34 +258,17 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
             int changedFiles = added + removed + modified;
 
             Long providerId = repository.getProvider().getId();
-            Long authorId = authorResolver.resolveByLogin(
-                    webhookCommit.author() != null ? webhookCommit.author().username() : null, providerId);
-            Long committerId = authorResolver.resolveByLogin(
-                    webhookCommit.committer() != null
-                            ? webhookCommit.committer().username()
-                            : null,
-                    providerId);
-
-            commitRepository.upsertCommit(
+            var observation = new CommitObservation(
+                    repository.getId(),
                     webhookCommit.sha(),
                     message,
                     messageBody,
                     htmlUrl,
                     authoredAt,
                     authoredAt, // committedAt = authoredAt (webhook doesn't distinguish)
-                    asFallback ? null : 0,
-                    asFallback ? null : 0,
-                    asFallback ? null : changedFiles,
-                    Instant.now(),
-                    repository.getId(),
-                    authorId,
-                    committerId,
-                    webhookCommit.author() != null ? webhookCommit.author().email() : null,
-                    webhookCommit.committer() != null
-                            ? webhookCommit.committer().email()
-                            : null,
-                    null,
-                    false);
+                    pushActor(webhookCommit.author(), providerId),
+                    pushActor(webhookCommit.committer(), providerId));
+            observation.storePush(commitRepository, asFallback, changedFiles);
 
             publishCommitCreated(webhookCommit.sha(), repository);
 
@@ -298,6 +282,11 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
                 getBranchName(event.ref()),
                 asFallback,
                 repoName);
+    }
+
+    private CommitObservation.Actor pushActor(GitHubPushEventDTO.@Nullable CommitUser user, @Nullable Long providerId) {
+        Long userId = authorResolver.resolveByLogin(user != null ? user.username() : null, providerId);
+        return new CommitObservation.Actor(userId, user != null ? user.email() : null);
     }
 
     // Domain Event Publishing

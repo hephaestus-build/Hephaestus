@@ -69,8 +69,7 @@ class TeamDecisionService {
     // One snapshot for the guard and the records: a reader removed while the request runs never sees a later record.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<TeamDecisionDTO> list(long workspaceId, UUID teamId, @Nullable UUID problemId, long reader) {
-        if (!teamMentoring(workspaceId) || !audience.mayReadTeam(workspaceId, teamId, reader))
-            throw teamNotFound(teamId);
+        if (!audience.mayReadTeam(workspaceId, teamId, reader)) throw teamNotFound(teamId);
         var current = decisions.findCurrentOfTeam(workspaceId, teamId);
         if (problemId != null)
             current = chainOf(workspaceId, current, cite(workspaceId, teamId, problemId, reader)).stream()
@@ -214,7 +213,11 @@ class TeamDecisionService {
         return new StoredRef(head.versionId(), head.practiceId(), head.problemIdentity());
     }
 
-    /** Team projects exist only while team mentoring is on, as in {@link TeamProjectService}. */
+    /**
+     * Team projects exist only while team mentoring is on, as in {@link TeamProjectService}. A read asks the audience
+     * guard, which holds the same rule. A record asks here, after its workspace lock, so the setting holds until the
+     * record commits: a toggle waits for that lock.
+     */
     private boolean teamMentoring(long workspaceId) {
         return workspaces
                 .findById(workspaceId)

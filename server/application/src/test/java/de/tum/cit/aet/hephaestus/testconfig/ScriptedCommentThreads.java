@@ -67,6 +67,11 @@ public final class ScriptedCommentThreads {
         threads.computeIfAbsent(thread, ignored -> new CopyOnWriteArrayList<>()).add(new Comment(id, body));
     }
 
+    public void delete(String thread, String id) {
+        var comments = threads.get(thread);
+        if (comments != null) comments.removeIf(comment -> comment.id().equals(id));
+    }
+
     public Mono<ClientGraphQlResponse> read(String thread, Function<List<Comment>, Map<String, ?>> response) {
         return lookupsFail
                 ? Mono.error(new IllegalStateException("provider unavailable"))

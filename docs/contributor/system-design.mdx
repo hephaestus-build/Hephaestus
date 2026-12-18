@@ -234,12 +234,28 @@ For a new entry or a higher count, append ` | ` and a one-line reason for the re
 This also applies to a renamed entry and the first entries in a new list.
 Removing another entry does not excuse a missing reason.
 
+The total for an existing list must not increase, even with a reason.
+
 For example, write `Reader x2 | Both queries must lock the same row.` for a counted entry.
 For an entry without a count, write `Reader | The seal transaction must record the event.`
 Add ordinary framework and SPI dependencies to the reviewed list in `MentoringLogFieldArchitectureTest`.
 Keep the debt lists for exceptions.
 
 `node scripts/check-architecture-debt.ts --json` prints the total of each debt list.
+The architecture tier keeps these counts in `architecture.json` with the context map.
+The snapshot records one revision. The push gate checks the change against the branch base.
+
+Spring Modulith verifies declared dependencies, cycles and named interfaces.
+The shared SCM mirror is still open. `ScmMemberBoundaryArchTest` checks the nested types that other modules use from its domain.
+The test checks each type separately. For example, exposing a writer does not expose a record inside it.
+It also checks the review state in the map that a caller passes to `replaceRequestedReviewers`.
+
+The ArchUnit rule freezes each pair of a caller and a nested type once.
+The list `private-scm-review-members.txt` tracks four links to `RequestedReviewer.ReviewState` and one to `PullRequestReviewComment.Side`.
+The list `legacy-scm-members.txt` tracks the other existing pairs.
+Remove an entry when you remove its last use. Do not add or replace an entry in either list.
+See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) for the proposed modules and the limits of the bytecode check.
+
 Two more counts give estimates and do not affect the check.
 `tables` counts distinct table names in mapping annotations.
 `core-provider-branches` counts code patterns that select a provider or item kind outside the adapters.
@@ -360,13 +376,13 @@ Do not keep a hand-drawn copy of the graph. The table below owns the relationshi
 | `integration` | Provider identity linking | Anticorruption Layer: provider identities to accounts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.apollon` | Apollon adapter for submitted team models | Anticorruption Layer: Apollon class diagrams to stored elements through [the snapshot indexer](#apollon-snapshot-indexer) | [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
 | `integration.chat` | Neutral conversation items | Published Language: chat item and evidence contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.core` | Connection lifecycle, inbox and integration ports | Shared Kernel: integration contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
+| `integration.core` | [Connection lifecycle](#connection-lifecycle), inbox, verified route headers and integration ports | Shared Kernel: integration contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.docs` | Neutral document items | Published Language: document item and evidence contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.figma` | Figma adapter: the FigJam document that the Figma plugin captures | Anticorruption Layer: the plugin's `figma-selection/1` document to citable elements behind `SnapshotIndexer` | [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
 | `integration.outline` | Outline adapter | Anticorruption Layer: Outline API to integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.scm` | Neutral SCM model and shared mirror | Shared Kernel: SCM adapters and activity | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.scm.github` | GitHub adapter | Anticorruption Layer: GitHub API to SCM and integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.scm.gitlab` | GitLab adapter | Anticorruption Layer: GitLab API to SCM and integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
+| `integration.scm` | Neutral SCM model, shared mirror and the issue, pull request and commit write contracts | Shared Kernel: SCM adapters and activity | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
+| `integration.scm.github` | GitHub adapter, stable issue numbers | Anticorruption Layer: GitHub API to SCM and integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
+| `integration.scm.gitlab` | GitLab adapter, reusable issue numbers | Anticorruption Layer: GitLab API to SCM and integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.slack` | Slack adapter | Anticorruption Layer: Slack API to chat and integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.submission` | Team items, their immutable versions and how they end | Customer/Supplier: it asks `project.spi` who receives the work, and it publishes the work behind neutral ports. Its team item source captures a version for `evidence` | [Proposed ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/416613cd9ea97ae1109ddca88fe904ad240cb697/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
 | `conversation` | Conversation, entries and turn ledger | Customer/Supplier: conversation execution and delivery | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
@@ -384,6 +400,37 @@ The architecture tests guard provider isolation. [ADR 0099](https://github.com/h
 
 `RepositoryOwnershipArchTest` refuses a repository access from outside the repository's module.
 Only the GitHub and GitLab adapters share the SCM mirror. Another module goes through the owner's interface, such as a port in its `spi` package.
+
+### Connection lifecycle
+
+The adapter checks the request and selects the connection flow.
+The manifest describes what the adapter supports.
+It grants no access to a workspace or a resource.
+
+- GitHub App and Slack redirect the administrator to the provider.
+  The callback completes the connection.
+- Outline checks the token and supplies the verified server address and team ID.
+- GitLab checks the new token against the original group.
+  The adapter specifies how to clear the old token metadata and group hook ID.
+- The Figma plugin submits a selection.
+  It does not install a workspace credential.
+
+Only the adapter interprets the provider fields in the request.
+The adapter contract exposes the `ConnectionConfig` value used in both inline results and callbacks.
+The connection record and its repository stay internal.
+For an inline connection, the controller passes the result of the check to `ConnectionAdminService`.
+
+For a source reconnect, the service locks the workspace and checks that no other source remains connected.
+It checks resource ownership before it locks the connection.
+It then reads the connection again and rejects a change to its version or state.
+The service applies the rule from the adapter to the current configuration.
+This preserves the project exclusions.
+
+The service stores the encrypted credential and requests activation in the same transaction.
+`ConnectionService` owns the transition, audit record and events.
+Suspension retains the credential.
+A disconnect erases local data and records the work that remains at the provider.
+A verified reinstall can reuse the row with a new lifecycle generation.
 
 ### Apollon snapshot indexer
 

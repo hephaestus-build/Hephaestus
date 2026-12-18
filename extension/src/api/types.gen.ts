@@ -1624,7 +1624,7 @@ export type ConversationTurnRequest = {
 	 */
 	requestId: string;
 	/**
-	 * The developer's words
+	 * The developer's words. Text with a character that cannot be stored, such as half of an emoji or a null character, is refused (400).
 	 */
 	text: string;
 };
@@ -20677,6 +20677,10 @@ export type SubmitConversationTurnData = {
 
 export type SubmitConversationTurnErrors = {
 	/**
+	 * The request is not valid, such as blank text or a character that cannot be stored. Nothing is stored. A field that breaks a rule is named in errors.
+	 */
+	400: ProblemDetail;
+	/**
 	 * Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was used for a message with other text or attachments, the parent cannot have a thread, or something attached is not available to the developer now (conversation-rejected)
 	 */
 	409: ProblemDetail;
@@ -20905,13 +20909,17 @@ export type RequestHostReviewErrors = {
 	 */
 	409: ProblemDetail;
 	/**
-	 * The version was withdrawn or has expired, or the workspace reviews no such work now
+	 * The version was withdrawn or has expired, or the workspace reviews no such work now. The problem type (review-refused or work-unreadable) and the label code name the cause, such as review.refused.version-ended or review.refused.team-ai-not-permitted. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
 	 * The member's review requests or the workspace's AI budget are used up. Retry-After, where present, says when to ask again.
 	 */
 	429: ProblemDetail;
+	/**
+	 * Hephaestus could not read the version (work-unreadable). Another attempt may pass, and no time is known
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -23749,6 +23757,18 @@ export type StartPracticeTrialData = {
 
 export type StartPracticeTrialErrors = {
 	/**
+	 * The practice, the version or the item does not exist in this workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable or work-unreadable.source-too-large. Accept codes that the client does not know
+	 */
+	422: ProblemDetail;
+	/**
+	 * Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready, work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt may pass, and no time is known
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -23762,9 +23782,9 @@ export type StartPracticeTrialError = StartPracticeTrialErrors[keyof StartPracti
 
 export type StartPracticeTrialResponses = {
 	/**
-	 * OK
+	 * The trial, queued or running
 	 */
-	200: Trial;
+	202: Trial;
 };
 
 export type StartPracticeTrialResponse =
@@ -24875,6 +24895,14 @@ export type RequestReviewData = {
 
 export type RequestReviewErrors = {
 	/**
+	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable or work-unreadable.source-too-large. Accept codes that the client does not know
+	 */
+	422: ProblemDetail;
+	/**
+	 * Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready, work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt may pass, and no time is known
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -24888,7 +24916,7 @@ export type RequestReviewError = RequestReviewErrors[keyof RequestReviewErrors];
 
 export type RequestReviewResponses = {
 	/**
-	 * OK
+	 * What happened to the request, and the review that it started
 	 */
 	200: ReviewRequestOutcome;
 };
@@ -26269,7 +26297,7 @@ export type GetReviewFileCoverageData = {
 
 export type GetReviewFileCoverageErrors = {
 	/**
-	 * No review that the reader may read
+	 * No review that the reader may read. A team review reads only while team mentoring is on
 	 */
 	404: ProblemDetail;
 	/**
@@ -27540,7 +27568,7 @@ export type GetTeamReviewData = {
 
 export type GetTeamReviewErrors = {
 	/**
-	 * No review that the reader may read
+	 * No review that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -27579,7 +27607,7 @@ export type CompareTeamReviewData = {
 
 export type CompareTeamReviewErrors = {
 	/**
-	 * No review that the reader may read
+	 * No review that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -27622,7 +27650,7 @@ export type GetTeamDiscussionData = {
 
 export type GetTeamDiscussionErrors = {
 	/**
-	 * No review that the reader may read
+	 * No review that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -27666,7 +27694,7 @@ export type AskTeamQuestionErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * No review whose discussion you may ask in: you are not a current member of its team, its submitted version has ended, it has no discussion, the request key belongs to another question, or Hephaestus answers no team questions on this server
+	 * No review whose discussion you may ask in: you are not a current member of its team, team mentoring is off in the workspace, its submitted version has ended, it has no discussion, the request key belongs to another question, or Hephaestus answers no team questions on this server
 	 */
 	404: ProblemDetail;
 	/**
@@ -27758,7 +27786,7 @@ export type ListTeamReviewResultsData = {
 
 export type ListTeamReviewResultsErrors = {
 	/**
-	 * No review that the reader may read
+	 * No review that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -28391,7 +28419,7 @@ export type GetTeamProjectData = {
 
 export type GetTeamProjectErrors = {
 	/**
-	 * No team project that the reader may read
+	 * No team project that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -28479,7 +28507,7 @@ export type ListTeamDecisionsData = {
 
 export type ListTeamDecisionsErrors = {
 	/**
-	 * No team project, or no problem, that you may read
+	 * No team project, or no problem, that you may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -28570,7 +28598,7 @@ export type ListTeamReviewsData = {
 
 export type ListTeamReviewsErrors = {
 	/**
-	 * No team project that the reader may read
+	 * No team project that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -28617,13 +28645,17 @@ export type RequestTeamReviewErrors = {
 	 */
 	409: ProblemDetail;
 	/**
-	 * The version was withdrawn or has expired, or the workspace reviews no such work now
+	 * The version was withdrawn or has expired, or the workspace reviews no such work now. The problem type (review-refused or work-unreadable) and the label code name the cause, such as review.refused.version-ended or review.refused.team-ai-not-permitted. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
 	 * The caller's hourly requests or the workspace's AI budget are used up
 	 */
 	429: ProblemDetail;
+	/**
+	 * Hephaestus could not read the version (work-unreadable). Another attempt may pass, and no time is known
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -28662,7 +28694,7 @@ export type GetTeamReviewFileCoverageData = {
 
 export type GetTeamReviewFileCoverageErrors = {
 	/**
-	 * No review of this team project that the reader may read
+	 * No review of this team project that the reader may read, or team mentoring is off
 	 */
 	404: ProblemDetail;
 	/**

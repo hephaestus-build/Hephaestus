@@ -602,6 +602,17 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ScopeStamp.NO_GRANT);
     }
 
+    @Test
+    void shouldRefuseThePersonalGrantWhenTheAudienceChangesAfterCapture() {
+        grants.grant(workspaceId(), account, 1);
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        var shared = new Audience(Transport.SLACK, connection, channel(), null);
+
+        assertThat(recheck(stamp)).isEqualTo(Recheck.CURRENT);
+        assertThat(inTransaction(() -> authorization.recheck(stamp, shared))).isEqualTo(Recheck.GRANT_ENDED);
+        assertThat(recheck(stamp)).isEqualTo(Recheck.CURRENT);
+    }
+
     /** Grant case 6: the owner's revocation ends the grant, not the request; a new question opens on the default list. */
     @Test
     void shouldEndTheGrantNotTheRequestWhenTheOwnerRevokes() {

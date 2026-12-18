@@ -13,9 +13,13 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,6 +46,39 @@ public class PeopleRegistryService implements PeopleRegistry {
         // Deleting it clears the audit foreign key without moving the old account's history.
         identities.deleteDisconnectedLinksOfOtherAccounts(
                 identity.providerId(), identity.subject(), identity.teamKey(), linkingAccountId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdBeforeEnsuring(Collection<PersonIdentity> identities) {
+        identityKeys.holdBeforeAdmission(List.copyOf(identities));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public HeldAccounts holdAccounts(Collection<PersonIdentity> people) {
+        // The caller holds the keys, so each owner stays fixed, and so does a status read without a lock: only an
+        // erasure admission sets DELETING, under the keys held exclusively, and DELETING never goes back. The row of an
+        // account being erased stays unlocked, because its erasure steps hold it while they wait for workspaces.
+        var ids = new TreeSet<Long>();
+        people.forEach(identity -> owner(identity).ifPresent(ids::add));
+        Set<Long> erasing = new HashSet<>();
+        if (!ids.isEmpty())
+            accounts.findStatuses(ids).stream()
+                    .filter(row -> "DELETING".equals(row.getStatus()) || "DELETED".equals(row.getStatus()))
+                    .forEach(row -> erasing.add(row.getId()));
+        Set<Long> held = new HashSet<>();
+        for (long id : ids)
+            if (!erasing.contains(id)) accounts.findByIdForUpdate(id).ifPresent(account -> held.add(id));
+        return new HeldAccounts(Set.copyOf(held), Set.copyOf(erasing));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean tryHoldUnerased(long accountId) {
+        return accounts.tryLockStatusForShare(accountId)
+                .filter(status -> !"DELETING".equals(status) && !"DELETED".equals(status))
+                .isPresent();
     }
 
     @Override
@@ -80,10 +117,19 @@ public class PeopleRegistryService implements PeopleRegistry {
     @Override
     @Transactional
     public Optional<Long> findHuman(PersonIdentity identity) {
-        return identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
-                .findFirst()
-                .filter(row -> row.getDisabledAt() == null)
-                .flatMap(row -> identities.findOwnerId(row.getId()));
+        return owner(identity);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> linkedSubjects(PersonIdentity identity) {
+        return owner(identity)
+                .map(accountId -> identities.findByAccount_Id(accountId).stream()
+                        .filter(row -> row.getProviderId().equals(identity.providerId())
+                                && row.getTeamKey().isEmpty())
+                        .map(Identity::getProviderUserKey)
+                        .toList())
+                .orElse(List.of());
     }
 
     private Optional<Long> owner(PersonIdentity identity) {

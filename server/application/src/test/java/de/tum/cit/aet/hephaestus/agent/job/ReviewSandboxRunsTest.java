@@ -86,6 +86,42 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCancelAnAttemptWhoseRecordedInputsWereErasedBeforePreparingIt() {
+        var jobs = mock(ReviewJobRepository.class);
+        var reviewRuns = mock(ReviewRunKind.class);
+        var preparation = mock(ReviewAttemptPreparation.class);
+        var results = mock(ReviewAttemptResults.class);
+        var mapper = new JsonMapper();
+        var fence = new AgentRunFence(UUID.randomUUID(), 7, 1);
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(7);
+        job.setCapture(mapper.createObjectNode().put("inputsErased", true));
+        when(jobs.findByRunIdAndWorkspaceId(fence.runId(), 7)).thenReturn(Optional.of(job));
+        var sandbox = new AgentSandboxes.LiveSandbox(
+                UUID.randomUUID(), 7, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
+        var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
+        var measurements = new ReviewAttemptMeasurements(
+                preparation,
+                mock(ReviewAttemptCustody.class),
+                jobs,
+                mock(SandboxWorkspaceManager.class),
+                mock(JobEvidenceFiles.class),
+                new SandboxGatewaySessions(),
+                mock(TransactionTemplate.class),
+                mapper,
+                results,
+                reviewRuns,
+                mock(AgentRuns.class),
+                mock(ClusterLock.class));
+
+        assertThatThrownBy(() -> measurements.get(run)).isInstanceOf(StaleRunException.class);
+
+        verify(reviewRuns).cancelInvalidatedRun(fence.run());
+        verifyNoInteractions(preparation, results);
+    }
+
+    @Test
     void shouldEndTheRunWhenItsPreparationRefusedBecauseAuthorityNarrowed() {
         var measurements = mock(ReviewAttemptMeasurements.class);
         var authority = mock(AgentRunAuthority.class);

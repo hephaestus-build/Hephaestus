@@ -102,8 +102,7 @@ public class PracticeTrialService {
         if (url != null)
             return items.atUrl(workspaceId, url)
                     .orElseThrow(() -> new ReviewRequestRejected(
-                            ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                            "No pull request, merge request or issue of this workspace has this address."));
+                            ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.ADDRESS_UNKNOWN));
         return items.require(workspaceId, Long.parseLong(Objects.requireNonNull(request.itemId())));
     }
 

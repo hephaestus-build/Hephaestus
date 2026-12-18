@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -82,7 +83,7 @@ class TeamReviewRequestService implements TeamReviewRequests {
         // The course's team AI rule (ADR 0165, P2), asked before any review, job or quota row exists.
         if (!teamAi.permitsTeamWork(workspaceId))
             throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, TeamAiPermission.NOT_PERMITTED);
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TEAM_AI_NOT_PERMITTED);
         UUID setupId = setups.findStandingOfTeam(workspaceId, teamId).stream()
                 .map(ReviewSetupRepository.Offered::getId)
                 .findFirst()
@@ -115,9 +116,6 @@ class TeamReviewRequestService implements TeamReviewRequests {
 
     private static ReviewRequestRejected ended(@Nullable Throwable cause) {
         return new ReviewRequestRejected(
-                ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                "This version was withdrawn or has expired, so it cannot be reviewed.",
-                null,
-                cause);
+                ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.VERSION_ENDED, null, cause);
     }
 }

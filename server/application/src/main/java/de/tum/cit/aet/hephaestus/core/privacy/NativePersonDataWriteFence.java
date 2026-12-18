@@ -45,6 +45,14 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public void holdBeforeAdmission(List<PersonIdentity> identities) {
+        if (identities.isEmpty()) return;
+        requireFreshControlReads();
+        lock(identities, true);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdForAccountWrite(long accountId) {
         return holdForAccountWrite(accountId, true, "FOR SHARE");
     }

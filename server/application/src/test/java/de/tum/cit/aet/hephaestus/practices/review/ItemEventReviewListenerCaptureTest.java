@@ -273,7 +273,7 @@ class ItemEventReviewListenerCaptureTest {
         // The real pin wraps the newest occasion's missing record as an ineligible request.
         doThrow(new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                        "The occasion kept no record of the work as it was.",
+                        ReviewRefusal.OCCASION_EVIDENCE_UNAVAILABLE,
                         ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE,
                         new ItemCaptureException(ItemCaptureCode.OCCASION_EVIDENCE_UNAVAILABLE, "expired")))
                 .when(reviews)
@@ -297,7 +297,7 @@ class ItemEventReviewListenerCaptureTest {
         var older = twoOccasionWindow(ItemCaptureCode.OCCASION_EVIDENCE_UNAVAILABLE);
         doThrow(new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                        "No active practice reviews on this event.",
+                        ReviewRefusal.NO_PRACTICE,
                         ReviewRequestReason.NO_ACTIVE_PRACTICE,
                         null))
                 .when(reviews)

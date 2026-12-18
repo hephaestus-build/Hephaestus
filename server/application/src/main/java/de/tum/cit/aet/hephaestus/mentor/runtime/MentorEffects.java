@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.Candidate;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.NewEffect;
@@ -92,8 +91,6 @@ class MentorEffects {
     /** An erasure's retract has no age limit, and the erasure waits for it this long at most. */
     static final Duration ERASURE_DEADLINE = Duration.ofDays(7);
 
-    static final String MARKER_PURPOSE = "mentor-effect-marker";
-
     /** A notice whose outcome is not {@code DELIVERED}, as {@link MentorEffectRepository#lockNotice} names it. */
     private static final String ENDED = "ENDED";
 
@@ -105,7 +102,6 @@ class MentorEffects {
 
     private final MentorEffectRepository effects;
     private final AgentActions actions;
-    private final SystemSecrets secrets;
     private final MentorAuthorization authorization;
     private final ReplyCoverage coverage;
     private final ReplyCoverageRepository coverageRows;
@@ -204,7 +200,6 @@ class MentorEffects {
                 ended.getScopeNativeActorId(),
                 null,
                 clock.instant().plus(NOTICE_DEADLINE),
-                marker(key),
                 null);
         // The re-armed notice stands for the same question, so a restore dates it by that question's time.
         Instant sourceTime =
@@ -236,13 +231,13 @@ class MentorEffects {
         boolean first = !noticed;
         if (first) {
             write(
-                    draft.notice(notice, request.opened().plus(NOTICE_DEADLINE), marker(notice)),
+                    draft.notice(notice, request.opened().plus(NOTICE_DEADLINE)),
                     noticeLane(request.account(), binding.connectionId()),
                     Duration.ZERO,
                     sourceTime);
         }
         String receiptKey = receiptKey(route);
-        NewEffect receipt = draft.effect(receiptKey, EffectKind.RECEIPT, null, request.deadline(), marker(receiptKey));
+        NewEffect receipt = draft.effect(receiptKey, EffectKind.RECEIPT, null, request.deadline());
         if (!first) {
             write(receipt, receipt.key(), RECEIPT_DELAY, sourceTime);
         } else if (effects.insert(receipt) == 1) {
@@ -295,7 +290,7 @@ class MentorEffects {
             countAlreadyAnswered();
             return;
         }
-        NewEffect terminal = Draft.settled(request, route).effect(key, kind, basis, request.getDeadline(), marker(key));
+        NewEffect terminal = Draft.settled(request, route).effect(key, kind, basis, request.getDeadline());
         Instant sourceTime =
                 Objects.requireNonNullElse(SlackMessageTime.toInstant(receipt.getRouteSourceTs()), Instant.EPOCH);
         write(terminal, lane(account, receipt.getRouteConnection()), Duration.ZERO, sourceTime);
@@ -372,7 +367,7 @@ class MentorEffects {
                 notice.nativeUserId());
         String key = unpromptedKey(notice);
         NewEffect effect = Draft.unprompted(notice.account(), route, audience, stamp)
-                .notice(key, EffectKind.UNPROMPTED_NOTICE, notice.deadline(), marker(key));
+                .notice(key, EffectKind.UNPROMPTED_NOTICE, notice.deadline());
         return write(effect, lane(notice.account(), binding.connectionId()), Duration.ZERO, notice.occurredAt())
                 ? Optional.of(effect.id())
                 : Optional.empty();
@@ -435,8 +430,8 @@ class MentorEffects {
             }
             UUID id = UUID.randomUUID();
             String key = retractKey(original.getId());
-            var retract = new NewRetract(
-                    id, original.getId(), owner.name(), key, marker(key), deadline, RetractReason.ERASURE.name());
+            var retract =
+                    new NewRetract(id, original.getId(), owner.name(), key, deadline, RetractReason.ERASURE.name());
             if (effects.insertRetract(retract) == 1) {
                 // Its own lane: the proof holds a retract while its original is unsettled. A retract keeps its key form
                 // until the Slack transport keys it by its original's delivery key.
@@ -469,11 +464,6 @@ class MentorEffects {
     static String slackTs(Instant at) {
         return at.getEpochSecond() + "."
                 + String.valueOf(1_000_000 + at.getNano() / 1_000).substring(1);
-    }
-
-    /** HMAC-SHA256 of the key under the instance's key, so a restore derives the same marker and never a new one. */
-    private String marker(String key) {
-        return secrets.mac(MARKER_PURPOSE, key);
     }
 
     /** An action that is still waiting and has never run may be withdrawn; one that ran may have written. */
@@ -623,16 +613,16 @@ class MentorEffects {
         }
 
         /** A notice is the person's: no request, version or delivery generation. */
-        NewEffect notice(String key, Instant deadline, String marker) {
-            return notice(key, EffectKind.RETENTION_NOTICE, deadline, marker);
+        NewEffect notice(String key, Instant deadline) {
+            return notice(key, EffectKind.RETENTION_NOTICE, deadline);
         }
 
-        NewEffect notice(String key, EffectKind kind, Instant deadline, String marker) {
-            return build(key, kind, null, null, null, null, deadline, marker);
+        NewEffect notice(String key, EffectKind kind, Instant deadline) {
+            return build(key, kind, null, null, null, null, deadline);
         }
 
-        NewEffect effect(String key, EffectKind kind, @Nullable UUID basis, Instant deadline, String marker) {
-            return build(key, kind, request, version, deliveryGeneration, basis, deadline, marker);
+        NewEffect effect(String key, EffectKind kind, @Nullable UUID basis, Instant deadline) {
+            return build(key, kind, request, version, deliveryGeneration, basis, deadline);
         }
 
         private NewEffect build(
@@ -642,8 +632,7 @@ class MentorEffects {
                 @Nullable Integer requestVersion,
                 @Nullable Long generation,
                 @Nullable UUID basis,
-                Instant deadline,
-                String marker) {
+                Instant deadline) {
             return new NewEffect(
                     UUID.randomUUID(),
                     account,
@@ -676,7 +665,6 @@ class MentorEffects {
                     scopeNativeActor,
                     basis,
                     deadline,
-                    marker,
                     generation);
         }
     }

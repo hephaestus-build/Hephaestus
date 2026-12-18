@@ -63,4 +63,14 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
             @Param("pullRequestId") Long pullRequestId,
             @Param("excludedStates") Collection<PullRequestReview.State> excludedStates,
             Pageable pageable);
+
+    /**
+     * Which of {@code ids} have no author and one of {@code providers}. Keyed by the ids, with no join, so the tenancy
+     * inspector reads it as a keyed load of mirror rows ({@link ErasedGitLabReviews}).
+     */
+    @Query("""
+        SELECT prr.id FROM PullRequestReview prr
+        WHERE prr.id IN :ids AND prr.author IS NULL AND prr.provider.id IN :providers
+        """)
+    List<Long> findAuthorlessIds(@Param("ids") Collection<Long> ids, @Param("providers") Collection<Long> providers);
 }

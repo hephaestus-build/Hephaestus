@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Accepted;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Refused;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Rule;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange.Invalid;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -92,39 +95,52 @@ class TeamSealGuidanceTest {
      * Each entry stands alone: one that fails any check is left out with its reason, and the reply stands. V55: the text
      * of guidance names no member and grades nothing, and rests on an observation of its practice. The shape checks
      * come first, so an entry of the wrong shape is {@code SHAPE} also for a practice that the review did not assess.
+     * An entry that the tool's schema refuses also names the schema path and the rule that it broke. An unknown key is
+     * named before a missing one, and never by its name.
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-                SHAPE             |   | 7
-                SHAPE             |   | {"practice":"3","change":"RETIRE","reason":"RESOLVED"}
-                SHAPE             |   | {"practice":99999999999999999999,"change":"RETIRE","reason":"RESOLVED"}
-                SHAPE             | 3 | {"practice":3,"change":"RETIRE","reason":"RESOLVED","text":"Done."}
-                SHAPE             | 99 | {"practice":99,"change":"RETIRE","reason":"RESOLVED","text":"Done."}
-                SHAPE             | 3 | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["ROUTES"]}
-                SHAPE             | 3 | {"practice":3,"change":"REVISE","text":7,"observations":[],"decisions":[]}
-                SHAPE             | 3 | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["route"],"decisions":[]}
-                UNKNOWN_VALUE     | 3 | {"practice":3,"change":"REWRITE","text":"Plan routes."}
-                UNKNOWN_VALUE     | 3 | {"practice":3,"change":"RETIRE","reason":"PRACTICE_CHANGED"}
-                NOT_ASSESSED      | 99 | {"practice":99,"change":"RETIRE","reason":"RESOLVED"}
-                TEXT              | 3 | {"practice":3,"change":"REVISE","text":"Alex Morgan plans routes.","observations":["ROUTES"],"decisions":[]}
-                TEXT              | 3 | {"practice":3,"change":"REVISE","text":"The routes score low.","observations":["ROUTES"],"decisions":[]}
-                TEXT              | 3 | {"practice":3,"change":"REVISE","text":"   ","observations":["ROUTES"],"decisions":[]}
-                SOURCES           | 3 | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":[],"decisions":[]}
-                SOURCES           | 3 | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["TESTS"],"decisions":[]}
-                SOURCES           | 3 | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["ROUTES"],"decisions":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"]}
-                UNEARNED          | 3 | {"practice":3,"change":"RETIRE","reason":"RESOLVED"}
-                UNEARNED          | 3 | {"practice":3,"change":"RETIRE","reason":"NO_LONGER_APPLIES"}
-                NOTHING_TO_RETIRE | 5 | {"practice":5,"change":"RETIRE","reason":"RESOLVED"}
+                SHAPE             |    | GUIDANCE_ENTRY        | WRONG_TYPE    | 7
+                SHAPE             |    | GUIDANCE_ENTRY        | MISSING_KEY   | {"change":"RETIRE","reason":"RESOLVED"}
+                SHAPE             |    | GUIDANCE_PRACTICE     | WRONG_TYPE    | {"practice":"3","change":"RETIRE","reason":"RESOLVED"}
+                SHAPE             |    | GUIDANCE_PRACTICE     | WRONG_TYPE    | {"practice":3.5,"change":"RETIRE","reason":"RESOLVED"}
+                SHAPE             |    | GUIDANCE_PRACTICE     | OUT_OF_RANGE  | {"practice":99999999999999999999,"change":"RETIRE","reason":"RESOLVED"}
+                SHAPE             | 3  | GUIDANCE_ENTRY        | UNKNOWN_KEY   | {"practice":3,"change":"RETIRE","reason":"RESOLVED","text":"Done."}
+                SHAPE             | 99 | GUIDANCE_ENTRY        | UNKNOWN_KEY   | {"practice":99,"change":"RETIRE","reason":"RESOLVED","text":"Done."}
+                SHAPE             | 3  | GUIDANCE_ENTRY        | MISSING_KEY   | {"practice":3,"change":"RETIRE"}
+                SHAPE             | 3  | GUIDANCE_ENTRY        | MISSING_KEY   | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["ROUTES"]}
+                SHAPE             | 3  | GUIDANCE_ENTRY        | UNKNOWN_KEY   | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["ROUTES"],"note":"x"}
+                SHAPE             | 3  | GUIDANCE_TEXT         | WRONG_TYPE    | {"practice":3,"change":"REVISE","text":7,"observations":[],"decisions":[]}
+                SHAPE             | 3  | GUIDANCE_OBSERVATIONS | WRONG_TYPE    | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":"ROUTES","decisions":[]}
+                SHAPE             | 3  | GUIDANCE_OBSERVATIONS | WRONG_FORM    | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["route"],"decisions":[]}
+                SHAPE             | 3  | GUIDANCE_OBSERVATIONS | OUT_OF_RANGE  | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["ROUTES","ROUTES","ROUTES","ROUTES","ROUTES","ROUTES","ROUTES","ROUTES","ROUTES"],"decisions":[]}
+                SHAPE             | 3  | GUIDANCE_DECISIONS    | WRONG_TYPE    | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["ROUTES"],"decisions":null}
+                SHAPE             | 3  | GUIDANCE_DECISIONS    | WRONG_FORM    | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["ROUTES"],"decisions":[7]}
+                UNKNOWN_VALUE     | 3  | GUIDANCE_CHANGE       | UNKNOWN_VALUE | {"practice":3,"change":"REWRITE","text":"Plan routes."}
+                UNKNOWN_VALUE     | 3  | GUIDANCE_ENTRY        | MISSING_KEY   | {"practice":3,"reason":"RESOLVED"}
+                UNKNOWN_VALUE     | 3  | GUIDANCE_REASON       | UNKNOWN_VALUE | {"practice":3,"change":"RETIRE","reason":"PRACTICE_CHANGED"}
+                NOT_ASSESSED      | 99 |                       |               | {"practice":99,"change":"RETIRE","reason":"RESOLVED"}
+                TEXT              | 3  |                       |               | {"practice":3,"change":"REVISE","text":"Alex Morgan plans routes.","observations":["ROUTES"],"decisions":[]}
+                TEXT              | 3  |                       |               | {"practice":3,"change":"REVISE","text":"The routes score low.","observations":["ROUTES"],"decisions":[]}
+                TEXT              | 3  |                       |               | {"practice":3,"change":"REVISE","text":"   ","observations":["ROUTES"],"decisions":[]}
+                SOURCES           | 3  |                       |               | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":[],"decisions":[]}
+                SOURCES           | 3  |                       |               | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["TESTS"],"decisions":[]}
+                SOURCES           | 3  |                       |               | {"practice":3,"change":"REVISE","text":"Plan routes.","observations":["ROUTES"],"decisions":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"]}
+                UNEARNED          | 3  |                       |               | {"practice":3,"change":"RETIRE","reason":"RESOLVED"}
+                UNEARNED          | 3  |                       |               | {"practice":3,"change":"RETIRE","reason":"NO_LONGER_APPLIES"}
+                NOTHING_TO_RETIRE | 5  |                       |               | {"practice":5,"change":"RETIRE","reason":"RESOLVED"}
                 """)
     void shouldLeaveOutAnEntryThatFailsItsCheckWithItsReason(
-            Invalid.Reason reason, @Nullable Long practice, String entry) {
+            Invalid.Reason reason, @Nullable Long practice, @Nullable Path path, @Nullable Rule rule, String entry) {
         var checked =
                 check(reply("[" + entry.replace("ROUTES", routes.toString()).replace("TESTS", tests.toString()) + "]"));
+        var shape = path == null || rule == null ? null : new ReplyShape(path, rule);
 
         assertThat(checked)
                 .isInstanceOfSatisfying(
                         Accepted.class,
-                        accepted -> assertThat(accepted.guidance()).containsExactly(new Invalid(practice, reason)));
+                        accepted ->
+                                assertThat(accepted.guidance()).containsExactly(new Invalid(practice, reason, shape)));
     }
 
     /** A second change of the same practice is left out, and the first stands. */
@@ -174,7 +190,9 @@ class TeamSealGuidanceTest {
             assertThat(accepted.citations()).containsExactly(routes);
             assertThat(accepted.guidance())
                     .containsExactly(
-                            new Invalid(MET, Invalid.Reason.SHAPE), new Invalid(99L, Invalid.Reason.NOT_ASSESSED));
+                            new Invalid(
+                                    MET, Invalid.Reason.SHAPE, new ReplyShape(Path.GUIDANCE_ENTRY, Rule.UNKNOWN_KEY)),
+                            new Invalid(99L, Invalid.Reason.NOT_ASSESSED));
         });
         // Without its text, the same retire is earned: the text alone left it out.
         assertThat(withoutText)
@@ -267,7 +285,8 @@ class TeamSealGuidanceTest {
     @ParameterizedTest
     @ValueSource(strings = {"{}", "7", "\"REVISE\""})
     void shouldRefuseGuidanceThatIsNoArrayAsMalformed(String guidance) {
-        assertThat(check(reply(guidance))).isEqualTo(new Refused(Reason.MALFORMED));
+        assertThat(check(reply(guidance)))
+                .isEqualTo(new Refused(Reason.MALFORMED, new ReplyShape(Path.GUIDANCE, Rule.WRONG_TYPE)));
     }
 
     private TeamSealReply.Checked check(String output) {

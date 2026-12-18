@@ -53,6 +53,7 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
 
     @BeforeEach
     void openADiscussion() {
+        teamMentoring(place, true);
         classmate = account(place, Account.Status.ACTIVE);
         addToTeam(place, team, classmate);
         var reviewed = availableTeamReview(classmate);
@@ -104,6 +105,7 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     @Test
     void shouldAnswerAReviewOfAnotherWorkspaceAsForAnUnknownReview() {
         Place elsewhere = place();
+        teamMentoring(elsewhere, true);
         memberships.createMembership(elsewhere.workspace(), author, WorkspaceRole.MEMBER);
         UUID theirTeam = team(elsewhere, author);
         UUID theirReview = teamReview(elsewhere, theirTeam);
@@ -450,6 +452,30 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     @Test
+    void shouldAnswerAsForAnUnknownReviewWhileTeamMentoringIsOffAndReadTheSameDiscussionOnceItIsBackOn() {
+        var seen = teamProblem(place, team, classmate);
+        insert(onThread(member(1)));
+        feedback(2, seen);
+        var before = read(author, review).expectStatus().isOk().expectBody();
+        before.jsonPath("$.entries.content[1].mentor.choicePoint.problemId")
+                .isEqualTo(seen.problem().toString());
+        String shown = body(before);
+        long seq = lastSeq();
+
+        teamMentoring(place, false);
+
+        assertThat(notFound(author, review))
+                .as("the discussion and its choice, while team mentoring is off")
+                .isEqualTo(notFound(author, UUID.randomUUID()));
+        assertThat(lastSeq()).isEqualTo(seq);
+
+        teamMentoring(place, true);
+
+        assertThat(body(read(author, review).expectStatus().isOk().expectBody()))
+                .isEqualTo(shown);
+    }
+
+    @Test
     void shouldAnswerAsForAnUnknownReviewWhileTheSubmitterOfItsWorkIsRestricted() {
         insert(onThread(member(1)));
         read(author, review).expectStatus().isOk().expectBody(Void.class);
@@ -513,6 +539,14 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         assertThat(new String(Objects.requireNonNull(secondRead), StandardCharsets.UTF_8))
                 .isEqualTo(new String(Objects.requireNonNull(firstRead), StandardCharsets.UTF_8));
         assertThat(lastSeq()).isEqualTo(before);
+    }
+
+    private void teamMentoring(Place in, boolean on) {
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = ? WHERE id = ?", on, in.id());
+    }
+
+    private static String body(WebTestClient.BodyContentSpec body) {
+        return new String(Objects.requireNonNull(body.returnResult().getResponseBody()), StandardCharsets.UTF_8);
     }
 
     private long lastSeq() {

@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.ReviewAttribution;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
@@ -48,13 +50,25 @@ public class GitLabReviewReconciler {
     private final PullRequestRepository pullRequestRepository;
     private final ApplicationEventPublisher eventPublisher;
 
+    private final PersonProcessingSuppression suppression;
+
     public GitLabReviewReconciler(
             PullRequestReviewRepository reviewRepository,
             PullRequestRepository pullRequestRepository,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            PersonProcessingSuppression suppression) {
         this.reviewRepository = reviewRepository;
         this.pullRequestRepository = pullRequestRepository;
         this.eventPublisher = eventPublisher;
+        this.suppression = suppression;
+    }
+
+    /**
+     * Whether the GitLab user {@code nativeId} is erased. The erasure moved their review rows off the derived keys, so
+     * a replay would write a new row that names them again; it writes none (#6209).
+     */
+    private boolean erased(long providerId, long nativeId) {
+        return suppression.isSuppressed(providerId, Long.toString(nativeId), null);
     }
 
     /**
@@ -97,14 +111,23 @@ public class GitLabReviewReconciler {
             return null;
         }
 
-        long reviewNativeId = generateCommentedReviewNativeId(discussionGlobalId, author.getNativeId());
         Long providerId = Objects.requireNonNull(provider.getId());
+        long authorId = author.getNativeId();
+        if (erased(providerId, authorId)) return null;
+        long reviewNativeId = generateCommentedReviewNativeId(discussionGlobalId, authorId);
 
-        return reviewRepository
+        PullRequestReview existing = reviewRepository
                 .findByNativeIdAndProviderId(reviewNativeId, providerId)
-                .map(existing -> updateReview(existing, earliestNoteCreatedAt, ctx))
-                .orElseGet(() ->
-                        createReview(reviewNativeId, managedParent(pr), author, provider, earliestNoteCreatedAt, ctx));
+                .orElse(null);
+        if (existing == null)
+            return createReview(reviewNativeId, managedParent(pr), author, provider, earliestNoteCreatedAt, ctx);
+        // A row under this key that is not this author's review of this merge request is a foreign key hit: no
+        // update and no event, and no new row, whose key would collide (#6209).
+        if (!ReviewAttribution.reviewOf(existing, author, pr, PullRequestReview.State.COMMENTED)) {
+            log.warn("Skipped COMMENTED review: reason=foreignKeyHit, discussion={}", discussionGlobalId);
+            return null;
+        }
+        return updateReview(existing, earliestNoteCreatedAt, ctx);
     }
 
     public static final String APPROVED_SYSTEM_NOTE = "approved this merge request";
@@ -164,11 +187,20 @@ public class GitLabReviewReconciler {
     @Nullable
     PullRequestReview recordChangesRequested(
             PullRequest pr, User reviewer, String noteGlobalId, Instant requestedAt, IdentityProvider provider) {
-        if (reviewer.getNativeId() == null || provider.getId() == null) {
+        Long reviewerId = reviewer.getNativeId();
+        Long providerId = provider.getId();
+        if (reviewerId == null || providerId == null || erased(providerId, reviewerId)) {
             return null;
         }
-        long nativeId = generateChangesRequestedNativeId(noteGlobalId, reviewer.getNativeId());
+        long nativeId = generateChangesRequestedNativeId(noteGlobalId, reviewerId);
         PullRequestReview existing = changesRequestedReview(reviewer, noteGlobalId, provider);
+        // A row under this key that is not this reviewer's request of this merge request is a foreign key hit: no
+        // update, and no new row, whose key would collide (#6209). The caller's first lookup changes nothing.
+        if (existing != null
+                && !ReviewAttribution.reviewOf(existing, reviewer, pr, PullRequestReview.State.CHANGES_REQUESTED)) {
+            log.warn("Skipped request-changes review: reason=foreignKeyHit, note={}", noteGlobalId);
+            return null;
+        }
         if (existing != null && requestedAt.equals(existing.getSubmittedAt())) {
             return existing;
         }

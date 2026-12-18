@@ -55,6 +55,7 @@ class TeamReviewCoverageRouteIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         course = scenario.workspace();
+        teams.teamMentoring(course, true);
         member = account(course, WorkspaceRole.MEMBER);
         team = teams.team(course, member);
         review = teamReview(team, member);
@@ -140,6 +141,7 @@ class TeamReviewCoverageRouteIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldAnswerAReadThroughAnotherWorkspaceAsForAnUnknownReview() {
         var other = data.scenario();
+        teams.teamMentoring(other.workspace(), true);
         long stranger = account(other.workspace(), WorkspaceRole.ADMIN);
         var foreignUnknown = notFound(coverage(other.workspace(), stranger, team, UUID.randomUUID()));
 

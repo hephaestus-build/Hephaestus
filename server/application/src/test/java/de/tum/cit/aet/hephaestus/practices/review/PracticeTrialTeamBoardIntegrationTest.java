@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.mcp.McpTrialFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialCitationDTO;
@@ -37,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
@@ -53,6 +57,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -110,6 +116,12 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TeamReviewQueryService teamReviews;
+
+    @Autowired
+    private PracticeVersionService versions;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -198,6 +210,10 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isEqualTo(422)
                 .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.REVIEW_REFUSED.uri().toString())
+                .jsonPath("$.label.code")
+                .isEqualTo("review.refused.version-ended")
                 .jsonPath("$.detail")
                 .isEqualTo("This version was withdrawn or has expired, so it cannot be reviewed.");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
@@ -641,17 +657,29 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The team AI rule decides a trial of a board as it decides a team review: with it off, the claim cancels the
-     * trial with {@code TEAM_AI_NOT_PERMITTED} before any model call, and the admin's MCP client gets no detail.
+     * The team AI rule decides a trial of a board as it decides a team review: with it off, no trial starts, the claim
+     * cancels a trial that started before with {@code TEAM_AI_NOT_PERMITTED} before any model call, and the admin's MCP
+     * client gets no detail.
      */
     @Test
     void shouldKeepTheBoardFromEveryModelAndTheDetailFromTheClientWhileTheTeamAiRuleIsOff() {
         var version = submit(student, team, null);
         long admin = requester();
+        UUID trial = started(trialOf(board(version), null)).id();
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
 
-        UUID trial = started(trialOf(board(version), null)).id();
-
+        start(trialOf(board(version), null))
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.REVIEW_REFUSED.uri().toString())
+                .jsonPath("$.label.code")
+                .isEqualTo("review.refused.team-ai-not-permitted")
+                .jsonPath("$.detail")
+                .isEqualTo(TeamAiPermission.NOT_PERMITTED);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isOne();
         assertThat(aiPolicy.refusesTeamWork(workspace(), trial)).isTrue();
         assertThat(trials.mayReadDetail(workspace(), trial, admin)).isFalse();
 
@@ -664,6 +692,58 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertThat(trials.mayReadDetail(workspace(), trial, admin())).isFalse();
     }
 
+    /**
+     * A practice version or an item of another workspace answers as one that does not exist (ADR 0084), and so does a
+     * version of another practice: the answer tells nothing of where it is.
+     */
+    @Test
+    void shouldAnswerAVersionOrAnItemOfAnotherWorkspaceAsOneThatDoesNotExist() {
+        long board = board(submit(student, team, null));
+        var other = data.scenario();
+        var unknownPractice =
+                missing(start(Map.of("practiceSlug", "no-such-practice", "itemId", Long.toString(board))));
+        for (long version : new long[] {
+            Objects.requireNonNull(other.practice().getCurrentVersion().getId()),
+            Long.MAX_VALUE,
+            versionOfAnotherPractice()
+        }) {
+            var body = new HashMap<>(trialOf(board, null));
+            body.put("practiceVersionId", Long.toString(version));
+            assertThat(missing(start(body)))
+                    .usingRecursiveComparison()
+                    .ignoringFields("properties.requestId")
+                    .isEqualTo(unknownPractice);
+        }
+
+        var unknownItem = missing(start(trialOf(Long.MAX_VALUE, null)));
+        assertThat(missing(start(trialOf(Objects.requireNonNull(other.item().getId()), null))))
+                .usingRecursiveComparison()
+                .ignoringFields("properties.requestId")
+                .isEqualTo(unknownItem);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isZero();
+    }
+
+    private long versionOfAnotherPractice() {
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace(),
+                "other-" + UUID.randomUUID().toString().substring(0, 8),
+                BOARD,
+                DefinitionTestFixtures.teamBoard(),
+                null,
+                0,
+                course.account().getId()));
+        return Objects.requireNonNull(practice.getCurrentVersion().getId());
+    }
+
+    private static ProblemDetail missing(WebTestClient.ResponseSpec response) {
+        return Objects.requireNonNull(response.expectStatus()
+                .isNotFound()
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
     /** A team kind with no reviewable descriptor, and work that is neither GitHub, GitLab nor a team's, are refused. */
     @Test
     void shouldRefuseEveryOtherKindOfWorkAndAVersionOfWorkThatHasNone() {
@@ -673,6 +753,10 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                     .expectStatus()
                     .isEqualTo(422)
                     .expectBody()
+                    .jsonPath("$.type")
+                    .isEqualTo(ProblemType.REVIEW_REFUSED.uri().toString())
+                    .jsonPath("$.label.code")
+                    .isEqualTo("review.refused.trial-kind-unreadable")
                     .jsonPath("$.detail")
                     .isEqualTo("A trial can read a GitHub or GitLab pull request, merge request or issue, or a team's"
                             + " submitted work.");
@@ -682,10 +766,84 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isEqualTo(422)
                 .expectBody()
+                .jsonPath("$.label.code")
+                .isEqualTo("review.refused.version-not-nameable")
                 .jsonPath("$.detail")
                 .isEqualTo("Only a team's submitted work has versions to name.");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
                 .isZero();
+    }
+
+    @Test
+    void shouldRefuseATrialOfAPracticeOfAnotherKindAndSayWhatItReviews() {
+        var first = submit(student, team, null);
+        var pullRequests = versions.create(new PracticeVersionService.NewPractice(
+                workspace(),
+                "name-the-change",
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                course.account().getId()));
+        var body = new HashMap<>(trialOf(board(first), null));
+        body.put("practiceSlug", pullRequests.getSlug());
+
+        refused(body, "trial.refused.other-kind");
+    }
+
+    /** A stopped practice is reviewed by nobody, so a version copied from it cannot be tried until that changes. */
+    @Test
+    void shouldRefuseATrialOfAVersionThatHephaestusDoesNotReviewAndSaySo() {
+        var first = submit(student, team, null);
+        redefine("{reviewedBy,by}", "\"NOBODY\"");
+
+        refused(trialOf(board(first), null), "trial.refused.not-reviewed-by-hephaestus");
+    }
+
+    @Test
+    void shouldRefuseATrialOfAVersionThatAsksForAnEventThatABoardDoesNotOffer() {
+        var first = submit(student, team, null);
+        redefine("{reviewOn,events}", "[\"scm.pull_request.opened\"]");
+
+        refused(trialOf(board(first), null), "trial.refused.unoffered-capabilities");
+    }
+
+    @Test
+    void shouldRefuseATrialOfAVersionWhoseReadsHephaestusCannotCaptureForABoard() {
+        var first = submit(student, team, null);
+        redefine("{reads,sources}", "[{\"source\":\"outline.documents\",\"need\":\"REQUIRED\"}]");
+
+        refused(trialOf(board(first), null), "trial.refused.uncapturable-reads");
+    }
+
+    /** The label code names the cause; the detail is its catalog text, with the next step. No review starts. */
+    private void refused(Map<String, String> body, String code) {
+        start(body)
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.TRIAL_REFUSED.uri().toString())
+                .jsonPath("$.label.code")
+                .isEqualTo(code)
+                .jsonPath("$.detail")
+                .isEqualTo(MentoringCopy.text(code));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isZero();
+    }
+
+    /** Rewrites the current version as a stored version can hold it: authoring refuses each of these definitions. */
+    private void redefine(String path, String value) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            int rewritten = jdbc.update(
+                    "UPDATE practice_version SET definition = jsonb_set(definition, CAST(? AS text[]), CAST(? AS jsonb))"
+                            + " WHERE id = ?",
+                    path,
+                    value,
+                    course.practice().getCurrentVersion().getId());
+            assertThat(rewritten).isEqualTo(1);
+        });
     }
 
     private Map<String, String> trialOf(long itemId, @Nullable UUID versionId) {

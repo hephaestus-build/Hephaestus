@@ -201,7 +201,6 @@ public class FeedbackRepairService implements FeedbackRepair {
             feedback.updateComposition(draft.workspaceId(), rootId, rootState);
         }
         policy.prepared(row, null);
-        if (row.getState() == FeedbackState.READY) queue.queue(row, FeedbackSendAction.EDIT, FeedbackSendState.PENDING);
         return receipt;
     }
 
@@ -212,8 +211,9 @@ public class FeedbackRepairService implements FeedbackRepair {
                 || proposal.copies().isEmpty())
             throw refused("A quiet edit needs a checked on-work package with its current result basis.");
         var target = feedback.findByIdAndWorkspaceId(targetId, proposal.workspaceId())
-                .orElseThrow();
+                .orElseThrow(() -> refused("The listed copy is gone."));
         if (target.getDestination() != FeedbackDestination.ON_WORK
+                || target.getDeliveredAt() == null
                 || !Objects.equals(target.getItemId(), proposal.itemId())
                 || target.getDeveloperId() != proposal.developerId()
                 || visibility.withdrawn(proposal.workspaceId(), targetId)
@@ -303,7 +303,8 @@ public class FeedbackRepairService implements FeedbackRepair {
                 proposal.composition(),
                 proposal.page(),
                 proposal.model(),
-                copiedPeople(proposal, target));
+                copiedPeople(proposal, target),
+                proposal.edit());
     }
 
     /**

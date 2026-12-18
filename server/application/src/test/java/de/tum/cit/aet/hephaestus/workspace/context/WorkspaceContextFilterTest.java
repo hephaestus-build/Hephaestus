@@ -59,7 +59,8 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
             JsonMapper.builder().build(),
             elevationAudit,
             mock(WorkspaceActorSelector.class),
-            mock(AdminPasskeyAccess.class));
+            mock(AdminPasskeyAccess.class),
+            mock(ElevationRefusingRoutes.class));
 
     static Stream<String> slugsThatStartWithARegistrySegment() {
         return WorkspaceContextFilter.REGISTRY_SEGMENTS.stream()

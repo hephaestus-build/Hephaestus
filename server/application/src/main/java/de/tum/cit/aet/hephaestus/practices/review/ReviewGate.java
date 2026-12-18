@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -61,7 +62,7 @@ public class ReviewGate {
                 .filter(p -> runnable(p, descriptor, item.state(), origin, occasions, carried.contains(p.getId())))
                 .toList();
         if (matched.isEmpty())
-            return new GateDecision.Skip("No practice can review this item.", ReviewRequestReason.NO_ACTIVE_PRACTICE);
+            return new GateDecision.Skip(ReviewRefusal.NO_PRACTICE, ReviewRequestReason.NO_ACTIVE_PRACTICE);
         return new GateDecision.Run(
                 workspace, matched, workspace.reviewSettings().rolloutRevision(), origin);
     }
@@ -79,10 +80,10 @@ public class ReviewGate {
         var refusal = refusal(workspace, ReviewOrigin.TRIAL);
         if (refusal.isPresent()) return refusal.orElseThrow();
         var definition = json.convertValue(version.getDefinition(), PracticeDefinition.class);
-        if (!practice.getKind().equals(item.item().kind())
-                || selectable(definition, items.require(item.item().kind())).isEmpty())
-            return new GateDecision.Skip(
-                    "Hephaestus cannot review this practice on this work.", ReviewRequestReason.NO_ACTIVE_PRACTICE);
+        var trialRefusal = practice.getKind().equals(item.item().kind())
+                ? refusal(definition, items.require(item.item().kind()))
+                : TrialRefusal.OTHER_KIND;
+        if (trialRefusal != null) return GateDecision.Skip.trial(trialRefusal);
         return new GateDecision.Run(
                 workspace, List.of(practice), workspace.reviewSettings().rolloutRevision(), ReviewOrigin.TRIAL);
     }
@@ -90,10 +91,10 @@ public class ReviewGate {
     Optional<GateDecision.Skip> refusal(ReviewWorkspace workspace, ReviewOrigin origin) {
         if (!workspace.active())
             return Optional.of(
-                    new GateDecision.Skip("The workspace is inactive.", ReviewRequestReason.WORKSPACE_INACTIVE));
+                    new GateDecision.Skip(ReviewRefusal.WORKSPACE_INACTIVE, ReviewRequestReason.WORKSPACE_INACTIVE));
         if (!Boolean.TRUE.equals(workspace.features().practicesEnabled()))
             return Optional.of(
-                    new GateDecision.Skip("Practice reviews are disabled.", ReviewRequestReason.PRACTICES_DISABLED));
+                    new GateDecision.Skip(ReviewRefusal.PRACTICES_DISABLED, ReviewRequestReason.PRACTICES_DISABLED));
         boolean enabled = Boolean.TRUE.equals(
                 origin == ReviewOrigin.EVENT
                         ? workspace.features().eventReviewsEnabled()
@@ -101,8 +102,8 @@ public class ReviewGate {
         if (!enabled)
             return Optional.of(new GateDecision.Skip(
                     origin == ReviewOrigin.EVENT
-                            ? "Reviews from work activity are disabled."
-                            : "Requested reviews are disabled.",
+                            ? ReviewRefusal.EVENT_REVIEWS_DISABLED
+                            : ReviewRefusal.REQUESTED_REVIEWS_DISABLED,
                     ReviewRequestReason.GATE_WITHHELD));
         return Optional.empty();
     }
@@ -138,10 +139,15 @@ public class ReviewGate {
     }
 
     private Optional<PracticeDefinition> selectable(PracticeDefinition definition, ItemDescriptor descriptor) {
-        if (definition.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return Optional.empty();
-        if (UnofferedItemCapabilities.of(descriptor, definition) != null) return Optional.empty();
+        return refusal(definition, descriptor) == null ? Optional.of(definition) : Optional.empty();
+    }
+
+    /** Why the definition is not selectable for the item kind, or null when it is. */
+    private @Nullable TrialRefusal refusal(PracticeDefinition definition, ItemDescriptor descriptor) {
+        if (definition.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return TrialRefusal.NOT_REVIEWED_BY_HEPHAESTUS;
+        if (UnofferedItemCapabilities.of(descriptor, definition) != null) return TrialRefusal.UNOFFERED_CAPABILITIES;
         if (UncapturableReads.of(sources, definition.reads(), descriptor.kind().value()) != null)
-            return Optional.empty();
-        return Optional.of(definition);
+            return TrialRefusal.UNCAPTURABLE_READS;
+        return null;
     }
 }

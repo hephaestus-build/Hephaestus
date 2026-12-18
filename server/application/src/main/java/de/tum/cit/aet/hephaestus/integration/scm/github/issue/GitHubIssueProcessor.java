@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.integration.core.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.Label;
@@ -55,6 +56,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueProcessor.class);
 
     private final IssueRepository issueRepository;
+    private final IssueWriter issueWriter;
     private final PullRequestRepository pullRequestRepository;
     private final GitHubIssueTypeSyncService issueTypeSyncService;
     private final ApplicationEventPublisher eventPublisher;
@@ -62,6 +64,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
 
     public GitHubIssueProcessor(
             IssueRepository issueRepository,
+            IssueWriter issueWriter,
             PullRequestRepository pullRequestRepository,
             LabelRepository labelRepository,
             MilestoneRepository milestoneRepository,
@@ -72,6 +75,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             GitHubMisfiledWork misfiledWork) {
         super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
         this.issueRepository = issueRepository;
+        this.issueWriter = issueWriter;
         this.pullRequestRepository = pullRequestRepository;
         this.issueTypeSyncService = issueTypeSyncService;
         this.eventPublisher = eventPublisher;
@@ -188,17 +192,15 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             issueType = findOrCreateIssueType(dto.issueType(), repository.getOrganization());
         }
 
-        // Atomic upsert prevents races between concurrent inserts; ON CONFLICT
-        // (repository_id, issue_type, number) DO UPDATE.
         Instant now = Instant.now();
-        int written = issueRepository.upsertCore(
+        var write = issueWriter.writeStableNumber(new IssueWriter.Snapshot(
                 dbId,
                 providerId,
+                repository.getId(),
                 dto.number(),
                 Objects.requireNonNullElse(sanitize(dto.title()), ""),
                 sanitize(dto.body()),
-                Objects.requireNonNull(convertState(dto.state()), "Issue state is required")
-                        .name(),
+                Objects.requireNonNull(convertState(dto.state()), "Issue state is required"),
                 stateReasonName(dto.stateReason()),
                 dto.htmlUrl(),
                 dto.locked(),
@@ -208,24 +210,16 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                 dto.createdAt(),
                 dto.updatedAt(),
                 author != null ? author.getId() : null,
-                repository.getId(),
                 milestone != null ? milestone.getId() : null,
-                issueType != null ? issueType.getId() : null,
-                null, // parentIssueId - handled separately by dependency sync
-                null, // subIssuesTotal - populated by sub-issue sync, not from DTO
-                null, // subIssuesCompleted - populated by sub-issue sync, not from DTO
-                null, // subIssuesPercentCompleted - populated by sub-issue sync, not from DTO
-                /* sameItemOnly= */ false);
+                issueType != null ? issueType.getId() : null));
 
-        // Re-fetch to get a JPA-managed entity for relationship handling below.
-        Issue issue = issueRepository
-                .findByRepositoryIdAndNumber(repository.getId(), dto.number())
+        Issue issue = write.stored()
                 .orElseThrow(() -> new IllegalStateException("Issue not found after upsert: repositoryId="
                         + repository.getId()
                         + ", number="
                         + dto.number()));
 
-        if (written == 0) {
+        if (!write.applied()) {
             return new Processed(issue, true);
         }
 

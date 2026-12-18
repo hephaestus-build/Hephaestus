@@ -250,15 +250,15 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
     class GetDatabaseIdFallback {
 
         @Test
-        void shouldUseDatabaseIdWhenPresent() {
+        void shouldStoreGraphQlFieldsUnderDatabaseIdWhenPresent() {
             Long databaseId = 123456789L;
             GitHubPullRequestDTO dto = new GitHubPullRequestDTO(
                     999L, // id (node id as number, but databaseId is what matters)
                     databaseId, // databaseId
                     "PR_node_xyz",
                     1,
-                    "GraphQL PR",
-                    "Body",
+                    "GraphQL\u0000 PR",
+                    "Bo\u0000dy",
                     "open",
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/pull/1",
                     Instant.now(),
@@ -285,9 +285,9 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                     null,
                     null,
                     null,
-                    null, // reviewDecision
-                    null, // mergeStateStatus
-                    null, // isMergeable
+                    ReviewDecision.CHANGES_REQUESTED,
+                    MergeStateStatus.BLOCKED,
+                    false, // isMergeable
                     false, // maintainerCanModify
                     null, // mergeCommitInfo
                     null, // headChecks
@@ -299,8 +299,14 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
 
             assertNotNull(result);
             assertThat(result.getNativeId()).isEqualTo(databaseId);
-            assertThat(pullRequestRepository.findByRepositoryIdAndNumber(testRepository.getId(), 1))
-                    .isPresent();
+            PullRequest stored = pullRequestRepository
+                    .findByRepositoryIdAndNumber(testRepository.getId(), 1)
+                    .orElseThrow();
+            assertThat(stored.getTitle()).isEqualTo("GraphQL PR");
+            assertThat(stored.getBody()).isEqualTo("Body");
+            assertThat(stored.getReviewDecision()).isEqualTo(ReviewDecision.CHANGES_REQUESTED);
+            assertThat(stored.getMergeStateStatus()).isEqualTo(MergeStateStatus.BLOCKED);
+            assertThat(stored.getMergeable()).isFalse();
         }
 
         @Test

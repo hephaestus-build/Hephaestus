@@ -123,6 +123,7 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = scans.scenario();
         workspace = scenario.owner().workspace();
+        teams.teamMentoring(workspace, true);
         owner = Objects.requireNonNull(scenario.owner().account().getId());
         practice = scenario.owner().practice().getSlug();
     }
@@ -388,6 +389,7 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                 .param("account", removed)
                 .update();
         var other = data.scenario();
+        teams.teamMentoring(other.workspace(), true);
         long otherWorkspace = Objects.requireNonNull(other.workspace().getId());
         long otherAdmin = account(other.workspace(), WorkspaceRole.ADMIN, Account.Status.ACTIVE);
 
@@ -641,6 +643,7 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     private SubmittedReview teamItemReview() {
         var own = data.scenario();
         var course = own.workspace();
+        teams.teamMentoring(course, true);
         long member = account(course, WorkspaceRole.MEMBER, Account.Status.ACTIVE);
         UUID team = teams.team(course, member);
         long board = teams.teamItem(course, team, "team.board");

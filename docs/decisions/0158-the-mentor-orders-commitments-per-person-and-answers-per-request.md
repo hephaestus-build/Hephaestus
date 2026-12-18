@@ -9,6 +9,7 @@
 **Amends:** [ADR 0079](0079-one-agent-system.md) § Interactive and proactive work, in place of ADR 0120
 
 **Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-shared-thread-turn-uses-review-references-that-fit-its-audience) (accepted, Felix 12-05 call). [Amendment of 2026-12-14](#amendment-of-2026-12-14-every-private-conversation-goes-to-the-mentor) (accepted, coordinator decision): every private conversation route moves to the mentor.
+[Update of 2026-12-18](#update-2026-12-18) changes how decision 10 identifies a post.
 
 **Builds on:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (runs, leases and the outbox), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (delivery identity and readback)
 
@@ -194,3 +195,9 @@ This amendment updates decision 11. How the routes move and drain is our own dec
 - A new message of a linked person in a Slack DM or in the app is admitted by the mentor's intake.
 - An edit or a delete of a message that the mentor admitted reaches the mentor after the route changes back.
 - After the contract, no intake can store `LEGACY`, and the database refuses the value.
+
+## Update 2026-12-18
+
+Decision 10 no longer requires a separate marker derived from the delivery key.
+Slack stores the delivery key in the message metadata ([ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md)).
+A restore uses that key to find the post. For a retract, it uses the key of the original post.

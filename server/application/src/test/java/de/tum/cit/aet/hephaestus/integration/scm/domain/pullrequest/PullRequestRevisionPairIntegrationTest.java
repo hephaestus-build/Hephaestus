@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
@@ -16,9 +18,13 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
@@ -26,6 +32,9 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PullRequestRepository pullRequests;
+
+    @Autowired
+    private PullRequestWriter writer;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -39,7 +48,39 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
-    private record Fixture(long providerId, long authorId, long repositoryId) {}
+    private record Fixture(long providerId, long authorId, long repositoryId, IdentityProviderType providerType) {}
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldRejectAWriteOutsideTheCallersTransaction() {
+        var fixture = new Fixture(1L, 2L, 3L, IdentityProviderType.GITHUB);
+        Instant now = Instant.now();
+        var change = change(fixture, 4001L, now, new PullRequestWriter.Revision("feature", "main", "head", "base"));
+
+        assertThatThrownBy(() -> writer.writeStableNumber(change)).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> writer.writeReusableNumber(change))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    // Exercise the SQL guard directly, as when another transaction inserts after an empty lookup.
+    @ParameterizedTest
+    @CsvSource({"4001, -1", "4002, 1"})
+    void shouldReturnTheStoredPairWhenTheVersionIsOlderOrTheNumberBelongsToAnotherItem(
+            long nativeId, long secondsNewer) {
+        Fixture fixture = createFixture(IdentityProviderType.GITLAB);
+        PullRequest before = read(fixture);
+        Instant version = Objects.requireNonNull(before.getUpdatedAt()).plusSeconds(secondsNewer);
+        var change = change(
+                fixture, nativeId, version, new PullRequestWriter.Revision("feature", "main", "new-head", "new-base"));
+
+        var result = writer.writeReusableNumber(change);
+
+        assertThat(result.applied()).isFalse();
+        assertThat(result.stored().getId()).isEqualTo(before.getId());
+        assertThat(result.stored().getNativeId()).isEqualTo(4001L);
+        assertThat(result.stored().getHeadRefOid()).isEqualTo("old-head");
+        assertThat(result.stored().getBaseRefOid()).isEqualTo("old-base");
+    }
 
     @ParameterizedTest
     @EnumSource(
@@ -153,7 +194,8 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         Fixture fixture = new Fixture(
                 Objects.requireNonNull(provider.getId()),
                 Objects.requireNonNull(author.getId()),
-                Objects.requireNonNull(repository.getId()));
+                Objects.requireNonNull(repository.getId()),
+                providerType);
         upsert(fixture, "old-head", "old-base");
         return fixture;
     }
@@ -164,41 +206,33 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
 
     private void upsert(Fixture fixture, @Nullable String head, @Nullable String base, @Nullable String target) {
         Instant now = Instant.now();
-        pullRequests.upsertCore(
-                4001L,
-                fixture.providerId(),
-                42,
+        var change = change(fixture, 4001L, now, new PullRequestWriter.Revision("feature", target, head, base));
+        var result = fixture.providerType() == IdentityProviderType.GITLAB
+                ? writer.writeReusableNumber(change)
+                : writer.writeStableNumber(change);
+        assertThat(result.applied()).isTrue();
+    }
+
+    private PullRequestWriter.Snapshot change(
+            Fixture fixture, long nativeId, Instant version, PullRequestWriter.Revision revision) {
+        return new PullRequestWriter.Snapshot(
+                new PullRequestWriter.Identity(fixture.providerId(), nativeId, fixture.repositoryId(), 42),
                 "Pull request",
                 "body",
-                "OPEN",
-                null,
+                Issue.State.OPEN,
                 "https://scm.example/owner/repo/pull/42",
                 false,
+                version,
+                version,
                 null,
-                0,
-                now,
-                now,
-                now,
                 fixture.authorId(),
-                fixture.repositoryId(),
-                null,
                 null,
                 false,
-                false,
-                1,
-                2,
-                1,
-                1,
-                null,
-                null,
-                null,
-                "feature",
-                target,
-                head,
-                base,
-                null,
-                null,
-                /* sameItemOnly= */ false);
+                new PullRequestWriter.Merge(false, null, null, null),
+                revision,
+                new PullRequestWriter.Counts(0, 1, 2, 1, 1),
+                PullRequestWriter.Readiness.OMITTED,
+                Instant.now());
     }
 
     private PullRequest read(Fixture fixture) {

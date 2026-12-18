@@ -57,7 +57,7 @@ public class TeamReviewController {
     @ApiResponse(responseCode = "200", description = "A page of the team's reviews")
     @ApiResponse(
             responseCode = "404",
-            description = "No team project that the reader may read",
+            description = "No team project that the reader may read, or team mentoring is off in the workspace",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -88,7 +88,10 @@ public class TeamReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "422",
-            description = "The version was withdrawn or has expired, or the workspace reviews no such work now",
+            description = "The version was withdrawn or has expired, or the workspace reviews no such work now. The"
+                    + " problem type (review-refused or work-unreadable) and the label code name the cause, such as"
+                    + " review.refused.version-ended or review.refused.team-ai-not-permitted. Accept codes that the"
+                    + " client does not know",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -107,6 +110,14 @@ public class TeamReviewController {
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "Hephaestus could not read the version (work-unreadable). Another attempt may pass, and"
+                    + " no time is known",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     public TeamReviewRequestedDTO requestTeamReview(
             WorkspaceContext workspace,
             @PathVariable UUID teamProjectId,
@@ -120,7 +131,7 @@ public class TeamReviewController {
     @ApiResponse(responseCode = "200", description = "The review")
     @ApiResponse(
             responseCode = "404",
-            description = "No review that the reader may read",
+            description = "No review that the reader may read, or team mentoring is off in the workspace",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

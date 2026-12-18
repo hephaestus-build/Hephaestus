@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LineNote;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
 import java.net.URLEncoder;
@@ -38,6 +40,33 @@ final class GitLabDiscussionNotes {
     static final Pattern NOTE_ABSENT = Pattern.compile("\\{\\s*\"message\"\\s*:\\s*\"404 Not found\"\\s*}");
 
     private GitLabDiscussionNotes() {}
+
+    // A reply can turn a Note into a DiscussionNote without changing its numeric ID.
+    static boolean identifies(String globalId, long noteId) {
+        var match = NOTE_REF.matcher(globalId);
+        return match.matches() && Long.parseLong(match.group(2)) == noteId;
+    }
+
+    record CommandDiscussion(String id, boolean internal) {}
+
+    static CommandDiscussion commandDiscussion(Map<?, ?> note, @Nullable String discussionId) {
+        if (!(note.get("internal") instanceof Boolean internal)
+                || !Boolean.FALSE.equals(note.get("system"))
+                || discussionId == null
+                || !discussionId.startsWith(DISCUSSION_GID)
+                || !SEGMENT.matcher(discussionId.substring(DISCUSSION_GID.length()))
+                        .matches()) throw new FeedbackDeliveryException("Incomplete command discussion");
+        return new CommandDiscussion(discussionId, internal);
+    }
+
+    static String summaryKey(SummaryContent summary) {
+        return Objects.requireNonNull(
+                ScmFeedbackFormatter.lastDeliveryKey(Objects.requireNonNull(summary.writeMarker())));
+    }
+
+    static boolean sameDiscussion(JsonNode actual, @Nullable Object expected) {
+        return expected == null ? actual.isNull() : actual.isString() && expected.equals(actual.asString());
+    }
 
     static boolean sameDraftPosition(JsonNode actual, @Nullable Object expected) {
         // GitLab answers a draft without a position with a position whose type is "text" and whose location is null.

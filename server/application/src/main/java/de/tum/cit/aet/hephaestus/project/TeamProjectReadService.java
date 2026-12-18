@@ -35,7 +35,6 @@ public class TeamProjectReadService {
 
     /** The team's name and its current members' names. */
     public TeamProjectViewDTO view(long workspaceId, UUID teamId, long accountId) {
-        if (!teamMentoring(workspaceId)) throw teamNotFound(teamId);
         if (!audience.mayReadTeam(workspaceId, teamId, accountId)) throw teamNotFound(teamId);
         String name = teams.findStandingName(workspaceId, teamId).orElseThrow(() -> teamNotFound(teamId));
         var members = roster.membersOf(workspaceId, teamId);
@@ -49,7 +48,8 @@ public class TeamProjectReadService {
 
     /**
      * The team projects that the reader is a current member of, by name. A workspace admin also sees only their own:
-     * the other teams are on the admin screen.
+     * the other teams are on the admin screen. While team mentoring is off, the list is not there at all, which the
+     * guard's empty answer could not say.
      */
     public List<TeamProjectRefDTO> mine(long workspaceId, long accountId) {
         if (!teamMentoring(workspaceId)) {

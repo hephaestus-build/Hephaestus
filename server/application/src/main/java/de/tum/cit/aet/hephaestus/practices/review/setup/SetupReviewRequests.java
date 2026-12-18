@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.practices.review.report.ProblemComparison;
@@ -115,16 +116,19 @@ public class SetupReviewRequests {
                 .orElseThrow(() -> new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.SETUP_UNAVAILABLE, "This review setup does not exist."));
         var stopped = read.selected().stopped();
-        if (read.practiceIds().isEmpty())
-            throw unsupported(
-                    stopped.isEmpty()
-                            ? "This review setup selects no practice."
-                            : "Hephaestus reviews none of the practices in this review setup now. People or nobody"
-                                    + " review " + String.join(", ", stopped) + ". To start one again, a workspace"
-                                    + " owner or admin opens it in Practice setup and sets Reviewed by to Hephaestus."
-                                    + " For a practice edited in the practice repository, change or restore its folder"
-                                    + " there and sync the repository, or choose Edit in Hephaestus on the practice"
-                                    + " first.");
+        if (read.practiceIds().isEmpty()) {
+            if (stopped.isEmpty()) throw unsupported(ReviewRefusal.SETUP_SELECTS_NO_PRACTICE);
+            // The detail names the practices that stopped; the label text, the same sentences without them.
+            var refusal = unsupported(ReviewRefusal.SETUP_PRACTICES_STOPPED);
+            refusal.getBody()
+                    .setDetail("Hephaestus reviews none of the practices in this review setup now. People or nobody"
+                            + " review " + String.join(", ", stopped) + ". To start one again, a workspace"
+                            + " owner or admin opens it in Practice setup and sets Reviewed by to Hephaestus."
+                            + " For a practice edited in the practice repository, change or restore its folder"
+                            + " there and sync the repository, or choose Edit in Hephaestus on the practice"
+                            + " first.");
+            throw refusal;
+        }
         return switch (request.item()) {
             case ReviewedItem.RepositoryCommit item ->
                 reviews.request(repositoryCommit(request, read, item, budgetCapUsd));
@@ -138,20 +142,19 @@ public class SetupReviewRequests {
      */
     private ReviewRequest submittedVersion(SetupReviewRequest request, Setup read, ReviewedItem.SubmittedVersion item) {
         var setup = read.setup();
-        if (setup.audience() != ReviewAudience.TEAM)
-            throw unsupported("Only a team's review setup reviews a version that a team submitted.");
+        if (setup.audience() != ReviewAudience.TEAM) throw unsupported(ReviewRefusal.SETUP_NOT_TEAM);
         long workspaceId = request.workspaceId();
         Long teamItem = versions.itemsOf(workspaceId, List.of(item.versionId())).get(item.versionId());
-        if (teamItem == null) throw ineligible("This version is not available for review.");
-        UUID team = teams.teamOf(workspaceId, teamItem)
-                .orElseThrow(() -> ineligible("This version is not available for review."));
+        if (teamItem == null) throw ineligible(ReviewRefusal.VERSION_NOT_AVAILABLE);
+        UUID team =
+                teams.teamOf(workspaceId, teamItem).orElseThrow(() -> ineligible(ReviewRefusal.VERSION_NOT_AVAILABLE));
         if (!transactions
                 .read(() -> setups.findTeamIds(workspaceId, request.setupId()))
                 .contains(team))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.SETUP_UNAVAILABLE, "This review setup does not exist.");
         var reviewed = items.findSource(workspaceId, setup.itemKind(), teamItem)
-                .orElseThrow(() -> ineligible("This review setup does not review this kind of work."));
+                .orElseThrow(() -> ineligible(ReviewRefusal.SETUP_OTHER_KIND));
         return ReviewRequest.builder()
                 .workspaceId(workspaceId)
                 .itemId(reviewed.itemId())
@@ -175,18 +178,15 @@ public class SetupReviewRequests {
             ReviewedItem.RepositoryCommit item,
             @Nullable BigDecimal budgetCapUsd) {
         var setup = read.setup();
-        if (!scanScopes.contains(setup.itemKind()))
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "This review setup does not review a repository.");
+        if (!scanScopes.contains(setup.itemKind())) throw ineligible(ReviewRefusal.SETUP_NOT_REPOSITORY);
         switch (setup.audience()) {
             case OPERATIONAL -> {}
             // Until the team audience check reads the team's members and its repositories.
-            case TEAM -> throw unsupported("A team review of a repository is not available yet.");
-            case PERSONAL -> throw unsupported("A review of a repository is for the workspace admins, not one person.");
+            case TEAM -> throw unsupported(ReviewRefusal.TEAM_REPOSITORY_REVIEW_UNAVAILABLE);
+            case PERSONAL -> throw unsupported(ReviewRefusal.PERSONAL_REPOSITORY_REVIEW);
         }
         var setupBudget = setup.budgetUsd();
-        if (setupBudget == null)
-            throw unsupported("This review setup has no budget, which a review of a repository needs.");
+        if (setupBudget == null) throw unsupported(ReviewRefusal.SETUP_WITHOUT_BUDGET);
         var budget = budgetCapUsd == null ? setupBudget : setupBudget.min(budgetCapUsd);
         // A request with no commit pins the head; with a commit, the planner refuses one that is not the head.
         return ReviewRequest.builder()
@@ -225,11 +225,11 @@ public class SetupReviewRequests {
         return ProblemComparison.sha256(json.writeValueAsString(body));
     }
 
-    private static ReviewRequestRejected ineligible(String message) {
-        return new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, message);
+    private static ReviewRequestRejected ineligible(ReviewRefusal refusal) {
+        return new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, refusal);
     }
 
-    private static ReviewRequestRejected unsupported(String message) {
-        return new ReviewRequestRejected(ReviewRequestRejected.Reason.SETUP_UNSUPPORTED, message);
+    private static ReviewRequestRejected unsupported(ReviewRefusal refusal) {
+        return new ReviewRequestRejected(ReviewRequestRejected.Reason.SETUP_UNSUPPORTED, refusal);
     }
 }

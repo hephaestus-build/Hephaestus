@@ -13,9 +13,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +70,91 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
         repository = repositories.save(created);
         email = name + "@example.com";
         assertThat(TenancyBypass.isActive()).isFalse();
+    }
+
+    @Test
+    void shouldOnlyReplaceAnActorLinkWhenTheProviderIdentifiesTheActor() {
+        String sha = sha();
+        long stored = user();
+        long confirmed = user();
+        var match = observation(sha, stored, stored);
+        var push = observation(sha, confirmed, null);
+        var details = observation(sha, null, confirmed);
+
+        match.storeEmailResolvedCommit(commits);
+        assertActors(sha, stored, stored);
+        push.storePush(commits, false, 1);
+        assertActors(sha, confirmed, stored);
+        details.storeProviderCommit(commits, 2, 1, 1);
+        assertActors(sha, confirmed, confirmed);
+        match.storeEmailResolvedCommit(commits);
+        assertActors(sha, confirmed, confirmed);
+        assertCounts(sha, 2, 1, 1);
+        assertThat(commits.findGitDetailsCapturedShas(repository.getId(), List.of(sha)))
+                .isEmpty();
+        assertThat(commits.findByShaAndRepositoryId(sha, repository.getId())
+                        .orElseThrow()
+                        .getMessage())
+                .isEmpty();
+    }
+
+    @Test
+    void shouldPreserveProviderCountsAcrossLaterPushesAndFallbacks() {
+        String sha = sha();
+        var commit = observation(sha, null, null);
+        commit.storeProviderCommit(commits, 120, 30, 4);
+
+        commit.storePush(commits, false, 4);
+        assertCounts(sha, 120, 30, 4);
+        commit.storePush(commits, false, null);
+        assertCounts(sha, 120, 30, 4);
+        commit.storePush(commits, false, 0);
+        assertCounts(sha, 120, 30, 4);
+        commit.storePush(commits, true, 1);
+        assertCounts(sha, 120, 30, 4);
+    }
+
+    @Test
+    void shouldFillMissingCountsWhenThePushArrivesBeforeTheProviderSync() {
+        String sha = sha();
+        var commit = observation(sha, null, null);
+        commit.storePush(commits, false, 4);
+        assertCounts(sha, 0, 0, 4);
+
+        commit.storeProviderCommit(commits, 120, 30, 4);
+        assertCounts(sha, 120, 30, 4);
+    }
+
+    private void assertCounts(String sha, int additions, int deletions, int files) {
+        assertThat(jdbc.queryForMap(
+                        "SELECT additions, deletions, changed_files FROM git_commit WHERE repository_id = ? AND sha = ?",
+                        repository.getId(),
+                        sha))
+                .containsEntry("additions", additions)
+                .containsEntry("deletions", deletions)
+                .containsEntry("changed_files", files);
+    }
+
+    private CommitObservation observation(String sha, @Nullable Long author, @Nullable Long committer) {
+        return new CommitObservation(
+                repository.getId(),
+                sha,
+                null,
+                null,
+                null,
+                Instant.EPOCH,
+                Instant.EPOCH,
+                new CommitObservation.Actor(author, email),
+                new CommitObservation.Actor(committer, email));
+    }
+
+    private void assertActors(String sha, long author, long committer) {
+        assertThat(jdbc.queryForMap(
+                        "SELECT author_id, committer_id FROM git_commit WHERE repository_id = ? AND sha = ?",
+                        repository.getId(),
+                        sha))
+                .containsEntry("author_id", author)
+                .containsEntry("committer_id", committer);
     }
 
     @Test

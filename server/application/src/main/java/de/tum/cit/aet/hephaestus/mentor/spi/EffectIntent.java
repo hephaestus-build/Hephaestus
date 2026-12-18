@@ -4,10 +4,10 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 /**
- * An admitted effect, immutable once written. Its key is stable across retries, leases and restores, and its marker is
- * derived from the key, so a restore never mints a new one. Every effect but a notice belongs to a request, whose id
- * the app continuation links to, and a retract belongs to the request of the effect it removes: none when it removes a
- * notice. An answer always has its basis.
+ * An admitted effect, immutable once written. Its delivery key is stable across retries, leases and restores.
+ * A restore reads a post by its delivery key. For a retract, it reads the original post by the original's key.
+ * A notice has no request. A retract has the request of the effect it removes, if any. Every other effect belongs
+ * to a request, whose ID the app continuation links to. An answer always has its basis.
  */
 public record EffectIntent(
         EffectRef ref,
@@ -18,8 +18,7 @@ public record EffectIntent(
         Route route,
         ScopeStamp scope,
         @Nullable BasisRef basis,
-        Instant deadline,
-        String marker) {
+        Instant deadline) {
     public EffectIntent {
         if (request == null
                 && kind != EffectKind.RETENTION_NOTICE

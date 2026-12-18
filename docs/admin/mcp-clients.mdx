@@ -45,6 +45,7 @@ The client never reads observations, feedback, conversations or secrets.
 A practice export can include the practice's own script file.
 For a trial you started, the client reads the status and the reasons.
 For a team's board, it reads the outcome, problems and citations only while you belong to the team and the team mentor is on.
+While the team mentor is off, a trial of a team's board does not start.
 For a pull request, merge request or issue, the client reads the outcome.
 It also reads the problems, with their cited paths, lines and quoted work, only when every person to whom the review attributes the work chose **Cloud**.
 A trial records no observation and sends no feedback.
@@ -150,6 +151,7 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   `DOES_NOT_APPLY` means that a fact in the evidence excludes the practice from this work. This is a result, so do not run the trial again for it.
   `COULD_NOT_DETERMINE` means that the evidence cannot answer a question that matters.
 - **Next step.** When a trial ends without an outcome, `stopReason` and `withheldReason` say why, and `nextStep` says what to do. No reason judges the work.
+  `nextStepText` and `outcomeText` give the meaning of `nextStep` and `outcome` in one sentence each.
 - **Withheld detail.** When `detailWithheld` is true, the problems and citations stay out of the result.
   For a pull request, merge request or issue, the outcome still goes out.
   For a team's board that you may not read, the outcome stays out too.
@@ -159,6 +161,8 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
 
 To try a practice on a team's board, give the board's item id. The board's `submittedVersionId` is optional. Without it, the trial reads the newest submitted version that can still be read.
 `practiceVersionId` still names the practice version to try, such as a draft or a proposal. Without it, the trial runs the current version.
+Hephaestus refuses a trial of a version that it does not review, or that it cannot review on that work. The refusal says why and what to change.
+For example, a stopped practice is reviewed by nobody, so a draft copied from it must be reviewed by Hephaestus before you can try it.
 
 ### When consent is refused
 

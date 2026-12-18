@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -34,6 +35,7 @@ class TrialTargets {
     private final ContentAudienceGuard audience;
     private final SubmittedVersions submittedVersions;
     private final TeamAiReviewCheck teamAi;
+    private final TeamAiPermission teamWorkRule;
 
     /**
      * Refuses an item that a trial cannot read, before its pin fetches anything. For a team's work, the trial pins one
@@ -56,16 +58,18 @@ class TrialTargets {
                 && (!item.kind().value().startsWith("scm.")
                         || descriptor.map(d -> d.roles().isEmpty()).orElse(true)))
             throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    "A trial can read a GitHub or GitLab pull request, merge request or issue, or a team's submitted"
-                            + " work.");
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         if (!teamWork) {
             if (versionId != null)
                 throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                        "Only a team's submitted work has versions to name.");
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.VERSION_NOT_NAMEABLE);
             return false;
         }
+        // The course's team AI rule (ADR 0165) refuses as for a team review request, before the guard answers the team
+        // as unknown while team mentoring is off.
+        if (!teamWorkRule.permitsTeamWork(workspaceId))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TEAM_AI_NOT_PERMITTED);
         long teamItem = Objects.requireNonNull(item.sourceId());
         var team = teams.teamOf(workspaceId, teamItem)
                 .filter(id -> audience.mayReadTeam(workspaceId, id, accountId))
@@ -117,8 +121,7 @@ class TrialTargets {
         if (named == null)
             return teams.newestAvailableVersion(workspaceId, teamItem)
                     .orElseThrow(() -> new ReviewRequestRejected(
-                            ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                            "The team has no submitted version of this work that can still be read."));
+                            ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_READABLE_VERSION));
         if (!Objects.equals(
                 submittedVersions.itemsOf(workspaceId, List.of(named)).get(named), teamItem))
             throw unknownVersion(named);
@@ -136,9 +139,6 @@ class TrialTargets {
     /** The answer of a team review request for a version that ended, so a trial of it answers alike. */
     static ReviewRequestRejected ended(@Nullable Throwable cause) {
         return new ReviewRequestRejected(
-                ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                "This version was withdrawn or has expired, so it cannot be reviewed.",
-                null,
-                cause);
+                ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.VERSION_ENDED, null, cause);
     }
 }

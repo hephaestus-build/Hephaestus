@@ -87,6 +87,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
+    /** The human users of the provider with these native ids. */
+    @Query("""
+        SELECT u.id FROM User u
+        WHERE u.provider.id = :providerId AND u.nativeId IN :nativeIds
+            AND u.type = de.tum.cit.aet.hephaestus.integration.scm.domain.user.User$Type.USER
+        """)
+    List<Long> findHumanIdsByProviderIdAndNativeIds(
+            @Param("providerId") long providerId, @Param("nativeIds") Collection<Long> nativeIds);
+
     /**
      * The human actors behind an account's enabled links to a git provider, oldest link first. A link with a team key or
      * a non-numeric subject, or one whose actor has not synced yet, has no row. The guarded cast keeps a non-numeric

@@ -2,12 +2,9 @@ package de.tum.cit.aet.hephaestus.agent.composer;
 
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultProjectionService;
-import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
-import de.tum.cit.aet.hephaestus.agent.handler.FeedbackDraftBuilder;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchorQuery;
@@ -21,18 +18,15 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -65,8 +59,7 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     private final AttemptCopyReceipts receipts;
     private final AdmittedResultQuery admitted;
     private final AdmittedResultProjectionService projection;
-    private final FeedbackCompositionService composition;
-    private final FeedbackHistoryQuery publication;
+    private final WorkPlaceDrafts workDrafts;
     private final TransactionTemplate transactions;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -164,24 +157,27 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         var checked = WorkPlaceComposer.check(session, answer);
         var composed = checked.draft();
         if (composed == null) return new Check.Refused(CheckRefusal.DRAFT_INVALID, checked.errors());
-        var request =
-                CompositionPackages.review(composed, prompt.publicationContext(), WorkPlaceComposer.publicBasis(scope));
+        var request = CompositionPackages.review(
+                answer(job, composed), prompt.publicationContext(), WorkPlaceComposer.publicBasis(scope));
         var kept = WorkPlaceScope.receipts(handoff.getPayload(), handoff.getPayloadDigest());
         try {
             var drafts = build(job, request, scope, kept, prompt.historyPeople());
-            var refused = refusals(job, drafts, prompt.publicationContext());
-            return refused.isEmpty()
-                    ? new Check.Checked(
-                            PlaceTools.draftId(
-                                    prompt.handoffDigest(),
-                                    prompt.publicHistory(),
-                                    prompt.publicationContext(),
-                                    tool,
-                                    arguments),
-                            drafts)
-                    : new Check.Refused(
-                            publicationRefusal(refused),
-                            refused.stream().map(Enum::name).toList());
+            var refused = workDrafts.refusals(job, drafts, prompt.publicationContext());
+            if (!refused.isEmpty())
+                return new Check.Refused(
+                        publicationRefusal(refused),
+                        refused.stream().map(Enum::name).toList());
+            if (answer.has("editOf"))
+                return workDrafts.checkEdit(
+                        request, drafts, UUID.fromString(answer.path("editOf").asString()));
+            return new Check.Checked(
+                    PlaceTools.draftId(
+                            prompt.handoffDigest(),
+                            prompt.publicHistory(),
+                            prompt.publicationContext(),
+                            tool,
+                            arguments),
+                    drafts);
         } catch (FeedbackTextRefusedException
                 | AdmissionConflictException
                 | EvidenceReceipts.CopyUnavailableException e) {
@@ -190,6 +186,21 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                     List.of(Objects.requireNonNullElse(
                             e.getMessage(), e.getClass().getSimpleName())));
         }
+    }
+
+    // When every action is on a line, the command still needs a reply. Give it the notes' own support before
+    // preparation assigns copy ids, checks the package and records the words that may reach the work.
+    ReviewOnWork.ComposedReview answer(ReviewJob job, ReviewOnWork.ComposedReview composed) {
+        if (composed.summary() != null || composed.inline().isEmpty() || !assignments.requestedByComment(job))
+            return composed;
+        var support = composed.inline().stream()
+                .flatMap(note -> note.basedOn().stream())
+                .distinct()
+                .toList();
+        return new ReviewOnWork.ComposedReview(
+                new ReviewOnWork.Summary(ComposedFeedback.NOTES_REPLY, support),
+                composed.inline(),
+                composed.withheld());
     }
 
     /** The step of the draft's preparation that refused the answer. */
@@ -281,15 +292,8 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                             receipts.holdCopyAdmission();
                             requireVouched(job, kept);
                             var rows = rows(job);
-                            var read = composition.readForPreparation(job, rows);
-                            var built = FeedbackDraftBuilder.build(
-                                    job, request, rows, read.support(), projection.anchors(rows, change));
-                            // Only the handoff and the public history were available to the composer.
-                            return new Built(
-                                    built.stream()
-                                            .map(draft -> draft.withCopiedPeople(historyPeople))
-                                            .toList(),
-                                    read.copies());
+                            var anchors = projection.anchors(rows, change);
+                            return workDrafts.build(job, request, rows, anchors, historyPeople);
                         })),
                         built -> new AttemptCopyReceipts.LateCopies(built.copies()))
                 .drafts();
@@ -306,24 +310,6 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     private List<AdmittedResultSnapshot> rows(ReviewJob job) {
         return admitted.forAttempt(
                 job.getWorkspaceId(), job.getReviewId(), job.getId(), ResultAdmissionService.citationAttempt(job));
-    }
-
-    /** A public piece composed from a history that changed since the prompt read it cannot be prepared. */
-    private List<FeedbackStopReason> refusals(
-            ReviewJob job, List<FeedbackDraft> drafts, @Nullable String publicationContext) {
-        var refused = new ArrayList<FeedbackStopReason>();
-        for (var draft : drafts) {
-            Long itemId = draft.itemId();
-            if (draft.destination() != FeedbackDestination.ON_WORK
-                    || draft.state() == FeedbackState.WITHHELD
-                    || draft.copies().isEmpty()
-                    || itemId == null) continue;
-            publication
-                    .publicationRefusal(
-                            job.getWorkspaceId(), itemId, job.getReviewId(), draft.developerId(), publicationContext)
-                    .ifPresent(refused::add);
-        }
-        return refused;
     }
 
     /** The review's live handoff, only when the job that the event names wrote it: a later job's is not this seal's. */
@@ -354,8 +340,6 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                 capture == null ? ResultAdmissionService.citationAttempt(job) : capture.attempt(),
                 job.getRunId());
     }
-
-    private record Built(List<FeedbackDraft> drafts, List<HistoryCopy> copies) {}
 
     private record Opened(ReviewHistoryContentSource.PublicHistoryRead read, Instant cutoff, Set<UUID> answered) {}
 }

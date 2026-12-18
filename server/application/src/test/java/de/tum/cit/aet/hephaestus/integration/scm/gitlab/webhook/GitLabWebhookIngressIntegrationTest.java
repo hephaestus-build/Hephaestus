@@ -86,7 +86,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         postToConnectionResponse(7L, issued, ROUTED_BODY, headers -> {
                     headers.set("X-Gitlab-Token", issued.token());
                     headers.set("X-Gitlab-Instance", ORIGIN);
-                    headers.set(GitLabRouteCredential.HEADER_WORKSPACE, "99");
+                    headers.set("Hephaestus-Route-Workspace", "99");
                 })
                 .expectStatus()
                 .isAccepted()
@@ -103,10 +103,10 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
                         published.capture(),
                         eq(ROUTED_BODY));
         assertThat(published.getValue())
-                .containsEntry(GitLabRouteCredential.HEADER_WORKSPACE, "3")
-                .containsEntry(GitLabRouteCredential.HEADER_GROUP_ID, "42")
-                .containsEntry(GitLabRouteCredential.HEADER_GROUP_PATH, "course.fixture.invalid/workshop")
-                .containsEntry(GitLabRouteCredential.HEADER_ORIGIN, ORIGIN);
+                .containsEntry("Hephaestus-Route-Workspace", "3")
+                .containsEntry("Hephaestus-Route-Group-Id", "42")
+                .containsEntry("Hephaestus-Route-Group-Path", "course.fixture.invalid/workshop")
+                .containsEntry("Hephaestus-Route-Origin", ORIGIN);
     }
 
     @Test

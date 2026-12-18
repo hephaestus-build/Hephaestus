@@ -87,12 +87,17 @@ public class MembershipService {
     /**
      * Adds each provider member who is not a member yet. A person who takes no account, such as an erased one, is
      * skipped, and a grant their stored account still holds ends: this is the one change besides additions that a
-     * partial listing may make (#6185).
+     * partial listing may make (#6185). An account that an erasure is deleting keeps its grant, which the erasure
+     * removes (#6797).
      */
-    public int ensureMemberships(Workspace workspace, Set<Long> scmUserIds) {
+    public int ensureMemberships(ProviderSync sync, Set<Long> scmUserIds) {
+        Workspace workspace = sync.workspace();
         int inserted = 0;
         for (long scmUserId : scmUserIds) {
-            var actor = providers.actor(scmUserId).filter(GitProviderRegistry.ActorProfile::human);
+            var actor = providers
+                    .actor(scmUserId)
+                    .filter(GitProviderRegistry.ActorProfile::human)
+                    .filter(sync::holds);
             if (actor.isEmpty()) continue;
             switch (humanFor(actor.get())) {
                 case HumanAccount.Ensured ensured ->
@@ -103,8 +108,9 @@ public class MembershipService {
                     // owner keeps the role, as everywhere in provider sync: the erasure's own membership step removes
                     // an erased owner's membership.
                     Long accountId = refused.existingAccountId();
-                    if (refused.reason() == HumanAccount.Refusal.DISABLED || accountId == null) continue;
-                    lockForMembershipChange(workspace.getId());
+                    if (refused.reason() == HumanAccount.Refusal.DISABLED
+                            || accountId == null
+                            || !sync.mayDepart(accountId)) continue;
                     memberships
                             .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
                             .filter(member ->
@@ -119,16 +125,25 @@ public class MembershipService {
         return inserted;
     }
 
-    public void syncWorkspaceMembers(Workspace workspace, Map<Long, Membership.WorkspaceRole> providerRoles) {
-        Workspace current = lockForMembershipChange(workspace.getId());
+    public void syncWorkspaceMembers(ProviderSync sync, Map<Long, Membership.WorkspaceRole> providerRoles) {
+        Workspace workspace = sync.workspace();
         boolean initialImport = workspaces.isInitialMemberImport(workspace.getId());
         Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
         Set<Long> untouched = new HashSet<>();
         for (var entry : providerRoles.entrySet()) {
             var actor = providers.actor(entry.getKey()).filter(GitProviderRegistry.ActorProfile::human);
             if (actor.isEmpty()) continue;
-            // An erased person is left out, so the departure below ends a grant they still hold. A disabled identity
-            // keeps its grant unchanged. Everyone else's grants still apply (#6185).
+            if (!sync.holds(actor.get())) {
+                // Listed after the sync chose whom to hold: the next sync decides this person's grant.
+                people.getObject()
+                        .findHuman(new PersonIdentity(
+                                actor.get().providerId(), actor.get().providerUserKey(), null))
+                        .ifPresent(untouched::add);
+                continue;
+            }
+            // An erased person is left out, so the departure below ends a grant they still hold, unless an erasure is
+            // deleting their account. A disabled identity keeps its grant unchanged. Everyone else's grants still apply
+            // (#6185).
             Membership.WorkspaceRole role = entry.getValue();
             switch (humanFor(actor.get())) {
                 case HumanAccount.Ensured ensured ->
@@ -158,25 +173,30 @@ public class MembershipService {
             if (member.getRole() != Membership.WorkspaceRole.OWNER
                     && !desired.containsKey(member.getAccountId())
                     && !untouched.contains(member.getAccountId())
-                    && member.getLeftAt() == null) {
+                    && member.getLeftAt() == null
+                    && sync.mayDepart(Objects.requireNonNull(member.getAccountId()))) {
                 member.departByProvider(clock.instant());
                 recordProviderDeparture(member);
             }
         }
-        current.setMembersSyncedAt(clock.instant());
-        workspaces.save(current);
+        workspace.setMembersSyncedAt(clock.instant());
+        workspaces.save(workspace);
     }
 
     /**
      * Applies one person's provider role, or their departure for a {@code null} role. A departure never creates an
-     * account. An erased person departs too; a disabled identity is skipped and keeps its grant (#6185).
+     * account. An erased person departs too, and so does the owner of a disabled identity. A role for a disabled
+     * identity is skipped and keeps its grant (#6185). An account that an erasure is deleting does not depart: the
+     * erasure removes that membership, and a departure written now would outlive it (#6797).
      */
-    public void applyProviderGrant(Workspace workspace, Long scmUserId, Membership.@Nullable WorkspaceRole role) {
-        lockForMembershipChange(workspace.getId());
+    public void applyProviderGrant(ProviderSync sync, Long scmUserId, Membership.@Nullable WorkspaceRole role) {
+        Workspace workspace = sync.workspace();
         var actor = providers
                 .actor(scmUserId)
                 .filter(GitProviderRegistry.ActorProfile::human)
                 .orElseThrow(() -> new InvalidInputException("A human provider account is required."));
+        if (role != null && !sync.holds(actor))
+            throw new IllegalStateException("A provider sync grants only a person whose fence it holds");
         Optional<Long> account;
         // An erased person departs: their effective role is none, whatever the provider lists.
         Membership.@Nullable WorkspaceRole granted = role;
@@ -200,6 +220,7 @@ public class MembershipService {
         if (existing.isPresent() && existing.get().getRole() == Membership.WorkspaceRole.OWNER) return;
         if (existing.filter(Membership::endedByPerson).isPresent()) return;
         if (granted == null) {
+            if (!sync.mayDepart(accountId)) return;
             existing.filter(member -> member.getLeftAt() == null).ifPresent(member -> {
                 member.departByProvider(clock.instant());
                 recordProviderDeparture(member);

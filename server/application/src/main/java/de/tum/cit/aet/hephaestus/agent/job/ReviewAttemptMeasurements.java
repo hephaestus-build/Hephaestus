@@ -118,6 +118,10 @@ public class ReviewAttemptMeasurements {
     /** The attempt's measurement, prepared by the first request of its run on this replica. */
     Measurement get(SandboxRun run) {
         ReviewJob job = job(jobs, run).orElseThrow(() -> new StaleRunException(run.fence()));
+        if (job.inputsErased()) {
+            reviewRuns.cancelInvalidatedRun(run.fence().run());
+            throw new StaleRunException(run.fence());
+        }
         AdmissionIdentity attempt = identity(run, job);
         try {
             return CacheLoads.get(

@@ -60,11 +60,15 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamProjectWorkEndService;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamWorkRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
+import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
@@ -484,6 +488,57 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             context.refresh();
             assertThat(processing).isTrue();
         }
+    }
+
+    @Test
+    void shouldReplaceARestoredGitLabReviewIdWhenItReplaysTheAuthorErasure() throws Exception {
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        String origin = "https://gitlab.restored-review.example.test";
+        var provider = beans.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
+        long providerId = Objects.requireNonNull(provider.getId());
+        var author = beans.getBean(UserRepository.class)
+                .saveAndFlush(TestUserFactory.createUser(4242L, "restored-reviewer", provider));
+        long pullId = 996960L;
+        long reviewId = 996961L;
+        long nativeId = GitLabMergeRequestReadiness.generateApprovalNativeId(777L, author.getNativeId());
+        var rows = new SchemaRowSeeder(jdbc);
+        rows.insert(
+                "issue",
+                Map.of("id", pullId, "issue_type", "PULL_REQUEST", "native_id", 777L, "provider_id", providerId));
+        rows.insert(
+                "pull_request_review",
+                Map.of(
+                        "id",
+                        reviewId,
+                        "pull_request_id",
+                        pullId,
+                        "provider_id",
+                        providerId,
+                        "author_id",
+                        Objects.requireNonNull(author.getId()),
+                        "native_id",
+                        nativeId,
+                        "state",
+                        "APPROVED",
+                        "body",
+                        "Restored review words"));
+        Path manifest = factsManifest(administratorId, """
+                {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
+                 "serverUrl":"%s","subject":"4242"}],"externalCopiesRemoved":false}}
+                """.formatted(origin));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        assertThat(jdbc.queryForObject("""
+                SELECT native_id FROM pull_request_review WHERE id=? AND author_id IS NULL AND body IS NULL
+                """, Long.class, reviewId)).isEqualTo(-reviewId);
     }
 
     /** #4968 B1: a delivered copy waits for an administrator, as a live erasure does, and startup goes on. */
@@ -2712,9 +2767,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
-                    scope_consent_epoch, scope_authority, deadline, marker, delivery_generation, created_at)
+                    scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at)
                 VALUES (?, ?, 'PERSONAL', NULL, ?, ?, 1, ?, 'ANSWER', 'SLACK', 'D1', 'SLACK',
-                    'T1', 'D1', '1700000000.000100', 7, ?, 'U1', ?, 1, 1, 1, 'SLACK', now() + interval '1 hour', ?, 0,
+                    'T1', 'D1', '1700000000.000100', 7, ?, 'U1', ?, 1, 1, 1, 'SLACK', now() + interval '1 hour', 0,
                     now())
                 """,
                 effect,
@@ -2723,8 +2778,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 request,
                 "request:" + request + ":terminal",
                 accountId,
-                "f".repeat(64),
-                "m".repeat(64));
+                "f".repeat(64));
         owner.update("""
                 UPDATE mentor_effect SET outcome = 'DELIVERED', outcome_provider_ref = '1700000001.000200',
                     settled_at = now()

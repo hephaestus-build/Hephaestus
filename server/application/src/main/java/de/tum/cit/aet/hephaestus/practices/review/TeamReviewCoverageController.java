@@ -41,7 +41,7 @@ public class TeamReviewCoverageController {
     @ApiResponse(responseCode = "200", description = "The review's coverage by file")
     @ApiResponse(
             responseCode = "404",
-            description = "No review of this team project that the reader may read",
+            description = "No review of this team project that the reader may read, or team mentoring is off",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

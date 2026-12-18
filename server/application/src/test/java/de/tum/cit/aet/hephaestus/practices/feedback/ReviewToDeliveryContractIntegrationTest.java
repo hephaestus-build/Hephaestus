@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewComposeRunKind;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionResume;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCompletionService;
@@ -447,6 +448,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewRunKind reviewRuns;
+
+    @Autowired
+    private ReviewCompositionResume compositionResume;
 
     @Autowired
     private AgentRunReaper reaper;
@@ -4329,7 +4333,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     review.workspaceId(),
                     ended.getId());
             var expiredResume = transactions.execute(
-                    status -> reviewRuns.resumeComposition(review.workspaceId(), review.reviewId()));
+                    status -> compositionResume.resumeComposition(review.workspaceId(), review.reviewId()));
             assertThat(expiredResume).isFalse();
         }
     }
@@ -4393,7 +4397,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             context.getBean(ReviewAssignmentStore.class),
                             context.getBean(FeedbackRepair.class),
                             capacity,
-                            context.getBean(ReviewRunKind.class)));
+                            context.getBean(ReviewCompositionResume.class)));
 
             transactions.executeWithoutResult(
                     status -> release.ended(new CompositionAttemptEnded(review.workspaceId(), ended.getId())));
@@ -4539,7 +4543,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(jobs.findById(review.identity().jobId()).orElseThrow().getStatus())
                     .isEqualTo(ReviewJobStatus.COMPLETED);
             var resumed = transactions.execute(
-                    status -> reviewRuns.resumeComposition(review.workspaceId(), review.reviewId()));
+                    status -> compositionResume.resumeComposition(review.workspaceId(), review.reviewId()));
             assertThat(compositionBases.findByWorkspaceIdAndJobId(
                             review.workspaceId(), review.identity().jobId()))
                     .isPresent();
@@ -4603,8 +4607,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean resume(ClaimedReview review) {
-        return Boolean.TRUE.equals(
-                transactions.execute(status -> reviewRuns.resumeComposition(review.workspaceId(), review.reviewId())));
+        return Boolean.TRUE.equals(transactions.execute(
+                status -> compositionResume.resumeComposition(review.workspaceId(), review.reviewId())));
     }
 
     @Test
@@ -4644,7 +4648,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             .isArray())
                     .isTrue();
             var resumed = transactions.execute(
-                    status -> reviewRuns.resumeComposition(review.workspaceId(), review.reviewId()));
+                    status -> compositionResume.resumeComposition(review.workspaceId(), review.reviewId()));
             assertThat(resumed).isFalse();
             continuation.forget(ended);
             assertThat(feedback.findByIdAndWorkspaceId(id, review.workspaceId())

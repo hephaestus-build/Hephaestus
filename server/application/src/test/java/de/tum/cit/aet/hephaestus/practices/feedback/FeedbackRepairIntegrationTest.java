@@ -21,15 +21,21 @@ import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackReadbackMet
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PostedCopyCorrector;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyInput;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;
@@ -51,6 +57,12 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     FeedbackRepair repairs;
 
     @Autowired
+    OnWorkFeedback onWork;
+
+    @Autowired
+    FeedbackPublicationContext publication;
+
+    @Autowired
     PersonDataWriteFence privacy;
 
     @Autowired
@@ -70,6 +82,182 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     /** Where the provider shows an anchored note; {@code null} while it is where Hephaestus placed it. */
     private @Nullable FeedbackAnchor movedTo;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MENTOR", "WORK_PLACE"})
+    void shouldCommitOneEditOfTheSamePostedCopiesAndReadBackTheRevision(String producer) {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var original = children();
+        UUID prior = feedbackId;
+        createReviewOn(itemId);
+        supportingResult = negativeResult();
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        var edit = correctionOf(prior);
+        repairs.check(edit, prior, "checked");
+        assertThatThrownBy(() -> submit(edit)).isInstanceOf(OnWorkFeedback.Refused.class);
+        seal(producer);
+
+        var receipt = submit(edit);
+        UUID revision = receipt.pieces().getFirst().feedbackId();
+        assertThat(revision).isEqualTo(feedbackId);
+        assertThat(submit(edit)).isEqualTo(receipt);
+        assertThat(sends.findById(revision).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.EDIT);
+        assertThat(jdbc.queryForList(
+                        "SELECT kind FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)",
+                        String.class,
+                        workspace.getId(),
+                        "feedback:" + revision + ":"))
+                .containsExactly("EDIT_FEEDBACK");
+
+        transport.sender().send(workspace.getId(), revision);
+
+        var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
+        assertThat(edited)
+                .extracting(FeedbackCopy::getExternalRef)
+                .containsExactlyElementsOf(
+                        original.stream().map(FeedbackCopy::getExternalRef).toList());
+        assertThat(edited).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
+        var readback = repairs.status(workspace.getId(), reviewId).copies();
+        assertThat(readback.getFirst().body()).contains("Cover the exception path.");
+        assertThat(readback.getLast().body()).contains("Check the exception type.");
+        assertThat(provider.summaryCreates).isOne();
+        assertThat(provider.noteCreates).isOne();
+        assertThat(provider.updates).isOne();
+    }
+
+    @Test
+    void shouldKeepAnAcknowledgedEditUnconfirmedUntilReadbackProvesTheNewMarker() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        seal("MENTOR");
+        var edit = changed("Cover the exception path.").withEdit(new FeedbackDraft.Edit(feedbackId, "checked"));
+        UUID revision = submit(edit).pieces().getFirst().feedbackId();
+        provider.duringWrite = () -> readbackUnavailable = true;
+
+        transport.sender().send(workspace.getId(), revision);
+
+        var pending = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                .getFirst();
+        assertThat(pending.getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        assertThat(pending.getStopReason()).isEqualTo(FeedbackStopReason.DELIVERY_UNCONFIRMED);
+        var unconfirmed = feedback.findById(revision).orElseThrow();
+        assertThat(unconfirmed.getDeliveredAt()).isNull();
+        assertThat(unconfirmed.getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        assertThat(unconfirmed.getStopReason()).isEqualTo(FeedbackStopReason.DELIVERY_UNCONFIRMED);
+        readbackUnavailable = false;
+        ActionTestSupport.due(jdbc, executionLane(revision));
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(copies.findById(pending.getId()).orElseThrow().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(provider.updates).isOne();
+    }
+
+    @Test
+    void shouldRefuseAnEditWhoseTargetIsMissingOrUnderHumanControlAtCommit() {
+        prepare(false);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        seal("WORK_PLACE");
+        var draft = changed("Cover the exception path.");
+        assertThatThrownBy(() -> submit(draft.withEdit(new FeedbackDraft.Edit(UUID.randomUUID(), "foreign"))))
+                .isInstanceOf(OnWorkFeedback.Refused.class);
+        repairs.check(draft, feedbackId, "checked");
+        jdbc.update(
+                "UPDATE feedback SET composition = jsonb_set(composition, '{humanControlled}', 'true')"
+                        + " WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                feedbackId);
+        assertThatThrownBy(() -> submit(draft.withEdit(new FeedbackDraft.Edit(feedbackId, "checked"))))
+                .isInstanceOf(OnWorkFeedback.Refused.class);
+        assertThat(provider.updates).isZero();
+        assertThat(repairs.status(workspace.getId(), reviewId).edits()).isZero();
+    }
+
+    /** The next review cites its own result and the exact history that includes the earlier comment. */
+    private FeedbackDraft correctionOf(UUID prior) {
+        var proposal = changed("Cover the exception path.", true);
+        var support = List.of(new FeedbackCompositionTrace.Support(supportingResult.getId(), null));
+        var trace = new FeedbackCompositionTrace(
+                proposal.copies().stream()
+                        .map(copy -> new FeedbackCompositionTrace.CopySupport(copy.kind(), copy.position(), support))
+                        .toList(),
+                List.of(),
+                null,
+                null,
+                publication.issue(workspace.getId(), itemId, reviewId, List.of(developerId)));
+        var revised = proposal.copies().stream()
+                .map(copy -> copy.kind() == FeedbackCopyKind.SUMMARY
+                        ? copy
+                        : new FeedbackCopyInput(
+                                copy.id(),
+                                copy.kind(),
+                                copy.position(),
+                                "Check the exception type.",
+                                copy.path(),
+                                copy.startLine(),
+                                copy.endLine(),
+                                copy.side(),
+                                copy.writeKey()))
+                .toList();
+        return new FeedbackDraft(
+                proposal.id(),
+                workspace.getId(),
+                reviewId,
+                itemId,
+                developerId,
+                proposal.destination(),
+                proposal.state(),
+                null,
+                proposal.body(),
+                proposal.basis(),
+                revised,
+                proposal.checks(),
+                trace,
+                null,
+                null,
+                List.of(),
+                new FeedbackDraft.Edit(prior, "checked"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAnEarlierReviewsCopyForAnotherDeveloperOrAnotherItem(boolean otherDeveloper) {
+        prepare(true);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        UUID prior = feedbackId;
+        if (otherDeveloper) developerId = anotherMember("other-author");
+        long item = otherDeveloper
+                ? itemId
+                : Objects.requireNonNull(jdbc.queryForObject(
+                        "INSERT INTO item(workspace_id,kind,source_id,created_at)"
+                                + " VALUES (?,'scm.pull_request',43,now()) RETURNING id",
+                        Long.class,
+                        workspace.getId()));
+        createReviewOn(item);
+        supportingResult = negativeResult();
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        seal("MENTOR");
+        var edit = correctionOf(prior);
+
+        assertThatThrownBy(() -> submit(edit)).isInstanceOf(OnWorkFeedback.Refused.class);
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+        assertThat(provider.updates).isZero();
+    }
+
+    private void seal(String producer) {
+        jdbc.update(
+                "UPDATE review SET feedback_producer = ?, sealed_at = now(), status = 'COMPLETE', completed_at = now()"
+                        + " WHERE workspace_id = ? AND id = ?",
+                producer,
+                workspace.getId(),
+                reviewId);
+    }
+
+    private PreparedPackage submit(FeedbackDraft draft) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager)
+                .execute(status -> onWork.submit(workspace.getId(), reviewId, List.of(draft))));
+    }
 
     @Test
     void shouldKeepImmutableWordsAndEditTheSameProviderObjectWithOneNotification() {

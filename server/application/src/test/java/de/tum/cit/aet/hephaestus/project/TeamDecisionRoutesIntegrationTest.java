@@ -303,15 +303,21 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAnswerNotFoundWhileTeamMentoringIsOff() {
-        recorded(author, problem, "OPEN", NOTE, null);
+    void shouldAnswerNotFoundWhileTeamMentoringIsOffAndShowTheSameDecisionOnceItIsBackOn() {
+        UUID id = recorded(author, problem, "OPEN", NOTE, null);
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", ws());
 
-        list(author, null).expectStatus().isNotFound().expectBody(Void.class);
-        record(author, problem, "OPEN", "While off", null)
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
+        assertThat(notFound(list(author, null))).isEqualTo(notFound(list(author, UUID.randomUUID(), null)));
+        assertThat(notFound(record(author, problem, "OPEN", "While off", id)))
+                .isEqualTo(notFound(record(author, UUID.randomUUID(), problem, "OPEN", "While off", id)));
+        assertThat(notesOfTeam()).doesNotContain("While off");
+
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", ws());
+
+        var body = list(author, null).expectStatus().isOk().expectBody();
+        body.jsonPath("$.length()").isEqualTo(1);
+        body.jsonPath("$[0].id").isEqualTo(id.toString());
+        body.jsonPath("$[0].note").isEqualTo(NOTE);
     }
 
     @ParameterizedTest

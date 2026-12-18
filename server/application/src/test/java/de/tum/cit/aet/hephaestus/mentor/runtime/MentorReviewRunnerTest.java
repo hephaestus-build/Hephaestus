@@ -134,6 +134,23 @@ class MentorReviewRunnerTest {
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
 
+    @Test
+    void shouldKeepTheCheckedEditWhenRecordingTheMentorsModel() {
+        var edit = new FeedbackDraft.Edit(UUID.randomUUID(), "draft");
+        var correction = draft("sealed-job-model").withEdit(edit);
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(correction)));
+
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        assertThat(committed().work()).singleElement().satisfies(draft -> {
+            assertThat(draft.edit()).isEqualTo(edit);
+            assertThat(draft.model()).isEqualTo("mentor-model");
+            assertThat(draft.copiedPeople()).isEqualTo(COPIED);
+        });
+    }
+
     /** V20 (work): checked feedback is committed as submitted, named for the mentor's model, on the frozen route. */
     @Test
     void shouldSubmitTheCheckedFeedbackComposedByTheMentorsModel() {
@@ -178,6 +195,7 @@ class MentorReviewRunnerTest {
                 List.of(),
                 List.of(),
                 Map.of(),
+                null,
                 null,
                 null,
                 null,
@@ -569,7 +587,8 @@ class MentorReviewRunnerTest {
                 null,
                 null,
                 "sealed-job-model",
-                COPIED);
+                COPIED,
+                null);
         when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Quiet(List.of(quiet))));
 
         assertThat(runner.run(ACCOUNT)).isOne();
@@ -903,6 +922,7 @@ class MentorReviewRunnerTest {
                 null,
                 null,
                 model,
-                COPIED);
+                COPIED,
+                null);
     }
 }

@@ -10,11 +10,15 @@ import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,6 +44,35 @@ public class PracticeTrialController {
             summary = "Try a practice on one item",
             description = "Runs the practice on the item as a review does, but records no observation and sends no"
                     + " feedback. The trial counts against the workspace's AI budget.")
+    @ApiResponse(
+            responseCode = "202",
+            description = "The trial, queued or running",
+            content = @Content(schema = @Schema(implementation = TrialDTO.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The practice, the version or the item does not exist in this workspace",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "Hephaestus cannot try this version on this item. The problem type and the label code name"
+                    + " the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus,"
+                    + " trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused:"
+                    + " review.refused.address-unknown, review.refused.trial-kind-unreadable,"
+                    + " review.refused.version-not-nameable, review.refused.no-readable-version,"
+                    + " review.refused.version-ended, review.refused.workspace-inactive,"
+                    + " review.refused.practices-disabled, review.refused.requested-reviews-disabled,"
+                    + " review.refused.practices-not-eligible, review.refused.out-of-review-scope,"
+                    + " review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try, which"
+                    + " carries withheldReason. work-unreadable: work-unreadable.item-removed,"
+                    + " work-unreadable.item-not-visible, work-unreadable.version-unavailable or"
+                    + " work-unreadable.source-too-large. Accept codes that the client does not know",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready,"
+                    + " work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt may"
+                    + " pass, and no time is known",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<TrialDTO> start(WorkspaceContext context, @Valid @RequestBody StartTrialRequestDTO request) {
         long accountId = SecurityUtils.getCurrentAccountId().orElseThrow();
         var id = trials.start(context.id(), request, accountId);

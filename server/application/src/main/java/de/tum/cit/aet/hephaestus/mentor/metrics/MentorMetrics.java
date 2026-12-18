@@ -81,5 +81,19 @@ public final class MentorMetrics {
     /** A guidance entry of a posted team reply that its check left out, by {@code reason}. */
     public static final String TEAM_GUIDANCE_INVALID = "mentor.review.team.guidance.invalid";
 
+    /**
+     * The choice of a posted team reply that its check dropped, by {@code reason}: {@code MALFORMED}, {@code
+     * NO_CITATION}, {@code UNKNOWN_CITATION}, {@code MEMBER_NAME} or {@code GRADE_WORD}. The post went out without it.
+     */
+    public static final String TEAM_CHOICE_DROPPED = "mentor.review.team.choice.dropped";
+
+    /**
+     * A team reply, choice, revisit or guidance entry that breaks the shape of the mentor's tool, by the top-level
+     * {@code part} of the reply and the {@code rule} it breaks. It counts the malformed replies that {@link
+     * #TEAM_REPLY_REFUSED} counts, and the malformed choice, revisits and guidance entries that a posted reply leaves
+     * out.
+     */
+    public static final String TEAM_REPLY_SHAPE = "mentor.review.team.reply.shape";
+
     private MentorMetrics() {}
 }

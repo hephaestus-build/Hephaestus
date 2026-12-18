@@ -534,6 +534,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 structured(call(writeToken, "list_practices", Map.of())).path("practices"))
             listed.add(practice.path("slug").asString());
         assertThat(listed).doesNotContain("mcp-draft");
+        // get_practice hides a draft, so its refusal names the tool that lists drafts, not a page to reload.
+        JsonNode hidden = call(writeToken, "get_practice", Map.of("slug", "mcp-draft"));
+        assertThat(hidden.path("isError").asBoolean()).isTrue();
+        assertThat(text(hidden)).contains("list_practice_drafts").doesNotContain("Reload the page");
 
         JsonNode removed = structured(call(writeToken, "remove_practice_draft", Map.of("slug", "mcp-draft")));
         assertThat(removed.path("removed").asString()).isEqualTo("mcp-draft");

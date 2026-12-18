@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.authority.spi.PersonalContextGrants;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredPersonalContextGrants;
+import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -43,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -54,6 +56,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -453,19 +456,19 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(revokedRows()).isZero();
     }
 
+    /** The routes read the caller's own membership, so an instance admin gets the answer of any other non-member. */
     @Test
-    void shouldRefuseAnInstanceAdminWhoIsNoMemberOnBothRoutesAndWriteNothing() {
+    void shouldAnswerAnInstanceAdminWhoIsNoMemberLikeAnyNonMemberOnBothRoutesAndWriteNothing() {
         User outsider = persistUser("grant-outsider-" + System.nanoTime());
         TestUserFactory.ensureAccountForUser(accountRepository, identities, outsider);
         long outsiderAccount = accountId(outsider);
         link("UOUTSIDER", outsiderAccount);
         String admin = "mock-jwt-admin-" + outsiderAccount;
+        String nonMember = "mock-jwt-member-" + outsiderAccount;
 
-        sendAs(admin, "PUT", Map.of("termsVersion", 1))
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-        sendAs(admin, "DELETE", null).expectStatus().isForbidden().expectBody(Void.class);
+        assertThat(notFound(admin, "PUT", Map.of("termsVersion", 1)))
+                .isEqualTo(notFound(nonMember, "PUT", Map.of("termsVersion", 1)));
+        assertThat(notFound(admin, "DELETE", null)).isEqualTo(notFound(nonMember, "DELETE", null));
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_personal_context_grant", Long.class))
                 .isZero();
@@ -655,6 +658,18 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         return all.workspaces().stream()
                 .filter(entry -> entry.slackTeamId().equals(team))
                 .toList();
+    }
+
+    /** The 404 problem body, without the reference that names the one request. */
+    private Map<String, Object> notFound(String token, String method, @Nullable Object body) {
+        var answer = new TreeMap<>(Objects.requireNonNull(sendAs(token, method, body)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult()
+                .getResponseBody()));
+        answer.remove(RequestReference.PROPERTY);
+        return answer;
     }
 
     private WebTestClient.ResponseSpec sendAs(String token, String method, @Nullable Object body) {

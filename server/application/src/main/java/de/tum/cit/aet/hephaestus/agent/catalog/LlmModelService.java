@@ -163,7 +163,8 @@ public class LlmModelService {
     @Transactional
     public void recordCapability(Long id, String upstream, LlmProbeTarget target, LlmModelCapabilitiesDTO capability) {
         LlmModel model = storeCapability(id, upstream, target, capability);
-        if (model != null) llmModelAudit.modelUpdated(model.getId(), model.getConnection().getId(), model.getSlug());
+        if (model != null)
+            llmModelAudit.modelUpdated(model.getId(), model.getConnection().getId(), model.getSlug());
     }
 
     /**

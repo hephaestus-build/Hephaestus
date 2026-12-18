@@ -167,6 +167,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
      * overwritten by a lesser source: the message, the timestamps and the statistics stay.
      * Existing actor links take precedence over the stored-email match supplied by commit capture.
      * Only provider resolution may replace a linked actor.
+     * Read counts from the nullable parameters on update. The insert has already converted missing counts to zero.
      */
     @Modifying
     @Transactional
@@ -188,11 +189,11 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             committed_at = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.committed_at
                 ELSE EXCLUDED.committed_at END,
             additions = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.additions
-                ELSE COALESCE(EXCLUDED.additions, git_commit.additions) END,
+                ELSE COALESCE(:additions, git_commit.additions) END,
             deletions = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.deletions
-                ELSE COALESCE(EXCLUDED.deletions, git_commit.deletions) END,
+                ELSE COALESCE(:deletions, git_commit.deletions) END,
             changed_files = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.changed_files
-                ELSE COALESCE(EXCLUDED.changed_files, git_commit.changed_files) END,
+                ELSE COALESCE(:changedFiles, git_commit.changed_files) END,
             last_sync_at = EXCLUDED.last_sync_at,
             updated_at = NOW(),
             author_id = CASE WHEN :fromStoredEmail THEN COALESCE(git_commit.author_id, EXCLUDED.author_id)

@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.oauth.state.OAuthStateService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.ConnectInitiation.RedirectToVendor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.InitiateRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
@@ -139,12 +138,10 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         // connection audit row attributes the connect to them.
         when(oauthStateService.issue(42L, IntegrationKind.SLACK, 42L)).thenReturn("state-abc");
 
-        var initiation = strategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, Map.of(), 42L));
+        var redirect = strategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, Map.of(), 42L));
 
         verify(oauthStateService).issue(42L, IntegrationKind.SLACK, 42L);
 
-        assertThat(initiation).isInstanceOf(RedirectToVendor.class);
-        var redirect = (RedirectToVendor) initiation;
         String url = redirect.vendorUrl().toString();
         assertThat(url).startsWith("https://slack.com/oauth/v2/authorize?");
         assertThat(url).contains("chat%3Awrite");
@@ -201,14 +198,12 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         when(oauthStateService.issue(42L, IntegrationKind.SLACK, 42L)).thenReturn("state");
         when(oauthClient.exchangeCode("code", expected)).thenThrow(new SlackOAuthException("invalid_code"));
 
-        var initiation = callbackStrategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, Map.of(), 42L));
-        assertThat(initiation).isInstanceOfSatisfying(RedirectToVendor.class, redirect -> {
-            String encoded = Objects.requireNonNull(UriComponentsBuilder.fromUri(redirect.vendorUrl())
-                    .build()
-                    .getQueryParams()
-                    .getFirst("redirect_uri"));
-            assertThat(URLDecoder.decode(encoded, StandardCharsets.UTF_8)).isEqualTo(expected);
-        });
+        var redirect = callbackStrategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, Map.of(), 42L));
+        String encoded = Objects.requireNonNull(UriComponentsBuilder.fromUri(redirect.vendorUrl())
+                .build()
+                .getQueryParams()
+                .getFirst("redirect_uri"));
+        assertThat(URLDecoder.decode(encoded, StandardCharsets.UTF_8)).isEqualTo(expected);
         assertThat(callbackStrategy.finalizeConnect(ref(), Map.of("code", "code")))
                 .isInstanceOf(ConnectFinalization.Failed.class);
         verify(oauthClient).exchangeCode("code", expected);

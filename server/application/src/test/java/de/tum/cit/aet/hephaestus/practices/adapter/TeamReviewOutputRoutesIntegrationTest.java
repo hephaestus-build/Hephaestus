@@ -124,6 +124,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         course = scenario.workspace();
+        teams.teamMentoring(course, true);
         a = account();
         c = account();
         team = teams.team(course);
@@ -477,13 +478,9 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                 """, id(), second, staff);
 
         var staffPath = "/practices/reviews";
-        var teamPath = "/team-projects/" + team + "/reviews";
         var path = switch (route) {
-            case TEAM_RESULTS -> "/reviews/" + secondReview + "/results?size=1";
-            case TEAM_COMPARE -> "/reviews/" + secondReview + "/compare";
-            case TEAM_HISTORY -> teamPath + "?size=1";
-            case TEAM_DETAIL -> "/reviews/" + secondReview;
-            case TEAM_COVERAGE -> teamPath + "/" + secondReview + "/coverage";
+            case TEAM_RESULTS, TEAM_COMPARE, TEAM_HISTORY, TEAM_DETAIL, TEAM_COVERAGE ->
+                memberPath(route, team, secondReview);
             case STAFF_RESULTS -> staffPath + "/results?reviewId=" + secondReview;
             case STAFF_RESULT -> staffPath + "/results/" + second;
             case STAFF_PROBLEMS -> staffPath + "/problems?openOnly=false&resultId=" + second;
@@ -498,6 +495,56 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
         read(staff, path).expectStatus().isOk().expectBody(Void.class);
         assertThat(reviewReadState()).as("after staff read %s", route).isEqualTo(before);
+    }
+
+    /**
+     * Team mentoring off: each member route of a team review answers as for an unknown review or team, and the read
+     * writes and deletes nothing. Turned on again, each route answers with the same body as before.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewRead.class,
+            names = {"TEAM_RESULTS", "TEAM_COMPARE", "TEAM_HISTORY", "TEAM_DETAIL", "TEAM_COVERAGE"})
+    void shouldAnswerAsUnknownWhileTeamMentoringIsOffAndReadTheSameOnceItIsBackOn(ReviewRead route) {
+        pair(secondReview, second, "JUDGED");
+        var path = memberPath(route, team, secondReview);
+        var shown = okBody(path);
+        var before = reviewReadState();
+
+        teams.teamMentoring(course, false);
+
+        assertThat(notFound(read(a, path)))
+                .as(route.name())
+                .isEqualTo(notFound(read(a, memberPath(route, UUID.randomUUID(), UUID.randomUUID()))));
+        assertThat(reviewReadState())
+                .as("after reads while team mentoring is off")
+                .isEqualTo(before);
+
+        teams.teamMentoring(course, true);
+
+        assertThat(okBody(path)).as(route.name()).isEqualTo(shown);
+    }
+
+    /** The path of a member route of a team review. */
+    private static String memberPath(ReviewRead route, UUID teamId, UUID reviewId) {
+        var teamPath = "/team-projects/" + teamId + "/reviews";
+        return switch (route) {
+            case TEAM_RESULTS -> "/reviews/" + reviewId + "/results?size=1";
+            case TEAM_COMPARE -> "/reviews/" + reviewId + "/compare";
+            case TEAM_HISTORY -> teamPath + "?size=1";
+            case TEAM_DETAIL -> "/reviews/" + reviewId;
+            case TEAM_COVERAGE -> teamPath + "/" + reviewId + "/coverage";
+            default -> throw new IllegalArgumentException("No member route: " + route);
+        };
+    }
+
+    private String okBody(String path) {
+        return Objects.requireNonNull(read(a, path)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     private List<String> reviewReadState() {
@@ -597,6 +644,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     void shouldAnswerAReviewOfAnotherWorkspaceAsUnknown() {
         pair(secondReview, second, "JUDGED");
         var other = data.scenario().workspace();
+        teams.teamMentoring(other, true);
         memberships.createMembership(other, a, WorkspaceRole.MEMBER);
 
         assertThat(notFound(results(other, a, secondReview))).isEqualTo(notFound(results(other, a, UUID.randomUUID())));

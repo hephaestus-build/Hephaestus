@@ -82,7 +82,7 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
         }
     }
 
-    private ReviewContractValidator validator() {
+    final ReviewContractValidator validator() {
         List<ItemDescriptor> descriptors = descriptors();
         Set<EventTypeKey> producers = new LinkedHashSet<>();
         for (ItemDescriptor descriptor : descriptors) {

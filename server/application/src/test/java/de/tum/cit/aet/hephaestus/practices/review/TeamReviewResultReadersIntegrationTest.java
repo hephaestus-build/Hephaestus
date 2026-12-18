@@ -83,6 +83,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         ws = scm.workspace().getId();
         developer = Objects.requireNonNull(scm.account().getId());
         rows = new TeamReviewRows(jdbc);
+        rows.teamMentoring(ws, true);
         team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
         var at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
         shown = data.result(scm, ResultOutcome.NOT_MET, at);

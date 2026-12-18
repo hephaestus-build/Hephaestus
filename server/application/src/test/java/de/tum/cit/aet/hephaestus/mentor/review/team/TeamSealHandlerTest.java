@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.PrepareResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Refusal;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
@@ -197,6 +198,23 @@ class TeamSealHandlerTest {
                 .containsExactlyInAnyOrderElementsOf(Arrays.stream(TeamGuidanceChange.Invalid.Reason.values())
                         .map(Enum::name)
                         .toList());
+        var choices = new TreeSet<String>();
+        for (var counter : meters.find(MentorMetrics.TEAM_CHOICE_DROPPED).counters()) {
+            assertThat(counter.count()).isZero();
+            choices.add(Objects.requireNonNull(counter.getId().getTag("reason")));
+        }
+        assertThat(choices)
+                .containsExactlyInAnyOrder("MALFORMED", "NO_CITATION", "UNKNOWN_CITATION", "MEMBER_NAME", "GRADE_WORD");
+        var shapes = new TreeSet<String>();
+        for (var counter : meters.find(MentorMetrics.TEAM_REPLY_SHAPE).counters()) {
+            assertThat(counter.count()).isZero();
+            shapes.add(counter.getId().getTag("part") + ":" + counter.getId().getTag("rule"));
+        }
+        assertThat(shapes)
+                .containsExactlyInAnyOrderElementsOf(Arrays.stream(ReplyShape.Part.values())
+                        .flatMap(part ->
+                                Arrays.stream(ReplyShape.Rule.values()).map(rule -> part.label() + ":" + rule.name()))
+                        .toList());
     }
 
     /**
@@ -228,7 +246,11 @@ class TeamSealHandlerTest {
                                 && reviewed.guidance()
                                         .equals(List.of(
                                                 new TeamGuidanceChange.Invalid(
-                                                        3L, TeamGuidanceChange.Invalid.Reason.SHAPE),
+                                                        3L,
+                                                        TeamGuidanceChange.Invalid.Reason.SHAPE,
+                                                        new ReplyShape(
+                                                                ReplyShape.Path.GUIDANCE_ENTRY,
+                                                                ReplyShape.Rule.UNKNOWN_KEY)),
                                                 new TeamGuidanceChange.Invalid(
                                                         99L, TeamGuidanceChange.Invalid.Reason.NOT_ASSESSED)))));
         assertThat(meters.counter(MentorMetrics.TEAM_GUIDANCE_INVALID, "reason", "SHAPE")
@@ -237,9 +259,86 @@ class TeamSealHandlerTest {
         assertThat(meters.counter(MentorMetrics.TEAM_GUIDANCE_INVALID, "reason", "NOT_ASSESSED")
                         .count())
                 .isOne();
+        // The shape refines SHAPE; an entry of the right shape that a later check left out has none.
+        assertThat(meters.counter(MentorMetrics.TEAM_REPLY_SHAPE, "part", "guidance", "rule", "UNKNOWN_KEY")
+                        .count())
+                .isOne();
+        assertThat(meters.get(MentorMetrics.TEAM_REPLY_SHAPE).counters().stream()
+                        .mapToDouble(counter -> counter.count())
+                        .sum())
+                .isOne();
         assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
                 .isOne();
         assertNoRefusedReply();
+    }
+
+    /**
+     * A reply whose choice fails its check is posted at once without the choice, with no other call. The drop is counted
+     * by its reason and, for a malformed choice, by its shape. One warning names the reason and the shape, never the
+     * text of the choice or a key that the model chose.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        MALFORMED        | choice.problem:WRONG_FORM | {"problem":"secret words","options":[{"id":"a","text":"secret words"},{"id":"b","text":"Compare"}],"citations":["%s"]}
+        UNKNOWN_CITATION | ''                        | {"problem":"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01","options":[{"id":"a","text":"secret words"},{"id":"b","text":"Compare"}],"citations":["%s"]}
+        """)
+    void shouldPostWithoutTheChoiceAndCountAndWarnWhyTheCheckDroppedIt(String reason, String shape, String choice) {
+        prepared();
+        packet();
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called(
+                        "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
+                                + route.result().id()
+                                + "\"],\"choice\":"
+                                + choice.formatted(route.result().id()) + ",\"revisits\":[]}",
+                        "m"));
+        var logger = (Logger) LoggerFactory.getLogger(TeamSealHandler.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handler.run(lease);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        verify(calls, times(1)).ask(any());
+        verify(attempts)
+                .commit(
+                        eq(lease),
+                        argThat(outcome -> writtenPost(outcome)
+                                && outcome instanceof Outcome.TeamReviewed reviewed
+                                && reviewed.post().content() instanceof TeamPost.Composed composed
+                                && composed.choice() == null));
+        assertThat(meters.counter(MentorMetrics.TEAM_CHOICE_DROPPED, "reason", reason)
+                        .count())
+                .isOne();
+        assertThat(meters.get(MentorMetrics.TEAM_REPLY_SHAPE).counters().stream()
+                        .mapToDouble(counter -> counter.count())
+                        .sum())
+                .isEqualTo(shape.isEmpty() ? 0.0 : 1.0);
+        if (!shape.isEmpty()) {
+            assertThat(meters.counter(MentorMetrics.TEAM_REPLY_SHAPE, "part", "choice", "rule", "WRONG_FORM")
+                            .count())
+                    .isOne();
+        }
+        assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
+                .isOne();
+        assertNoRefusedReply();
+        assertThat(appender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            Map<String, String> fields = event.getKeyValuePairs().stream()
+                    .collect(Collectors.toMap(pair -> pair.key, pair -> String.valueOf(pair.value)));
+            assertThat(fields)
+                    .containsEntry("event.name", "mentor.review.team_choice_dropped")
+                    .containsEntry("workspace.id", "41")
+                    .containsEntry("review.id", review.toString())
+                    .containsEntry("mentor.attempt.id", lease.attemptId().toString())
+                    .containsEntry("mentor.attempt.epoch", "2")
+                    .containsEntry("mentor.reply.reasons", reason)
+                    .containsEntry("mentor.reply.shapes", shape);
+            assertThat(event.getFormattedMessage() + fields).doesNotContain("secret words", "Compare");
+        });
     }
 
     @Test
@@ -424,6 +523,81 @@ class TeamSealHandlerTest {
                     .containsEntry("mentor.reply.reasons", "NO_CALL,NO_CITATION");
             assertThat(event.getFormattedMessage() + fields).doesNotContain("secret words");
         });
+    }
+
+    /**
+     * A malformed reply names the schema path and the rule it broke, in the counter and in the warning, in call order.
+     * The warning never holds a key that the model chose, because the key's name is the model's text.
+     */
+    @Test
+    void shouldCountAndWarnTheShapeOfEachMalformedReply() {
+        prepared();
+        packet();
+        when(calls.ask(any()))
+                .thenReturn(
+                        new ReviewModelCalls.Answer.Called("not a reply", "m"),
+                        new ReviewModelCalls.Answer.Called(
+                                "{\"body\":\"The route.\",\"citations\":[\""
+                                        + route.result().id()
+                                        + "\"],\"choice\":null,\"revisits\":[],\"secretKey\":\"secret words\"}",
+                                "m"));
+        var logger = (Logger) LoggerFactory.getLogger(TeamSealHandler.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handler.run(lease);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(meters.counter(MentorMetrics.TEAM_REPLY_REFUSED, "reason", "MALFORMED")
+                        .count())
+                .isEqualTo(2);
+        assertThat(meters.counter(MentorMetrics.TEAM_REPLY_SHAPE, "part", "reply", "rule", "NOT_JSON")
+                        .count())
+                .isOne();
+        assertThat(meters.counter(MentorMetrics.TEAM_REPLY_SHAPE, "part", "reply", "rule", "UNKNOWN_KEY")
+                        .count())
+                .isOne();
+        assertThat(appender.list).singleElement().satisfies(event -> {
+            Map<String, String> fields = event.getKeyValuePairs().stream()
+                    .collect(Collectors.toMap(pair -> pair.key, pair -> String.valueOf(pair.value)));
+            assertThat(fields)
+                    .containsEntry("mentor.reply.reasons", "MALFORMED,MALFORMED")
+                    .containsEntry("mentor.reply.shapes", "reply:NOT_JSON,reply:UNKNOWN_KEY");
+            assertThat(event.getFormattedMessage() + fields).doesNotContain("secretKey", "secret words");
+        });
+    }
+
+    /**
+     * A posted reply whose revisit is malformed leaves that revisit out. The revisit is counted by its reason and by
+     * the schema path and rule that it broke.
+     */
+    @Test
+    void shouldCountTheShapeOfARevisitThatThePostLeftOut() {
+        prepared();
+        var decision = dueDecision();
+        packet(List.of(decision));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called(
+                        "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
+                                + route.result().id()
+                                + "\"],\"choice\":null,\"revisits\":[{\"decision\":\"" + decision.id()
+                                + "\",\"conclusion\":\"RESOLVED\",\"statement\":\"The route is documented.\","
+                                + "\"citations\":[\"" + route.result().id() + "\"],\"parts\":[]}]}",
+                        "m"));
+
+        handler.run(lease);
+
+        verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+        assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "MALFORMED")
+                        .count())
+                .isOne();
+        assertThat(meters.counter(MentorMetrics.TEAM_REPLY_SHAPE, "part", "revisits", "rule", "UNKNOWN_VALUE")
+                        .count())
+                .isOne();
+        assertNoRefusedReply();
     }
 
     /**

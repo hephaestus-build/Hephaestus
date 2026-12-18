@@ -17,12 +17,14 @@ import de.tum.cit.aet.hephaestus.notification.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.notification.email.EmailNotice.Prepared;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.dto.AssignRoleRequestDTO;
 import java.time.Instant;
@@ -53,6 +55,12 @@ import tools.jackson.databind.ObjectMapper;
 @Import(CapturingMailTestConfiguration.class)
 @TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
 class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @Autowired
+    private ProviderSyncLocks providerSyncLocks;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -206,7 +214,10 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         verified(accountId(owner));
         verified(accountId(target));
 
-        workspaceMembershipService.syncWorkspaceMembers(
+        ProviderSyncs.sync(
+                transactionTemplate,
+                providerSyncLocks,
+                workspaceMembershipService,
                 workspace,
                 Map.of(
                         Objects.requireNonNull(target.getId()), WorkspaceRole.MEMBER,
@@ -230,8 +241,12 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("the reset leaves the role as it is until the next sync")
                 .hasSize(2);
 
-        workspaceMembershipService.syncWorkspaceMembers(
-                workspace, Map.of(Objects.requireNonNull(target.getId()), WorkspaceRole.MEMBER));
+        ProviderSyncs.sync(
+                transactionTemplate,
+                providerSyncLocks,
+                workspaceMembershipService,
+                workspace,
+                Map.of(Objects.requireNonNull(target.getId()), WorkspaceRole.MEMBER));
 
         assertThat(recipients(accountId(target)))
                 .as("the sync that applies the provider's role notifies once")
@@ -243,13 +258,21 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User owner = persistUser("sync-notice-owner");
         Workspace workspace = createWorkspace("sync-notice", "Sync notice", "sync-notice", AccountType.ORG, owner);
         User member = persistUser("sync-notice-member");
-        workspaceMembershipService.ensureMemberships(workspace, Set.of(Objects.requireNonNull(member.getId())));
+        ProviderSyncs.ensure(
+                transactionTemplate,
+                providerSyncLocks,
+                workspaceMembershipService,
+                workspace,
+                Set.of(Objects.requireNonNull(member.getId())));
         User newcomer = persistUser("sync-notice-newcomer");
         verified(accountId(owner));
         verified(accountId(member));
         verified(accountId(newcomer));
 
-        workspaceMembershipService.syncWorkspaceMembers(
+        ProviderSyncs.sync(
+                transactionTemplate,
+                providerSyncLocks,
+                workspaceMembershipService,
                 workspace,
                 Map.of(
                         Objects.requireNonNull(member.getId()), WorkspaceRole.ADMIN,
@@ -270,7 +293,10 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         User later = persistUser("sync-notice-later");
         verified(accountId(later));
-        workspaceMembershipService.syncWorkspaceMembers(
+        ProviderSyncs.sync(
+                transactionTemplate,
+                providerSyncLocks,
+                workspaceMembershipService,
                 workspace,
                 Map.of(
                         Objects.requireNonNull(member.getId()), WorkspaceRole.ADMIN,
@@ -278,15 +304,24 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         Objects.requireNonNull(later.getId()), WorkspaceRole.ADMIN));
         assertThat(recipients(accountId(later))).containsExactlyInAnyOrder(accountId(later), accountId(owner));
 
-        workspaceMembershipService.syncWorkspaceMembers(
-                workspace, Map.of(Objects.requireNonNull(newcomer.getId()), WorkspaceRole.ADMIN));
+        ProviderSyncs.sync(
+                transactionTemplate,
+                providerSyncLocks,
+                workspaceMembershipService,
+                workspace,
+                Map.of(Objects.requireNonNull(newcomer.getId()), WorkspaceRole.ADMIN));
 
         assertThat(recipients(accountId(member)))
                 .as("an admin who left the provider leaves the workspace")
                 .containsExactlyInAnyOrder(accountId(member), accountId(owner));
 
-        workspaceMembershipService.applyProviderGrant(
-                workspace, Objects.requireNonNull(member.getId()), WorkspaceRole.ADMIN);
+        ProviderSyncs.grant(
+                transactionTemplate,
+                providerSyncLocks,
+                workspaceMembershipService,
+                workspace,
+                Objects.requireNonNull(member.getId()),
+                WorkspaceRole.ADMIN);
 
         assertThat(recipients(accountId(member)))
                 .as("a returning admin is granted the role again")

@@ -1050,6 +1050,15 @@ try {
 		RECORDER_IMAGE,
 		...(stopEveryRole.length === 0 ? [previousAgentImage] : []),
 	]) {
+		// A local copy of a digest-pinned image is that image. CI loads the recorder's from the Actions cache
+		// (release-upgrade.yml), because Docker Hub limits anonymous reads per runner address.
+		const pinned = image.includes("@sha256:");
+		if (
+			pinned &&
+			spawnSync("docker", ["image", "inspect", image], { stdio: "ignore" }).status === 0
+		) {
+			continue;
+		}
 		await retryRegistryRead(image, async () => docker("pull", "--quiet", image));
 	}
 	docker("network", "create", network);

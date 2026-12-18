@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.submission;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.INVALID_INPUT;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
 
+import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndexer;
@@ -102,10 +103,10 @@ class SubmittedDraftReader {
         var stored = new ArrayList<SnapshotIndex.Element>(elements.size());
         for (var element : elements) {
             if (element.kind().length() > MAX_KIND_LENGTH
-                    || !isStorable(element.id())
-                    || !isStorable(element.kind())
-                    || !isStorable(element.label())
-                    || !element.text().stream().allMatch(SubmittedDraftReader::isStorable))
+                    || !StorableText.isStorable(element.id())
+                    || !StorableText.isStorable(element.kind())
+                    || !StorableText.isStorable(element.label())
+                    || !element.text().stream().allMatch(StorableText::isStorable))
                 throw refused(SnapshotRefusal.MALFORMED);
             long bytes = element.text().size() - 1L;
             for (var line : element.text()) bytes += line.getBytes(StandardCharsets.UTF_8).length;
@@ -138,7 +139,7 @@ class SubmittedDraftReader {
         var stripped = title.strip();
         if (isBlank(stripped)) return null;
         if (stripped.codePointCount(0, stripped.length()) > TeamSubmissions.MAX_TITLE_LENGTH
-                || !isStorable(stripped)
+                || !StorableText.isStorable(stripped)
                 || stripped.codePoints().anyMatch(Character::isISOControl))
             throw invalid("A title is one line of at most 200 characters.");
         return stripped;
@@ -147,7 +148,7 @@ class SubmittedDraftReader {
     private static @Nullable Note note(@Nullable Note note) {
         if (note == null || isBlank(note.text())) return null;
         if (note.text().codePointCount(0, note.text().length()) > TeamSubmissions.MAX_NOTE_LENGTH
-                || !isStorable(note.text())) throw invalid("A note has at most 10,000 characters.");
+                || !StorableText.isStorable(note.text())) throw invalid("A note has at most 10,000 characters.");
         return note;
     }
 
@@ -160,16 +161,9 @@ class SubmittedDraftReader {
                 || link.getRawFragment() != null
                 || (query != null && !NODE_QUERY.matcher(query).matches())
                 || link.toString().length() > MAX_LINK_LENGTH
-                || !isStorable(link.toString()))
+                || !StorableText.isStorable(link.toString()))
             throw invalid("A link starts with https:// and holds no user name, fragment or query other than node-id.");
         return link;
-    }
-
-    /** Whether PostgreSQL stores the text as it is: no NUL, and no lone half of a surrogate pair. */
-    private static boolean isStorable(String text) {
-        return text.codePoints()
-                .noneMatch(
-                        point -> point == 0 || (point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE));
     }
 
     /** Every space that the database counts as one, so that a text it would refuse as blank reads as absent here. */

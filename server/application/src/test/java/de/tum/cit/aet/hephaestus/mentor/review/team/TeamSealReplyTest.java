@@ -2,10 +2,14 @@ package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.result;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Accepted;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Refused;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Rule;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.Arrays;
@@ -68,35 +72,49 @@ class TeamSealReplyTest {
                 .isEqualTo(new Refused(Reason.UNKNOWN_CITATION));
     }
 
+    /**
+     * A reply of another shape is refused as a whole, and names the schema path and the rule that it broke. An unknown
+     * key is named before a missing one, and never by its name.
+     */
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "not json",
-                "[]",
-                "{\"body\":\"The route.\"}",
-                "{\"body\":\"The route.\",\"citations\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"],\"choice\":null,"
-                        + "\"revisits\":[],\"draftNote\":\"Try this\"}",
-                "{\"body\":7,\"citations\":[],\"choice\":null,\"revisits\":[]}",
-                "{\"body\":\"   \",\"citations\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"],\"choice\":null,\"revisits\":[]}",
-                "{\"body\":\"The route.\",\"citations\":\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\",\"choice\":null,\"revisits\":[]}",
-                "{\"body\":\"The route.\",\"citations\":[\"3F6B2A52-0D8E-4C1F-9B55-6A0E8A8F1C01\"],\"choice\":null,\"revisits\":[]}",
-                "{\"body\":\"The route.\",\"citations\":[\"3f6b2a52-d8e-4c1f-9b55-6a0e8a8f1c01\"],\"choice\":null,\"revisits\":[]}",
-                "{\"body\":\"The \\u0000 route.\",\"citations\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"],\"choice\":null,\"revisits\":[]}",
-                "{\"body\":\"The \\ud800 route.\",\"citations\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"],\"choice\":null,\"revisits\":[]}"
-            })
-    void shouldRefuseAReplyOfAnotherShapeAsMalformed(String output) {
-        assertThat(check(output)).isEqualTo(new Refused(Reason.MALFORMED));
+    @CsvSource(delimiter = '|', textBlock = """
+                REPLY     | NOT_JSON    | not json
+                REPLY     | WRONG_TYPE  | []
+                REPLY     | MISSING_KEY | {"body":"The route."}
+                REPLY     | UNKNOWN_KEY | {"body":"The route.","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"revisits":[],"draftNote":"Try this"}
+                REPLY     | UNKNOWN_KEY | {"body":"The route.","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"draftNote":"Try this"}
+                BODY      | WRONG_TYPE  | {"body":7,"citations":[],"choice":null,"revisits":[]}
+                BODY      | WRONG_FORM  | {"body":"   ","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"revisits":[]}
+                BODY      | WRONG_FORM  | {"body":"The \\u0000 route.","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"revisits":[]}
+                BODY      | WRONG_FORM  | {"body":"The \\ud800 route.","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"revisits":[]}
+                CITATIONS | WRONG_TYPE  | {"body":"The route.","citations":"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01","choice":null,"revisits":[]}
+                CITATIONS | WRONG_FORM  | {"body":"The route.","citations":["3F6B2A52-0D8E-4C1F-9B55-6A0E8A8F1C01"],"choice":null,"revisits":[]}
+                CITATIONS | WRONG_FORM  | {"body":"The route.","citations":["3f6b2a52-d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"revisits":[]}
+                CITATIONS | WRONG_FORM  | {"body":"The route.","citations":[7],"choice":null,"revisits":[]}
+                """)
+    void shouldRefuseAReplyOfAnotherShapeWithItsPathAndRule(Path path, Rule rule, String output) {
+        assertThat(check(output)).isEqualTo(malformed(path, rule));
     }
 
     @Test
     void shouldRefuseABodyPastItsBoundAndTooManyCitations() {
         assertThat(check(reply("a".repeat(TeamSealReply.MAX_BODY + 1), observation)))
-                .isEqualTo(new Refused(Reason.MALFORMED));
+                .isEqualTo(malformed(Path.BODY, Rule.OUT_OF_RANGE));
         var many = new UUID[TeamSealReply.MAX_CITATIONS + 1];
         Arrays.fill(many, observation);
-        assertThat(check(reply("The route has no fallback.", many))).isEqualTo(new Refused(Reason.MALFORMED));
+        assertThat(check(reply("The route has no fallback.", many)))
+                .isEqualTo(malformed(Path.CITATIONS, Rule.OUT_OF_RANGE));
         assertThat(check(reply("a".repeat(TeamSealReply.MAX_BODY), observation)))
                 .isInstanceOf(Accepted.class);
+    }
+
+    /** A refusal carries a shape exactly when the reply is malformed, so a log never names a path for another reason. */
+    @Test
+    void shouldCarryAShapeExactlyWhenTheReplyIsMalformed() {
+        assertThat(new Refused(Reason.NO_CITATION).shape()).isNull();
+        assertThatIllegalArgumentException().isThrownBy(() -> new Refused(Reason.MALFORMED));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new Refused(Reason.NO_CITATION, new ReplyShape(Path.BODY, Rule.WRONG_TYPE)));
     }
 
     @ParameterizedTest
@@ -232,6 +250,10 @@ class TeamSealReplyTest {
 
         if (accepted) assertThat(checked).isInstanceOf(Accepted.class);
         else assertThat(checked).isEqualTo(new Refused(Reason.MEMBER_NAME));
+    }
+
+    private static Refused malformed(Path path, Rule rule) {
+        return new Refused(Reason.MALFORMED, new ReplyShape(path, rule));
     }
 
     private TeamSealReply.Checked check(String output) {

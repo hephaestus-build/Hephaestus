@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.library.freeze.ViolationStore;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -11,6 +12,7 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -44,8 +46,8 @@ final class LegacyBoundaryBaseline {
         assertMatches(
                 name,
                 violations,
-                "Module-boundary violations. Go through the owner's interface instead of adding one, and remove or lower"
-                        + " the line of one you fixed");
+                "Module-boundary violations. Go through the owner's interface instead of adding one, and remove or"
+                        + " lower the line of one you fixed");
     }
 
     static void assertMatches(String name, Collection<String> violations, String advice) {
@@ -58,6 +60,37 @@ final class LegacyBoundaryBaseline {
         assertThat(Map.of("new", added, "fixed", fixed))
                 .as("%s.txt: %s", name, advice)
                 .isEqualTo(Map.of("new", Set.of(), "fixed", Set.of()));
+    }
+
+    /** ArchUnit must never rewrite the reviewed debt lists during a test. Remove a fixed link in the same change. */
+    static ViolationStore frozen(String... names) {
+        var links = new TreeSet<String>();
+        for (String name : names) {
+            for (String link : listed(name)) {
+                if (!links.add(link)) throw new IllegalStateException("Duplicate frozen link: " + link);
+            }
+        }
+        return new ViolationStore() {
+            @Override
+            public void initialize(Properties properties) {}
+
+            @Override
+            public boolean contains(ArchRule rule) {
+                return true;
+            }
+
+            @Override
+            public List<String> getViolations(ArchRule rule) {
+                return List.copyOf(links);
+            }
+
+            @Override
+            public void save(ArchRule rule, List<String> remaining) {
+                var fixed = new TreeSet<>(links);
+                fixed.removeAll(remaining);
+                throw new AssertionError("Remove fixed links from " + List.of(names) + ": " + fixed);
+            }
+        };
     }
 
     private static Set<String> listed(String name) {

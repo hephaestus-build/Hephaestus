@@ -1,0 +1,127 @@
+package de.tum.cit.aet.hephaestus.integration.core.itemevent;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.core.web.LabelDTO;
+import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+
+class ItemCaptureProblemAdviceTest extends BaseUnitTest {
+    private final ItemCaptureProblemAdvice advice = new ItemCaptureProblemAdvice();
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ItemCaptureCode.class,
+            names = {
+                "ITEM_REMOVED",
+                "ITEM_NOT_VISIBLE",
+                "VERSION_UNAVAILABLE",
+                "SOURCE_TOO_LARGE",
+                "OCCASION_EVIDENCE_UNAVAILABLE"
+            })
+    void shouldAnswerALastingConditionWith422AndItsCaptureCode(ItemCaptureCode code) {
+        var answer = advice.handle(new ItemCaptureException(code, "internal: repository 42 of installation 7"));
+
+        assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(answer.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER)).isFalse();
+        assertWorkUnreadable(answer.getBody(), MentoringCopy.code("work-unreadable.", code));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ItemCaptureCode.class,
+            names = {"SOURCE_NOT_READY", "CAPTURE_FAILED", "CHECKOUT_UNVERIFIED"})
+    void shouldAnswerAConditionThatAnotherAttemptCanPassWith503AndNoInventedWait(ItemCaptureCode code) {
+        var answer = advice.handle(new ItemCaptureException(code, "internal"));
+
+        assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(answer.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER)).isFalse();
+        assertWorkUnreadable(answer.getBody(), MentoringCopy.code("work-unreadable.", code));
+    }
+
+    /** An operator finds what failed: the 503's log line keeps the exception and its cause, the answer never does. */
+    @Test
+    void shouldLogTheCauseOfAFailureThatAnotherAttemptMayPass() {
+        var logger = (Logger) LoggerFactory.getLogger(ItemCaptureProblemAdvice.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            var cause = new IllegalStateException("git fetch failed");
+            advice.handle(new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "collection failed", cause));
+            advice.handle(new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "removed"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).hasSize(2);
+        var retryable = appender.list.getFirst();
+        assertThat(retryable.getLevel()).isEqualTo(Level.WARN);
+        assertThat(Objects.requireNonNull(retryable.getThrowableProxy())
+                        .getCause()
+                        .getMessage())
+                .isEqualTo("git fetch failed");
+        assertThat(appender.list.get(1).getLevel()).isEqualTo(Level.INFO);
+        assertThat(appender.list.get(1).getThrowableProxy()).isNull();
+    }
+
+    /**
+     * Each site that refuses with ITEM_REMOVED, by its own message: a deleted document or pull request, an item that is
+     * gone, a file missing at the pinned commit, and a submitted version that ended or is malformed. The answer is one
+     * sentence that is true for every cause, so it never says that the work was removed when it was not.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Document was removed",
+                "Reviewed pull request is unavailable",
+                "SCM item is unavailable",
+                "Assigned file is unavailable at the pinned commit",
+                "The submitted version is not available"
+            })
+    void shouldAnswerEveryItemRemovedSiteWithASentenceThatIsTrueForItsCause(String site) {
+        var answer = advice.handle(new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, site));
+
+        var detail = Objects.requireNonNull(answer.getBody()).getDetail();
+        assertThat(detail)
+                .isEqualTo(MentoringCopy.text("work-unreadable.item-removed"))
+                .isEqualTo(
+                        "Hephaestus cannot read this work, because the work or the version to read is not available.")
+                .doesNotContain("removed")
+                .doesNotContain(site);
+    }
+
+    /** ADR 0125 decision 1: staff never read that a consent is not in place, so it answers as work not visible. */
+    @Test
+    void shouldAnswerAWithheldConsentExactlyAsWorkThatHephaestusMayNotRead() {
+        var consent = advice.handle(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "consent"));
+        var notVisible = advice.handle(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "connection"));
+
+        assertThat(consent.getStatusCode()).isEqualTo(notVisible.getStatusCode());
+        assertThat(consent.getBody()).isEqualTo(notVisible.getBody());
+    }
+
+    private static void assertWorkUnreadable(@Nullable ProblemDetail problem, String code) {
+        var body = Objects.requireNonNull(problem);
+        assertThat(body.getType()).isEqualTo(ProblemType.WORK_UNREADABLE.uri());
+        assertThat(body.getProperties()).containsEntry("label", new LabelDTO(code, null, MentoringCopy.text(code)));
+        assertThat(body.getDetail()).isEqualTo(MentoringCopy.text(code)).doesNotContain("internal");
+    }
+}

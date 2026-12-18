@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.relationship.MentoringEventMetrics;
@@ -141,6 +142,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             // Shared contracts outside SPI packages. MentorCoreArchTest still checks who may dispatch.
             "de.tum.cit.aet.hephaestus.core.Lifecycle",
             "de.tum.cit.aet.hephaestus.core.SlackMessageTime",
+            "de.tum.cit.aet.hephaestus.core.StorableText",
             "de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic",
             "de.tum.cit.aet.hephaestus.core.action.ActionKind",
             "de.tum.cit.aet.hephaestus.core.action.ActionRequest",
@@ -304,7 +306,10 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         checkEmitterInputs(classes.get(MentoringTrace.class));
         checkEmitterInputs(classes.get(MentoringEventMetrics.class));
         checkEmitterInputs(
-                classes.get(MentorCounts.class), MentorCount.class, WorkPlaceCompositions.CheckRefusal.class);
+                classes.get(MentorCounts.class),
+                MentorCount.class,
+                WorkPlaceCompositions.CheckRefusal.class,
+                ReplyShape.class);
         checkEmitterInputs(
                 classes.get(MentorReviewCounts.class),
                 MentorReviewCounts.Stage.class,

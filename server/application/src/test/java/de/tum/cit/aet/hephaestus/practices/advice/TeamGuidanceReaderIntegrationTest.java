@@ -86,6 +86,7 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         course = scenario.workspace();
+        teams.teamMentoring(course, true);
         practice = Objects.requireNonNull(scenario.practice().getId());
         a = account();
         long b = account();
@@ -394,7 +395,9 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFindNothingThroughAnotherWorkspace() {
         UUID revision = guidance(sealedResult(teams.version(course, board, a), SEALED), SEALED);
-        long other = id(data.inAnotherWorkspace(scenario).workspace());
+        var elsewhere = data.inAnotherWorkspace(scenario).workspace();
+        teams.teamMentoring(elsewhere, true);
+        long other = id(elsewhere);
 
         assertHidden(reads.revision(other, team, revision, a), State.MISSING);
         assertThat(reads.current(other, team, practice, a)).isEmpty();

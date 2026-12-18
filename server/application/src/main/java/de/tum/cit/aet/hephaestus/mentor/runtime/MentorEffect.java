@@ -21,9 +21,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One post that the mentor will write: a request's receipt or terminal effect, a notice to a person, which is the
- * retention notice on a binding or an unprompted notice, or the removal of one of those posts. Its key, route, scope
- * stamp and marker are fixed when it is admitted, and its outcome is set once. It holds references only, never text: an
- * answer's words stay in the runtime's answer record. A notice has no request.
+ * retention notice on a binding or an unprompted notice, or the removal of one of those posts. Its delivery key, route
+ * and scope stamp are fixed at admission. Its outcome is set once. It holds references only, never text: an answer's
+ * words stay in the runtime's answer record. A notice has no request.
  */
 @Entity
 @PersonOwned
@@ -154,10 +154,6 @@ public class MentorEffect implements ScopeColumns {
 
     @Column(nullable = false)
     private Instant deadline;
-
-    /** HMAC-SHA-256 of the key under the instance's marker key, so a restore derives the same marker. */
-    @Column(nullable = false, length = 64)
-    private String marker;
 
     /** The outbox action that carries the effect, set once when it is enqueued. */
     private @Nullable UUID actionId;

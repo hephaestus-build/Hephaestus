@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
@@ -15,11 +17,18 @@ import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -53,6 +62,9 @@ class ConversationAccessIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private AccountDirectory accounts;
+
+    @Autowired
+    private AuthEventRepository authEvents;
 
     private User member;
 
@@ -132,12 +144,27 @@ class ConversationAccessIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldRefuseHephaestusWhenAnInstanceAdminReachesTheWorkspaceOnlyThroughElevation() {
+    void shouldAnswerAnInstanceAdminWhoIsNoMemberLikeAnyNonMemberAndWriteNothing() {
         Workspace workspace = workspace("conversation-access-elevated");
-        String administrator = "mock-jwt-admin-"
-                + persistInstanceAdmin("Elevated administrator").getId();
+        long adminId = Objects.requireNonNull(
+                persistInstanceAdmin("Elevated administrator").getId());
+        String administrator = "mock-jwt-admin-" + adminId;
 
-        // Elevation still administers the workspace, its model assignments included...
+        // Hephaestus is for the workspace's own members: to an instance admin who is not one, every conversation
+        // route answers as for an unknown workspace, before any elevation.
+        for (var route : List.of(
+                new Probe(HttpMethod.POST, "/conversation/turns", Map.of("requestId", UUID.randomUUID(), "text", "hi")),
+                new Probe(HttpMethod.GET, "/conversation", null),
+                new Probe(HttpMethod.DELETE, "/conversation/entries/" + UUID.randomUUID(), null),
+                new Probe(HttpMethod.GET, "/conversation/events", null))) {
+            assertThat(notFound(administrator, workspace, route))
+                    .as(route.path())
+                    .isEqualTo(notFound(MEMBER, workspace, route));
+        }
+        assertThat(conversationRepository.findMain(workspace.getId(), adminId)).isEmpty();
+        assertThat(authEvents.findByAccountSince(adminId, Instant.EPOCH)).isEmpty();
+
+        // Elevation still administers the workspace, its model assignments included.
         client.get()
                 .uri("/workspaces/{slug}/model-assignments", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(administrator))
@@ -145,27 +172,32 @@ class ConversationAccessIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
-        // ...but gives no place in it: Hephaestus is for the workspace's own members.
-        ask(administrator, workspace).expectStatus().isForbidden().expectBody(Void.class);
-        conversation(administrator, workspace).expectStatus().isForbidden().expectBody(Void.class);
-        client.delete()
-                .uri(
-                        "/workspaces/{slug}/conversation/entries/{entryId}",
-                        workspace.getWorkspaceSlug(),
-                        UUID.randomUUID())
-                .headers(headers -> headers.setBearerAuth(administrator))
-                .exchange()
+    }
+
+    private record Probe(
+            HttpMethod method, String path, @Nullable Object body) {}
+
+    /** The 404 problem the route answers, without the request reference that differs per request. */
+    private Map<String, Object> notFound(String bearer, Workspace workspace, Probe probe) {
+        var request = client.method(probe.method())
+                .uri("/workspaces/{slug}" + probe.path(), workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(bearer));
+        if (probe.path().endsWith("/events")) {
+            request = request.accept(MediaType.TEXT_EVENT_STREAM);
+        }
+        Object body = probe.body();
+        var answer = new TreeMap<>(Objects.requireNonNull((body == null
+                        ? request.exchange()
+                        : request.contentType(MediaType.APPLICATION_JSON)
+                                .bodyValue(body)
+                                .exchange())
                 .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-        client.get()
-                .uri("/workspaces/{slug}/conversation/events", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(administrator))
-                .accept(MediaType.TEXT_EVENT_STREAM)
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .returnResult(Void.class);
+                .isNotFound()
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult()
+                .getResponseBody()));
+        answer.remove(RequestReference.PROPERTY);
+        return answer;
     }
 
     @Test

@@ -27,6 +27,8 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -97,8 +99,9 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
         verify(spec).variable("body", expectedBody);
     }
 
-    @Test
-    void updateSummary_reviewSummary_editsTheReviewBodyInPlace() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void updateSummary_reviewSummary_editsTheReviewBodyInPlace(boolean command) {
         FeedbackTarget target =
                 ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", null);
         when(gitHubProvider.isRateLimitCritical(1L)).thenReturn(false);
@@ -112,8 +115,16 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
                 mockGraphQlResponse("updatePullRequestReview.pullRequestReview.id", "PRR_prior");
         when(spec.execute()).thenReturn(Mono.just(response));
 
-        var outcome = channel.updateSummary(
-                target, new SummaryHandle("PRR_prior", null), ScmFeedbackFixtures.summary("corrected", "marker"));
+        var reply = command ? new FeedbackTarget(target.item(), target.integration(), target.version(), 87L) : target;
+        var summary = ScmFeedbackFixtures.summary("corrected", "marker");
+        var outcome = channel.updateSummary(reply, new SummaryHandle("PRR_prior", null), summary);
+
+        String link = command
+                ? "In reply to [the review request](https://github.com/owner/repo/pull/42#issuecomment-87)\n\n"
+                : "";
+        String expectedBody =
+                link + ScmFeedbackFixtures.formatter().footer(target.item()).summary(summary);
+        verify(spec).variable("body", expectedBody);
 
         assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.EDITED);
         assertThat(outcome.externalRef()).isEqualTo("PRR_prior");

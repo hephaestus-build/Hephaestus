@@ -6,7 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemCaptureProblemAdvice;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.mentor.checkin.CheckInRejectedException;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewRefusal;
+import de.tum.cit.aet.hephaestus.practices.review.TrialRefusal;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -30,6 +34,15 @@ class ProblemTypeCatalogTest {
         Stream.of(CheckInRejectedException.Reason.values())
                 .map(CheckInRejectedException.Reason::label)
                 .forEach(label -> assertThat(german).containsKey(label.code()));
+        Stream.of(TrialRefusal.values())
+                .map(TrialRefusal::label)
+                .forEach(label -> assertThat(german).containsKey(label.code()));
+        Stream.of(ReviewRefusal.values())
+                .map(ReviewRefusal::label)
+                .forEach(label -> assertThat(german).containsKey(label.code()));
+        Stream.of(ItemCaptureCode.values())
+                .map(code -> MentoringCopy.code("work-unreadable.", ItemCaptureProblemAdvice.shown(code)))
+                .forEach(code -> assertThat(german).containsKey(code));
     }
 
     @Test

@@ -61,7 +61,9 @@ class UpdatePracticeTool implements McpTool {
                         "Change a practice",
                         "Changes to the name, guidance.whyItMatters, criteria, evidence, applicability, attribution,"
                                 + " scripts, scans or review limits save the whole edit beside the current version."
-                                + " Pass proposedVersionId as practiceVersionId to try_practice."
+                                + " Pass proposedVersionId as practiceVersionId to try_practice. It is null when the edit"
+                                + " applied directly, such as a stop; an earlier saved edit then stays, and"
+                                + " list_practice_proposals lists it."
                                 + " An admin approves it in Practice setup in the web app: this client cannot approve"
                                 + " it, and the current version stays in use until then. The saved edit takes the next"
                                 + " version number, so the next version in use can skip a number. Other edits apply directly. Name"

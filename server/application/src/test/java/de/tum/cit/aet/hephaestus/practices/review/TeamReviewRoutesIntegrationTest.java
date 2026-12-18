@@ -71,6 +71,7 @@ class TeamReviewRoutesIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         course = scenario.workspace();
+        teams.teamMentoring(course, true);
         a = account(course, WorkspaceRole.MEMBER);
         c = account(course, WorkspaceRole.MEMBER);
         team = teams.team(course);
@@ -217,6 +218,7 @@ class TeamReviewRoutesIntegrationTest extends BaseIntegrationTest {
 
         // Another workspace: its member, with the ids of this one.
         var other = data.scenario();
+        teams.teamMentoring(other.workspace(), true);
         long stranger = account(other.workspace(), WorkspaceRole.MEMBER);
         var foreignUnknown = notFound(detail(other.workspace(), stranger, UUID.randomUUID()));
         assertThat(notFound(detail(other.workspace(), stranger, review))).isEqualTo(foreignUnknown);
@@ -297,6 +299,39 @@ class TeamReviewRoutesIntegrationTest extends BaseIntegrationTest {
             assertThat(review.path("contentState").asString()).isEqualTo("SHOWN");
             assertThat(review.path("item").path("title").asString()).isEqualTo("Cup return");
         }
+    }
+
+    /**
+     * Team mentoring off: the detail and the team's review history answer as for an unknown review and an unknown
+     * team. The reads write and delete nothing, so turned on again both read as before.
+     */
+    @Test
+    void shouldAnswerAsUnknownWhileTeamMentoringIsOffAndReadTheSameOnceItIsBackOn() {
+        UUID review = review(SEALED, CLOSED);
+        JsonNode shown = readDetail(a, review);
+        JsonNode listed = history(a, team, 25);
+        long stored = storedRows();
+
+        teams.teamMentoring(course, false);
+
+        assertThat(notFound(detail(a, review))).isEqualTo(notFound(detail(a, UUID.randomUUID())));
+        assertThat(notFound(historyRequest(a, team))).isEqualTo(notFound(historyRequest(a, UUID.randomUUID())));
+        assertThat(storedRows()).isEqualTo(stored);
+
+        teams.teamMentoring(course, true);
+
+        assertThat(readDetail(a, review)).isEqualTo(shown);
+        assertThat(history(a, team, 25)).isEqualTo(listed);
+    }
+
+    /** The workspace's reviews and results. */
+    private long storedRows() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT (SELECT count(*) FROM review WHERE workspace_id = ?)"
+                        + " + (SELECT count(*) FROM result WHERE workspace_id = ?)",
+                Long.class,
+                course.getId(),
+                course.getId()));
     }
 
     private UUID reviewOfNewItem(String kind, long submitter) {

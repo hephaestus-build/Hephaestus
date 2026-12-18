@@ -1776,7 +1776,7 @@ await test("a refused call returns its kind, the server's detail and when to ask
 	const answers = [
 		() => problem("request-key-reused", 409),
 		() => problem("too-many-requests", 429, { "Retry-After": "30" }),
-		// Spring leaves out the type `about:blank`, so most refusals of a review request have no `type`.
+		// A problem without a `type` has the type `about:blank` (RFC 9457), and its detail still reaches the caller.
 		() =>
 			Response.json(
 				{ title: "Unprocessable Content", status: 422, detail: "The setup was withdrawn." },

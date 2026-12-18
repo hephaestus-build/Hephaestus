@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { hasText } from "@/lib/text";
 
-import type { TeamProjectPerson, TeamProjectRow } from "./team-projects";
+import type { TeamProjectPerson, TeamProjectRow, TeamReviewPractice } from "./team-projects";
 import { TeamProjectCard, type TeamProjectCardProps } from "./TeamProjectCard";
 
 export type TeamProjectsState =
@@ -25,6 +25,8 @@ export type TeamProjectsState =
 			teams: readonly TeamProjectRow[];
 			/** Every current workspace member, the only people a team can draw from. */
 			workspaceMembers: readonly TeamProjectPerson[];
+			/** Every active practice, to name each review setup's practices and show who reviews them. */
+			practices: readonly TeamReviewPractice[];
 	  };
 
 /** The workspace's team mentor switch, as saved. */
@@ -37,7 +39,7 @@ export interface TeamMentorSetting {
 
 export interface TeamProjectsPageProps extends Pick<
 	TeamProjectCardProps,
-	"onAddMember" | "onRemoveMember" | "onRemoveTeam"
+	"onAddMember" | "onRemoveMember" | "onRemoveTeam" | "onOfferSetup" | "onWithdrawSetup"
 > {
 	state: TeamProjectsState;
 	/** Absent while the workspace's setting is not known yet. */
@@ -120,6 +122,8 @@ export function TeamProjectsPage({
 	onAddMember,
 	onRemoveMember,
 	onRemoveTeam,
+	onOfferSetup,
+	onWithdrawSetup,
 	pendingTeamIds,
 	failedTeamIds,
 }: TeamProjectsPageProps) {
@@ -144,6 +148,8 @@ export function TeamProjectsPage({
 				onAddMember={onAddMember}
 				onRemoveMember={onRemoveMember}
 				onRemoveTeam={onRemoveTeam}
+				onOfferSetup={onOfferSetup}
+				onWithdrawSetup={onWithdrawSetup}
 				pendingTeamIds={pendingTeamIds}
 				failedTeamIds={failedTeamIds}
 			/>
@@ -156,6 +162,8 @@ function TeamProjectsBody({
 	onAddMember,
 	onRemoveMember,
 	onRemoveTeam,
+	onOfferSetup,
+	onWithdrawSetup,
 	pendingTeamIds,
 	failedTeamIds,
 }: Omit<TeamProjectsPageProps, "onCreate" | "creating">) {
@@ -216,6 +224,9 @@ function TeamProjectsBody({
 									onAddMember={onAddMember}
 									onRemoveMember={onRemoveMember}
 									onRemoveTeam={onRemoveTeam}
+									practices={state.practices}
+									onOfferSetup={onOfferSetup}
+									onWithdrawSetup={onWithdrawSetup}
 									pending={pendingTeamIds?.has(team.id) === true}
 									writeError={failedTeamIds?.has(team.id) === true}
 								/>

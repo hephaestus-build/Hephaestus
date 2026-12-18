@@ -80,7 +80,7 @@ public class ReviewRequestService {
             long itemId,
             PersonIdentity commenter,
             UUID requestKey,
-            ReviewRequest.@Nullable CommentAnswer answer) {
+            ReviewRequest.CommentAnswer answer) {
         long accountId = identities
                 .resolveActiveAccountId(commenter.providerId(), commenter.subject(), commenter.teamId())
                 .orElseThrow(() -> new AccessForbiddenException("The commenter has no linked account."));
@@ -107,8 +107,7 @@ public class ReviewRequestService {
         // An item review is about a role holder. A kind without roles, such as a repository, has nobody to review, and
         // its pin would fetch the repository for nothing. The refusal precedes the access check: 422, not 403.
         if (descriptors.descriptorFor(item.kind()).map(d -> d.roles().isEmpty()).orElse(true))
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "No practice can review this item.");
+            throw new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_PRACTICE);
         var pinned = items.pin(item, null);
         if (!mayRequest(workspaceId, pinned, accountId, admin))
             throw new AccessForbiddenException(

@@ -66,6 +66,7 @@ class ApiSuccessStatusContractTest {
         "/user/exports, post, 202, ExportCreated",
         "/user/sessions, delete, 204, -",
         "/user/sessions/{sessionId}, delete, 204, -",
+        "/workspaces/{workspaceSlug}/practice-trials, post, 202, Trial",
         "/workspaces/{workspaceSlug}/repositories, post, 201, -",
         "/workspaces/{workspaceSlug}/repositories, delete, 204, -"
     })

@@ -86,6 +86,8 @@ class TeamItemReadersIntegrationTest extends BaseIntegrationTest {
         // that it could show.
         var at = Instant.now().minusSeconds(1800);
         var rows = new TeamReviewRows(jdbc);
+        // With team mentoring on, so that the routes refuse the team item for its kind and not for the setting.
+        rows.teamMentoring(scm.workspace().getId(), true);
         UUID team = rows.team(
                 scm.workspace().getId(), Objects.requireNonNull(scm.account().getId()));
         UUID review = data.result(

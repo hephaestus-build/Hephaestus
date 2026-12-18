@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.core.webhook;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.IntegrationMessageDispatcher;
 import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
@@ -305,25 +306,14 @@ public class WebhookIngestPipeline {
     }
 
     private static boolean postgresJsonText(JsonNode node) {
-        if (node.isString()) return postgresText(node.asString());
+        if (node.isString()) return StorableText.isStorable(node.asString());
         if (node.isObject()) {
             for (var field : node.properties()) {
-                if (!postgresText(field.getKey()) || !postgresJsonText(field.getValue())) return false;
+                if (!StorableText.isStorable(field.getKey()) || !postgresJsonText(field.getValue())) return false;
             }
         } else if (node.isArray()) {
             for (JsonNode child : node) {
                 if (!postgresJsonText(child)) return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean postgresText(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            char value = text.charAt(i);
-            if (value == 0 || Character.isLowSurrogate(value)) return false;
-            if (Character.isHighSurrogate(value)) {
-                if (++i == text.length() || !Character.isLowSurrogate(text.charAt(i))) return false;
             }
         }
         return true;

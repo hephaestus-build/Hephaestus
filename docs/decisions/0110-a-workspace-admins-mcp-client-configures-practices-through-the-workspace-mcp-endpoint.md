@@ -488,6 +488,24 @@ A consent that is not in place reads as `ROLE_UNAVAILABLE`, and it gets the step
 It fails when a status, outcome or step has no description.
 It also fails when a stop reason, candidate refusal or `ReviewWithholdings` constant has no step.
 
+## Update — 2026-12-18: a trial answer carries the meaning of its codes
+
+**What happened.** In a live session, a trial ended with `nextStep` `RESULT_REFUSED`, and the client did not start it again.
+It said that the tool gave no sentence about the code.
+The meanings were only in the output schema, and the client did not show the output schema to its model.
+
+**Decision.** A trial answer has two more fields: `nextStepText` and `outcomeText`.
+Each holds the fixed sentence of its code, `nextStep` or `outcome`, and is null when the code is null.
+The sentence comes from the same entry in `McpTrialCodes` as the output schema's description, so each meaning has one home.
+The SDK writes the result's JSON into a text block too, so a client that reads only that block reads the sentences there.
+`stopReason` and `withheldReason` get no sentence: `nextStep` is the meaning of the reason, and `nextStepText` says it.
+
+**Data contract.** This adds no trial data. Each sentence is fixed text for a code that the answer already gives.
+No sentence holds text from the work, from the model or from the run, so the rule of the update of 2026-12-17 holds.
+
+**Confirmation.** `McpTrialCodesTest` fails when a step or outcome has no sentence, or when the answer's sentence differs from the schema's description.
+`McpTrialTest` fails when an answer gives a code without its sentence.
+
 ## Update — 2026-12-17: a client lists team projects and sets a team's review setup
 
 **What happened.** An admin's client runs the practice-improvement loop for team boards.

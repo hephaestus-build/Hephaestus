@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -50,20 +51,37 @@ public final class ReviewRequestRejected extends ErrorResponseException {
     private final Reason reason;
     private final @Nullable ReviewRequestReason eventReason;
 
+    /** A rejection of a reason that is not a refusal of the request: every reason but those that answer 422. */
     public ReviewRequestRejected(Reason reason, String message) {
         this(reason, message, null);
     }
 
     public ReviewRequestRejected(Reason reason, String message, @Nullable ReviewRequestReason eventReason) {
-        this(reason, message, eventReason, null);
-    }
-
-    /** @param cause the failure this rejection settles; it stays out of the problem detail */
-    public ReviewRequestRejected(
-            Reason reason, String message, @Nullable ReviewRequestReason eventReason, @Nullable Throwable cause) {
-        super(status(reason), ProblemDetail.forStatusAndDetail(status(reason), message), cause);
+        super(status(untyped(reason)), ProblemDetail.forStatusAndDetail(status(reason), message), null);
         this.eventReason = eventReason;
         this.reason = reason;
+    }
+
+    /** A refusal of the request (422). The problem's {@code label} code names the refusal. */
+    public ReviewRequestRejected(Reason reason, ReviewRefusal refusal) {
+        this(reason, refusal, null);
+    }
+
+    public ReviewRequestRejected(Reason reason, ReviewRefusal refusal, @Nullable ReviewRequestReason eventReason) {
+        this(reason, refusal, eventReason, null);
+    }
+
+    /** @param cause the failure this refusal settles; it stays out of the problem detail */
+    public ReviewRequestRejected(
+            Reason reason,
+            ReviewRefusal refusal,
+            @Nullable ReviewRequestReason eventReason,
+            @Nullable Throwable cause) {
+        this(
+                reason,
+                ProblemType.REVIEW_REFUSED.labelledProblem(status(typed(reason)), "Review refused", refusal.label()),
+                eventReason,
+                cause);
     }
 
     /**
@@ -75,6 +93,39 @@ public final class ReviewRequestRejected extends ErrorResponseException {
                 Reason.BUDGET_UNAVAILABLE,
                 "This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why,"
                         + " and how to resume, under AI usage.");
+    }
+
+    /**
+     * A trial that cannot run this version on this item. The problem's {@code label} code names the cause, and its
+     * text gives the next step.
+     */
+    public static ReviewRequestRejected trialRefused(TrialRefusal refusal) {
+        return new ReviewRequestRejected(
+                Reason.ITEM_INELIGIBLE,
+                ProblemType.TRIAL_REFUSED.labelledProblem(
+                        status(Reason.ITEM_INELIGIBLE), "Trial refused", refusal.label()),
+                ReviewRequestReason.NO_ACTIVE_PRACTICE,
+                null);
+    }
+
+    private ReviewRequestRejected(
+            Reason reason, ProblemDetail body, @Nullable ReviewRequestReason eventReason, @Nullable Throwable cause) {
+        super(status(reason), body, cause);
+        this.eventReason = eventReason;
+        this.reason = reason;
+    }
+
+    /** Every refusal of the request names its {@link ReviewRefusal}, so a client never reads a 422 without a code. */
+    private static Reason untyped(Reason reason) {
+        if (status(reason) == HttpStatus.UNPROCESSABLE_CONTENT)
+            throw new IllegalArgumentException("A refusal of the request names its ReviewRefusal: " + reason);
+        return reason;
+    }
+
+    private static Reason typed(Reason reason) {
+        if (status(reason) != HttpStatus.UNPROCESSABLE_CONTENT)
+            throw new IllegalArgumentException("Only a refusal of the request names a ReviewRefusal: " + reason);
+        return reason;
     }
 
     private static HttpStatus status(Reason reason) {

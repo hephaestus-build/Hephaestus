@@ -225,7 +225,7 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry(new EffectRef(waiting), new RetractOutcome(RetractOutcome.Code.ABSENT, null));
     }
 
-    /** A notice is never withdrawn: a re-armed notice may stand for an earlier post under the same marker. */
+    /** A notice is never withdrawn: a re-armed notice may stand for an earlier post under the same delivery key. */
     @Test
     void shouldRetractANoticeWhoseActionNeverRanInsteadOfWithdrawingIt() {
         String key = "notice:" + member + ":7";
@@ -240,7 +240,7 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("request_id", null);
     }
 
-    /** A refused or expired notice may be a replacement that stands for an earlier post under the same marker. */
+    /** A refused or expired notice may be a replacement that stands for an earlier post under the same delivery key. */
     @Test
     void shouldRetractANoticeThatWasRefusedOrExpired() {
         String refusedKey = "notice:" + member + ":8";
@@ -443,9 +443,9 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
-                    scope_consent_epoch, scope_authority, deadline, marker, delivery_generation, created_at)
+                    scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'D1', ?, 'T1', 'D1', '1700000000.000100', 7, ?, 'U1', ?, 1, 1,
-                    1, 'SLACK', now() + interval '1 hour', ?, ?, now())
+                    1, 'SLACK', now() + interval '1 hour', ?, now())
                 """,
                 effect,
                 member,
@@ -460,7 +460,6 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                 transport,
                 member,
                 "f".repeat(64),
-                "m".repeat(64),
                 request == null ? null : 0L);
         return effect;
     }
