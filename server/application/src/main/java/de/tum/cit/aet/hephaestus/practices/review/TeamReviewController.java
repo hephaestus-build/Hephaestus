@@ -112,8 +112,8 @@ public class TeamReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
-            description = "Hephaestus cannot read the version now (work-unreadable). Retry-After gives the seconds to"
-                    + " wait",
+            description = "Hephaestus could not read the version (work-unreadable). Another attempt may pass, and"
+                    + " no time is known",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

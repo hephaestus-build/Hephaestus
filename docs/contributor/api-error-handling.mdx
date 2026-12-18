@@ -378,9 +378,10 @@ The answer never contains the internal capture message.
 
 - 422 for a condition that stays: `item-removed`, `item-not-visible`, `version-unavailable` and `source-too-large`.
   A request on an occasion can also answer `occasion-evidence-unavailable`.
-- 503 for a condition that another attempt can pass: `source-not-ready`, `capture-failed` and `checkout-unverified`.
-  `Retry-After` gives the seconds to wait.
-  It is the interval at which the item event ledger offers the same work again (`hephaestus.item-event-ledger.pending-retry-after`).
+- 503 for a condition that another attempt may pass: `source-not-ready`, `capture-failed` and `checkout-unverified`.
+  The answer has no `Retry-After`, because no source gives a time.
+  The condition clears when the provider finishes its ingest or an admin restores the credentials.
+  It also clears when this server can rebuild its copy of the work.
 - A consent that is not in place answers as `item-not-visible`.
   Staff do not read a person's own choices (ADR 0125 decision 1).
 

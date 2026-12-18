@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemCaptureProblemAdvice;
-import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -25,7 +24,6 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
-import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,15 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 class PracticeTrialServiceTest {
     private static final long WORKSPACE = 1;
     private static final long ITEM = 42;
-    private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new ItemEventLedgerProperties(
-            Duration.ofHours(1),
-            Duration.ofDays(7),
-            1,
-            Duration.ofDays(30),
-            Duration.ofMinutes(2),
-            Duration.ofMinutes(10),
-            Duration.ofMinutes(30),
-            Duration.ofMinutes(60)));
+    private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice();
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final PracticeDrafts drafts = mock(PracticeDrafts.class);

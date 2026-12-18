@@ -48,9 +48,9 @@ public class ReviewRequestController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
-            description = "Hephaestus cannot read the item now (work-unreadable): work-unreadable.source-not-ready,"
-                    + " work-unreadable.capture-failed or work-unreadable.checkout-unverified. Retry-After gives the"
-                    + " seconds to wait",
+            description = "Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready,"
+                    + " work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt may"
+                    + " pass, and no time is known",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ReviewRequestOutcomeDTO> requestReview(
             WorkspaceContext context, @Valid @RequestBody CreateReviewRequestDTO request) {

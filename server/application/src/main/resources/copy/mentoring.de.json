@@ -351,7 +351,7 @@
   "work-unreadable.source-too-large": "Hephaestus kann diese Arbeit nicht lesen, weil ihre Quelle größer als das Erfassungslimit ist.",
   "work-unreadable.occasion-evidence-unavailable": "Hephaestus kann diese Arbeit nicht so lesen, wie sie damals war, weil nichts davon festgehalten wurde.",
   "work-unreadable.source-not-ready": "Hephaestus kann diese Arbeit noch nicht lesen, weil ihre Quelle nicht bereit ist. Versuche es später noch einmal.",
-  "work-unreadable.capture-failed": "Hephaestus konnte diese Arbeit nicht lesen. Versuche es später noch einmal.",
+  "work-unreadable.capture-failed": "Hephaestus konnte diese Arbeit nicht lesen.",
   "work-unreadable.checkout-unverified": "Hephaestus konnte seine Kopie dieser Arbeit nicht prüfen. Versuche es später noch einmal.",
   "problem.work-unreadable": "Hephaestus kann diese Arbeit gerade nicht lesen."
 }

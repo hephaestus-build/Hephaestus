@@ -93,8 +93,8 @@ public class HostReviewController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
-            description = "Hephaestus cannot read the version now (work-unreadable). Retry-After gives the seconds to"
-                    + " wait",
+            description = "Hephaestus could not read the version (work-unreadable). Another attempt may pass, and"
+                    + " no time is known",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public HostReviewStartedDTO request(
             WorkspaceContext workspaceContext,

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.time.Duration;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -19,17 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 
 class ItemCaptureProblemAdviceTest extends BaseUnitTest {
-    private static final Duration RETRY = Duration.ofMinutes(20);
-
-    private final ItemCaptureProblemAdvice advice = new ItemCaptureProblemAdvice(new ItemEventLedgerProperties(
-            RETRY,
-            Duration.ofDays(7),
-            1,
-            Duration.ofDays(30),
-            Duration.ofMinutes(2),
-            Duration.ofMinutes(10),
-            Duration.ofMinutes(30),
-            Duration.ofMinutes(60)));
+    private final ItemCaptureProblemAdvice advice = new ItemCaptureProblemAdvice();
 
     @ParameterizedTest
     @EnumSource(
@@ -53,11 +42,11 @@ class ItemCaptureProblemAdviceTest extends BaseUnitTest {
     @EnumSource(
             value = ItemCaptureCode.class,
             names = {"SOURCE_NOT_READY", "CAPTURE_FAILED", "CHECKOUT_UNVERIFIED"})
-    void shouldAnswerAConditionThatAnotherAttemptCanPassWith503AndTheLedgersRetryWait(ItemCaptureCode code) {
+    void shouldAnswerAConditionThatAnotherAttemptCanPassWith503AndNoInventedWait(ItemCaptureCode code) {
         var answer = advice.handle(new ItemCaptureException(code, "internal"));
 
         assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-        assertThat(answer.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1200");
+        assertThat(answer.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER)).isFalse();
         assertWorkUnreadable(answer.getBody(), MentoringCopy.code("work-unreadable.", code));
     }
 
