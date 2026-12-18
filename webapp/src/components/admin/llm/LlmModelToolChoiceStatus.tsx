@@ -22,5 +22,8 @@ export function LlmModelToolChoiceStatus({
 		return null;
 	}
 	const state = toolChoiceStateOf(forcedToolChoice);
-	return state === "REQUIRED" ? null : <StatusBadge def={definitionFor(TOOL_CHOICE_DEFS, state)} />;
+	// The label is the whole claim, so a narrow status column wraps it rather than cutting it.
+	return state === "REQUIRED" ? null : (
+		<StatusBadge wrap def={definitionFor(TOOL_CHOICE_DEFS, state)} />
+	);
 }
