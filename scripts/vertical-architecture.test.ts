@@ -6,7 +6,8 @@ import {
 	architectureReference,
 	referenceExpression,
 } from "./verticals/architecture.ts";
-import { root } from "./verticals/plan.ts";
+import { main, plan, root, testRoot } from "./verticals/plan.ts";
+import { prove } from "./verticals/proof.ts";
 import type { Names } from "./verticals/references.ts";
 
 function names(moves: Record<string, string>, ...kept: string[]): Names {
@@ -209,4 +210,49 @@ void test("a remaining move keeps previous conversation matches and nested works
 		project('"..workspace.adapter.."').result,
 		`resideInAPackage("[..workspace.adapter..|${root}.workspaces.adapter..]")`,
 	);
+});
+
+void test("the repair inventory moves exact relative listener and source methods and preserves the method name", () => {
+	const file = `${testRoot}architecture/AfterCommitRepairArchTest.java`;
+	const listener = "core.auth.webauthn.PasskeySecurityEvents.success";
+	const repair = "productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces";
+	const body = `package ${root}.architecture;
+class AfterCommitRepairArchTest {
+ Object repairs = Map.entry("${listener}", new Repair("${repair}"));
+ String comment = "Check ${listener}";
+}`;
+	const files = new Map([
+		[file, body],
+		[
+			`${main}core/auth/webauthn/PasskeySecurityEvents.java`,
+			`package ${root}.core.auth.webauthn;\nclass PasskeySecurityEvents {}\n`,
+		],
+		[
+			`${main}productfeedback/DestinationService.java`,
+			`package ${root}.productfeedback;\nclass DestinationService {}\n`,
+		],
+	]);
+	const move = plan("pilot", files);
+	assert.deepEqual(move.names.blocked, []);
+	const after = new Map([...files, ...move.create]);
+	for (const [from, to] of move.paths) {
+		const source = files.get(from);
+		assert.ok(source !== undefined);
+		after.delete(from);
+		after.set(to, source.replace(root, `${root}.${to.slice(main.length).split("/")[0] ?? ""}`));
+	}
+	const updated = body
+		.replace(`"${listener}"`, `"accounts.${listener}"`)
+		.replace(`"${repair}"`, `"operations.${repair}"`);
+	after.set(file, updated);
+	assert.ok(prove(files, after, move).ok);
+	for (const invalid of [
+		body,
+		updated.replace("success", "failure"),
+		updated.replace("operations.", ""),
+		updated.replace("Check ", "Check accounts."),
+	]) {
+		after.set(file, invalid);
+		assert.equal(prove(files, after, move).ok, false);
+	}
 });

@@ -398,6 +398,37 @@ type Reference = (surface: string, file: string, name: string, from?: string, to
 
 // These references can use an unchanged prefix or a pattern from a previous
 // plan, so a lookup by the whole literal cannot see all of their changes.
+function memberReference(
+	file: string,
+	key: string,
+	text: string,
+	move: Names,
+	reference: Reference,
+) {
+	// AfterCommitRepairArchTest removes BASE_PACKAGE from the declaring class
+	// before it appends the method name. Match only a complete member ID.
+	const owner = /^(?<owner>(?:[a-z]\w*\.)+[A-Z][\w$]*)\.\w+$/u.exec(key)?.groups?.owner;
+	if (owner !== undefined) {
+		const type = `${move.root}.${owner}`;
+		const target = move.types.get(type);
+		if (target !== undefined) {
+			reference(
+				"ArchUnit member",
+				file,
+				key,
+				text,
+				text.replace(owner, target.slice(move.root.length + 1)),
+			);
+			return true;
+		}
+		if (file.endsWith("/AfterCommitRepairArchTest.java") && !move.unchanged.has(type)) {
+			reference("unresolved ArchUnit member", file, key);
+			return true;
+		}
+	}
+	return false;
+}
+
 export function architectureLiteral(
 	file: string,
 	source: string,
@@ -410,6 +441,7 @@ export function architectureLiteral(
 	const key = text.slice(1, -1);
 	const record = (from?: string, to?: string) => reference("ArchUnit package", file, key, from, to);
 	if (
+		memberReference(file, key, text, move, reference) ||
 		singlePattern(key, before, text, move, record) ||
 		pilotPattern(key, before, text, move, record)
 	) {
