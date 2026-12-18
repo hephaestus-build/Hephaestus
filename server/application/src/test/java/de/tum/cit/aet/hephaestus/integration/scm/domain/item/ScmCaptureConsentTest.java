@@ -132,7 +132,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         assertThatThrownBy(() -> consent.require(List.of(person(provider, 11))))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
-                        e -> assertThat(e.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+                        e -> assertThat(e.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
     }
 
     @Test

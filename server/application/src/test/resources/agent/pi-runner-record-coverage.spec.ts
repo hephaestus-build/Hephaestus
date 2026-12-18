@@ -9,6 +9,7 @@ import { z } from "../../../../../../docker/agents/practice-scripts/lib/core/pra
 import { buildBrief } from "../../../main/resources/agent/pi-review-brief.ts";
 import {
 	capturedLines,
+	field,
 	toldTheModel,
 	readJsonFile,
 	runRunner,
@@ -118,12 +119,14 @@ for (const command of [
 	});
 }
 
-for (const [command, complete, sameBytes] of [
-	["head -n 1 repos/primary/src/Checked.java", false, true],
-	["cat repos/primary/src/Checked.java", true, true],
-	["cat repos/primary/src/Checked.java", false, false],
+for (const [command, complete, sameBytes, hostFails] of [
+	["head -n 1 repos/primary/src/Checked.java", false, true, false],
+	["cat repos/primary/src/Checked.java", true, true, false],
+	["cat repos/primary/src/Checked.java", false, false, false],
+	// The checkout file is read whole, but the host cannot read it again to compare it with the captured copy.
+	["cat repos/primary/src/Checked.java", false, true, true],
 ] as const) {
-	void test(`a cited repository file needs complete coverage (sameBytes=${sameBytes}): ${command}`, async (t) => {
+	void test(`a cited repository file needs complete coverage (sameBytes=${sameBytes}, hostFails=${hostFails}): ${command}`, async (t) => {
 		const cwd = mkdtempSync(path.join(tmpdir(), "pi-cited-shell-replay-"));
 		t.after(() => rmSync(cwd, { recursive: true, force: true }));
 		stagePractices(cwd, [{ slug: "test-practice" }]);
@@ -185,10 +188,39 @@ for (const [command, complete, sameBytes] of [
 			{
 				PI_HOST_SESSION_CANDIDATE: JSON.stringify(candidate),
 				PI_HOST_BASH_COMMAND: command,
+				// The citation is checked against the captured copy, so the coverage read is the checkout's only read.
+				...(hostFails
+					? {
+							PI_HOST_FAILING_READ: JSON.stringify({
+								path: "repos/primary/src/Checked.java",
+								skip: 0,
+							}),
+						}
+					: {}),
 			},
 		);
 		assert.equal(exit.status, complete ? 0 : 1, exit.stderr);
-		if (complete) {
+		if (hostFails) {
+			// The host's failure is no refusal of the result: the model hears that the check did not finish.
+			assert.deepEqual(
+				capturedLines(cwd, "refused").map((line) =>
+					JSON.stringify(field(field(line, "reply"), "content")),
+				),
+				[
+					JSON.stringify([
+						{
+							type: "text",
+							text: "test-practice: refused — host_check_failed (measure_coverage). The host could not finish this check.",
+						},
+					]),
+				],
+				exit.stderr,
+			);
+			assert.match(
+				exit.stderr,
+				/practice\.result_refused practice=0 reason_chars=\d+ reason=host_check_failed verification_step=measure_coverage/u,
+			);
+		} else if (complete) {
 			assert.equal(capturedLines(cwd, "submitted").length, 1);
 		} else {
 			// Reading the checkout cannot cover a captured copy with other bytes, so the repair names the copy.

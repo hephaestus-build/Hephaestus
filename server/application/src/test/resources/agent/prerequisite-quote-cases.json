@@ -1,0 +1,62 @@
+[
+  {
+    "name": "a quote of whole words",
+    "criteria": "A pull request that changes behavior explains its goal, its risk and its check.",
+    "quote": "A pull request that changes behavior",
+    "quoted": true
+  },
+  {
+    "name": "spaces around the quote",
+    "criteria": "A pull request that changes behavior explains its goal, its risk and its check.",
+    "quote": "  its risk and  ",
+    "quoted": true
+  },
+  {
+    "name": "no-break spaces around the quote",
+    "criteria": "A pull request that changes behavior explains its goal, its risk and its check.",
+    "quote": "\u00a0its risk and\u00a0",
+    "quoted": true
+  },
+  {
+    "name": "no-break spaces between the words",
+    "criteria": "Name its\u00a0risk\u00a0first in the description.",
+    "quote": "its\u00a0risk\u00a0first",
+    "quoted": true
+  },
+  {
+    "name": "a single word",
+    "criteria": "A pull request that changes behavior explains its goal, its risk and its check.",
+    "quote": "behavior",
+    "quoted": false
+  },
+  {
+    "name": "part of a word",
+    "criteria": "A pull request that changes behavior explains its goal, its risk and its check.",
+    "quote": "request that chang",
+    "quoted": false
+  },
+  {
+    "name": "words that the criteria do not hold in this order",
+    "criteria": "A pull request that changes behavior explains its goal, its risk and its check.",
+    "quote": "its goal, its check",
+    "quoted": false
+  },
+  {
+    "name": "words with accented letters",
+    "criteria": "Une requête modifiée explique son but.",
+    "quote": "requête modifiée explique",
+    "quoted": true
+  },
+  {
+    "name": "a quote that ends before an accented letter of the same word",
+    "criteria": "Une requête modifiée explique son but.",
+    "quote": "Une requête modifi",
+    "quoted": false
+  },
+  {
+    "name": "a quote that ends before a number of the same word",
+    "criteria": "Check every step² of the plan.",
+    "quote": "Check every step",
+    "quoted": false
+  }
+]

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -34,6 +35,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import tools.jackson.databind.ObjectMapper;
@@ -165,8 +168,35 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                 .thenThrow(new GitRepositoryManager.GitOperationException("unreadable commit", new IOException()));
 
         assertThatThrownBy(() -> source.capture(job, Set.of(RepositoryTreeContentSource.KIND)))
-                .isInstanceOf(ItemCaptureException.class)
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED))
                 .hasMessageContaining("Could not capture repository tree");
+    }
+
+    /**
+     * A review job that Hephaestus stored without its head or base is invalid: no retry adds them. A job without its
+     * repository cannot exist, because {@code ScmCapturedWork} refuses it.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"commit_sha", "base_ref_oid"})
+    void shouldRefuseAJobWithoutItsHeadOrBaseAsAnInvalidStoredRecord(String missing) {
+        var metadata =
+                new ObjectMapper().createObjectNode().put("repository_id", 17L).put("commit_sha", "0".repeat(40));
+        switch (missing) {
+            case "commit_sha" -> metadata.putNull("commit_sha");
+            default -> metadata.put("base_ref_oid", "");
+        }
+        lenient().when(gitRepositoryManager.isEnabled()).thenReturn(true);
+        lenient()
+                .when(gitRepositoryManager.isRepositoryCloned(new RepositoryKey(99L, 17L)))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> source.capture(
+                        ScmCaptureFixtures.context(metadata, 99L, false), Set.of(RepositoryTreeContentSource.KIND)))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
     }
 
     @Test

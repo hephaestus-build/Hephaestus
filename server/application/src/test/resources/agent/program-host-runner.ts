@@ -10,6 +10,7 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import nodePath from "node:path";
 import { mock } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -36,6 +37,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 import { isJsonObject } from "../../../../../../docker/agents/practice-scripts/lib/core/json.ts";
+import { z } from "../../../../../../docker/agents/practice-scripts/lib/core/practice-script.ts";
 import {
 	resolveTaskPaths,
 	SUPPORTED_SCHEMA_VERSION,
@@ -195,6 +197,8 @@ export interface StagedPractice {
 	readsSources?: readonly string[];
 	/** Context paths make the runner measure its practices one at a time, on the serial path. */
 	contextPaths?: readonly string[];
+	/** A practice with questions is reviewed one question per model call. */
+	questions?: readonly { key: string; text: string }[];
 }
 
 export const SESSION_CANDIDATE = {
@@ -287,6 +291,7 @@ export function stagePractices(
 					slug,
 					readsSources = ["scm.pull-request.core", "scm.pull-request.diff"],
 					contextPaths,
+					questions,
 				}) => ({
 					slug,
 					name: "Authentication review",
@@ -294,6 +299,7 @@ export function stagePractices(
 					exhaustiveSources: ["scm.pull-request.diff"],
 					versionId: "7",
 					...(contextPaths === undefined ? {} : { contextPaths }),
+					...(questions === undefined ? {} : { questions }),
 				}),
 			),
 		),
@@ -491,26 +497,46 @@ function answerStream(delta: object, finishReason: string): string {
 		.concat("data: [DONE]\n\n");
 }
 
-/** The model submits the harness's candidate, then ends its turn once the tool has answered. */
-function modelAnswer(request: unknown): string {
+/** The text of a request's user messages, in order. */
+function userText(request: unknown): string {
+	const messages = field(request, "messages");
+	return (Array.isArray(messages) ? messages : [])
+		.filter((message) => field(message, "role") === "user")
+		.flatMap((message): unknown[] => {
+			const content = field(message, "content");
+			return Array.isArray(content) ? content.map((part) => field(part, "text")) : [content];
+		})
+		.filter((text) => typeof text === "string")
+		.join("\n");
+}
+
+/**
+ * The model submits the harness's candidate, then ends its turn once the tool has answered. With PI_HOST_ANSWERS, a
+ * list of answer_question arguments, it answers each call of a question session with the next of them instead.
+ */
+function modelAnswer(request: unknown, answers: unknown[]): string {
 	const messages = field(request, "messages");
 	const answered =
 		Array.isArray(messages) && messages.some((message) => field(message, "role") === "tool");
-	return answered
-		? answerStream({ content: "Done." }, "stop")
-		: answerStream(
+	if (answered) {
+		return answerStream({ content: "Done." }, "stop");
+	}
+	const next = answers.shift();
+	const [name, args] =
+		next === undefined ? ["submit_result", SESSION_CANDIDATE] : ["answer_question", next];
+	return answerStream(
+		{
+			tool_calls: [
 				{
-					tool_calls: [
-						{
-							index: 0,
-							id: "submit-1",
-							type: "function",
-							function: { name: "submit_result", arguments: JSON.stringify(SESSION_CANDIDATE) },
-						},
-					],
+					index: 0,
+					id: "call-1",
+					type: "function",
+					function: { name, arguments: JSON.stringify(args) },
 				},
-				"tool_calls",
-			);
+			],
+		},
+		"tool_calls",
+	);
 }
 
 /**
@@ -530,6 +556,8 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	// The proxy accepts each practice and its staged outcome. The model submits a result, so the review runs to its
 	// admission, or with PI_HOST_MODEL=refuses it refuses each call, so the review ends as the model unreachable.
 	let stagedResults = 0;
+	const answers = parseJson(process.env.PI_HOST_ANSWERS ?? "[]");
+	assert.ok(Array.isArray(answers));
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);
 		assert.ok(url.startsWith(proxy), `the runner reached only the proxy, not ${url}`);
@@ -538,10 +566,13 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 			return Response.json({ practiceSlug: field(request, "practiceSlug"), current: true });
 		}
 		if (url.endsWith("/check-result")) {
-			// Admission finds nothing that a correction would answer.
+			// Admission refuses what PI_HOST_CHECK_REFUSALS names, as a correction would answer it; by default nothing.
 			const results = field(request, "results");
 			const practiceSlug = Array.isArray(results) ? field(results[0], "practiceSlug") : undefined;
-			return Response.json({ practiceSlug, correctable: false, refusals: [] });
+			const refusals = parseJson(process.env.PI_HOST_CHECK_REFUSALS ?? "[]");
+			assert.ok(Array.isArray(refusals));
+			capture("checked", { body: request });
+			return Response.json({ practiceSlug, correctable: refusals.length > 0, refusals });
 		}
 		if (url.endsWith("/stage-result")) {
 			const outcomes: unknown[] = [field(request, "results"), field(request, "nonResults")].flatMap(
@@ -553,6 +584,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 			const staged = Array.isArray(results) && results.length > 0;
 			stagedResults += staged ? 1 : 0;
 			capture("staged", staged ? "result" : "non-result");
+			capture("staging", { body: request });
 			return Response.json({
 				practiceSlug: field(outcome, "practiceSlug"),
 				digest: "a".repeat(64),
@@ -569,10 +601,22 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 			});
 		}
 		capture("model-asked", true);
+		const tools = field(request, "tools");
+		// What the provider would see: the tools on offer, the tool it must call, and the turn it answers.
+		capture("model-requests", {
+			tools: (Array.isArray(tools) ? tools : []).map((tool) =>
+				field(field(tool, "function"), "name"),
+			),
+			toolChoice: field(request, "tool_choice") ?? null,
+			question: /## Question (?<at>\d+) of/u.exec(userText(request))?.groups?.at ?? null,
+			correction: userText(request).includes("### Correction"),
+		});
 		if (process.env.PI_HOST_MODEL === "refuses") {
 			return Response.json({ error: { message: "refused" } }, { status: 400 });
 		}
-		return new Response(modelAnswer(request), { headers: { "content-type": "text/event-stream" } });
+		const answer = modelAnswer(request, answers);
+		armFailingRead();
+		return new Response(answer, { headers: { "content-type": "text/event-stream" } });
 	});
 
 	const sdk = await import("@earendil-works/pi-coding-agent");
@@ -716,6 +760,40 @@ async function buildBeside(
 	} catch {
 		// The review goes on with the factory's session.
 	}
+}
+
+/**
+ * PI_HOST_FAILING_READ: `{ path, skip }`. Once the harness arms it, as the model answers, each read of a file whose path
+ * ends with `path` fails as a disk that stops answering does, after the first `skip` of them.
+ */
+const failingRead = z
+	.object({ path: z.string().min(1), skip: z.number().int().nonnegative() })
+	.optional()
+	.parse(
+		hasText(process.env.PI_HOST_FAILING_READ)
+			? parseJson(process.env.PI_HOST_FAILING_READ)
+			: undefined,
+	);
+let armedReads: number | null = null;
+function armFailingRead(): void {
+	armedReads ??= failingRead === undefined ? null : 0;
+}
+if (failingRead !== undefined) {
+	const { default: fs } = await import("node:fs");
+	const read = fs.readFileSync;
+	mock.method(fs, "readFileSync", (file: unknown, ...rest: unknown[]): unknown => {
+		if (
+			armedReads !== null &&
+			typeof file === "string" &&
+			file.endsWith(`/${failingRead.path}`) &&
+			(armedReads += 1) > failingRead.skip
+		) {
+			throw Object.assign(new Error(`EIO: i/o error, read '${file}'`), { code: "EIO" });
+		}
+		return Reflect.apply(read, fs, [file, ...rest]);
+	});
+	// The runner imports readFileSync by name, so the replacement must reach its binding too.
+	syncBuiltinESMExports();
 }
 
 const realSdkCwd = process.env.PI_HOST_REAL_SDK;
@@ -951,6 +1029,7 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 						assert.equal(validated.status, 0, validated.stderr);
 						argumentsToSubmit = parseJson(validated.stdout);
 					}
+					armFailingRead();
 					const reply = await submit.execute(`submit-${session}`, argumentsToSubmit);
 					capture("submitted", { slug, reply });
 				} catch (error) {

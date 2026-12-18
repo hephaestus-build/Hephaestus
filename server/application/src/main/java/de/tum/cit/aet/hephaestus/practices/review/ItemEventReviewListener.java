@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.integration.core.api.OccasionSettlement;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -212,6 +213,8 @@ public class ItemEventReviewListener {
             refusal = stopped;
         }
         var settlement = settlement(refusal);
+        if (refusal instanceof ItemCaptureException invalid && invalid.code() == ItemCaptureCode.STORED_RECORD_INVALID)
+            events.reportInvalidRecord(workspaceId, itemId, newest.id(), invalid);
         transactions.run(() -> {
             lockWorkspace(workspaceId);
             var ids = window.stream().map(ItemEventService.Open::id).collect(Collectors.toSet());
@@ -263,7 +266,9 @@ public class ItemEventReviewListener {
                 case ITEM_NOT_VISIBLE ->
                     new Settlement(OccasionSettlement.Outcome.ITEM_UNAVAILABLE, ReviewRequestReason.ITEM_NOT_VISIBLE);
                 // An unavailable pin says nothing about whether the work changed: a replaced connection reaches it too.
-                case VERSION_UNAVAILABLE, OCCASION_EVIDENCE_UNAVAILABLE ->
+                // Nor does a record that Hephaestus cannot read, for its kind or for an invalid stored copy: no retry
+                // reads it, so the newest occasion has no usable record, and the older ones keep theirs.
+                case VERSION_UNAVAILABLE, OCCASION_EVIDENCE_UNAVAILABLE, UNREADABLE_FILE_KIND, STORED_RECORD_INVALID ->
                     new Settlement(OccasionSettlement.Outcome.OCCASION_UNAVAILABLE, null);
                 // The pinned evidence is too large for every attempt, so no retry can pass. It concerns the newest
                 // occasion's version only.

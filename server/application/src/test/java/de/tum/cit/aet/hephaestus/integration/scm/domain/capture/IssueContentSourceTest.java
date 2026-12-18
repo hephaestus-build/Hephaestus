@@ -1,10 +1,14 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
@@ -15,6 +19,8 @@ import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredIssueCommentLookup;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentProvenance;
@@ -44,8 +50,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
+import tools.jackson.core.exc.StreamWriteException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.node.ObjectNode;
 
 class IssueContentSourceTest extends BaseUnitTest {
@@ -78,6 +86,28 @@ class IssueContentSourceTest extends BaseUnitTest {
                         issueRepository));
         lenient().when(issueCommentRepository.countByIssueId(ISSUE_ID)).thenReturn(0L);
         lenient().when(issueCommentRepository.findStoredByIssueId(ISSUE_ID)).thenReturn(List.of());
+    }
+
+    /**
+     * A record that Hephaestus built from what it stored and cannot write out is an invalid stored record: no retry
+     * writes it. The capture's message names the file and leaves the serializer's message out, as it can quote words.
+     */
+    @Test
+    void shouldRefuseARecordThatCannotBeWrittenAsAnInvalidStoredRecord() {
+        Issue issue = richIssue();
+        stubComments(List.of(comment("bob", "first", Instant.parse("2025-06-01T10:00:00Z"))));
+        when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+        var failing = spy(objectMapper);
+        var writer = mock(ObjectWriter.class);
+        when(writer.writeValueAsBytes(any())).thenThrow(StreamWriteException.class);
+        doReturn(writer).when(failing).writerWithDefaultPrettyPrinter();
+        var source = new IssueContentSource(failing, issueRepository, issueCommentRepository, versions());
+
+        assertThatThrownBy(() -> source.capture(request(sampleMetadata(), issue), Set.of(COMMENTS)))
+                .isInstanceOfSatisfying(ItemCaptureException.class, failure -> {
+                    assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID);
+                    assertThat(failure).hasMessage("Failed to serialize comments.json");
+                });
     }
 
     @Test

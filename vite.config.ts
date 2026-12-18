@@ -393,6 +393,8 @@ export default defineConfig({
 			// The zip the Chrome Web Store takes, from the production build.
 			"build:extension": run("vp run --filter extension zip"),
 			"build:figma-plugin": run("vp run --filter figma-plugin build"),
+			"build:figma-plugin:staging": run("vp run --filter figma-plugin build:staging"),
+			"build:figma-plugin:local": run("vp run --filter figma-plugin build:local"),
 			"dev:extension": run("vp run --filter extension dev"),
 
 			"gate:agents-format": cached(`vp fmt --check ${agentSources}`),

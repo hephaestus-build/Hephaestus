@@ -274,7 +274,8 @@ class SignedInApiReadCostData {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance());
+                original.guidance(),
+                null);
     }
 
     private String token(Account account) {

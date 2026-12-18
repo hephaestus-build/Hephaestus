@@ -46,7 +46,8 @@ public class ScmCaptureConsent {
             Long providerId = provider.getId();
             if (providerId == null)
                 throw new ItemCaptureException(
-                        ItemCaptureCode.CAPTURE_FAILED, "Contributor provider identity is unavailable");
+                        ItemCaptureCode.STORED_RECORD_INVALID,
+                        "Contributor provider identity is unavailable: userId=" + user.getId());
             String key = Long.toString(user.getNativeId());
             return new Contributor(
                     new PersonIdentity(providerId, key, null),

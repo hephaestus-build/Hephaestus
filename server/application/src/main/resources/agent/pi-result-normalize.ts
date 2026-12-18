@@ -19,6 +19,11 @@ import {
 	isJsonObject as isRecord,
 } from "./work/practice-scripts/lib/core/json.ts";
 
+/** The check refused a result for what it says. The model can correct it. */
+export class RefusalError extends Error {
+	override name = "RefusalError";
+}
+
 /** A pull request's captured checkout witness. Scan trees use the task's treeSourceFile. */
 export const CHECKOUT_WITNESS = /^(?<root>repos\/[a-zA-Z0-9_-]+\/)\.git\/HEAD$/u;
 /**

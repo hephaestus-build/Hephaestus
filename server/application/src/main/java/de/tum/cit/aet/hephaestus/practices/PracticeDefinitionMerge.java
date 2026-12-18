@@ -59,7 +59,9 @@ public final class PracticeDefinitionMerge {
                 source(PracticeDefinitionField.LINE_NOTES, current, offered, choices)
                         .lineNotes(),
                 source(PracticeDefinitionField.GUIDANCE, current, offered, choices)
-                        .guidance());
+                        .guidance(),
+                source(PracticeDefinitionField.QUESTIONS, current, offered, choices)
+                        .questions());
     }
 
     private static PracticeDefinition source(
@@ -83,6 +85,7 @@ public final class PracticeDefinitionMerge {
             case SCAN -> definition.scan();
             case LINE_NOTES -> definition.lineNotes();
             case GUIDANCE -> definition.guidance();
+            case QUESTIONS -> definition.questions();
         };
     }
 }

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
@@ -104,9 +103,6 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     private GitProviderRegistry providers;
 
     @Autowired
-    private PeopleRegistry people;
-
-    @Autowired
     private MembershipRoster memberships;
 
     @Autowired
@@ -160,7 +156,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 new SlackParticipantConsentGate(participantConsent),
                 messages,
                 threads,
-                new SlackRosterIdentityResolver(providers, people, memberships, gateway, suppression),
+                new SlackRosterIdentityResolver(providers, memberships, gateway, suppression),
                 new SlackChannelErasure(
                         mock(ProviderEventStore.class),
                         threads,

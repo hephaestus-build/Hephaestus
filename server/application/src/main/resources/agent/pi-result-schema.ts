@@ -371,5 +371,5 @@ export function resultToolSchemas(availableSourceKindValues: readonly string[]) 
 		required: ["key"],
 		properties: { key },
 	};
-	return { result, upsertProblem, removeProblem };
+	return { result, upsertProblem, removeProblem, citation: citationSchema };
 }

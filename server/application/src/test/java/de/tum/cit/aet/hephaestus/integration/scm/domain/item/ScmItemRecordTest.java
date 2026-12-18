@@ -346,6 +346,31 @@ class ScmItemRecordTest extends BaseUnitTest {
         verifyNoInteractions(items, repositories, workLookup);
     }
 
+    /**
+     * A request is built in this process from this build's contract and is never stored, so another contract is a defect:
+     * it fails as one and never counts as an invalid record of the work, whose alert would fire on a deploy.
+     */
+    @Test
+    void shouldRefuseARequestOfAnotherCaptureContractAsADefect() {
+        var pinned = snapshot("scm.repository");
+        var repository = new Repository();
+        repository.setId(3L);
+        repository.setNameWithOwner("owner/repository");
+        when(repositories.findById(3L)).thenReturn(Optional.of(repository));
+        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
+        when(access.remote(1, repository))
+                .thenReturn(new ScmRepositoryAccess.Remote(
+                        new RepositoryKey(1, 3),
+                        "https://scm.example/owner/repository.git",
+                        mock(ScmTokenSource.class)));
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "2.0.0", 3);
+
+        assertThatThrownBy(() -> service.captureEach(pinned, List.of(request), ScmCapturePreparation.fromMirror()))
+                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unsupported capture contract");
+    }
+
     @Test
     void shouldRefuseMissingOrMalformedGovernedBytesWithoutFallingBackToCurrentState() {
         var pinned = snapshot("scm.issue");
@@ -360,7 +385,7 @@ class ScmItemRecordTest extends BaseUnitTest {
             assertThatThrownBy(() -> source.record(pinned, files))
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
-                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
         }
         verifyNoInteractions(items, repositories, workLookup);
     }

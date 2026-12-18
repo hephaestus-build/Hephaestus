@@ -11,5 +11,6 @@ public enum ScriptStopReason {
     CANCELLED,
     INVALID_SCRIPT,
     INVALID_CANDIDATE,
-    UNREAD_EVIDENCE;
+    UNREAD_EVIDENCE,
+    UNCHECKED_ANSWER;
 }

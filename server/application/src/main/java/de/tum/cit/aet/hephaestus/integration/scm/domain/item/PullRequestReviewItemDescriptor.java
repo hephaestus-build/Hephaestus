@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import java.util.List;
 import java.util.Set;
@@ -81,6 +82,7 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
                         "scm.review-decision-bodies",
                         "scm.inline-review-comments",
                         "scm.general-review-comments"),
-                Set.of());
+                Set.of(),
+                Set.of(RepositoryTreeContentSource.KIND));
     }
 }

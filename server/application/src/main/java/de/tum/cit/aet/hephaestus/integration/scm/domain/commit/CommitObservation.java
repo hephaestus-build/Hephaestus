@@ -18,6 +18,7 @@ public record CommitObservation(
         Actor author,
         Actor committer) {
 
+    @NamedInterface("spi")
     public record Actor(@Nullable Long userId, @Nullable String email) {}
 
     private enum Source {

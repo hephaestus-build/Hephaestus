@@ -32,6 +32,17 @@ class AgentVocabularySyncTest extends BaseUnitTest {
                 .isEqualTo(CandidateLimits.SUMMARY_CHARS);
     }
 
+    /** The runtime derives Does not apply only from a prerequisite that admission accepts as a quote. */
+    @Test
+    void shouldCountThePrerequisiteWordsAlikeInRunnerAndAdmission() throws IOException {
+        Matcher matcher = Pattern.compile("\\bprerequisiteWords: (\\d+),")
+                .matcher(Files.readString(CONTRACT, StandardCharsets.UTF_8));
+        assertThat(matcher.find())
+                .as("CANDIDATE_LIMITS.prerequisiteWords is declared in lib/contract.ts")
+                .isTrue();
+        assertThat(Integer.parseInt(matcher.group(1))).isEqualTo(CandidateLimits.PREREQUISITE_WORDS);
+    }
+
     @Test
     void orchestratorPromptCoversEveryOutcome() throws IOException {
         String body = Files.readString(ORCHESTRATOR, StandardCharsets.UTF_8);

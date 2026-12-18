@@ -56,15 +56,19 @@ export function practiceHeaderExtension(practiceId: string): ExtensionFactory {
 	};
 }
 
-/** Require the recording tool only after exploration has ended or a submission needs correction. */
+/**
+ * Require one tool, by name, when the session must answer with it: the recording tool after exploration has ended or
+ * a submission needs correction, and the answer tool on every call of a question session. Null requires none.
+ */
 export function submissionExtension(
 	config: ProviderConfig,
-	required: () => boolean,
+	required: () => string | null,
 ): ExtensionFactory {
 	return (pi) => {
 		pi.on("before_provider_request", ({ payload }) => {
+			const name = required();
 			if (
-				!required() ||
+				name === null ||
 				!isRecord(payload) ||
 				config.forcedToolChoice !== true ||
 				config.apiProtocol === "anthropic-messages"
@@ -75,22 +79,19 @@ export function submissionExtension(
 			if (
 				config.apiProtocol === "openai-completions" &&
 				tools.some(
-					(tool) =>
-						isRecord(tool) && isRecord(tool.function) && tool.function.name === "submit_result",
+					(tool) => isRecord(tool) && isRecord(tool.function) && tool.function.name === name,
 				)
 			) {
 				return {
 					...payload,
-					tool_choice: { type: "function", function: { name: "submit_result" } },
+					tool_choice: { type: "function", function: { name } },
 				};
 			}
 			if (
 				config.apiProtocol === "openai-responses" &&
-				tools.some(
-					(tool) => isRecord(tool) && tool.type === "function" && tool.name === "submit_result",
-				)
+				tools.some((tool) => isRecord(tool) && tool.type === "function" && tool.name === name)
 			) {
-				return { ...payload, tool_choice: { type: "function", name: "submit_result" } };
+				return { ...payload, tool_choice: { type: "function", name } };
 			}
 			if (
 				(config.apiProtocol === "google-generative-ai" || config.apiProtocol === "google-vertex") &&
@@ -101,8 +102,7 @@ export function submissionExtension(
 						isRecord(tool) &&
 						Array.isArray(tool.functionDeclarations) &&
 						tool.functionDeclarations.some(
-							(declaration: unknown) =>
-								isRecord(declaration) && declaration.name === "submit_result",
+							(declaration: unknown) => isRecord(declaration) && declaration.name === name,
 						),
 				)
 			) {
@@ -111,7 +111,7 @@ export function submissionExtension(
 					config: {
 						...payload.config,
 						toolConfig: {
-							functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["submit_result"] },
+							functionCallingConfig: { mode: "ANY", allowedFunctionNames: [name] },
 						},
 					},
 				};

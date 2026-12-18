@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Withdraws a version at the request of any current member of its team, whoever submitted it. A withdrawal cannot be
- * undone: a member submits the work again.
+ * undone: a member submits the work again. The team's work stays the team's to take back while team mentoring is off,
+ * so the setting does not decide a withdrawal.
  */
 @Service
 @ConditionalOnServerRole
@@ -29,7 +29,6 @@ class TeamVersionWithdrawals {
     private static final Logger log = LoggerFactory.getLogger(TeamVersionWithdrawals.class);
 
     private final TeamItemVersionRepository versions;
-    private final WorkspaceQueries workspaces;
     private final WorkspaceLocks workspaceLocks;
     private final PersonDataWriteFence writes;
     private final ProjectTeams teams;
@@ -45,10 +44,6 @@ class TeamVersionWithdrawals {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void withdraw(long workspaceId, UUID teamId, UUID versionId, long accountId) {
         boolean admitted = workspaceLocks.holdActive(workspaceId)
-                && workspaces
-                        .findById(workspaceId)
-                        .filter(workspace -> workspace.features().teamMentorEnabled())
-                        .isPresent()
                 && writes.holdForAccountRecordWrite(accountId)
                 && teams.lockCurrentMember(workspaceId, teamId, accountId);
         // One answer for each refusal, as for a version that does not exist.

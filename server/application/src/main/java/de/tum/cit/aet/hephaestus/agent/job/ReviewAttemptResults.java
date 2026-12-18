@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agent.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.integration.core.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
@@ -355,6 +356,9 @@ public class ReviewAttemptResults {
                     preparation.captureCode(),
                     preparation.capturedAt(),
                     preparation.exceptionTypes());
+            // Only a repair of the record helps, so an operator counts it apart from a capture that can pass.
+            if (preparation.captureCode() == ItemCaptureCode.STORED_RECORD_INVALID)
+                ReviewRefusalRecorder.record(meterRegistry, "execution", ItemCaptureCode.STORED_RECORD_INVALID.name());
         }
         boolean retryable = preparation != null ? isRetryablePreparation(failure) : isRetryable(failure);
         if (retryable
@@ -411,8 +415,9 @@ public class ReviewAttemptResults {
 
     /**
      * Why a practice that a stop before measurement leaves open has no result. A version that is no longer readable
-     * never ran it, so the next edge selects it again. A source over its capture limit is more than a sandbox holds.
-     * Any other stop is the preparation's or the execution's own failure.
+     * never ran it, so the next edge selects it again. A source over its capture limit is more than a sandbox holds. A
+     * kind of file that Hephaestus cannot read leaves the practice not ready. Any other stop is the preparation's or the
+     * execution's own failure.
      */
     private static ReviewStopReason unmeasured(@Nullable PreparationFailure preparation) {
         if (preparation == null) return ReviewStopReason.EXECUTION_FAILED;
@@ -445,8 +450,8 @@ public class ReviewAttemptResults {
 
     /**
      * A capture that failed, or whose source was not ready, can succeed on another attempt; the same item captured on
-     * earlier attempts. Removed or hidden work, withheld consent, a lost version, a source over its capture limit and an
-     * occasion that kept no record do not come back.
+     * earlier attempts. Removed or hidden work, withheld consent, a lost version, a source over its capture limit, a kind
+     * of file that Hephaestus cannot read, an invalid stored record and an occasion that kept no record do not come back.
      */
     private static boolean transientCapture(@Nullable ItemCaptureException capture) {
         return capture != null
@@ -458,6 +463,8 @@ public class ReviewAttemptResults {
                             CONSENT_WITHHELD,
                             VERSION_UNAVAILABLE,
                             SOURCE_TOO_LARGE,
+                            UNREADABLE_FILE_KIND,
+                            STORED_RECORD_INVALID,
                             OCCASION_EVIDENCE_UNAVAILABLE -> false;
                 };
     }

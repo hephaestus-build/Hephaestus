@@ -103,6 +103,7 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         Set.of("ACTIVE", "ARCHIVED"))),
                 Set.of(),
                 Set.of(),
+                Set.of(),
                 Set.of());
     }
 }

@@ -90,7 +90,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
     /** A message the receiver published from a delivery verified on {@code route}. */
     private static ProviderEvent routedMessage(String route) {
         ProviderEvent msg = mock(ProviderEvent.class);
-        lenient().when(msg.header(OutlineWebhookController.HEADER_ROUTE)).thenReturn(route);
+        lenient().when(msg.header(ProviderEvent.OUTLINE_ROUTE)).thenReturn(route);
         return msg;
     }
 

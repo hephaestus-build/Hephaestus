@@ -24,7 +24,7 @@ import {
 	versionBelow,
 } from "./lib/buildpack-descriptor.ts";
 import { ciToolPin } from "./lib/ci-tool-catalog.ts";
-import { asArray, asRecord } from "./lib/json.ts";
+import { asArray, asRecord, isRecord } from "./lib/json.ts";
 
 void describe("ci-contract: images", () => {
 	void test("every Dockerfile build refreshes OS packages through its exported runtime", async () => {
@@ -667,6 +667,51 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 			}
 		}
 	}
+	// A k3d node image comes from the cache, and k3s's containerd reads Docker Hub through the mirror.
+	const registries = asRecord(
+		parseDocument(
+			await readFile(".github/actions/docker-hub-mirror/k3s-registries.yaml", "utf8"),
+		).toJSON(),
+		"k3s registries",
+	);
+	assert.deepEqual(registries, {
+		mirrors: { "docker.io": { endpoint: ["https://mirror.gcr.io"] } },
+	});
+	let clusters = 0;
+	for (const [file, source] of sources) {
+		const { jobs } = asRecord(parseDocument(source).toJS(), file);
+		for (const [name, definition] of Object.entries(isRecord(jobs) ? jobs : {})) {
+			const sequence = asArray(asRecord(definition, name).steps ?? [], name).map((item) =>
+				asRecord(item, name),
+			);
+			const create = sequence.findIndex(
+				(item) => typeof item.run === "string" && item.run.includes("k3d cluster create"),
+			);
+			if (create === -1) {
+				continue;
+			}
+			clusters += 1;
+			const run = String(sequence[create]?.run);
+			assert.match(
+				run,
+				/--registry-config \.github\/actions\/docker-hub-mirror\/k3s-registries\.yaml/u,
+				`${file} ${name}`,
+			);
+			assert.match(run, /--image "\$NODE_IMAGE"/u, `${file} ${name}`);
+			assert.doesNotMatch(run, /pull-images\.ts [^\n]*\$NODE_IMAGE/u, `${file} ${name}`);
+			assert.ok(
+				sequence
+					.slice(0, create)
+					.some(
+						(item) =>
+							item.uses === "./.github/actions/pinned-images" &&
+							asRecord(item.with, name).images === `\${{ env.NODE_IMAGE }}`,
+					),
+				`${file} ${name} loads its node image from the cache`,
+			);
+		}
+	}
+	assert.ok(clusters >= 2, "the k3d legs and the chart upgrade create clusters");
 	// The workflow loads the image that the script runs.
 	for (const [script, pattern, workflow] of [
 		[
@@ -769,4 +814,12 @@ await test("The warm job writes every image list that a job reads from the cache
 	assert.deepEqual(read, [], `${warmer} writes no entry for these lists`);
 	const unread = [...lists].filter(([, files]) => files.size === 1 && files.has(warmer));
 	assert.deepEqual(unread, [], `${warmer} writes an entry that no job reads`);
+});
+
+// Ryuk is a Docker Hub image that each integration JVM would pull, and a discarded runner needs no reaper.
+await test("The integration jobs start no Ryuk", async () => {
+	const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
+	const run = namedStep(tests, ["jobs", "server-integration"], "Run integration tests");
+	assert.equal(run.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
+	assert.equal(tests.getIn(["jobs", "server-integration", "runs-on"]), "ubuntu-latest");
 });

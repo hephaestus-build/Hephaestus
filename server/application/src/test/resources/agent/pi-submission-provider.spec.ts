@@ -89,7 +89,7 @@ for (const [apiProtocol, reasoningEffort, modelId = "test-model"] of [
 			const model = modelRuntime.getModel("hephaestus", config.modelId);
 			assert.ok(model);
 			const settingsManager = SettingsManager.inMemory({ retry: { enabled: false } });
-			let required = false;
+			let required: string | null = null;
 			const resourceLoader = new DefaultResourceLoader({
 				cwd,
 				agentDir: cwd,
@@ -121,7 +121,7 @@ for (const [apiProtocol, reasoningEffort, modelId = "test-model"] of [
 			});
 			sessions.push(session);
 			await session.prompt("Review the captured evidence.");
-			required = true;
+			required = "submit_result";
 			await session.prompt("Submit this practice's result with submit_result.");
 			assert.equal(bodies.length, 2);
 			if (apiProtocol === "anthropic-messages") {

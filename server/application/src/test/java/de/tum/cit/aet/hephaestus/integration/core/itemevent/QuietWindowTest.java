@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.integration.core.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -37,7 +38,8 @@ class QuietWindowTest extends BaseUnitTest {
             mock(ApplicationEventPublisher.class),
             clock,
             new Binder(new MapConfigurationPropertySource())
-                    .bindOrCreate("hephaestus.item-event-ledger", ItemEventLedgerProperties.class));
+                    .bindOrCreate("hephaestus.item-event-ledger", ItemEventLedgerProperties.class),
+            new SimpleMeterRegistry());
 
     static Stream<Arguments> itemWindows() {
         return Stream.of(

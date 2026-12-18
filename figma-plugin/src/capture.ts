@@ -42,7 +42,12 @@ export interface CaptureNode {
 	readonly text?: { readonly characters: string };
 	readonly numRows?: number;
 	readonly numColumns?: number;
+	/**
+	 * A method of the Figma node. Figma throws "Expected node, got undefined" on a call without the node as `this`,
+	 * so the type refuses a call on a detached `cellAt`.
+	 */
 	readonly cellAt?: (
+		this: CaptureNode,
 		row: number,
 		column: number,
 	) => {
@@ -242,13 +247,13 @@ function upright(transform: Matrix | undefined): boolean {
 }
 
 function gridOf(node: CaptureNode): Grid | null {
-	const { absoluteBoundingBox: box, cellAt } = node;
+	const { absoluteBoundingBox: box } = node;
 	const rows = node.numRows ?? 0;
 	const columns = node.numColumns ?? 0;
 	if (
 		box === undefined ||
 		box === null ||
-		cellAt === undefined ||
+		node.cellAt === undefined ||
 		rows === 0 ||
 		columns === 0 ||
 		!upright(node.absoluteTransform)
@@ -257,11 +262,11 @@ function gridOf(node: CaptureNode): Grid | null {
 	}
 	const columnEdges = edges(
 		box.x,
-		Array.from({ length: columns }, (_, column) => cellAt(0, column).width),
+		Array.from({ length: columns }, (_, column) => node.cellAt?.(0, column).width),
 	);
 	const rowEdges = edges(
 		box.y,
-		Array.from({ length: rows }, (_, row) => cellAt(row, 0).height),
+		Array.from({ length: rows }, (_, row) => node.cellAt?.(row, 0).height),
 	);
 	return columnEdges && rowEdges ? { table: node.id, columns: columnEdges, rows: rowEdges } : null;
 }
@@ -399,7 +404,16 @@ export function captureSelection(
 	const boxes = new Map<string, Box>();
 	const counts: Counts = {};
 
+	// A node that Figma cannot give the capture is left out and counted, and the rest of the selection is still read.
+	// Each kind of node adds its elements only after every read of it has worked.
 	const visit = (node: CaptureNode, parent: string | null) => {
+		try {
+			read(node, parent);
+		} catch {
+			omit(counts, "NOT_CAPTURED", node.type);
+		}
+	};
+	const read = (node: CaptureNode, parent: string | null) => {
 		if (node.visible === false) {
 			omit(counts, "HIDDEN", node.type);
 			return;
@@ -431,8 +445,9 @@ export function captureSelection(
 			return;
 		}
 		if (node.type === "TABLE") {
-			elements.push(...tableElements(node, parent, choices, counts));
+			const table = tableElements(node, parent, choices, counts);
 			const grid = gridOf(node);
+			elements.push(...table);
 			if (grid !== null) {
 				grids.push(grid);
 			}
@@ -444,15 +459,17 @@ export function captureSelection(
 			omit(counts, leftOutAs(node), node.type);
 			return;
 		}
+		const box = node.absoluteBoundingBox;
+		const end =
+			element.kind === "connector"
+				? { from: attachedTo(node.connectorStart), to: attachedTo(node.connectorEnd) }
+				: undefined;
 		elements.push(element);
-		if (node.absoluteBoundingBox) {
-			boxes.set(element.id, node.absoluteBoundingBox);
+		if (box) {
+			boxes.set(element.id, box);
 		}
-		if (element.kind === "connector") {
-			ends.set(element.id, {
-				from: attachedTo(node.connectorStart),
-				to: attachedTo(node.connectorEnd),
-			});
+		if (end !== undefined) {
+			ends.set(element.id, end);
 		}
 	};
 	for (const node of selection) {

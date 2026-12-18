@@ -607,6 +607,28 @@ The diff source is `PARTIAL`, with the limitation `CHANGED_FILE_NOT_CAPTURED`. W
 
 A binary file is not text at any size, so leaving it out limits nothing.
 
+### Capture failures
+
+A capture that cannot read the work stops with a capture code.
+The code tells whether another attempt can pass.
+It never becomes a claim about the work.
+
+| Code | Cause | Another attempt | Stop of a review job | Item event | HTTP answer |
+| --- | --- | --- | --- | --- | --- |
+| `CAPTURE_FAILED` | A temporary failure of the provider, the network, the local Git mirror or a file on this server | Yes, the job is queued again | Retried | The publication is sent again | 503 |
+| `SOURCE_TOO_LARGE` | A file or a record of the work is over its byte limit | No | Withheld with `EVIDENCE_TOO_LARGE` | Withheld with `EVIDENCE_TOO_LARGE` | 422 |
+| `UNREADABLE_FILE_KIND` | The work holds a kind of file that Hephaestus cannot read, such as a binary file | No | Withheld with `READINESS_REFUSED` | Withheld with `OCCASION_EVIDENCE_UNAVAILABLE` | 422 |
+| `STORED_RECORD_INVALID` | A record that Hephaestus stored itself is not valid | No | Withheld with `PREPARATION_FAILED` | Withheld with `OCCASION_EVIDENCE_UNAVAILABLE` | 500 |
+
+A stopped job records the code in its preparation diagnosis as `captureCode`.
+Its preparation reason is `REQUIRED_SOURCE_TOO_LARGE` for `SOURCE_TOO_LARGE`, and `REQUIRED_SOURCE_COLLECTION_FAILED` for the other codes.
+
+A stored record is the copy that Hephaestus keeps of the work, such as a retained occasion or a team version.
+Only a repair of the record helps, so the server tells the operator.
+It logs the record's id at ERROR, never the record's content.
+It counts the stop on `practice_review_refused_total` with the reason `STORED_RECORD_INVALID`.
+The person who asked sees only that Hephaestus could not read the work.
+
 A practice of an item review stays Queued until capture records it as Ready or Withheld.
 The request does not make it Ready.
 
@@ -651,9 +673,10 @@ Each open practice gets a withheld membership whose reason follows the cause:
 
 - `NOT_RUN` when the reviewed version can no longer be read.
 - `EVIDENCE_TOO_LARGE` when the workspace or a source is over its limit.
-- `PREPARATION_FAILED` for any other preparation failure.
+- `READINESS_REFUSED` when the work holds a kind of file that Hephaestus cannot read.
+- `PREPARATION_FAILED` for any other preparation failure, such as a stored record that is not valid.
 
-The first two reasons are carried, so the next readiness edge selects the practice again.
+The first three reasons are carried, so the next readiness edge selects the practice again.
 With nothing staged, settlement gives the open practices the same reasons.
 
 A consent refusal is not a preparation failure.
@@ -734,7 +757,15 @@ A retained original can exist and still hold more evidence than a review holds.
 Then the occasion ends withheld with `EVIDENCE_TOO_LARGE` on the first attempt, with no retry.
 Older open occasions of the same item go on at their own pinned versions.
 
-Temporary source failures during capture and corrupt retained records remain faults that can be retried.
+Temporary source failures during capture remain faults that can be retried.
+A retained record that is not valid cannot pass again, so its occasion ends withheld with `OCCASION_EVIDENCE_UNAVAILABLE`.
+A pending occasion whose record is not valid stays open until its pending deadline, and each pass logs and counts it again.
+Older open occasions of the same item keep their own records.
+
+A record of a newer schema comes from a newer server, so it is a failure that another attempt can pass.
+A pending occasion with such a record stays pending until a later pass reads it or its pending deadline ends it.
+The sync that reached it still commits.
+
 A manual request still captures the current work under its normal version checks.
 Other item kinds, Slack and Outline retain their existing source contracts.
 
@@ -867,7 +898,7 @@ The session's read, grep and find tools refuse a captured file that the practice
 A result may cite only its declared sources, the change and the checkout. The runner refuses other citations, and the session gets a repair turn.
 Every session can also read the change and the checkout through Git.
 
-The runner gives each submission one deadline for verification. If a check exceeds its time limit, the runner returns a [verification timeout](./practice-review-glossary.mdx#runtime-terms) to the session. The session can continue.
+The runner gives each submission one deadline for verification. If a check exceeds its time limit, the runner returns a [verification timeout](./practice-review-glossary.mdx#runtime-terms) to the session. If the host cannot read its own files for a check, the runner returns `host_check_failed`. Neither counts as a refusal of the result, and the session can continue.
 
 Thus, a session that uses only these tools reads and cites only its declared sources.
 `bash` and code in the session can still read every captured file. So these tools keep a session on its sources, but they are not a boundary.
@@ -889,6 +920,8 @@ A result that names a source as consulted for an absence needs that source captu
 A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
 
 In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
+Its `criterionQuote` holds verbatim in the pinned criteria, or it is the exact text of one of the pinned version's questions.
+A practice that asks questions names the question that was not answered yes this way ([Practice script runner](./practice-script-runner.mdx#ask-a-practices-questions)).
 It speaks for each source it cites.
 It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
 It always speaks for the record, which is part of every item.
@@ -2148,7 +2181,15 @@ A practice script sees a trial as origin `REQUEST`, so the script runs as it wou
 
 Capture, the runner and admission run unchanged.
 Admission keeps an accepted candidate in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
-It writes no result, so no feedback, standing, practice page or conversation can read a trial.
+
+For a practice that asks questions, staging also keeps the answers in the report, but only beside a result that it stages.
+A result that staging withholds, by the team rule or by a refusal, keeps no answer, and nor does a run that stopped.
+`TrialDTO.questions` and the MCP trial tools show them only with an outcome that admission accepted and that the requester may read.
+A run that stopped, or a result that admission refused, shows its reason and no answer.
+A refused answer must never read as a claim about the work.
+The MCP trial tools send the answers only with the rest of the detail.
+
+A trial writes no result, so no feedback, standing, practice page or conversation can read a trial.
 `guard_result_insert` refuses a result for a trial review.
 A trial retains no composition inputs, is never handed on to a composition run and publishes no `ReviewCompleted`.
 The developer's practice page never shows a trial.

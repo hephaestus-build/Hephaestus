@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.outline.identity;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -25,19 +24,16 @@ import org.springframework.stereotype.Component;
 public class OutlineRosterIdentityResolver {
     private final ConnectionService connections;
     private final GitProviderRegistry providers;
-    private final PeopleRegistry people;
     private final MembershipRoster memberships;
     private final PersonDataWriteFence fence;
 
     public OutlineRosterIdentityResolver(
             ConnectionService connections,
             GitProviderRegistry providers,
-            PeopleRegistry people,
             MembershipRoster memberships,
             PersonDataWriteFence fence) {
         this.connections = connections;
         this.providers = providers;
-        this.people = people;
         this.memberships = memberships;
         this.fence = fence;
     }
@@ -118,9 +114,10 @@ public class OutlineRosterIdentityResolver {
         add(authors, document.getCreatedBySubject(), document.getCreatedByName());
         add(authors, document.getUpdatedBySubject(), document.getUpdatedByName());
         // A refused author (erased, disabled, or with an account being erased) is skipped; the others still join.
-        authors.forEach((subject, name) -> people.ensureHuman(instance.identity(subject), name)
-                .account()
-                .ifPresent(accountId -> memberships.ensureMember(document.getWorkspaceId(), accountId)));
+        // All authors in one call: their keys come before the workspace row.
+        Map<PersonIdentity, String> humans = new LinkedHashMap<>();
+        authors.forEach((subject, name) -> humans.put(instance.identity(subject), name));
+        memberships.admitMembers(document.getWorkspaceId(), humans);
     }
 
     private static void add(Map<String, String> authors, @Nullable String subject, @Nullable String name) {

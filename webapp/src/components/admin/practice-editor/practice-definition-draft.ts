@@ -5,6 +5,7 @@ import type {
 	PracticeDefinitionOptions,
 	PracticeGuide,
 	PracticeItemTypeOption,
+	PracticeQuestion,
 	PracticeVisual,
 	ScanDefinition,
 } from "@/api/types.gen";
@@ -66,6 +67,8 @@ export interface PracticeDefinitionDraft {
 	script: string;
 	/** Kept unchanged because this form does not edit scan settings. */
 	scan: ScanDefinition | null;
+	/** Kept unchanged because this form does not edit questions. */
+	questions: PracticeQuestion[] | null;
 	lineNotes: boolean;
 	whyItMatters: string;
 	whatGoodLooksLike: string;
@@ -112,6 +115,7 @@ export function blankDraft(itemType: PracticeItemTypeOption | undefined): Practi
 		...freshKindDraft(itemType),
 		reviewedBy: reviewedByDraftOf({ by: "HEPHAESTUS", humanReason: null, limits: [] }),
 		criteria: "",
+		questions: null,
 		lineNotes: true,
 		whyItMatters: "",
 		whatGoodLooksLike: "",
@@ -139,6 +143,7 @@ export function draftOf(value: PracticeDefinitionValue): PracticeDefinitionDraft
 		criteria: definition.criteria,
 		script: definition.script ?? "",
 		scan: definition.scan,
+		questions: definition.questions ?? null,
 		lineNotes: definition.lineNotes,
 		whyItMatters: guidance.whyItMatters ?? "",
 		whatGoodLooksLike: guidance.whatGoodLooksLike ?? "",
@@ -157,6 +162,7 @@ export function keptUnused(draft: PracticeDefinitionDraft): string[] {
 		draft.settings.reads.length > 0 && "the read sources",
 		hasText(draft.script.trim()) && "the practice script",
 		draft.scan !== null && "the scan settings",
+		draft.questions !== null && "the questions",
 		draft.reviewedBy.limits.length > 0 && "the review limits",
 	].filter((phrase): phrase is string => phrase !== false);
 }
@@ -186,6 +192,8 @@ export function definitionOfDraft(
 		script: textOrNull(draft.script),
 		scan: draft.scan,
 		lineNotes: draft.lineNotes,
+		// Null when absent: the server stores a definition without questions in its old form.
+		questions: draft.questions,
 		guidance: {
 			whyItMatters: textOrNull(draft.whyItMatters),
 			whatGoodLooksLike: textOrNull(draft.whatGoodLooksLike),

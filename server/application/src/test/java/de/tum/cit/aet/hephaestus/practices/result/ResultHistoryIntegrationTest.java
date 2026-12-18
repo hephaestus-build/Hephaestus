@@ -402,7 +402,8 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance());
+                original.guidance(),
+                null);
         versions.append(scenario.practice(), changed, scenarioAccountId);
         var entry = history.find(
                         result.getWorkspaceId(),
@@ -555,7 +556,8 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance());
+                definition.guidance(),
+                null);
         var appended = versions.append(scenario.practice(), changed, scenarioAccountId);
         var foreign = data.scenario();
         var ids = List.of(practiceId, foreign.practice().getId());

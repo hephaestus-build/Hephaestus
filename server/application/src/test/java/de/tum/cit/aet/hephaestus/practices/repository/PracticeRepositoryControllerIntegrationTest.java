@@ -166,7 +166,8 @@ class PracticeRepositoryControllerIntegrationTest extends BaseIntegrationTest {
                         definition.script(),
                         definition.scan(),
                         definition.lineNotes(),
-                        definition.guidance()));
+                        definition.guidance(),
+                        null));
     }
 
     private WorkspaceContext context() {

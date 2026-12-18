@@ -74,6 +74,9 @@ jobs:
         env:
           TASK: test:server:${{ env.TEST_TIER }}
         run: vp run "$TASK"
+      - name: Record server architecture counts
+        if: env.TEST_TIER == 'architecture' && success()
+        run: node scripts/check-architecture-debt.ts --snapshot > server/application/build/spring-modulith-docs/architecture.json
       - name: Keep the generated context map
         if: env.TEST_TIER == 'architecture' && success()
         uses: ./.github/actions/upload-artifact-retry
@@ -160,6 +163,9 @@ jobs:
         env:
           HEPHAESTUS_INTEGRATION_SHARD: ${{ env.INTEGRATION_SHARD }}
           HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          # Ryuk removes a JVM's containers after the JVM exits. A hosted runner is discarded after the
+          # job, so CI starts no Ryuk and pulls no Ryuk image from Docker Hub. Local runs keep Ryuk.
+          TESTCONTAINERS_RYUK_DISABLED: "true"
         run: vp run test:server:integration
       - name: List the shard's classes
         if: ${{ !cancelled() }}

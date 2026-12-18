@@ -268,7 +268,7 @@ public class PullRequestContentSource {
                     objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(content));
         } catch (JacksonException e) {
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "Failed to serialize pull request metadata", e);
+                    ItemCaptureCode.STORED_RECORD_INVALID, "Failed to serialize pull request metadata", e);
         }
     }
 
@@ -298,7 +298,7 @@ public class PullRequestContentSource {
             files.put(CHANGE_FILE, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(change));
         } catch (JacksonException e) {
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "Failed to serialize the reviewed change", e);
+                    ItemCaptureCode.STORED_RECORD_INVALID, "Failed to serialize the reviewed change", e);
         }
     }
 
@@ -311,13 +311,13 @@ public class PullRequestContentSource {
             bytes[0] += objectMapper.writeValueAsBytes(record).length;
             if (bytes[0] > MAX_COMMIT_RECORD_BYTES)
                 throw new ItemCaptureException(
-                        ItemCaptureCode.CAPTURE_FAILED, "Captured commit records exceed the size limit");
+                        ItemCaptureCode.SOURCE_TOO_LARGE, "Captured commit records exceed the size limit");
             commits.add(record);
         });
         byte[] captured = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root);
         if (captured.length > MAX_COMMIT_RECORD_BYTES)
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "Captured commit records exceed the size limit");
+                    ItemCaptureCode.SOURCE_TOO_LARGE, "Captured commit records exceed the size limit");
         files.put(COMMITS_FILE, captured);
     }
 
@@ -360,7 +360,8 @@ public class PullRequestContentSource {
                     OUTPUT_PREFIX + "comments.json",
                     objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(serialized));
         } catch (JacksonException e) {
-            throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Failed to serialize review comments", e);
+            throw new ItemCaptureException(
+                    ItemCaptureCode.STORED_RECORD_INVALID, "Failed to serialize review comments", e);
         }
     }
 

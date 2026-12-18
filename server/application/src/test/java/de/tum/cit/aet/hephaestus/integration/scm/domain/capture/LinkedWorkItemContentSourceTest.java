@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
@@ -48,6 +50,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import tools.jackson.core.exc.StreamWriteException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -663,8 +666,30 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                     .when(gitRepositoryManager)
                     .forEachCommitMessage(eq(KEY), eq(BASE), eq(HEAD), any());
 
-            assertThatExceptionOfType(ItemCaptureException.class)
-                    .isThrownBy(() -> provider.capture(request(sampleMetadata()), provider.sourceKinds()));
+            // A failed read of the mirror can pass on another attempt.
+            assertThatThrownBy(() -> provider.capture(request(sampleMetadata()), provider.sourceKinds()))
+                    .isInstanceOfSatisfying(
+                            ItemCaptureException.class,
+                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+        }
+
+        /** Stored work that Hephaestus cannot write as a record reads the same on every attempt: no retry passes. */
+        @Test
+        void shouldRefuseLinkedWorkThatCannotBeWrittenAsAnInvalidStoredRecord() {
+            var failing = spy(objectMapper);
+            doThrow(StreamWriteException.class).when(failing).createArrayNode();
+            var source = new LinkedWorkItemContentSource(
+                    failing,
+                    pullRequestRepository,
+                    issueRepository,
+                    gitRepositoryManager,
+                    repositoryPreparer,
+                    mock(ScmCaptureConsent.class));
+
+            assertThatThrownBy(() -> source.capture(request(sampleMetadata()), source.sourceKinds()))
+                    .isInstanceOfSatisfying(
+                            ItemCaptureException.class,
+                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
         }
     }
 }

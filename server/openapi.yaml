@@ -11183,7 +11183,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus could not read the version (work-unreadable). Another\
-            \ attempt may pass, and no time is known"
+            \ attempt can pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -14540,9 +14540,9 @@ paths:
             \ review.refused.practices-not-eligible, review.refused.out-of-review-scope,\
             \ review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try,\
             \ which carries withheldReason. work-unreadable: work-unreadable.item-removed,\
-            \ work-unreadable.item-not-visible, work-unreadable.version-unavailable\
-            \ or work-unreadable.source-too-large. Accept codes that the client does\
-            \ not know"
+            \ work-unreadable.item-not-visible, work-unreadable.version-unavailable,\
+            \ work-unreadable.source-too-large or work-unreadable.unreadable-file-kind.\
+            \ Accept codes that the client does not know"
         "4XX":
           content:
             application/problem+json:
@@ -14556,7 +14556,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready,\
             \ work-unreadable.capture-failed or work-unreadable.checkout-unverified.\
-            \ Another attempt may pass, and no time is known"
+            \ Another attempt can pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -15965,8 +15965,9 @@ paths:
             \ review.refused.requested-reviews-disabled, review.refused.practices-not-eligible,\
             \ review.refused.out-of-review-scope, review.refused.bot-work or review.refused.own-ai-choice.\
             \ work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible,\
-            \ work-unreadable.version-unavailable or work-unreadable.source-too-large.\
-            \ Accept codes that the client does not know"
+            \ work-unreadable.version-unavailable, work-unreadable.source-too-large\
+            \ or work-unreadable.unreadable-file-kind. Accept codes that the client\
+            \ does not know"
         "4XX":
           content:
             application/problem+json:
@@ -15980,7 +15981,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready,\
             \ work-unreadable.capture-failed or work-unreadable.checkout-unverified.\
-            \ Another attempt may pass, and no time is known"
+            \ Another attempt can pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -20998,7 +20999,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus could not read the version (work-unreadable). Another\
-            \ attempt may pass, and no time is known"
+            \ attempt can pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -21135,7 +21136,8 @@ paths:
       description: "Deletes the content of the version at once. A cleanup that runs\
         \ every hour deletes its review results and the feedback that rests on them.\
         \ The team's decisions stay. This cannot be undone: submit the work again.\
-        \ A version that has already ended stays as it is."
+        \ A version that has already ended stays as it is. It works while the team\
+        \ mentor is off too."
       operationId: withdrawTeamVersion
       parameters:
       - description: Workspace slug
@@ -21168,8 +21170,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "You cannot withdraw this version: its workspace is not active,\
-            \ the team mentor is off, your account is not active, you are not a current\
-            \ member of the team project, or the team project has no such version"
+            \ your account is not active, you are not a current member of the team\
+            \ project, or the team project has no such version"
         "409":
           content:
             application/problem+json:
@@ -29384,6 +29386,7 @@ components:
       - off-format
       - refused
       - error
+      - unchecked-answer
       - cancelled
     OpenQuestion:
       type: object
@@ -30095,6 +30098,12 @@ components:
           type: boolean
         name:
           type: string
+        questions:
+          type:
+          - "null"
+          - array
+          items:
+            $ref: "#/components/schemas/PracticeQuestion"
         reads:
           $ref: "#/components/schemas/PracticeReads"
         reviewOn:
@@ -30135,6 +30144,7 @@ components:
       - SCAN
       - LINE_NOTES
       - GUIDANCE
+      - QUESTIONS
     PracticeDefinitionInput:
       type: object
       additionalProperties: false
@@ -30157,6 +30167,12 @@ components:
         name:
           type: string
           minLength: 1
+        questions:
+          type:
+          - "null"
+          - array
+          items:
+            $ref: "#/components/schemas/PracticeQuestion"
         reads:
           $ref: "#/components/schemas/PracticeReads"
         reviewOn:
@@ -30863,6 +30879,36 @@ components:
       - tried
       - versionId
       - versionNumber
+    PracticeQuestion:
+      type: object
+      additionalProperties: false
+      description: |-
+        One question of a practice that Hephaestus asks on its own, in the order of the definition. A Not met names the
+         first question that the work does not answer yes, by its key, and quotes its text as the criterion.
+      properties:
+        key:
+          type: string
+          description: stable within the practice; a problem of a Not met carries
+            it
+        text:
+          type: string
+          description: "one question, which a reviewer can answer yes, no or open\
+            \ from the captured work"
+      required:
+      - key
+      - text
+    PracticeQuestionAnswer:
+      type: string
+      enum:
+      - "YES"
+      - "NO"
+      - OPEN
+      - INAPPLICABLE
+    PracticeQuestionCheck:
+      type: string
+      enum:
+      - FORMAT
+      - EVIDENCE
     PracticeReadSource:
       type: object
       properties:
@@ -37319,6 +37365,7 @@ components:
       - INVALID_SCRIPT
       - INVALID_CANDIDATE
       - UNREAD_EVIDENCE
+      - UNCHECKED_ANSWER
     SearchWarrant:
       type: object
       properties:
@@ -39198,6 +39245,13 @@ components:
         practiceVersionNumber:
           type: integer
           format: int32
+        questions:
+          type: array
+          description: |-
+            how the practice answered its questions, in order; empty when it asks none or the outcome is not
+                 shown
+          items:
+            $ref: "#/components/schemas/TrialQuestionAnswer"
         status:
           $ref: "#/components/schemas/ReviewStatus"
         stopReason:
@@ -39215,7 +39269,27 @@ components:
       - practiceState
       - practiceVersionId
       - practiceVersionNumber
+      - questions
       - status
+    TrialAnswerCitation:
+      type: object
+      description: "The lines that an answer to a practice question cites, by path.\
+        \ An answer keeps no quoted text."
+      properties:
+        endLine:
+          type: integer
+          format: int32
+        path:
+          type: string
+        side:
+          $ref: "#/components/schemas/CitationSide"
+        startLine:
+          type: integer
+          format: int32
+      required:
+      - endLine
+      - path
+      - startLine
     TrialCitation:
       type: object
       description: "Where a trial's candidate cites the work, and the quoted text:\
@@ -39284,6 +39358,41 @@ components:
       - explanation
       - severity
       - summary
+    TrialQuestionAnswer:
+      type: object
+      description: "How a trial's practice answered one of its questions, in order.\
+        \ The trial's outcome derives from these answers."
+      properties:
+        answer:
+          $ref: "#/components/schemas/PracticeQuestionAnswer"
+          description: the answer; absent when this answer failed its check and stopped
+            the trial
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrialAnswerCitation"
+        corrected:
+          type: boolean
+          description: whether the answer came after the practice's one correction
+        key:
+          type: string
+        nextStep:
+          type: string
+          description: "for no, the change that would make the answer yes; for open,\
+            \ the evidence that would settle it"
+        question:
+          type: string
+          description: the question's text in the tried version
+        refused:
+          $ref: "#/components/schemas/PracticeQuestionCheck"
+          description: the check that stopped the trial at this question
+        summary:
+          type: string
+          description: the fact about the work that decides the answer
+      required:
+      - citations
+      - corrected
+      - key
     TriggerSyncJobRequest:
       type: object
       description: Manual sync trigger request body

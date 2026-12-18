@@ -234,12 +234,28 @@ For a new entry or a higher count, append ` | ` and a one-line reason for the re
 This also applies to a renamed entry and the first entries in a new list.
 Removing another entry does not excuse a missing reason.
 
+The total for an existing list must not increase, even with a reason.
+
 For example, write `Reader x2 | Both queries must lock the same row.` for a counted entry.
 For an entry without a count, write `Reader | The seal transaction must record the event.`
 Add ordinary framework and SPI dependencies to the reviewed list in `MentoringLogFieldArchitectureTest`.
 Keep the debt lists for exceptions.
 
 `node scripts/check-architecture-debt.ts --json` prints the total of each debt list.
+The architecture tier keeps these counts in `architecture.json` with the context map.
+The snapshot records one revision. The push gate checks the change against the branch base.
+
+Spring Modulith verifies declared dependencies, cycles and named interfaces.
+The shared SCM mirror is still open. `ScmMemberBoundaryArchTest` checks the nested types that other modules use from its domain.
+The test checks each type separately. For example, exposing a writer does not expose a record inside it.
+It also checks the review state in the map that a caller passes to `replaceRequestedReviewers`.
+
+The ArchUnit rule freezes each pair of a caller and a nested type once.
+The list `private-scm-review-members.txt` tracks four links to `RequestedReviewer.ReviewState` and one to `PullRequestReviewComment.Side`.
+The list `legacy-scm-members.txt` tracks the other existing pairs.
+Remove an entry when you remove its last use. Do not add or replace an entry in either list.
+See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) for the proposed modules and the limits of the bytecode check.
+
 Two more counts give estimates and do not affect the check.
 `tables` counts distinct table names in mapping annotations.
 `core-provider-branches` counts code patterns that select a provider or item kind outside the adapters.
@@ -360,7 +376,7 @@ Do not keep a hand-drawn copy of the graph. The table below owns the relationshi
 | `integration` | Provider identity linking | Anticorruption Layer: provider identities to accounts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.apollon` | Apollon adapter for submitted team models | Anticorruption Layer: Apollon class diagrams to stored elements through [the snapshot indexer](#apollon-snapshot-indexer) | [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
 | `integration.chat` | Neutral conversation items | Published Language: chat item and evidence contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.core` | [Connection lifecycle](#connection-lifecycle), inbox and integration ports | Shared Kernel: integration contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
+| `integration.core` | [Connection lifecycle](#connection-lifecycle), inbox, verified route headers and integration ports | Shared Kernel: integration contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.docs` | Neutral document items | Published Language: document item and evidence contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.figma` | Figma adapter: the FigJam document that the Figma plugin captures | Anticorruption Layer: the plugin's `figma-selection/1` document to citable elements behind `SnapshotIndexer` | [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
 | `integration.outline` | Outline adapter | Anticorruption Layer: Outline API to integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |

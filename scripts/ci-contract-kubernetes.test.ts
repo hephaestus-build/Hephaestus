@@ -273,19 +273,26 @@ void test("a cluster leg is named for its distribution, minor and architecture, 
 				.map((leg) => leg.minor),
 		),
 	];
-	const images: unknown = JSON.parse(String(workflow.getIn(["env", "K3S_IMAGES"])));
-	assert.ok(typeof images === "object" && images !== null);
-	assert.deepEqual(Object.keys(images), minors);
-	for (const [minor, image] of Object.entries(images)) {
+	// Each k3d leg pins its node image beside its minor; the Actions cache keeps one entry per image.
+	const legMinors = new Set<string>();
+	for (const entry of jobs.items) {
+		const leg = String(entry.key);
+		if (!leg.startsWith("k3d")) {
+			continue;
+		}
+		const minor = String(workflow.getIn(["jobs", leg, "env", "KUBERNETES_MINOR"]));
+		legMinors.add(minor);
 		assert.match(minor, /^1\.\d+$/u);
 		assert.match(
-			String(image),
+			String(workflow.getIn(["jobs", leg, "env", "NODE_IMAGE"])),
 			new RegExp(
 				`^docker\\.io/rancher/k3s:v${minor.replace(".", String.raw`\.`)}\\.\\d+-k3s\\d+@sha256:[a-f0-9]{64}$`,
 				"u",
 			),
+			leg,
 		);
 	}
+	assert.deepEqual([...legMinors].toSorted(), minors.toSorted());
 	const kind = /^kind (?<minor>1\.\d+) Calico$/u.exec(name("calico"));
 	assert.ok(kind?.groups?.minor !== undefined);
 	assert.match(

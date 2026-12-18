@@ -191,13 +191,16 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
 
     /**
      * A preparation that no attempt could pass, with nothing staged, leaves each open practice owed when its capture code
-     * gives a carried reason: a version that can no longer be read never ran it, and a source over its capture limit is
-     * more than a sandbox holds. Any other cause keeps the preparation failure. The review keeps its own reason.
+     * gives a carried reason: a version that can no longer be read never ran it, a source over its capture limit is more
+     * than a sandbox holds, and a kind of file that Hephaestus cannot read leaves the practice not ready. Any other cause,
+     * such as an invalid stored record, keeps the preparation failure. The review keeps its own reason.
      */
     @ParameterizedTest
     @CsvSource({
         "VERSION_UNAVAILABLE, NOT_RUN",
         "SOURCE_TOO_LARGE, EVIDENCE_TOO_LARGE",
+        "UNREADABLE_FILE_KIND, READINESS_REFUSED",
+        "STORED_RECORD_INVALID, PREPARATION_FAILED",
         "CAPTURE_FAILED, PREPARATION_FAILED",
         "'', PREPARATION_FAILED"
     })
