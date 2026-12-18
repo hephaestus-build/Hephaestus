@@ -7,6 +7,7 @@ export const agentStaticGates = [
 	"gate:agents-typecheck",
 	"gate:scripts-typecheck",
 	"gate:figma-plugin-typecheck",
+	"gate:figma-plugin-lint",
 ];
 export const docsStaticGates = ["gate:docs-format", "gate:docs-lint"];
 // Native builds need the Android SDK or Xcode. CI runs them on the platform runners.
