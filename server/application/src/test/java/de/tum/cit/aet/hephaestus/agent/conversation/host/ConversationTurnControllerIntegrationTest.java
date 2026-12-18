@@ -20,11 +20,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import de.tum.cit.aet.hephaestus.agent.AgentControllerAdvice;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenVerifier;
+import de.tum.cit.aet.hephaestus.agent.conversation.ConversationControllerAdvice;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnEvidence;
@@ -257,7 +257,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         .header(SandboxRunArgumentResolver.EPOCH_HEADER, turn.getAttempt()))
                 .setControllerAdvice(
                         AgentGatewayErrorFixtures.errors(),
-                        new AgentControllerAdvice(),
+                        new ConversationControllerAdvice(),
                         problemDetails(),
                         new GlobalControllerAdvice())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))

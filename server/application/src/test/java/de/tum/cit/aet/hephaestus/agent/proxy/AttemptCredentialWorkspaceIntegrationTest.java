@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
-import de.tum.cit.aet.hephaestus.agent.AgentControllerAdvice;
+import de.tum.cit.aet.hephaestus.agent.adapter.ReviewControllerAdvice;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.composer.ComposerConversations;
 import de.tum.cit.aet.hephaestus.agent.composer.ComposerTranscript;
+import de.tum.cit.aet.hephaestus.agent.gateway.AgentConcurrentWriteAdvice;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentGatewayErrorFixtures;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConfiguration;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
@@ -204,7 +205,8 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
             factory.registerSingleton("proxyAccounting", mock(ProxyAccounting.class));
             factory.registerSingleton("bucketResolver", beans.getBean(BucketResolver.class));
             factory.registerSingleton("agentGatewayErrors", AgentGatewayErrorFixtures.errors());
-            factory.registerSingleton("agentControllerAdvice", new AgentControllerAdvice());
+            factory.registerSingleton("agentConcurrentWriteAdvice", new AgentConcurrentWriteAdvice());
+            factory.registerSingleton("reviewControllerAdvice", new ReviewControllerAdvice());
             factory.registerSingleton("globalControllerAdvice", new GlobalControllerAdvice());
         });
         gateway = application.run(
