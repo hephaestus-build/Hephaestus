@@ -59,7 +59,7 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
     }
 
     @Override
-    public ConnectInitiation initiate(InitiateRequest request) {
+    public ConnectInitiation.ReconnectSource initiate(InitiateRequest request) {
         String token = request.userInput().get("personalAccessToken");
         if (token == null || token.isBlank()) {
             throw new InvalidInputException("Enter a personal access token to reconnect GitLab.");
@@ -71,9 +71,7 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
                 .orElseThrow(
                         () -> new InvalidInputException(
                                 "This workspace has no disconnected GitLab connection. Create a GitLab workspace to connect one."));
-        if (!(previous.config() instanceof ConnectionConfig.GitLabConfig config)) {
-            throw new IllegalStateException("The disconnected GitLab connection has no group configuration.");
-        }
+        var config = groupConfig(previous.config());
         var account = providerAccounts
                 .providerAccount(request.workspaceId())
                 .orElseThrow(() -> new InvalidInputException("This workspace no longer exists."));
@@ -81,7 +79,20 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
         if (groupId != config.gitlabGroupId()) {
             throw new InvalidInputException("The GitLab group has changed. Create a workspace for the new group.");
         }
-        return new ConnectInitiation.AcceptInline(new BearerToken(token, null), serverUrl);
+        return new ConnectInitiation.ReconnectSource(
+                new BearerToken(token, null), serverUrl, GitLabConnectionStrategy::reconnectConfig);
+    }
+
+    /** The new token has no health history and must not take over a group hook pending removal. */
+    public static ConnectionConfig.GitLabConfig reconnectConfig(ConnectionConfig current) {
+        return groupConfig(current).withTokenMetadata(null).withGitlabWebhookId(null);
+    }
+
+    private static ConnectionConfig.GitLabConfig groupConfig(ConnectionConfig current) {
+        if (!(current instanceof ConnectionConfig.GitLabConfig gitlab)) {
+            throw new IllegalStateException("The disconnected GitLab connection has no group configuration.");
+        }
+        return gitlab;
     }
 
     @Override

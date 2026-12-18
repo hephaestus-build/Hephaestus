@@ -140,14 +140,9 @@ public class ConnectionController {
                 browserBinding.bind(response, r.oauthState());
                 yield ResponseEntity.ok(InitiateConnectionResponseDTO.redirect(r.vendorUrl()));
             }
-            case ConnectInitiation.AcceptInline inline -> {
-                Connection connection = admin.createInlineConnection(
-                        workspaceId,
-                        body.kind(),
-                        inline.instanceKey(),
-                        inline.credentials(),
-                        userInput,
-                        CurrentAccount.requireId());
+            case ConnectInitiation.Inline inline -> {
+                Connection connection =
+                        admin.createInlineConnection(workspaceId, body.kind(), inline, CurrentAccount.requireId());
                 yield ResponseEntity.ok(InitiateConnectionResponseDTO.linked(connection.getId()));
             }
         };

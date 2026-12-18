@@ -6,6 +6,7 @@ import java.net.URI;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,8 +20,7 @@ public interface ConnectionStrategy {
     IntegrationKind kind();
 
     /**
-     * Begin connecting. Returns either a redirect to the vendor (OAuth / App install)
-     * or an inline-credentials prompt (paste a PAT).
+     * Validate the request and return a redirect or the result of an inline credential check.
      */
     ConnectInitiation initiate(InitiateRequest request);
 
@@ -62,11 +62,25 @@ public interface ConnectionStrategy {
             @Nullable Long actorAccountId // initiating admin, woven into the OAuth state so the audit row attributes it
             ) {}
 
-    sealed interface ConnectInitiation permits ConnectInitiation.RedirectToVendor, ConnectInitiation.AcceptInline {
+    sealed interface ConnectInitiation {
         record RedirectToVendor(URI vendorUrl, String oauthState) implements ConnectInitiation {}
 
-        record AcceptInline(
-                CredentialBundle credentials, @Nullable String instanceKey) implements ConnectInitiation {}
+        sealed interface Inline extends ConnectInitiation {
+            CredentialBundle credentials();
+
+            String instanceKey();
+        }
+
+        /** The adapter supplies the configuration it verified, including on a reinstall. */
+        record Install(CredentialBundle credentials, String instanceKey, ConnectionConfig config) implements Inline {}
+
+        /**
+         * Reuse the disconnected source and its scope. The operation must be pure. The transaction applies it
+         * once to check resource ownership and again after it locks and refreshes the connection.
+         */
+        record ReconnectSource(
+                CredentialBundle credentials, String instanceKey, UnaryOperator<ConnectionConfig> reconfigure)
+                implements Inline {}
     }
 
     sealed interface ConnectFinalization permits ConnectFinalization.Completed, ConnectFinalization.Failed {

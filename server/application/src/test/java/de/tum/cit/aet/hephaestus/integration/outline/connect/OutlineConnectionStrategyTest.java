@@ -10,8 +10,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.InitiateRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
@@ -71,11 +71,10 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
                 .thenReturn(new OutlineIdentity("team-9", "Acme", "user-1"));
         OutlineConnectionStrategy strategy = strategy();
 
-        ConnectInitiation result =
-                strategy.initiate(request(Map.of("server_url", "https://app.getoutline.com", "token", "tok-123")));
+        var inline = strategy.initiate(request(Map.of("server_url", "https://app.getoutline.com", "token", "tok-123")));
 
-        assertThat(result).isInstanceOf(ConnectInitiation.AcceptInline.class);
-        ConnectInitiation.AcceptInline inline = (ConnectInitiation.AcceptInline) result;
+        assertThat(inline.config())
+                .isEqualTo(new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of()));
         assertThat(inline.instanceKey()).isEqualTo("team-9");
         assertThat(inline.credentials()).isInstanceOf(BearerToken.class);
         assertThat(((BearerToken) inline.credentials()).token()).isEqualTo("tok-123");
