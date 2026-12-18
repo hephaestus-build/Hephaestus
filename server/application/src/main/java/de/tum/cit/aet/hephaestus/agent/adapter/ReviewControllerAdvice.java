@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.adapter;
 
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentProblems;
-import de.tum.cit.aet.hephaestus.agent.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** The reviews' conflicts on the routes a sandbox calls, the only agent routes that reach a review job's state. */
-@RestControllerAdvice(basePackageClasses = AgentRunController.class, annotations = SandboxRoute.class)
+@RestControllerAdvice(annotations = SandboxRoute.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ReviewControllerAdvice {
 

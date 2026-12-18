@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /** The developer's questions to Hephaestus in a workspace: asking, and stopping a turn. */
+@ConversationRoute
 @WorkspaceScopedController
 @TeamOnly
 @RequestMapping("/conversation")

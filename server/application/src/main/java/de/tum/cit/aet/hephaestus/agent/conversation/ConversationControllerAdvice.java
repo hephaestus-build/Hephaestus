@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.agent.conversation;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurns;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.exception.ConversationRefusedException;
-import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationController;
+import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationRoute;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentProblems;
-import de.tum.cit.aet.hephaestus.agent.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLeaseLostException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
@@ -18,9 +17,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** The conflicts of a conversation, on the developer's routes and on the routes a sandbox calls. */
-@RestControllerAdvice(
-        basePackageClasses = {ConversationController.class, AgentRunController.class},
-        annotations = SandboxRoute.class)
+@RestControllerAdvice(annotations = {ConversationRoute.class, SandboxRoute.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ConversationControllerAdvice {
 

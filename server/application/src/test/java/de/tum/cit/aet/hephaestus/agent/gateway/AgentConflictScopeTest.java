@@ -59,7 +59,7 @@ class AgentConflictScopeTest extends BaseUnitTest {
     @Test
     void shouldAnswerAJobStateConflictOnEveryMarkedSandboxRoute() {
         assertThat(ApplicationClasses.annotatedWith(SandboxRoute.class))
-                .contains(LlmProxyController.class)
+                .contains(AgentRunController.class, LlmProxyController.class)
                 .allSatisfy(controller -> assertThat(answering(controller, ReviewJobStateConflictException.class))
                         .as(controller.getSimpleName())
                         .containsExactly(ReviewControllerAdvice.class));

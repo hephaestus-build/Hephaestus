@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Answers a version conflict on the routes a sandbox calls, whoever owns the route. */
-@RestControllerAdvice(basePackageClasses = AgentRunController.class, annotations = SandboxRoute.class)
+@RestControllerAdvice(annotations = SandboxRoute.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class AgentConcurrentWriteAdvice {
 

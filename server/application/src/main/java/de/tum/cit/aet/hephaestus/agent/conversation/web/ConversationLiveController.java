@@ -19,6 +19,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * spec documents through the conversation routes. See {@link ConversationLiveHub}.
  */
 @ConditionalOnServerRole
+@ConversationRoute
 @WorkspaceScopedController
 @TeamOnly
 @RequestMapping("/conversation/events")

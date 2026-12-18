@@ -42,6 +42,7 @@ import org.springframework.web.bind.annotation.RequestParam;
  * same transaction, so a read never names a newer scope than the rows it returns: the app drops a response of an older
  * scope, and a late response cannot show withdrawn messages again.
  */
+@ConversationRoute
 @WorkspaceScopedController
 @TeamOnly
 @RequestMapping("/conversation")

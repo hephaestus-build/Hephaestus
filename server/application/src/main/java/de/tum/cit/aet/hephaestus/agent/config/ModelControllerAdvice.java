@@ -1,15 +1,23 @@
 package de.tum.cit.aet.hephaestus.agent.config;
 
+import de.tum.cit.aet.hephaestus.agent.catalog.InstanceLlmSettingsController;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPoolAdminController;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPoolInUseException;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPoolSlugConflictException;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionAdminController;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionInUseException;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionSlugConflictException;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelAdminController;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelInUseException;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelSlugConflictException;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelUpstreamIdConflictException;
+import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionController;
+import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelController;
+import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmSettingsController;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentProblems;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageAdminController;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageController;
+import de.tum.cit.aet.hephaestus.agent.usage.WorkspaceLlmBudgetController;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import org.springframework.core.Ordered;
@@ -22,7 +30,20 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /** The conflicts of the model catalog, the model assignments and the AI budgets. */
 // Explicit handlers run before GlobalControllerAdvice, which precedes ResponseStatusExceptionResolver.
 @RestControllerAdvice(
-        basePackageClasses = {ModelAssignmentController.class, LlmModelAdminController.class, LlmUsageController.class})
+        assignableTypes = {
+            InstanceLlmSettingsController.class,
+            LlmCallPoolAdminController.class,
+            LlmConnectionAdminController.class,
+            LlmModelAdminController.class,
+            WorkspaceLlmConnectionController.class,
+            WorkspaceLlmModelController.class,
+            WorkspaceLlmSettingsController.class,
+            ModelAssignmentController.class,
+            PersonalAiController.class,
+            LlmUsageAdminController.class,
+            LlmUsageController.class,
+            WorkspaceLlmBudgetController.class,
+        })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ModelControllerAdvice {
 
