@@ -15,7 +15,15 @@ import template from "../../../../figma-plugin/src/ui.html?raw";
 
 const meta = preview.meta({ parameters: { layout: "centered" } });
 
-type State = "connect" | "ready" | "empty" | "waiting" | "error" | "feedback" | "badges";
+type State =
+	| "connect"
+	| "ready"
+	| "versions"
+	| "empty"
+	| "waiting"
+	| "error"
+	| "feedback"
+	| "badges";
 
 const badges = [
 	{ tag: "h3", text: "Outcome" },
@@ -53,7 +61,7 @@ function panel(state: State, dark = false) {
 		action.textContent = "Sign out";
 		byId("session-status", HTMLElement, root).textContent = "Connected to Hephaestus";
 	}
-	if (state === "ready") {
+	if (state === "ready" || state === "versions") {
 		byId("preview", HTMLElement, root).hidden = false;
 		byId("preview-heading", HTMLElement, root).textContent = "Bike share · 6 columns · 3 notes";
 		byId("preview-status", HTMLElement, root).textContent = "32 items included.";
@@ -85,6 +93,7 @@ function drawReview(
 		connect: "",
 		empty: "",
 		ready: "",
+		versions: "",
 		feedback: "",
 		badges: "",
 		waiting: "Reading the review…",
@@ -97,10 +106,16 @@ function drawReview(
 		visible: state !== "connect",
 		teams: [{ value: "bike", label: "Team Wheelie (Studio)" }],
 		team: "bike",
-		targets: [{ value: "new", label: "New work" }],
+		targets: [
+			{ value: "new", label: "New work" },
+			...(state === "versions"
+				? [{ value: "8", label: "New version of Bike share (version 3, 18 Dec 2026, 09:12)" }]
+				: []),
+		],
 		target: "new",
-		destination: "Only current members of Team Wheelie can see this copy.",
-		canSubmit: state === "ready",
+		destination:
+			"Get feedback sends this preview to Team Wheelie. Only current members of the team can see it.",
+		canSubmit: state === "ready" || state === "versions",
 		locked: false,
 		message: messages[state],
 		retry: false,
@@ -173,6 +188,26 @@ export const Ready = meta.story({
 		drawReview(root, "feedback");
 		await expect(root.activeElement).toBe(root.getElementById("review-back"));
 		drawReview(root, "ready");
+		await expect(root.getElementById("review-target-field")).not.toBeVisible();
+	},
+});
+/** The team holds earlier work, so the member chooses between new work and a new version of it. */
+export const Versions = meta.story({
+	render: () => panel("versions"),
+	play: async ({ canvas }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		if (!(frame instanceof HTMLIFrameElement)) {
+			throw new TypeError("Expected the panel frame");
+		}
+		const field = await waitFor(() => {
+			const element = frame.contentDocument?.getElementById("review-target-field");
+			if (!element) {
+				throw new Error("Waiting for the panel");
+			}
+			return element;
+		});
+		await expect(field).toBeVisible();
+		await expect(field).toHaveTextContent("Save the selection as");
 	},
 });
 export const Feedback = meta.story({ render: () => panel("feedback") });

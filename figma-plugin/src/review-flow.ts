@@ -296,7 +296,7 @@ export function createReviewFlow({
 		const shown = open?.review;
 		let destination = "Choose a team to send this preview to.";
 		if (team !== undefined) {
-			destination = `Sends this preview to ${team.teamName}. Only current members of the team can see it.`;
+			destination = `Get feedback sends this preview to ${team.teamName}. Only current members of the team can see it.`;
 			if (!targetKnown) {
 				destination += " Choose where the work goes first.";
 			}
