@@ -1,9 +1,12 @@
 import { noop } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter } from "@tanstack/react-router";
+import { render } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { ToastHost } from "@/components/ui/ToastHost";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -27,6 +30,13 @@ beforeAll(
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );
+
+// The gate tells a reader in a toast that a link named a workspace they cannot open. The app's root
+// renders the toast host, which `router.load()` does not, so each test renders it. Without a host, the
+// toaster's development check throws a second after the first toast, which can be after the file ends.
+beforeEach(() => {
+	render(createElement(ToastHost));
+});
 
 const DEEP_LINK = "/w/foreign/conversation?thread=65ee0cb0-99dd-4b0f-86cb-bc8bfb5bbbed";
 // The fixture workspace does not review practices, so its home is Activity.
