@@ -1950,6 +1950,40 @@ describe("practice profile response controls", () => {
 			responses: 0,
 		});
 	});
+
+	it.each([
+		["a rating", "Helpful", { usefulness: "HELPFUL" }],
+		["an answer", "I fixed this", { resolution: "ADDRESSED" }],
+	])("saves %s at one press and keeps its name while it saves", async (_, name, expected) => {
+		const written: unknown[] = [];
+		const held = deferred();
+		server.use(
+			http.put(
+				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response",
+				async ({ request, params }) => {
+					const body = await request.json();
+					written.push([params.feedbackId, body]);
+					await held.promise;
+					return HttpResponse.json(body);
+				},
+			),
+		);
+		await renderProfile();
+		const control = await screen.findByRole("button", { name }, ROUTE_RENDER_WAIT);
+		expect(control.getAttribute("aria-pressed")).toBe("false");
+
+		await userEvent.click(control);
+
+		// Pressed and held before the server answers: a second press sends nothing.
+		await waitFor(() => expect(control.getAttribute("aria-pressed")).toBe("true"));
+		await waitFor(() => expect(control.getAttribute("aria-disabled")).toBe("true"));
+		expect(control).toBe(screen.getByRole("button", { name }));
+		expect(document.activeElement).toBe(control);
+		await userEvent.click(control);
+		held.resolve();
+		await waitFor(() => expect(control.getAttribute("aria-disabled")).not.toBe("true"));
+		expect(written).toStrictEqual([[feedback.id, expected]]);
+	});
 });
 
 const pullRequestEvidence = (number: number) => ({

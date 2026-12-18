@@ -1,0 +1,22 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
+			"gzipBytes": 64985,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6931",
+			"reason": "The answers to feedback are UI SDK toggle groups, so an agent reads them and only the person gives them. UI SDK's toggle entry brings its group code with it (GAP toggle-carries-group): +6635 gzip bytes"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
+			"gzipBytes": 57971,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6931",
+			"reason": "The answers to feedback are UI SDK toggle groups, so an agent reads them and only the person gives them. UI SDK's toggle entry brings its group code with it (GAP toggle-carries-group): +6760 gzip bytes"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practice-profile.tsx?tsr-split=component",
+			"gzipBytes": 248038,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6931",
+			"reason": "The answers to feedback are UI SDK toggle groups, so the shared ui/toggle-group wrapper now loads here: +1840 gzip bytes"
+		}
+	]
+}
