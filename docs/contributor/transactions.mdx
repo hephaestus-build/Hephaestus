@@ -137,6 +137,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   Then the commit takes the authority rows and, last, the basis check.
   The basis check first tries the workspace's conversation context fence in share mode, without waiting, and then takes the basis rows `FOR SHARE` in the erasers' order: the conversation rows before their entries.
   A busy fence rolls the commit back for a retry, so an eraser never selects its rows before an answer that cites them commits.
+  With these locks held, an answer's commit inserts the place, the answer message and the answer effect, in that order.
   A Slack workspace erasure holds that fence exclusively, writes the conversation rows, and then deletes the mentor rows.
   The commit takes conversation rows only while it holds the fence in share mode, and it tries the fence without a wait, so the two never wait on each other.
   A personal attempt's lease check (`PersonalAttemptLeases.isCurrent`) runs inside the model proxy's grant, after the grant's fence and account.

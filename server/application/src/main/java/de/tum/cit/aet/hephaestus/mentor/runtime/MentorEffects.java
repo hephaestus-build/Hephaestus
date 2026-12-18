@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.Candidate
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.NewEffect;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.NewRetract;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.Receipt;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository.Coordinates;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository.OpenedRequest;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
@@ -101,6 +102,7 @@ class MentorEffects {
     static final String WITHDRAWN = "WITHDRAWN";
 
     private final MentorEffectRepository effects;
+    private final MentorPlaceRepository places;
     private final AgentActions actions;
     private final MentorAuthorization authorization;
     private final ReplyCoverage coverage;
@@ -257,11 +259,12 @@ class MentorEffects {
      * fails the caller's transaction for a retry.
      *
      * <p>An answer covers its source first ({@link ReplyCoverage#cover}). A source that a post with another key already
-     * answers gets no answer: the request ended {@code ALREADY_ANSWERED}, and the commit counts it. A failure line and
-     * the app pointer cover nothing, so after a restore the question is answered again.
+     * answers gets no answer: the request ended {@code ALREADY_ANSWERED}, and the commit counts it. Only after this
+     * check do we store the words in the person's place. The effect carries only the basis. A failure line and the app
+     * pointer cover nothing, so after a restore the question is answered again.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void settled(MentorRequest request, MentorRequest.State state, @Nullable UUID basis) {
+    public void settled(MentorRequest request, MentorRequest.State state, Outcome.@Nullable Answered answer) {
         @Nullable
         EffectKind kind = switch (state) {
             case ANSWERED -> EffectKind.ANSWER;
@@ -284,11 +287,21 @@ class MentorEffects {
         }
         Route route = route(receipt);
         String key = terminalKey(kind, route);
-        if (kind == EffectKind.ANSWER
-                && coverage.cover(route.workspaceId(), key, List.of(source(request, route)))
-                        instanceof ReplyCoverage.AlreadyAnswered) {
-            countAlreadyAnswered();
-            return;
+        @Nullable UUID basis = null;
+        if (kind == EffectKind.ANSWER) {
+            if (coverage.cover(route.workspaceId(), key, List.of(source(request, route)))
+                    instanceof ReplyCoverage.AlreadyAnswered) {
+                countAlreadyAnswered();
+                return;
+            }
+            if (answer == null || answer.basis() == null) {
+                throw new IllegalStateException("An answer effect needs a committed answer and its basis");
+            }
+            basis = answer.basis().id();
+            var place = Coordinates.of(route, request.getScopeWorkspaceId());
+            Instant now = clock.instant();
+            var _ = places.insertPlace(UUID.randomUUID(), account, place, now);
+            var _ = places.insertAnswer(UUID.randomUUID(), account, place, request.getId(), answer.text(), now);
         }
         NewEffect terminal = Draft.settled(request, route).effect(key, kind, basis, request.getDeadline());
         Instant sourceTime =
