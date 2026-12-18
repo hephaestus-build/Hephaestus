@@ -10,7 +10,7 @@ type LabelProps = Omit<React.ComponentProps<typeof LabelPrimitive>, "className">
 
 /**
  * **Use it** to give a single form control a visible name.
- * **Not for** a group of controls. Use a fieldset and legend, or FieldLabel within Field.
+ * **Not for** a set of separate controls, such as several checkboxes. Use a fieldset and legend, or FieldLabel within Field.
  *
  * Do: connect the label with htmlFor and a unique control id, or wrap the control.
  * Don't: replace the label with placeholder text that disappears as someone types.
@@ -23,6 +23,7 @@ type LabelProps = Omit<React.ComponentProps<typeof LabelPrimitive>, "className">
 function Label({ className, ...props }: LabelProps) {
 	return (
 		<LabelPrimitive
+			data-slot="label"
 			// `peer-aria-disabled:` as well as `peer-disabled:`: a control that stays focusable while it is
 			// disabled carries only `aria-disabled`, which `:disabled` cannot match, so a label beside one
 			// needs the ARIA hook to dim with it.
