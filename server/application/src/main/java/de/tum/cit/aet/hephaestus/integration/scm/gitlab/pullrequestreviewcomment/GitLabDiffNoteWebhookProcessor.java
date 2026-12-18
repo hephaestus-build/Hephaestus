@@ -89,6 +89,9 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
             log.warn("Skipped diff note: reason=missingData");
             return null;
         }
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
+            return null;
+        }
 
         // Find parent MR, creating a minimal stub if it doesn't exist yet
         // (diff note webhooks can arrive before the MR webhook)

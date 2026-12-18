@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
@@ -28,6 +29,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
@@ -364,7 +367,38 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         assertThat(stored.getInReplyTo()).isSameAs(root);
     }
 
+    /** A diff note stored with no author, or under its editor, takes GitLab's author on the next sync (#6206). */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldTakeGitLabsAuthorOnTheNextSync(boolean storedUnderTheEditor) {
+        var stored = new PullRequestReviewComment();
+        stored.setPullRequest(pr);
+        stored.setThread(thread);
+        stored.setBody("body");
+        if (storedUnderTheEditor) stored.setAuthor(user(301L));
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(stored));
+        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
+        when(commentRepository.save(any(PullRequestReviewComment.class)))
+                .thenAnswer(inv -> inv.getArgument(0, PullRequestReviewComment.class));
+        User author = user(300L);
+        var sync = new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                thread, pr, author, provider, null, null, SCOPE_ID, true);
+
+        processor.findOrCreateComment(
+                buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null), sync);
+
+        assertThat(stored.getAuthor()).isSameAs(author);
+        verify(commentRepository).save(stored);
+    }
+
     // Helpers
+
+    private static User user(long id) {
+        User user = new User();
+        user.setId(id);
+        return user;
+    }
 
     private static GitLabPullRequestReviewCommentProcessor.DiffNoteData buildDiffNoteData(
             @Nullable String newPath,

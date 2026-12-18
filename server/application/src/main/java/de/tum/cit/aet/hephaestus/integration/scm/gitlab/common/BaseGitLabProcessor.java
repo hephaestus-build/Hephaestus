@@ -98,9 +98,10 @@ public abstract class BaseGitLabProcessor {
     }
 
     /**
-     * The author that a webhook names by native ID. The envelope {@code user} is who acted, which for an edit is the
-     * editor. So its reported profile is stored only when it is the author. Otherwise the author is the stored user
-     * with that ID, or unknown until a sync stores them.
+     * The author that a webhook names by native ID, for an item, a note, or a note's parent. The envelope {@code user}
+     * is who acted, which for an edit is the editor, so it is the author only when the IDs match. The route admission
+     * fetches every named author's profile, so the author is stored as GitLab reports them, else the stored user with
+     * that ID. No author ID names nobody: the actor never stands in (#6206).
      */
     @Nullable
     protected User findAuthor(@Nullable Long authorId, @Nullable GitLabWebhookUser actor, Long providerId) {
@@ -110,7 +111,40 @@ public abstract class BaseGitLabProcessor {
         if (actor != null && authorId.equals(actor.id())) {
             return findOrCreateUser(actor, providerId);
         }
-        return userRepository.findByNativeIdAndProviderId(authorId, providerId).orElse(null);
+        User reported = gitLabUserService.findOrCreateReportedUser(authorId, providerId);
+        return reported != null
+                ? reported
+                : userRepository
+                        .findByNativeIdAndProviderId(authorId, providerId)
+                        .orElse(null);
+    }
+
+    /**
+     * Whether GitLab names an erased person as a note's author. Their new note is stored on no path, and a stored note
+     * stays as their erasure left it, as a refresh links an erased person to nothing again (#6188). The caller counts the
+     * note as handled.
+     */
+    public boolean skipsNoteOfErasedAuthor(@Nullable Long authorId, Long providerId) {
+        return skipped(gitLabUserService.erased(providerId, authorId));
+    }
+
+    /** {@link #skipsNoteOfErasedAuthor(Long, Long)} for a note that a sync reads. */
+    public boolean skipsNoteOfErasedAuthor(@Nullable GitLabUserLookup author, Long providerId) {
+        return skipped(author != null && gitLabUserService.isErased(author, providerId));
+    }
+
+    /**
+     * Whether GitLab's author of a stored note replaces the stored one. GitLab knows who wrote a note, so its author
+     * corrects a stored author that differs, such as an editor that an earlier release stored. A caller with no resolved
+     * author keeps the stored one (#6206).
+     */
+    public static boolean replacesAuthor(User author, @Nullable User stored) {
+        return stored == null || !Objects.equals(author.getId(), stored.getId());
+    }
+
+    private static boolean skipped(boolean erasedAuthor) {
+        if (erasedAuthor) log.info("Skipped note: reason=erasedAuthor");
+        return erasedAuthor;
     }
 
     /** Whether a listed user is an erased person, whom an item refresh links to nothing again (#6188). */

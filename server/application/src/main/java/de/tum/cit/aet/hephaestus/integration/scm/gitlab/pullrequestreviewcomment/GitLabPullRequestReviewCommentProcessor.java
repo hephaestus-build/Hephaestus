@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.integration.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import java.time.Clock;
@@ -173,6 +174,11 @@ public class GitLabPullRequestReviewCommentProcessor {
         if (sanitizedBody != null && !sanitizedBody.equals(existing.getBody())) {
             existing.setBody(sanitizedBody);
             changedFields.add("body");
+        }
+        User author = context.author();
+        if (author != null && BaseGitLabProcessor.replacesAuthor(author, existing.getAuthor())) {
+            existing.setAuthor(author);
+            changedFields.add("author");
         }
         // Reconcile thread: move comment to the authoritative sync-created thread
         // if it was originally created by a webhook with a different thread

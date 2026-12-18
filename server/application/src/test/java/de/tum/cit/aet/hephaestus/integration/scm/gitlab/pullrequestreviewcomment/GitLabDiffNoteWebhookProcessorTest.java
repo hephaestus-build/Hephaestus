@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
@@ -154,6 +155,32 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         assertThat(stub.getValue().getAuthor()).isSameAs(parentAuthor);
         assertThat(stub.getValue().getBody()).isEqualTo("This MR implements OAuth2 authentication.");
         assertThat(handedOver().author()).isSameAs(commenter);
+    }
+
+    @Test
+    void shouldHandOverNoAuthorWhenTheDiffNoteNamesNone() {
+        PullRequest pullRequest = new PullRequest();
+        pullRequest.setId(101L);
+        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        threadExists();
+
+        processor.processDiffNote(event(EDITOR_NATIVE_ID, null, null), context);
+
+        assertThat(handedOver().author()).isNull();
+        verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
+        verify(gitLabUserService, never()).findOrCreateReportedUser(anyLong(), anyLong());
+    }
+
+    /** An erased person's new diff note is stored nowhere, and neither is its thread or merge request (#6188). */
+    @Test
+    void shouldWriteNothingForADiffNoteOfAnErasedAuthor() {
+        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+
+        assertThat(processor.processDiffNote(
+                        event(EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, PARENT_AUTHOR_NATIVE_ID), context))
+                .isNull();
+
+        verifyNoInteractions(pullRequestRepository, threadProcessor, reviewCommentProcessor, reviewReconciler);
     }
 
     private void threadExists() {

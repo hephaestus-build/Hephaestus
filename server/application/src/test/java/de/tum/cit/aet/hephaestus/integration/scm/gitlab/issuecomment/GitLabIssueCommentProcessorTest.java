@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
@@ -21,6 +23,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.EmbeddedIssue;
@@ -256,6 +259,109 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
 
         assertThat(saved).isNotNull();
         assertThat(saved.getBody()).isEqualTo("Original words");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreNobodyAsTheStubAuthorWhenThePayloadNamesNone(boolean mergeRequest) {
+        if (mergeRequest) {
+            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                    .thenReturn(Optional.empty());
+            when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(invocation -> {
+                PullRequest pullRequest = invocation.getArgument(0);
+                pullRequest.setId(101L);
+                return pullRequest;
+            });
+        } else {
+            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
+                    .thenReturn(Optional.empty());
+            when(issueRepository.save(any(Issue.class))).thenAnswer(invocation -> {
+                Issue issue = invocation.getArgument(0);
+                issue.setId(100L);
+                return issue;
+            });
+        }
+        newNoteByItsCommenter();
+
+        process(mergeRequest, event(mergeRequest, AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null));
+
+        Issue stub;
+        if (mergeRequest) {
+            ArgumentCaptor<PullRequest> saved = ArgumentCaptor.forClass(PullRequest.class);
+            verify(pullRequestRepository).save(saved.capture());
+            stub = saved.getValue();
+        } else {
+            ArgumentCaptor<Issue> saved = ArgumentCaptor.forClass(Issue.class);
+            verify(issueRepository).save(saved.capture());
+            stub = saved.getValue();
+        }
+        assertThat(stub.getAuthor()).isNull();
+    }
+
+    /** An erased person's new note is stored nowhere, and neither is its parent (#6188). */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWriteNothingForANoteOfAnErasedAuthor(boolean mergeRequest) {
+        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+
+        assertThat(process(
+                        mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, PARENT_AUTHOR_NATIVE_ID)))
+                .isNull();
+
+        verifyNoInteractions(commentRepository, issueRepository, pullRequestRepository, userRepository);
+    }
+
+    @Test
+    void shouldSkipASyncedNoteOfAnErasedAuthor() {
+        when(gitLabUserService.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(true, false);
+        var note = syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID);
+
+        assertThat(processor.skipsSyncedNote(note, PROVIDER_ID)).isTrue();
+        assertThat(processor.skipsSyncedNote(note, PROVIDER_ID)).isFalse();
+    }
+
+    /** A note that an earlier release stored under its editor takes GitLab's author on the next sync (#6206). */
+    @Test
+    void shouldCorrectAStoredEditorWhenASyncNamesTheAuthor() {
+        Issue parent = new Issue();
+        parent.setId(100L);
+        parent.setProvider(Objects.requireNonNull(context.provider()));
+        parent.setRepository(Objects.requireNonNull(context.repository()));
+        when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
+        IssueComment stored = new IssueComment();
+        stored.setId(10L);
+        stored.setNativeId(NOTE_ID);
+        stored.setIssue(parent);
+        stored.setBody("Original words");
+        stored.setAuthor(user(201L, EDITOR_NATIVE_ID));
+        when(commentRepository.findByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(stored));
+        User author = user(200L, AUTHOR_NATIVE_ID);
+        when(gitLabUserService.findOrCreateUser(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(author);
+        savesComments();
+
+        IssueComment saved = processor.processFromSync(
+                syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID), parent, PROVIDER_ID, SCOPE_ID);
+
+        assertThat(saved).isNotNull();
+        assertThat(saved.getAuthor()).isSameAs(author);
+    }
+
+    private static GitLabIssueCommentProcessor.SyncNoteData syncNote(String authorGlobalId) {
+        return new GitLabIssueCommentProcessor.SyncNoteData(
+                NOTE_ID,
+                "Original words",
+                null,
+                authorGlobalId,
+                "author",
+                "Author",
+                null,
+                null,
+                false,
+                "2026-01-31T18:27:14Z",
+                null);
     }
 
     /** A new note whose commenter acted and wrote it, so their reported profile is stored. */

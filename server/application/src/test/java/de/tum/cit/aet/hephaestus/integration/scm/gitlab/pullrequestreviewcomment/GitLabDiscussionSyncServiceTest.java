@@ -319,6 +319,26 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
     }
 
+    /** An erased person's notes are stored nowhere, and the read still counts them as read (#6188). */
+    @Test
+    void shouldStoreNoNoteOfAnErasedAuthorAndRecordTheDiscussionAsReadWhole() {
+        var pages = pageDrivenService();
+        scriptedResponses.add(
+                discussionPage(List.of(diffDiscussion("a1", "601"), generalDiscussion("a2", "602")), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+        when(issueCommentProcessor.skipsNoteOfErasedAuthor(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(true);
+        when(issueCommentProcessor.skipsSyncedNote(any(), eq(PROVIDER_ID))).thenReturn(true);
+        when(issueCommentProcessor.isErased(any(), eq(PROVIDER_ID))).thenReturn(true);
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        verifyNoInteractions(reviewCommentProcessor, reviewReconciler);
+        verify(issueCommentProcessor, never()).processFromSync(any(), any(), any(), any());
+        verify(issueCommentProcessor, never()).findOrCreateUser(any(), any());
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
+    }
+
     @Test
     void shouldFinishTheReadAndRecordAnInternalDiffNoteWithoutStoringIt() {
         var pages = pageDrivenService();

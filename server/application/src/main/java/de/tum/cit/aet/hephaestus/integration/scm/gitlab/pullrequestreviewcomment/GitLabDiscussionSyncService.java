@@ -633,7 +633,10 @@ public class GitLabDiscussionSyncService {
                 }
             }
 
-            // Resolve author
+            @SuppressWarnings("unchecked")
+            GitLabUserLookup authorLookup = userLookup((Map<String, Object>) noteNode.get("author"));
+            // Handled, not missed: an erased person's note is stored nowhere.
+            if (issueCommentProcessor.skipsNoteOfErasedAuthor(authorLookup, providerId)) continue;
             User author = resolveAuthor(noteNode, providerId);
 
             var noteData = new GitLabPullRequestReviewCommentProcessor.DiffNoteData(
@@ -745,6 +748,8 @@ public class GitLabDiscussionSyncService {
                                 ? noteNode.get("updatedAt").toString()
                                 : null);
 
+                // Handled, not missed: an erased person's note is stored nowhere.
+                if (issueCommentProcessor.skipsSyncedNote(syncData, providerId)) continue;
                 if (issueCommentProcessor.processFromSync(syncData, pr, providerId, scopeId) != null) {
                     generalNotes++;
                 } else {
@@ -792,11 +797,14 @@ public class GitLabDiscussionSyncService {
         return null;
     }
 
+    /** The note's author, or nobody when GitLab names an erased person, whom a sync links to nothing (#6188). */
     @SuppressWarnings("unchecked")
     @Nullable
     private User resolveAuthor(Map<String, Object> noteNode, Long providerId) {
         GitLabUserLookup author = userLookup((Map<String, Object>) noteNode.get("author"));
-        return author == null ? null : issueCommentProcessor.findOrCreateUser(author, providerId);
+        return author == null || issueCommentProcessor.isErased(author, providerId)
+                ? null
+                : issueCommentProcessor.findOrCreateUser(author, providerId);
     }
 
     private static @Nullable GitLabUserLookup userLookup(@Nullable Map<String, Object> user) {

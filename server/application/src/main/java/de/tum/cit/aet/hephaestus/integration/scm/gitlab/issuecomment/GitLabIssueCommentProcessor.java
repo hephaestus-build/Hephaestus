@@ -105,6 +105,9 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             log.warn("Skipped issue note: reason=missingData");
             return null;
         }
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
+            return null;
+        }
 
         Issue parent = issueRepository
                 .findByRepositoryIdAndNumber(
@@ -133,6 +136,9 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         EmbeddedMergeRequest embeddedMr = event.mergeRequest();
         if (attrs == null || attrs.id() == null || embeddedMr == null || embeddedMr.iid() == null) {
             log.warn("Skipped MR note: reason=missingData");
+            return null;
+        }
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
             return null;
         }
 
@@ -170,6 +176,14 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             @Nullable String createdAt,
             @Nullable String updatedAt) {}
 
+    /**
+     * Whether a sync stores no note, because GitLab names an erased person as its author. The sync counts it as handled
+     * and does not call {@link #processFromSync} (#6188).
+     */
+    public boolean skipsSyncedNote(SyncNoteData data, Long providerId) {
+        return skipsNoteOfErasedAuthor(authorOf(data), providerId);
+    }
+
     @Transactional
     @Nullable
     public IssueComment processFromSync(SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId) {
@@ -184,15 +198,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 .findById(Objects.requireNonNull(suppliedParent.getId()))
                 .orElseThrow(() -> new IllegalStateException("The comment's reviewed work no longer exists"));
 
-        User author = findOrCreateUser(
-                GitLabUserLookup.of(
-                        data.authorGlobalId(),
-                        data.authorUsername(),
-                        data.authorName(),
-                        data.authorAvatarUrl(),
-                        data.authorWebUrl(),
-                        data.authorBot()),
-                providerId);
+        User author = findOrCreateUser(authorOf(data), providerId);
 
         Optional<IssueComment> existingOpt = commentRepository.findByNativeIdAndProviderId(data.id(), providerId);
         boolean isNew = existingOpt.isEmpty();
@@ -240,7 +246,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             }
         }
 
-        if (author != null && comment.getAuthor() == null) {
+        if (author != null && replacesAuthor(author, comment.getAuthor())) {
             comment.setAuthor(author);
             changedFields.add("author");
         }
@@ -269,6 +275,16 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         }
 
         return saved;
+    }
+
+    private static GitLabUserLookup authorOf(SyncNoteData data) {
+        return GitLabUserLookup.of(
+                data.authorGlobalId(),
+                data.authorUsername(),
+                data.authorName(),
+                data.authorAvatarUrl(),
+                data.authorWebUrl(),
+                data.authorBot());
     }
 
     private @Nullable IssueComment processCommentInternal(
@@ -327,7 +343,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             comment.setUpdatedAt(parseGitLabTimestamp(attrs.updatedAt()));
         }
 
-        if (author != null && comment.getAuthor() == null) {
+        if (author != null && replacesAuthor(author, comment.getAuthor())) {
             comment.setAuthor(author);
             changedFields.add("author");
         }
