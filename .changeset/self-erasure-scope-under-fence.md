@@ -2,6 +2,5 @@
 "hephaestus": patch
 ---
 
-An account deletion can wait before it starts.
-Hephaestus can store new data for the person during that wait, such as a conversation or a provider profile.
-The deletion now erases that data itself, and its receipt counts it.
+Deleting your account now also erases a conversation or provider profile that Hephaestus stored while the deletion waited to start.
+The deletion counts that data, as it counts the rest.

@@ -72,7 +72,8 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
         var commit = new CountDownLatch(1);
         long user;
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            // A fenced writer holds the person's key and writes their first mirror row in its own transaction.
+            // A fenced writer holds the person's key and writes their first mirror row in its own transaction. A real
+            // mirror upsert takes no key; ScmRestrictedIdentitySweep covers that one.
             Future<Long> writing = executor.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
                 long written;
                 try {
@@ -111,6 +112,13 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT name IS NULL AND email IS NULL FROM \"user\" WHERE id=?", Boolean.class, user))
                 .isTrue();
+        // The request erased the row itself, so its receipt counts it.
+        assertThat(jdbc.queryForObject(
+                        "SELECT (completed_json::jsonb)->'user'->>'count' FROM person_data_request"
+                                + " WHERE (scope_json::jsonb)->>'accountId' = ?",
+                        String.class,
+                        Long.toString(account)))
+                .isEqualTo("1");
     }
 
     /**
