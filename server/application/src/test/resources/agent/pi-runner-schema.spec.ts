@@ -315,7 +315,7 @@ const introduced = {
 		},
 	],
 };
-for (const kind of ["team.board", "scm.issue"]) {
+for (const kind of ["team.board", "scm.issue", "chat.thread", "team.model"]) {
 	void test(`submit_result explains an introduced basis on ${kind}, then stores the duty basis`, async () => {
 		const replies = await replay(introduced, negative, kind);
 		assert.equal(replies.length, 2);
