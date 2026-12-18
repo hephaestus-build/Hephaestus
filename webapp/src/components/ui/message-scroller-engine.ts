@@ -57,7 +57,7 @@ export interface MessageScrollerOptions {
  *   row and the rows after it fit in the view: then at the end.
  * - **A new anchor** (a question the reader sent) scrolls to the same place. The spacer, the last child of
  *   the content, gives the answer room to grow into below it. While the anchor holds, a resize puts it
- *   back, until the reader scrolls on their own.
+ *   back, until a scroll moves it: by wheel, touch, key, focus or find in page.
  * - **Rows above** (an older page) leave what is on screen where it is.
  * - **A message to bring into view** waits for its row, also before the first page.
  *
@@ -73,6 +73,8 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 	let firstRow: HTMLElement | null = null;
 	let placed = false;
 	let anchored: HTMLElement | null = null;
+	/** Where the engine last put the anchored row: a scroll that moves it from there is the reader's. */
+	let anchorTop = 0;
 	let pendingJump: string | null = null;
 	let reference: { element: HTMLElement; top: number } | null = null;
 	let resizeFrame = 0;
@@ -156,7 +158,25 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 		setSpacer(spacerFor(target));
 		anchored = row;
 		scrollTo(target);
-		reference = { element: row, top: topOf(row) };
+		anchorTop = topOf(row);
+		reference = { element: row, top: anchorTop };
+	}
+
+	/**
+	 * Lets go of the anchor on a scroll that moved it, unless the view grew and the browser clamped the
+	 * offset to the new end. The engine's own scrolls leave the row where `anchorTo` put it, and so does
+	 * the browser's scroll anchoring when rows arrive above.
+	 */
+	function releaseOnScroll() {
+		if (anchored === null || viewport === null) {
+			return;
+		}
+		const moved = topOf(anchored) - anchorTop;
+		const clamped =
+			moved > 0 && viewport.scrollTop >= viewport.scrollHeight - viewport.clientHeight - 1;
+		if (Math.abs(moved) > 1 && !clamped) {
+			anchored = null;
+		}
 	}
 
 	function jumpTo(row: HTMLElement) {
@@ -386,12 +406,9 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 		},
 		/** Rows mounted with the scroller: the refs of the parts have attached by now. */
 		contentChanged,
-		/** The reader scrolls: by wheel, touch or key. */
-		release: () => {
-			anchored = null;
-		},
-		/** The reader scrolled: another row may be the first in view, and the room below may shrink. */
+		/** The view scrolled: the anchor may go, another row may be first in view, the room below may shrink. */
 		scrolled: () => {
+			releaseOnScroll();
 			trim();
 			remember();
 		},

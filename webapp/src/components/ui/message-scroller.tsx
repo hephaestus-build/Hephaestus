@@ -36,9 +36,6 @@ function useScroller() {
 	return scroller;
 }
 
-/** The keys that scroll a viewport, and so let go of the row the view holds. */
-const SCROLL_KEYS = new Set(["ArrowDown", "ArrowUp", "End", "Home", "PageDown", "PageUp", " "]);
-
 function MessageScrollerProvider({
 	anchorPeek = 64,
 	children,
@@ -79,9 +76,6 @@ function MessageScroller({
 function MessageScrollerViewport({
 	className,
 	children,
-	onWheel,
-	onTouchMove,
-	onKeyDown,
 	onScroll,
 	...props
 }: Omit<ComponentProps<typeof ScrollAreaViewport>, "className"> & { className?: string }) {
@@ -95,20 +89,6 @@ function MessageScrollerViewport({
 				"size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content",
 				className,
 			)}
-			onWheel={(event) => {
-				engine.release();
-				onWheel?.(event);
-			}}
-			onTouchMove={(event) => {
-				engine.release();
-				onTouchMove?.(event);
-			}}
-			onKeyDown={(event) => {
-				if (SCROLL_KEYS.has(event.key)) {
-					engine.release();
-				}
-				onKeyDown?.(event);
-			}}
 			onScroll={(event) => {
 				engine.scrolled();
 				onScroll?.(event);
