@@ -71,9 +71,8 @@ export function PriceModeEditor({
 					step={0.01}
 					value={value[key] ?? null}
 					onValueChange={(next) => set(key, next ?? undefined)}
-					required={required}
 				>
-					<NumberInputControl />
+					<NumberInputControl aria-required={required} />
 				</NumberInput>
 				{hasText(error) && <FieldError match>{error}</FieldError>}
 			</Field>

@@ -286,7 +286,7 @@ function CooldownField({
 				value={draft.trim() === "" ? null : Number(draft)}
 				onValueChange={(next) => setDraft(next === null ? "" : String(next))}
 				onValueCommit={(next) => {
-					// The commit has clamped and snapped `next`; `draft` still holds the text before it.
+					// `next` is the committed number, and `draft` may not have re-rendered with it yet.
 					const committed = cooldownSchema.safeParse(next ?? undefined);
 					if (committed.success && committed.data !== value) {
 						void policy.onUpdate({ cooldownMinutes: committed.data });
@@ -295,7 +295,10 @@ function CooldownField({
 				disabled={policy.pending}
 				className="max-w-32"
 			>
-				<NumberInputControl data-agent-confirm="Sets the minimum time between reviews of the same pull or merge request in this workspace." />
+				<NumberInputControl
+					inputMode="numeric"
+					data-agent-confirm="Sets the minimum time between reviews of the same pull or merge request in this workspace."
+				/>
 			</NumberInput>
 			<FieldDescription>
 				Minimum time between reviews of the same pull or merge request, from 0 to 1,440 minutes.

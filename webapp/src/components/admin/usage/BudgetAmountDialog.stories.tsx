@@ -66,6 +66,8 @@ export const InvalidEmptyValue = meta.story({ play: rejects("", /enter an amount
 /** Rejected in the field, not by a native browser bubble. */
 export const InvalidSubCentValue = meta.story({ play: rejects("25.005", /two decimal places/iu) });
 
+export const InvalidHalfCentValue = meta.story({ play: rejects("0.005", /two decimal places/iu) });
+
 export const InvalidNegativeValue = meta.story({ play: rejects("-5", /\$0 or more/iu) });
 
 /** The estimate rounds to whole units: to the cent beside a round `$50` it would overclaim. */

@@ -6,6 +6,8 @@ import type * as React from "react";
 
 import { cn } from "cn";
 
+const TYPED_DECIMALS = { maximumFractionDigits: 20 } satisfies Intl.NumberFormatOptions;
+
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
 /**
@@ -19,6 +21,9 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  *
  * A committed value is never changed: Enter or blur does not clamp it to `min` or `max` and does not round it to `step`, so the form can show its own error for 2000 in a field that allows 1000.
  * Leave `min` and `max` off such a field: the SDK ignores typed text outside them. Pass them only to bound the arrow, Page, Home and End keys.
+ * Without them Home and End do nothing and ArrowDown goes below 0, so the caller's validation reports it.
+ *
+ * The field shows up to 20 decimals, so what was typed stays on screen (0.0049 is not shown as 0.005). A `format` that you pass replaces this default: set `maximumFractionDigits` in it.
  *
  * Do: put it in a `Field` for the label, the description and the error. Don't: hide the unit in the placeholder.
  *
@@ -26,12 +31,14 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  */
 function NumberInput({
 	className,
+	format = TYPED_DECIMALS,
 	onValueChange,
 	...props
 }: Styled<React.ComponentProps<typeof NumberInputPrimitive>>) {
 	return (
 		<NumberInputPrimitive
 			className={cn("min-w-0", className)}
+			format={format}
 			onValueChange={(value, details) => {
 				// Committing the text would clamp it to `min` and `max` and snap it to `step`. The value
 				// that the person typed already reached the caller, whose validation says what is wrong.

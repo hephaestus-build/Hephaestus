@@ -34,7 +34,7 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Daily draft limit" });
 		await expect(field).toHaveValue("5");
-		await expect(field).toHaveAttribute("inputmode", "numeric");
+		await expect(field).toHaveAttribute("inputmode", "decimal");
 		await expect(getComputedStyle(field).borderTopColor).toBe(
 			themeColor(field, "control-edge", "border-top-color"),
 		);
@@ -93,9 +93,8 @@ export const Keyboard = meta.story({
 		await expect(field).toHaveValue("100");
 		await userEvent.clear(field);
 		await userEvent.keyboard("abc");
-		await expect(field).not.toHaveValue("abc");
+		await expect(field).toHaveValue("");
 		await userEvent.keyboard("42{Enter}");
-		await expect(field).toHaveValue("42");
 		await expect(field).toHaveValue("42");
 	},
 });
@@ -124,6 +123,10 @@ export const UnroundedIsKept = meta.story({
 		await userEvent.keyboard("25.004{Enter}");
 		await expect(field).toHaveValue("25.004");
 		await expect(args.onValueChange).toHaveBeenLastCalledWith(25.004, expect.anything());
+		await userEvent.clear(field);
+		await userEvent.keyboard("0.0049{Enter}");
+		await expect(field).toHaveValue("0.0049");
+		await expect(args.onValueChange).toHaveBeenLastCalledWith(0.0049, expect.anything());
 	},
 });
 
@@ -195,6 +198,7 @@ export const Currency = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Monthly cap" });
 		await expect(field).toHaveValue("$19.99");
+		await expect(field).toHaveAttribute("inputmode", "decimal");
 		await userEvent.clear(field);
 		await userEvent.keyboard("25.5{Enter}");
 		await expect(field).toHaveValue("$25.50");

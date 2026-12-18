@@ -230,7 +230,7 @@ function DestinationsForm({
 							disabled={pending}
 							className="w-full @md/field-group:w-56"
 						>
-							<NumberInputControl />
+							<NumberInputControl inputMode="numeric" />
 						</NumberInput>
 					</Field>
 					<Field orientation="horizontal">

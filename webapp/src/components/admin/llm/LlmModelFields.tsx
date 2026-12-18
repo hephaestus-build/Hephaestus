@@ -271,6 +271,7 @@ function TokenLimitField({ label, value, onChange, error, limit, source }: Token
 				onValueChange={(next) => onChange(next === null ? "" : String(next))}
 			>
 				<NumberInputControl
+					inputMode="numeric"
 					placeholder={
 						source && source !== "ADMIN" && limit !== undefined ? String(limit) : undefined
 					}

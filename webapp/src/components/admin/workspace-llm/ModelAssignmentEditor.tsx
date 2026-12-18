@@ -259,7 +259,7 @@ export function ModelAssignmentEditor({
 										onValueChange={(next) => setTimeoutSeconds(next === null ? "" : String(next))}
 										disabled={pending}
 									>
-										<NumberInputControl />
+										<NumberInputControl inputMode="numeric" />
 									</NumberInput>
 									{hasText(timeoutError) && <FieldError match>{timeoutError}</FieldError>}
 								</Field>
