@@ -40,6 +40,7 @@ The tool runs on the request thread, so the workspace context and the authentica
    Build the list from the Java enum when the class loads, never as a copy.
    The field's description says what each value means.
    A long list of reason codes stays a plain string. Instead, add a derived code that says what the admin can do next, such as a trial's `nextStep`.
+   A client can leave the output schema out of what its model reads. So a result that sends a code also sends its fixed sentence, such as `nextStepText`, from the same entry as the description.
    A `switch` without a `default` maps each enum value to its meaning, so a new value does not compile without one.
    `McpTrialCodes` shows both. Its map of the `ReviewWithholdings` strings is a copy, so `McpTrialCodesTest` checks that every constant has a step.
 6. **Write the description for the model that chooses the tool.**
