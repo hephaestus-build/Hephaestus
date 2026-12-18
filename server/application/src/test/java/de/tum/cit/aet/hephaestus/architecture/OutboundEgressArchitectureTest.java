@@ -171,6 +171,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    @SuppressWarnings("removal") // The rule must keep naming the deprecated class.
     void shouldKeepScmRestWritesInsideGatewaysOrExemptions() {
         for (String method : new String[] {"post", "put", "patch", "delete"}) {
             noClasses()

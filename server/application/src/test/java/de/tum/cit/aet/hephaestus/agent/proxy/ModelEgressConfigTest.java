@@ -31,6 +31,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /** The server's own clients, as the application builds them, cannot ask a model for an answer past the proxy. */
+@SuppressWarnings("removal") // The guard still covers RestTemplate, which Spring Security 7.2 reads through.
 class ModelEgressConfigTest extends BaseUnitTest {
 
     private static final String CHAT =
