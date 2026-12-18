@@ -52,3 +52,12 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           images: node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+      # The k3d legs' node images, one entry per minor.
+      - uses: ./.github/actions/pinned-images
+        if: ${{ !cancelled() }}
+        with:
+          images: docker.io/rancher/k3s:v1.37.3-k3s1@sha256:80bfd663457d6bab8f12c97a6023bd681ceca2a3e9de8279e995665a33a2b956
+      - uses: ./.github/actions/pinned-images
+        if: ${{ !cancelled() }}
+        with:
+          images: docker.io/rancher/k3s:v1.35.9-k3s1@sha256:ec9868c6a38d4e8c1869832fb5fd1eb8473c39794a0b44d2b952e7ba911951bc
