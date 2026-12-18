@@ -723,7 +723,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         return submissions.submit(
                 new Sender(workspace(), teamId, account),
                 CaptureRoute.PLUGIN_CAPTURE,
-                new Draft(itemId, BOARD, "figma-selection/1", document, "Cup return", null, null),
+                new Draft(itemId, BOARD, "figma-selection/1", document, "Cup return", null, null, null),
                 UUID.randomUUID());
     }
 

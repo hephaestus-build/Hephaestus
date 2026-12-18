@@ -31,6 +31,15 @@ export type CreateHostPairingRequest = {
 };
 
 /**
+ * The review, with the item of the team that a host opens it under.
+ */
+export type HostLatestReview = {
+	itemId: number;
+	requestedAt: string;
+	reviewId: string;
+};
+
+/**
  * An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never
  * by the node that the editor holds now, which may have changed or gone.
  */
@@ -184,6 +193,16 @@ export type HostSessionRefresh = {
 };
 
 /**
+ * The latest review that the session's account may read of the item that a source key went to
+ */
+export type HostSourceReview = {
+	/**
+	 * Absent for an unknown key, a key of another team or workspace, and a review that the account may not read: the answers are the same.
+	 */
+	latest?: HostLatestReview;
+};
+
+/**
  * Work that an editor host captured, as it sends it for a preview or a submission. The path names the team project;
  * <code>itemId</code> names an item of that team that this is the next version of, or is absent for new work.
  *
@@ -200,6 +219,10 @@ export type HostSubmissionDraft = {
 	liveLink?: string;
 	normalizer: string;
 	note?: HostSubmissionNote;
+	/**
+	 * Optional. A random key that the editor makes for this submission and keeps on the captured node, so that the node finds this item's reviews again. It names no person, team or content.
+	 */
+	sourceKey?: string;
 	title?: string;
 };
 
@@ -247,6 +270,10 @@ export type HostSubmitRequest = {
 	normalizer: string;
 	note?: HostSubmissionNote;
 	requestKey: string;
+	/**
+	 * Optional. A random key that the editor makes for this submission and keeps on the captured node, so that the node finds this item's reviews again. It names no person, team or content.
+	 */
+	sourceKey?: string;
 	title?: string;
 };
 
@@ -258,6 +285,10 @@ export type HostSubmittedVersion = {
 	expiresAt: string;
 	itemId: number;
 	sequence: number;
+	/**
+	 * The source key that the version's snapshot carries. Where an existing version already held the document, its own key, or none: the editor keeps this key on the node.
+	 */
+	sourceKey?: string;
 	submittedAt: string;
 	versionId: string;
 };
@@ -657,6 +688,59 @@ export type GetHostTeamResponses = {
 };
 
 export type GetHostTeamResponse = GetHostTeamResponses[keyof GetHostTeamResponses];
+
+export type GetHostSourceReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query: {
+		/**
+		 * The key that the submission carried
+		 */
+		source: string;
+	};
+	url: "/workspaces/{workspaceSlug}/host/teams/{teamId}/latest-review";
+};
+
+export type GetHostSourceReviewErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such team for this account (unknown-team)
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its teams and reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostSourceReviewError = GetHostSourceReviewErrors[keyof GetHostSourceReviewErrors];
+
+export type GetHostSourceReviewResponses = {
+	/**
+	 * The latest review, if any
+	 */
+	200: HostSourceReview;
+};
+
+export type GetHostSourceReviewResponse =
+	GetHostSourceReviewResponses[keyof GetHostSourceReviewResponses];
 
 export type PreviewHostSubmissionData = {
 	body: HostSubmissionDraft;

@@ -6023,6 +6023,26 @@ export const HostCoverageSchema = {
 	],
 } as const;
 
+export const HostLatestReviewSchema = {
+	type: "object",
+	description: "The review, with the item of the team that a host opens it under.",
+	properties: {
+		itemId: {
+			type: "integer",
+			format: "int64",
+		},
+		requestedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["itemId", "requestedAt", "reviewId"],
+} as const;
+
 export const HostObservationCitationSchema = {
 	type: "object",
 	description:
@@ -6384,6 +6404,19 @@ export const HostSessionRefreshSchema = {
 	required: ["accessToken", "accessTokenExpiresAt", "sessionExpiresAt"],
 } as const;
 
+export const HostSourceReviewSchema = {
+	type: "object",
+	description:
+		"The latest review that the session's account may read of the item that a source key went to",
+	properties: {
+		latest: {
+			$ref: "#/components/schemas/HostLatestReview",
+			description:
+				"Absent for an unknown key, a key of another team or workspace, and a review that the account may not read: the answers are the same.",
+		},
+	},
+} as const;
+
 export const HostSubmissionDraftSchema = {
 	type: "object",
 	description:
@@ -6411,6 +6444,12 @@ export const HostSubmissionDraftSchema = {
 		},
 		note: {
 			$ref: "#/components/schemas/HostSubmissionNote",
+		},
+		sourceKey: {
+			type: "string",
+			format: "uuid",
+			description:
+				"Optional. A random key that the editor makes for this submission and keeps on the captured node, so that the node finds this item's reviews again. It names no person, team or content.",
 		},
 		title: {
 			type: "string",
@@ -6538,6 +6577,12 @@ export const HostSubmitRequestSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		sourceKey: {
+			type: "string",
+			format: "uuid",
+			description:
+				"Optional. A random key that the editor makes for this submission and keeps on the captured node, so that the node finds this item's reviews again. It names no person, team or content.",
+		},
 		title: {
 			type: "string",
 		},
@@ -6564,6 +6609,12 @@ export const HostSubmittedVersionSchema = {
 		sequence: {
 			type: "integer",
 			format: "int32",
+		},
+		sourceKey: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The source key that the version's snapshot carries. Where an existing version already held the document, its own key, or none: the editor keeps this key on the node.",
 		},
 		submittedAt: {
 			type: "string",

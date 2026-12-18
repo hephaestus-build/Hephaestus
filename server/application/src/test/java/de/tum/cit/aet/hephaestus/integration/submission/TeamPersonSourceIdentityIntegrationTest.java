@@ -493,6 +493,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                             document,
                             "Cup return",
                             noteShared == null ? null : new Note("Why", noteShared),
+                            null,
                             null),
                     UUID.randomUUID());
         } catch (IOException e) {

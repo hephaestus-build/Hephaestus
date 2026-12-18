@@ -2,6 +2,7 @@ import { createClient } from "./api/client/index.ts";
 import {
 	createHostPairing,
 	getHostReview,
+	getHostSourceReview,
 	getHostTeam,
 	listHostTeams,
 	logoutHostSession,
@@ -14,6 +15,7 @@ import type {
 	HostReview,
 	HostReviewStarted,
 	HostSessionRefresh,
+	HostSourceReview,
 	HostSubmitRequest,
 	HostSubmittedVersion,
 	HostTeam,
@@ -175,6 +177,11 @@ function isObservation(value: unknown) {
 		value.citations.every((citation) => isRecord(citation) && isOptionalText(citation.label))
 	);
 }
+
+const isSourceReview = (value: unknown): value is HostSourceReview =>
+	isRecord(value) &&
+	(value.latest === undefined ||
+		(isRecord(value.latest) && isNumber(value.latest.itemId) && isText(value.latest.reviewId)));
 
 const isReview = (value: unknown): value is HostReview =>
 	isRecord(value) &&
@@ -942,6 +949,19 @@ export function createHostSession({
 		);
 	}
 
+	/** The latest review that the member may read of the team's item that the source key went to. */
+	async function findSourceReview({ teamId, workspaceSlug }: TeamRef, source: string) {
+		return ask(isSourceReview, async (auth, signal) =>
+			getHostSourceReview({
+				client,
+				auth,
+				signal,
+				path: { workspaceSlug, teamId },
+				query: { source },
+			}),
+		);
+	}
+
 	async function logout() {
 		const saved = tokens;
 		if (!saved || !hasConnection()) {
@@ -983,6 +1003,7 @@ export function createHostSession({
 		submitVersion,
 		requestReview,
 		readReview,
+		findSourceReview,
 		logout,
 	};
 }

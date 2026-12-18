@@ -741,6 +741,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/teams/{teamId}/latest-review",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews/{reviewId}",
 		"access": "internal"
 	},

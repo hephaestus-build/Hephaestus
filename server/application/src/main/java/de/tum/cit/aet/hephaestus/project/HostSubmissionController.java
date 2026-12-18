@@ -207,7 +207,8 @@ public class HostSubmissionController {
                 decodeDocument(request.document()),
                 request.title(),
                 note == null ? null : new Note(note.text(), note.sharedWithReview()),
-                checkedLiveLink(capture, request.liveLink()));
+                checkedLiveLink(capture, request.liveLink()),
+                request.sourceKey());
     }
 
     /** The port checks the shape of any live link; the editor's own hosts are checked here. */

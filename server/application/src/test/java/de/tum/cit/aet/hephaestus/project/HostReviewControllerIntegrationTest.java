@@ -628,6 +628,129 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldFindTheLatestReviewOfTheItemThatTheNewestKeyOfANodeWentToForEveryMemberOfTheTeam() {
+        offer();
+        UUID first = UUID.randomUUID();
+        UUID again = UUID.randomUUID();
+        var version = submit(session.accessToken(), team, null, draft(first, "7:1"));
+        var earlier = started(version.versionId());
+        // The node is submitted again: the plugin writes the new key over the old one.
+        var next = submit(session.accessToken(), team, version.itemId(), draft(again, "7:1"));
+        var latest = started(next.versionId());
+        String teammateCookie = host.signIn("host-teammate");
+        long teammate = McpAuthorizationFlow.accountId(teammateCookie);
+        memberships.createMembership(course, teammate, WorkspaceRole.MEMBER);
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                workspace(),
+                team,
+                teammate);
+        var expected = json(Map.of(
+                "latest",
+                Map.of(
+                        "itemId", version.itemId(),
+                        "reviewId", latest.reviewId(),
+                        "requestedAt", stored("SELECT created_at FROM review WHERE id = ?", latest.reviewId()))));
+
+        assertThat(next.itemId()).isEqualTo(version.itemId());
+        assertThat(latest.reviewId()).isNotEqualTo(earlier.reviewId());
+        assertThat(sourceReview(session.accessToken(), team, again)).isEqualTo(expected);
+        assertThat(sourceReview(host.pair(teammateCookie).accessToken(), team, again))
+                .isEqualTo(expected);
+    }
+
+    @Test
+    void shouldFindOnlyItsOwnItemForEachKeyOfTwoSubmissionsOfTheSameNodeId() {
+        offer();
+        UUID one = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        var first = submit(session.accessToken(), team, null, draft(one, "7:1"));
+        var firstReview = started(first.versionId());
+        var second = submit(session.accessToken(), team, null, draft(other, "7:1"));
+        var secondReview = started(second.versionId());
+
+        assertThat(first.itemId()).isNotEqualTo(second.itemId());
+        assertThat(sourceReview(session.accessToken(), team, one)
+                        .at("/latest/itemId")
+                        .asLong())
+                .isEqualTo(first.itemId());
+        assertThat(sourceReview(session.accessToken(), team, one)
+                        .at("/latest/reviewId")
+                        .asString())
+                .isEqualTo(firstReview.reviewId().toString());
+        assertThat(sourceReview(session.accessToken(), team, other)
+                        .at("/latest/itemId")
+                        .asLong())
+                .isEqualTo(second.itemId());
+        assertThat(sourceReview(session.accessToken(), team, other)
+                        .at("/latest/reviewId")
+                        .asString())
+                .isEqualTo(secondReview.reviewId().toString());
+    }
+
+    @Test
+    void shouldNeverMatchACaptureThatCarriedNoKey() {
+        offer();
+        var older = submit(session.accessToken(), team, null, draft(null, "7:1"));
+        started(older.versionId());
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM team_snapshot WHERE workspace_id = ? AND version_id = ?"
+                                + " AND source_key IS NULL",
+                        Long.class,
+                        workspace(),
+                        older.versionId()))
+                .isEqualTo(1L);
+        assertThat(sourceReview(session.accessToken(), team, UUID.randomUUID())).isEqualTo(json(Map.of()));
+    }
+
+    @Test
+    void shouldAnswerAnUnknownKeyAKeyOfAnotherTeamOrWorkspaceAndAnEndedOneWithTheSameEmptyAnswer() {
+        offer();
+        UUID key = UUID.randomUUID();
+        var version = submit(session.accessToken(), team, null, draft(key, "7:1"));
+        started(version.versionId());
+        UUID ended = UUID.randomUUID();
+        var withdrawn = submit(session.accessToken(), team, null, draft(ended, "8:1"));
+        started(withdrawn.versionId());
+        jdbc.update(
+                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE workspace_id = ? AND id = ?",
+                workspace(),
+                withdrawn.versionId());
+        // The member's own second team, in the same workspace.
+        UUID second = rows.team(workspace(), "Second", member);
+        var elsewhere = data.scenario().workspace();
+        long elsewhereId = Objects.requireNonNull(elsewhere.getId());
+        rows.teamMentoring(elsewhereId, true);
+        String strangerCookie = host.signIn("host-source-stranger");
+        long stranger = McpAuthorizationFlow.accountId(strangerCookie);
+        memberships.createMembership(elsewhere, stranger, WorkspaceRole.MEMBER);
+        UUID strangersTeam = rows.team(elsewhereId, "Elsewhere", stranger);
+        var none = sourceReview(session.accessToken(), team, UUID.randomUUID());
+
+        assertThat(none).as("no review, not null").isEqualTo(json(Map.of()));
+        assertThat(sourceReview(session.accessToken(), team, key).has("latest")).isTrue();
+        assertThat(sourceReview(session.accessToken(), second, key)).isEqualTo(none);
+        assertThat(sourceReview(
+                        host.pair(strangerCookie).accessToken(),
+                        "/workspaces/" + elsewhere.getWorkspaceSlug() + "/host/teams/" + strangersTeam,
+                        key))
+                .isEqualTo(none);
+        assertThat(sourceReview(session.accessToken(), team, ended)).isEqualTo(none);
+    }
+
+    @Test
+    void shouldRequireTheFeedbackScopeForTheLatestReviewOfASourceKey() {
+        String route = path(team) + "/latest-review?source=" + UUID.randomUUID();
+        forbidden(tokenWith(HostScope.SUBMIT.value()), HttpMethod.GET, route);
+        host.get(tokenWith(HostScope.READ_FEEDBACK.value()), route)
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
+    @Test
     void shouldRefuseAReviewRequestThatCarriesTheSessionCookie() {
         offer();
         var version = submit();
@@ -721,10 +844,24 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
 
     private Map<String, Object> draft() {
         // Each version differs, because a submission equal to the head returns the head.
-        String document = """
+        return body("""
                 {"normalizer":"figma-selection/1","elements":[\
                 {"id":"1:2","kind":"sticky","parent":null,"text":"Return the cup at counter %d"}],"limitations":[]}\
-                """.formatted(documents++);
+                """.formatted(documents++));
+    }
+
+    /** A draft of one section, as the plugin captures a selected section node, with the key it made for it. */
+    private Map<String, Object> draft(@Nullable UUID sourceKey, String section) {
+        var body = body("""
+                {"normalizer":"figma-selection/1","elements":[\
+                {"id":"%s","kind":"section","parent":null,"name":"Cup return"},\
+                {"id":"1:2","kind":"sticky","parent":"%s","text":"Return the cup at counter %d"}],"limitations":[]}\
+                """.formatted(section, section, documents++));
+        if (sourceKey != null) body.put("sourceKey", sourceKey);
+        return body;
+    }
+
+    private static Map<String, Object> body(String document) {
         var body = new HashMap<String, Object>();
         body.put("kind", "team.board");
         body.put("normalizer", "figma-selection/1");
@@ -786,6 +923,19 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody(HostReviewDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private JsonNode sourceReview(String token, UUID teamProjectId, UUID source) {
+        return sourceReview(token, path(teamProjectId), source);
+    }
+
+    private JsonNode sourceReview(String token, String teamPath, UUID source) {
+        return Objects.requireNonNull(host.get(token, teamPath + "/latest-review?source=" + source)
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
                 .returnResult()
                 .getResponseBody());
     }

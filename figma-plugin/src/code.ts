@@ -1,12 +1,10 @@
+import { DEFAULT_SIZE, panelSize, parseUiMessage, type MainMessage } from "./messages.ts";
 import {
-	DEFAULT_SIZE,
-	panelSize,
-	parseLink,
-	parseUiMessage,
-	type FeedbackLink,
-	type MainMessage,
-} from "./messages.ts";
-import { addReviewRelaunch, RELAUNCH_COMMAND } from "./node-capabilities.ts";
+	addReviewRelaunch,
+	readSourceKey,
+	RELAUNCH_COMMAND,
+	writeSourceKey,
+} from "./node-capabilities.ts";
 import { pairingLink } from "./pairing.ts";
 import { createPreviewer } from "./previewer.ts";
 import { summarizeSelection } from "./selection-summary.ts";
@@ -54,40 +52,35 @@ const showInFile = createShowInFile<SceneNode>(
 /** The node types that carry the relaunch button after a review (PLUGIN-DESIGN § 1). */
 const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
 
-const linkKey = (nodeId: string) => `hephaestus-feedback:${HEPHAESTUS_ORIGIN}:${nodeId}`;
-
 /**
  * After a review exists, the node it was for carries the relaunch button. The file never holds the feedback or where
- * it lives: this device's client storage keeps the item that the node belongs to. Both writes are optional, so a node
- * that cannot hold a button, or storage that refuses, never turns a created review into an error.
+ * it lives: Hephaestus answers which feedback a member may read. The write is optional, so a node that cannot hold a
+ * button never turns a created review into an error.
  */
-async function markReviewed({ node: id, ...link }: { node: string } & FeedbackLink) {
+async function markReviewed(id: string, source: string) {
 	try {
 		const node = await figma.getNodeByIdAsync(id);
-		if (node === null || !TAGGABLE.has(node.type)) {
-			return;
+		if (node !== null && TAGGABLE.has(node.type)) {
+			addReviewRelaunch(node);
+			writeSourceKey(node, source);
 		}
-		addReviewRelaunch(node);
-		await figma.clientStorage.setAsync(linkKey(node.id), link);
 	} catch {
-		// The button then opens the panel on the selection, as it does for a member who did not ask for the review.
+		// The review stays as it is. The member opens its feedback from the panel.
 	}
 }
 
-/** The relaunch button opens the panel on the latest feedback of the selected node, when this device knows the item. */
-async function openRelaunched() {
+/**
+ * The relaunch button opens the panel on the selected node. The panel asks Hephaestus for the latest feedback of the
+ * node's source key. A node without one, such as a copy that Figma made without its shared data, asks nothing.
+ */
+function openRelaunched() {
 	const { selection } = figma.currentPage;
 	const [node] = selection;
-	if (figma.command !== RELAUNCH_COMMAND || selection.length !== 1 || node === undefined) {
-		return;
-	}
-	try {
-		const link = parseLink(await figma.clientStorage.getAsync(linkKey(node.id)));
-		if (link !== undefined) {
-			send({ type: "feedback", link });
+	if (figma.command === RELAUNCH_COMMAND && selection.length === 1 && node !== undefined) {
+		const source = readSourceKey(node);
+		if (source !== undefined) {
+			send({ type: "relaunched", source });
 		}
-	} catch {
-		// The panel opens on the selection.
 	}
 }
 
@@ -122,7 +115,7 @@ async function saveSize(previous: Promise<void>, size: typeof DEFAULT_SIZE) {
 void restoreSize();
 figma.on("selectionchange", sendSelection);
 sendSelection();
-void openRelaunched();
+openRelaunched();
 
 const sessionStore = createClientSessionStore(
 	figma.clientStorage,
@@ -175,7 +168,7 @@ figma.ui.on("message", (value: unknown) => {
 		return;
 	}
 	if (message.type === "reviewed") {
-		void markReviewed(message);
+		void markReviewed(message.node, message.source);
 		return;
 	}
 	const { selection } = figma.currentPage;

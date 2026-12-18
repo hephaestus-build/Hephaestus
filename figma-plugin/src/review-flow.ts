@@ -1,7 +1,12 @@
-import type { HostReview, HostSubmitRequest, HostTeam, HostTeamItem } from "./api/types.gen.ts";
+import type {
+	HostLatestReview,
+	HostReview,
+	HostSubmitRequest,
+	HostTeam,
+	HostTeamItem,
+} from "./api/types.gen.ts";
 import type { SelectionDocument } from "./capture.ts";
 import type { Answer, HostSession, Problem } from "./host-session.ts";
-import type { FeedbackLink } from "./messages.ts";
 
 export const NEW_WORK = "new";
 const BOARD_KIND = "team.board";
@@ -13,10 +18,10 @@ const UNREACHABLE: Problem = { status: 0 };
 
 type TeamRef = Pick<HostTeam, "teamId" | "workspaceSlug">;
 
-/** The four calls of the host session that this flow makes. `undefined` means the session ended. */
+/** The calls of the host session that this flow makes. `undefined` means the session ended. */
 export type ReviewSession = Pick<
 	HostSession,
-	"getTeam" | "submitVersion" | "requestReview" | "readReview"
+	"getTeam" | "submitVersion" | "requestReview" | "readReview" | "findSourceReview"
 >;
 
 export interface Choice {
@@ -58,13 +63,10 @@ export interface PreviewToSend {
 	root?: string;
 }
 
-/** A review that exists now, for the node that the preview came from. */
-export type ReviewedNode = FeedbackLink & { node: string };
-
-/** The submission that a review belongs to: its item, and the node it came from. */
-interface Origin {
-	itemId: number;
-	root?: string;
+/** A review that exists now, for the node that the preview came from, and the key that the submission carried. */
+export interface ReviewedNode {
+	node: string;
+	source: string;
 }
 
 interface Options {
@@ -168,13 +170,22 @@ interface SubmittedNodes {
 	nodes: Map<string, string>;
 }
 
+/**
+ * @param found when the review was asked for, for a review that the file's button found. The node can be one of
+ *     another file with the same id, so the heading names the reviewed work and never says that it is this node's.
+ */
 function resultLines(
 	review: HostReview,
 	title: string,
 	submitted: SubmittedNodes | undefined,
+	found: string | undefined,
 ): Line[] {
+	const heading =
+		found === undefined
+			? `Review of ${title}, version ${review.sequence}`
+			: `Latest review of ${title}, ${timeText(found)}`;
 	const lines: Line[] = [
-		{ tag: "h2", text: `Review of ${title}, version ${review.sequence}` },
+		{ tag: "h2", text: heading },
 		{ tag: "p", text: review.statusText },
 		{ tag: "p", text: review.audienceText },
 	];
@@ -236,13 +247,12 @@ function resultLines(
 
 const titleOf = (item: HostTeamItem | undefined) => item?.title ?? "Untitled work";
 
+const timeText = (time: string) =>
+	new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 /** The time tells items with the same title apart. The panel sends no title. */
 function itemLabel(item: HostTeamItem) {
-	const sent = new Date(item.newestSubmittedAt).toLocaleString(undefined, {
-		dateStyle: "medium",
-		timeStyle: "short",
-	});
-	return `New version of ${titleOf(item)} (version ${item.newestSequence}, ${sent})`;
+	return `New version of ${titleOf(item)} (version ${item.newestSequence}, ${timeText(item.newestSubmittedAt)})`;
 }
 
 export function createReviewFlow({
@@ -270,15 +280,17 @@ export function createReviewFlow({
 	/** The sentence about a team that Hephaestus no longer lists. It stays when the new team list arrives. */
 	let gone = "";
 	let retry:
-		| { kind: "review"; versionId: string; sequence: number; origin: Origin }
+		| { kind: "review"; versionId: string; sequence: number; mark: ReviewedNode | undefined }
 		| { kind: "items" }
 		| undefined;
-	let open: { reviewId: string; review?: HostReview } | undefined;
+	/** `found` is when the review was asked for, if the file's button found it. */
+	let open: { reviewId: string; review?: HostReview; found?: string } | undefined;
 	/**
-	 * One per intended submission. A retry of the same document, team and target keeps it, also after the member
-	 * connects again: the reply can be lost together with the session.
+	 * One per intended submission, with the source key that it offers for a new version. A retry of the same document,
+	 * team and target keeps both, also after the member connects again: the reply can be lost together with the
+	 * session.
 	 */
-	let attempt: { key: string; fingerprint: string } | undefined;
+	let attempt: { key: string; source: string; fingerprint: string } | undefined;
 	/** Cancels a submission that is not sent yet once the preview is no longer the one the member approved. */
 	let approved = new AbortController();
 	/** Ends everything started for the current team: requests that answer after it ended are ignored. */
@@ -287,8 +299,8 @@ export function createReviewFlow({
 
 	const chosenItem = () => items.find(({ itemId }) => String(itemId) === target);
 
-	/** The feedback that the file's relaunch button asked for. It waits for the member's teams. */
-	let wanted: FeedbackLink | undefined;
+	/** The source key of the node whose relaunch button opened the panel. It waits for the member's teams. */
+	let wanted: string | undefined;
 
 	function view(): ReviewView {
 		const ready = team !== undefined && preview !== undefined && !preview.tooLarge;
@@ -332,6 +344,7 @@ export function createReviewFlow({
 							shown,
 							titleOf(items.find(({ itemId }) => itemId === shown.itemId)),
 							submitted,
+							open?.found,
 						),
 		};
 	}
@@ -439,19 +452,34 @@ export function createReviewFlow({
 	}
 
 	/**
-	 * The same steps as the member's own: choose the team, choose the item, then "Show latest feedback". It stops
-	 * quietly where they would stop: no such team or item, or an item without a review that the member may read.
+	 * Asks Hephaestus for the latest feedback of the item that the node's key went to, then takes the member's own
+	 * steps: choose the team, choose the item, then open the review. Hephaestus finds a key only in the team that its
+	 * submission went to, so the panel asks the member's teams in turn. Each answers the same for no review and for one
+	 * that the member may not read, so without one the panel stays on the selection and says nothing.
 	 */
 	async function openWanted() {
-		const link = wanted;
-		if (link === undefined || teams === undefined) {
+		const source = wanted;
+		if (source === undefined || teams === undefined) {
 			return;
 		}
 		wanted = undefined;
-		const next = teams.find(
-			(entry) => entry.workspaceSlug === link.workspaceSlug && entry.teamId === link.teamId,
-		);
-		if (next === undefined || busy) {
+		// A team that the member chooses meanwhile ends the scope, so their choice wins. A sign-out ends it too.
+		const { signal } = scope;
+		for (const next of teams) {
+			const answer = await ask(signal, async () => session.findSourceReview(next, source));
+			if (answer === undefined) {
+				return;
+			}
+			const latest = answer.ok ? answer.value.latest : undefined;
+			if (latest !== undefined) {
+				await openFound(next, latest);
+				return;
+			}
+		}
+	}
+
+	async function openFound(next: HostTeam, latest: HostLatestReview) {
+		if (busy) {
 			return;
 		}
 		const same = team !== undefined && teamValue(team) === teamValue(next);
@@ -463,10 +491,9 @@ export function createReviewFlow({
 		if (!(await loadItems(same))) {
 			return;
 		}
-		const item = items.find(({ itemId }) => itemId === link.itemId);
-		if (item?.latestReview !== undefined) {
-			target = String(item.itemId);
-			await openReview(next, item.latestReview.reviewId);
+		if (items.some(({ itemId }) => itemId === latest.itemId)) {
+			target = String(latest.itemId);
+			await openReview(next, latest.reviewId, latest.requestedAt);
 		}
 	}
 
@@ -511,14 +538,15 @@ export function createReviewFlow({
 	}
 
 	/** Shows the review at once, then reads it again until the window ends. Resolves after the first read. */
-	async function openReview(chosen: HostTeam, reviewId: string) {
+	async function openReview(chosen: HostTeam, reviewId: string, found?: string) {
 		stopWatching();
 		const own = new AbortController();
 		watching = own;
 		const signal = AbortSignal.any([scope.signal, own.signal]);
 		const startedAt = now();
 		// Reading the same review again keeps what it shows until the answer arrives.
-		open = open?.reviewId === reviewId ? open : { reviewId };
+		open =
+			open?.reviewId === reviewId ? open : { reviewId, ...(found === undefined ? {} : { found }) };
 		message = "Reading the review…";
 		emit();
 		let extra = await readOnce(chosen, reviewId, signal);
@@ -550,7 +578,7 @@ export function createReviewFlow({
 		chosen: HostTeam,
 		versionId: string,
 		sequence: number,
-		origin: Origin,
+		mark: ReviewedNode | undefined,
 	) {
 		const { signal } = scope;
 		message = "Asking Hephaestus for the review…";
@@ -562,13 +590,8 @@ export function createReviewFlow({
 		}
 		busy = false;
 		if (answer.ok) {
-			if (origin.root !== undefined) {
-				reviewed({
-					node: origin.root,
-					workspaceSlug: chosen.workspaceSlug,
-					teamId: chosen.teamId,
-					itemId: origin.itemId,
-				});
+			if (mark !== undefined) {
+				reviewed(mark);
 			}
 			await openReview(chosen, answer.value.reviewId);
 			return;
@@ -578,9 +601,18 @@ export function createReviewFlow({
 			teamGone(chosen.teamName, stored);
 			return;
 		}
-		retry = { kind: "review", versionId, sequence, origin };
+		retry = { kind: "review", versionId, sequence, mark };
 		message = `${stored}${reviewRefusalText(answer.problem)} Select Try again to ask for the review.`;
 		emit();
+	}
+
+	/** The keys of this intended submission. Only one section, frame or table can keep a source key. */
+	function intend(chosen: HostTeam, document: string, root: string | undefined) {
+		const fingerprint = JSON.stringify([teamValue(chosen), target, document]);
+		if (attempt?.fingerprint !== fingerprint) {
+			attempt = { key: newKey(), source: newKey(), fingerprint };
+		}
+		return { key: attempt.key, source: root === undefined ? undefined : attempt.source };
 	}
 
 	async function submit() {
@@ -601,15 +633,13 @@ export function createReviewFlow({
 		message = "Sending your preview to Hephaestus…";
 		emit();
 		const document = encode(sending.document);
-		const fingerprint = JSON.stringify([teamValue(chosen), target, document]);
-		if (attempt?.fingerprint !== fingerprint) {
-			attempt = { key: newKey(), fingerprint };
-		}
+		const { key, source } = intend(chosen, document, sending.root);
 		const body: HostSubmitRequest = {
-			requestKey: attempt.key,
+			requestKey: key,
 			kind: BOARD_KIND,
 			normalizer: sending.document.normalizer,
 			document,
+			...(source === undefined ? {} : { sourceKey: source }),
 			...(target === NEW_WORK ? {} : { itemId: Number(target) }),
 		};
 		const answer = await ask(signal, async () => session.submitVersion(chosen, body, cancel));
@@ -644,7 +674,13 @@ export function createReviewFlow({
 			return;
 		}
 		attempt = undefined;
-		const { itemId, versionId, sequence, submittedAt } = answer.value;
+		const { itemId, versionId, sequence, submittedAt, sourceKey } = answer.value;
+		// The node keeps the key of the stored snapshot. An unchanged document returns the version that already held it,
+		// with that version's own key, so the node never holds a key that no snapshot carries.
+		const mark =
+			sending.root === undefined || sourceKey === undefined
+				? undefined
+				: { node: sending.root, source: sourceKey };
 		submitted = {
 			versionId,
 			// A cell is part of its table, not a selectable Figma node.
@@ -666,7 +702,7 @@ export function createReviewFlow({
 			];
 		}
 		target = String(itemId);
-		await startReview(chosen, versionId, sequence, { itemId, root: sending.root });
+		await startReview(chosen, versionId, sequence, mark);
 		if (!signal.aborted && gone === "") {
 			// The newest version of each item has moved on.
 			void loadItems(true);
@@ -708,9 +744,9 @@ export function createReviewFlow({
 			void openWanted();
 		},
 
-		/** The relaunch button of a node: opens its latest feedback, once the member is connected. */
-		showFeedback(link: FeedbackLink) {
-			wanted = link;
+		/** The relaunch button of a node with a source key: opens its latest feedback, once the member is connected. */
+		showFeedback(source: string) {
+			wanted = source;
 			void openWanted();
 		},
 
@@ -765,7 +801,7 @@ export function createReviewFlow({
 				return;
 			}
 			busy = true;
-			await startReview(chosen, retry.versionId, retry.sequence, retry.origin);
+			await startReview(chosen, retry.versionId, retry.sequence, retry.mark);
 		},
 
 		async showLatest() {

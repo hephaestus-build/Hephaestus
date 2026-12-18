@@ -77,6 +77,7 @@ import type {
 	GetFirstAgreementResponse,
 	GetHostPairingResponse,
 	GetHostReviewResponse,
+	GetHostSourceReviewResponse,
 	GetHostTeamResponse,
 	GetIntegrationCatalogResponse,
 	GetItemFactsResponse,
@@ -2034,6 +2035,25 @@ const hostTeamDetailSchemaResponseTransformer = (data: any) => {
 
 export const getHostTeamResponseTransformer = async (data: any): Promise<GetHostTeamResponse> => {
 	data = hostTeamDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostLatestReviewSchemaResponseTransformer = (data: any) => {
+	data.requestedAt = new Date(data.requestedAt);
+	return data;
+};
+
+const hostSourceReviewSchemaResponseTransformer = (data: any) => {
+	if (data.latest) {
+		data.latest = hostLatestReviewSchemaResponseTransformer(data.latest);
+	}
+	return data;
+};
+
+export const getHostSourceReviewResponseTransformer = async (
+	data: any,
+): Promise<GetHostSourceReviewResponse> => {
+	data = hostSourceReviewSchemaResponseTransformer(data);
 	return data;
 };
 
