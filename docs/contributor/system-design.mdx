@@ -251,7 +251,9 @@ The snapshot records one revision. The push gate compares both revisions with th
   Two nested types in one file count separately. A named interface on one type does not expose the other.
 - `allowed` and `debt` count distinct referenced source files per caller file and pair of target owners.
   Both counts can only fall or stay the same. See `scripts/lib/server-ownership.ts` for the target directions and the most specific path rules.
-- `repository` counts calls to mutation methods on named repository variables across owners.
+- `repository` counts direct calls on repository variables across owners. It checks each repository for methods with
+  `@Modifying`, derived delete and remove methods, and standard Spring Data write operations such as `save`.
+  The check uses method names. It cannot distinguish overloaded signatures.
   `sql` counts literal writes to another owner's mapped table. Both counts can only fall or stay the same.
 
 An absent pair has count zero. The source check recognizes imports and fully qualified references to inlined constants.

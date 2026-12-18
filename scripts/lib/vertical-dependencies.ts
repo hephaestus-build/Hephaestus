@@ -83,9 +83,44 @@ const table = /@(?:Table|JoinTable|CollectionTable)\s*\(\s*name\s*=\s*"(?:\\")?(
 const tokens = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu;
 const write =
 	/\b(?:insert\s+into|delete\s+from|merge\s+into|update(?=\s+[^;]{1,120}?\s+set\b))\s+(?:public\.)?(?:\\?")?(?<table>\w+)/giu;
-const receiver = /\b(?<type>\w+Repository)\s+(?<variable>\w+)\b/gu;
-const mutation =
-	/\b(?<variable>\w+)\s*\.\s*(?<method>(?:save|delete|update|upsert|insert|remove|purge|replace|mark|clear|flush|claim|record|set|touch)\w*)\s*\(/gu;
+const springRepository = /\binterface\s+\w+\s+extends\s+[\w.]*Repository\s*</u;
+const receiver = /\b(?<type>(?:\w+\.)*[A-Z]\w*)\s+(?<variable>\w+)\b/gu;
+const call = /\b(?<variable>\w+)\s*\.\s*(?<method>\w+)\s*\(/gu;
+// Inherited CRUD methods have no declaration in the application's source.
+const springWrites = [
+	"save",
+	"saveAll",
+	"saveAndFlush",
+	"saveAllAndFlush",
+	"flush",
+	"delete",
+	"deleteById",
+	"deleteAll",
+	"deleteAllById",
+	"deleteInBatch",
+	"deleteAllInBatch",
+	"deleteAllByIdInBatch",
+];
+const modifying =
+	/@(?:org\.springframework\.data\.jpa\.repository\.)?Modifying\b[^;]*?\b(?:int|Integer|void|Void)\s+(?<method>\w+)\s*\(/gu;
+const derivedDelete = /\s(?<method>(?:delete|remove)(?:[A-Z]\w*)?By[A-Z_]\w*)\s*\(/gu;
+
+interface Repository {
+	readonly owner: string;
+	readonly writes: ReadonlySet<string>;
+}
+
+function repositoryWrites(code: string): Set<string> {
+	const methods = new Set(springWrites);
+	for (const pattern of [modifying, derivedDelete]) {
+		for (const [, method] of code.matchAll(pattern)) {
+			if (method !== undefined) {
+				methods.add(method);
+			}
+		}
+	}
+	return methods;
+}
 
 const named = /@(?:org\.springframework\.modulith\.)?NamedInterface\b/u;
 const declarations =
@@ -139,6 +174,7 @@ export function verticalCounts(files: readonly JavaSource[]): Map<string, number
 	const packages = new Map<string, string>();
 	const modules = new Map<string, string>();
 	const exposed = new Set<string>();
+	const repositories = new Map<string, Repository>();
 	const tables = new Map<string, string>();
 	const counts = new Map<string, number>();
 	const hit = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -170,27 +206,33 @@ export function verticalCounts(files: readonly JavaSource[]): Map<string, number
 		} else {
 			packages.set(name, pkg);
 			indexTypes(code, pkg, packages, exposed);
+			if (springRepository.test(code) || /@(?:[\w.]+\.)?Modifying\b/u.test(code)) {
+				repositories.set(name, { owner, writes: repositoryWrites(code) });
+			}
 		}
 		return { source: code, name, owner, pkg, literals };
 	});
 	const index = { modules, exposed, counts, owners, packages, hit };
 	for (const file of sources) {
-		const imported = countReferences(file, index);
+		const aliases = countReferences(file, index);
 		const { source, owner, pkg, literals } = file;
-		const repositories = new Map<string, string>();
+		const variables = new Map<string, Repository>();
 		for (const [, name, variable] of source.matchAll(receiver)) {
 			if (name === undefined || variable === undefined) {
 				continue;
 			}
-			const other = imported.get(name) ?? owners.get(`${pkg}.${name}`);
-			if (other !== undefined && other !== owner) {
-				repositories.set(variable, other);
+			const type = name.startsWith(prefix) ? name : (aliases.get(name) ?? `${pkg}.${name}`);
+			const repository = repositories.get(type);
+			if (repository !== undefined && repository.owner !== owner) {
+				variables.set(variable, repository);
 			}
 		}
-		for (const [, variable, method] of source.matchAll(mutation)) {
-			const other = repositories.get(variable ?? "");
-			if (typeof other === "string" && method !== undefined) {
-				hit(`repository ${owner} -> ${other} ${method}`);
+		if (variables.size > 0) {
+			for (const [, variable, method] of source.matchAll(call)) {
+				const repository = variables.get(variable ?? "");
+				if (repository !== undefined && method !== undefined && repository.writes.has(method)) {
+					hit(`repository ${owner} -> ${repository.owner} ${method}`);
+				}
 			}
 		}
 		for (const literal of literals) {
@@ -266,7 +308,6 @@ function countReferences(
 	const { modules, owners, packages, hit } = index;
 	const { source, owner, pkg } = file;
 	const from = enclosing(modules, pkg);
-	const imported = new Map<string, string>();
 	const aliases = new Map<string, string>();
 	const destinations = new Set<string>();
 	// Java accepts whitespace or a comment on either side of a dot.
@@ -289,7 +330,6 @@ function countReferences(
 		if (statement !== undefined && type === target) {
 			const simple = type.slice(type.lastIndexOf(".") + 1);
 			aliases.set(simple, type);
-			imported.set(simple, other);
 		}
 		countModuleLink(index, file.name, from, type, targetPackage, statement !== undefined);
 		if (
@@ -307,7 +347,7 @@ function countReferences(
 			hit(`${kind} ${owner} -> ${other}`);
 		}
 	}
-	return imported;
+	return aliases;
 }
 export function growth(
 	previous: ReadonlyMap<string, number>,

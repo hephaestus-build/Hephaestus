@@ -39,7 +39,11 @@ void test("source links include inlined constants, internal imports, repository 
 	const counts = verticalCounts([
 		{ relative: "workspace/package-info.java", source: "@ApplicationModule" },
 		{ relative: "account/package-info.java", source: "@ApplicationModule" },
-		{ relative: "account/db/PersonRepository.java", source: '@Table(name = "person")' },
+		{
+			relative: "account/db/PersonRepository.java",
+			source:
+				'@Table(name = "person") interface PersonRepository extends JpaRepository<Person, Long> {}',
+		},
 		{
 			relative: "workspace/Entry.java",
 			source: [
@@ -57,6 +61,76 @@ void test("source links include inlined constants, internal imports, repository 
 	assert.equal(counts.get("allowed workspaces -> accounts"), 1);
 	assert.equal(counts.get("repository workspaces -> accounts save"), 1);
 	assert.equal(counts.get("sql workspaces -> accounts person"), 1);
+});
+
+function repositoryCalls(calls: string): Map<string, number> {
+	return verticalCounts([
+		{
+			relative: "workspace/Sync.java",
+			source: `import de.tum.cit.aet.hephaestus.account.db.ChangeRepository;
+				import de.tum.cit.aet.hephaestus.account.db.ReadRepository;
+				class Sync {
+					ChangeRepository changes;
+					ReadRepository reads;
+					void sync() { ${calls} }
+				}`,
+		},
+		{
+			relative: "account/db/ChangeRepository.java",
+			source: `interface ChangeRepository extends JpaRepository<Change, Long> {
+				@Modifying(clearAutomatically = true)
+				@Transactional
+				@Query(value = "UPDATE git_commit SET author_id = 1", nativeQuery = true)
+				int bulkUpdateAuthorIdByEmail(String email);
+				@Query("UPDATE Issue i SET i.deleted = true")
+				@org.springframework.data.jpa.repository.Modifying
+				void tombstoneIssueOfNativeId(long id);
+				long deleteAllByOwnerId(long id);
+				void removeByOwnerId(long id);
+			}`,
+		},
+		{
+			relative: "account/db/ReadRepository.java",
+			source: `interface ReadRepository extends Repository<Change, Long> {
+				// @Modifying
+				int bulkUpdateAuthorIdByEmail(String email);
+				@Query("SELECT c FROM Change c WHERE c.updated = true")
+				List<Change> updatedChanges();
+			}`,
+		},
+	]);
+}
+
+for (const method of ["bulkUpdateAuthorIdByEmail", "tombstoneIssueOfNativeId"]) {
+	void test(`an existing @Modifying declaration catches a new ${method} call`, () => {
+		const before = repositoryCalls("reads.bulkUpdateAuthorIdByEmail(email);");
+		assert.equal(
+			before.get("repository workspaces -> accounts bulkUpdateAuthorIdByEmail"),
+			undefined,
+		);
+		const after = repositoryCalls(
+			`reads.bulkUpdateAuthorIdByEmail(email); changes.${method}(value);`,
+		);
+		assert.deepEqual(growth(before, after), [
+			`repository workspaces -> accounts ${method} grew from 0 to 1`,
+		]);
+	});
+}
+
+void test("repository writes include inherited save and derived deletes but exclude a read with a write prefix", () => {
+	const before = repositoryCalls("changes.save(row);");
+	const after = repositoryCalls(`
+		changes.save(row);
+		changes.save(next);
+		changes.deleteAllByOwnerId(id);
+		changes.removeByOwnerId(id);
+		reads.updatedChanges();
+	`);
+	assert.deepEqual(growth(before, after), [
+		"repository workspaces -> accounts save grew from 1 to 2",
+		"repository workspaces -> accounts deleteAllByOwnerId grew from 0 to 1",
+		"repository workspaces -> accounts removeByOwnerId grew from 0 to 1",
+	]);
 });
 
 void test("a qualified constant restores the reverse link even without an import", () => {
