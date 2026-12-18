@@ -21454,7 +21454,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Update workspace Personal Access Token
+      summary: Update the workspace Personal Access Token
       tags:
       - workspace
   /workspaces/{workspaceSlug}/users:

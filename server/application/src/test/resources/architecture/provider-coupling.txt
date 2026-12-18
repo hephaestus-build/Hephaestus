@@ -130,6 +130,8 @@ de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java 
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java OUTLINE x2
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
+de/tum/cit/aet/hephaestus/integration/core/connection/PatWorkspaceService.java GITHUB x3 | Moved with the PAT flow from WorkspaceService and WorkspaceSettingsService; a PAT connects GitHub or GitLab.
+de/tum/cit/aet/hephaestus/integration/core/connection/PatWorkspaceService.java GITLAB x8 | Moved with the PAT flow from WorkspaceService and WorkspaceSettingsService; a PAT connects GitHub or GitLab.
 de/tum/cit/aet/hephaestus/integration/core/connection/identity/GitLabWorkspaceInstance.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderOAuthExchangeRepairs.java SLACK x5
 de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderResourceRegistrations.java GITLAB x3
@@ -231,10 +233,6 @@ de/tum/cit/aet/hephaestus/workspace/WorkspaceQueryService.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspace/WorkspaceQueryService.java GITLAB x1
 de/tum/cit/aet/hephaestus/workspace/WorkspaceRepository.java GITHUB x2
 de/tum/cit/aet/hephaestus/workspace/WorkspaceRepository.java GITLAB x1
-de/tum/cit/aet/hephaestus/workspace/WorkspaceService.java GITHUB x2
-de/tum/cit/aet/hephaestus/workspace/WorkspaceService.java GITLAB x7
-de/tum/cit/aet/hephaestus/workspace/WorkspaceSettingsService.java GITHUB x1
-de/tum/cit/aet/hephaestus/workspace/WorkspaceSettingsService.java GITLAB x1
 de/tum/cit/aet/hephaestus/workspace/adapter/WorkspaceEventSubscriptions.java FIGMA x2 | A member grant supplies no workspace event subscription.
 de/tum/cit/aet/hephaestus/workspace/adapter/WorkspaceEventSubscriptions.java GITHUB x3
 de/tum/cit/aet/hephaestus/workspace/adapter/WorkspaceEventSubscriptions.java GITLAB x2

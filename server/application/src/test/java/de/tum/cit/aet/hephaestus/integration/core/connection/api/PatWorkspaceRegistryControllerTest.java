@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspace;
+package de.tum.cit.aet.hephaestus.integration.core.connection.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -10,9 +10,15 @@ import de.tum.cit.aet.hephaestus.core.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.integration.core.connection.PatWorkspaceService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceProperties;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspace.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspace.dto.WorkspaceDTO;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCreation.Created;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -34,15 +40,15 @@ import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 @Tag("unit")
-class WorkspaceRegistryControllerTest {
+class PatWorkspaceRegistryControllerTest {
 
     @Mock
-    private WorkspaceService workspaceService;
+    private PatWorkspaceService patWorkspaceService;
 
     @Mock
     private WorkspaceQueryService workspaceQueryService;
 
-    private WorkspaceRegistryController controller;
+    private PatWorkspaceRegistryController controller;
 
     @BeforeEach
     void setUp() {
@@ -63,7 +69,7 @@ class WorkspaceRegistryControllerTest {
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        verifyNoInteractions(workspaceService);
+        verifyNoInteractions(patWorkspaceService);
     }
 
     @Test
@@ -73,7 +79,7 @@ class WorkspaceRegistryControllerTest {
         var workspace = new Workspace();
         workspace.setWorkspaceSlug(Objects.requireNonNull(request.workspaceSlug()));
         var dto = mock(WorkspaceDTO.class);
-        when(workspaceService.createWorkspaceWithInitialization(request)).thenReturn(workspace);
+        when(patWorkspaceService.createWorkspace(request)).thenReturn(new Created(1L, workspace));
         when(workspaceQueryService.toWorkspaceDTO(workspace)).thenReturn(dto);
         var servletRequest = new MockHttpServletRequest("POST", "/workspaces");
         servletRequest.setScheme("http");
@@ -87,11 +93,11 @@ class WorkspaceRegistryControllerTest {
         assertThat(response.getHeaders().getLocation()).hasPath("/api/workspaces/test-workspace");
     }
 
-    private WorkspaceRegistryController controller(WorkspaceProperties.CreationPolicy policy) {
-        return new WorkspaceRegistryController(
+    private PatWorkspaceRegistryController controller(WorkspaceProperties.CreationPolicy policy) {
+        return new PatWorkspaceRegistryController(
                 mock(AdminPasskeyAccess.class),
                 new PublicApiUrls(AuthPropertiesFixture.defaults()),
-                workspaceService,
+                patWorkspaceService,
                 workspaceQueryService,
                 new WorkspaceProperties(false, null, false, null, policy));
     }

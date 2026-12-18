@@ -7,7 +7,7 @@ import { updateTokenResponseTransformer } from "../transformers.gen.js";
 import type { UpdateTokenData, UpdateTokenErrors, UpdateTokenResponses } from "../types.gen.js";
 
 /**
- * Update workspace Personal Access Token
+ * Update the workspace Personal Access Token
  */
 export const updateToken = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateTokenData, ThrowOnError>,

@@ -6,13 +6,11 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceFeatures;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
 import java.util.HexFormat;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Audit snapshots for workspace-administration changes. Records carry no secrets — a token rotation
- * snapshots only that a token is set, never its value.
+ * Audit snapshots for workspace-administration changes. Records carry no secrets.
  */
 public final class WorkspaceAuditSnapshots {
 
@@ -38,12 +36,6 @@ public final class WorkspaceAuditSnapshots {
     public record VisibilitySnapshot(
             @Nullable Boolean publicActivityEnabled, boolean allowSearchEngines, boolean contributorsWithoutAccount)
             implements ConfigAuditSnapshot {}
-
-    /** Presence of a stored SCM token — never the token itself. */
-    public record TokenSnapshot(
-            boolean tokenSet,
-            @Nullable String providerKind,
-            @Nullable Instant rotatedAt) implements ConfigAuditSnapshot {}
 
     /** Whether the workspace has its own support resources, and the SHA-256 of the text: never the text itself. */
     public record SupportResourcesSnapshot(

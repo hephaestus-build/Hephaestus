@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspace.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.workspace.dto.UpdateWorkspacePublicActivityRequestDTO;
 import de.tum.cit.aet.hephaestus.workspace.dto.UpdateWorkspaceStatusRequestDTO;
-import de.tum.cit.aet.hephaestus.workspace.dto.UpdateWorkspaceTokenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspace.dto.WorkspaceDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -79,20 +78,6 @@ public class WorkspaceController {
     public ResponseEntity<Void> purgeWorkspace(WorkspaceContext workspaceContext) {
         workspaceLifecycleService.purgeWorkspace(workspaceContext);
         return ResponseEntity.noContent().build();
-    }
-
-    @PatchMapping("/token")
-    @Operation(summary = "Update workspace Personal Access Token")
-    @ApiResponse(
-            responseCode = "200",
-            description = "Workspace updated",
-            content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
-    @RequireAtLeastWorkspaceAdmin
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_TOKEN")
-    public ResponseEntity<WorkspaceDTO> updateToken(
-            WorkspaceContext workspaceContext, @Valid @RequestBody UpdateWorkspaceTokenRequestDTO request) {
-        Workspace workspace = workspaceService.updateToken(workspaceContext, request.personalAccessToken());
-        return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
     }
 
     public record PublicActivityWorkspaceSettingsDTO(

@@ -247,15 +247,14 @@ CompletableFuture.runAsync(
 
 ## Global Routes
 
-Routes that do not belong to a specific workspace (like `/workspaces` listing or creation) stay in a plain `@RestController`:
+Routes that do not belong to a specific workspace stay in a plain `@RestController`.
+Examples are the `/workspaces` listing and workspace creation.
+Connections owns the creation route in `PatWorkspaceRegistryController`, because a personal access token connects the new workspace:
 
 ```java
 @RestController
 @RequestMapping("/workspaces")
 public class WorkspaceRegistryController {
-
-    @PostMapping
-    public WorkspaceDTO create(@RequestBody CreateWorkspaceDTO dto) { ... }
 
     @GetMapping
     public List<WorkspaceListItemDTO> list() { ... }

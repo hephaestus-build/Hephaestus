@@ -1,0 +1,298 @@
+package de.tum.cit.aet.hephaestus.integration.core.connection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.integration.core.connection.identity.GitLabWorkspaceInstance;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SelectedRepositoryVerifier;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.CurrentAccountUsers;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.RepositorySelection;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceQueryService;
+import de.tum.cit.aet.hephaestus.workspace.dto.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCreation;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCreation.Created;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCreation.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCreation.NewWorkspace;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.LongSupplier;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+@Tag("unit")
+@ExtendWith(MockitoExtension.class)
+class PatWorkspaceServiceTest extends BaseUnitTest {
+
+    private static final String KEY = "0123456789abcdef0123456789abcdef";
+    private static final String GITLAB = "https://gitlab.example.com";
+
+    @Mock
+    private WorkspaceCreation workspaceCreation;
+
+    @Mock
+    private WorkspaceQueryService workspaceQueries;
+
+    @Mock
+    private MembershipService membershipService;
+
+    @Mock
+    private CurrentAccountUsers currentAccountUsers;
+
+    @Mock
+    private GitLabWorkspaceInstance gitLabWorkspaceInstance;
+
+    @Mock
+    private SelectedRepositoryVerifier gitLabVerifier;
+
+    @Mock
+    private ConnectionService connectionService;
+
+    @Mock
+    private ConfigAuditPort configAudit;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
+    private PatWorkspaceService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new PatWorkspaceService(
+                workspaceCreation,
+                workspaceQueries,
+                membershipService,
+                currentAccountUsers,
+                gitLabWorkspaceInstance,
+                List.of(gitLabVerifier),
+                connectionService,
+                configAudit,
+                Clock.fixed(Instant.parse("2026-09-05T08:00:00Z"), ZoneOffset.UTC),
+                eventPublisher,
+                transactionManager);
+    }
+
+    /** Re-entering a token is the way out for one the server cannot read, so it must not read it. */
+    @Test
+    void shouldRotateATokenWithoutReadingTheOldOne() {
+        Workspace workspace = TestEntities.workspace(7L, "acme");
+        Connection connection = new Connection(
+                workspace, IntegrationKind.GITHUB, "acme", new ConnectionConfig.GitHubPatConfig("x", "x", Set.of()));
+        connection.setCredentials(new BearerToken("ghp-old", null), new CredentialBundleConverter(KEY));
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(workspaceQueries.holdsSlug(7L, "acme")).thenReturn(true);
+        when(connectionService.findActiveProviderKind(7L)).thenReturn(Optional.of(IntegrationKind.GITHUB));
+        when(connectionService.rotateBearerToken(eq(7L), eq(IntegrationKind.GITHUB), any(BearerToken.class), isNull()))
+                .thenReturn(Optional.of(new BearerTokenReplacement(connection, true)));
+
+        service.replaceToken(7L, "acme", "ghp-new");
+
+        // The audit says what the write reported, not what an earlier look at the row suggested.
+        ArgumentCaptor<ConfigAuditEntry> audited = ArgumentCaptor.forClass(ConfigAuditEntry.class);
+        verify(configAudit).record(audited.capture());
+        assertThat(audited.getValue().before()).isEqualTo(new PatWorkspaceService.TokenSnapshot(true, "GITHUB", null));
+        assertThat(audited.getValue().after())
+                .isEqualTo(
+                        new PatWorkspaceService.TokenSnapshot(true, "GITHUB", Instant.parse("2026-09-05T08:00:00Z")));
+        verify(connectionService, never()).findActiveBearerToken(any(Long.class), any());
+        verify(transactionManager).commit(any());
+    }
+
+    @Test
+    void shouldRefuseATokenForAWorkspaceWithoutASourceControlConnection() {
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(workspaceQueries.holdsSlug(8L, "chat-only")).thenReturn(true);
+        when(connectionService.findActiveProviderKind(8L)).thenReturn(Optional.of(IntegrationKind.SLACK));
+
+        assertThatThrownBy(() -> service.replaceToken(8L, "chat-only", "ghp-new"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(
+                        "This workspace has no connection to GitHub or GitLab. Connect one before you replace its token.");
+
+        verify(connectionService, never()).rotateBearerToken(any(Long.class), any(), any(), any());
+        verifyNoInteractions(configAudit);
+        verify(transactionManager).rollback(any());
+    }
+
+    /**
+     * The request names the workspace by ID and slug. If the workspace is gone, or its slug now names another one, no
+     * token is written and nothing is audited.
+     */
+    @Test
+    void shouldRotateNothingWhenTheWorkspaceVanishedOrNoLongerHasItsSlug() {
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(workspaceQueries.holdsSlug(9L, "reused")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.replaceToken(9L, "reused", "ghp-new"))
+                .isInstanceOf(EntityNotFoundException.class);
+
+        verify(connectionService, never()).findActiveProviderKind(any(Long.class));
+        verify(connectionService, never()).rotateBearerToken(any(Long.class), any(), any(), any());
+        verifyNoInteractions(configAudit);
+        verify(transactionManager).rollback(any());
+    }
+
+    /** A refused project must leave nothing behind, and must not hold a transaction open while GitLab answers. */
+    @Test
+    void shouldVerifyTheSelectionBeforeTheCreationTransactionOpens() {
+        when(gitLabVerifier.kind()).thenReturn(IntegrationKind.GITLAB);
+        doThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "refused"))
+                .when(gitLabVerifier)
+                .verify(anyString(), any(), anyString(), anyCollection());
+
+        assertThatThrownBy(() -> service.createWorkspace(gitLab(RepositorySelection.SELECTED, List.of(5L)), 3L))
+                .isInstanceOf(ResponseStatusException.class);
+
+        verifyNoInteractions(transactionManager, workspaceCreation, connectionService, eventPublisher);
+    }
+
+    @Test
+    void shouldHandTheVerifiedProjectsToWorkspacesAndProvisionTheGroup() {
+        when(gitLabVerifier.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(gitLabVerifier.verify("glpat-test", GITLAB, "my-group", Set.of(5L, 6L)))
+                .thenReturn(List.of(
+                        new RepositoryIdentity(5L, "my-group/five"), new RepositoryIdentity(6L, "my-group/six")));
+        when(gitLabVerifier.resolveAccountId("glpat-test", GITLAB, "my-group")).thenReturn(42L);
+        when(gitLabWorkspaceInstance.require(GITLAB)).thenReturn(GITLAB);
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        Workspace workspace = TestEntities.workspace(11L, "gitlab-selected");
+        when(workspaceCreation.create(any(), any())).thenReturn(new Created(11L, workspace));
+
+        assertThat(service.createWorkspace(gitLab(RepositorySelection.SELECTED, List.of(5L, 6L)), 3L))
+                .isEqualTo(new Created(11L, workspace));
+
+        ArgumentCaptor<NewWorkspace> created = ArgumentCaptor.forClass(NewWorkspace.class);
+        InOrder order = inOrder(transactionManager, workspaceCreation, connectionService);
+        order.verify(transactionManager).getTransaction(any());
+        order.verify(workspaceCreation).create(created.capture(), any(LongSupplier.class));
+        order.verify(connectionService)
+                .provisionPatConnection(
+                        workspace,
+                        IntegrationKind.GITLAB,
+                        GITLAB,
+                        new ConnectionConfig.GitLabConfig(GITLAB, 42L, null, Set.of(), null),
+                        "glpat-test",
+                        "create-workspace-11");
+        order.verify(transactionManager).commit(any());
+        assertThat(created.getValue())
+                .isEqualTo(new NewWorkspace(
+                        "gitlab-selected",
+                        "gitlab-selected",
+                        "my-group",
+                        AccountType.ORG,
+                        RepositorySelection.SELECTED,
+                        List.of(
+                                new MonitoredRepository(5L, "my-group/five"),
+                                new MonitoredRepository(6L, "my-group/six"))));
+        // Only the authenticated HTTP path announces the workspace.
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void shouldLeaveAGitHubWorkspaceSelectionToWorkspaces() {
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        Workspace workspace = TestEntities.workspace(12L, "github-pat");
+        when(workspaceCreation.create(any(), any())).thenReturn(new Created(12L, workspace));
+
+        service.createWorkspace(request("github-pat", IntegrationKind.GITHUB, null, null), 3L);
+
+        ArgumentCaptor<NewWorkspace> created = ArgumentCaptor.forClass(NewWorkspace.class);
+        verify(workspaceCreation).create(created.capture(), any(LongSupplier.class));
+        assertThat(created.getValue().selection()).isNull();
+        assertThat(created.getValue().repositories()).isEmpty();
+        verify(connectionService)
+                .provisionPatConnection(
+                        workspace,
+                        IntegrationKind.GITHUB,
+                        "pat",
+                        new ConnectionConfig.GitHubPatConfig("my-group", null, Set.of()),
+                        "glpat-test",
+                        "create-workspace-12");
+        verifyNoInteractions(gitLabVerifier, gitLabWorkspaceInstance);
+    }
+
+    /** The workspace and its connection commit together: a failed provisioning undoes the monitors too. */
+    @Test
+    void shouldRollBackTheWorkspaceWhenProvisioningFails() {
+        when(gitLabVerifier.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(gitLabVerifier.resolveAccountId("glpat-test", GITLAB, "my-group")).thenReturn(42L);
+        when(gitLabWorkspaceInstance.require(GITLAB)).thenReturn(GITLAB);
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        Workspace workspace = TestEntities.workspace(13L, "gitlab-failed");
+        when(workspaceCreation.create(any(), any())).thenReturn(new Created(13L, workspace));
+        doThrow(new IllegalStateException("provisioning failed"))
+                .when(connectionService)
+                .provisionPatConnection(any(), any(), any(), any(), anyString(), anyString());
+
+        assertThatThrownBy(() -> service.createWorkspace(gitLab(null, null), 3L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("provisioning failed");
+
+        verify(transactionManager).rollback(any());
+        verify(transactionManager, never()).commit(any());
+        verifyNoInteractions(eventPublisher);
+    }
+
+    private static CreateWorkspaceRequestDTO gitLab(
+            @Nullable RepositorySelection selection, @Nullable List<Long> projectIds) {
+        String slug = selection == RepositorySelection.SELECTED ? "gitlab-selected" : "gitlab-failed";
+        return request(slug, IntegrationKind.GITLAB, selection, projectIds);
+    }
+
+    private static CreateWorkspaceRequestDTO request(
+            String slug,
+            IntegrationKind kind,
+            @Nullable RepositorySelection selection,
+            @Nullable List<Long> projectIds) {
+        return new CreateWorkspaceRequestDTO(
+                slug,
+                slug,
+                "my-group",
+                AccountType.ORG,
+                kind,
+                "glpat-test",
+                kind == IntegrationKind.GITLAB ? GITLAB : null,
+                selection,
+                projectIds);
+    }
+}
