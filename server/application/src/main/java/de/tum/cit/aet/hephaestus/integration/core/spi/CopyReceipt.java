@@ -10,7 +10,25 @@ public record CopyReceipt(
         @Nullable String externalUrl,
         @Nullable Boolean writeMayHaveStarted,
         @Nullable CopyForm actualKind,
-        @Nullable String threadRef) {
+        @Nullable String threadRef,
+        @Nullable CopyNotSentReason notSentReason) {
+    public CopyReceipt {
+        if ((disposition == CopyDisposition.FAILED && Boolean.FALSE.equals(writeMayHaveStarted))
+                != (notSentReason != null))
+            throw new IllegalArgumentException("Only a failed copy known to be unsent needs a reason.");
+    }
+
+    public CopyReceipt(
+            UUID copyId,
+            CopyDisposition disposition,
+            @Nullable String externalRef,
+            @Nullable String externalUrl,
+            @Nullable Boolean writeMayHaveStarted,
+            @Nullable CopyForm actualKind,
+            @Nullable String threadRef) {
+        this(copyId, disposition, externalRef, externalUrl, writeMayHaveStarted, actualKind, threadRef, null);
+    }
+
     public CopyReceipt(
             UUID copyId,
             CopyDisposition disposition,
@@ -29,8 +47,8 @@ public record CopyReceipt(
         return !acknowledged() && !Boolean.FALSE.equals(writeMayHaveStarted);
     }
 
-    public static CopyReceipt notSent(UUID copyId) {
-        return new CopyReceipt(copyId, CopyDisposition.FAILED, null, null, false, null);
+    public static CopyReceipt notSent(UUID copyId, CopyNotSentReason reason) {
+        return new CopyReceipt(copyId, CopyDisposition.FAILED, null, null, false, null, null, reason);
     }
 
     public static CopyReceipt attempted(UUID copyId) {
