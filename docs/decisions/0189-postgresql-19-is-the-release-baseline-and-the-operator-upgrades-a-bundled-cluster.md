@@ -24,7 +24,7 @@ A one-host installation can lack the free disk for a second copy of its cluster.
 - Release, local development, previews and CI use one major version.
 - The 1.x line can keep its minimum major until 2.0.0.
 - An image change alone never changes the major of an existing cluster.
-- The operator can return to the old major before writers start again.
+- The operator can return to the old release on the old major, with the data from before the window.
 - The upgrade fits the free disk of a one-host installation ([ADR 0091](0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md)).
 - A one-time upgrade step adds no release artifact.
 
@@ -64,15 +64,29 @@ The upgrade of the bundled cluster:
    A renamed volume can initialize an empty database and hide the existing cluster.
 4. The image runs the major of the cluster on its volume. An empty volume gets the newest major.
    While the chart supports the previous major, the image carries that major's server binaries and pg_partman.
-5. Only the operator starts an upgrade. The operator selects the new major in a chart value.
-   The upgrade runs only in an apply that stops every writer. Otherwise the old major keeps running.
-6. The upgrade uses `pg_upgrade`, in copy mode by default or in link mode when the volume cannot hold a copy.
+5. Only the operator starts an upgrade. The operator selects the new major and an upgrade mode in two chart values.
+   The mode belongs to one apply, and the chart refuses it in an apply that does not stop every writer.
+   Without a mode, the old major keeps running.
+6. The upgrade uses `pg_upgrade` in copy mode, or in link mode when the volume cannot hold a copy. Neither is a default.
    The new cluster becomes active only after `pg_upgrade` completes. A failure before that point leaves the old cluster usable.
-7. A return to the old major is the same chart value.
-   After a copy, the old cluster is unmodified. After a link, the image refuses the old cluster, and the operator restores the backup taken in the window.
+   After a link that stopped before that point, the image renames `pg_control.old` back.
+7. The operator returns to the old major on the volume, while PostgreSQL is stopped. The chart offers no mode for it:
+   the chart would start the old cluster with the new image, which rebuilds the indexes for its own glibc.
+   The old release's image can have another glibc, so it must find the cluster as it left it.
+   The selected major alone never changes the cluster that serves,
+   so a value that stays behind cannot hide the writes to the new cluster.
+   After a copy, the old cluster is unmodified. After a link, the image refuses the old cluster.
+   The operator then moves both clusters aside on the volume, and restores the final archive of the window into a new cluster of the old major.
+   Only an explicit approval of the data's owner deletes the clusters that were moved aside.
    The image never starts a copy that is older than its source.
-   It also never starts a cluster that a link made part of a newer one.
-8. Every upgrade takes a verified backup after the writers stop and before the upgrade starts ([Upgrade](../admin/upgrade.mdx)).
+   It also never starts a cluster that a link made part of a newer one, or a linked cluster whose source a restore overwrote.
+8. The cluster and the release change in one stopped window with one restore point: the final archive of the old release, taken on the old major, outside the volume.
+   Two windows need two archives, and a one-host installation can lack the disk for both.
+   The archive returns to the old release, which cannot run on data that the new release migrated.
+   `pg_restore` reads it in full, and its checksum is recorded ([Upgrade](../admin/upgrade.mdx#upgrade-the-bundled-postgresql-to-19)).
+   No step of the upgrade depends on an off-host backup.
+9. Before any role stops, a check reads the live sizes. It stops the window when the return does not fit beside the old clusters.
+   The deletion of the old clusters is never part of the plan.
 
 ## Consequences
 
@@ -82,7 +96,7 @@ The upgrade of the bundled cluster:
 - Good: a link upgrade fits a volume that has little free space.
 - Bad: an operator of a managed PostgreSQL without 19 cannot install 1.0.0.
 - Bad: after a link upgrade, a return to 18 is a restore.
-  The restore deletes the failed cluster first, because the two clusters share their files.
+  On a full volume, the restore needs the failed clusters deleted first, because the two clusters share their files.
 - Bad: writes to the new cluster are not in the old one. A return after writers start again loses them.
 - Bad: the image is larger, and the scan covers the server binaries of two majors.
 
@@ -90,12 +104,19 @@ The upgrade of the bundled cluster:
 
 - The global precondition in `db/master.xml` halts every migration on a PostgreSQL major other than 18 or 19.
   The release that accepts only 19 changes it to 19.
-- `scripts/postgres-major-upgrade-test.ts` runs the release image on a seeded 18 cluster. It fails in these cases:
+- `scripts/postgres-major-upgrade-test.ts` runs in the seeded upgrade workflow. The latest release seeds an 18 cluster.
+  The candidate's image keeps it on 18, then upgrades it in one stopped window, and the candidate migrates on 19.
+  The seeded upgrade also runs the candidate on 18.
+  The drill fails in these cases:
   - The image starts 19 on the 18 cluster without the operator's value, or while writers run.
-  - The schema fingerprint changes, or the release's migrations fail after the upgrade.
-  - A failure before the commit leaves an 18 cluster that does not start.
-  - A return to 18 after a copy changes the 18 data.
-  - A return after a link loses data that the backup holds.
+  - The schema fingerprint changes, or the candidate's migrations fail after the upgrade.
+  - An upgrade that fails, or that is killed before its commit, leaves an 18 cluster that does not start.
+  - A link that is killed after its commit does not run 19.
+  - A return to 18 after a copy changes the 18 data, or a selected 18 alone leaves 19.
+  - After a link, the restore of the final archive into a new 18 cluster loses data.
+  - The old release does not start on 18 after a way back, or finds indexes that another glibc built.
+  - A link upgrade of the seeded cluster takes more space on the volume than `upgrade-cluster.sh` requires.
+    A larger cluster has more partitions and thus a larger catalog, so the operator's rehearsal measures it again.
 - The CI backup and restore drill (`scripts/postgres-backup-restore-test.ts`) fails when its target is not PostgreSQL 19.
 
 ## Revisit trigger

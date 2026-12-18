@@ -1,0 +1,190 @@
+#!/bin/sh
+# Upgrades the PostgreSQL 18 cluster on the volume to 19 with pg_upgrade, when the operator selected 19
+# (HEPHAESTUS_POSTGRES_MAJOR) and an upgrade mode in an apply that stops every writer. The chart runs it as
+# an init container of the PostgreSQL Pod only in such an apply, so the old server has stopped cleanly
+# (ADR 0189, docs/admin/upgrade.mdx § Upgrade the bundled PostgreSQL to 19).
+#
+# HEPHAESTUS_POSTGRES_UPGRADE_MODE is copy, link or return. copy leaves the 18 cluster unchanged and needs free
+# space about its size. link needs little space, but once 19 starts, the 18 cluster never starts again.
+# return undoes an unfinished upgrade, or goes back to the 18 cluster of a copy, and the writes to 19 stay
+# behind. The operator runs it on the volume, and the chart does not offer it: the chart would then start 18
+# with this image, which rebuilds the indexes for its own glibc. The image of an earlier release can have
+# another glibc, and must find the cluster as it left it.
+# The new cluster is built in 19/upgrade and becomes 19/docker only after pg_upgrade succeeded, so a
+# failure before that rename leaves 18 usable (postgres-major.sh undoes a link that did not finish).
+# shellcheck disable=SC2154 # postgres-major.sh, sourced below, sets the postgres_* names.
+set -eu
+
+if [ "$(id -u)" = 0 ]; then
+	exec gosu postgres "$0" "$@"
+fi
+
+# shellcheck disable=SC1091 # the file beside this one, at its path in the image
+. /usr/local/bin/postgres-major.sh
+
+requested=${HEPHAESTUS_POSTGRES_MAJOR:-}
+mode=${HEPHAESTUS_POSTGRES_UPGRADE_MODE:-}
+case $mode in
+	copy) transfer=--copy-file-range ;;
+	link) transfer=--link ;;
+	return) transfer= ;;
+	*) postgres_fail "the upgrade mode '$mode' is not copy, link or return" ;;
+esac
+
+postgres_undo_unfinished_upgrade
+active=$(postgres_active_major) || exit 1
+if [ "$mode" = return ]; then
+	if [ "$requested" != "$postgres_previous" ]; then
+		postgres_fail "a return goes to PostgreSQL $postgres_previous, not to ${requested:-an empty value}"
+	fi
+	if [ "$active" != "$postgres_newest" ]; then
+		echo "postgresql-upgrade: nothing to return from (active ${active:-none})"
+		exit 0
+	fi
+	if postgres_linked "$postgres_previous"; then
+		postgres_fail "the PostgreSQL $postgres_previous cluster became part of the PostgreSQL $postgres_newest cluster in a link upgrade, so it cannot start. Restore the final archive of the upgrade window ($postgres_docs)."
+	fi
+	if ! postgres_has_cluster "$postgres_previous"; then
+		postgres_fail "the volume holds no PostgreSQL $postgres_previous cluster to return to. Restore the final archive of the upgrade window ($postgres_docs)."
+	fi
+	postgres_write_record "$postgres_previous"
+	sync
+	echo "postgresql-upgrade: returned to the PostgreSQL $postgres_previous cluster, as it was before the upgrade"
+	exit 0
+fi
+if [ -z "$requested" ] || [ -z "$active" ] || [ "$requested" -le "$active" ]; then
+	echo "postgresql-upgrade: nothing to upgrade (active ${active:-none}, selected ${requested:-none})"
+	exit 0
+fi
+if [ "$active" != "$postgres_previous" ] || [ "$requested" != "$postgres_newest" ]; then
+	postgres_fail "an upgrade from PostgreSQL $active to $requested is not supported"
+fi
+
+old=$(postgres_data "$postgres_previous")
+new=$(postgres_data "$postgres_newest")
+staging=$postgres_root/$postgres_newest/upgrade
+old_bin=/usr/lib/postgresql/$postgres_previous/bin
+new_bin=/usr/lib/postgresql/$postgres_newest/bin
+
+if postgres_linked "$postgres_previous"; then
+	postgres_fail "the PostgreSQL $postgres_previous cluster is part of an earlier link upgrade and cannot be upgraded. Follow $postgres_docs."
+fi
+state=$("$old_bin/pg_controldata" -D "$old" | sed -n 's/^Database cluster state: *//p')
+if [ "$state" != "shut down" ]; then
+	postgres_fail "the PostgreSQL $postgres_previous cluster did not stop cleanly (state: $state). Start it once with the release that ran it, stop it, and upgrade again."
+fi
+
+# A 19 cluster beside the active 18 one is a copy from an earlier upgrade that 18 replaced, or one that stopped
+# before the volume recorded it. The official entrypoint refuses to initialize a cluster beside another
+# /var/lib/postgresql/*/docker, so it moves below that.
+if [ -e "$new" ]; then
+	mkdir -p "$postgres_root/superseded"
+	superseded=$postgres_root/superseded/$postgres_newest-$(date -u +%Y%m%dT%H%M%SZ)
+	mv "$postgres_root/$postgres_newest" "$superseded"
+	echo "postgresql-upgrade: the PostgreSQL $postgres_newest cluster of an earlier upgrade is not active. It moved to $superseded, and nothing is deleted."
+fi
+
+# Free space after the upgrade must stay above 15 % of the file system. On one host, the images share it, and
+# the kubelet evicts Pods below that (imagefs.available in deploy/platform/k3s-kubelet.yaml). A copy needs the size of the old cluster without its WAL, and 10 %
+# more. A link needs the new catalogs and the first WAL segments. This does not count what PostgreSQL 19
+# writes after that, its WAL and the rebuild of the indexes: only a running server knows both sizes, so the check
+# before the window reads them there (deploy/platform/hephaestus-postgres-upgrade-space.sh).
+size_kib=$(du -sk --exclude=pg_wal "$old" | cut -f1)
+if [ "$mode" = copy ]; then
+	need_kib=$((size_kib + size_kib / 10))
+else
+	need_kib=$((256 * 1024))
+fi
+space=$(df -Pk "$postgres_root" | awk 'NR == 2 { print $2, $4 }')
+total_kib=${space% *}
+available_kib=${space#* }
+floor_kib=$((total_kib * 15 / 100))
+if [ $((available_kib - need_kib)) -lt "$floor_kib" ]; then
+	postgres_fail "the $mode upgrade needs $((need_kib / 1024)) MiB and must leave $((floor_kib / 1024)) MiB free, but only $((available_kib / 1024)) MiB are free. PostgreSQL $postgres_previous is unchanged. Free space, or follow $postgres_docs."
+fi
+
+# The volume records the major that runs, so a stop after the commit of a copy keeps 18 active.
+postgres_write_record "$postgres_previous"
+started=$(date +%s)
+echo "postgresql-upgrade: upgrading PostgreSQL $postgres_previous to $postgres_newest in $mode mode, $((size_kib / 1024)) MiB of data"
+mkdir -p "$postgres_root/$postgres_newest"
+# The new cluster gets the settings that pg_upgrade requires to match: the bootstrap superuser and the data
+# checksums. Encoding and locale come from the image's environment, as for the old cluster.
+checksums=--data-checksums
+if [ "$("$old_bin/pg_controldata" -D "$old" | sed -n 's/^Data page checksum version: *//p')" = 0 ]; then
+	checksums=--no-data-checksums
+fi
+"$new_bin/initdb" --pgdata="$staging" --username="${POSTGRES_USER:-postgres}" --auth-local=trust \
+	--auth-host=scram-sha-256 "$checksums" >/dev/null
+# pg_upgrade transfers none of these files. The official entrypoint wrote the first two for the old cluster.
+# It keeps each recorded collation version, so the first start of the new cluster rebuilds the indexes when the
+# glibc changed (reindex-after-glibc-change.sh).
+cp "$old/pg_hba.conf" "$staging/pg_hba.conf"
+cp "$old/postgresql.auto.conf" "$staging/postgresql.auto.conf"
+sed -ri "s/^#?(listen_addresses)\s*=\s*\S+.*/\1 = '*'/" "$staging/postgresql.conf"
+
+# nproc counts the CPUs of the node, not the limit of the container. Each job takes memory of its own.
+jobs=$(nproc)
+[ "$jobs" -le 4 ] || jobs=4
+
+# pg_upgrade writes its socket and its scripts into the working directory.
+work=$(mktemp -d)
+cd "$work"
+upgrade() {
+	"$new_bin/pg_upgrade" --old-bindir="$old_bin" --new-bindir="$new_bin" --old-datadir="$old" \
+		--new-datadir="$staging" --username="${POSTGRES_USER:-postgres}" --socketdir="$work" \
+		--jobs="$jobs" "$@"
+}
+fail_upgrade() {
+	status=$?
+	trap - EXIT
+	[ "$status" = 0 ] && return 0
+	# The log stays on the volume; the staging directory does not.
+	# Kubernetes tries again after each failure, so only the last log stays.
+	logs=$postgres_root/upgrade-logs
+	rm -rf "$logs"
+	# A full disk must not stop the undo below.
+	mkdir "$logs" || true
+	cp -R "$staging/pg_upgrade_output.d/." "$logs/" 2>/dev/null || true
+	postgres_undo_unfinished_upgrade
+	echo "postgresql-upgrade: the upgrade failed, and PostgreSQL $postgres_previous is unchanged. The pg_upgrade logs are in $logs. Follow $postgres_docs." >&2
+	exit "$status"
+}
+trap fail_upgrade EXIT
+upgrade --check "$transfer"
+upgrade "$transfer"
+
+if [ "$mode" = copy ]; then
+	postgres_checkpoint "$postgres_previous" >"$staging/hephaestus-upgraded-from"
+else
+	: >"$staging/hephaestus-linked"
+fi
+# Before the working files go: the free space that the upgrade took. A rehearsal compares it with the reserve.
+used_kib=$((available_kib - $(df -Pk "$postgres_root" | awk 'NR == 2 { print $4 }')))
+echo "postgresql-upgrade: the upgrade took $((used_kib / 1024)) MiB of free space, and $((need_kib / 1024)) MiB were reserved"
+rm -rf "$staging/pg_upgrade_output.d"
+# The whole new cluster reaches the disk before the rename that commits it.
+sync
+mv "$staging" "$new"
+trap - EXIT
+# The commit. From here, PostgreSQL 19 is active, and after a link, PostgreSQL 18 never starts again. A stop before
+# the record leaves 19 active after a link and 18 active after a copy (postgres_active_major).
+postgres_write_record "$postgres_newest"
+sync
+echo "postgresql-upgrade: PostgreSQL $postgres_newest is active"
+
+# pg_upgrade carries the optimizer statistics over. This adds the ones it could not carry, such as those of
+# extended statistics objects, before any client connects.
+"$new_bin/postgres" -D "$new" -c listen_addresses= -c unix_socket_directories="$work" &
+server=$!
+until "$new_bin/pg_isready" -q -h "$work"; do
+	kill -0 "$server" 2>/dev/null || postgres_fail "PostgreSQL $postgres_newest did not start after the upgrade"
+	sleep 1
+done
+# Autovacuum builds the missing statistics later, so a failure here does not fail the upgrade.
+"$new_bin/vacuumdb" -h "$work" -U "${POSTGRES_USER:-postgres}" --all --analyze-in-stages --missing-stats-only \
+	--jobs="$jobs" ||
+	echo "postgresql-upgrade: the missing planner statistics were not built; autovacuum builds them" >&2
+kill -INT "$server"
+wait "$server"
+echo "postgresql-upgrade: done in $(($(date +%s) - started)) s"

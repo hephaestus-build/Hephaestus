@@ -18,7 +18,7 @@ const migrate = databaseMigration(6 * 60 * 1000);
 // The throwaway database lives for this run only.
 const password = randomBytes(16).toString("hex");
 const id = `pgbackrest-pitr-${randomUUID().slice(0, 8)}`;
-const image = values["target-image"] ?? `${id}:18`;
+const image = values["target-image"] ?? `${id}:local`;
 const container = `${id}-db`;
 const objectStore = `${id}-s3`;
 const network = `${id}-network`;

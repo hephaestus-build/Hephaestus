@@ -5,12 +5,23 @@
 # The base needs OpenSSL 3.5 or later: the chart's ssl_groups names X25519MLKEM768, which an earlier
 # OpenSSL refuses. After a base with another glibc, the entrypoint reindexes an existing data
 # directory before PostgreSQL opens its port (reindex-after-glibc-change.sh).
-FROM postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS os-packages
+# The image also carries the PostgreSQL 18 server from the same PGDG repository. It runs an existing 18
+# cluster until its operator upgrades it, and upgrade-cluster.sh needs both servers (ADR 0189). The base's
+# createcluster.conf keeps the package from creating a cluster of its own. pg_partman has the same version
+# for both majors, so pg_upgrade carries the extension over unchanged. The official image makes only its own
+# major listen on every address, so a new 18 cluster needs the same change.
+FROM postgres:19-trixie@sha256:ffa9a6909478743bc0d0ad74a0540bba05b2986730665aa4ad8b092ec0422553 AS os-packages
+# renovate: datasource=deb depName=postgresql-19-partman versioning=deb registryUrl=https://apt.postgresql.org/pub/repos/apt?suite=trixie-pgdg&components=main&binaryArch=amd64
 ARG PARTMAN_VERSION=5.5.0-1.pgdg13+2
 RUN set -eux; \
     apt-get update -o APT::Update::Error-Mode=any; \
     apt-get upgrade -y; \
-    apt-get install -y --no-install-recommends "postgresql-18-partman=${PARTMAN_VERSION}" pgbackrest tini; \
+    apt-get install -y --no-install-recommends "postgresql-19-partman=${PARTMAN_VERSION}" \
+        postgresql-18 "postgresql-18-partman=${PARTMAN_VERSION}" pgbackrest tini; \
+    test ! -e /etc/postgresql/18; \
+    test ! -e /var/lib/postgresql/18; \
+    sed -ri "s!^#?(listen_addresses)\s*=\s*\S+.*!\1 = '*'!" /usr/share/postgresql/18/postgresql.conf.sample; \
+    grep -F "listen_addresses = '*'" /usr/share/postgresql/18/postgresql.conf.sample; \
     rm -rf /var/lib/apt/lists/*
 
 FROM os-packages AS runtime
@@ -25,12 +36,13 @@ RUN set -eux; \
     actual="$(gosu postgres sh -c 'echo "$(id -u):$(id -g):$(id -G)"')"; \
     [ "${expected}" = "${actual}" ]
 
-COPY size-from-memory.sh reindex-after-glibc-change.sh /usr/local/bin/
+COPY size-from-memory.sh reindex-after-glibc-change.sh postgres-major.sh upgrade-cluster.sh /usr/local/bin/
 # COPY keeps a file's mode from the build context. A checkout made under umask 077 would leave these
 # unreadable to the postgres user, and the entrypoint, which sources the second file as postgres, exits 2.
 # COPY --chmod would do this in one step, but the classic builder of Testcontainers' fallback build rejects it.
-RUN chmod 0755 /usr/local/bin/size-from-memory.sh && chmod 0644 /usr/local/bin/reindex-after-glibc-change.sh
-# PostgreSQL 18's postmaster treats every child it did not start as a crashed backend and restarts
+RUN chmod 0755 /usr/local/bin/size-from-memory.sh /usr/local/bin/upgrade-cluster.sh && \
+    chmod 0644 /usr/local/bin/reindex-after-glibc-change.sh /usr/local/bin/postgres-major.sh
+# Since PostgreSQL 18, the postmaster treats every child it did not start as a crashed backend and restarts
 # all of them. As PID 1 it inherits the orphans of exec sessions, such as a timed-out exec probe's
 # pg_isready, so tini takes PID 1 and reaps them. The entrypoint chain execs, so postgres stays
 # tini's child: a lock file left by a postmaster that ran as PID 1 then names the parent, which

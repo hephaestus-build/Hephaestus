@@ -3,9 +3,9 @@
 # text, so an index that another glibc built can miss rows or admit a duplicate. A temporary server
 # rebuilds the indexes of each database that records another collation version, for its default or for
 # a named collation, and only then records the new versions. A failure ends the container, so no client
-# reaches the data (docs/admin/upgrade.mdx). A marker in the data directory names the glibc of the last
-# complete check, so that an ordinary start does not start a server twice. A restored backup brings the
-# marker of its own glibc, or none.
+# reaches the data (docs/admin/upgrade.mdx). Each start checks the versions that the databases record. A
+# marker of the last check would be stale after the image of an earlier release ran on the same data
+# directory, for example to restore a dump: that image does not know the marker.
 
 # The named collations of this database whose recorded version differs. The default collation records
 # its version on the database.
@@ -68,13 +68,7 @@ wait_for_end_of_recovery() {
 reindex_after_glibc_change() { # the postgres command line
 	# A new data directory has nothing to rebuild: initdb records the version of this image.
 	[ -s "$PGDATA/PG_VERSION" ] || return 0
-	collation_marker=$PGDATA/hephaestus-glibc-version
 	glibc=$(getconf GNU_LIBC_VERSION)
-	if [ "$(cat "$collation_marker" 2>/dev/null)" = "$glibc" ]; then
-		echo "collation: this data directory was already checked with $glibc"
-		return 0
-	fi
-
 	started=$(date +%s)
 	echo "collation: checking each database against $glibc before PostgreSQL opens its port"
 	# Only the postgres user can enter this directory, so its server needs no password.
@@ -135,7 +129,6 @@ reindex_after_glibc_change() { # the postgres command line
 	stop_collation_server || fail_collation "the temporary server did not stop cleanly"
 	trap - INT TERM
 	rm -rf "$collation_socket"
-	echo "$glibc" >"$collation_marker"
 	echo "collation: reindexed $rebuilt databases in $(($(date +%s) - started)) s"
 }
 

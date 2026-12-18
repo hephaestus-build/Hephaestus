@@ -7,7 +7,8 @@
 #
 # A streamed answer inserts many small index entries; the first change to a page after a checkpoint
 # writes the whole page to the WAL. lz4 halves those images for a little CPU per image
-# (docs/admin/kubernetes.mdx, External PostgreSQL).
+# (docs/admin/kubernetes.mdx, External PostgreSQL). First, postgres-major.sh selects the PostgreSQL major of
+# the cluster on the volume.
 #
 # shared_buffers is 25 % of the limit, the starting value that the PostgreSQL manual (Resource
 # consumption) gives; the manual also says that a larger shared_buffers needs a larger max_wal_size.
@@ -32,6 +33,9 @@ if [ "${1:-}" = postgres ]; then
 	case "${1:-}" in
 		--version | -V | --help | '-?') exec docker-entrypoint.sh postgres "$@" ;;
 	esac
+	# shellcheck disable=SC1091 # the file beside this one, at its path in the image
+	. /usr/local/bin/postgres-major.sh
+	postgres_select_major
 	# cgroup v2, then v1. v1 reports a near-2^63 value for no limit, which the total below catches.
 	limit=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || echo max)
 	# awk prints a large product in exponent notation, so it reads kB and the shell multiplies.
@@ -54,6 +58,10 @@ if [ "${1:-}" = postgres ]; then
 			;;
 	esac
 	logging="-c log_lock_waits=on -c log_temp_files=10MB -c log_autovacuum_min_duration=1s -c log_min_error_statement=panic"
+	# From PostgreSQL 19, log_autovacuum_min_duration no longer covers autoanalyze. PostgreSQL 18 refuses the new name.
+	if [ "$PG_MAJOR" -ge 19 ]; then
+		logging="$logging -c log_autoanalyze_min_duration=1s"
+	fi
 	# shellcheck disable=SC2086 # $logging and $sizing hold only flags and numbers, so word splitting is safe.
 	set -- postgres -c shared_preload_libraries=pg_stat_statements -c wal_compression=lz4 $logging $sizing "$@"
 	# Before the port opens: an image with another glibc rebuilds the indexes of an existing data directory.
