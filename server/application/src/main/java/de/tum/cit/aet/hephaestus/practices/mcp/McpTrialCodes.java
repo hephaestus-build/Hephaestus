@@ -195,6 +195,21 @@ final class McpTrialCodes {
         return stopReason == null ? null : step(stopReason).name();
     }
 
+    /**
+     * The sentence of a next step, for the trial answer's {@code nextStepText}. It is fixed text of the step, the same
+     * that {@link #nextStepText()} gives the output schema, never text from the trial.
+     */
+    static @Nullable String stepSentence(@Nullable String step) {
+        return step == null ? null : Step.valueOf(step).text + ".";
+    }
+
+    /** The sentence of an outcome, for the trial answer's {@code outcomeText}: its {@link #meaning}, as a sentence. */
+    static @Nullable String outcomeSentence(@Nullable ResultOutcome outcome) {
+        if (outcome == null) return null;
+        var meaning = meaning(outcome);
+        return Character.toUpperCase(meaning.charAt(0)) + meaning.substring(1) + ".";
+    }
+
     /** The withheld reason as the client reads it: a code in upper case, or UNKNOWN for text that is no code. */
     static @Nullable String withheldReason(@Nullable String stored) {
         if (stored == null) return null;

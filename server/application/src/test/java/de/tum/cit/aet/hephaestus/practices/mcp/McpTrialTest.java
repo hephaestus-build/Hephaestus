@@ -97,6 +97,8 @@ class McpTrialTest extends BaseUnitTest {
 
         assertThat(output.withheldReason()).isEqualTo("QUOTE_UNVERIFIED");
         assertThat(output.nextStep()).isEqualTo("RESULT_REFUSED");
+        assertThat(output.nextStepText()).isEqualTo(McpTrialCodes.stepSentence("RESULT_REFUSED"));
+        assertThat(output.outcomeText()).isNull();
     }
 
     @Test
@@ -109,7 +111,11 @@ class McpTrialTest extends BaseUnitTest {
 
     @Test
     void shouldGiveNoNextStepToATrialWithAnOutcome() {
-        assertThat(McpTrial.of(trial(notMet(), null), false).nextStep()).isNull();
+        var output = McpTrial.of(trial(notMet(), null), false);
+
+        assertThat(output.nextStep()).isNull();
+        assertThat(output.nextStepText()).isNull();
+        assertThat(output.outcomeText()).isEqualTo(McpTrialCodes.outcomeSentence(ResultOutcome.NOT_MET));
     }
 
     /** A team trial that the service already withheld reads as withheld, and the detail stays out with it. */
