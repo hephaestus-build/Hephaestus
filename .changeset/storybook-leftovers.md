@@ -1,4 +1,4 @@
 ---
 ---
 
-No release note: Storybook runs without telemetry, names its sidebar items for assistive technology, and takes story types from the framework package, which no person sees or does.
+No release note: the change touches only the Storybook setup and the lint rules for stories, which are not part of the product.
