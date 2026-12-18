@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.composer;
 
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextPolicy;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -17,18 +18,24 @@ import tools.jackson.databind.node.ObjectNode;
  * and the check of a draft against it. It reads the handoff and the public history of Hephaestus's own copies on the
  * work, and nothing else: no admission, no private read, no conversation and no personal record.
  *
- * <p>It runs in shadow. Its one tool is {@code check_package}, which returns a checked draft or its refusal and stores
- * nothing. The check applies the text policy of every destination with links that only the handoff's quotes supply. It has no tool that publishes, edits or replies, so its drafts cannot reach the work.
- * {@code WorkPlaceComposerBoundaryArchTest} keeps both true.
+ * <p>The model checks the whole package in one call. An {@code editOf} selects a quiet correction of an earlier
+ * package shown in this turn. Only the mentor's commit can submit the checked draft.
  */
 final class WorkPlaceComposer {
     private static final JsonMapper MAPPER = new JsonMapper();
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
-    /** The legacy prompt names the publication tools; a shadow session has none, and says so. */
-    static final String SHADOW_NOTE =
-            "\nThis is a shadow composition. Only check_package exists. Check the complete draft"
-                    + " and stop. Nothing is published.\n";
+    /** The mentor makes one call. Its commit takes the place of the legacy composer's second tool call. */
+    static final String WORK_CALL = """
+
+            These instructions replace the publication steps above for this turn.
+            Call check_package once with the complete draft and stop.
+            When the schema offers editOf, use a listed feedback id to correct your earlier words on this work.
+            Keep every copy in order and at its original position. Change only the words.
+            Never edit because of a reply or change a comment that a person controls.
+            The server submits the exact checked draft to edit_own for you at commit.
+            Omit editOf for new comments or a quiet review. A refused correction never posts a new comment.
+            """;
 
     private WorkPlaceComposer() {}
 
@@ -40,10 +47,17 @@ final class WorkPlaceComposer {
      * @param turn the admitted facts the check reads: the restable results, the witnesses and the copy forms
      * @param quotes the quotes the handoff's results cite, the only ones that may supply a link
      */
-    record Session(String system, String input, List<Tool> tools, ReviewCompositionTurn turn, List<String> quotes) {
+    record Session(
+            String system,
+            String input,
+            List<Tool> tools,
+            ReviewCompositionTurn turn,
+            List<String> quotes,
+            List<String> editTargets) {
         Session {
             tools = List.copyOf(tools);
             quotes = List.copyOf(quotes);
+            editTargets = List.copyOf(editTargets);
         }
     }
 
@@ -89,12 +103,37 @@ final class WorkPlaceComposer {
                 publicHistory,
                 handoff.notReached(),
                 PrimarySource.captured(files, folderIndex, ComposerFiles.CONTEXT_ROOT, ComposerFiles.REPOSITORY_ROOT));
+        var targets = editTargets(turn, publicHistory);
+        var properties = turn.toolParameters().withObject("properties");
+        if (targets.isEmpty()) properties.remove("editOf");
+        else properties.withObject("editOf").set("enum", MAPPER.valueToTree(targets));
         return new Session(
-                ComposerPrompts.reviewSystem(),
-                turn.text() + SHADOW_NOTE,
+                ComposerPrompts.reviewSystem() + WORK_CALL,
+                turn.text(),
                 List.of(new Tool(PlaceTools.CHECK_PACKAGE, ReviewOnWork.TOOL_DESCRIPTION, turn.toolParameters())),
                 turn,
-                WorkPlaceScope.quotes(handoff));
+                WorkPlaceScope.quotes(handoff),
+                targets);
+    }
+
+    /** The history can contain entries that did not fit the prompt. Only a shown, still standing copy qualifies. */
+    private static List<String> editTargets(ReviewCompositionTurn turn, JsonNode history) {
+        var targets = new ArrayList<String>();
+        for (var entry : history.path("history").path("feedback")) {
+            String id = Js.string(entry.path("id"));
+            if (id == null
+                    || !"DELIVERED".equals(Js.string(entry.path("state")))
+                    || ReviewOnWork.isTrue(entry.path("bodyUnavailable"))
+                    || ReviewOnWork.isTrue(entry.path("withdrawn"))) continue;
+            var witness = turn.witnesses().get("feedback:" + id);
+            var copies = Js.listOf(entry.path("copies"));
+            if (witness == null || !witness.eligibleForAlreadySaid() || copies.isEmpty()) continue;
+            if (copies.stream()
+                    .allMatch(copy -> "POSTED".equals(Js.string(copy.path("state")))
+                            && !ReviewOnWork.isTrue(copy.path("closedAsFixed"))
+                            && !"RESOLVED".equals(Js.string(copy.path("threadState"))))) targets.add(id);
+        }
+        return targets;
     }
 
     /** The public Not met results that the handoff offers, in its order: what a quiet review on the work rests on. */
@@ -116,6 +155,11 @@ final class WorkPlaceComposer {
      * text policy of every piece, with links supplied only by the handoff's own quotes. Nothing is stored.
      */
     static Check check(Session session, JsonNode arguments) {
+        if (arguments.has("editOf")) {
+            var target = arguments.path("editOf");
+            if (!target.isString() || !session.editTargets().contains(target.asString()))
+                return new Check(null, List.of("Only a listed copy on this work can be corrected."));
+        }
         var turn = session.turn();
         var read = ReviewOnWork.read(arguments, turn.restable(), turn.lineNotes(), turn.witnesses());
         var review = read.review();

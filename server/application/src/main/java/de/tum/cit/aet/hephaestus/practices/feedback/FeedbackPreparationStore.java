@@ -152,7 +152,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     }
 
     public PreparedPackage prepareRepair(long workspaceId, UUID reviewId, FeedbackDraft draft) {
-        return prepare(workspaceId, reviewId, List.of(draft), Mode.REPAIR, null);
+        var mode = draft.edit() == null ? Mode.REPAIR : Mode.SEALED_REPAIR;
+        return prepare(workspaceId, reviewId, List.of(draft), mode, null);
     }
 
     /**
@@ -181,16 +182,17 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     private PreparedPackage prepare(
             long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, Mode mode, @Nullable PageAnswerWindow window) {
-        boolean repair = mode == Mode.REPAIR;
+        boolean repair = mode == Mode.REPAIR || mode == Mode.SEALED_REPAIR;
+        boolean sealed = mode == Mode.SEALED || mode == Mode.SEALED_REPAIR;
         validateBatch(workspaceId, reviewId, drafts);
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot prepare developer feedback.");
-        if (mode == Mode.SEALED && !sealedForMentor(review))
+        if (sealed && !sealedForMentor(review))
             throw new FeedbackPreparationRefusal(
                     FeedbackPreparationRefusal.Reason.NOT_SEALED,
                     "Only a sealed review that the mentor decides takes this package.");
-        if (mode == Mode.SEALED && superseded(workspaceId, reviewId))
+        if (sealed && superseded(workspaceId, reviewId))
             throw new FeedbackPreparationRefusal(
                     FeedbackPreparationRefusal.Reason.SUPERSEDED, "A newer review of this work has sealed.");
         if (mode == Mode.RUNNING
@@ -456,7 +458,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             return preparedReceipt(existing.get(), preparedAt);
         }
         ledger.record(row, edges, planned, draft.model(), copied, preparedAt);
-        policy.prepared(row, repair ? null : copyDeadline(review, preparedAt));
+        // The repair service binds the original copies and approval before the policy queues its one edit.
+        if (!repair) policy.prepared(row, copyDeadline(review, preparedAt));
         preparation.recorded(
                 prepared,
                 feedback.findByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow());
@@ -474,6 +477,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     private enum Mode {
         RUNNING,
         REPAIR,
+        SEALED_REPAIR,
         SEALED
     }
 

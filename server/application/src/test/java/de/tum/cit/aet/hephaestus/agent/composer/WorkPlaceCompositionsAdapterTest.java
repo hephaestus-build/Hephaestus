@@ -28,19 +28,26 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRepository;
 import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRow;
+import de.tum.cit.aet.hephaestus.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextRefusedException;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -50,6 +57,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -58,11 +66,14 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Which handoff the mentor's work place reads (follow-up 16), and which of its points it offers (C11): a point that the
@@ -92,6 +103,8 @@ class WorkPlaceCompositionsAdapterTest {
     private final AdmittedResultQuery admitted = mock(AdmittedResultQuery.class);
     private final AdmittedResultProjectionService projection = mock(AdmittedResultProjectionService.class);
     private final FeedbackCompositionService composition = mock(FeedbackCompositionService.class);
+    private final FeedbackHistoryQuery publication = mock(FeedbackHistoryQuery.class);
+    private final FeedbackRepair repairs = mock(FeedbackRepair.class);
     private final TransactionTemplate transactions = new TransactionTemplate() {
         @Override
         public <T extends @Nullable Object> T execute(TransactionCallback<T> action) {
@@ -106,8 +119,7 @@ class WorkPlaceCompositionsAdapterTest {
             receipts,
             admitted,
             projection,
-            composition,
-            mock(FeedbackHistoryQuery.class),
+            new WorkPlaceDrafts(composition, publication, repairs),
             transactions,
             MAPPER,
             Clock.systemUTC());
@@ -234,7 +246,118 @@ class WorkPlaceCompositionsAdapterTest {
         verify(composition, never()).readForPreparation(any(), any());
     }
 
+    @Test
+    void shouldStageOnlyTheCheckedCorrectionOfAListedCopy() throws IOException {
+        var rows = sealedPullRequest(Set.of());
+        var target = snapshot().history().feedback().getFirst().id();
+        var prompt = open(adapter.prompt(SEALED));
+        assertThat(prompt.system()).contains("edit_own", "editOf");
+        assertThat(prompt.input()).contains(target.toString()).doesNotContain("shadow composition");
+        assertThat(MAPPER.readTree(prompt.toolParameters())
+                        .path("properties")
+                        .path("editOf")
+                        .path("enum"))
+                .isEqualTo(MAPPER.valueToTree(List.of(target.toString())));
+        allowDraft(rows);
+        var arguments = correction(target.toString());
+
+        var check = adapter.call(PlaceKind.WORK_PLACE, SEALED, prompt, prompt.toolName(), arguments);
+
+        assertThat(check).isInstanceOfSatisfying(WorkPlaceCompositions.Check.Checked.class, checked -> {
+            var draft = checked.drafts().getFirst();
+            assertThat(draft.edit()).isEqualTo(new FeedbackDraft.Edit(target, checked.draftId()));
+            assertThat(draft.copies()).hasSize(2);
+            verify(repairs).check(draft, target, checked.draftId());
+        });
+        assertThat(adapter.call(
+                        PlaceKind.WORK_PLACE,
+                        SEALED,
+                        prompt,
+                        prompt.toolName(),
+                        MAPPER.readTree(arguments).toPrettyString()))
+                .isEqualTo(check);
+        verify(repairs, never()).prepare(any(), any(), any());
+        when(repairs.check(any(), any(), any())).thenThrow(new IllegalArgumentException("Human edit"));
+        assertThat(adapter.call(PlaceKind.WORK_PLACE, SEALED, prompt, prompt.toolName(), arguments))
+                .isInstanceOf(WorkPlaceCompositions.Check.Refused.class);
+    }
+
+    @Test
+    void shouldRefuseAnEditBeforeCheckingTheTargetWhenPublicHistoryChanged() throws IOException {
+        var rows = sealedPullRequest(Set.of());
+        var prompt = open(adapter.prompt(SEALED));
+        var target = snapshot().history().feedback().getFirst().id().toString();
+        allowDraft(rows);
+        when(publication.publicationRefusal(WORKSPACE, 1L, REVIEW, DEVELOPER, prompt.publicationContext()))
+                .thenReturn(Optional.of(FeedbackStopReason.PUBLIC_HISTORY_CHANGED));
+
+        var check = adapter.call(PlaceKind.WORK_PLACE, SEALED, prompt, prompt.toolName(), correction(target));
+
+        assertThat(check)
+                .isInstanceOfSatisfying(
+                        WorkPlaceCompositions.Check.Refused.class,
+                        refused -> assertThat(refused.reason())
+                                .isEqualTo(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED));
+        verifyNoInteractions(repairs);
+    }
+
+    @Test
+    void shouldCheckSupportAnchorsAndTextBeforeOfferingAnEditForRepair() throws IOException {
+        sealedPullRequest(Set.of());
+        var prompt = open(adapter.prompt(SEALED));
+        var target = snapshot().history().feedback().getFirst().id().toString();
+        var draft = MAPPER.readTree(correction(target));
+        var unsupported = draft.deepCopy();
+        ((ObjectNode) unsupported.path("summary"))
+                .putArray("basedOn")
+                .add(UUID.randomUUID().toString());
+        var moved = draft.deepCopy();
+        ((ObjectNode) moved.path("inline").path(0).path("anchor")).put("citationIndex", 99);
+        var hostile = draft.deepCopy();
+        ((ObjectNode) hostile.path("summary")).put("body", "Ask @octocat why fetches retry.");
+        for (var rejected : List.of(unsupported, moved, hostile)) {
+            assertThat(adapter.call(PlaceKind.WORK_PLACE, SEALED, prompt, prompt.toolName(), rejected.toString()))
+                    .isInstanceOfSatisfying(
+                            WorkPlaceCompositions.Check.Refused.class,
+                            refused -> assertThat(refused.reason())
+                                    .isEqualTo(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+        }
+        verifyNoInteractions(repairs);
+        verify(composition, never()).readForPreparation(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"70000000-0000-4000-8000-000000000002", "70000000-0000-4000-8000-000000000099", "c1", ""})
+    void shouldNeverTurnAnUnavailableUnlistedOrNativeTargetIntoANewPost(String target) throws IOException {
+        sealedPullRequest(Set.of());
+        var prompt = open(adapter.prompt(SEALED));
+        var check = adapter.call(PlaceKind.WORK_PLACE, SEALED, prompt, prompt.toolName(), correction(target));
+
+        assertThat(check)
+                .isInstanceOfSatisfying(
+                        WorkPlaceCompositions.Check.Refused.class,
+                        refused -> assertThat(refused.reason())
+                                .isEqualTo(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+        verifyNoInteractions(repairs);
+    }
+
+    private static String correction(String target) throws IOException {
+        var draft = (ObjectNode) raisingBoth();
+        return draft.put("editOf", target).toString();
+    }
+
     // ---------------------------------------------------------------- fixtures
+
+    private void allowDraft(List<AdmittedResultSnapshot> rows) {
+        var read = mock(FeedbackCompositionService.Read.class);
+        when(read.support()).thenReturn(List.of());
+        when(read.copies()).thenReturn(List.of());
+        when(composition.readForPreparation(any(), eq(rows))).thenReturn(read);
+        when(projection.anchors(eq(rows), any(byte[].class)))
+                .thenReturn(Map.of(
+                        new ComposedFeedback.Anchor(DROPPED_FAILURE, 0),
+                        new FeedbackAnchor("src/App.java", 15, 15, CitationSide.NEW)));
+    }
 
     private static WorkPlaceCompositions.Prompt open(Optional<WorkPlaceCompositions.Session> session) {
         assertThat(session).containsInstanceOf(WorkPlaceCompositions.Session.Open.class);
@@ -278,8 +401,10 @@ class WorkPlaceCompositionsAdapterTest {
                 .thenReturn(new ReviewHistoryContentSource.PublicHistoryRead(snapshot(), List.of(), List.of()));
         var candidate = mock(ResultCandidate.class);
         when(candidate.developerId()).thenReturn(DEVELOPER);
+        when(candidate.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));
+        var failure = new AdmittedProblemSnapshot(DROPPED_FAILURE, mock(ProblemCandidate.class));
         var rows = List.of(
-                new AdmittedResultSnapshot(HANDLES_ERRORS, candidate, List.of()),
+                new AdmittedResultSnapshot(HANDLES_ERRORS, candidate, List.of(failure)),
                 new AdmittedResultSnapshot(DESCRIBES_CHANGES, candidate, List.of()));
         when(admitted.forAttempt(anyLong(), any(), any(), anyInt())).thenReturn(rows);
         when(projection.answeredProblems(any(), eq(rows), eq(CUTOFF))).thenReturn(answered);

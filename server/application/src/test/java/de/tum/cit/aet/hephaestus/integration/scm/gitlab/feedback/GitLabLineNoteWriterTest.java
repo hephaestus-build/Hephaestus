@@ -235,6 +235,37 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
         verify(gitLabProvider, times(3)).updateRateLimit(eq(1L), any());
     }
 
+    @ParameterizedTest
+    @CsvSource({"1, original, EDITED", "2, original, UNSUPPORTED", "1, different, UNSUPPORTED"})
+    void shouldEditOnlyTheRecordedBotNoteInItsDiscussion(long author, String key, CopyUpdateKind expected) {
+        var original = item("Old words", "original");
+        var replacement = item("Corrected words", "revision");
+        var copy = copy("gid://gitlab/DiffNote/5303062");
+        var stored = restNote(5303062, "DiffNote", posted(item("Old words", key)), author);
+        rest.answer(200, Map.of("id", 1, "username", "bot"));
+        rest.answer(200, stored);
+        if (expected == CopyUpdateKind.EDITED)
+            rest.answer(call -> ScriptedGitLabRest.respond(200, storedAs(stored, call)));
+
+        var result = channel.editOwn(
+                target(), List.of(new LineNoteWriter.OwnedEdit(copy, original.writeKey(), replacement)));
+
+        assertThat(result)
+                .singleElement()
+                .satisfies(update -> assertThat(update.kind()).isEqualTo(expected));
+        if (expected == CopyUpdateKind.EDITED) {
+            assertThat(rest.calls()).hasSize(3);
+            var change = rest.calls().getLast();
+            assertThat(change.method()).isEqualTo(HttpMethod.PUT);
+            assertThat(change.path()).isEqualTo(NOTES + "5303062");
+            assertThat(change.json()).containsExactly(Map.entry("body", posted(replacement)));
+        } else {
+            assertThat(rest.calls())
+                    .extracting(ScriptedGitLabRest.Call::method)
+                    .containsExactly(HttpMethod.GET, HttpMethod.GET);
+        }
+    }
+
     @Test
     void shouldWriteAWithdrawnDiffNoteBackInPlaceWithItsOriginalWords() {
         var item = item("fix", "result:a:0");
