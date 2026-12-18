@@ -27,8 +27,9 @@ MODE="link"
 DUMP_PERCENT=100
 PENDING_MIB=
 SIZES=
-# What upgrade-cluster.sh reserves for a link upgrade. scripts/postgres-major-upgrade-test.ts measures it.
-LINK_MIB=256
+# What upgrade-cluster.sh reserves in each mode for the new catalogs and the first WAL segments.
+# scripts/postgres-major-upgrade-test.ts measures both modes against the reserve.
+NEW_CLUSTER_MIB=256
 # On one host, the images share the file system, and the kubelet evicts Pods below this share of free space
 # (imagefs.available in k3s-kubelet.yaml).
 FLOOR_PERCENT=15
@@ -132,8 +133,8 @@ pending=$((PENDING_MIB * 1024))
 floor=$((total * FLOOR_PERCENT / 100))
 # An index build sorts into temporary files of about the size of the index, counted with 10 % more.
 sort=$((largest + largest / 10))
+upgrade=$((NEW_CLUSTER_MIB * 1024))
 if [ "$MODE" = link ]; then
-	upgrade=$((LINK_MIB * 1024))
 	# The way back of a link is a restore into a new cluster. Its sort files are the larger moment.
 	cluster_back=$cluster
 	sort_forward=0
@@ -141,7 +142,7 @@ if [ "$MODE" = link ]; then
 	wal_back=$wal
 else
 	# The 18 cluster of a copy stays, so its way back needs no space.
-	upgrade=$((cluster + cluster / 10))
+	upgrade=$((upgrade + cluster + cluster / 10))
 	cluster_back=0
 	sort_forward=$sort
 	sort_back=0

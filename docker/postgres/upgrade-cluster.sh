@@ -85,15 +85,15 @@ if [ -e "$new" ]; then
 fi
 
 # Free space after the upgrade must stay above 15 % of the file system. On one host, the images share it, and
-# the kubelet evicts Pods below that (imagefs.available in deploy/platform/k3s-kubelet.yaml). A copy needs the size of the old cluster without its WAL, and 10 %
-# more. A link needs the new catalogs and the first WAL segments. This does not count what PostgreSQL 19
-# writes after that, its WAL and the rebuild of the indexes: only a running server knows both sizes, so the check
-# before the window reads them there (deploy/platform/hephaestus-postgres-upgrade-space.sh).
+# the kubelet evicts Pods below that (imagefs.available in deploy/platform/k3s-kubelet.yaml). Each mode writes the
+# new catalogs and the first WAL segments. A copy also needs the size of the old cluster without its WAL, and
+# 10 % more. This does not count what PostgreSQL 19 writes after that, its WAL and the rebuild of the indexes: only
+# a running server knows both sizes, so the check before the window reads them there
+# (deploy/platform/hephaestus-postgres-upgrade-space.sh).
 size_kib=$(du -sk --exclude=pg_wal "$old" | cut -f1)
+need_kib=$((256 * 1024))
 if [ "$mode" = copy ]; then
-	need_kib=$((size_kib + size_kib / 10))
-else
-	need_kib=$((256 * 1024))
+	need_kib=$((need_kib + size_kib + size_kib / 10))
 fi
 space=$(df -Pk "$postgres_root" | awk 'NR == 2 { print $2, $4 }')
 total_kib=${space% *}
