@@ -53,14 +53,19 @@ function answer(kind: QuestionAnswer["answer"], line = 1, extra: Partial<Questio
 	} satisfies QuestionAnswer;
 }
 
-/** Asks from a script of answers and records each call; a check refuses what `refuse` names. */
+/**
+ * Asks from a script of answers and records each call. A check, and the keeping of the last answer's result, refuse
+ * what `refuse` names.
+ */
 function port(
 	script: (QuestionAnswer | null)[],
 	refuse: (raw: Record<string, unknown>) => string | null = () => null,
 ) {
 	const asked: { index: number; earlier: number; correction: string | null }[] = [];
+	const kept: unknown[] = [];
 	return {
 		asked,
+		kept,
 		port: {
 			ask: async (
 				_question: PracticeQuestion,
@@ -74,6 +79,10 @@ function port(
 				return next ?? null;
 			},
 			check: async (raw: Record<string, unknown>) => refuse(raw),
+			keep: async (raw: Record<string, unknown>) => {
+				kept.push(raw.outcome);
+				return refuse(raw);
+			},
 		},
 	};
 }
@@ -221,6 +230,62 @@ void test("a correction is spent once per practice, not once per question", asyn
 	});
 	const review = await reviewByQuestions(QUESTIONS, FACTS, questions);
 	assert.equal(review.kind, "stopped");
+});
+
+void test("the answer that ends the questions is kept, not only checked, and the ones before it are not", async () => {
+	const seen: unknown[] = [];
+	const { kept, port: questions } = port([answer("yes", 1), answer("no", 4)], (raw) => {
+		seen.push(raw.outcome);
+		return null;
+	});
+	const review = await reviewByQuestions(QUESTIONS, FACTS, questions);
+	assert.equal(review.kind, "result");
+	// The first answer's Met is only checked; the last answer's Not met is kept, and not checked first.
+	assert.deepEqual(seen, ["MET", "NOT_MET"]);
+	assert.deepEqual(kept, ["NOT_MET"]);
+});
+
+void test("a refusal to keep the last answer's result spends the correction and asks that question again", async () => {
+	let keeps = 0;
+	const {
+		asked,
+		kept,
+		port: questions,
+	} = port([answer("no", 9), answer("no", 1)], (raw) => {
+		if (raw.outcome !== "NOT_MET") {
+			return null;
+		}
+		keeps += 1;
+		return keeps === 1 ? "source_unavailable: the capture left out part of the change" : null;
+	});
+	const review = await reviewByQuestions(QUESTIONS, FACTS, questions);
+	assert.equal(review.kind, "result");
+	assert.deepEqual(kept, ["NOT_MET", "NOT_MET"]);
+	assert.deepEqual(
+		asked.map((call) => [call.index, call.correction]),
+		[
+			[0, null],
+			[0, "source_unavailable: the capture left out part of the change"],
+		],
+	);
+	assert.equal(review.answers[0]?.corrected, true);
+});
+
+void test("a refusal to keep the last answer's result after the correction is spent stops the review", async () => {
+	const { asked, port: questions } = port(
+		[answer("yes", 9), answer("yes", 1), answer("no", 2)],
+		(raw) => {
+			if (raw.outcome === "NOT_MET") {
+				return "source_unavailable";
+			}
+			// The first answer's check spends the correction.
+			return asked.length === 1 ? "line 9" : null;
+		},
+	);
+	const review = await reviewByQuestions(QUESTIONS, FACTS, questions);
+	assert.equal(asked.length, 3);
+	assert.deepEqual(review.kind === "stopped" ? review.reason : review.kind, "unchecked-answer");
+	assert.equal(review.answers.at(-1)?.refused, "EVIDENCE");
 });
 
 void test("no answer, or an incomplete one, gets the correction, and a second stops the review off format", async () => {

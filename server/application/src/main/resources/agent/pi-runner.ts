@@ -2314,19 +2314,51 @@ async function runReview(): Promise<void> {
 	}
 
 	/**
-	 * Submits the result that a practice's answers decided, through submit_result's own path. The review's draft shows
-	 * whether it was kept; a refusal is logged there.
+	 * Keeps the result that a practice's last answer decided, through the path that keeps a submit_result. Null: the
+	 * review's draft holds it. Otherwise the refusal that the practice's one correction answers, which admission's
+	 * correction is too. A check that did not finish ends the review as unavailable. Only the model reads a reason.
 	 */
-	async function submitDerived(review: ActiveReview, raw: Record<string, unknown>): Promise<void> {
-		const submit = submitTool(review);
+	async function submitDerived(
+		review: ActiveReview,
+		raw: Record<string, unknown>,
+	): Promise<string | null> {
+		requireOpenReview(review);
 		let prepared: unknown;
 		try {
-			prepared = submit.prepareArguments?.(raw) ?? raw;
+			prepared = submitTool(review).prepareArguments?.(raw) ?? raw;
 		} catch (error) {
-			logRefusal(review.slug, errorText(error));
-			return;
+			// The arguments are the derived result alone, so whatever their check throws is about the result.
+			const reason = checkRefusal(asRefusal(error));
+			logRefusal(review.slug, reason);
+			return reason;
 		}
-		await submitFor(review)(`${ANSWER_TOOL}-${review.slug}`, prepared);
+		let outcome: Recorded;
+		try {
+			outcome = await record(prepared);
+		} catch (error) {
+			const kind = error instanceof Error ? error.name : typeof error;
+			throw new UnratedError("unavailable", `the result of ${review.slug} was not kept (${kind})`);
+		}
+		if (outcome.kind === "refused") {
+			logRefusal(outcome.slug, outcome.reason, outcome.unfinished);
+			if (outcome.unfinished !== undefined) {
+				throw new UnratedError(
+					"unavailable",
+					`the check of the result of ${review.slug} did not finish (${outcome.unfinished.reason})`,
+				);
+			}
+			return outcome.reason;
+		}
+		const state = sessionState();
+		const stored = outcome.kind === "duplicate" ? 0 : 1;
+		if (state.currentTurn) {
+			state.currentTurn.stored += stored;
+			state.sessionGuards.stored += stored;
+		}
+		if (stored > 0) {
+			persistRecordedNotes();
+		}
+		return null;
 	}
 
 	function submitTool(review: ActiveReview) {

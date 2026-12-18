@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { executionReportSchema } from "../../../../../../docker/agents/practice-scripts/lib/core/contract.ts";
 import {
 	capturedLines,
 	field,
+	readJsonFile,
 	runRunner,
 	stagedRequest,
 	stagePractices,
@@ -53,8 +55,12 @@ const ANSWER_ONLY = {
 	toolChoice: { type: "function", function: { name: "answer_question" } },
 };
 
-/** One practice with questions, on the real SDK, against a model that answers from ANSWERS. */
-async function reviewByQuestions(t: test.TestContext) {
+/** One practice with questions, on the real SDK, against a model that answers from `answers`. */
+async function reviewByQuestions(
+	t: test.TestContext,
+	answers: readonly object[] = ANSWERS,
+	environment: Record<string, string> = {},
+) {
 	const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-question-sessions-")));
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
 	stagePractices(cwd, [{ slug: "test-practice", questions: QUESTIONS }]);
@@ -70,7 +76,7 @@ async function reviewByQuestions(t: test.TestContext) {
 	const exit = await runRunner(
 		cwd,
 		{},
-		{ PI_HOST_REAL_SDK: cwd, PI_HOST_ANSWERS: JSON.stringify(ANSWERS) },
+		{ PI_HOST_REAL_SDK: cwd, PI_HOST_ANSWERS: JSON.stringify(answers), ...environment },
 	);
 	return { cwd, exit };
 }
@@ -134,4 +140,71 @@ void test("a practice with questions asks each in one forced answer call and sta
 		},
 	]);
 	assert.deepEqual(capturedLines(cwd, "admission"), [1], exit.stderr);
+});
+
+/** What admission refuses of the kept result. Its message quotes the work, as a real refusal can. */
+const SOURCE_UNAVAILABLE = [
+	{
+		reason: "source_unavailable",
+		message: 'The capture left out part of the record that "is_draft":false would need.',
+	},
+];
+
+/** The practice's one execution: how it stopped and the error that the server stores. */
+function execution(cwd: string) {
+	const [entry] = executionReportSchema.parse(
+		readJsonFile(cwd, "out/practice-scripts.json"),
+	).practices;
+	assert.ok(entry);
+	return { stopReason: entry.stopReason, error: entry.error };
+}
+
+const asked = (cwd: string) =>
+	capturedLines(cwd, "model-requests").map((call) => [
+		field(call, "question"),
+		field(call, "correction"),
+	]);
+
+void test("a refusal of admission after the correction is spent stops the review with a fixed error", async (t) => {
+	const { cwd, exit } = await reviewByQuestions(t, ANSWERS, {
+		PI_HOST_CHECK_REFUSALS: JSON.stringify(SOURCE_UNAVAILABLE),
+	});
+
+	// The first answer spent the correction, so admission's refusal of the kept Not met stops the review.
+	assert.deepEqual(asked(cwd), [
+		["1", false],
+		["1", true],
+		["2", false],
+	]);
+	assert.equal(capturedLines(cwd, "checked").length, 1, exit.stderr);
+	assert.deepEqual(
+		execution(cwd),
+		{ stopReason: "unchecked-answer", error: "an answer of test-practice failed its check" },
+		exit.stderr,
+	);
+	// What the server stores and stages names no refused text of the work.
+	assert.doesNotMatch(JSON.stringify(capturedLines(cwd, "staging")), /is_draft|capture left out/u);
+	assert.match(exit.stderr, /practice\.result_refused practice=0 reason_chars=\d+\n/u);
+});
+
+void test("a host read that fails as the result is kept ends the review unavailable and spends no correction", async (t) => {
+	const { cwd, exit } = await reviewByQuestions(t, ANSWERS.slice(2), {
+		PI_HOST_FAILING_READ: JSON.stringify({ path: "evidence/metadata.json", skip: 0 }),
+	});
+
+	assert.deepEqual(asked(cwd), [["1", false]], exit.stderr);
+	assert.match(
+		exit.stderr,
+		/practice\.result_refused practice=0 reason_chars=\d+ reason=host_check_failed verification_step=verify_citation/u,
+	);
+	assert.deepEqual(
+		execution(cwd),
+		{
+			stopReason: "unavailable",
+			error: "the check of the result of test-practice did not finish (host_check_failed)",
+		},
+		exit.stderr,
+	);
+	// An unavailable practice is not staged, so a later attempt can review it.
+	assert.deepEqual(capturedLines(cwd, "staging"), []);
 });

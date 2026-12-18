@@ -199,6 +199,10 @@ The host checks each answer as soon as it arrives:
 2. It validates that result as `submit_result` validates a submission: citations, quotes, coverage and declared sources.
    Nothing is kept and no refusal is counted.
 
+The answer that ends the questions decides the result, so the host keeps that result through `submit_result`'s own path.
+Before the runner keeps the first result of a practice, admission checks it.
+A correction that admission asks for is a refusal too.
+
 An answer that is missing, incomplete or refused gets the practice's one correction.
 The next session names the refusal.
 A second such answer stops the review: `off-format` for a missing or incomplete answer, `unchecked-answer` for a refused one.
@@ -208,6 +212,8 @@ A check that reads only the result and the staged inputs can fail only on the re
 The steps that read the host's files or run workers name their refusals.
 Their timeout (`VerificationTimeoutError`) or other failure (`HostCheckError`) says nothing about the answer.
 It spends no correction, and the review ends as `unavailable`.
+
+The stored error of a stopped review is a fixed sentence: a refusal can quote the work, so only the model reads it.
 
 Later sessions see only the checked summaries and citations of earlier answers.
 
@@ -221,9 +227,8 @@ The first answer that is not `yes` ends the questions, and the host derives the 
 | `inapplicable` at the first question, with a `prerequisite` quoted verbatim from the criteria | `DOES_NOT_APPLY`. The summary is `ruledOutBy`. |
 | `inapplicable` at a later question, or without a verified prerequisite | `COULD_NOT_DETERMINE` |
 
-The derived result goes through `submit_result`'s own path, and admission checks it as any result.
-If the runner refuses the derived result, the review stops with `unchecked-answer`.
-If admission refuses it, the result stays the draft, and staging withholds it with the refusal code of admission.
+Admission checks the kept result again as any result.
+If it refuses the result, staging withholds it with the refusal code of admission.
 
 A `NOT_MET` that names a question says that the work lacks something.
 Thus, the absence rule of admission applies to it, through the source of each citation of its duty problem.

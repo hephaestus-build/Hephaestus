@@ -128,8 +128,11 @@ export interface ScopePractices {
 	buildAnswerTools: (onAnswer: (answer: QuestionAnswer | null) => void) => CustomTools;
 	/** Checks a derived result as submit_result would. Null: it holds; else why not. Throws when it cannot check. */
 	checkDerived: (review: ActiveReview, raw: Record<string, unknown>) => Promise<string | null>;
-	/** Submits a derived result through submit_result's path. The review's draft shows whether it was kept. */
-	submitDerived: (review: ActiveReview, raw: Record<string, unknown>) => Promise<void>;
+	/**
+	 * Keeps a derived result through submit_result's path. Null: the review's draft holds it; else the refusal that a
+	 * correction answers. Throws when its check did not finish.
+	 */
+	submitDerived: (review: ActiveReview, raw: Record<string, unknown>) => Promise<string | null>;
 	citedSourceKinds: (slug: string, citations: readonly Record<string, unknown>[]) => string[];
 	/** The pinned criteria of a practice, as staged. */
 	criteriaTextOf: (slug: string) => string;
@@ -583,6 +586,7 @@ export async function runScope(
 					return answered;
 				},
 				check: async (raw) => checkDerived(review, raw),
+				keep: async (raw) => submitDerived(review, raw),
 			},
 		);
 		questionAnswers.set(slug, outcome.answers);
@@ -596,15 +600,13 @@ export async function runScope(
 			throw new UnratedError(outcome.reason, `an answer of ${slug} failed its check`);
 		}
 		review.forcedTool = undefined;
-		await submitDerived(review, outcome.submission);
-		if (review.draft !== null) {
-			return review.draft;
+		if (review.draft === null) {
+			throw new UnratedError(
+				"unavailable",
+				`the result that the answers of ${slug} decided was not kept`,
+			);
 		}
-		// The refusal quotes the work; practice.result_refused already logs what may be kept of it.
-		throw new UnratedError(
-			"unchecked-answer",
-			`the result that the answers of ${slug} decided was refused when submitted`,
-		);
+		return review.draft;
 	}
 	/** A scan has no questions: the server refuses them, and this keeps a scan's review its own. */
 	function questionsOf(slug: string) {

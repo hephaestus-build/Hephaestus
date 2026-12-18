@@ -10,6 +10,7 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import nodePath from "node:path";
 import { mock } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -36,6 +37,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 import { isJsonObject } from "../../../../../../docker/agents/practice-scripts/lib/core/json.ts";
+import { z } from "../../../../../../docker/agents/practice-scripts/lib/core/practice-script.ts";
 import {
 	resolveTaskPaths,
 	SUPPORTED_SCHEMA_VERSION,
@@ -564,10 +566,13 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 			return Response.json({ practiceSlug: field(request, "practiceSlug"), current: true });
 		}
 		if (url.endsWith("/check-result")) {
-			// Admission finds nothing that a correction would answer.
+			// Admission refuses what PI_HOST_CHECK_REFUSALS names, as a correction would answer it; by default nothing.
 			const results = field(request, "results");
 			const practiceSlug = Array.isArray(results) ? field(results[0], "practiceSlug") : undefined;
-			return Response.json({ practiceSlug, correctable: false, refusals: [] });
+			const refusals = parseJson(process.env.PI_HOST_CHECK_REFUSALS ?? "[]");
+			assert.ok(Array.isArray(refusals));
+			capture("checked", { body: request });
+			return Response.json({ practiceSlug, correctable: refusals.length > 0, refusals });
 		}
 		if (url.endsWith("/stage-result")) {
 			const outcomes: unknown[] = [field(request, "results"), field(request, "nonResults")].flatMap(
@@ -609,9 +614,9 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		if (process.env.PI_HOST_MODEL === "refuses") {
 			return Response.json({ error: { message: "refused" } }, { status: 400 });
 		}
-		return new Response(modelAnswer(request, answers), {
-			headers: { "content-type": "text/event-stream" },
-		});
+		const answer = modelAnswer(request, answers);
+		armFailingRead();
+		return new Response(answer, { headers: { "content-type": "text/event-stream" } });
 	});
 
 	const sdk = await import("@earendil-works/pi-coding-agent");
@@ -755,6 +760,40 @@ async function buildBeside(
 	} catch {
 		// The review goes on with the factory's session.
 	}
+}
+
+/**
+ * PI_HOST_FAILING_READ: `{ path, skip }`. Once the harness arms it, as the model answers, each read of a file whose path
+ * ends with `path` fails as a disk that stops answering does, after the first `skip` of them.
+ */
+const failingRead = z
+	.object({ path: z.string().min(1), skip: z.number().int().nonnegative() })
+	.optional()
+	.parse(
+		hasText(process.env.PI_HOST_FAILING_READ)
+			? parseJson(process.env.PI_HOST_FAILING_READ)
+			: undefined,
+	);
+let armedReads: number | null = null;
+function armFailingRead(): void {
+	armedReads ??= failingRead === undefined ? null : 0;
+}
+if (failingRead !== undefined) {
+	const { default: fs } = await import("node:fs");
+	const read = fs.readFileSync;
+	mock.method(fs, "readFileSync", (file: unknown, ...rest: unknown[]): unknown => {
+		if (
+			armedReads !== null &&
+			typeof file === "string" &&
+			file.endsWith(`/${failingRead.path}`) &&
+			(armedReads += 1) > failingRead.skip
+		) {
+			throw Object.assign(new Error(`EIO: i/o error, read '${file}'`), { code: "EIO" });
+		}
+		return Reflect.apply(read, fs, [file, ...rest]);
+	});
+	// The runner imports readFileSync by name, so the replacement must reach its binding too.
+	syncBuiltinESMExports();
 }
 
 const realSdkCwd = process.env.PI_HOST_REAL_SDK;
@@ -990,6 +1029,7 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 						assert.equal(validated.status, 0, validated.stderr);
 						argumentsToSubmit = parseJson(validated.stdout);
 					}
+					armFailingRead();
 					const reply = await submit.execute(`submit-${session}`, argumentsToSubmit);
 					capture("submitted", { slug, reply });
 				} catch (error) {

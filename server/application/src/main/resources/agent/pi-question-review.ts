@@ -73,10 +73,15 @@ export interface QuestionPort {
 		correction: string | null,
 	) => Promise<QuestionAnswer | null>;
 	/**
-	 * Checks a derived result as submit_result checks it. Null: it holds; else the reason it does not. It throws when
-	 * the host could not check it, which ends the review without spending the correction.
+	 * Checks a derived result as submit_result checks it, and keeps nothing. Null: it holds; else the reason it does
+	 * not. It throws when the host could not check it, which ends the review without spending the correction.
 	 */
 	check: (submission: Record<string, unknown>) => Promise<string | null>;
+	/**
+	 * Keeps the result that the last answer decided, as submit_result keeps one. Null: it was kept; else the refusal
+	 * that the correction answers. It throws as `check` throws.
+	 */
+	keep: (submission: Record<string, unknown>) => Promise<string | null>;
 }
 
 /**
@@ -383,7 +388,8 @@ function stored(
 
 /**
  * Asks the questions in order. A missing or incomplete answer, or one whose derived result the host refuses, gets
- * the practice's one correction; a second such answer stops the review. The first answer that is not yes ends it.
+ * the practice's one correction; a second such answer stops the review. The first answer that is not yes ends it, and
+ * the result it decides is kept: a refusal to keep it spends the same correction.
  */
 export async function reviewByQuestions(
 	questions: readonly PracticeQuestion[],
@@ -402,10 +408,14 @@ export async function reviewByQuestions(
 				answer === null
 					? `answer question ${index + 1} with ${ANSWER_TOOL}`
 					: answerFormatProblem(answer);
-			const evidenceProblem =
+			// The answer that ends the questions decides the result, so the host keeps it rather than only checking it.
+			const last = answer !== null && (answer.answer !== "yes" || index === questions.length - 1);
+			const submission =
 				answer === null || formatProblem !== null
 					? null
-					: await port.check(deriveSubmission(questions, [...answers, answer], facts));
+					: deriveSubmission(questions, [...answers, answer], facts);
+			const evidenceProblem =
+				submission === null ? null : await (last ? port.keep(submission) : port.check(submission));
 			const problem = formatProblem ?? evidenceProblem;
 			if (problem === null && answer !== null) {
 				answers.push(answer);
