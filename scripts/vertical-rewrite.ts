@@ -65,11 +65,11 @@ async function apply(files: Sources, move: Move, yaml: string, includeResources:
 
 export async function rewrite(files: Sources, move: Move) {
 	const result = await apply(files, move, recipe(move), true);
-	return completeHeaders(result, move);
+	return completeHeaders(result, move, files);
 }
 
-export async function completeHeaders(result: Map<string, string>, move: Move) {
-	const headers = headerRecipe(result, move);
+export async function completeHeaders(result: Map<string, string>, move: Move, before: Sources) {
+	const headers = headerRecipe(result, move, before);
 	if (headers.sources.size > 0) {
 		const changes = await apply(headers.sources, move, headers.yaml, false);
 		for (const file of headers.sources.keys()) {

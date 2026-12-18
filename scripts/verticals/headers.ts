@@ -2,14 +2,26 @@ import path from "node:path";
 import { stringify } from "yaml";
 import { type Move, packageName, projectPath, type Sources } from "./plan.ts";
 
-// ChangeType can leave an import of a nested type on its old outer class.
+function header(source: string) {
+	return (
+		/^package [\w.]+;\r?\n(?:[\t ]*\r?\n|import (?:static )?[\w.$]+;\r?\n)*/mu.exec(source)?.[0] ??
+		""
+	);
+}
+
+const outerType = /(?:[a-z]\w*\.)+[A-Z]\w*/u;
+
+// ChangeType can import a transitive type or drop a static or Javadoc import.
+// Retain the input bindings, including nested types. An added type from the
+// recipe can only be necessary if it used to be a sibling of the caller.
 // A file the Java parser cannot print identically stays at its original path.
 // Use OpenRewrite text and file recipes on those headers only. The independent
 // proof still checks every binding and every remaining byte before application.
-export function headerRecipe(result: Sources, move: Move) {
+export function headerRecipe(result: Sources, move: Move, before: Sources) {
 	const sources = new Map<string, string>();
 	const recipeList: Record<string, object>[] = [];
-	const destinations = new Set(move.types.values());
+	const originals = new Map([...move.paths].map(([from, to]) => [to, from]));
+	const origins = new Map([...move.types, ...move.bindings].map(([from, to]) => [to, from]));
 	for (const [file, source] of result) {
 		if (!file.endsWith(".java")) {
 			continue;
@@ -29,34 +41,45 @@ export function headerRecipe(result: Sources, move: Move) {
 				},
 			});
 		};
-		if (target !== file) {
-			if (result.has(target)) {
-				throw new Error(`Duplicate Java destination ${target}`);
-			}
-			replace(String.raw`(?m)^package \Q${packageName(file)}\E;`, `package ${pkg};`);
+		if (target !== file && result.has(target)) {
+			throw new Error(`Duplicate Java destination ${target}`);
 		}
-		const header =
-			/^package [\w.]+;\r?\n(?:[\t ]*\r?\n|import (?:static )?[\w.$]+;\r?\n)*/mu.exec(
-				source,
-			)?.[0] ?? "";
-		for (const match of header.matchAll(
-			/^import (?<modifier>static )?(?<outer>(?:[a-z]\w*\.)+[A-Z]\w*)(?<tail>[\w.$]*);/gmu,
-		)) {
-			const [line, modifier, outer, tail] = match;
-			if (outer === undefined) {
-				continue;
-			}
-			const next = move.types.get(outer) ?? outer;
-			if (
-				modifier === undefined &&
-				tail === "" &&
-				destinations.has(next) &&
-				next.slice(0, next.lastIndexOf(".")) === pkg
-			) {
-				replace(String.raw`(?m)^\Q${line}\E\r?\n`, "");
-			} else if (outer !== next) {
-				replace(String.raw`(?m)^\Q${line}\E`, `import ${modifier ?? ""}${next}${tail ?? ""};`);
-			}
+		const original = originals.get(target) ?? file;
+		const input = before.get(original) ?? before.get(file);
+		const current = header(source);
+		if (input === undefined || !current) {
+			continue;
+		}
+		const remap = (line: string) => line.replace(outerType, (name) => move.types.get(name) ?? name);
+		const required = new Set((header(input).match(/^import .*;$/gmu) ?? []).map(remap));
+		const updated = current
+			.replace(/^package [\w.]+;/u, `package ${pkg};`)
+			.replaceAll(/^import (?:static )?[\w.$]+;\r?\n/gmu, (line) => {
+				const next = remap(line);
+				if (required.delete(next.trim())) {
+					return next;
+				}
+				const type = /^import (?<name>[\w.]+);/u.exec(next)?.groups?.name;
+				if (type !== undefined) {
+					const old = origins.get(type);
+					const simple = type.slice(type.lastIndexOf(".") + 1);
+					if (
+						old !== undefined &&
+						(old !== `${packageName(original)}.${simple}` ||
+							type === `${pkg}.${simple}` ||
+							!new RegExp(String.raw`\b${simple}\b`, "u").test(input))
+					) {
+						return "";
+					}
+				}
+				return next;
+			});
+		const complete =
+			required.size === 0
+				? updated
+				: updated.replace(/\r?\n/u, (eol) => [eol, ...required, ""].join(eol));
+		if (complete !== current) {
+			replace(String.raw`(?m)^\Q${current}\E`, complete);
 		}
 		if (file !== target) {
 			recipeList.push({

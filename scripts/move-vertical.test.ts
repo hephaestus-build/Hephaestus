@@ -190,6 +190,63 @@ void test("removing an unused dependency removes only its line and leaves no spa
 });
 
 if (import.meta.main && process.argv.includes("--rewrite")) {
+	void test("OpenRewrite restores static and Javadoc imports and discards transitive imports after a split", async () => {
+		const caller = `${java}core/privacy/spi/Other.java`;
+		const moved = `${java}accounts/core/privacy/spi/RowSweepAdmission.java`;
+		const person = `${java}account/Person.java`;
+		const split = `${java}core/privacy/spi/RowSweepAdmission.java`;
+		const files = new Map([
+			[
+				person,
+				`package ${root}.account;\npublic class Person { public static final int SIZE = 1; }\n`,
+			],
+			[
+				caller,
+				`package ${root}.core.privacy.spi;\npublic interface Other { RowSweepAdmission lookup(); }\n`,
+			],
+			[
+				split,
+				`package ${root}.core.privacy.spi;
+
+import static ${root}.account.Person.SIZE;
+
+import ${root}.account.Person;
+
+/** {@link Person} */
+public interface RowSweepAdmission { Other lookup(); int LIMIT = SIZE; }
+`,
+			],
+		]);
+		const planned = plan("accounts", files);
+		const parsed = new Map([
+			...planned.create,
+			[person, files.get(person) ?? ""],
+			[
+				caller,
+				`package ${root}.core.privacy.spi;
+import ${root}.accounts.Person;
+import ${root}.accounts.core.privacy.spi.RowSweepAdmission;
+public interface Other { RowSweepAdmission lookup(); }
+`,
+			],
+			[
+				moved,
+				`package ${root}.accounts.core.privacy.spi;
+import ${root}.core.privacy.spi.Other;
+/** {@link Person} */
+public interface RowSweepAdmission { Other lookup(); int LIMIT = SIZE; }
+`,
+			],
+		]);
+		assert.equal(prove(files, parsed, planned).ok, false);
+		const result = await completeHeaders(parsed, planned, files);
+		const proof = prove(files, result, planned);
+		assert.ok(proof.ok, proof.remainder.join("\n"));
+		assert.doesNotMatch(result.get(caller) ?? "", /Person/u);
+		assert.match(result.get(moved) ?? "", /import static .*accounts\.Person\.SIZE;/u);
+		assert.match(result.get(moved) ?? "", /import .*accounts\.Person;/u);
+	});
+
 	void test("OpenRewrite corrects a skipped declaration and nested imports without rewriting the body", async () => {
 		const file = `${java}account/Person.java`;
 		const guard = `${tests}architecture/Guard.java`;
@@ -204,12 +261,12 @@ if (import.meta.main && process.argv.includes("--rewrite")) {
 			],
 		]);
 		const planned = plan("accounts", files);
-		const result = await completeHeaders(new Map([...files, ...planned.create]), planned);
+		const result = await completeHeaders(new Map([...files, ...planned.create]), planned, files);
 		const proof = prove(files, result, planned);
 		assert.ok(proof.ok, proof.remainder.join("\n"));
-		assert.deepEqual(await completeHeaders(new Map(result), planned), result);
+		assert.deepEqual(await completeHeaders(new Map(result), planned, files), result);
 		await assert.rejects(
-			completeHeaders(new Map([...result, ...files]), planned),
+			completeHeaders(new Map([...result, ...files]), planned, files),
 			/Duplicate Java destination/u,
 		);
 	});
