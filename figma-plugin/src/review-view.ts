@@ -7,8 +7,8 @@ import type { Choice, Line, ReviewView } from "./review-flow.ts";
 /** What the panel says about the relaunch button on the reviewed item. */
 export const relaunchText = {
 	added:
-		"The item you reviewed now has a Review with Hephaestus button. Select the item to see it.",
-	notAdded: "Figma did not let Hephaestus add the review button to this item.",
+		"The work you reviewed now has a Review with Hephaestus button. Select it to see the button.",
+	notAdded: "Figma did not let Hephaestus add the review button to the work you reviewed.",
 	notRemoved: "Figma did not let Hephaestus remove the button from the selected work.",
 	notRemovedSelection:
 		"Select one section, frame or table that has the review button, then remove it.",

@@ -1,3 +1,3 @@
 import { openPanel } from "./panel-host.ts";
 
-void openPanel();
+void openPanel({ relaunch: true });

@@ -18,7 +18,7 @@ declare const HEPHAESTUS_MARK_SVG: string;
  * new selection.
  */
 async function openForSection(widgetId: string): Promise<void> {
-	const panel = openPanel();
+	const panel = openPanel({ relaunch: false });
 	try {
 		const card = await figma.getNodeByIdAsync(widgetId);
 		const section = card === null ? undefined : enclosingSection(card);

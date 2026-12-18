@@ -48,13 +48,21 @@ function readSelection(): { nodes: SceneNode[]; widened: boolean } {
 }
 
 /** Tells the panel what is selected now. The panel hears every later change through `selectionchange`. */
+/**
+ * Whether the open panel handles the review button. Only the plugin does: its manifest names the button. The widget
+ * has its own plugin ID and no button in its manifest, and Figma's docs do not say how relaunch data is scoped to a
+ * plugin ID, so the widget's panel neither writes, reads nor removes the button.
+ */
+let withRelaunch = false;
+
 export function sendSelection() {
 	const { nodes: selection } = readSelection();
 	const [only] = selection;
 	send({
 		type: "selection",
 		summary: summarizeSelection(selection),
-		relaunch: selection.length === 1 && only !== undefined && hasReviewRelaunch(only),
+		relaunch:
+			withRelaunch && selection.length === 1 && only !== undefined && hasReviewRelaunch(only),
 	});
 }
 
@@ -168,10 +176,11 @@ let openRun: Promise<void> | undefined;
  * new selection. No click's promise settles while the panel is open, because Figma ends a widget when the promise of
  * its click settles, and its docs do not say whether an earlier click's promise counts.
  */
-export async function openPanel(): Promise<void> {
+export async function openPanel({ relaunch }: { relaunch: boolean }): Promise<void> {
 	if (openRun !== undefined) {
 		return openRun;
 	}
+	withRelaunch = relaunch;
 	const position = panelPosition();
 	figma.showUI(__html__, {
 		...DEFAULT_SIZE,
@@ -249,11 +258,15 @@ export async function openPanel(): Promise<void> {
 			return;
 		}
 		if (message.type === "remove-relaunch") {
-			void removeRelaunch();
+			if (withRelaunch) {
+				void removeRelaunch();
+			}
 			return;
 		}
 		if (message.type === "reviewed") {
-			void markReviewed(message);
+			if (withRelaunch) {
+				void markReviewed(message);
+			}
 			return;
 		}
 		const read = readSelection();

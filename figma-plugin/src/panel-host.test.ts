@@ -85,8 +85,8 @@ function selectionMessages() {
 }
 
 await test("a second open keeps the open panel: one window, one set of handlers, and no open ends early", async () => {
-	const first = openPanel();
-	const second = openPanel();
+	const first = openPanel({ relaunch: true });
+	const second = openPanel({ relaunch: true });
 	assert.equal(shown, 1);
 	assert.equal(await settled(first), false);
 
@@ -134,7 +134,7 @@ await test("after a review, the panel hears whether the reviewed item got its bu
 		"2:2",
 		section("2:2", () => assert.fail("Figma refuses")),
 	);
-	const panel = openPanel();
+	const panel = openPanel({ relaunch: true });
 	const link = { workspaceSlug: "studio", teamId: "7", itemId: 3 };
 
 	posted.length = 0;

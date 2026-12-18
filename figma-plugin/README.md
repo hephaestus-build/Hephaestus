@@ -46,6 +46,7 @@ It works only in FigJam: it opens the panel for a section, and the plugin reads 
 
 Figma gives the widget its own client storage, apart from the plugin's.
 Connect once from the card too: a connection in the plugin does not carry over.
+A review that you start from the card's panel adds no **Review with Hephaestus** button: the button belongs to the plugin, and the card has its own Figma ID.
 
 ## Connect your account
 
@@ -81,7 +82,7 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 
 ### Come back to the feedback
 
-When you choose **Get feedback** on a selection that is exactly one section, frame or table, that section, frame or table gets the **Review with Hephaestus** button once Hephaestus starts the review.
+When you choose **Get feedback** in the plugin on a selection that is exactly one section, frame or table, that section, frame or table gets the **Review with Hephaestus** button once Hephaestus starts the review.
 The plugin writes it for every member who asks for a review: there are no roles in the plugin.
 The panel then says that the button is there. If Figma refuses the button, the panel says that instead.
 Everyone who selects it sees the button in Figma's relaunch bar, which is the same for every person.
