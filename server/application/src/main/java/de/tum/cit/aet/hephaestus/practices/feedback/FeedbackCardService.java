@@ -207,10 +207,11 @@ public class FeedbackCardService {
     private record CardedRead(Map<UUID, Carded> cards, List<Feedback> discovered) {}
 
     /**
-     * The cards of these practice-page feedback. A card of current feedback reads its copy, unless a later review's card
-     * reads it. A replaced feedback has a card only if it reads its copy ({@link FeedbackCopyWalk#readers}). Both rules
-     * look at every other feedback of the person on the same work, so the read takes it too. With {@code withLiveCopies}, it also takes the feedback on each work where the person
-     * has a copy that reached the work, and cards the replaced ones that read their copy.
+     * The cards of these practice-page feedback. A card of current feedback reads its copy, unless the cards of a later
+     * review read it. A replaced feedback has a card only if it reads its copy ({@link FeedbackCopyWalk#readers}). Both
+     * rules look at every other feedback of the person on the same work, so the read takes it too. With {@code
+     * withLiveCopies}, it also takes the feedback on each work where the person has a copy that reached the work, and
+     * cards the replaced ones that read their copy.
      */
     private CardedRead carded(
             long workspaceId, long developerId, Collection<UUID> feedbackIds, boolean withLiveCopies) {
@@ -249,7 +250,10 @@ public class FeedbackCardService {
             var row = composed == null ? null : current.get(composed.getId());
             if (row != null) rows.put(page.getId(), row);
         });
-        var readers = FeedbackCopyWalk.readers(pages.values(), rows);
+        var readers = FeedbackCopyWalk.readers(
+                pages.values(),
+                rows,
+                visibility.withdrawnAt(workspaceId, pages.keySet()).keySet());
         var carded = new HashMap<UUID, Carded>();
         var discovered = new ArrayList<Feedback>();
         for (var page : pages.values()) {

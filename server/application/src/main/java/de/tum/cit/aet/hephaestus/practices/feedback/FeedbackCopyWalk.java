@@ -50,15 +50,22 @@ class FeedbackCopyWalk {
 
     /**
      * Which practice-page feedback of {@code pages} reads the copy of its row, and which current feedback leaves it to the
-     * card of a later review. {@code rowOf} names the row of each page, by the page's ID. One copy has one set of controls
-     * (CARD-COMMANDS § 2). Current feedback of the review whose copy it is reads it, and every card of that review shares
-     * it. Current feedback of an earlier review whose copy a later review edited or superseded reads none: its copy is
-     * now the later comment ({@code updatedLater}). Without current feedback of the copy's review, the newest review
-     * among the current feedback reads it. A copy that no current feedback reads goes to the newest replaced feedback
-     * that reaches it, so a replacement on other work leaves the copy on the first work one card. Replaced feedback that
-     * reaches a copy that another card reads reads none.
+     * cards of a later review. {@code rowOf} names the row of each page, by the page's ID. One copy has one set of
+     * controls (CARD-COMMANDS § 2):
+     *
+     * <ul>
+     *   <li>Current feedback of the review whose copy it is reads it, and every card of that review shares it.
+     *   <li>Without current feedback of the copy's review, the newest review among the current feedback reads it.
+     *   <li>An admin's withdrawal takes a card's copy controls away, so withdrawn current feedback ({@code withdrawn})
+     *       counts for this choice only when all current feedback of the copy is withdrawn.
+     *   <li>Every other current feedback reads none ({@code updatedLater}). Unless it is withdrawn, its review is older
+     *       than the one that reads the copy, as the walk only goes to newer rows. A withdrawn card shows no copy.
+     *   <li>A copy that no current feedback reads goes to the newest replaced feedback that reaches it, so a replacement
+     *       on other work leaves the copy on the first work one card. Replaced feedback that reaches a copy that another
+     *       card reads reads none.
+     * </ul>
      */
-    static Readers readers(Collection<Feedback> pages, Map<UUID, Feedback> rowOf) {
+    static Readers readers(Collection<Feedback> pages, Map<UUID, Feedback> rowOf, Set<UUID> withdrawn) {
         var reading = new HashSet<UUID>();
         var updatedLater = new HashSet<UUID>();
         var currentByRow = new HashMap<UUID, List<Feedback>>();
@@ -74,9 +81,13 @@ class FeedbackCopyWalk {
         currentByRow.values().forEach(current -> {
             var copyReview = Objects.requireNonNull(rowOf.get(current.getFirst().getId()))
                     .getReviewId();
-            var owner = current.stream().anyMatch(page -> Objects.equals(page.getReviewId(), copyReview))
+            var shown = current.stream()
+                    .filter(page -> !withdrawn.contains(page.getId()))
+                    .toList();
+            var candidates = shown.isEmpty() ? current : shown;
+            var owner = candidates.stream().anyMatch(page -> Objects.equals(page.getReviewId(), copyReview))
                     ? copyReview
-                    : current.stream().min(NEWEST_FIRST).orElseThrow().getReviewId();
+                    : candidates.stream().min(NEWEST_FIRST).orElseThrow().getReviewId();
             current.forEach(
                     page -> (Objects.equals(page.getReviewId(), owner) ? reading : updatedLater).add(page.getId()));
         });

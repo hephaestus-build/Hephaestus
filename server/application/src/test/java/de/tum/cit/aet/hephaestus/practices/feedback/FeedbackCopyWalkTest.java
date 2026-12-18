@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,8 @@ class FeedbackCopyWalkTest {
 
         var readers = FeedbackCopyWalk.readers(
                 List.of(earlier, newest, sibling),
-                Map.of(earlier.getId(), copy, newest.getId(), copy, sibling.getId(), copy));
+                Map.of(earlier.getId(), copy, newest.getId(), copy, sibling.getId(), copy),
+                Set.of());
 
         assertThat(readers.reading()).containsExactlyInAnyOrder(newest.getId(), sibling.getId());
         assertThat(readers.updatedLater()).containsExactly(earlier.getId());
@@ -40,8 +42,8 @@ class FeedbackCopyWalkTest {
         var oldest = page(UUID.randomUUID(), FeedbackState.DELIVERED, AT);
         var earlier = page(first, FeedbackState.DELIVERED, AT.plusSeconds(60));
 
-        var readers =
-                FeedbackCopyWalk.readers(List.of(oldest, earlier), Map.of(oldest.getId(), copy, earlier.getId(), copy));
+        var readers = FeedbackCopyWalk.readers(
+                List.of(oldest, earlier), Map.of(oldest.getId(), copy, earlier.getId(), copy), Set.of());
 
         assertThat(readers.reading()).containsExactly(earlier.getId());
         assertThat(readers.updatedLater()).containsExactly(oldest.getId());
@@ -53,9 +55,65 @@ class FeedbackCopyWalkTest {
         var current = page(later, FeedbackState.DELIVERED, AT.plusSeconds(60));
 
         var readers = FeedbackCopyWalk.readers(
-                List.of(replaced, current), Map.of(replaced.getId(), copy, current.getId(), copy));
+                List.of(replaced, current), Map.of(replaced.getId(), copy, current.getId(), copy), Set.of());
 
         assertThat(readers.reading()).containsExactly(current.getId());
+        assertThat(readers.updatedLater()).isEmpty();
+    }
+
+    /** The copy's own review reads it, also when a card of another review is newer than its card. */
+    @Test
+    void shouldLeaveTheCopyToItsOwnReviewWhenACardOfAnotherReviewIsNewer() {
+        var own = page(later, FeedbackState.DELIVERED, AT);
+        var newer = page(first, FeedbackState.DELIVERED, AT.plusSeconds(60));
+
+        var readers =
+                FeedbackCopyWalk.readers(List.of(own, newer), Map.of(own.getId(), copy, newer.getId(), copy), Set.of());
+
+        assertThat(readers.reading()).containsExactly(own.getId());
+        assertThat(readers.updatedLater()).containsExactly(newer.getId());
+    }
+
+    /** A withdrawn card offers no copy controls, so the earlier card keeps them. */
+    @Test
+    void shouldLeaveTheCopyToTheEarlierCardWhenTheLaterCardIsWithdrawn() {
+        var earlier = page(first, FeedbackState.DELIVERED, AT);
+        var withdrawn = page(later, FeedbackState.DELIVERED, AT.plusSeconds(60));
+
+        var readers = FeedbackCopyWalk.readers(
+                List.of(earlier, withdrawn),
+                Map.of(earlier.getId(), copy, withdrawn.getId(), copy),
+                Set.of(withdrawn.getId()));
+
+        assertThat(readers.reading()).containsExactly(earlier.getId());
+        assertThat(readers.updatedLater()).containsExactly(withdrawn.getId());
+    }
+
+    /** When every card of the copy is withdrawn, the copy's own review reads it, as without withdrawals. */
+    @Test
+    void shouldLeaveTheCopyToItsOwnReviewWhenEveryCardIsWithdrawn() {
+        var earlier = page(first, FeedbackState.DELIVERED, AT);
+        var newest = page(later, FeedbackState.DELIVERED, AT.plusSeconds(60));
+
+        var readers = FeedbackCopyWalk.readers(
+                List.of(earlier, newest),
+                Map.of(earlier.getId(), copy, newest.getId(), copy),
+                Set.of(earlier.getId(), newest.getId()));
+
+        assertThat(readers.reading()).containsExactly(newest.getId());
+        assertThat(readers.updatedLater()).containsExactly(earlier.getId());
+    }
+
+    /** A replaced card of the copy's review reads nothing while a current card reaches the copy. */
+    @Test
+    void shouldLeaveTheCopyToTheCurrentCardWhenTheLaterCardIsReplaced() {
+        var earlier = page(first, FeedbackState.DELIVERED, AT);
+        var replaced = page(later, FeedbackState.REPLACED, AT.plusSeconds(60));
+
+        var readers = FeedbackCopyWalk.readers(
+                List.of(earlier, replaced), Map.of(earlier.getId(), copy, replaced.getId(), copy), Set.of());
+
+        assertThat(readers.reading()).containsExactly(earlier.getId());
         assertThat(readers.updatedLater()).isEmpty();
     }
 
