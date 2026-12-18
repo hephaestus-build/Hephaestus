@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -68,6 +70,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
                         nativeId))
                 .isZero();
 
+        Set<UUID> earlierRequests = Set.copyOf(requestIds());
         var writerPid = new CompletableFuture<Integer>();
         var commit = new CountDownLatch(1);
         long user;
@@ -112,13 +115,22 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT name IS NULL AND email IS NULL FROM \"user\" WHERE id=?", Boolean.class, user))
                 .isTrue();
-        // The request erased the row itself, so its receipt counts it.
+        // The request erased the row itself, so its receipt counts it. A completed request keeps no scope, so it is
+        // the one request that the erasure added.
+        List<UUID> added = requestIds().stream()
+                .filter(id -> !earlierRequests.contains(id))
+                .toList();
+        assertThat(added).hasSize(1);
         assertThat(jdbc.queryForObject(
-                        "SELECT (completed_json::jsonb)->'user'->>'count' FROM person_data_request"
-                                + " WHERE (scope_json::jsonb)->>'accountId' = ?",
+                        "SELECT (completed_json::jsonb)->'user'->>'count' FROM person_data_request WHERE id=?",
                         String.class,
-                        Long.toString(account)))
+                        added.getFirst()))
                 .isEqualTo("1");
+    }
+
+    private List<UUID> requestIds() {
+        return jdbc.query(
+                "SELECT id FROM person_data_request", (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class)));
     }
 
     /**
