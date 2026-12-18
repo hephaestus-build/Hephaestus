@@ -53,6 +53,19 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     Optional<String> findFeedbackProducer(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    /** The review's report as the database holds it now, not as an entity loaded earlier holds it. */
+    @Query(
+            value = "SELECT CAST(report AS text) FROM review WHERE workspace_id = :workspaceId AND id = :reviewId",
+            nativeQuery = true)
+    Optional<String> findStoredReport(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
+    /** Whether the database still holds the review's report now. */
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM review WHERE workspace_id = :workspaceId AND id = :reviewId"
+                    + " AND report IS NOT NULL)",
+            nativeQuery = true)
+    boolean hasStoredReport(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     /** The review's status, without loading the review. */
     @Query(value = "SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId", nativeQuery = true)
     Optional<String> findStatus(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);

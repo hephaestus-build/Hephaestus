@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeTrialController;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.practices.review.dto.StartTrialRequestDTO;
-import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -113,8 +112,8 @@ class TryPracticeTool implements McpTool {
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         UUID id = trials.start(workspaceId, start, account);
-        TrialDTO trial = awaitEnd(workspaceId, id, account, Instant.now().plusSeconds(waitSeconds));
-        return output.result(trial, account);
+        awaitEnd(workspaceId, id, account, Instant.now().plusSeconds(waitSeconds));
+        return output.result(id, account);
     }
 
     /** Read as the handler reads versionId: UUID.fromString accepts shortened forms that Jackson refuses. */
@@ -129,17 +128,16 @@ class TryPracticeTool implements McpTool {
         }
     }
 
-    private TrialDTO awaitEnd(long workspaceId, UUID id, long account, Instant deadline) {
-        var trial = trials.get(workspaceId, id, account);
-        while (!trial.status().isTerminal() && Instant.now().isBefore(deadline)) {
+    private void awaitEnd(long workspaceId, UUID id, long account, Instant deadline) {
+        var status = trials.get(workspaceId, id, account).status();
+        while (!status.isTerminal() && Instant.now().isBefore(deadline)) {
             try {
                 Thread.sleep(POLL);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 break;
             }
-            trial = trials.get(workspaceId, id, account);
+            status = trials.get(workspaceId, id, account).status();
         }
-        return trial;
     }
 }

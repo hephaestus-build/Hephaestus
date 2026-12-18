@@ -169,6 +169,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("practices.scan.ScanReportIntegrationTest", "review-scanreport"),
             assignment("practices.review.TeamContentCanarySweepIntegrationTest", "review-content-canary-sweep"),
             assignment("practices.review.ReviewContentStateIntegrationTest", "review-detail-version-race"),
+            assignment("practices.review.PracticeTrialTeamBoardIntegrationTest", "trial-report-read-race"),
             assignment("observability.ScrapeContractIntegrationTest", "scrape-contract"),
             assignment("performance.SignedInApiReadCostIntegrationTest", "signed-in-read-cost"),
             assignment("productfeedback.ProductFeedbackEmailIntegrationTest", "email-capture"),
@@ -219,8 +220,12 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                             + " and a discussion port that hides a chosen result from the members"),
             Map.entry(
                     "review-detail-version-race",
-                    "real review detail route with person-data suppression spied to end the submitted version between"
-                            + " the detail's availability read and its attribution check"),
+                    "real review detail and trial routes with person-data suppression spied to end the submitted version"
+                            + " between the read's availability check and its attribution check"),
+            Map.entry(
+                    "trial-report-read-race",
+                    "real trial reads with person-data suppression and the review report query spied to change the"
+                            + " report, an AI choice or the team AI rule between the read's steps"),
             Map.entry(
                     "personal-goal-export-race",
                     "real account HTTP and export worker with a pause after assembling the export or reading the goal"),

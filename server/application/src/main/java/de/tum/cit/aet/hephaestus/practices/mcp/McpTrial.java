@@ -160,7 +160,7 @@ record McpTrial(
                "createdAt": {"type": "string"}, "completedAt": {"type": ["string", "null"]},
                "outcome": {"type": ["string", "null"], "enum": %6$s, "description": "%7$s"},
                "outcomeText": {"type": ["string", "null"], "description": "What outcome means, in one fixed sentence. null when outcome is null"},
-               "outcomeRemoved": {"type": "boolean", "description": "true when the trial's report was cleared: it expired, a person's data was erased, or the submitted version that it read ended"},
+               "outcomeRemoved": {"type": "boolean", "description": "true when the trial ended and shows no outcome: its report expired, a person's data was erased, the submitted version that it read ended, or the review routes withhold the content of the same work now"},
                "detailWithheld": {"type": "boolean", "description": "true when the problems and citations stay out. For team work, the outcome stays out too. Never look for them in another way"},
                "problems": {"type": ["array", "null"], "items": {"type": "object", "additionalProperties": false,
                  "required": ["severity", "claim", "citations"],
@@ -194,7 +194,8 @@ record McpTrial(
     static final String DESCRIPTION =
             " The status always goes out, and so does a reason code when the trial stopped or withheld its result. On"
                     + " a team's board that you may not read, a finished trial gives withheldReason RESULT_WITHHELD in place of"
-                    + " its outcome. To try a team's board you must"
+                    + " its outcome. An outcome stays out, with outcomeRemoved true, while the review routes withhold the"
+                    + " content of the same work. To try a team's board you must"
                     + " belong to that team. You get the outcome, problems and citations only while you belong to the team and"
                     + " the team AI rule permits it. For other work you get the outcome, but problems and citations require"
                     + " everyone whose work it read to have chosen Cloud. On one person's work, only that person gets them."

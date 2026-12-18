@@ -7,9 +7,13 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceContract;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -46,6 +50,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
+import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
@@ -55,6 +61,7 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -64,6 +71,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -87,6 +95,9 @@ public class ReviewIntegrationData {
     private final JsonMapper json;
     private final ProductItemQuery productItems;
     private final ClasspathSourceCatalogRegistry sourceCatalog;
+    private final IdentityProviderRepository identityProviders;
+    private final UserRepository scmUsers;
+    private final JdbcTemplate template;
 
     public record Scenario(Workspace workspace, Account account, Practice practice, Item item) {}
 
@@ -156,6 +167,51 @@ public class ReviewIntegrationData {
         item.setCreatedAt(Instant.now().minusSeconds(3600));
         items.saveAndFlush(item);
         return new Scenario(s.workspace(), s.account(), s.practice(), item);
+    }
+
+    /** The provider identity of a pull request's author: the key that a restriction of that person names. */
+    public record SourceAuthor(long providerId, String userKey) {}
+
+    /**
+     * Makes the scenario's item a pull request on {@code type} that a provider user authored, and returns the author's
+     * identity. A restriction of it suppresses the pull request as a source.
+     */
+    @Transactional
+    public SourceAuthor pullRequestAuthor(Scenario s, IdentityProviderType type) {
+        var provider = identityProviders.saveAndFlush(new IdentityProvider(
+                type, "https://" + type.name().toLowerCase(Locale.ROOT) + "-" + UUID.randomUUID() + ".example.test"));
+        long providerId = Objects.requireNonNull(provider.getId());
+        long nativeId = ThreadLocalRandom.current().nextLong(1000000L, 1000000000L);
+        var author = scmUsers.saveAndFlush(TestUserFactory.createUser(nativeId, "author-" + nativeId, provider));
+        long repository = ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE);
+        long pullRequest = Objects.requireNonNull(s.item().getSourceId());
+        var seed = new SchemaRowSeeder(template);
+        seed.insert(
+                "repository",
+                Map.of(
+                        "id", repository,
+                        "provider_id", providerId,
+                        "native_id", repository,
+                        "name", "source",
+                        "name_with_owner", "team/source"));
+        seed.insert(
+                "issue",
+                Map.ofEntries(
+                        Map.entry("id", pullRequest),
+                        Map.entry("provider_id", providerId),
+                        Map.entry("native_id", pullRequest),
+                        Map.entry("repository_id", repository),
+                        Map.entry("author_id", Objects.requireNonNull(author.getId())),
+                        Map.entry("issue_type", "PULL_REQUEST"),
+                        Map.entry("number", 12L),
+                        Map.entry("state", "OPEN"),
+                        Map.entry("is_draft", false),
+                        Map.entry("is_merged", false),
+                        Map.entry("commits", 0),
+                        Map.entry("additions", 0),
+                        Map.entry("deletions", 0),
+                        Map.entry("changed_files", 0)));
+        return new SourceAuthor(providerId, Long.toString(nativeId));
     }
 
     @Transactional

@@ -4,10 +4,10 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.McpWriteAccess;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeTrialService;
-import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -28,7 +28,7 @@ class McpTrialOutput {
         this.jsonMapper = McpTools.withNulls(jsonMapper);
     }
 
-    McpSchema.CallToolResult result(TrialDTO trial, long account) {
+    McpSchema.CallToolResult result(UUID trial, long account) {
         var workspace = WorkspaceContextHolder.getContext();
         var read = trials.forClient(workspace.id(), trial, account);
         access.requireCurrentAdmin(workspace.id(), workspace.slug(), account);

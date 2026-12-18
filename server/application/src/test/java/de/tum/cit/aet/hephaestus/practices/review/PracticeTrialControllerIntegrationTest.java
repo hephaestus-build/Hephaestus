@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -10,11 +11,14 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.practices.mcp.McpTrialFixtures;
 import de.tum.cit.aet.hephaestus.practices.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialAnswerCitationDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -40,6 +44,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -51,6 +56,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
@@ -87,6 +93,9 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     List<McpTool> tools;
 
+    @Autowired
+    JsonMapper json;
+
     Scenario scenario;
 
     @BeforeEach
@@ -99,6 +108,76 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     void clearTheToolContext() {
         WorkspaceContextHolder.clearContext();
         SecurityContextHolder.clearContext();
+    }
+
+    /**
+     * What a trial of a pull request found follows the same content availability as a review of it, on GitHub and on
+     * GitLab, on the web route and in the MCP tool. The account chose Cloud, so the MCP tool shows the quote whenever
+     * the content is available.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldShowNothingThatATrialFoundWhileARestrictionCoversThePullRequestAuthor(IdentityProviderType type) {
+        String quote = "Closes the cup return issue";
+        long workspaceId = scenario.workspace().getId();
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        choose(requester, AiChoice.CLOUD);
+        var author = data.pullRequestAuthor(scenario, type);
+        UUID trial = admissions.completedTrial(scenario, quote);
+        UUID runningTrial = admissions.runningTrial(scenario, quote);
+        assertThat(quotes(getTrial(trial))).containsExactly(quote);
+        assertThat(mcpTrial(trial).path("outcome").asString()).isEqualTo("NOT_MET");
+        assertThat(mcpQuotes(trial)).containsExactly(quote);
+
+        UUID restriction = databaseTestUtils.erase(author.providerId(), author.userKey(), "");
+
+        var withheld = getTrial(trial);
+        assertThat(withheld.outcome()).isNull();
+        assertThat(withheld.outcomeRemoved()).isTrue();
+        assertThat(trials.forClient(workspaceId, trial, requester).mayReadDetail())
+                .isFalse();
+        var withheldOverMcp = mcpTrial(trial);
+        assertThat(withheldOverMcp.path("outcome").isNull()).isTrue();
+        assertThat(withheldOverMcp.path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(withheldOverMcp.path("detailWithheld").asBoolean()).isFalse();
+        assertThat(withheldOverMcp.toString()).doesNotContain(quote);
+        // Admission stores a running trial's outcome before the trial ends, so a running trial has nothing removed yet.
+        var running = mcpTrial(runningTrial);
+        assertThat(running.path("outcome").isNull()).isTrue();
+        assertThat(running.path("outcomeRemoved").asBoolean()).isFalse();
+        assertThat(running.toString()).doesNotContain(quote);
+
+        jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
+
+        assertThat(quotes(getTrial(trial))).containsExactly(quote);
+        assertThat(mcpTrial(trial).path("outcome").asString()).isEqualTo("NOT_MET");
+        assertThat(mcpQuotes(trial)).containsExactly(quote);
+    }
+
+    private static List<String> quotes(TrialDTO trial) {
+        return Objects.requireNonNull(trial.outcome()).citations().stream()
+                .map(TrialCitationDTO::quote)
+                .toList();
+    }
+
+    private List<String> mcpQuotes(UUID trial) {
+        return mcpTrial(trial)
+                .path("citations")
+                .valueStream()
+                .map(citation -> citation.path("untrustedWorkText").asString())
+                .toList();
+    }
+
+    /** The trial as the trial tools return it to the admin who started it, with its null fields. */
+    private JsonNode mcpTrial(UUID trial) {
+        return McpTrialFixtures.response(
+                json,
+                trials.forClient(
+                        scenario.workspace().getId(),
+                        trial,
+                        Objects.requireNonNull(scenario.account().getId())));
     }
 
     String root() {
@@ -306,34 +385,43 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * ADR 0110, update of 2026-11-16: an admin's MCP client reads the trial output only of a trial that the admin started,
-     * and only of work whose people chose Cloud.
+     * ADR 0110, update of 2026-11-16: an admin's MCP client reads the problems and citations only of work whose people
+     * chose Cloud, and only of a trial that the admin started.
      */
     @Test
     void shouldLetAnMcpClientReadTheDetailOnlyOfItsOwnTrialOfWorkWhosePeopleChoseCloud() {
         long developer = Objects.requireNonNull(scenario.account().getId());
         long requester = developer;
-        var unattributed = admissions.pending(
-                scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        var attributed = admissions.pending(
-                scenario, Instant.now(), developer, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
         long workspaceId = scenario.workspace().getId();
-        UUID trial = attributed.review().getId();
+        UUID trial = admissions.completedTrial(scenario, "Closes the cup return issue");
 
         choose(developer, AiChoice.IN_HOUSE_ONLY);
-        assertThat(trials.mayReadDetail(workspaceId, trial, requester)).isFalse();
+        assertThat(trials.forClient(workspaceId, trial, requester).mayReadDetail())
+                .isFalse();
 
         choose(developer, AiChoice.CLOUD);
-        assertThat(trials.mayReadDetail(workspaceId, trial, requester)).isTrue();
+        var shown = trials.forClient(workspaceId, trial, requester);
+        assertThat(shown.mayReadDetail()).isTrue();
+        assertThat(shown.trial().outcome()).isNotNull();
         // Another admin did not start this trial.
-        assertThat(trials.mayReadDetail(workspaceId, trial, requester + 1)).isFalse();
-        // Work that the review attributes to nobody has no one who chose Cloud.
-        assertThat(trials.mayReadDetail(workspaceId, unattributed.review().getId(), requester))
-                .isFalse();
+        assertThatThrownBy(() -> trials.forClient(workspaceId, trial, requester + 1))
+                .isInstanceOf(EntityNotFoundException.class);
         // A review of another origin is no trial.
         var request = admissions.pending(scenario, Instant.now(), developer);
-        assertThat(trials.mayReadDetail(workspaceId, request.review().getId(), requester))
+        assertThatThrownBy(() -> trials.forClient(workspaceId, request.review().getId(), requester))
+                .isInstanceOf(EntityNotFoundException.class);
+
+        // Work that the review attributes to nobody, or to an account that is gone, has no one who chose Cloud.
+        jdbc.update("UPDATE review_item SET detail = '{\"developerId\": null}' WHERE review_id = ?", trial);
+        assertThat(trials.forClient(workspaceId, trial, requester).mayReadDetail())
                 .isFalse();
+        jdbc.update(
+                "UPDATE review_item SET detail = jsonb_build_object('developerId', ?::bigint) WHERE review_id = ?",
+                Long.MAX_VALUE,
+                trial);
+        var gone = trials.forClient(workspaceId, trial, requester);
+        assertThat(gone.mayReadDetail()).isFalse();
+        assertThat(gone.trial().outcome()).isNotNull();
     }
 
     /**
@@ -346,16 +434,13 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         long person =
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
         long workspaceId = scenario.workspace().getId();
-        UUID trial = admissions
-                .pending(scenario, Instant.now(), person, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
-                .review()
-                .getId();
+        UUID trial = admissions.completedTrial(scenario, "Closes the cup return issue", person);
 
         for (var choice : AiChoice.values()) {
             choose(person, choice);
-            assertThat(trials.mayReadDetail(workspaceId, trial, admin))
-                    .as(choice.name())
-                    .isFalse();
+            var read = trials.forClient(workspaceId, trial, admin);
+            assertThat(read.mayReadDetail()).as(choice.name()).isFalse();
+            assertThat(read.trial().outcome()).as(choice.name()).isNotNull();
         }
     }
 
