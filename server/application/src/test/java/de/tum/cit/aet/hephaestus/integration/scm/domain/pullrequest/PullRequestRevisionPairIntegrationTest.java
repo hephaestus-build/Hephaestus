@@ -34,6 +34,9 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
     private PullRequestRepository pullRequests;
 
     @Autowired
+    private PullRequestWriter writer;
+
+    @Autowired
     private IdentityProviderRepository providers;
 
     @Autowired
@@ -45,16 +48,18 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
-    private record Fixture(long providerId, long authorId, long repositoryId, PullRequestChange.Numbering numbering) {}
+    private record Fixture(long providerId, long authorId, long repositoryId, IdentityProviderType providerType) {}
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldRejectAWriteOutsideTheCallersTransaction() {
-        var fixture = new Fixture(1L, 2L, 3L, PullRequestChange.Numbering.STABLE);
+        var fixture = new Fixture(1L, 2L, 3L, IdentityProviderType.GITHUB);
         Instant now = Instant.now();
-        var change = change(fixture, 4001L, now, new PullRequestChange.Revision("feature", "main", "head", "base"));
+        var change = change(fixture, 4001L, now, new PullRequestWriter.Revision("feature", "main", "head", "base"));
 
-        assertThatThrownBy(() -> change.upsert(pullRequests, now)).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> writer.writeStableNumber(change)).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> writer.writeReusableNumber(change))
+                .isInstanceOf(IllegalTransactionStateException.class);
     }
 
     // Exercise the SQL guard directly, as when another transaction inserts after an empty lookup.
@@ -66,11 +71,11 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         PullRequest before = read(fixture);
         Instant version = Objects.requireNonNull(before.getUpdatedAt()).plusSeconds(secondsNewer);
         var change = change(
-                fixture, nativeId, version, new PullRequestChange.Revision("feature", "main", "new-head", "new-base"));
+                fixture, nativeId, version, new PullRequestWriter.Revision("feature", "main", "new-head", "new-base"));
 
-        var result = change.upsert(pullRequests, Instant.now());
+        var result = writer.writeReusableNumber(change);
 
-        assertThat(result.written()).isFalse();
+        assertThat(result.applied()).isFalse();
         assertThat(result.stored().getId()).isEqualTo(before.getId());
         assertThat(result.stored().getNativeId()).isEqualTo(4001L);
         assertThat(result.stored().getHeadRefOid()).isEqualTo("old-head");
@@ -190,9 +195,7 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(provider.getId()),
                 Objects.requireNonNull(author.getId()),
                 Objects.requireNonNull(repository.getId()),
-                providerType == IdentityProviderType.GITLAB
-                        ? PullRequestChange.Numbering.REUSABLE
-                        : PullRequestChange.Numbering.STABLE);
+                providerType);
         upsert(fixture, "old-head", "old-base");
         return fixture;
     }
@@ -203,15 +206,17 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
 
     private void upsert(Fixture fixture, @Nullable String head, @Nullable String base, @Nullable String target) {
         Instant now = Instant.now();
-        var change = change(fixture, 4001L, now, new PullRequestChange.Revision("feature", target, head, base));
-        assertThat(change.upsert(pullRequests, now).written()).isTrue();
+        var change = change(fixture, 4001L, now, new PullRequestWriter.Revision("feature", target, head, base));
+        var result = fixture.providerType() == IdentityProviderType.GITLAB
+                ? writer.writeReusableNumber(change)
+                : writer.writeStableNumber(change);
+        assertThat(result.applied()).isTrue();
     }
 
-    private PullRequestChange change(
-            Fixture fixture, long nativeId, Instant version, PullRequestChange.Revision revision) {
-        return new PullRequestChange(
-                new PullRequestChange.Identity(
-                        fixture.providerId(), nativeId, fixture.repositoryId(), 42, fixture.numbering()),
+    private PullRequestWriter.Snapshot change(
+            Fixture fixture, long nativeId, Instant version, PullRequestWriter.Revision revision) {
+        return new PullRequestWriter.Snapshot(
+                new PullRequestWriter.Identity(fixture.providerId(), nativeId, fixture.repositoryId(), 42),
                 "Pull request",
                 "body",
                 Issue.State.OPEN,
@@ -223,10 +228,11 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
                 fixture.authorId(),
                 null,
                 false,
-                new PullRequestChange.Merge(false, null, null, null),
+                new PullRequestWriter.Merge(false, null, null, null),
                 revision,
-                new PullRequestChange.Counts(0, 1, 2, 1, 1),
-                PullRequestChange.Readiness.OMITTED);
+                new PullRequestWriter.Counts(0, 1, 2, 1, 1),
+                PullRequestWriter.Readiness.OMITTED,
+                Instant.now());
     }
 
     private PullRequest read(Fixture fixture) {

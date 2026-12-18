@@ -20,7 +20,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Proves the reversibility the GitLab deletion sweep depends on: a tombstoned issue or merge request
@@ -37,9 +36,6 @@ class GitLabDeletionSweepSelfHealIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IssueRepository issueRepository;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private PullRequestRepository pullRequestRepository;
@@ -229,7 +225,7 @@ class GitLabDeletionSweepSelfHealIntegrationTest extends BaseIntegrationTest {
 
     private void upsertMergeRequest(int number) {
         Instant now = Instant.now();
-        transactions.executeWithoutResult(status -> pullRequestRepository.upsertCore(
+        pullRequestRepository.upsertCore(
                 2000L + number,
                 providerId,
                 number,
@@ -263,6 +259,6 @@ class GitLabDeletionSweepSelfHealIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                /* sameItemOnly= */ true));
+                /* sameItemOnly= */ true);
     }
 }

@@ -15,7 +15,6 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -248,9 +247,8 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
      * @return 1 if inserted or updated, 0 when a newer stored version or, with {@code sameItemOnly}, another item
      *     prevents the write
      */
-    // A transaction limited to this query would release the row before the caller reloads it.
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional
     @Query(value = """
         INSERT INTO issue (
             native_id, provider_id, number, title, body, state, state_reason, html_url, is_locked,

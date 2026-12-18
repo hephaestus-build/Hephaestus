@@ -551,11 +551,9 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 workspace, repository.getNameWithOwner(), repository.getNativeId());
         monitors.saveAndFlush(monitor);
         Instant now = Instant.now();
-        long repositoryId = Objects.requireNonNull(repository.getId());
-        long providerId = Objects.requireNonNull(ensureGitHubProvider().getId());
-        transactions.executeWithoutResult(status -> pullRequests.upsertCore(
+        pullRequests.upsertCore(
                 System.nanoTime(),
-                providerId,
+                Objects.requireNonNull(ensureGitHubProvider().getId()),
                 1,
                 TITLE,
                 BODY,
@@ -569,7 +567,7 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 now,
                 now,
                 developer.getId(),
-                repositoryId,
+                repository.getId(),
                 null,
                 null,
                 false,
@@ -587,7 +585,7 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 base,
                 null,
                 null,
-                /* sameItemOnly= */ false));
+                /* sameItemOnly= */ false);
         long pullRequestId = Objects.requireNonNull(pullRequests
                 .findByRepositoryIdAndNumber(repository.getId(), 1)
                 .orElseThrow()
