@@ -69,6 +69,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -953,6 +955,11 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 status.name(),
                 stop.name(),
                 running.id());
+        // Closure withholds the practice of a run that measured nothing.
+        jdbc.update(
+                "UPDATE review_practice SET status = 'WITHHELD', reason = ? WHERE review_id = ?",
+                ReviewWithholdings.unmeasured(stop).name(),
+                running.id());
         return running.id();
     }
 
@@ -1025,30 +1032,39 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldKeepWhyARunMeasuredNothingOnceItsMembershipIsErased() {
-        UUID notReady = unmeasured(ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED);
-        var before = web(notReady);
-        assertThat(owner.update("DELETE FROM review_item WHERE review_id = ?", notReady))
-                .isOne();
+        var bodies = new HashMap<UUID, List<JsonNode>>();
+        for (var stop : List.of(ReviewStopReason.READINESS_REFUSED, ReviewStopReason.EXECUTION_INCOMPLETE)) {
+            UUID unmeasured = unmeasured(ReviewStatus.PARTIAL, stop);
+            var before = web(unmeasured);
+            assertThat(owner.update("DELETE FROM review_item WHERE review_id = ?", unmeasured))
+                    .isOne();
 
-        var body = web(notReady);
-        var overMcp = mcp(notReady);
-        for (var shown : List.of(body, overMcp)) {
-            assertThat(shown.path("status").asString())
-                    .isEqualTo(before.path("status").asString());
-            assertThat(shown.path("stopReason").asString()).isEqualTo("READINESS_REFUSED");
-            assertThat(shown.path("outcomeRemoved").asBoolean(true)).isFalse();
+            var body = web(unmeasured);
+            var overMcp = mcp(unmeasured);
+            for (var shown : List.of(body, overMcp)) {
+                assertThat(shown.path("status").asString())
+                        .isEqualTo(before.path("status").asString())
+                        .isEqualTo("PARTIAL");
+                assertThat(shown.path("stopReason").asString()).isEqualTo(stop.name());
+                assertThat(shown.path("outcomeRemoved").asBoolean(true))
+                        .as("%s", stop)
+                        .isFalse();
+            }
+            bodies.put(unmeasured, List.of(body, overMcp));
         }
 
         leave();
 
-        assertThat(web(notReady)).isEqualTo(body);
-        assertThat(mcp(notReady)).isEqualTo(overMcp);
-        assertThat(body.path("status").asString()).isEqualTo("PARTIAL");
+        bodies.forEach((id, shown) -> {
+            assertThat(web(id)).isEqualTo(shown.get(0));
+            assertThat(mcp(id)).isEqualTo(shown.get(1));
+        });
     }
 
     /**
-     * A trial whose membership and report an erasure removed reads as a removed outcome when admission stored one, also
-     * when the run ended as PARTIAL after it sealed that outcome.
+     * A trial whose membership an erasure removed reads as a removed outcome when its run produced a candidate: one that
+     * admission stored and the erasure cleared, also when the run ended as PARTIAL after it sealed that outcome, and one
+     * that admission refused. An admin outside the team reads each of them as a trial whose report was cleared.
      */
     @Test
     void shouldReadAsARemovedOutcomeOnceAnErasureRemovesTheMembershipOfATrialThatFoundOne() {
@@ -1070,19 +1086,100 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
             assertThat(read(id).outcome()).isNotNull();
             assertThat(owner.update("DELETE FROM review_item WHERE review_id = ?", id))
                     .isOne();
-            owner.update("UPDATE review SET report = NULL WHERE id = ?", id);
-
-            var body = web(id);
-            var overMcp = mcp(id);
-            assertThat(body.path("outcomeRemoved").asBoolean()).as("web %s", id).isTrue();
-            assertThat(overMcp.path("outcomeRemoved").asBoolean())
+            assertThat(owner.update("UPDATE review SET report = NULL WHERE id = ?", id))
+                    .isOne();
+        }
+        UUID refused = refused();
+        assertThat(web(refused).path("withheldReason").asString()).isEqualTo(REFUSAL);
+        assertThat(owner.update("DELETE FROM review_item WHERE review_id = ?", refused))
+                .isOne();
+        trials.add(refused);
+        UUID cleared = completed(started(trialOf(board(submit(student, team, null)), null)));
+        assertThat(owner.update("UPDATE review SET report = NULL WHERE id = ?", cleared))
+                .isOne();
+        for (UUID id : trials) {
+            assertThat(web(id).path("outcomeRemoved").asBoolean())
+                    .as("web %s", id)
+                    .isTrue();
+            assertThat(mcp(id).path("outcomeRemoved").asBoolean())
                     .as("MCP %s", id)
                     .isTrue();
-            assertThat(overMcp.toString()).doesNotContain(QUOTE);
         }
+        assertThat(web(refused).path("withheldReason").isNull()).isTrue();
         assertThat(web(complete).path("status").asString()).isEqualTo("COMPLETE");
         UUID failed = Objects.requireNonNull(sealedThenFailed.get(ReviewStopReason.EXECUTION_FAILED));
         assertThat(web(failed).path("stopReason").asString()).isEqualTo("EXECUTION_FAILED");
+
+        leave();
+
+        var outsider = withoutIdentity(web(cleared));
+        var outsiderMcp = withoutIdentity(mcp(cleared));
+        assertThat(outsider.path("status").asString()).isEqualTo("COMPLETE");
+        assertThat(outsider.path("withheldReason").asString()).isEqualTo("RESULT_WITHHELD");
+        for (UUID id : trials) {
+            assertThat(withoutIdentity(web(id))).as("web %s", id).isEqualTo(outsider);
+            assertThat(withoutIdentity(mcp(id))).as("MCP %s", id).isEqualTo(outsiderMcp);
+        }
+    }
+
+    /**
+     * An erasure admitted while the read reads the report froze the report that the read holds, either on the trial
+     * row or on the trial's review job: the read checks both freezes again after the report, and shows nothing it found
+     * on the web and over MCP. Once the erasure ends, the outcome shows again.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"trial", "review_job"})
+    void shouldShowNothingThatATrialFoundWhenAnErasureFreezesItWhileTheReadReadsTheReport(String store) {
+        var pullRequest = data.scenario();
+        long workspaceId = pullRequest.workspace().getId();
+        long account = Objects.requireNonNull(pullRequest.account().getId());
+        jdbc.update("UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?", account);
+        UUID trial = admissions.completedTrial(pullRequest, QUOTE);
+        UUID row = store.equals("trial")
+                ? trial
+                : Objects.requireNonNull(
+                        owner.queryForObject("SELECT job_id FROM review_item WHERE review_id = ?", UUID.class, trial));
+        var requests = new ArrayList<UUID>();
+        var freezeOnRead = new AtomicBoolean();
+        doAnswer(call -> {
+                    // The owner's connection commits the freeze on its own, after the content checks passed.
+                    if (freezeOnRead.compareAndSet(true, false)) {
+                        UUID request = UUID.randomUUID();
+                        owner.update(
+                                "INSERT INTO person_data_request(id, state, created_at, expires_at, version,"
+                                        + " selections_json, counts_json, completed_json) VALUES (?, 'ERASING', now(),"
+                                        + " now() + interval '1 day', 0, ?, '{}', '{}')",
+                                request,
+                                "{\"" + store + "\":{\"rows\":[{\"columns\":{\"id\":\"" + row + "\"}}]}}");
+                        requests.add(request);
+                    }
+                    return storedReport(trial);
+                })
+                .when(reviewRows)
+                .findStoredReport(eq(workspaceId), eq(trial));
+
+        freezeOnRead.set(true);
+        var withheld = trials.get(workspaceId, trial, account);
+        assertThat(requests).hasSize(1);
+        assertThat(withheld.outcome()).isNull();
+        assertThat(withheld.outcomeRemoved()).isTrue();
+        end(requests);
+        assertThat(trials.get(workspaceId, trial, account).outcome()).isNotNull();
+
+        freezeOnRead.set(true);
+        var overMcp = trialOverMcp(pullRequest, trial);
+        assertThat(requests).hasSize(2);
+        assertThat(overMcp.path("outcome").isNull()).isTrue();
+        assertThat(overMcp.path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(overMcp.toString()).doesNotContain(QUOTE);
+        end(requests);
+        assertThat(trialOverMcp(pullRequest, trial).toString()).contains(QUOTE);
+    }
+
+    /** Ends the erasure requests as an erasure completes, which ends their freezes. */
+    private void end(List<UUID> requests) {
+        for (UUID request : requests)
+            owner.update("UPDATE person_data_request SET state = 'COMPLETE' WHERE id = ?", request);
     }
 
     /**
@@ -1107,7 +1204,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertThat(withheld.outcomeRemoved()).isTrue();
         assertThat(mcp(id).toString()).doesNotContain(QUOTE);
 
-        owner.update("DELETE FROM person_data_request WHERE id = ?", request);
+        end(List.of(request));
 
         assertThat(read(id).outcome()).isNotNull();
     }
@@ -1168,6 +1265,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review SET status = 'PARTIAL', stop_reason = ?, completed_at = now() WHERE id = ?",
                 ReviewTermination.unmeasuredReason(Set.of(REFUSAL)).name(),
                 running.id());
+        // Closure finishes the practice of a run that produced a candidate, also one that admission refused.
+        jdbc.update("UPDATE review_practice SET status = 'DONE' WHERE review_id = ?", running.id());
         return running.id();
     }
 
@@ -1572,6 +1671,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 new HostCoverage(true, null, 1, 0, 0, List.of()),
                 List.of());
         jdbc.update("UPDATE review_item SET state = 'TRIED' WHERE review_id = ?", trial.id());
+        jdbc.update("UPDATE review_practice SET status = 'DONE' WHERE review_id = ?", trial.id());
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), admitted_at = now(),"
                         + " report = CAST(? AS jsonb) WHERE id = ?",

@@ -120,8 +120,9 @@ class TrialTargets {
      *   <li>The report is read from the database after them, never from the loaded trial: an erasure can clear the
      *       report before it clears the attribution that the checks read, and admission can store a report after the
      *       trial loaded.
-     *   <li>Content availability, which holds an erasure's freeze of the report, is read again after the report: an
-     *       erasure admitted after the first checks froze the report that this read holds.
+     *   <li>The freezes of an erasure, of the report through content availability and of the trial's review jobs, are
+     *       read again after the report: an erasure admitted after the first checks froze the report that this read
+     *       holds. One that cleared the report and ended since leaves it unconfirmed below.
      *   <li>The rules of who may read it are read after that report: a report stored after a person changed their
      *       choice, after the requester left the team, or after the team AI rule turned off, is read under the
      *       changed rule.
@@ -137,7 +138,7 @@ class TrialTargets {
         var report = withheld
                 ? null
                 : reviews.findStoredReport(workspaceId, trial.getId()).orElse(null);
-        if (report != null && !content.available(workspaceId, trial.getId())) {
+        if (report != null && (!content.available(workspaceId, trial.getId()) || jobsFrozen(members))) {
             withheld = true;
             report = null;
         }
@@ -159,16 +160,21 @@ class TrialTargets {
      */
     private boolean withholdsContent(long workspaceId, Review trial, List<ReviewItem> members) {
         if (!content.available(workspaceId, trial.getId())) return true;
-        var jobs = members.stream()
-                .map(ReviewItem::getJobId)
-                .filter(Objects::nonNull)
-                .toList();
-        if (!jobs.isEmpty() && !suppression.suppressedReviewJobs(jobs).isEmpty()) return true;
+        if (jobsFrozen(members)) return true;
         var item = items.find(workspaceId, trial.getItemId()).orElse(null);
         if (item == null) return true;
         if (item.sourceId() != null
                 && suppression.isSourceSuppressed(workspaceId, item.kind().value(), item.sourceId())) return true;
         return !sourcePermits(item);
+    }
+
+    /** Whether an erasure froze one of the review jobs that the members ran in. */
+    private boolean jobsFrozen(List<ReviewItem> members) {
+        var jobs = members.stream()
+                .map(ReviewItem::getJobId)
+                .filter(Objects::nonNull)
+                .toList();
+        return !jobs.isEmpty() && !suppression.suppressedReviewJobs(jobs).isEmpty();
     }
 
     /**

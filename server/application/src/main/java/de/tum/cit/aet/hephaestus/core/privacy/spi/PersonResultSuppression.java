@@ -12,8 +12,9 @@ public interface PersonResultSuppression {
     /**
      * As {@link PersonProcessingSuppression#suppressedResults}, read in the caller's transaction. A fresh transaction
      * can see an erasure that finished after the caller's snapshot: its freeze is gone, and the snapshot still holds
-     * what it deleted. Requires a transaction, at REPEATABLE READ when it
-     * read content before this call.
+     * what it deleted. Requires a transaction. A caller that read the content before this call holds both in one
+     * snapshot at REPEATABLE READ, or at READ COMMITTED confirms after this call that the content is still stored: an
+     * erasure clears what it froze before the freeze ends.
      */
     Set<UUID> suppressedResultsInSnapshot(Collection<UUID> resultIds);
 

@@ -192,7 +192,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(overMcp.path("outcomeRemoved").asBoolean()).isTrue();
         assertThat(overMcp.toString()).doesNotContain(quote);
 
-        jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+        jdbc.update("UPDATE person_data_request SET state = 'COMPLETE' WHERE id = ?", request);
 
         assertThat(quotes(getTrial(trial))).containsExactly(quote);
     }
@@ -226,7 +226,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(overMcp.path("outcomeRemoved").asBoolean()).isTrue();
         assertThat(overMcp.toString()).doesNotContain(quote);
 
-        jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+        jdbc.update("UPDATE person_data_request SET state = 'COMPLETE' WHERE id = ?", request);
 
         assertThat(quotes(getTrial(trial))).containsExactly(quote);
     }

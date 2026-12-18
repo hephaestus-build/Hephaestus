@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialQuestionAnswerDTO;
-import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
@@ -25,13 +24,13 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -52,14 +51,6 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeTrialService {
-    /**
-     * The stops that say a trial found or may have found an outcome without admitting one: admission withheld its
-     * result, or an erasure stopped the run. Every other stop describes the run, its access or its provider, never the
-     * work.
-     */
-    private static final Set<ReviewStopReason> OUTCOME_STOPS =
-            EnumSet.of(ReviewStopReason.RESULT_WITHHELD, ReviewStopReason.PERSON_DATA_ERASED);
-
     /** The stored reasons of an admission refusal: the only withheld reasons that a team trial treats as a result. */
     private static final Set<String> CANDIDATE_REFUSALS = Arrays.stream(CandidateRefusal.values())
             .map(CandidateRefusal::wireValue)
@@ -146,7 +137,10 @@ public class PracticeTrialService {
         var version = versions.findByIdAndWorkspaceId(
                         Objects.requireNonNull(assignment.getPracticeVersionId()), workspaceId)
                 .orElseThrow();
-        // Person erasure can remove the membership; the trial then reads as one whose report was cleared.
+        // Person erasure can remove the membership, never the assignment. Closure finishes the assignment of a trial
+        // that
+        // produced a candidate, kept or refused, and withholds one that measured nothing (ReviewClosure.closeMembers),
+        // so a finished assignment without its membership reads as a trial whose report was cleared.
         var members = memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, trialId);
         var member = members.stream().findFirst().orElse(null);
         boolean teamWork = review.getAudience() == ReviewAudience.TEAM;
@@ -164,7 +158,7 @@ public class PracticeTrialService {
         boolean outcomeRemoved = report == null
                 && review.getStatus().isTerminal()
                 && (member == null
-                        ? hadAnOutcome(review)
+                        ? assignment.getStatus() == ReviewPracticeStatus.DONE
                         : refusalWithheld || member.getState() == ReviewItemState.TRIED);
         var trial = new TrialDTO(
                 review.getId(),
@@ -190,15 +184,6 @@ public class PracticeTrialService {
                                 report.answersOf(assignment.getPracticeId(), review.getItemId()),
                                 version.getDefinition()));
         return new ClientTrial(withTeamRule(trial, teamWork, shown.mayRead()), candidate != null && shown.mayRead());
-    }
-
-    /**
-     * Whether a trial whose membership an erasure removed had an outcome, from what the erasure keeps on the trial row:
-     * admission stored an outcome, which it records once and never clears, even when the run ended as PARTIAL after it,
-     * or the trial stopped with one of {@link #OUTCOME_STOPS}.
-     */
-    private static boolean hadAnOutcome(Review review) {
-        return review.getAdmittedAt() != null || OUTCOME_STOPS.contains(review.getStopReason());
     }
 
     /**

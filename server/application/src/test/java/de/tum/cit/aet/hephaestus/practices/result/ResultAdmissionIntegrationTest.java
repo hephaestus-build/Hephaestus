@@ -820,6 +820,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         pending.review().getOrderedAt()));
         assertThat(reviews.findById(pending.review().getId()).orElseThrow().getStatus())
                 .isEqualTo(ReviewStatus.COMPLETE);
+        assertThat(admittedAndFinished(pending)).containsExactly(true, "DONE");
         assertThat(applicationEvents.stream(
                         ReviewCompleted.class,
                         ReviewCompleted::reviewId,
@@ -838,6 +839,63 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         .query(Long.class)
                         .single())
                 .isZero();
+    }
+
+    /**
+     * A trial whose candidate admission refuses admits nothing, and closure still finishes its practice: the run
+     * produced a candidate. A trial read relies on that once an erasure removed the membership that names the refusal.
+     */
+    @Test
+    void shouldFinishThePracticeOfATrialWhoseCandidateAdmissionRefuses() {
+        var pending = admissions.pending(
+                scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        running(pending, 1);
+        var c = admissions.candidate(pending, ResultOutcome.NOT_MET);
+        var malformed = new ResultCandidate(
+                c.practiceId(),
+                c.practiceVersionId(),
+                c.itemId(),
+                c.itemVersion(),
+                c.developerId(),
+                c.outcome(),
+                " ",
+                c.explanation(),
+                c.evidence(),
+                c.example(),
+                c.coverage(),
+                c.problems());
+
+        var receipt = store.admit(
+                pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 1, List.of(malformed));
+
+        assertThat(receipt.resultIds()).isEmpty();
+        assertThat(receipt.withheldItems())
+                .singleElement()
+                .satisfies(
+                        item -> assertThat(item.reason()).isEqualTo(CandidateRefusal.MALFORMED_CANDIDATE.wireValue()));
+        settle(pending);
+        service.complete(
+                scenario.workspace().getId(),
+                pending.review().getId(),
+                new ReviewCompletion(
+                        ReviewStatus.PARTIAL,
+                        ReviewStopReason.EXECUTION_INCOMPLETE,
+                        Instant.now(),
+                        pending.review().getOrderedAt()));
+        assertThat(admittedAndFinished(pending)).containsExactly(false, "DONE");
+    }
+
+    /** Whether admission recorded an admission on the review, and the status of its one practice. */
+    private List<Object> admittedAndFinished(ReviewAdmissionData.Pending pending) {
+        return jdbc.sql("""
+                        SELECT r.admitted_at IS NOT NULL AS admitted, rp.status FROM review r
+                        JOIN review_practice rp ON rp.workspace_id = r.workspace_id AND rp.review_id = r.id
+                        WHERE r.workspace_id = :ws AND r.id = :review
+                        """)
+                .param("ws", scenario.workspace().getId())
+                .param("review", pending.review().getId())
+                .query((row, n) -> List.<Object>of(row.getBoolean("admitted"), row.getString("status")))
+                .single();
     }
 
     private static final List<QuestionAnswer> ANSWERS = List.of(
