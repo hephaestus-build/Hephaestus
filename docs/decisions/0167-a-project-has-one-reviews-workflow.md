@@ -228,7 +228,7 @@ Nothing is deleted. When team mentoring is on again, each reader reads as before
 
 - The content audience guard holds this rule, beside the current-member check. [`ContentAudienceGuardAdapter`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/adapter/ContentAudienceGuardAdapter.java)
 - The person's own export of decision 3 does not read the guard. It still holds what a `TEAM` review addressed to the person, and what the person wrote.
-- The guard answers one question without the setting: whether a person is in the audience of their own words. Only the withdrawal of the person's own question asks it. That answer reads no content.
+- The guard answers one question without the setting: whether a person is in the audience of their own words. Outside the guard, which adds the setting to it for every read, only the withdrawal of the person's own question asks it. That answer reads no content.
 - A member's own conversation stays readable, as their export does.
 
 **Confirmation:** `TeamContentCanarySweepIntegrationTest` reads every GET route as five readers with team mentoring on, off and on again. While off, no route serves the team's content, except a member's own data. Each route answers a team member as it answers a reader of the same role outside the team. `TeamAudienceReadersArchTest` checks that only the withdrawal asks the audience of a person's own words.

@@ -360,8 +360,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Reader.ADMIN_MEMBER,
                     Set.of(
                             W + "/practices/reviews/results",
-                            W + "/practices/reviews/problems",
-                            W + "/practices/reviews/feedback",
                             W + "/practices/reviews/results/{resultId}",
                             W + "/practices/reviews/problems/{problemId}",
                             W + "/practice-trials/{trialId}"));
@@ -759,7 +757,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The lists that show a team review without its text, by its content state or by the review itself: the admin
-     * review list and detail, and the team's review history. Team mentoring off hides the review on each of them, and
+     * review, problem and feedback lists, the admin review detail, and the team's review history. Team mentoring off hides the review on each of them, and
      * each read by id answers as for an unknown review. Turned on again, each shows it as before.
      */
     @ParameterizedTest
@@ -809,6 +807,18 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         assertThat(get(adminReviews + "/results/" + result, account).status())
                 .as("%s: the admin result detail", phase)
                 .isEqualTo(read);
+        // The problem list shows open problems by default, and each team result is ended: ask for all of them.
+        var problems = get(adminReviews + "/problems?openOnly=false", account);
+        assertThat(problems.status()).as("%s: the admin problem list", phase).isEqualTo(200);
+        assertThat(seeded.teamIds().stream().anyMatch(problems.body()::contains))
+                .as("%s: the team's problems in the admin problem list", phase)
+                .isEqualTo(teamMentoring);
+        // The team's feedback rests on no basis row, so the list shows no body: the row itself is the content.
+        var feedback = get(adminReviews + "/feedback", account);
+        assertThat(feedback.status()).as("%s: the admin feedback list", phase).isEqualTo(200);
+        assertThat(feedback.body().contains(Objects.requireNonNull(values.get("feedbackId"))))
+                .as("%s: the team's feedback in the admin feedback list", phase)
+                .isEqualTo(teamMentoring);
         var coverage = get(adminReviews + "/" + review + "/coverage", account);
         assertThat(coverage.status()).as("%s: the admin coverage", phase).isEqualTo(read);
         if (!teamMentoring)
