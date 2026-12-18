@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -91,7 +92,22 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         return new Read(
                 reader,
                 ScmItemEvents.REPOSITORY,
-                () -> when(repositories.isMonitored(WORKSPACE, SOURCE)).thenReturn(false));
+                denial -> {
+                    switch (denial) {
+                        case ITEM_WITHDRAWN ->
+                            when(repositories.isMonitored(WORKSPACE, SOURCE)).thenReturn(false);
+                        case SUSPENDED ->
+                            when(connections.findActive(WORKSPACE, connection.getKind()))
+                                    .thenReturn(Optional.empty());
+                        case FOREIGN_INSTANCE ->
+                            repository.setProvider(new IdentityProvider(
+                                    IdentityProviderType.from(connection.getKind()), "https://other.example"));
+                        case OTHER_WORKSPACE ->
+                            when(repositories.isMonitored(WORKSPACE + 1, SOURCE))
+                                    .thenReturn(false);
+                    }
+                },
+                () -> verify(repositories, never()).save(any()));
     }
 
     @Test

@@ -25,25 +25,27 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
     abstract String origin();
 
     public Connection activeConnection(long id) {
+        return activeConnection(id, config());
+    }
+
+    Connection activeConnection(long id, ConnectionConfig configuration) {
         var connection =
-                new Connection(TestEntities.workspace(WORKSPACE), manifest().kind(), "T1", config());
+                new Connection(TestEntities.workspace(WORKSPACE), manifest().kind(), "T1", configuration);
         ReflectionTestUtils.setField(connection, "id", id);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connection;
     }
 
     @Test
-    void shouldRecognizeOnlyTheActiveSourceInstanceInThisWorkspace() {
+    void shouldRecognizeOnlyTheConfiguredOriginOfTheActiveSource() {
         var kind = manifest().kind();
         var rows = mock(ConnectionRepository.class);
         var query = new ConnectionQuery(rows);
         var row = new ConnectionRepository.WorkspaceConfigRow(WORKSPACE, kind, config());
         when(rows.findActiveWorkspaceConfigs(List.of(WORKSPACE))).thenReturn(List.of(row));
-        when(rows.findActiveWorkspaceConfigs(List.of(WORKSPACE + 1))).thenReturn(List.of());
 
         assertThat(query.hasActiveSourceInstance(WORKSPACE, kind, origin())).isTrue();
         assertThat(query.hasActiveSourceInstance(WORKSPACE, kind, "https://other.example"))
                 .isFalse();
-        assertThat(query.hasActiveSourceInstance(WORKSPACE + 1, kind, origin())).isFalse();
     }
 }

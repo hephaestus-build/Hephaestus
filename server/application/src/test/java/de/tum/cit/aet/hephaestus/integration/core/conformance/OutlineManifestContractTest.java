@@ -1,6 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.core.conformance;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
@@ -65,9 +70,10 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
         var documents = mock(OutlineDocumentRepository.class);
         var document =
                 new OutlineDocumentAccess(WORKSPACE, SOURCE, connection.getId(), "author", null, List.of(), null);
-        when(documents.findAccess(WORKSPACE, SOURCE)).thenReturn(Optional.of(document));
+        // Simulate a stale row from the wrong workspace. Only the permission check can reject it.
+        when(documents.findAccess(anyLong(), eq(SOURCE))).thenReturn(Optional.of(document));
         var connections = mock(ConnectionService.class);
-        when(connections.findInWorkspace(WORKSPACE, connection.getId())).thenReturn(Optional.of(connection));
+        when(connections.findInWorkspace(anyLong(), eq(connection.getId()))).thenReturn(Optional.of(connection));
         var providers = mock(GitProviderRegistry.class);
         when(providers.findProviderId("OUTLINE", origin())).thenReturn(Optional.of(19L));
         var suppression = mock(PersonProcessingSuppression.class);
@@ -89,6 +95,22 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
         return new Read(
                 reader,
                 DocumentEvents.DOCUMENT,
-                () -> when(suppression.isSuppressed(19L, "author", "T1")).thenReturn(true));
+                denial -> {
+                    switch (denial) {
+                        case ITEM_WITHDRAWN ->
+                            when(suppression.isSuppressed(19L, "author", "T1")).thenReturn(true);
+                        case FOREIGN_INSTANCE -> {
+                            var other = "https://other.example";
+                            var config = new ConnectionConfig.OutlineConfig(other, "sub", null, Set.of());
+                            when(providers.findProviderId("OUTLINE", other)).thenReturn(Optional.of(20L));
+                            when(connections.findInWorkspace(anyLong(), eq(connection.getId())))
+                                    .thenReturn(Optional.of(activeConnection(connection.getId(), config)));
+                        }
+                        case SUSPENDED, OTHER_WORKSPACE -> {
+                            /* The same stored row must now fail permission. */
+                        }
+                    }
+                },
+                () -> verify(documents, never()).save(any()));
     }
 }

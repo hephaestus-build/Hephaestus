@@ -6,12 +6,15 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TokenRefresher;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.github.credentials.GitHubTokenRefresher;
 import de.tum.cit.aet.hephaestus.integration.scm.github.feedback.GitHubSummaryWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.github.manifest.GitHubManifest;
 import de.tum.cit.aet.hephaestus.integration.scm.github.webhook.GitHubSubjectParser;
@@ -19,7 +22,17 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.HttpGraphQlClient;
 
-class GitHubManifestContractTest extends ScmManifestContractTest {
+class GitHubManifestContractTest extends ScmManifestContractTest implements TokenRefreshContract {
+
+    @Override
+    public TokenRefresher refresher() {
+        return new GitHubTokenRefresher(null);
+    }
+
+    @Override
+    public BearerToken unsupportedSource() {
+        return new BearerToken("synthetic", null);
+    }
 
     @Test
     void shouldInterpretGitHubsNativeReviewCommitWithoutInventingAMissingOne() {

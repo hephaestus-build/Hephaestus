@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.core.conformance;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
@@ -78,6 +81,20 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
         return new Read(
                 reader,
                 ThreadEvents.THREAD,
-                () -> when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE)).thenReturn(Optional.empty()));
+                denial -> {
+                    switch (denial) {
+                        case ITEM_WITHDRAWN ->
+                            when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE))
+                                    .thenReturn(Optional.empty());
+                        case SUSPENDED ->
+                            when(connections.findActiveConnections(WORKSPACE, connection.getKind()))
+                                    .thenReturn(List.of());
+                        case FOREIGN_INSTANCE -> when(thread.getSlackTeamId()).thenReturn("T2");
+                        case OTHER_WORKSPACE ->
+                            when(threads.findConsentedCandidateRow(WORKSPACE + 1, SOURCE))
+                                    .thenReturn(Optional.empty());
+                    }
+                },
+                () -> verify(threads, never()).save(any()));
     }
 }
