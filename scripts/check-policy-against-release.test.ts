@@ -86,11 +86,11 @@ async function bundle(unsigned: string[] = []) {
 	return { evidence, bin };
 }
 
-async function judge(evidence: string, bin: string, value: unknown) {
+async function judge(evidence: string, bin: string, value: unknown, selected = release) {
 	const pathBefore = process.env.PATH;
 	process.env.PATH = `${bin}${path.delimiter}${pathBefore ?? ""}`;
 	try {
-		return await judgeArchivedRelease(evidence, value, now, () => {
+		return await judgeArchivedRelease(evidence, selected, value, now, () => {
 			throw new Error("no advisory is fetched");
 		});
 	} finally {
@@ -163,3 +163,15 @@ void test("the download adds a Syft inventory only for an image that a component
 		!patterns.some((pattern) => pattern.startsWith("webapp-") && pattern.endsWith(".syft.json")),
 	);
 });
+
+void test(
+	"a bundle whose manifest names another release than the one selected is refused",
+	posixOnly,
+	async () => {
+		const { evidence, bin } = await bundle();
+		await assert.rejects(
+			judge(evidence, bin, policy([exception]), "v1.0.0-rc.28"),
+			/the release manifest does not evidence v1\.0\.0-rc\.28/u,
+		);
+	},
+);

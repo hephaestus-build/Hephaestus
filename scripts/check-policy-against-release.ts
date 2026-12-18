@@ -6,6 +6,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { componentEvidence } from "./check-release-sbom.ts";
 import {
@@ -57,24 +58,24 @@ function componentImages(policy: unknown): string[] {
 
 export async function judgeArchivedRelease(
 	directory: string,
+	release: string,
 	policy: unknown,
 	now: Date,
 	fetchAdvisory: (id: string) => Promise<Uint8Array> = fetchGoAdvisory,
 ) {
-	const manifestValue = readJsonFileSync(path.join(directory, "manifest.json"));
-	if (
-		!isRecord(manifestValue) ||
-		typeof manifestValue.release !== "string" ||
-		!isRelease(manifestValue.release)
-	) {
-		throw new Error("release manifest must name the release it evidences");
+	if (!isRelease(release)) {
+		throw new Error(`malformed release: ${release}`);
 	}
-	const { release } = manifestValue;
+	// The signer identity comes from the release that the caller selected, never from unverified bytes.
 	// Only the downloaded files are checked against the signed list; each file read below must be on it.
 	const covered = verifyEvidenceChecksums(directory, release, true);
+	requireChecksumCoverage(covered, ["manifest.json"]);
+	const manifestValue = readJsonFileSync(path.join(directory, "manifest.json"));
+	if (!isRecord(manifestValue) || manifestValue.release !== release) {
+		throw new Error(`the release manifest does not evidence ${release}`);
+	}
 	const platformEvidence = sbomInventoryVersion(manifestValue, "platformEvidence", false) >= 1;
 	requireChecksumCoverage(covered, [
-		"manifest.json",
 		"release-images.json",
 		...(platformEvidence ? [PLATFORM_INVENTORY] : []),
 	]);
@@ -144,8 +145,9 @@ if (import.meta.main) {
 	const repository = requiredEnv(process.env, "GITHUB_REPOSITORY");
 	const release = supportedPublishedRelease(await listReleases(repository));
 	const directory = mkdtempSync(path.join(tmpdir(), "supported-release-"));
-	// The assets of the published release, without a registry pull. GH_TOKEN authenticates gh.
-	await run("gh", [
+	// The assets of the published release, without a registry pull. GH_TOKEN authenticates gh. A second attempt,
+	// 15 s later, absorbs one transient download failure; --clobber overwrites the partial files of the first.
+	const download = [
 		"release",
 		"download",
 		release,
@@ -153,9 +155,19 @@ if (import.meta.main) {
 		repository,
 		"--dir",
 		directory,
+		"--clobber",
 		...evidencePatterns(policy).flatMap((pattern) => ["--pattern", pattern]),
-	]);
-	const result = await judgeArchivedRelease(directory, policy, new Date());
+	];
+	try {
+		await run("gh", download);
+	} catch (error) {
+		process.stderr.write(
+			`::warning::the download of ${release} failed; retrying once: ${String(error)}\n`,
+		);
+		await sleep(15_000);
+		await run("gh", download);
+	}
+	const result = await judgeArchivedRelease(directory, release, policy, new Date());
 	if (result.errors.length > 0 || result.refusals.length > 0) {
 		process.stderr.write(
 			[
