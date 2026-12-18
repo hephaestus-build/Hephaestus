@@ -10,11 +10,14 @@ import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewOverviewRepository.BucketCount;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewOverviewRepository.CellReviews;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewOverviewRepository.FeedbackCount;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewOverviewRepository.OutcomeCount;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewOverviewRepository.StatusCount;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPracticeCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
@@ -36,8 +39,9 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     private final ReviewOverviewRepository repository = mock(ReviewOverviewRepository.class);
     private final TeamContentReader teamContent = mock(TeamContentReader.class);
-    private final ReviewOverviewService service = new ReviewOverviewService(
-            repository, mock(PracticeRepository.class), Clock.fixed(END, ZoneOffset.UTC), teamContent);
+    private final PracticeRepository practices = mock(PracticeRepository.class);
+    private final ReviewOverviewService service =
+            new ReviewOverviewService(repository, practices, Clock.fixed(END, ZoneOffset.UTC), teamContent);
 
     @BeforeEach
     void setUp() {
@@ -238,6 +242,48 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
         assertThat(overview.resultsMarkedIncorrect()).isNull();
         assertThat(overview.buckets().getFirst().results()).isNull();
+    }
+
+    @Test
+    void shouldListThePracticesBusiestFirstThenWithheldByNameWhateverOrderTheDatabaseReturns() {
+        cells(
+                cell("PRACTICE", 10L, 6),
+                cell("PRACTICE", 11L, 9),
+                cell("PRACTICE", 12L, 6),
+                cell("PRACTICE", 13L, 2),
+                cell("PRACTICE", 14L, 4));
+        outcomes(
+                outcome(10L, ResultOutcome.MET, 6),
+                outcome(11L, ResultOutcome.MET, 9),
+                outcome(12L, ResultOutcome.MET, 6),
+                outcome(13L, ResultOutcome.MET, 2),
+                outcome(14L, ResultOutcome.MET, 4));
+        // The database returns them in no order: here neither busiest first nor by name.
+        when(practices.findByWorkspaceId(WORKSPACE))
+                .thenReturn(List.of(
+                        practice(14L, "regression-tests", "Regression tests"),
+                        practice(12L, "small-commits", "Small commits"),
+                        practice(13L, "describe-the-change", "Describe the change"),
+                        practice(10L, "naming", "naming"),
+                        practice(11L, "tests-first", "Tests first")));
+
+        var overview = service.overview(WORKSPACE, new TimeRange(START, END));
+
+        assertThat(overview.practices())
+                .extracting(ReviewPracticeCountsDTO::practiceSlug)
+                .containsExactly("tests-first", "naming", "small-commits", "describe-the-change", "regression-tests");
+        assertThat(overview.practices().subList(3, 5))
+                .allSatisfy(row -> assertThat(row.results()).isNull());
+    }
+
+    private static Practice practice(long id, String slug, String name) {
+        var version = projection(PracticeVersion.class);
+        when(version.getName()).thenReturn(name);
+        var practice = projection(Practice.class);
+        when(practice.getId()).thenReturn(id);
+        when(practice.getSlug()).thenReturn(slug);
+        when(practice.getCurrentVersion()).thenReturn(version);
+        return practice;
     }
 
     private void statuses(StatusCount... rows) {
