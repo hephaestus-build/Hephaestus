@@ -255,12 +255,12 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /**
-     * A writer holds a person's key and then locks the workspace. A provider sync that locked the workspace before it
-     * asked for the same key would wait behind a queued erasure of that person while the writer waits for the sync, and
-     * the three deadlock (#6190). The sync takes the keys before the workspace, so it holds nothing while it waits.
+     * A provider sync takes its people's keys before it locks the workspace, so it holds no workspace row while it
+     * waits for a key. Here it waits behind a queued erasure, and the workspace stays free for its other writers. With
+     * the opposite order, every workspace writer would wait for that key too (#6190).
      */
     @Test
-    void shouldLetAWriterLockTheWorkspaceWhileAProviderSyncWaitsBehindAnErasure() throws Exception {
+    void shouldHoldNoWorkspaceRowWhileAProviderSyncWaitsForAKey() throws Exception {
         var fixture = memberFixture();
         var administratorUser =
                 persistUser("erasing-admin-" + UUID.randomUUID().toString().substring(0, 8));
@@ -282,7 +282,6 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
             writerBackend.set(backend());
             writing.countDown();
             await(release);
-            jdbc.queryForObject("SELECT 1 FROM workspace WHERE id = ? FOR SHARE", Integer.class, workspaceId);
         })));
         try {
             assertThat(writing.await(30, SECONDS)).isTrue();
@@ -301,6 +300,10 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 workspaceMembershipService.applyProviderGrant(held, fixture.userId(), Membership.WorkspaceRole.MEMBER);
             })));
             awaitBlockedBy(syncBackend, erasureBackend.get(), sync);
+            assertThat(jdbc.queryForObject(
+                            "SELECT 1 FROM workspace WHERE id = ? FOR SHARE NOWAIT", Integer.class, workspaceId))
+                    .as("the waiting sync holds no lock on the workspace row")
+                    .isEqualTo(1);
             release.countDown();
 
             assertThat(writer.get(30, SECONDS)).as("the writer").isNull();
