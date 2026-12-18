@@ -18,8 +18,8 @@ import org.springframework.stereotype.Component;
 /**
  * The enabled models that practice reviews and the mentor run on and that reviews cannot require to call their tool
  * ({@link AgentMetrics#LLM_REVIEW_MODELS_UNFORCED_TOOL_CHOICE}). Such a review lets the model decide when to call its
- * tool, which is less reliable, so the gauge has no alert. A model on the Messages API always lets the model decide, so
- * it is not counted. A failed pass keeps the last values.
+ * tool, which is less reliable. A model that stays untested for an hour fires HephaestusReviewModelsUntested. A model on
+ * the Messages API always lets the model decide, so it is not counted. A failed pass keeps the last values.
  */
 @Component
 @ConditionalOnServerRole

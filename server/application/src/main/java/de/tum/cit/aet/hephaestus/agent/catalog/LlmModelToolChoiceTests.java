@@ -120,7 +120,7 @@ public class LlmModelToolChoiceTests {
                 .addKeyValue("event.name", "llm.model.tool_choice_test.not_finished")
                 .addKeyValue("error.type", errorType)
                 .addKeyValue("trigger", trigger)
-                .log("Tool choice test did not finish; the model stays untested");
+                .log("Tool choice test did not finish; the model keeps its earlier result");
     }
 
     private LlmModelCapabilitiesDTO test(LlmModel model) {

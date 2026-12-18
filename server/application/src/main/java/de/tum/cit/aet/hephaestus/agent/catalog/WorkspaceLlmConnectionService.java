@@ -141,8 +141,6 @@ public class WorkspaceLlmConnectionService implements SystemSecretOwner {
         }
 
         WorkspaceLlmConnection saved = connectionRepository.save(connection);
-        // Committed with the key, before any new test: a test that never finishes leaves no stale result.
-        if (request.replacesApiKey()) modelRepository.clearForcedToolChoice(id, workspaceContext.id());
         configAudit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.WORKSPACE_LLM_CONNECTION,
                 saved.getId(),

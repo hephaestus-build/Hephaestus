@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -288,31 +289,31 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     @WithAdminUser
-    void shouldClearOnlyTheResultsOfTheConnectionWhoseKeyChanged() {
-        Workspace owner = setupWorkspace("key-owner");
-        Workspace other = setupWorkspace("key-other");
-        var ownConnection = createWorkspaceConnection(owner, "key-own-connection");
-        var otherConnection = createWorkspaceConnection(other, "key-other-connection");
+    void shouldKeepTheEarlierResultWhenTheTestAfterAKeyChangeDoesNotFinish() {
+        Workspace owner = setupWorkspace("key-timeout");
+        var connection = createWorkspaceConnection(owner, "key-timeout-connection");
         when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
-        var ownModel = createWorkspaceModel(owner, ownConnection.id(), "key-own-model");
-        var otherModel = createWorkspaceModel(other, otherConnection.id(), "key-other-model");
-        assertThat(storedToolChoice(owner, ownModel.id())).isTrue();
-        // The test that the new key starts answers as one that does not finish, so only the clear shows.
+        var model = createWorkspaceModel(owner, connection.id(), "key-timeout-model");
+        assertThat(storedToolChoice(owner, model.id())).isTrue();
         reset(capabilityProbe);
+        when(capabilityProbe.probe(argThat(ref -> ref != null && model.id().equals(ref.modelId())), any(), anyString()))
+                .thenReturn(LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.TIMEOUT));
 
         webTestClient
                 .patch()
-                .uri("/workspaces/{slug}/llm/connections/{id}", owner.getWorkspaceSlug(), ownConnection.id())
+                .uri("/workspaces/{slug}/llm/connections/{id}", owner.getWorkspaceSlug(), connection.id())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceLlmConnectionRequestDTO(null, "sk-rotated-key", null, null, null, null))
+                .bodyValue(new UpdateWorkspaceLlmConnectionRequestDTO(null, "sk-timeout-key", null, null, null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
 
-        assertThat(storedToolChoice(owner, ownModel.id())).isNull();
-        assertThat(storedToolChoice(other, otherModel.id())).isTrue();
+        // The save commits before the re-test starts, so once the probe ran, any change by the save would show.
+        verify(capabilityProbe, timeout(10_000))
+                .probe(argThat(ref -> ref != null && model.id().equals(ref.modelId())), any(), anyString());
+        assertThat(storedToolChoice(owner, model.id())).isTrue();
     }
 
     /** Answers only a test of the model sent with the key, and records the workspace of the thread's context. */
@@ -353,7 +354,8 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .expectBody(Void.class);
 
         await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(storedToolChoice(owner, model.id())).isFalse());
+                .untilAsserted(
+                        () -> assertThat(storedToolChoice(owner, model.id())).isFalse());
         assertThat(contextWorkspace.get()).isEqualTo(owner.getId());
     }
 
@@ -367,12 +369,14 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
         // The test thread holds no workspace context, so only the context that the re-test sets itself shows.
         assertThat(WorkspaceContextHolder.getContext()).isNull();
 
-        toolChoiceTests.retestWorkspaceConnection(WorkspaceContext.fromWorkspace(owner, Set.of(), null), connection.id());
+        toolChoiceTests.retestWorkspaceConnection(
+                WorkspaceContext.fromWorkspace(owner, Set.of(), null), connection.id());
 
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(contextWorkspace.get()).isEqualTo(owner.getId()));
         await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(storedToolChoice(owner, model.id())).isFalse());
+                .untilAsserted(
+                        () -> assertThat(storedToolChoice(owner, model.id())).isFalse());
     }
 
     @Test

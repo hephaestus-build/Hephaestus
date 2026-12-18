@@ -2,9 +2,12 @@ package de.tum.cit.aet.hephaestus.agent.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
@@ -117,19 +120,19 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
-    void shouldClearTheToolChoiceResultsOfTheConnectionsModelsWhenItsKeyChanges() {
-        LlmConnectionDTO swapped = createConnection("key-swapped");
-        LlmConnectionDTO other = createConnection("key-kept");
-        LlmModel swappedModel = testedModel(swapped.id(), "key-swapped-model");
-        LlmModel otherModel = testedModel(other.id(), "key-kept-model");
+    void shouldKeepTheEarlierResultWhenTheTestAfterAKeyChangeDoesNotFinish() {
+        LlmConnectionDTO connection = createConnection("key-timeout");
+        LlmModel model = testedModel(connection.id(), "key-timeout-model");
+        when(capabilityProbe.probe(
+                        argThat(ref -> ref != null && model.getId().equals(ref.modelId())), any(), anyString()))
+                .thenReturn(LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.TIMEOUT));
 
-        update(swapped.id(), new UpdateLlmConnectionRequestDTO("Renamed", null, null, null, null, null));
-        assertThat(forcedToolChoice(swappedModel)).isTrue();
+        update(connection.id(), new UpdateLlmConnectionRequestDTO(null, "sk-timeout-key-3456", null, null, null, null));
 
-        update(swapped.id(), new UpdateLlmConnectionRequestDTO(null, "sk-new-key-5678", null, null, null, null));
-        // Cleared with the key, before any new test: a test that does not finish leaves no stale result.
-        assertThat(forcedToolChoice(swappedModel)).isNull();
-        assertThat(forcedToolChoice(otherModel)).isTrue();
+        // The save commits before the re-test starts, so once the probe ran, any change by the save would show.
+        verify(capabilityProbe, timeout(10_000))
+                .probe(argThat(ref -> ref != null && model.getId().equals(ref.modelId())), any(), anyString());
+        assertThat(forcedToolChoice(model)).isTrue();
     }
 
     @Test

@@ -473,7 +473,7 @@ It reads the database every minute. If a read fails, the gauge keeps its last va
 | `llm_review_models_unforced_tool_choice` | Gauge | `scope`, `state` | Review models whose reviews let the model decide when to call the tool. `scope` is `instance` or `workspace`. `state` is `unknown` when no test has finished, or `unsupported` when the model rejects a required tool |
 
 All servers read the same rows, so take the maximum over the servers.
-The gauge has no alert, because such reviews still run. They are only less reliable.
+`HephaestusReviewModelsUntested` in [Alert rules](./alert-rules.mdx) fires when the `unknown` count of a scope stays above 0 for an hour. The `unsupported` count has no alert, because the model itself rejects a required tool.
 
 `unknown` above zero after a start means that a test did not finish. [Test model tool choice](./ai-providers.mdx#test-model-tool-choice) explains the causes.
 Messages API (Anthropic) models always let the model decide, so the gauge does not count them.

@@ -86,8 +86,9 @@ public class LlmConnectionService implements SystemSecretOwner {
     }
 
     /**
-     * Saves the connection. A new key clears the tool-choice result of each of its models in the same transaction, and
-     * the models are tested again with the new key only after that commit.
+     * Saves the connection. After a new key commits, its models are tested again with that key. Each keeps its earlier
+     * result until a test finishes: whether a model can be required to call a tool belongs to the endpoint and the
+     * model, not the key.
      */
     public LlmConnection update(Long id, UpdateLlmConnectionRequestDTO request) {
         LlmConnection saved = Objects.requireNonNull(transactions.execute(status -> save(id, request)));
@@ -118,8 +119,6 @@ public class LlmConnectionService implements SystemSecretOwner {
         }
 
         LlmConnection saved = connectionRepository.save(connection);
-        // Committed with the key, before any new test: a test that never finishes leaves no stale result.
-        if (request.replacesApiKey()) modelRepository.clearForcedToolChoice(id);
         llmConnectionAudit.connectionUpdated(saved.getId(), saved.getSlug());
         return saved;
     }

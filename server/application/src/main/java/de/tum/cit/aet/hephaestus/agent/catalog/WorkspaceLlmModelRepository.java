@@ -103,12 +103,6 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
     List<Long> findIdsByConnectionIdAndWorkspaceId(
             @Param("connectionId") Long connectionId, @Param("workspaceId") Long workspaceId);
 
-    /** Clears the stored tool-choice results of the connection's models: they came from its previous key. */
-    @Modifying(flushAutomatically = true)
-    @Query("UPDATE WorkspaceLlmModel m SET m.forcedToolChoice = NULL"
-            + " WHERE m.connection.id = :connectionId AND m.workspace.id = :workspaceId")
-    int clearForcedToolChoice(@Param("connectionId") Long connectionId, @Param("workspaceId") Long workspaceId);
-
     /** A workspace's own model that no finished tool-choice test has decided. */
     interface UntestedModel {
         Long getId();
