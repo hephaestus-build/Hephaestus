@@ -115,8 +115,11 @@ Three rules keep the layers apart:
 
   Check: `hephaestus/owned-interaction` counts the keyboard handlers, focus moves, ARIA state, interactive roles and attributes on UI SDK parts in each file of `src/`.
   `tools/owned-interaction-baseline.json` records the count that each file can keep.
-  The baseline equals the code and only shrinks. When you remove interaction code, lower the entry of the file.
-  `node scripts/owned-interaction-ledger.ts` prints the baseline per directory.
+  The baseline equals the code. When you remove interaction code, lower the entry of the file.
+
+  `gate:components` runs `node scripts/owned-interaction-ledger.ts --check`.
+  It fails when a count grows or a file is added, compared with the baseline where your branch left `main`.
+  Without `--check`, the script prints the baseline per directory.
 
 - **A color role that a component restates for dark mode is a missing token or variant.**
   Use the theme's `highlight-wash` and `success-wash` roles for tinted surfaces.
