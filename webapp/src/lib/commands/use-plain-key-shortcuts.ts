@@ -32,15 +32,14 @@ export function usePlainKeyShortcuts(
 	// The registry has no sequences, so the second keys register on their own and wait for the first.
 	const registered = (keys: readonly string[]) =>
 		on && keys.length > 0 ? [...new Set(keys)].join(" ") : null;
-	const finish = (found: { command: Command } | undefined) => {
-		started.current = undefined;
+	const runFound = (found: { command: Command } | undefined) => {
 		if (found) {
 			run(found.command);
 		}
 	};
 
 	useShortcut(registered(presses.map(({ key }) => key)), (event) =>
-		finish(presses.find(({ key }) => matchesPress(event, key))),
+		runFound(presses.find(({ key }) => matchesPress(event, key))),
 	);
 	useShortcut(registered(sequences.map(({ first }) => first)), (event) => {
 		const sequence = sequences.find(({ first }) => matchesPress(event, first));
@@ -48,12 +47,15 @@ export function usePlainKeyShortcuts(
 	});
 	useShortcut(
 		registered(sequences.map(({ second }) => second)),
-		(event) =>
-			finish(
+		(event) => {
+			const first = started.current?.key;
+			started.current = undefined;
+			runFound(
 				sequences.find(
-					({ first, second }) => first === started.current?.key && matchesPress(event, second),
+					(sequence) => sequence.first === first && matchesPress(event, sequence.second),
 				),
-			),
+			);
+		},
 		{
 			when: () =>
 				started.current !== undefined &&

@@ -1,7 +1,16 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+	Combobox,
+	ComboboxContent,
+	ComboboxItem,
+	ComboboxList,
+	ComboboxSearchInput,
+	ComboboxTrigger,
+} from "@/components/ui/combobox";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
 	DropdownMenu,
@@ -9,6 +18,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { setCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 
 import { type Command, commandList } from "@/lib/commands/command-list";
@@ -53,6 +63,25 @@ describe("usePlainKeyShortcuts", () => {
 		expect(ran(run)).toStrictEqual(["keyboard-shortcuts", "teams"]);
 	});
 
+	it("keeps G waiting through another key, as it does through ?", () => {
+		const run = vi.fn<(command: Command) => void>();
+		render(<Shortcuts run={run} />);
+		press("g");
+		press("?", { shiftKey: true });
+		press("t");
+		expect(ran(run)).toStrictEqual(["keyboard-shortcuts", "teams"]);
+	});
+
+	it("runs a page's letter pressed just inside the window after G", () => {
+		const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+		const run = vi.fn<(command: Command) => void>();
+		render(<Shortcuts run={run} />);
+		press("g");
+		now.mockReturnValue(2499);
+		press("t");
+		expect(ran(run)).toStrictEqual(["teams"]);
+	});
+
 	it("leaves a page's letter alone without G first, or once G has waited too long", () => {
 		const now = vi.spyOn(performance, "now").mockReturnValue(1000);
 		const run = vi.fn();
@@ -71,6 +100,59 @@ describe("usePlainKeyShortcuts", () => {
 		press("?", { shiftKey: true });
 		press("g");
 		press("t");
+		expect(run).not.toHaveBeenCalled();
+	});
+
+	it("runs nothing once the page that held them is gone", () => {
+		const run = vi.fn();
+		const { unmount } = render(<Shortcuts run={run} />);
+		unmount();
+		press("?", { shiftKey: true });
+		press("g");
+		press("t");
+		expect(run).not.toHaveBeenCalled();
+	});
+
+	it("leaves the keys to a text field that holds focus", async () => {
+		const run = vi.fn();
+		render(
+			<>
+				<Shortcuts run={run} />
+				<Input aria-label="Team name" />
+			</>,
+		);
+		await userEvent.type(screen.getByRole("textbox", { name: "Team name" }), "g?t");
+		expect(run).not.toHaveBeenCalled();
+	});
+
+	it("leaves the keys to a combobox's search field", async () => {
+		const run = vi.fn();
+		render(
+			<>
+				<Shortcuts run={run} />
+				<Combobox
+					items={["Design"]}
+					itemToStringLabel={String}
+					value={null}
+					onValueChange={vi.fn()}
+				>
+					<ComboboxTrigger>Choose a team</ComboboxTrigger>
+					<ComboboxContent aria-label="Teams">
+						<ComboboxSearchInput aria-label="Search teams" />
+						<ComboboxList aria-label="Teams">
+							{(team: string) => (
+								<ComboboxItem key={team} value={team}>
+									{team}
+								</ComboboxItem>
+							)}
+						</ComboboxList>
+					</ComboboxContent>
+				</Combobox>
+			</>,
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Choose a team" }));
+		await act(settle);
+		await userEvent.type(screen.getByRole("combobox", { name: "Search teams" }), "g?t");
 		expect(run).not.toHaveBeenCalled();
 	});
 
