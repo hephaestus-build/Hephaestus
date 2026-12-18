@@ -1,24 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
-import { connectionSchema, workspaceDetailsSchema } from "@/components/create-workspace/schemas";
-
-describe("connectionSchema", () => {
-	it("accepts a PAT and trims it", () => {
-		const result = connectionSchema.safeParse({ personalAccessToken: "  glpat-abc123  " });
-		assert(result.success);
-		expect(result.data.personalAccessToken).toBe("glpat-abc123");
-	});
-
-	it("rejects empty PAT", () => {
-		const result = connectionSchema.safeParse({ personalAccessToken: "" });
-		expect(result.success).toBe(false);
-	});
-
-	it("rejects whitespace-only PAT", () => {
-		const result = connectionSchema.safeParse({ personalAccessToken: "   " });
-		expect(result.success).toBe(false);
-	});
-});
+import { workspaceDetailsSchema } from "@/components/create-workspace/schemas";
 
 describe("workspaceDetailsSchema", () => {
 	it("accepts valid display name and slug", () => {

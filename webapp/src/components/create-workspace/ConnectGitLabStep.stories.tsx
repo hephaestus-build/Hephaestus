@@ -1,8 +1,8 @@
-import { expect, fireEvent, fn } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ConnectGitLabStep } from "./ConnectGitLabStep";
-import { withWizardState } from "./stories-utils";
+import { withWizardReducer, withWizardState } from "./stories-utils";
 
 const serverUrl = "https://gitlab.example.com";
 
@@ -48,30 +48,47 @@ export const FilledNotValidated = meta.story({
 	],
 });
 
-/**
- * Enter also confirms an input method's conversion, as when typing in Japanese, so an Enter while
- * composing does not check the token. An Enter after it does.
- */
-export const EnterWhileComposingDoesNotCheck = meta.story({
-	decorators: [
-		withWizardState({
-			step: 1,
-			serverUrl,
-			personalAccessToken: "glpat-abc123def456",
-		}),
-	],
-	play: async ({ args, canvas }) => {
+/** Enter in the field checks the token, as the button does, and hides a token that was shown. */
+export const EnterChecksAndHides = meta.story({
+	decorators: [withWizardReducer({ step: 1, serverUrl })],
+	play: async ({ args, canvas, userEvent }) => {
 		const token = canvas.getByLabelText("Access token");
-		await fireEvent.keyDown(token, { key: "Enter", isComposing: true });
-		// Safari sends the confirming Enter after the composition, with only key code 229 to tell.
-		await fireEvent.keyDown(token, { key: "Enter", keyCode: 229 });
-		await expect(args.onValidate).not.toHaveBeenCalled();
-		await fireEvent.keyDown(token, { key: "Enter" });
+		await userEvent.type(token, " glpat-abc123def456 ");
+		const show = canvas.getByRole("button", { name: "Show token" });
+		await userEvent.click(show);
+		await expect(token).toHaveAttribute("type", "text");
+		// A press with the pointer keeps the person in the field, so typing goes on.
+		await expect(token).toHaveFocus();
+
+		await userEvent.keyboard("{Enter}");
+
 		await expect(args.onValidate).toHaveBeenCalledOnce();
 		await expect(args.onValidate).toHaveBeenCalledWith({
 			personalAccessToken: "glpat-abc123def456",
 			serverUrl,
 		});
+		await expect(token).toHaveAttribute("type", "password");
+		await expect(show).toHaveAttribute("aria-pressed", "false");
+	},
+});
+
+/** A check without a token, or with only spaces, says what is missing and moves focus to the field. */
+export const EmptyToken = meta.story({
+	decorators: [withWizardReducer({ step: 1, serverUrl })],
+	play: async ({ args, canvas, userEvent }) => {
+		const token = canvas.getByLabelText("Access token");
+		const validate = canvas.getByRole("button", { name: "Validate token" });
+		await userEvent.click(validate);
+		await expect(canvas.getByText("Enter an access token")).toBeVisible();
+		await expect(token).toHaveFocus();
+		await expect(token).toHaveAttribute("aria-invalid", "true");
+
+		await userEvent.type(token, "  {Enter}");
+		await expect(canvas.getByText("Enter an access token")).toBeVisible();
+		await expect(args.onValidate).not.toHaveBeenCalled();
+
+		await userEvent.type(token, "glpat-abc123def456");
+		await expect(canvas.queryByText("Enter an access token")).not.toBeInTheDocument();
 	},
 });
 
@@ -124,6 +141,11 @@ export const Validating = meta.story({
 			personalAccessToken: "glpat-abc123def456",
 		}),
 	],
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.type(canvas.getByLabelText("Access token"), "{Enter}");
+		await userEvent.click(canvas.getByRole("button", { name: "Validate token" }));
+		await expect(args.onValidate).not.toHaveBeenCalled();
+	},
 });
 
 /** The GitLab instance did not answer the last check of this token. */

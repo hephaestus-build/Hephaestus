@@ -1,5 +1,5 @@
-import { CircleCheckIcon, EyeIcon, EyeOffIcon, OctagonXIcon } from "lucide-react";
-import { useState } from "react";
+import { CircleCheckIcon, OctagonXIcon } from "lucide-react";
+import type { SubmitEvent } from "react";
 
 import type { GitLabPreflightRequest } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
@@ -8,15 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
-	InputGroup,
-	InputGroupAddon,
-	InputGroupButton,
-	InputGroupInput,
-} from "@/components/ui/input-group";
-import { isComposing } from "@/lib/keyboard-shortcuts";
-import { firstNonBlank, hasText } from "@/lib/text";
+	PasswordInput,
+	PasswordInputControl,
+	PasswordInputToggle,
+} from "@/components/ui/password-input";
+import { firstNonBlank } from "@/lib/text";
 
-import { connectionSchema } from "./schemas";
 import { useWizard } from "./wizard-context";
 
 export interface ConnectGitLabStepProps {
@@ -34,27 +31,16 @@ export function ConnectGitLabStep({
 	onValidate,
 }: ConnectGitLabStepProps) {
 	const { state, dispatch } = useWizard();
-	const [showToken, setShowToken] = useState(false);
-	const [tokenError, setTokenError] = useState<string>();
 
-	const handleValidate = () => {
+	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
+		event.preventDefault();
 		if (validating) {
 			return;
 		}
-		const result = connectionSchema.safeParse({
-			personalAccessToken: state.personalAccessToken,
-		});
-		if (!result.success) {
-			setTokenError(result.error.issues[0]?.message);
-			return;
-		}
-		setTokenError(undefined);
+		const personalAccessToken = state.personalAccessToken.trim();
 		// Persist the trimmed token so downstream steps use normalized data
-		dispatch({ type: "SET_PAT", value: result.data.personalAccessToken });
-		onValidate({
-			personalAccessToken: result.data.personalAccessToken,
-			serverUrl: state.serverUrl,
-		});
+		dispatch({ type: "SET_PAT", value: personalAccessToken });
+		onValidate({ personalAccessToken, serverUrl: state.serverUrl });
 	};
 
 	return (
@@ -67,57 +53,39 @@ export function ConnectGitLabStep({
 				</FieldDescription>
 			</Field>
 
-			<Field invalid={hasText(tokenError)}>
-				<FieldLabel>Access token</FieldLabel>
-				<InputGroup>
-					<InputGroupInput
-						type={showToken ? "text" : "password"}
-						placeholder="glpat-... or glgat-..."
+			<form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+				<Field>
+					<FieldLabel>Access token</FieldLabel>
+					<PasswordInput
 						value={state.personalAccessToken}
-						onChange={(e) => dispatch({ type: "SET_PAT", value: e.target.value })}
+						onValueChange={(value) => dispatch({ type: "SET_PAT", value })}
 						autoComplete="off"
-						aria-required="true"
-						onKeyDown={(e) => {
-							if (e.key === "Enter" && !isComposing(e.nativeEvent)) {
-								e.preventDefault();
-								handleValidate();
-							}
-						}}
-					/>
-					<InputGroupAddon align="inline-end">
-						<InputGroupButton
-							type="button"
-							size="icon-xs"
-							onClick={() => setShowToken(!showToken)}
-							aria-label={showToken ? "Hide token" : "Show token"}
-							aria-pressed={showToken}
-						>
-							{showToken ? <EyeOffIcon /> : <EyeIcon />}
-						</InputGroupButton>
-					</InputGroupAddon>
-				</InputGroup>
-				<FieldDescription>
-					Use a{" "}
-					<InlineLink
-						href={`${state.serverUrl}/help/user/group/settings/group_access_tokens`}
-						external
+						required
+						data-agent-secret
 					>
-						group access token
-					</InlineLink>{" "}
-					with the <strong>Owner</strong> role and the <code className="text-xs">api</code> scope.
-					Webhook registration needs the Owner role. Turn on token rotation for long-lived setups.
-				</FieldDescription>
-				{hasText(tokenError) && <FieldError match>{tokenError}</FieldError>}
-			</Field>
+						{/* `required` alone takes a token of only spaces. */}
+						<PasswordInputControl placeholder="glpat-... or glgat-..." pattern=".*\S.*" />
+						<PasswordInputToggle aria-label="Show token" />
+					</PasswordInput>
+					<FieldDescription>
+						Use a{" "}
+						<InlineLink
+							href={`${state.serverUrl}/help/user/group/settings/group_access_tokens`}
+							external
+						>
+							group access token
+						</InlineLink>{" "}
+						with the <strong>Owner</strong> role and the <code className="text-xs">api</code> scope.
+						Webhook registration needs the Owner role. Turn on token rotation for long-lived setups.
+					</FieldDescription>
+					<FieldError>Enter an access token</FieldError>
+				</Field>
 
-			<Button
-				pending={validating}
-				type="button"
-				onClick={handleValidate}
-				disabled={!state.personalAccessToken.trim() || validating}
-			>
-				Validate token
-			</Button>
+				{/* Not turned off for an empty field: a press says what is missing and moves focus there. */}
+				<Button pending={validating} type="submit">
+					Validate token
+				</Button>
+			</form>
 
 			<AlertRegion>
 				{state.preflightResult?.valid === true && (
