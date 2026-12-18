@@ -935,7 +935,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                             workspace);
                 });
         var edit = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            workspaces.findByIdForUpdate(workspace).orElseThrow();
+            assertThat(workspaces.findByIdForUpdate(workspace)).isPresent();
             commands.patchGeneratedPaths(workspace, paths);
         }));
         writer.commitAfter(edit, () -> assertThat(edit).isNotDone());
