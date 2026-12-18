@@ -519,7 +519,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: The mentor refused an answer post because its committed answer text was missing
+          summary: The mentor refused to post an answer. Missing answer text indicates a defect.
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorTeamPostsSilent
         expr: sum(increase(mentor_review_team_post_total{job="hephaestus",outcome="ANSWER_INVALID"}[1h])) >= 2

@@ -404,7 +404,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         TeamAttemptLease lease = leased();
         prepare(lease);
 
-        assertThatThrownBy(() -> commit(lease, new Outcome.Answered(null)))
+        assertThatThrownBy(() -> commit(lease, new Outcome.Answered(null, "Use a guard clause.")))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(row("mentor_request", request)).containsEntry("state", "RUNNING");
         assertThat(row("mentor_attempt", lease.attemptId())).containsEntry("state", "LEASED");

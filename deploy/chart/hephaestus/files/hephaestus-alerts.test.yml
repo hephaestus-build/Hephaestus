@@ -3680,7 +3680,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: The mentor refused an answer post because its committed answer text was missing
+              summary: The mentor refused to post an answer. Missing answer text indicates a defect.
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: two silent team posts in one hour fire, one does not
