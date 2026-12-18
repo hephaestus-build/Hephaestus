@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
@@ -50,13 +52,27 @@ public class MonitoredPullRequestData {
      * authored by {@code seed}'s account: an item whose sources a standing can check.
      */
     public ReviewIntegrationData.Scenario of(ReviewIntegrationData.Scenario seed) {
+        long item = pullRequest(seed.workspace(), seed.account());
+        return new ReviewIntegrationData.Scenario(
+                seed.workspace(),
+                seed.account(),
+                seed.practice(),
+                itemRows.findByIdAndWorkspaceId(item, seed.workspace().getId()).orElseThrow());
+    }
+
+    /**
+     * An open pull request of a repository that {@code workspace} monitors through a GitHub connection, authored by
+     * {@code account}: an item whose sources the current source check permits.
+     *
+     * @return the pull request's item id
+     */
+    public long pullRequest(Workspace workspace, Account account) {
         long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         var connection = new Connection(
-                seed.workspace(),
+                workspace,
                 IntegrationKind.GITHUB,
                 Long.toString(installation),
-                new ConnectionConfig.GitHubAppConfig(
-                        installation, seed.workspace().getAccountLogin(), null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(installation, workspace.getAccountLogin(), null, Set.of()));
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var provider = providers
@@ -67,7 +83,7 @@ public class MonitoredPullRequestData {
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         repository.setProvider(provider);
         repository.setName("standing");
-        repository.setNameWithOwner(seed.workspace().getAccountLogin() + "/standing");
+        repository.setNameWithOwner(workspace.getAccountLogin() + "/standing");
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
@@ -76,12 +92,12 @@ public class MonitoredPullRequestData {
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                seed.workspace(), repository.getNameWithOwner(), repository.getNativeId()));
+                workspace, repository.getNameWithOwner(), repository.getNativeId()));
         long authorId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         // A login is unique per provider, and a test that keeps earlier rows may call this more than once.
         var author = users.saveAndFlush(TestUserFactory.createUser(authorId, "author-" + authorId, provider));
         var identity = new Identity();
-        identity.setAccount(seed.account());
+        identity.setAccount(account);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(author.getNativeId().toString());
         identities.saveAndFlush(identity);
@@ -102,15 +118,10 @@ public class MonitoredPullRequestData {
         pull.setHeadRefName("topic");
         pull.setBaseRefName("main");
         pull = pulls.saveAndFlush(pull);
-        var parent = items.upsert(new ItemRegistration(
-                seed.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null));
-        var item = items.upsert(new ItemRegistration(
-                seed.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
-        return new ReviewIntegrationData.Scenario(
-                seed.workspace(),
-                seed.account(),
-                seed.practice(),
-                itemRows.findByIdAndWorkspaceId(item.itemId(), seed.workspace().getId())
-                        .orElseThrow());
+        var parent = items.upsert(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        return items.upsert(new ItemRegistration(
+                        workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null))
+                .itemId();
     }
 }

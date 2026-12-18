@@ -152,6 +152,11 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   `COULD_NOT_DETERMINE` means that the evidence cannot answer a question that matters.
 - **Next step.** When a trial ends without an outcome, `stopReason` and `withheldReason` say why, and `nextStep` says what to do. No reason judges the work.
   `nextStepText` and `outcomeText` give the meaning of `nextStep` and `outcome` in one sentence each.
+- **Removed outcome.** When `outcomeRemoved` is true, the trial ended, but it shows no outcome, no problems and no citations.
+  The report expired, a person's data was erased, or the submitted version that the trial read ended.
+  The outcome also stays out while reviews hold back the same work.
+  For example, a data restriction covers the person who wrote it, that person's account is blocked, the workspace no longer monitors the repository, or the work was deleted.
+  The outcome comes back when the restriction or the block ends.
 - **Withheld detail.** When `detailWithheld` is true, the problems and citations stay out of the result.
   For a pull request, merge request or issue, the outcome still goes out.
   For a team's board that you may not read, the outcome stays out too.

@@ -6,11 +6,14 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
@@ -37,6 +40,9 @@ import org.springframework.stereotype.Service;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class TrialTargets {
+    /** A trial shows its outcome to the admin who started it, as feedback delivery shows a review result. */
+    private static final SourceUsePurpose PURPOSE = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
+
     private final ItemDescriptorRegistry descriptors;
     private final TeamItems teams;
     private final ContentAudienceGuard audience;
@@ -48,6 +54,7 @@ class TrialTargets {
     private final PersonProcessingSuppression suppression;
     private final ReviewRepository reviews;
     private final CommittedConsentQuery consents;
+    private final List<ItemSourceAccess> sources;
 
     /**
      * Refuses an item that a trial cannot read, before its pin fetches anything. For a team's work, the trial pins one
@@ -96,11 +103,13 @@ class TrialTargets {
      * What a trial read shows.
      *
      * @param report the stored report that the trial shows, or null when it shows nothing it found
+     * @param withheld whether the trial shows nothing it found because the review routes withhold the content of the
+     *     same work now, or its version ended, not because it found nothing
      * @param mayRead whether the requester may read what the trial found in detail. For team work it decides the
      *     outcome too ({@code PracticeTrialService.withTeamRule}); for other work, the problems and citations that an
      *     MCP client reads
      */
-    record Shown(@Nullable String report, boolean mayRead) {}
+    record Shown(@Nullable String report, boolean withheld, boolean mayRead) {}
 
     /**
      * What the requester's read of the trial shows. The report goes as the results of a review of the same work go,
@@ -122,24 +131,53 @@ class TrialTargets {
      * @param members the trial's memberships, which name the people that the review attributes the item to
      */
     Shown read(long workspaceId, Review trial, List<ReviewItem> members, long accountId) {
-        var report = withholdsContent(workspaceId, trial)
+        boolean withheld = withholdsContent(workspaceId, trial, members);
+        var report = withheld
                 ? null
                 : reviews.findStoredReport(workspaceId, trial.getId()).orElse(null);
         boolean mayRead = mayRead(workspaceId, trial, members, accountId);
-        if (report == null
-                || !reviews.hasStoredReport(workspaceId, trial.getId())
-                || readEndedVersion(workspaceId, trial)) return new Shown(null, mayRead);
-        return new Shown(report, mayRead);
+        boolean stored = report != null && reviews.hasStoredReport(workspaceId, trial.getId());
+        // A trial that stored no report, such as one that admission refused, ends with its version too.
+        boolean ended = readEndedVersion(workspaceId, trial);
+        if (stored && !ended) return new Shown(report, false, mayRead);
+        return new Shown(null, withheld || ended, mayRead);
     }
 
-    /** Whether the review routes withhold the content of the trial's work now, or the work is gone. */
-    private boolean withholdsContent(long workspaceId, Review trial) {
+    /**
+     * Whether the review routes withhold the content of the trial's work now, or the work is gone. The work's source
+     * must still permit the read as it permits a review result: a contributor who is blocked or restricted, a
+     * repository that is no longer connected or monitored, or work marked deleted withholds it. The read is the
+     * requester's own human read of an outcome, so a person's AI choice does not decide it here; {@link #mayRead}
+     * decides the detail that a model reads. A review job that an erasure froze withholds it too.
+     */
+    private boolean withholdsContent(long workspaceId, Review trial, List<ReviewItem> members) {
         if (!content.available(workspaceId, trial.getId())) return true;
+        var jobs = members.stream()
+                .map(ReviewItem::getJobId)
+                .filter(Objects::nonNull)
+                .toList();
+        if (!jobs.isEmpty() && !suppression.suppressedReviewJobs(jobs).isEmpty()) return true;
         var item = items.find(workspaceId, trial.getItemId()).orElse(null);
-        return item == null
-                || (item.sourceId() != null
-                        && suppression.isSourceSuppressed(
-                                workspaceId, item.kind().value(), item.sourceId()));
+        if (item == null) return true;
+        if (item.sourceId() != null
+                && suppression.isSourceSuppressed(workspaceId, item.kind().value(), item.sourceId())) return true;
+        return !sourcePermits(item);
+    }
+
+    /**
+     * The check of the one adapter that owns the kind, as a review result reads it. A kind that two adapters claim is
+     * withheld, and so is work outside a team that no adapter claims. A team's item has no person's AI choice in its
+     * check, so its processing check is the whole check. A kind of team work that no adapter claims is governed by its
+     * version state and the team AI rule.
+     */
+    private boolean sourcePermits(ItemRef item) {
+        var owners = sources.stream()
+                .filter(owner -> owner.kinds().contains(item.kind()))
+                .toList();
+        if (item.kind().isTeamWork())
+            return owners.isEmpty() || (owners.size() == 1 && owners.getFirst().permits(item, PURPOSE));
+        return owners.size() == 1
+                && owners.getFirst().permits(item, PURPOSE, SourceReadAudience.HUMAN_RECORDED_STANDING);
     }
 
     /**
@@ -179,14 +217,15 @@ class TrialTargets {
     }
 
     /**
-     * The choice comes from the account's row, not an account that this transaction already loaded. An account that is
-     * being erased, or is erased, chose nothing that still counts.
+     * The choice comes from the account's row, not an account that this transaction already loaded. Only an active or
+     * unclaimed account chose something that still counts, as the source check reads it: a blocked account, or one
+     * that is being erased or is erased, did not.
      */
     private boolean chosenCloud(long developerId) {
         return !suppression.isAccountSuppressed(developerId)
                 && consents.committedConsent(developerId)
-                        .map(consent -> consent.status() != Account.Status.DELETING
-                                && consent.status() != Account.Status.DELETED
+                        .map(consent -> (consent.status() == Account.Status.ACTIVE
+                                        || consent.status() == Account.Status.UNCLAIMED)
                                 && consent.aiChoice() == AiChoice.CLOUD)
                         .orElse(false);
     }

@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
@@ -26,6 +28,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.CaptureRou
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.mcp.McpTrialFixtures;
@@ -66,6 +69,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -168,6 +172,11 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     @MockitoSpyBean
     private ReviewRepository reviewRows;
 
+    // The scenarios' pull requests have no rows behind them; McpWriteToolsIntegrationTest reads trials of monitored
+    // work through the real source check. A team's board keeps its real check.
+    @MockitoBean
+    private ScmItemSourceAccess source;
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -179,6 +188,9 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        when(source.kinds()).thenReturn(Set.of(new ItemKind("scm.pull_request")));
+        when(source.permits(any(), any())).thenReturn(true);
+        when(source.permits(any(), any(), any())).thenReturn(true);
         course = data.scenario(BOARD, DefinitionTestFixtures.teamBoard());
         // The dogfood loop tries a practice that reviews nothing yet.
         jdbc.update(
@@ -862,6 +874,31 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * A refusal judged the content of the work, so it leaves with that content. While the content is withheld, a
+     * refused trial reads as one whose outcome was removed, never as one that found nothing.
+     */
+    @Test
+    void shouldShowARefusedTrialOfAWithdrawnVersionAsOneWhoseOutcomeWasRemoved() {
+        var first = submit(student, team, null);
+        submit(student, team, first.itemId());
+        UUID id = refused(board(first), first.versionId());
+        var shown = web(id);
+        assertThat(shown.path("withheldReason").asString()).isEqualTo(REFUSAL);
+        assertThat(shown.path("outcomeRemoved").asBoolean()).isFalse();
+
+        withdraw(first);
+
+        var body = web(id);
+        assertThat(body.path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(body.hasNonNull("outcome")).isFalse();
+        assertThat(body.hasNonNull("withheldReason")).isFalse();
+        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+        var overMcp = mcp(id);
+        assertThat(overMcp.path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(overMcp.toString()).doesNotContainIgnoringCase(REFUSAL);
+    }
+
+    /**
      * A run that measured nothing says why, whoever reads it: a capture failure is no claim about the work, and the
      * team rule withholds only what an admission refusal or an outcome would show.
      */
@@ -951,7 +988,12 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
      * {@code ReviewTermination.unmeasuredReason} gives, which these columns copy.
      */
     private UUID refused() {
-        var running = started(trialOf(board(submit(student, team, null)), null));
+        return refused(board(submit(student, team, null)), null);
+    }
+
+    /** {@link #refused()} of the board's submitted {@code version}; null tries the newest. */
+    private UUID refused(long board, @Nullable UUID version) {
+        var running = started(trialOf(board, version));
         jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running.id());
         jdbc.update(
                 "UPDATE review SET status = 'PARTIAL', stop_reason = ?, completed_at = now() WHERE id = ?",

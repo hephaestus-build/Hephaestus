@@ -2,4 +2,5 @@
 "hephaestus": patch
 ---
 
-Trial reports follow the same content availability as reviews.
+A practice trial no longer shows what it found about work that reviews hold back: for example while a data restriction covers the person who wrote it, while that person's account is blocked, after the workspace stops monitoring the repository, or after the work is deleted.
+The trial then says that the outcome is no longer available, also when Hephaestus refused its result, and it shows the outcome again when the restriction or the block ends.
