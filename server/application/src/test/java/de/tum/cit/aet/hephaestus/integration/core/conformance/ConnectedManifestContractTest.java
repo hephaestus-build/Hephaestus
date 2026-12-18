@@ -46,5 +46,4 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
                 .isFalse();
         assertThat(query.hasActiveSourceInstance(WORKSPACE + 1, kind, origin())).isFalse();
     }
-
 }

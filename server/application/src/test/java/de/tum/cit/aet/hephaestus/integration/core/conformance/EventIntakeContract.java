@@ -86,5 +86,4 @@ interface EventIntakeContract {
             assertThat(coverage.compiledCoverage()).contains(event);
         }
     }
-
 }
