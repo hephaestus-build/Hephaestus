@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspace;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationService;
@@ -10,7 +11,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspace.exception.WorkspaceLifecycleViolationException;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -65,12 +65,12 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     private PersonDataWriteFence personFence;
 
     @Autowired
-    private WorkspaceLocks workspaceLocks;
+    private PersonDataService personData;
 
     @Autowired
     private ProviderSyncLocks providerSyncLocks;
 
-    private final ExecutorService threads = Executors.newFixedThreadPool(2);
+    private final ExecutorService threads = Executors.newFixedThreadPool(3);
 
     @AfterEach
     void stopThreads() {
@@ -183,45 +183,73 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /**
-     * An erasure holds the person's identity and then share-locks their workspaces. A provider sync that waits for
-     * the person must not hold the workspace meanwhile, or the two deadlock (#6190).
+     * An administrator's erasure of a person holds the person's key and then locks both their account rows. A provider
+     * sync that lists the administrator and then the person must not lock the administrator's account while it waits
+     * for the person's key, or the two deadlock (#6190). A writer that holds the person's key queues the erasure and
+     * then the sync behind it, so the sync asks for the key while the erasure waits for it.
      */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldLetAnErasureLockTheWorkspaceWhileAProviderSyncWaitsForThePerson(boolean fullRoster) throws Exception {
+    @Test
+    void shouldLetAnAdministratorsErasureFinishWhileAProviderSyncListsTheAdministratorAndThePerson() throws Exception {
         var fixture = memberFixture();
+        var administratorUser =
+                persistUser("erasing-admin-" + UUID.randomUUID().toString().substring(0, 8));
+        long administratorUserId = Objects.requireNonNull(administratorUser.getId());
+        long administratorId = accountId(administratorUser);
+        jdbc.update("UPDATE account SET status='ACTIVE',app_role='APP_ADMIN' WHERE id=?", administratorId);
         var actor = actor(userRepository.findById(fixture.userId()).orElseThrow());
         var person = new PersonIdentity(actor.providerId(), actor.providerUserKey(), null);
-        CountDownLatch held = new CountDownLatch(1);
-        CountDownLatch syncWaits = new CountDownLatch(1);
-        AtomicInteger erasureBackend = new AtomicInteger();
-        Future<?> erasure = threads.submit(() -> transactions.executeWithoutResult(status -> {
-            personFence.holdForErasure(List.of(person));
-            erasureBackend.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            held.countDown();
-            await(syncWaits);
-            jdbc.execute("SET LOCAL lock_timeout = '5s'");
-            workspaceLocks.holdForErasure(List.of(fixture.workspace().getId()));
+        UUID request = Objects.requireNonNull(personData
+                .preview(administratorId, fixture.accountId(), List.of())
+                .request()
+                .getId());
+
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger writerBackend = new AtomicInteger();
+        Future<?> writer = threads.submit(() -> transactions.executeWithoutResult(status -> {
+            assertThat(personFence.holdForWrite(List.of(person))).isTrue();
+            writerBackend.set(backend());
+            writing.countDown();
+            await(release);
         }));
         try {
-            assertThat(held.await(30, SECONDS)).isTrue();
-            Future<Throwable> sync = threads.submit(() -> {
-                try {
-                    grant(fixture, Membership.WorkspaceRole.ADMIN, fullRoster);
-                    return null;
-                } catch (RuntimeException failure) {
-                    return failure;
-                }
-            });
+            assertThat(writing.await(30, SECONDS)).isTrue();
+            AtomicInteger erasureBackend = new AtomicInteger();
+            Future<Throwable> erasure = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+                erasureBackend.set(backend());
+                personData.requestErasure(request, administratorId, true, false);
+            })));
+            awaitASessionBlockedBy(writerBackend.get(), erasure);
+            Future<Throwable> sync = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+                var held = providerSyncLocks
+                        .lockUsers(fixture.workspace().getId(), List.of(administratorUserId, fixture.userId()))
+                        .orElseThrow();
+                workspaceMembershipService.applyProviderGrant(
+                        held, administratorUserId, Membership.WorkspaceRole.MEMBER);
+                workspaceMembershipService.applyProviderGrant(held, fixture.userId(), Membership.WorkspaceRole.MEMBER);
+            })));
             awaitASessionBlockedBy(erasureBackend.get(), sync);
-            syncWaits.countDown();
+            release.countDown();
+            writer.get(30, SECONDS);
 
-            erasure.get(30, SECONDS);
+            assertThat(erasure.get(30, SECONDS)).isNull();
             assertThat(sync.get(30, SECONDS)).isNull();
         } finally {
-            syncWaits.countDown();
+            release.countDown();
         }
-        assertMembership(fixture, Membership.WorkspaceRole.ADMIN, Membership.RoleSource.PROVIDER);
+        assertThat(jdbc.queryForObject("SELECT state FROM person_data_request WHERE id=?", String.class, request))
+                .isEqualTo("ERASING");
+        var administratorMember = workspaceMembershipRepository
+                .findByWorkspace_IdAndId_AccountId(fixture.workspace().getId(), administratorId)
+                .orElseThrow();
+        assertThat(administratorMember.getRoleSource()).isEqualTo(Membership.RoleSource.PROVIDER);
+        assertThat(administratorMember.getLeftAt()).isNull();
+        assertThat(workspaceMembershipRepository
+                        .findByWorkspace_IdAndId_AccountId(fixture.workspace().getId(), fixture.accountId())
+                        .orElseThrow()
+                        .getLeftAt())
+                .as("the sync that waited for the erasure lets the erased person depart")
+                .isNotNull();
     }
 
     private record MemberFixture(Workspace workspace, long userId, long accountId) {}
@@ -320,6 +348,21 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
             Thread.sleep(20); // NOPMD - poll interval of a bounded wait
         }
         throw new AssertionError("The second writer never waited on the first writer's lock");
+    }
+
+    private int backend() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+    }
+
+    private static Callable<Throwable> failureOf(Runnable work) {
+        return () -> {
+            try {
+                work.run();
+                return null;
+            } catch (RuntimeException failure) {
+                return failure;
+            }
+        };
     }
 
     private static void await(CountDownLatch latch) {

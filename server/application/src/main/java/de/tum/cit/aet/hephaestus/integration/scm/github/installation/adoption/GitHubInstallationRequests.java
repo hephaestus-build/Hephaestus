@@ -87,11 +87,13 @@ public class GitHubInstallationRequests {
     }
 
     /**
-     * Holds the person-data write fence for a personal account until the caller's transaction ends. Hold it before
-     * the record is written or locked, in the order that erasure takes the same locks: the copy fence first, because an
-     * adoption's provisioning takes it next, and then the account's own fence (#6190).
+     * Holds the copy fence, and for a personal account its person-data write fence, until the caller's transaction
+     * ends. Hold them before the record or a workspace is written or locked, in the order that erasure takes them: the
+     * copy fence first, because an adoption's provisioning takes it after it locks the workspace, and then the
+     * account's own fence (#6190).
      */
     boolean admit(@Nullable Long accountId, GitHubInstallationAccountKind kind) {
+        copies.holdForCapture();
         if (kind == GitHubInstallationAccountKind.ORGANIZATION) {
             return true;
         }
@@ -101,7 +103,6 @@ public class GitHubInstallationRequests {
         long providerId = providers
                 .findProviderId("GITHUB", GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException("GitHub is not set up on this instance."));
-        copies.holdForCapture();
         return fence.holdForWrite(List.of(new PersonIdentity(providerId, accountId.toString(), null)));
     }
 

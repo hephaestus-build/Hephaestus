@@ -6,20 +6,27 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.lang.ArchRule;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
  * A provider sync's membership writes take a {@link ProviderSync}, which only {@link ProviderSyncLocks} makes: it holds
- * the people's person-data fences and then locks the workspace, in the order that an erasure takes them. A class that
- * makes one must not lock a workspace itself, or it holds the workspace while the entry waits for a person, and
- * deadlocks with that person's erasure (#6190).
+ * the person-data keys of every person that the sync may write before it locks a row. An administrator's erasure of a
+ * person holds the person's key and then locks the person's and the administrator's account rows. A class that makes a
+ * provider sync must therefore lock no account or workspace row itself, and admit no human itself. Otherwise it can
+ * hold the administrator's row while it waits for the person's key, and deadlock with that erasure (#6190).
  */
 class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
+
+    private static final Set<String> ADMITS_A_HUMAN = Set.of("ensureHuman", "claim");
 
     private static final DescribedPredicate<JavaClass> MAKES_A_PROVIDER_SYNC =
             new DescribedPredicate<>("make a provider sync") {
@@ -31,27 +38,30 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 }
             };
 
-    private static final DescribedPredicate<JavaMethodCall> LOCKS_A_WORKSPACE =
-            new DescribedPredicate<>("lock a workspace") {
+    private static final DescribedPredicate<JavaMethodCall> LOCKS_AN_ACCOUNT_OR_WORKSPACE_ROW =
+            new DescribedPredicate<>("lock an account or workspace row, or admit a human") {
                 @Override
                 public boolean test(JavaMethodCall call) {
                     JavaClass owner = call.getTargetOwner();
                     String name = call.getName();
+                    boolean rowLock = name.startsWith("lock") || name.endsWith("ForUpdate");
                     return owner.isAssignableTo(WorkspaceLocks.class)
-                            || (owner.isAssignableTo(WorkspaceRepository.class)
-                                    && (name.startsWith("lock") || name.endsWith("ForUpdate")));
+                            || (owner.isAssignableTo(WorkspaceRepository.class) && rowLock)
+                            || (owner.isAssignableTo(AccountRepository.class) && rowLock)
+                            || (owner.isAssignableTo(PeopleRegistry.class) && ADMITS_A_HUMAN.contains(name))
+                            || (owner.isEquivalentTo(MembershipService.class) && name.equals("accountIdForUser"));
                 }
             };
 
     @Test
-    @DisplayName("a class that makes a provider sync locks no workspace itself")
-    void shouldLockNoWorkspaceBesideAProviderSync() {
+    @DisplayName("a class that makes a provider sync locks no account or workspace row itself")
+    void shouldLockNoRowBesideAProviderSync() {
         ArchRule rule = noClasses()
                 .that(MAKES_A_PROVIDER_SYNC)
                 .should()
-                .callMethodWhere(LOCKS_A_WORKSPACE)
-                .because("ProviderSyncLocks holds the people before it locks the workspace, as an erasure does; a"
-                        + " workspace lock taken first deadlocks with a person's erasure (#6190)");
+                .callMethodWhere(LOCKS_AN_ACCOUNT_OR_WORKSPACE_ROW)
+                .because("ProviderSyncLocks holds every person's key before any row, as an erasure does; a row locked"
+                        + " first can deadlock with an administrator's erasure of a person (#6190)");
         rule.check(classes);
     }
 }

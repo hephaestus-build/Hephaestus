@@ -13,11 +13,12 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The one way into a provider sync's membership writes. It holds the person-data write fences of the people that the
- * sync may write, and then locks the workspace. An erasure takes a person's fence and then their workspaces, so a sync
- * that held the workspace while it waited for a person would deadlock with that person's erasure (#6190). Call it
- * before anything else in the transaction locks the workspace. The sync then writes no human that it did not name
- * here: one listed after this read keeps their grant until the next sync.
+ * The one way into a provider sync's membership writes. It holds the person-data keys of every person that the sync
+ * may write, and only then locks the workspace. Each admission in the sync locks that person's account row. An
+ * administrator's erasure of a person holds the person's key and then locks both their account rows. So a sync that
+ * locked the administrator's row and then waited for the person's key would deadlock with that erasure (#6190). Call
+ * it before anything else in the transaction locks an account or a workspace row. The sync then writes no human that
+ * it did not name here: one listed after this read keeps their grant until the next sync.
  */
 @Service
 @RequiredArgsConstructor

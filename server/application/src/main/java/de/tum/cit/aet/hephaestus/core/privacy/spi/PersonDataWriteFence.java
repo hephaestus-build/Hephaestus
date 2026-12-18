@@ -31,8 +31,8 @@ public interface PersonDataWriteFence {
 
     /**
      * Takes the locks of {@link #holdForWrite} and decides nothing: each write that follows admits its own person
-     * again, and does not wait. A writer that locks something an erasure also locks, such as a workspace, takes these
-     * first, in the order that the erasure takes them.
+     * again, and does not wait. An erasure holds a person's lock and then locks account rows. A writer that admits
+     * several people, and locks a row with each, takes all their locks first.
      */
     void holdBeforeAdmission(List<PersonIdentity> identities);
 

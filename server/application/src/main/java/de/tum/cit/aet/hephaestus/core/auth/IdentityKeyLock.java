@@ -26,10 +26,14 @@ class IdentityKeyLock {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This identity is being erased.");
     }
 
-    /** Takes the fences of {@link #holdAndLock} first and admits nobody; a later hold of the same identities re-enters. */
+    /**
+     * Takes the locks of {@link #holdAndLock}, every fence and then every ownership key in one sorted batch, and admits
+     * nobody. A later hold of the same identities re-enters.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void holdBeforeAdmission(List<PersonIdentity> identities) {
         writeFence.holdBeforeAdmission(identities);
+        lockOwnership(identities);
     }
 
     /** Like {@link #holdAndLock}, but a restricted identity is a {@code false} result, not an exception. */
@@ -40,10 +44,14 @@ class IdentityKeyLock {
 
     private boolean holdAndLockAdmitted(List<PersonIdentity> identities) {
         if (!writeFence.holdForWrite(identities)) return false;
+        lockOwnership(identities);
+        return true;
+    }
+
+    private void lockOwnership(List<PersonIdentity> identities) {
         identityRepository.lockOwnership(
                 identities.stream().map(PersonIdentity::providerId).toArray(Long[]::new),
                 identities.stream().map(PersonIdentity::subject).toArray(String[]::new),
                 identities.stream().map(PersonIdentity::teamKey).toArray(String[]::new));
-        return true;
     }
 }

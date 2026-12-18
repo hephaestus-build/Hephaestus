@@ -20,15 +20,17 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * An adoption admits the installation's personal account and then provisions its workspace, which takes the copy
- * fence. An erasure of the same person takes the copy fence and then the account's identity lock. The adoption must
- * take them in the same order, or the two deadlock (#6190).
+ * An adoption admits the installation's account and then provisions its workspace, which takes the copy fence. An
+ * erasure of the same person takes the copy fence and then the account's identity lock. The adoption must take them in
+ * the same order, or the two deadlock (#6190). An organization's adoption locks its workspace before provisioning takes
+ * the copy fence, so its admission takes the copy fence too.
  */
 class GitHubInstallationAdmissionLockOrderIntegrationTest extends BaseIntegrationTest {
 
@@ -64,8 +66,10 @@ class GitHubInstallationAdmissionLockOrderIntegrationTest extends BaseIntegratio
         threads.shutdownNow();
     }
 
-    @Test
-    void shouldFinishAnAdoptionAndAnErasureOfItsAccountThatStartsAfterTheAdmission() throws Exception {
+    @ParameterizedTest
+    @EnumSource(GitHubInstallationAccountKind.class)
+    void shouldFinishAnAdoptionAndAnErasureOfItsAccountThatStartsAfterTheAdmission(GitHubInstallationAccountKind kind)
+            throws Exception {
         long providerId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
         var person = new PersonIdentity(providerId, Long.toString(ACCOUNT_ID), null);
@@ -73,8 +77,7 @@ class GitHubInstallationAdmissionLockOrderIntegrationTest extends BaseIntegratio
         CountDownLatch erasureWaits = new CountDownLatch(1);
         AtomicInteger adoptionBackend = new AtomicInteger();
         Future<?> adoption = threads.submit(() -> transactions.executeWithoutResult(status -> {
-            assertThat(requests.admit(ACCOUNT_ID, GitHubInstallationAccountKind.USER))
-                    .isTrue();
+            assertThat(requests.admit(ACCOUNT_ID, kind)).isTrue();
             adoptionBackend.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
             admitted.countDown();
             await(erasureWaits);

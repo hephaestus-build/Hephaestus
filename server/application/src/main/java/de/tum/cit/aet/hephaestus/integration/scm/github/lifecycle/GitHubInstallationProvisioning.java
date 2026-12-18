@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
@@ -56,6 +57,7 @@ public class GitHubInstallationProvisioning {
     private final OrganizationService organizationService;
     private final ConnectionService connectionService;
     private final GitHubInstallationRequests installationRequests;
+    private final PersonDataCopyFence copies;
 
     public GitHubInstallationProvisioning(
             WorkspaceRoots workspaces,
@@ -68,7 +70,8 @@ public class GitHubInstallationProvisioning {
             GitHubAppTokenService gitHubAppTokenService,
             OrganizationService organizationService,
             ConnectionService connectionService,
-            GitHubInstallationRequests installationRequests) {
+            GitHubInstallationRequests installationRequests,
+            PersonDataCopyFence copies) {
         this.workspaces = workspaces;
         this.workspaceLocks = workspaceLocks;
         this.userRepository = userRepository;
@@ -80,6 +83,7 @@ public class GitHubInstallationProvisioning {
         this.organizationService = organizationService;
         this.connectionService = connectionService;
         this.installationRequests = installationRequests;
+        this.copies = copies;
     }
 
     /**
@@ -149,6 +153,9 @@ public class GitHubInstallationProvisioning {
             return null;
         }
 
+        // An erasure takes the copy fence and then the person's identity. The connection below takes the copy fence,
+        // and a personal account's owner takes their identity, so take the copy fence before either (#6190).
+        copies.holdForCapture();
         Workspace workspace = workspaceLocks.lockByInstallation(installationId).orElse(null);
         if (workspace != null && workspace.getStatus() == Workspace.WorkspaceStatus.PURGED) {
             log.info("Skipped installation event for purged workspace: installationId={}", installationId);

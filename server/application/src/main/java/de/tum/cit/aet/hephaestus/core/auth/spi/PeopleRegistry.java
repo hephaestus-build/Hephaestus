@@ -7,9 +7,10 @@ import java.util.Optional;
 
 public interface PeopleRegistry {
     /**
-     * Holds the identities' person-data fences until the caller's transaction ends, and decides nothing: a later
-     * {@link #ensureHuman} of one of them still decides its admission, and does not wait for its fence. A caller that
-     * also locks something an erasure locks, such as a workspace, holds its people first, as the erasure does.
+     * Holds the identities' person-data fences and ownership keys until the caller's transaction ends, and decides
+     * nothing: a later {@link #ensureHuman} of one of them still decides its admission, and does not wait for a key.
+     * Each {@code ensureHuman} locks an account row, and an erasure locks account rows after it holds a person's key. A
+     * caller that ensures several people holds all their keys first.
      */
     void holdBeforeEnsuring(Collection<PersonIdentity> identities);
 
