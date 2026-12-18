@@ -1,0 +1,11 @@
+{
+	"name": "Hephaestus",
+	"id": "FIGMA_WIDGET_ID_NOT_REGISTERED",
+	"api": "1.0.0",
+	"widgetApi": "1.0.0",
+	"containsWidget": true,
+	"editorType": ["figjam"],
+	"main": "code.js",
+	"ui": "ui.html",
+	"documentAccess": "dynamic-page"
+}

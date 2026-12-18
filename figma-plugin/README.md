@@ -31,6 +31,19 @@ After a new build into the same folder, Figma runs the new files the next time y
 
 The plugin works in FigJam and Figma Design. It does not support Figma Slides or Figma Buzz: it cannot capture their content for a review.
 
+## Put the launcher card on a FigJam board
+
+The launcher is a FigJam widget: a card on the board that says **Get feedback from Hephaestus**.
+Click the card to open the Hephaestus panel for the section that holds the card.
+The card does not work in Figma Design.
+
+1. Build the folder as above. The build writes the widget to `widget/` in the same folder and prints the path of its manifest.
+   The production build makes no widget until `widget.manifest.json` has the widget ID from Figma ([PUBLISHING.md](PUBLISHING.md)).
+2. In a FigJam file, select **Widgets → Development → Import widget from manifest…** and choose `widget/manifest.json`.
+3. Put the card from **Widgets → Development** into a section.
+   When you click the card, the section is selected and the panel opens beside it.
+   If the card is not in a section, the panel opens for the current selection.
+
 ## Connect your account
 
 1. Select **Connect to Hephaestus** to open the pairing request in your browser.
@@ -87,6 +100,9 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
   Oxlint refuses the deprecated methods, and `src/dynamic-page.test.ts` refuses the properties that become read-only or write-only.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
 - The only thing the plugin writes into a file is the **Review with Hephaestus** relaunch button, on an instructor's act.
+- The launcher card keeps no synced state: everyone who can open the board can read it.
+  The card reaches Figma's widget API only through `LauncherApi` in `src/launcher.ts`, which has no synced-state hook.
+  The plugin and the widget open the same panel through `openPanel` in `src/panel-host.ts`.
 
 ## Generated client
 
