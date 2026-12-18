@@ -1,28 +1,22 @@
 import {
 	type SelectProps,
-	SelectClear as SelectClearPrimitive,
 	SelectContent as SelectContentPrimitive,
-	SelectEmpty as SelectEmptyPrimitive,
 	SelectGroup as SelectGroupPrimitive,
 	SelectGroupLabel,
-	SelectInput as SelectInputPrimitive,
 	SelectItem as SelectItemPrimitive,
 	SelectItemIndicator,
-	SelectList as SelectListPrimitive,
 	Select as SelectPrimitive,
 	SelectSeparator as SelectSeparatorPrimitive,
 	SelectTrigger as SelectTriggerPrimitive,
 	SelectValue as SelectValuePrimitive,
 } from "@ui-sdk/react/select";
-import { CheckIcon, ChevronDownIcon, SearchIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { createContext, useContext } from "react";
 import type * as React from "react";
 
 import { cn } from "cn";
 
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
-import { buttonVariants } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { highlightedItem } from "@/components/ui/part-class";
 import { Spinner } from "@/components/ui/spinner";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
@@ -201,80 +195,6 @@ function SelectContent({
 	);
 }
 
-/** The search field at the top of the list. Opening the list focuses it, and closing empties it. */
-function SelectInput({
-	className,
-	...props
-}: Styled<React.ComponentProps<typeof SelectInputPrimitive>>) {
-	return (
-		<InputGroup className="mx-1 mt-1 mb-0 h-8! w-auto! rounded-lg! border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:pl-2!">
-			<SelectInputPrimitive
-				data-input-group-control=""
-				className={cn(
-					"w-full flex-1 bg-transparent text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
-					className,
-				)}
-				{...props}
-			/>
-			<InputGroupAddon>
-				<SearchIcon aria-hidden className="size-4 shrink-0 opacity-50" />
-			</InputGroupAddon>
-		</InputGroup>
-	);
-}
-
-type SelectListProps = Omit<
-	Styled<React.ComponentProps<typeof SelectListPrimitive>>,
-	"aria-label" | "aria-labelledby"
-> &
-	AccessibleNameProps;
-
-/**
- * The listbox under a `SelectInput`, which scrolls while the search field stays in view. UI SDK hides
- * the items the search does not match.
- */
-function SelectList({ className, ...props }: SelectListProps) {
-	return (
-		<SelectListPrimitive
-			className={cn(
-				"max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto p-1 outline-none",
-				className,
-			)}
-			{...props}
-		/>
-	);
-}
-
-/** Shows a message while the search matches nothing. */
-function SelectEmpty({
-	className,
-	...props
-}: Styled<React.ComponentProps<typeof SelectEmptyPrimitive>>) {
-	return (
-		<SelectEmptyPrimitive
-			className={cn("py-6 text-center text-sm text-muted-foreground empty:hidden", className)}
-			{...props}
-		/>
-	);
-}
-
-/** Selects nothing and returns focus to the trigger. Shown while something is selected. */
-function SelectClear({
-	className,
-	...props
-}: Styled<React.ComponentProps<typeof SelectClearPrimitive>>) {
-	return (
-		<SelectClearPrimitive
-			className={cn(
-				buttonVariants({ variant: "ghost", size: "sm" }),
-				"w-full font-normal",
-				className,
-			)}
-			{...props}
-		/>
-	);
-}
-
 function SelectLabel({
 	className,
 	...props
@@ -323,14 +243,10 @@ function SelectSeparator({
 
 export {
 	Select,
-	SelectClear,
 	SelectContent,
-	SelectEmpty,
 	SelectGroup,
-	SelectInput,
 	SelectItem,
 	SelectLabel,
-	SelectList,
 	SelectSeparator,
 	SelectTrigger,
 	SelectValue,

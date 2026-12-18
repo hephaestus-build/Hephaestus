@@ -1,0 +1,106 @@
+{
+	"accepted": [
+		{
+			"load": "src/components/support-share/SupportShareDialog.tsx",
+			"gzipBytes": 38599,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
+			"gzipBytes": 211015,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
+			"gzipBytes": 92615,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/admin.login-providers.tsx?tsr-split=component",
+			"gzipBytes": 57278,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/admin.models.tsx?tsr-split=component",
+			"gzipBytes": 118140,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/admin.person-data.tsx?tsr-split=component",
+			"gzipBytes": 57275,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/admin.research.tsx?tsr-split=component",
+			"gzipBytes": 77920,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/activity.tsx?tsr-split=component",
+			"gzipBytes": 212187,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/members.tsx?tsr-split=component",
+			"gzipBytes": 76732,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
+			"gzipBytes": 240790,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
+			"gzipBytes": 226584,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/scans/$scanId.tsx?tsr-split=component",
+			"gzipBytes": 89242,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/scans/index.tsx?tsr-split=component",
+			"gzipBytes": 45980,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/team-projects.tsx?tsr-split=component",
+			"gzipBytes": 57270,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices-across-the-workspace.tsx?tsr-split=component",
+			"gzipBytes": 85288,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/workspace-activity.tsx?tsr-split=component",
+			"gzipBytes": 255562,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		},
+		{
+			"load": "src/routes/usage.tsx?tsr-split=component",
+			"gzipBytes": 30645,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6903",
+			"reason": "GAP select-search-in-shared-module: UI SDK's @ui-sdk/react/select is one module, so once the facet filters use its SelectInput, SelectEmpty and SelectClear, their core search parts (select-parts, composition: about 4 KB raw, 1.3 KB gzip) load with every Select. Our own search parts are in ui/select-search and load only with a facet"
+		}
+	]
+}
