@@ -98,6 +98,7 @@ import {
 	answerOf,
 	answerToolSchema,
 	checkRefusal,
+	type KeepRefusal,
 	type PracticeQuestion,
 	type QuestionAnswer,
 	type StoredAnswer,
@@ -497,7 +498,14 @@ type Recorded =
 			filled: string[];
 	  })
 	| { kind: "duplicate"; slug: string }
-	| { kind: "refused"; slug: string; reason: string; unfinished?: UnfinishedCheck };
+	| {
+			kind: "refused";
+			slug: string;
+			reason: string;
+			unfinished?: UnfinishedCheck;
+			/** Admission's correction: the result is the draft all the same. */
+			admission?: true;
+	  };
 
 /** A check that the host could not finish. It names no fault in the result, so it spends no refusal. */
 interface UnfinishedCheck {
@@ -2059,7 +2067,7 @@ async function runReview(): Promise<void> {
 			// The checked result stays the draft, so a session that sends nothing more is staged with it and admission
 			// records its refusal. The correction is admission's, not the runner's: it spends no refusal allowance and
 			// caches no answer, so the same result sent again reaches staging.
-			return { kind: "refused", slug, reason: correction };
+			return { kind: "refused", slug, reason: correction, admission: true };
 		}
 		return {
 			kind: previous === null ? "stored" : "revised",
@@ -2330,7 +2338,7 @@ async function runReview(): Promise<void> {
 	async function submitDerived(
 		review: ActiveReview,
 		raw: Record<string, unknown>,
-	): Promise<string | null> {
+	): Promise<KeepRefusal | null> {
 		requireOpenReview(review);
 		let prepared: unknown;
 		try {
@@ -2339,7 +2347,7 @@ async function runReview(): Promise<void> {
 			// The arguments are the derived result alone, so whatever their check throws is about the result.
 			const reason = checkRefusal(asRefusal(error));
 			logRefusal(review.slug, reason);
-			return reason;
+			return { reason, admission: false };
 		}
 		let outcome: Recorded;
 		try {
@@ -2356,7 +2364,7 @@ async function runReview(): Promise<void> {
 					`the check of the result of ${review.slug} did not finish (${outcome.unfinished.reason})`,
 				);
 			}
-			return outcome.reason;
+			return { reason: outcome.reason, admission: outcome.admission === true };
 		}
 		const state = sessionState();
 		const stored = outcome.kind === "duplicate" ? 0 : 1;

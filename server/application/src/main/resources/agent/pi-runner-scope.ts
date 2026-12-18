@@ -15,6 +15,7 @@ import type { PracticeCoverage } from "./pi-practice-coverage.ts";
 import { ProblemDrafts } from "./pi-problem-drafts.ts";
 import {
 	ANSWER_TOOL,
+	type KeepRefusal,
 	type PracticeQuestion,
 	type QuestionAnswer,
 	type StoredAnswer,
@@ -132,7 +133,10 @@ export interface ScopePractices {
 	 * Keeps a derived result through submit_result's path. Null: the review's draft holds it; else the refusal that a
 	 * correction answers. Throws when its check did not finish.
 	 */
-	submitDerived: (review: ActiveReview, raw: Record<string, unknown>) => Promise<string | null>;
+	submitDerived: (
+		review: ActiveReview,
+		raw: Record<string, unknown>,
+	) => Promise<KeepRefusal | null>;
 	citedSourceKinds: (slug: string, citations: readonly Record<string, unknown>[]) => string[];
 	/** The pinned criteria of a practice, as staged. */
 	criteriaTextOf: (slug: string) => string;

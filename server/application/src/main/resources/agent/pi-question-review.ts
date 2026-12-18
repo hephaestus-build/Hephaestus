@@ -81,7 +81,16 @@ export interface QuestionPort {
 	 * Keeps the result that the last answer decided, as submit_result keeps one. Null: it was kept; else the refusal
 	 * that the correction answers. It throws as `check` throws.
 	 */
-	keep: (submission: Record<string, unknown>) => Promise<string | null>;
+	keep: (submission: Record<string, unknown>) => Promise<KeepRefusal | null>;
+}
+
+/**
+ * Why a result was not kept as it is. `admission`: admission's check refused a result that the runner keeps as the
+ * draft all the same. After the correction, staging takes that draft, and admission withholds it with its own code.
+ */
+export interface KeepRefusal {
+	reason: string;
+	admission: boolean;
 }
 
 /**
@@ -414,10 +423,17 @@ export async function reviewByQuestions(
 				answer === null || formatProblem !== null
 					? null
 					: deriveSubmission(questions, [...answers, answer], facts);
-			const evidenceProblem =
-				submission === null ? null : await (last ? port.keep(submission) : port.check(submission));
-			const problem = formatProblem ?? evidenceProblem;
-			if (problem === null && answer !== null) {
+			let refusal: KeepRefusal | null = null;
+			if (submission !== null && last) {
+				refusal = await port.keep(submission);
+			} else if (submission !== null) {
+				const reason = await port.check(submission);
+				refusal = reason === null ? null : { reason, admission: false };
+			}
+			const problem = formatProblem ?? refusal?.reason ?? null;
+			// Only the runtime's own check stops a review. Admission records why it refuses the draft it keeps.
+			const admitted = problem === null || (!correctionLeft && refusal?.admission === true);
+			if (admitted && answer !== null) {
 				answers.push(answer);
 				kept.push(stored(question, answer, corrected, null));
 				break;

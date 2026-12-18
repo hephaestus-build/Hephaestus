@@ -60,6 +60,7 @@ function answer(kind: QuestionAnswer["answer"], line = 1, extra: Partial<Questio
 function port(
 	script: (QuestionAnswer | null)[],
 	refuse: (raw: Record<string, unknown>) => string | null = () => null,
+	admission = false,
 ) {
 	const asked: { index: number; earlier: number; correction: string | null }[] = [];
 	const kept: unknown[] = [];
@@ -81,7 +82,8 @@ function port(
 			check: async (raw: Record<string, unknown>) => refuse(raw),
 			keep: async (raw: Record<string, unknown>) => {
 				kept.push(raw.outcome);
-				return refuse(raw);
+				const reason = refuse(raw);
+				return reason === null ? null : { reason, admission };
 			},
 		},
 	};
@@ -286,6 +288,33 @@ void test("a refusal to keep the last answer's result after the correction is sp
 	assert.equal(asked.length, 3);
 	assert.deepEqual(review.kind === "stopped" ? review.reason : review.kind, "unchecked-answer");
 	assert.equal(review.answers.at(-1)?.refused, "EVIDENCE");
+});
+
+void test("admission's refusal after the correction is spent leaves the kept result to staging", async () => {
+	const {
+		asked,
+		kept,
+		port: questions,
+	} = port(
+		[answer("yes", 9), answer("yes", 1), answer("no", 2)],
+		(raw) => {
+			if (raw.outcome === "NOT_MET") {
+				return "source_unavailable";
+			}
+			return asked.length === 1 ? "line 9" : null;
+		},
+		true,
+	);
+	const review = await reviewByQuestions(QUESTIONS, FACTS, questions);
+	assert.equal(review.kind, "result");
+	assert.deepEqual(kept, ["NOT_MET"]);
+	assert.deepEqual(
+		review.answers.map((stored) => [stored.answer, stored.refused]),
+		[
+			["YES", null],
+			["NO", null],
+		],
+	);
 });
 
 void test("no answer, or an incomplete one, gets the correction, and a second stops the review off format", async () => {

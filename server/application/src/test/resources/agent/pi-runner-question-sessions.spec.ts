@@ -165,26 +165,55 @@ const asked = (cwd: string) =>
 		field(call, "correction"),
 	]);
 
-void test("a refusal of admission after the correction is spent stops the review with a fixed error", async (t) => {
+void test("a refusal of admission after the correction is spent stages the draft for admission to withhold", async (t) => {
 	const { cwd, exit } = await reviewByQuestions(t, ANSWERS, {
 		PI_HOST_CHECK_REFUSALS: JSON.stringify(SOURCE_UNAVAILABLE),
 	});
 
-	// The first answer spent the correction, so admission's refusal of the kept Not met stops the review.
+	// The first answer spent the correction. Admission's refusal of the kept Not met asks no question again.
 	assert.deepEqual(asked(cwd), [
 		["1", false],
 		["1", true],
 		["2", false],
 	]);
 	assert.equal(capturedLines(cwd, "checked").length, 1, exit.stderr);
+	assert.equal(exit.status, 0, exit.stderr);
+	assert.equal(execution(cwd).stopReason, null, exit.stderr);
+	// Staging takes the draft, and admission records its own code when it withholds it.
+	const staged = stagedRequest(cwd);
+	const { results, nonResults } = staged;
+	assert.ok(Array.isArray(results) && results.length === 1, exit.stderr);
+	assert.deepEqual(nonResults, []);
+	assert.equal(field(field(results[0], "candidate"), "outcome"), "NOT_MET");
+	assert.deepEqual(capturedLines(cwd, "admission"), [1], exit.stderr);
+	// Admission's refusal text stays with admission: nothing staged carries it.
+	assert.doesNotMatch(JSON.stringify(capturedLines(cwd, "staging")), /capture left out/u);
+});
+
+/** A last answer whose quote is not on the line it cites, as the runtime's own check reads it. */
+const UNCHECKED_NO = {
+	answer: "no",
+	summary: "The title names no ticket.",
+	citations: [cite("Remove logout")],
+	nextStep: "Name the ticket in the title.",
+	prerequisite: null,
+};
+
+void test("a last answer that fails the runtime's check twice stops the review with a fixed error", async (t) => {
+	const { cwd, exit } = await reviewByQuestions(t, [UNCHECKED_NO, UNCHECKED_NO]);
+
+	assert.deepEqual(asked(cwd), [
+		["1", false],
+		["1", true],
+	]);
 	assert.deepEqual(
 		execution(cwd),
 		{ stopReason: "unchecked-answer", error: "an answer of test-practice failed its check" },
 		exit.stderr,
 	);
-	// What the server stores and stages names no refused text of the work.
-	assert.doesNotMatch(JSON.stringify(capturedLines(cwd, "staging")), /is_draft|capture left out/u);
-	assert.match(exit.stderr, /practice\.result_refused practice=0 reason_chars=\d+\n/u);
+	// Nothing reached admission, and the stored error names no refused text of the work.
+	assert.equal(capturedLines(cwd, "checked").length, 0, exit.stderr);
+	assert.doesNotMatch(JSON.stringify(capturedLines(cwd, "staging")), /Remove logout|ticket/u);
 });
 
 void test("a host read that fails as the result is kept ends the review unavailable and spends no correction", async (t) => {
