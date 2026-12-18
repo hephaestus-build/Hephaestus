@@ -62,7 +62,7 @@ await test("after closePlugin, no callback runs, no timer fires, and figma refus
 	const host = pluginHost(`
 		figma.showUI(__html__);
 		figma.on("selectionchange", () => figma.notify("selection"));
-		setTimeout(() => figma.notify("timer"), 0);
+		setTimeout(() => figma.notify("timer"), 50);
 		figma.closePlugin();
 	`);
 	host.select([host.node("1:1")]);
@@ -72,6 +72,21 @@ await test("after closePlugin, no callback runs, no timer fires, and figma refus
 	assert.throws(() => {
 		host.run("figma.currentPage");
 	}, /the plugin has closed/u);
+});
+
+await test("closePlugin shows its message, and a figma function kept from before refuses its call", async () => {
+	const host = pluginHost(`
+		figma.showUI(__html__);
+		const notify = figma.notify;
+		figma.closePlugin("Done");
+		try {
+			notify("late");
+		} catch {
+			globalThis.refused = true;
+		}
+	`);
+	await host.fire("noop");
+	assert.deepEqual(host.notices, ["Done"]);
 });
 
 await test("a new click starts a new run without the handlers of the run that ended", async () => {
@@ -100,7 +115,7 @@ await test("a click's run ends with its own promise, not with the promise of an 
 		const earlier = globalThis.finish;
 		globalThis.finish = resolve;
 		if (earlier !== undefined) {
-			setTimeout(earlier, 0);
+			setTimeout(earlier, 50);
 		}
 	})`);
 	const first = click(host);
@@ -188,4 +203,30 @@ await test("root plugin data belongs to one file and one plugin ID", () => {
 		'["",[]]',
 	]);
 	assert.deepEqual(readRootData({ board: [] }), ['["",[]]']);
+});
+
+await test("a set selection drops a node whose ancestor is selected too", async () => {
+	const host = figmaHost({
+		board: [{ id: "1:1", type: "SECTION", children: [{ id: "1:2", type: "STICKY" }] }],
+	});
+	host.run(`figma.showUI(__html__);
+		figma.currentPage.selection = [figma.currentPage.children[0], figma.currentPage.children[0].children[0]];`);
+	await host.fire("noop");
+	assert.deepEqual(
+		host
+			.selection()
+			.map((node) => (typeof node === "object" && node !== null && "id" in node ? node.id : node)),
+		["1:1"],
+	);
+});
+
+await test("two hosts given one clientStorage run on one device", async () => {
+	const device = new Map<string, unknown>();
+	const first = figmaHost({ board: [], clientStorage: device });
+	first.run(`figma.clientStorage.setAsync("link", "a");`);
+	await first.fire("noop");
+	const second = figmaHost({ board: [], clientStorage: device });
+	second.run(`figma.clientStorage.getAsync("link").then((link) => figma.notify(String(link)));`);
+	await second.fire("noop");
+	assert.deepEqual(second.notices, ["a"]);
 });

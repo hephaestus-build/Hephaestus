@@ -9,13 +9,16 @@
  * - A widget's click handler that returns no promise ends the widget when it returns. One that returns a promise ends
  *   it when the promise settles or the code calls `figma.closePlugin()`.
  *   (https://developers.figma.com/docs/widgets/handling-user-events/#click-listeners)
- * - `figma.closePlugin()` closes the panel, cancels `setTimeout` and `setInterval` timers, and "disables callbacks and
- *   Figma APIs": after it, no handler runs and a read of `figma` throws. The host ends a widget's run the same way.
- *   (https://developers.figma.com/docs/plugins/api/properties/figma-closeplugin/)
+ * - `figma.closePlugin(message)` closes the panel, cancels `setTimeout` and `setInterval` timers, shows its message as a
+ *   toast, and "disables callbacks and Figma APIs": after it, no handler runs, and a read of `figma`, a write to it, or
+ *   a call of a `figma` function kept from before throws. The node fakes stay readable, which is looser than Figma.
+ *   The host ends a widget's run the same way. (https://developers.figma.com/docs/plugins/api/properties/figma-closeplugin/)
  * - `close` fires when the code calls `figma.closePlugin()` or the person closes the panel.
  *   (https://developers.figma.com/docs/plugins/api/properties/figma-on/#close)
  * - `figma.on` runs its callbacks asynchronously. `selectionchange` fires for a selection that the code sets too, and
  *   one event can stand for several changes. (https://developers.figma.com/docs/plugins/api/properties/figma-on/)
+ * - A set selection drops repeated nodes and each node whose ancestor is selected too, and refuses the page and the
+ *   document. (https://developers.figma.com/docs/plugins/api/properties/PageNode-selection/ and figma-on/#selectionchange)
  * - `figma.once` calls its callback only the first time (`PluginAPI.once` in `@figma/plugin-typings`).
  * - After `figma.ui.close()`, no message goes to the panel or comes from it.
  *   (https://developers.figma.com/docs/plugins/api/figma-ui/)
@@ -97,19 +100,18 @@ export interface HostOptions {
 	readonly editorType?: "figjam" | "figma";
 	/** `figma.command`: the relaunch command that started the plugin, or "" from the plugins menu. */
 	readonly command?: string;
-	/**
-	 * `figma.fileKey`: Figma gives it only to private plugins (`enablePrivatePluginApi`), so a development or public
-	 * plugin reads undefined.
-	 */
+	/** `figma.fileKey`: Figma gives it only to private plugins, so a plugin without `enablePrivatePluginApi` reads undefined. */
 	readonly fileKey?: string;
 	/** The root's plugin data. Give two hosts the same value to run them on one file. */
 	readonly rootPluginData?: RootPluginData;
+	/** The device's `figma.clientStorage`. Give two hosts the same value to run them on one device. */
+	readonly clientStorage?: Map<string, unknown>;
 	/** The ID of the plugin that runs. Plugin data is private to it, so a plugin with another ID reads none of it. */
 	readonly pluginId?: string;
 }
 
-/** Settles the microtasks and timers that the bundle queued. */
-async function settle(): Promise<void> {
+/** Runs a few turns of the event loop, so the bundle's awaits can run. */
+async function settleTurns(): Promise<void> {
 	for (let round = 0; round < 5; round += 1) {
 		// oxlint-disable-next-line promise/avoid-new -- Waits one macrotask, so the bundle's awaits can run.
 		await new Promise((resolve) => {
@@ -139,7 +141,23 @@ function recorded<T extends object>(
 			if (!(key in object)) {
 				missing.add(`${name}.${key}`);
 			}
-			return Reflect.get(object, key, receiver);
+			const value: unknown = Reflect.get(object, key, receiver);
+			if (typeof value !== "function") {
+				return value;
+			}
+			// A function that the bundle keeps refuses its call after the plugin closes, as a read does.
+			return function guarded(this: unknown, ...args: unknown[]): unknown {
+				if (closed()) {
+					throw new Error(`Cannot call ${name}.${key}: the plugin has closed`);
+				}
+				return Reflect.apply(value, this, args);
+			};
+		},
+		set(object, key, value, receiver) {
+			if (typeof key !== "symbol" && closed()) {
+				throw new Error(`Cannot write ${name}.${key}: the plugin has closed`);
+			}
+			return Reflect.set(object, key, value, receiver);
 		},
 	});
 }
@@ -164,12 +182,26 @@ function isNode(value: unknown): value is { readonly type: unknown } {
 	return typeof value === "object" && value !== null && "type" in value;
 }
 
+/** Whether a node's parent, or a parent of that, is among the nodes. */
+function ancestorAmong(node: unknown, nodes: ReadonlySet<unknown>): boolean {
+	let current: unknown =
+		typeof node === "object" && node !== null && "parent" in node ? node.parent : null;
+	while (typeof current === "object" && current !== null) {
+		if (nodes.has(current)) {
+			return true;
+		}
+		current = "parent" in current ? current.parent : null;
+	}
+	return false;
+}
+
 /** A host with the board on its one page. */
 export function figmaHost({
 	board,
 	editorType = "figjam",
 	command = "",
 	fileKey,
+	clientStorage = new Map(),
 	rootPluginData = new Map(),
 	pluginId = "plugin",
 }: HostOptions): Host {
@@ -183,9 +215,10 @@ export function figmaHost({
 	const external: string[] = [];
 	const registered: (() => unknown)[] = [];
 	const calls: string[] = [];
-	const storage = new Map<string, unknown>();
+	const storage = clientStorage;
 	const events = new Map<string, Handler[]>();
-	const timers = new Set<NodeJS.Timeout>();
+	const timeouts = new Set<NodeJS.Timeout>();
+	const intervals = new Set<NodeJS.Timeout>();
 	const endings: (() => void)[] = [];
 	let selection: readonly unknown[] = [];
 	let onmessage: Listener | undefined;
@@ -221,6 +254,17 @@ export function figmaHost({
 		);
 		return current.map(async ({ listener }) => listener(...args));
 	};
+	/** Settles the bundle's awaits, and then each `setTimeout` of the bundle that is still pending, whatever its delay. */
+	const settle = async () => {
+		await settleTurns();
+		for (let wait = 0; timeouts.size > 0 && wait < 500; wait += 1) {
+			// oxlint-disable-next-line promise/avoid-new -- Waits a few milliseconds of real time for a pending timer.
+			await new Promise((resolve) => {
+				setTimeout(resolve, 4);
+			});
+			await settleTurns();
+		}
+	};
 	const fire = async (event: string, ...args: unknown[]) => {
 		await Promise.all(dispatch(event, args));
 		await settle();
@@ -231,10 +275,14 @@ export function figmaHost({
 		ended = true;
 		events.clear();
 		onmessage = undefined;
-		for (const timer of timers) {
+		for (const timer of timeouts) {
 			clearTimeout(timer);
 		}
-		timers.clear();
+		for (const timer of intervals) {
+			clearInterval(timer);
+		}
+		timeouts.clear();
+		intervals.clear();
 		for (const ending of endings.splice(0)) {
 			ending();
 		}
@@ -295,14 +343,15 @@ export function figmaHost({
 		get selection() {
 			return selection;
 		},
-		/** `PageNode.selection`: a set selection drops repeated nodes, and a page or the document cannot be selected. */
+		/** `PageNode.selection`, as the module comment gives it. */
 		set selection(nodes: readonly unknown[]) {
 			for (const selected of nodes) {
 				if (isNode(selected) && (selected.type === "PAGE" || selected.type === "DOCUMENT")) {
 					throw new Error(`Cannot select the ${selected.type.toLowerCase()} node`);
 				}
 			}
-			selection = Object.freeze([...new Set(nodes)]);
+			const chosen = new Set(nodes);
+			selection = Object.freeze([...chosen].filter((node) => !ancestorAmong(node, chosen)));
 			if (!selectionPending) {
 				selectionPending = true;
 				setImmediate(() => {
@@ -418,7 +467,10 @@ export function figmaHost({
 			openExternal: (url: string) => {
 				external.push(url);
 			},
-			closePlugin: () => {
+			closePlugin: (message?: string) => {
+				if (message !== undefined) {
+					notices.push(message);
+				}
 				void close();
 			},
 			getNodeByIdAsync: async (id: string) => byId.get(id) ?? null,
@@ -430,24 +482,24 @@ export function figmaHost({
 	const timerApi = {
 		setTimeout: (callback: () => void, delay?: number) => {
 			const timer = setTimeout(() => {
-				timers.delete(timer);
+				timeouts.delete(timer);
 				// oxlint-disable-next-line promise/prefer-await-to-callbacks -- The bundle's own timer callback.
 				callback();
 			}, delay);
-			timers.add(timer);
+			timeouts.add(timer);
 			return timer;
 		},
 		clearTimeout: (timer: NodeJS.Timeout) => {
-			timers.delete(timer);
+			timeouts.delete(timer);
 			clearTimeout(timer);
 		},
 		setInterval: (callback: () => void, delay?: number) => {
 			const timer = setInterval(callback, delay);
-			timers.add(timer);
+			intervals.add(timer);
 			return timer;
 		},
 		clearInterval: (timer: NodeJS.Timeout) => {
-			timers.delete(timer);
+			intervals.delete(timer);
 			clearInterval(timer);
 		},
 	};
