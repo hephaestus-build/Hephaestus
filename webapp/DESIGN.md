@@ -94,12 +94,10 @@ Two rules keep the layers apart:
   Only `ui/` imports its parts from `@ui-sdk/react/<part>`.
   Product code may import `@ui-sdk/react/primitive` and `@ui-sdk/core` to write a missing primitive with `definePrimitive`.
   A fix in `ui/` does not reach a product file that imports a part directly.
-  These files do so until `ui/` can render what they need. Remove a file from the list when its part exists:
+  This file does so until `ui/` can render what it needs. Remove a file from the list when its part exists:
   - `ProductFeedbackDialog`: a docked, non-modal dialog. `ui/dialog` has no docked placement.
-  - `AiChoiceCards`: a radio item rendered as a card. `ui/radio-group` has no card item.
-  - `AiChoiceSection` and `WorkspaceOnboardingPage`: the field around those cards. `ui/field` colors the whole invalid field, cards included.
 
-  Check: `no-restricted-imports` in `.oxlintrc.json` refuses Base UI, Radix, cmdk, vaul, sonner, React Aria and Headless UI everywhere, and `@ui-sdk/react/<part>` outside `ui/`. Its exception list names the five files above and only shrinks.
+  Check: `no-restricted-imports` in `.oxlintrc.json` refuses Base UI, Radix, cmdk, vaul, sonner, React Aria and Headless UI everywhere, and `@ui-sdk/react/<part>` outside `ui/`. Its exception list names the file above and only shrinks.
 
 - **A color role that a component restates for dark mode is a missing token or variant.**
   Use the theme's `highlight-wash` and `success-wash` roles for tinted surfaces.
