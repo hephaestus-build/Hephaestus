@@ -66,6 +66,10 @@ export type HostPairing = {
 export type HostReview = {
 	audienceText: string;
 	/**
+	 * True once the review has closed. A closed review does not reopen, so a host stops reading it again.
+	 */
+	closed: boolean;
+	/**
 	 * False once the reviewed version has ended: the review shows no observation.
 	 */
 	evidenceAvailable: boolean;
@@ -78,6 +82,10 @@ export type HostReview = {
 	 */
 	itemId: number;
 	observations: Array<HostReviewObservation>;
+	/**
+	 * What a host shows in place of the observations when the review shows none while its evidence is available: why it has none, by its status. It never says that the work was checked and nothing was found. Absent when the review shows observations, or when evidenceText applies.
+	 */
+	observationsText?: string;
 	reviewId: string;
 	/**
 	 * The number of the reviewed version in its item

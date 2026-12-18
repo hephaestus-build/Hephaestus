@@ -1734,10 +1734,12 @@ export const zHostReviewObservation = z.object({
  */
 export const zHostReview = z.object({
 	audienceText: z.string(),
+	closed: z.boolean(),
 	evidenceAvailable: z.boolean(),
 	evidenceText: z.string().optional(),
 	itemId: z.int(),
 	observations: z.array(zHostReviewObservation),
+	observationsText: z.string().optional(),
 	reviewId: z.uuid(),
 	sequence: z
 		.int()

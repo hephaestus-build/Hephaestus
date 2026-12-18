@@ -181,9 +181,11 @@ const isReview = (value: unknown): value is HostReview =>
 	isText(value.reviewId) &&
 	isNumber(value.sequence) &&
 	typeof value.statusText === "string" &&
+	typeof value.closed === "boolean" &&
 	typeof value.audienceText === "string" &&
 	typeof value.evidenceAvailable === "boolean" &&
 	isOptionalText(value.evidenceText) &&
+	isOptionalText(value.observationsText) &&
 	isList(value.observations) &&
 	value.observations.every(isObservation);
 

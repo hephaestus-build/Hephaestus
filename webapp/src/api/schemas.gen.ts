@@ -6146,6 +6146,11 @@ export const HostReviewSchema = {
 		audienceText: {
 			type: "string",
 		},
+		closed: {
+			type: "boolean",
+			description:
+				"True once the review has closed. A closed review does not reopen, so a host stops reading it again.",
+		},
 		evidenceAvailable: {
 			type: "boolean",
 			description: "False once the reviewed version has ended: the review shows no observation.",
@@ -6166,6 +6171,11 @@ export const HostReviewSchema = {
 				$ref: "#/components/schemas/HostReviewObservation",
 			},
 		},
+		observationsText: {
+			type: "string",
+			description:
+				"What a host shows in place of the observations when the review shows none while its evidence is available: why it has none, by its status. It never says that the work was checked and nothing was found. Absent when the review shows observations, or when evidenceText applies.",
+		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
@@ -6185,6 +6195,7 @@ export const HostReviewSchema = {
 	},
 	required: [
 		"audienceText",
+		"closed",
 		"evidenceAvailable",
 		"itemId",
 		"observations",
