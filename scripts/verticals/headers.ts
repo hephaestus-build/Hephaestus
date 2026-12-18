@@ -26,6 +26,12 @@ function redundantImport(
 	if (type === undefined) {
 		return false;
 	}
+	// A package split can add a sibling's import, but never a nested type's.
+	// ChangePackage can give a nested type the package of a different owner.
+	// The caller already kept every explicit binding from the original header.
+	if (/\.[A-Z]\w*\.[A-Z]/u.test(type)) {
+		return true;
+	}
 	const old = origins.get(type);
 	const simple = type.slice(type.lastIndexOf(".") + 1);
 	return (

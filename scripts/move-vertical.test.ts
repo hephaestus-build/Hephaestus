@@ -275,7 +275,17 @@ public interface RowSweepAdmission { Other lookup(); int LIMIT = SIZE; }
 			],
 		]);
 		const planned = plan("accounts", files);
-		const result = await completeHeaders(new Map([...files, ...planned.create]), planned, files);
+		const parsed = new Map([...files, ...planned.create]);
+		const original = files.get(guard) ?? "";
+		parsed.set(
+			guard,
+			original.replace(
+				"import static",
+				`import ${root}.reviews.account.Person.Row;\nimport static`,
+			),
+		);
+		const result = await completeHeaders(parsed, planned, files);
+		assert.doesNotMatch(result.get(guard) ?? "", /reviews\.account/u);
 		const proof = prove(files, result, planned);
 		assert.ok(proof.ok, proof.remainder.join("\n"));
 		assert.deepEqual(await completeHeaders(new Map(result), planned, files), result);
