@@ -266,6 +266,12 @@ Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 
 `Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
 If they differ from the commit, the job fails.
+
+The diff shows that the clients match the spec, not that they compile.
+The lint configurations ignore the generated clients, so `gate:webapp-api-typecheck` and `gate:extension-api-typecheck` type-check them with `tsc`.
+These gates run in the Webapp and Extension legs and in the pre-push hook.
+The Figma plugin's `tsc` gate already includes its client.
+
 The job keeps a Git patch and a record of the original generated paths in the `openapi-generated` artifact for seven days.
 
 1. From the repository root, download the artifact from the failed run to an empty scratch directory.

@@ -355,6 +355,7 @@ export default defineConfig({
 			// `vp check` is format plus lint; the format half is `gate:webapp-format`, so one failure
 			// stays one verdict.
 			"gate:webapp": cached("vp -C webapp check --no-fmt"),
+			"gate:webapp-api-typecheck": cached("tsc -p webapp/tsconfig.api.json --noEmit"),
 			"gate:webapp-format": cached(`vp fmt --check ${webappSources}`),
 			"gate:components": run([
 				"node scripts/check-presentational-components.ts",
@@ -377,6 +378,7 @@ export default defineConfig({
 
 			// Chrome extension
 			"gate:extension": cached("vp -C extension check --no-fmt"),
+			"gate:extension-api-typecheck": cached("tsc -p extension/tsconfig.api.json --noEmit"),
 			"gate:extension-format": cached(`vp fmt --check ${extensionSources}`),
 			"verification:extension-tests": run([
 				"vp run test:extension",
