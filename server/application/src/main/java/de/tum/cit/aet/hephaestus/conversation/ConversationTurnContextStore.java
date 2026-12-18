@@ -44,7 +44,7 @@ public class ConversationTurnContextStore {
     }
 
     /**
-     * Binds the documents archive's sources in the handoff that releases it ({@link ConversationBasis#bindSources}).
+     * Binds the prepared context's sources in the handoff that releases it ({@link ConversationBasis#bindSources}).
      *
      * @return whether every source still holds its words
      */

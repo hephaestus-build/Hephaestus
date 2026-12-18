@@ -33,6 +33,9 @@ import tools.jackson.databind.node.ObjectNode;
 public class ConversationTurnService {
 
     /** Shown to the developer as the failed reply, so it is in the product voice. */
+    private static final String CONTEXT_CHANGED =
+            "Some information Hephaestus needed to answer was no longer available.";
+
     private static final String LEASE_EXPIRED = "Hephaestus could not finish this reply. Try again.";
 
     private final ConversationRepository conversations;
@@ -312,7 +315,7 @@ public class ConversationTurnService {
         Instant endedAt = clock.instant();
         turn.end(
                 contextLost ? ConversationTurn.Status.FAILED : outcome,
-                contextLost ? LEASE_EXPIRED : ending.error(),
+                contextLost ? CONTEXT_CHANGED : ending.error(),
                 endedAt);
         if (contextLost) turn.recordFailure(ConversationTurn.CONTEXT_CHANGED_CAUSE, null, null);
         turns.flush();

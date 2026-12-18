@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchorUseDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
+import de.tum.cit.aet.hephaestus.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationPartialUpdates;
@@ -32,6 +33,8 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedElements;
@@ -65,6 +68,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -94,6 +98,15 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationTurnService turns;
+
+    @Autowired
+    private ConversationTurnContextStore contexts;
+
+    @Autowired
+    private ConversationBasis basis;
+
+    @Autowired
+    private ConversationTurnClaims claims;
 
     @Autowired
     private ConversationTimeline timeline;
@@ -581,6 +594,159 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @Test
+    void shouldRefuseARevokedBuildAndFailTheRebuiltTurnWithoutItsEvidence() {
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var prepared = prepare(member, ask(member, evidence()));
+        var running = prepared.running();
+        assertThat(prepared.situation()).contains(TITLE, SUMMARY);
+
+        teamMentor(false);
+        assertThat(handoff(prepared)).as("the build still carries team text").isFalse();
+        var rebuilt = render(member, running);
+        assertThat(rebuilt.situation()).contains("\"available\":false").doesNotContain(TITLE, SUMMARY);
+        assertThat(handoff(rebuilt))
+                .as("the same attempt can receive the safe rebuild")
+                .isTrue();
+        assertThat(handoff(prepared)).as("the older build still cannot leave").isFalse();
+
+        // If a refused handoff left an edge, restoring access would admit the missing-evidence claim.
+        teamMentor(true);
+        var reply = quoting(rebuilt.situation());
+        finish(running, reply);
+        assertContextChanged(running.getId(), reply);
+    }
+
+    @Test
+    void shouldWithholdTheWholeSelectionWhenOnlyOneObservationIsFrozen() {
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var submitted = ask(member, selected());
+        UUID request = freeze(observation, "ERASING");
+        assertThat(attachments.check(id(course), member, ConversationAnchors.of(submitted.turn())))
+                .extracting(ConversationAnchors.Checked::available)
+                .containsExactly(true, true, false);
+
+        var read = read(member, submitted);
+        assertThat(read.situation())
+                .contains("\"available\":false")
+                .doesNotContain("\"available\":true", TITLE, CELL_TEXT, SUMMARY, version.toString());
+        jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+        var reply = quoting(read.situation());
+        finish(read.running(), reply);
+        assertContextChanged(read.running().getId(), reply);
+    }
+
+    @Test
+    void shouldRejectAnUnreadableExtraAnchorEvenWhenAllParsedAnchorsStillResolve() {
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var read = read(member, ask(member, evidence()));
+        // A newer writer stored a kind this reader cannot parse. The original, readable anchors stay intact.
+        assertThat(jdbc.update("""
+                UPDATE conversation_turn SET anchors = anchors || '[{"kind":"UNKNOWN"}]'::jsonb
+                WHERE workspace_id = ? AND id = ?
+                """, id(course), read.running().getId())).isOne();
+
+        var reply = quoting(read.situation());
+        finish(read.running(), reply);
+        assertContextChanged(read.running().getId(), reply);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"not-a-version", "00000000-0000-4000-8000-000000000001"})
+    void shouldRejectAnInvalidOrDifferentVersionOfTheSameItem(String revision) {
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var read = read(member, ask(member, evidence()));
+        assertThat(jdbc.update("""
+                UPDATE basis_source_edge SET source_revision = ?
+                WHERE workspace_id = ? AND basis_id = ? AND source_kind = 'TEAM_EVIDENCE' AND source_id = ?
+                """, revision, id(course), read.running().getBasisId(), teamItem))
+                .isOne();
+
+        var reply = quoting(read.situation());
+        finish(read.running(), reply);
+        assertContextChanged(read.running().getId(), reply);
+    }
+
+    @Test
+    void shouldRejectThePreviousAttemptsBasisEvenWhenItsWorkIsStillAvailable() {
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var first = read(member, ask(member, evidence())).running();
+        UUID previous = Objects.requireNonNull(first.getBasisId());
+        transactions.executeWithoutResult(
+                status -> assertThat(basis.lostSource(id(course), previous)).isFalse());
+
+        claims.takeBackUnbilled(first);
+        var next = claims.claim(first);
+        assertThat(next.getBasisId()).isNotNull().isNotEqualTo(previous);
+        transactions.executeWithoutResult(
+                status -> assertThat(basis.lostSource(id(course), previous)).isTrue());
+    }
+
+    @Test
+    void shouldWithholdTheAnswerWhenTheCurrentModelChangesAfterHandoff() {
+        conversationBinding(DataHandlingTier.CLOUD);
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var read = read(member, ask(member, evidence()));
+        assertThat(read.situation()).contains(SUMMARY);
+        choose(member, AiChoice.CLOUD);
+
+        var reply = quoting(read.situation());
+        finish(read.running(), reply);
+        assertContextChanged(read.running().getId(), reply);
+    }
+
+    @Test
+    void shouldHoldTheSubmittedVersionUntilTheHandoffCommits() {
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var prepared = prepare(member, ask(member, evidence()));
+        transactions.executeWithoutResult(status -> {
+            assertThat(handoff(prepared)).isTrue();
+            assertWithdrawalMustWait();
+        });
+        assertThat(lockableVersions()).containsExactly(version);
+    }
+
+    @Test
+    void shouldHoldTheSubmittedVersionUntilTheAnswerCommits() {
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var read = read(member, ask(member, evidence()));
+        transactions.executeWithoutResult(status -> {
+            finish(read.running(), quoting(read.situation()));
+            assertWithdrawalMustWait();
+        });
+        assertThat(lockableVersions()).containsExactly(version);
+    }
+
+    @Test
+    void shouldStoreAndShowTheAnswerWhileTeamEvidenceStaysAvailable() {
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var read = read(member, ask(member, evidence()));
+        var reply = quoting(read.situation());
+        assertThat(reply).contains(SUMMARY);
+        finish(read.running(), reply);
+
+        UUID turnId = read.running().getId();
+        assertThat(timeline.turn(id(course), member, turnId).status()).isEqualTo(ConversationTurn.Status.DONE);
+        assertThat(storedAnswer(turnId)).contains(reply);
+        var answerId = turns.findAnswer(id(course), turnId).orElseThrow().answerEntryId();
+        assertThat(timeline.entry(id(course), member, Objects.requireNonNull(answerId))
+                        .text())
+                .isEqualTo(reply);
+    }
+
+    /** A separate writer can lock the version only after the handoff or end transaction commits. */
+    private void assertWithdrawalMustWait() {
+        var other = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        other.executeWithoutResult(writer -> assertThat(lockableVersions()).isEmpty());
+    }
+
+    private List<@Nullable UUID> lockableVersions() {
+        return jdbc.queryForList("""
+                SELECT id FROM team_item_version WHERE workspace_id = ? AND id = ? FOR UPDATE SKIP LOCKED
+                """, UUID.class, id(course), version);
+    }
+
     /** When the attached evidence is revoked, relative to the turn that reads it. */
     enum Revoked {
         BEFORE_THE_READ,
@@ -630,11 +796,15 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         var replay = timeline.liveEntry(id(course), member, answerId).orElseThrow();
         assertThat(replay.deleted()).isTrue();
         assertThat(replay.text()).isEmpty();
+        assertThat(sent).as("a partial answer reached the ledger").isFalse();
+        assertContextChanged(turnId, reply);
+    }
+
+    private void assertContextChanged(UUID turnId, String reply) {
         var failed = timeline.turn(id(course), member, turnId);
         assertThat(failed.status()).isEqualTo(ConversationTurn.Status.FAILED);
         assertThat(failed.failureReason()).isEqualTo(ConversationTurn.FailureReason.CONTEXT_ERASED);
-        assertThat(failed.error()).isEqualTo("Hephaestus could not finish this reply. Try again.");
-        assertThat(sent).as("a partial answer reached the ledger").isFalse();
+        assertThat(failed.error()).isEqualTo("Some information Hephaestus needed to answer was no longer available.");
         assertThat(storedAnswer(turnId)).doesNotContain(reply, SUMMARY);
         assertThat(turns.findAnswer(id(course), turnId).orElseThrow().answerEntryId())
                 .isNull();
@@ -746,9 +916,20 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The turn's first attempt, still running, and the situation that its build gave the model. */
-    private record Read(ConversationTurn running, String situation) {}
+    private record Read(ConversationTurn running, String situation, List<ConversationBasis.Source> sources) {}
 
     private Read read(long account, ConversationTurnService.Submission submitted) {
+        var prepared = prepare(account, submitted);
+        assertThat(handoff(prepared)).isTrue();
+        return prepared;
+    }
+
+    private boolean handoff(Read prepared) {
+        return Boolean.TRUE.equals(transactions.execute(
+                status -> contexts.bindSources(id(course), prepared.running().getId(), prepared.sources())));
+    }
+
+    private Read prepare(long account, ConversationTurnService.Submission submitted) {
         ConversationTurn started = ConversationTurnStarts.start(
                         beans,
                         ConversationTurnStarts.routing(beans, metrics),
@@ -759,23 +940,28 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         assertThat(started.getId()).isEqualTo(submitted.turn().getId());
         ConversationTurn running =
                 turnRows.findByIdAndWorkspaceId(started.getId(), id(course)).orElseThrow();
+        return render(account, running);
+    }
+
+    private Read render(long account, ConversationTurn running) {
         var model = ConversationTurnAdmission.read(running.getAdmission(), LlmPriceJson::isPrice)
                 .orElseThrow()
                 .route();
         // Created through the factory, so its transaction proxy applies as on a worker.
         TurnSituation situation = beans.getAutowireCapableBeanFactory().createBean(TurnSituation.class);
-        return new Read(
-                running,
-                situation.render(
-                        new TurnAttempt(
-                                running.getId(),
-                                id(course),
-                                account,
-                                running.getConversationId(),
-                                running.getAttempt(),
-                                Objects.requireNonNull(running.getRunId())),
-                        ZoneOffset.UTC,
-                        model));
+        var sources = new ArrayList<ConversationBasis.Source>();
+        var text = situation.render(
+                new TurnAttempt(
+                        running.getId(),
+                        id(course),
+                        account,
+                        running.getConversationId(),
+                        running.getAttempt(),
+                        Objects.requireNonNull(running.getRunId())),
+                ZoneOffset.UTC,
+                model,
+                sources);
+        return new Read(running, text, List.copyOf(sources));
     }
 
     /** A conversation binding of the workspace to a new model of {@code tier}. */
@@ -828,7 +1014,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     }
 
     private Optional<String> situation(long reader, ConversationTurnService.Submission submitted) {
-        return attachments.situation(id(course), submitted.turn().getId(), reader, true);
+        return attachments.situation(id(course), submitted.turn().getId(), reader, true, new ArrayList<>());
     }
 
     private List<ConversationAnchors.Anchor> evidence() {

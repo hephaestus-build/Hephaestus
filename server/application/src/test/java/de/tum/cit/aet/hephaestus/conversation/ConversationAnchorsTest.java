@@ -71,9 +71,6 @@ class ConversationAnchorsTest extends BaseUnitTest {
     ConversationTurnRepository turns;
 
     @Mock
-    BasisSourceEdgeRepository sources;
-
-    @Mock
     ResultHolds results;
 
     /**
@@ -248,7 +245,8 @@ class ConversationAnchorsTest extends BaseUnitTest {
                 .thenAnswer(call -> restricted.get() ? sourceIds : Set.of());
 
         var anchors = service();
-        assertThat(anchors.situation(WORKSPACE, turn.getId(), ACCOUNT, true).orElseThrow())
+        assertThat(anchors.situation(WORKSPACE, turn.getId(), ACCOUNT, true, new ArrayList<>())
+                        .orElseThrow())
                 .contains(
                         "Sentinel board title",
                         "Sentinel element label",
@@ -256,7 +254,8 @@ class ConversationAnchorsTest extends BaseUnitTest {
                         "Observation summary",
                         "Observation explanation",
                         "Problem summary");
-        assertThat(anchors.situation(WORKSPACE, turn.getId(), ACCOUNT, true).orElseThrow())
+        assertThat(anchors.situation(WORKSPACE, turn.getId(), ACCOUNT, true, new ArrayList<>())
+                        .orElseThrow())
                 .contains("\"kind\":\"WORK_ITEM\",\"available\":false")
                 .contains("\"kind\":\"ELEMENT\",\"available\":false")
                 .contains("\"kind\":\"OBSERVATION\",\"available\":false")
@@ -291,7 +290,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
                 assessments,
                 results);
         return new ConversationAnchors(
-                teamAi, teamModel, access, turns, sources, JsonMapper.builder().build());
+                teamAi, teamModel, access, turns, JsonMapper.builder().build());
     }
 
     private void assertRefusedBeforeAnyTeamRead() {

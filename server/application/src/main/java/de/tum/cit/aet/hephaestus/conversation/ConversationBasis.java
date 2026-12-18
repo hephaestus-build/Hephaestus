@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.OutlineDocumentStates;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceRevisionTexts;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -64,11 +66,25 @@ public class ConversationBasis {
     private final Optional<TeamEvidenceAccess> teamEvidence;
 
     /**
-     * A source outside the conversation that a file of the documents archive holds.
-     *
-     * @param file the file's path in the archive
+     * A source of one prepared context. A document names its archive path. Team work names its submitted version.
      */
-    public record Source(BasisSourceEdge.SourceKind kind, long id, String file) {}
+    public record Source(
+            BasisSourceEdge.SourceKind kind,
+            long id,
+            String file,
+            @Nullable String revision) {
+        public Source(BasisSourceEdge.SourceKind kind, long id, String file) {
+            this(kind, id, file, null);
+        }
+
+        Source(SubmittedVersions.Ref work) {
+            this(
+                    BasisSourceEdge.SourceKind.TEAM_EVIDENCE,
+                    work.teamItemId(),
+                    "",
+                    work.versionId().toString());
+        }
+    }
 
     /** Binds these entries to the basis. The caller's transaction read them and holds a lock of their tree. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -92,7 +108,7 @@ public class ConversationBasis {
     }
 
     /**
-     * Binds the archive's sources to the turn's current attempt, under the shared lock of its tree. The caller is the
+     * Binds the context's sources to the turn's current attempt, under the shared lock of its tree. The caller is the
      * handoff that releases the archive: it shares the workspace's context fence and holds the sandbox and the turn.
      * An erasure that committed before it is visible, so a document that the build read and that lost its words since
      * refuses the bind: the caller rebuilds the context on current data.
@@ -101,25 +117,32 @@ public class ConversationBasis {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean bindSources(long workspaceId, UUID turnId, Collection<Source> sources) {
-        // The build read the attachments outside this handoff. A withdrawal in between must stop those bytes.
-        var turn = turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow();
-        UUID basisId = turn.getBasisId();
-        if (basisId != null && !turn.getAnchors().isEmpty()) {
-            var edge = sourceEdges.teamEvidence(workspaceId, basisId);
-            if (edge.isPresent()) {
-                holdTeamEvidence(turn);
-                if (!teamEvidence.orElseThrow().stillAvailable(turn, edge.get())) return false;
-            }
-        }
         if (sources.isEmpty()) return true;
+        // Only this build knows whether its situation carries team text. A refused build must leave no edge
+        // for the next build of the same attempt, which may have withheld every attachment.
+        var team = sources.stream()
+                .filter(source -> source.kind() == BasisSourceEdge.SourceKind.TEAM_EVIDENCE)
+                .findFirst()
+                .orElse(null);
+        if (team != null) {
+            var turn = turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow();
+            holdTeamEvidence(turn);
+            if (!teamEvidence.orElseThrow().stillAvailable(turn, team.id(), team.revision())) return false;
+        }
         Set<Long> read = sources.stream()
                 .filter(source -> source.kind() == BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT)
                 .map(Source::id)
                 .collect(Collectors.toSet());
         if (!read.isEmpty() && !outlineDocuments.live(workspaceId, read).containsAll(read)) return false;
         UUID attemptBasis = sharedAttemptBasis(workspaceId, turnId);
-        if (attemptBasis == null) return true;
+        if (attemptBasis == null) return team == null;
+        // The handoff holds the tree here. Revocation of copies already stored belongs to #5881.
+        if (team != null) {
+            sourceEdges.bindTeamEvidence(
+                    workspaceId, attemptBasis, turnId, team.id(), Objects.requireNonNull(team.revision()));
+        }
         sources.stream()
+                .filter(source -> source.kind() != BasisSourceEdge.SourceKind.TEAM_EVIDENCE)
                 .collect(Collectors.groupingBy(
                         source -> new ArchiveFile(source.kind(), fileName(source.file())),
                         Collectors.mapping(Source::id, Collectors.toCollection(TreeSet::new))))
@@ -206,6 +229,7 @@ public class ConversationBasis {
     /**
      * Whether a source of the basis was erased after the attempt read it: an entry, an advice revision that lost its
      * text, a lost Outline document, or team evidence the asker can no longer read. The caller holds the tree.
+     * This checks only bound sources. At the end, the turn also tells us if a required attachment never reached the model.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean lostSource(long workspaceId, UUID basisId) {
@@ -226,7 +250,9 @@ public class ConversationBasis {
         var source = edge.get();
         return turns.findByIdAndWorkspaceId(source.getTurnId(), workspaceId)
                 .filter(turn -> basisId.equals(turn.getBasisId()))
-                .filter(turn -> teamEvidence.orElseThrow().stillAvailable(turn, source))
+                .filter(turn -> teamEvidence
+                        .orElseThrow()
+                        .stillAvailable(turn, source.getKey().getSourceId(), source.getSourceRevision()))
                 .isEmpty();
     }
 

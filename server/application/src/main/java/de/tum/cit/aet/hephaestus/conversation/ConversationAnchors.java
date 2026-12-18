@@ -21,7 +21,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -79,7 +78,6 @@ public class ConversationAnchors {
     private final TeamEvidenceModel teamModel;
     private final TeamEvidenceAccess access;
     private final ConversationTurnRepository turns;
-    private final BasisSourceEdgeRepository sources;
     private final ObjectMapper mapper;
 
     @Schema(name = "ConversationAnchorKind")
@@ -148,9 +146,14 @@ public class ConversationAnchors {
      *
      * @param onTeamModel whether the attempt runs on the course-approved model, which alone may read team work. The
      *     attempt's admitted model decides it, not the person's choice now, because that model receives this text.
+     * @param sources the sources this build will present at the handoff, before any text reaches the model
      */
-    @Transactional
-    public Optional<String> situation(long workspaceId, UUID turnId, long accountId, boolean onTeamModel) {
+    public Optional<String> situation(
+            long workspaceId,
+            UUID turnId,
+            long accountId,
+            boolean onTeamModel,
+            List<ConversationBasis.Source> sources) {
         var turn = turns.findByIdAndWorkspaceId(turnId, workspaceId).orElse(null);
         if (turn == null) return Optional.empty();
         var anchors = of(turn);
@@ -159,17 +162,11 @@ public class ConversationAnchors {
         boolean missing = false;
         boolean cut = false;
         List<Checked> all = access.check(workspaceId, accountId, anchors, () -> onTeamModel);
-        UUID basisId = turn.getBasisId();
-        if (basisId != null && turn.getStatus() == ConversationTurn.Status.RUNNING) {
+        if (turn.getBasisId() != null && turn.getStatus() == ConversationTurn.Status.RUNNING) {
             // The edge covers the full set. Never release a subset without a basis for its words.
             if (all.stream().allMatch(Checked::available)) {
                 var work = Objects.requireNonNull(work(anchors.getFirst()));
-                sources.bindTeamEvidence(
-                        workspaceId,
-                        basisId,
-                        turnId,
-                        work.teamItemId(),
-                        work.versionId().toString());
+                sources.add(new ConversationBasis.Source(work));
             } else {
                 all = anchors.stream()
                         .map(anchor -> new Checked(anchor.kind(), anchor, false, null, null, null))

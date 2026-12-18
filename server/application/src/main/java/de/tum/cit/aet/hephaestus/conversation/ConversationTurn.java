@@ -82,7 +82,7 @@ public class ConversationTurn implements Persistable<UUID> {
     /** The cause of a turn whose holder was lost on its last attempt. */
     static final String LEASE_EXPIRED_CAUSE = "its lease expired on its last attempt";
 
-    /** The cause of a turn whose person was erased while it ran with their context. */
+    /** The turn lost access to information it needed to answer. */
     static final String CONTEXT_CHANGED_CAUSE = "context_changed";
 
     /** How the cause of a failure that a turn's sandbox reported starts; its reason and detail follow. */
@@ -104,7 +104,7 @@ public class ConversationTurn implements Persistable<UUID> {
         ATTEMPTS_EXHAUSTED,
         /** The model or its provider stopped answering. */
         MODEL_UNAVAILABLE,
-        /** The person was erased while the turn ran with their context. */
+        /** Some information the turn needed was no longer available. */
         CONTEXT_ERASED,
         /** Any other failure, or one whose cause was not recorded. */
         UNKNOWN;

@@ -64,16 +64,17 @@ class TeamEvidenceAccess {
                 List.of());
     }
 
-    /** The edge names the work that reached the model. The turn holds its exact elements and observation revisions. */
-    boolean stillAvailable(ConversationTurn turn, BasisSourceEdge source) {
+    /** The build names the work it read. The turn holds its exact elements and observation revisions. */
+    boolean stillAvailable(ConversationTurn turn, long itemId, @Nullable String revision) {
         var anchors = ConversationAnchors.of(turn);
-        var version = SubmittedVersions.Ref.of(source.getKey().getSourceId(), source.getSourceRevision());
+        var version = SubmittedVersions.Ref.of(itemId, revision);
         if (version == null
                 || anchors.isEmpty()
                 || anchors.size() != turn.getAnchors().size()
                 || !version.equals(ConversationAnchors.work(anchors.getFirst()))) return false;
         long workspaceId = turn.getWorkspaceId();
         long accountId = turn.getAccountId();
+        // Fail closed at handoff and end if current routing no longer admits the asker on the team model.
         return check(workspaceId, accountId, anchors, () -> teamModel.admitsNow(workspaceId, accountId)).stream()
                 .allMatch(Checked::available);
     }

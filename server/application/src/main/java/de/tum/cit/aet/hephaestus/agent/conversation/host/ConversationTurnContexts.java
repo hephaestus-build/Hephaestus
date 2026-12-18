@@ -128,7 +128,7 @@ public class ConversationTurnContexts {
             String documents) {}
 
     /**
-     * A built context and the sources outside the conversation that its documents archive holds. The handoff that
+     * A built context and the sources outside the conversation that its archive and situation hold. The handoff that
      * releases the context binds them ({@link #bindSources}).
      */
     record Prepared(Context context, List<ConversationBasis.Source> sources, Access access) {}
@@ -154,7 +154,7 @@ public class ConversationTurnContexts {
         String situation;
         if (full) {
             String loadable = folder.situation(turn);
-            situation = situations.render(turn, zone, admitted.route())
+            situation = situations.render(turn, zone, admitted.route(), sources)
                     + "\n"
                     + (loadable.isEmpty() ? "" : loadable + "\n")
                     + ConversationTurnEvidence.receipt(mapper, built);
