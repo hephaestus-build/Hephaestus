@@ -24,9 +24,8 @@ public final class AgentProblems {
 
     /**
      * An optimistic-lock failure that outlived its retries is a conflict, not a server fault: an admin screen and a
-     * scheduler write the same rows, so the caller can repeat the request. Without a mapping,
-     * {@code GlobalControllerAdvice} answers {@code 500}, which tells an admin that the server is broken when somebody
-     * else got there first.
+     * scheduler write the same rows, so the caller can repeat the request. Without this mapping,
+     * {@code GlobalControllerAdvice} also answers {@code 409}, but without the type that the client reads.
      */
     public static ProblemDetail concurrentModification() {
         return conflict(

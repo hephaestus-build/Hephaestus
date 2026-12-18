@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnComplet
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnEvidence;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
+import de.tum.cit.aet.hephaestus.agent.gateway.AgentConcurrentWriteAdvice;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentGatewayErrorFixtures;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
@@ -257,6 +258,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         .header(SandboxRunArgumentResolver.EPOCH_HEADER, turn.getAttempt()))
                 .setControllerAdvice(
                         AgentGatewayErrorFixtures.errors(),
+                        new AgentConcurrentWriteAdvice(),
                         new ConversationControllerAdvice(),
                         problemDetails(),
                         new GlobalControllerAdvice())

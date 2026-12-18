@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import java.util.Locale;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -24,11 +23,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
         annotations = SandboxRoute.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ConversationControllerAdvice {
-
-    @ExceptionHandler(OptimisticLockingFailureException.class)
-    ProblemDetail handleOptimisticLockingFailure() {
-        return AgentProblems.concurrentModification();
-    }
 
     /** Hephaestus declines the member; the detail names the setting that changes it. */
     @ExceptionHandler(ConversationRefusedException.class)

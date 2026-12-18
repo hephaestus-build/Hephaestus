@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmissi
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
+import de.tum.cit.aet.hephaestus.agent.gateway.AgentConcurrentWriteAdvice;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentGatewayErrorFixtures;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConfiguration;
@@ -223,6 +224,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
             factory.registerSingleton("proxyAccounting", mock(ProxyAccounting.class));
             // The server's shared buckets, which the gateway's rate limit draws from.
             factory.registerSingleton("bucketResolver", beans.getBean(BucketResolver.class));
+            factory.registerSingleton("agentConcurrentWriteAdvice", new AgentConcurrentWriteAdvice());
             factory.registerSingleton("conversationControllerAdvice", new ConversationControllerAdvice());
             factory.registerSingleton("globalControllerAdvice", new GlobalControllerAdvice());
         });
