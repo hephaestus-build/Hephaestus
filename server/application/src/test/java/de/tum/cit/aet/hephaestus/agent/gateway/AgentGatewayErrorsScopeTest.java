@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentController;
 import de.tum.cit.aet.hephaestus.agent.config.SandboxMarkedPersonRoute;
+import de.tum.cit.aet.hephaestus.agent.config.UnmarkedSandboxMethodRoute;
 import de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.agent.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewSandboxController;
@@ -11,12 +12,14 @@ import de.tum.cit.aet.hephaestus.agent.proxy.LlmProxyController;
 import de.tum.cit.aet.hephaestus.agent.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.core.evaluation.EvaluationController;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.Arrays;
+import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.MethodIntrospector;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.classreading.MetadataReader;
 import org.springframework.util.ClassUtils;
@@ -27,8 +30,8 @@ import org.springframework.web.method.HandlerTypePredicate;
 
 /**
  * The gateway advice answers every route a sandbox calls and no other route. It selects them without naming a
- * controller of another owner, so the owners of the review runtime, result admission and the model proxy mark their
- * own controllers with {@link SandboxRoute}.
+ * controller of another owner, so the owners of Hephaestus's turn, the review runtime, result admission and the model
+ * proxy mark their own controllers with {@link SandboxRoute}.
  */
 class AgentGatewayErrorsScopeTest extends BaseUnitTest {
 
@@ -66,18 +69,41 @@ class AgentGatewayErrorsScopeTest extends BaseUnitTest {
     }
 
     /** A sandbox calls the routes under these prefixes, and no client of a person does. */
-    private static boolean sandboxRoute(Class<?> controller) {
-        var mapping = AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class);
-        return mapping != null
-                && Arrays.stream(mapping.path())
-                        .anyMatch(path -> path.startsWith("/internal/agent") || path.startsWith("/internal/llm"));
+    private static boolean sandboxPath(String path) {
+        return path.startsWith("/internal/agent") || path.startsWith("/internal/llm");
     }
 
-    /** The controllers whose selection by the advice differs from whether a sandbox calls them. */
+    /** Each route of the controller: every path of its type joined with every path of each handler method. */
+    private static List<String> paths(Class<?> controller) {
+        var type = AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class);
+        var prefixes = type == null ? List.<String>of() : List.of(type.path());
+        Map<Method, RequestMapping> handlers =
+                MethodIntrospector.selectMethods(controller, (MethodIntrospector.MetadataLookup<RequestMapping>)
+                        method -> AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class));
+        return handlers.values().stream()
+                .flatMap(handler -> orRoot(prefixes).stream()
+                        .flatMap(prefix -> orRoot(List.of(handler.path())).stream()
+                                .map(path -> prefix + (path.isEmpty() || path.startsWith("/") ? path : "/" + path))))
+                .toList();
+    }
+
+    private static List<String> orRoot(List<String> paths) {
+        return paths.isEmpty() ? List.of("") : paths;
+    }
+
+    /**
+     * The controllers whose selection by the advice differs from whether a sandbox calls them. A controller that serves
+     * a sandbox and a person both is always wrong: the advice selects a whole controller.
+     */
     private static List<Class<?>> misrouted(List<Class<?>> controllers) {
         var selection = selection();
         return controllers.stream()
-                .filter(controller -> selection.test(controller) != sandboxRoute(controller))
+                .filter(controller -> {
+                    var paths = paths(controller);
+                    boolean sandbox = paths.stream().anyMatch(AgentGatewayErrorsScopeTest::sandboxPath);
+                    boolean person = !paths.stream().allMatch(AgentGatewayErrorsScopeTest::sandboxPath);
+                    return (sandbox && person) || selection.test(controller) != sandbox;
+                })
                 .toList();
     }
 
@@ -106,5 +132,11 @@ class AgentGatewayErrorsScopeTest extends BaseUnitTest {
     @Test
     void shouldFindAPersonsRouteThatCarriesTheSandboxMarker() {
         assertThat(misrouted(List.of(SandboxMarkedPersonRoute.class))).containsExactly(SandboxMarkedPersonRoute.class);
+    }
+
+    @Test
+    void shouldFindASandboxRouteThatOnlyAHandlerMethodMaps() {
+        assertThat(misrouted(List.of(UnmarkedSandboxMethodRoute.class)))
+                .containsExactly(UnmarkedSandboxMethodRoute.class);
     }
 }

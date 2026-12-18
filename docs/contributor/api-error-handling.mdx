@@ -93,6 +93,10 @@ When you touch another REST controller:
 
 If controllers reuse the same exception hierarchy, point `@RestControllerAdvice` at the shared base package. Git provider controllers are an example. Every endpoint in that bounded context then inherits the mapper. Keep advice classes focused. Too many unrelated handlers in one class make maintenance difficult.
 
+A controller with routes that a sandbox calls carries `@SandboxRoute`.
+Then `AgentGatewayErrors` answers its failures as it answers the failures of every other sandbox route.
+`AgentGatewayErrorsScopeTest` fails when a route under `/internal/agent` or `/internal/llm` has no marker.
+
 ## Validation errors deserve structure, too
 
 Spring surfaces method-argument validation failures as `MethodArgumentNotValidException` (body binding) or `ConstraintViolationException` (query/path parameters). Both become structured JSON, so a client can highlight the field that failed rather than print a sentence. See [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) for the media type. Our convention:
