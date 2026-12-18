@@ -38,6 +38,16 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReviewOverviewService {
+    /**
+     * The shown rows busiest first, which the Practice reviews table shows as "Busiest first", then the
+     * withheld rows. The name and slug break ties: the practice query has no order, so two reads of the
+     * same figures must not depend on where the database finds each row.
+     */
+    private static final Comparator<RankedRow> PRACTICE_ORDER = Comparator.comparing(RankedRow::withheld)
+            .thenComparing(Comparator.comparingInt(RankedRow::reviews).reversed())
+            .thenComparing(ranked -> ranked.row().practiceName(), String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(ranked -> ranked.row().practiceSlug());
+
     private final ReviewOverviewRepository counts;
     private final PracticeRepository practices;
     private final Clock clock;
@@ -125,7 +135,7 @@ public class ReviewOverviewService {
                 .map(p -> {
                     var g = p.getGroup();
                     int rowReviews = reviewsByPractice.getOrDefault(p.getId(), 0);
-                    return new ReviewPracticeCountsDTO(
+                    var row = new ReviewPracticeCountsDTO(
                             p.getSlug(),
                             Objects.requireNonNull(p.getCurrentVersion().getName()),
                             g == null ? null : new GroupRefDTO(g.getSlug(), g.getName(), g.getIcon(), g.getColor()),
@@ -134,9 +144,11 @@ public class ReviewOverviewService {
                                     : outcomes(outcomes, p.getId(), rowReviews, Set.of()),
                             withheldResultBucket ? null : marked(incorrect, p.getId(), rowReviews),
                             withheldFeedbackBucket ? null : feedback(feedback, p.getId(), rowReviews, Set.of()));
+                    boolean withheld = row.results() == null && row.feedback() == null;
+                    return new RankedRow(row, withheld, withheld ? 0 : rowReviews);
                 })
-                // A withheld row sorts after the shown rows, so its place gives away none of its counts.
-                .sorted(Comparator.comparing(row -> row.results() == null && row.feedback() == null))
+                .sorted(PRACTICE_ORDER)
+                .map(RankedRow::row)
                 .toList();
         int resultReviews = cellReviews(cells, "RESULTS");
         return new ReviewOverviewDTO(
@@ -154,6 +166,12 @@ public class ReviewOverviewService {
                 timeline,
                 byPractice);
     }
+
+    /**
+     * A practice row with what orders it. A withheld row ranks with no reviews, so its place gives away
+     * none of its counts.
+     */
+    private record RankedRow(ReviewPracticeCountsDTO row, boolean withheld, int reviews) {}
 
     private static int cellReviews(List<ReviewOverviewRepository.CellReviews> cells, String name) {
         return cells.stream()
