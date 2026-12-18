@@ -5,6 +5,10 @@
 import path from "node:path";
 
 import { configure, getConfig } from "@testing-library/react";
+// oxlint-disable-next-line no-restricted-imports -- the setup mounts UI SDK's own overlay host, which no product component renders
+import { OverlayHost } from "@ui-sdk/react/overlays";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import {
 	afterAll,
 	afterEach,
@@ -130,11 +134,30 @@ if (typeof globalThis.EventSource !== "function") {
 	vi.stubGlobal("EventSource", FakeEventSource);
 }
 
+// The app places its toast region in the root route (`ToastHost`). A test of a hook, a component or a
+// route that toasts without that root still needs a host: without one, UI SDK's development check
+// (strict here) throws a second after the first toast, which can be after the test or its file ended.
+// UI SDK's overlay host renders such a toast, and renders nothing while a placed region shows them. A
+// setup file runs once for each test file, and the host stays until the file's environment ends,
+// because a toast in the file's last second starts a check that must still find it. It mounts in
+// `beforeAll`, after Testing Library marks the environment as one that supports `act`.
+function mountOverlayHost() {
+	const container = document.createElement("div");
+	document.body.append(container);
+	const root = createRoot(container);
+	act(() => {
+		root.render(createElement(OverlayHost));
+	});
+}
+
 // A request that no handler answers fails the test that sent it, unless its file is still listed in
 // `unansweredRequestDebt`. `@/mocks/server` answers it with a network error either way.
 let currentFile: Readonly<RunnerTestFile> | undefined;
 let fileSentUnansweredRequest = false;
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeAll(() => {
+	server.listen({ onUnhandledRequest: "error" });
+	mountOverlayHost();
+});
 beforeEach(() => {
 	// A request that an earlier test left in flight belongs to that test, not to this one.
 	unansweredRequests.length = 0;
