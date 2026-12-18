@@ -282,7 +282,7 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
                 NOTE_AT,
                 NOTE_AT);
         var context = new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                thread, parent, fixture.author(), fixture.provider(), null, review, fixture.workspaceId(), true);
+                thread, parent, fixture.author(), fixture.provider(), null, review, fixture.workspaceId(), true, null);
 
         var result = diffCommentProcessor.findOrCreateComment(data, context);
 

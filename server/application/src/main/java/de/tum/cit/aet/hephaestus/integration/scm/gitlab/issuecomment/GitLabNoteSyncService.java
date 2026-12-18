@@ -327,8 +327,10 @@ public class GitLabNoteSyncService {
                 createdAt,
                 updatedAt);
 
-        // Handled, not skipped: an erased person's note is stored nowhere.
+        // Handled, not skipped: an erased person's note is stored nowhere, also when the writer's last check withheld
+        // it.
         if (issueCommentProcessor.skipsSyncedNote(syncData, providerId)) return true;
-        return issueCommentProcessor.processFromSync(syncData, parent, providerId, scopeId) != null;
+        return issueCommentProcessor.processFromSync(syncData, parent, providerId, scopeId) != null
+                || issueCommentProcessor.isErasedAuthor(syncData, providerId);
     }
 }

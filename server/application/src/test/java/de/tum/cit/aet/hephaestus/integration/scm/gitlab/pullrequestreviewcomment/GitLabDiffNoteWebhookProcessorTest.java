@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -189,6 +190,30 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         assertThat(handedOver().author()).isNull();
         verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
         verify(gitLabUserService, never()).findOrCreateReportedUser(anyLong(), anyLong());
+    }
+
+    /**
+     * A reply whose thread stores no earlier note, as an erased person's note is stored nowhere, starts the review, as
+     * on the sync (#6206).
+     */
+    @Test
+    void shouldStartTheReviewWithTheFirstNoteThatTheThreadStores() {
+        PullRequest pullRequest = new PullRequest();
+        pullRequest.setId(101L);
+        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        threadExists();
+        User author = user(300L, AUTHOR_NATIVE_ID);
+        when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), anyLong()))
+                .thenReturn(author);
+        PullRequestReview review = new PullRequestReview();
+        when(reviewReconciler.findOrCreateCommentedReview(any(), eq(author), any(), any(), any(), any()))
+                .thenReturn(review);
+
+        processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context);
+
+        assertThat(handedOver().review()).isSameAs(review);
+        assertThat(handedOver().inReplyTo()).isNull();
+        assertThat(handedOver().authorId()).isEqualTo(AUTHOR_NATIVE_ID);
     }
 
     /** An erased person's new diff note is stored nowhere, and neither is its thread or merge request (#6188). */

@@ -316,13 +316,14 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         verifyNoInteractions(commentRepository, issueRepository, pullRequestRepository, userRepository);
     }
 
-    /** An erasure that commits after the first check still stops the write: the processor checks again (#6206). */
+    /**
+     * An erasure that commits after the first check still stops the write: the processor checks GitLab's author ID
+     * again, also when the author resolves to nobody (#6206).
+     */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldWriteNothingWhenTheAuthorIsErasedBeforeTheSave(boolean mergeRequest) {
         storedParent(mergeRequest);
-        when(userRepository.findByNativeIdAndProviderId(AUTHOR_NATIVE_ID, PROVIDER_ID))
-                .thenReturn(Optional.of(user(200L, AUTHOR_NATIVE_ID)));
         when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
                 .thenReturn(Optional.empty());
         when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(false, true);
@@ -333,20 +334,21 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         verify(commentRepository, never()).save(any(IssueComment.class));
     }
 
+    /** A synced note whose author resolves to nobody is still checked by GitLab's author ID (#6206). */
     @Test
     void shouldWriteNothingWhenASyncedNotesAuthorIsErasedBeforeTheSave() {
         Issue parent = new Issue();
         parent.setId(100L);
         when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
-        when(gitLabUserService.findOrCreateUser(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
-                .thenReturn(user(200L, AUTHOR_NATIVE_ID));
-        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+        var note = syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID);
+        when(gitLabUserService.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(true);
 
-        assertThat(processor.processFromSync(
-                        syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID), parent, PROVIDER_ID, SCOPE_ID))
+        assertThat(processor.processFromSync(note, parent, PROVIDER_ID, SCOPE_ID))
                 .isNull();
 
-        verifyNoInteractions(commentRepository);
+        verify(commentRepository, never()).save(any(IssueComment.class));
+        assertThat(processor.isErasedAuthor(note, PROVIDER_ID)).isTrue();
     }
 
     /** The skip names its reason only: no note, user or provider ID (#6206). */

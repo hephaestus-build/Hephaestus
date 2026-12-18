@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -115,6 +116,9 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private UserRepository users;
 
+    @Autowired
+    private ApplicationEventPublisher applicationEvents;
+
     private long providerId;
     private long repositoryId;
     private long authorId;
@@ -208,15 +212,23 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A diff note that an earlier release stored under its editor leaves the editor's synthetic review when a sync names
-     * its author, and the review goes once it holds no note (#6206).
+     * Diff notes that an earlier release stored under their editor leave the editor's synthetic review when a sync names
+     * their author. The review stays while it holds a note, then goes with its activity. An APPROVED review with no note
+     * is not a synthetic one and stays (#6206).
      */
     @Test
-    void shouldDeleteTheEditorsEmptyReviewWhenItsNoteTakesItsAuthor() {
+    void shouldDeleteTheEditorsReviewAndItsActivityOnceItsLastNoteTakesItsAuthor() {
         fixture(IdentityProviderType.GITLAB);
         long prId = issue("PULL_REQUEST", 1, null);
         long editorId = author(3, "editor");
         var publisher = mock(ApplicationEventPublisher.class);
+        // Only the deletion reaches the application, so the activity listener withdraws the review's facts.
+        doAnswer(call -> {
+                    applicationEvents.publishEvent(call.getArgument(0));
+                    return null;
+                })
+                .when(publisher)
+                .publishEvent(any(ScmDomainEvent.ReviewDeleted.class));
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
         var threads = new GitLabPullRequestReviewThreadProcessor(reviewThreads, pullRequests, publisher, clock);
         var comments = new GitLabPullRequestReviewCommentProcessor(
@@ -226,8 +238,102 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var discussion = "gid://gitlab/Discussion/abcdef1234567890";
         var thread = new GitLabPullRequestReviewThreadProcessor.ThreadData(
                 discussion, null, null, "file.java", 1, null, null, null, null, null, at, null);
-        var note = new GitLabPullRequestReviewCommentProcessor.DiffNoteData(
-                "gid://gitlab/DiffNote/40",
+        var write = new TransactionTemplate(transactions);
+        long reviewId = Objects.requireNonNull(write.execute(status -> {
+            var pr = pullRequests.findById(prId).orElseThrow();
+            var provider = Objects.requireNonNull(pr.getProvider());
+            var editor = users.findById(editorId).orElseThrow();
+            var review = Objects.requireNonNull(
+                    reconciler.findOrCreateCommentedReview(pr, editor, discussion, at, provider, null));
+            for (long note : List.of(40L, 41L))
+                assertThat(comments.findOrCreateComment(
+                                diffNote(note),
+                                new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                                        Objects.requireNonNull(
+                                                threads.findOrCreateThread(thread, pr, provider, workspaceId)),
+                                        pr,
+                                        editor,
+                                        provider,
+                                        null,
+                                        review,
+                                        workspaceId,
+                                        false,
+                                        3L)))
+                        .isNotNull();
+            return review.getId();
+        }));
+        jdbc.update(
+                """
+                INSERT INTO activity_event(id,event_key,event_type,occurred_at,actor_id,workspace_id,repository_id,target_type,target_id)
+                VALUES (?,?,'REVIEW_COMMENTED',?,?,?,?,'review',?)
+                """,
+                UUID.randomUUID(),
+                "review.commented:" + reviewId,
+                Timestamp.from(at),
+                editorId,
+                workspaceId,
+                repositoryId,
+                reviewId);
+
+        write.executeWithoutResult(status -> correct(comments, threads, thread, prId, 40L));
+
+        assertThat(reviewRows(reviewId)).isOne();
+        assertThat(reviewActivity(reviewId)).isOne();
+
+        write.executeWithoutResult(status -> correct(comments, threads, thread, prId, 41L));
+
+        assertThat(jdbc.queryForList(
+                        "SELECT author_id FROM pull_request_review_comment WHERE pull_request_id=? AND review_id IS NULL",
+                        Long.class,
+                        prId))
+                .containsExactly(authorId, authorId);
+        assertThat(reviewRows(reviewId)).isZero();
+        assertThat(reviewActivity(reviewId)).isZero();
+
+        long approved = Objects.requireNonNull(write.execute(status -> {
+            var pr = pullRequests.findById(prId).orElseThrow();
+            var other = reconciler.findOrCreateCommentedReview(
+                    pr,
+                    users.findById(editorId).orElseThrow(),
+                    "gid://gitlab/Discussion/fedcba0987654321",
+                    at,
+                    Objects.requireNonNull(pr.getProvider()),
+                    null);
+            return Objects.requireNonNull(other).getId();
+        }));
+        jdbc.update("UPDATE pull_request_review SET state='APPROVED' WHERE id=?", approved);
+        Integer deleted = write.execute(status -> reviews.deleteEmptyCommented(approved));
+        assertThat(deleted).isZero();
+        assertThat(reviewRows(approved)).isOne();
+    }
+
+    /** A sync names note {@code note}'s real author, as GitLab knows them. */
+    private void correct(
+            GitLabPullRequestReviewCommentProcessor comments,
+            GitLabPullRequestReviewThreadProcessor threads,
+            GitLabPullRequestReviewThreadProcessor.ThreadData thread,
+            long prId,
+            long note) {
+        var pr = pullRequests.findById(prId).orElseThrow();
+        var provider = Objects.requireNonNull(pr.getProvider());
+        assertThat(comments.findOrCreateComment(
+                        diffNote(note),
+                        new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                                Objects.requireNonNull(threads.findOrCreateThread(thread, pr, provider, workspaceId)),
+                                pr,
+                                users.findById(authorId).orElseThrow(),
+                                provider,
+                                null,
+                                null,
+                                workspaceId,
+                                true,
+                                2L)))
+                .isNotNull();
+    }
+
+    private GitLabPullRequestReviewCommentProcessor.DiffNoteData diffNote(long id) {
+        return new GitLabPullRequestReviewCommentProcessor.DiffNoteData(
+                "gid://gitlab/DiffNote/" + id,
                 "Review comment",
                 "https://example.com/note",
                 "file.java",
@@ -240,53 +346,19 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 null,
                 at,
                 at);
-        var write = new TransactionTemplate(transactions);
-        write.executeWithoutResult(status -> {
-            var pr = pullRequests.findById(prId).orElseThrow();
-            var provider = Objects.requireNonNull(pr.getProvider());
-            var editor = users.findById(editorId).orElseThrow();
-            var editorsReview = reconciler.findOrCreateCommentedReview(pr, editor, discussion, at, provider, null);
-            assertThat(editorsReview).isNotNull();
-            assertThat(comments.findOrCreateComment(
-                            note,
-                            new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                                    Objects.requireNonNull(
-                                            threads.findOrCreateThread(thread, pr, provider, workspaceId)),
-                                    pr,
-                                    editor,
-                                    provider,
-                                    null,
-                                    editorsReview,
-                                    workspaceId,
-                                    false)))
-                    .isNotNull();
-        });
+    }
 
-        write.executeWithoutResult(status -> {
-            var pr = pullRequests.findById(prId).orElseThrow();
-            var provider = Objects.requireNonNull(pr.getProvider());
-            assertThat(comments.findOrCreateComment(
-                            note,
-                            new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                                    Objects.requireNonNull(
-                                            threads.findOrCreateThread(thread, pr, provider, workspaceId)),
-                                    pr,
-                                    users.findById(authorId).orElseThrow(),
-                                    provider,
-                                    null,
-                                    null,
-                                    workspaceId,
-                                    true)))
-                    .isNotNull();
-        });
+    private int reviewRows(long reviewId) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT count(*) FROM pull_request_review WHERE id=?", Integer.class, reviewId));
+    }
 
-        assertThat(jdbc.queryForMap(
-                        "SELECT author_id, review_id FROM pull_request_review_comment WHERE pull_request_id=?", prId))
-                .containsEntry("author_id", authorId)
-                .containsEntry("review_id", null);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM pull_request_review WHERE pull_request_id=?", Integer.class, prId))
-                .isZero();
+    private int reviewActivity(long reviewId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM activity_event WHERE workspace_id=? AND target_type='review' AND target_id=?",
+                Integer.class,
+                workspaceId,
+                reviewId));
     }
 
     private GitLabNoteEventDTO note(long id, Instant createdAt) {

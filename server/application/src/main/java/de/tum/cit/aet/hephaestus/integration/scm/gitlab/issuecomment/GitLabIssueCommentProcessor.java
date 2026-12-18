@@ -199,8 +199,9 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 .orElseThrow(() -> new IllegalStateException("The comment's reviewed work no longer exists"));
 
         User author = findOrCreateUser(authorOf(data), providerId);
-        // Checked again before anything changes, as an erasure can commit after the caller's check.
-        if (author != null && skipsNoteOfErasedAuthor(author.getNativeId(), providerId)) return null;
+        // Checked again before anything changes, as an erasure can commit after the caller's check. GitLab's author ID
+        // decides, also when the author resolves to nobody.
+        if (skipsSyncedNote(data, providerId)) return null;
 
         Optional<IssueComment> existingOpt = commentRepository.findByNativeIdAndProviderId(data.id(), providerId);
         boolean isNew = existingOpt.isEmpty();
@@ -279,6 +280,14 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         return saved;
     }
 
+    /**
+     * Whether GitLab names an erased person as the note's author. A sync counts a note that {@link #processFromSync}
+     * withheld for this as handled, never as missing.
+     */
+    public boolean isErasedAuthor(SyncNoteData data, Long providerId) {
+        return isErased(authorOf(data), providerId);
+    }
+
     private static GitLabUserLookup authorOf(SyncNoteData data) {
         return GitLabUserLookup.of(
                 data.authorGlobalId(),
@@ -302,10 +311,9 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             log.warn("Skipped note: reason=belongsToAnotherParent, noteId={}", attrs.id());
             return null;
         }
-        // Checked again before anything changes, as an erasure can commit after the first check.
-        if (author != null
-                && skipsNoteOfErasedAuthor(author.getNativeId(), Objects.requireNonNull(context.providerId())))
-            return null;
+        // Checked again before anything changes, as an erasure can commit after the first check. GitLab's author ID
+        // decides, also when the author resolves to nobody.
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) return null;
         boolean isNew = existingOpt.isEmpty();
         // An older hook would restore older words (sync-lifecycle.mdx).
         Instant eventUpdatedAt = attrs.updatedAt() == null ? null : parseGitLabTimestamp(attrs.updatedAt());

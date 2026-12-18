@@ -151,6 +151,14 @@ public abstract class BaseGitLabProcessor {
         return erasedAuthor;
     }
 
+    /**
+     * Whether GitLab's user ID names an erased person, without the skip log. A writer that withheld a note on its last
+     * check returns null, and its caller tells the withheld note from a missing one by this: an erasure never ends.
+     */
+    public boolean erased(@Nullable Long nativeId, Long providerId) {
+        return gitLabUserService.erased(providerId, nativeId);
+    }
+
     /** Whether a listed user is an erased person, whom an item refresh links to nothing again (#6188). */
     public boolean isErased(GitLabUserLookup lookup, Long providerId) {
         return gitLabUserService.isErased(lookup, providerId);

@@ -91,7 +91,8 @@ public class GitLabPullRequestReviewCommentProcessor {
             @Nullable Instant updatedAt) {}
 
     /**
-     * Groups the contextual parameters needed to find or create a review comment.
+     * Groups the contextual parameters needed to find or create a review comment. {@code authorId} is GitLab's user ID of
+     * the note's author, which decides the erased check also when {@code author} resolves to nobody.
      */
     public record CommentContext(
             PullRequestReviewThread thread,
@@ -101,7 +102,8 @@ public class GitLabPullRequestReviewCommentProcessor {
             @Nullable PullRequestReviewComment inReplyTo,
             @Nullable PullRequestReview review,
             Long scopeId,
-            boolean authoritative) {}
+            boolean authoritative,
+            @Nullable Long authorId) {}
 
     /**
      * Finds or creates a review comment from a GitLab diff note.
@@ -135,9 +137,7 @@ public class GitLabPullRequestReviewCommentProcessor {
             return null;
         }
         // Checked again before anything changes, as an erasure can commit after the caller's check.
-        User author = context.author();
-        if (author != null && BaseGitLabProcessor.skipped(gitLabUserService.erased(providerId, author.getNativeId())))
-            return null;
+        if (BaseGitLabProcessor.skipped(gitLabUserService.erased(providerId, context.authorId()))) return null;
         CommentContext managed = managedContext(context);
         return existing.map(comment -> updateComment(comment, data, managed))
                 .orElseGet(() -> createComment(nativeId, data, managed));
@@ -162,7 +162,8 @@ public class GitLabPullRequestReviewCommentProcessor {
                 context.inReplyTo(),
                 review,
                 context.scopeId(),
-                context.authoritative());
+                context.authoritative(),
+                context.authorId());
     }
 
     private PullRequestReviewComment updateComment(
@@ -225,9 +226,14 @@ public class GitLabPullRequestReviewCommentProcessor {
         log.debug("Updated diff note: nativeId={}", saved.getNativeId());
         // An earlier release could store an editor's synthetic COMMENTED review for this note; with no note left, it
         // names a review that the editor never wrote.
-        if (previousReview != null
-                && reviewRepository.deleteEmptyCommented(Objects.requireNonNull(previousReview.getId())) > 0)
-            log.debug("Deleted empty COMMENTED review: reviewId={}", previousReview.getId());
+        if (previousReview != null) {
+            long reviewId = Objects.requireNonNull(previousReview.getId());
+            if (reviewRepository.deleteEmptyCommented(reviewId) > 0) {
+                log.debug("Deleted empty COMMENTED review: reviewId={}", reviewId);
+                eventPublisher.publishEvent(
+                        new ScmDomainEvent.ReviewDeleted(reviewId, pr.getId(), createSyncContext(pr, scopeId)));
+            }
+        }
 
         eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentEdited(
                 ScmEventPayload.ReviewCommentData.from(saved),

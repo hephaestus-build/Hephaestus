@@ -199,7 +199,15 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
                 ? reviewReconciler.findOrCreateCommentedReview(pr, author, discussionGid, createdAt, provider, context)
                 : null;
         var commentContext = new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                thread, pr, author, provider, inReplyTo, review, Objects.requireNonNull(context.scopeId()), false);
+                thread,
+                pr,
+                author,
+                provider,
+                inReplyTo,
+                review,
+                Objects.requireNonNull(context.scopeId()),
+                false,
+                attrs.authorId());
         PullRequestReviewComment comment = reviewCommentProcessor.findOrCreateComment(noteData, commentContext);
 
         if (comment != null) {

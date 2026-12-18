@@ -162,7 +162,7 @@ public class GitLabUserService {
             return null;
         }
         if (GitLabRouteAdmission.current().isEmpty()) {
-            log.warn("Skipped user: reason=noAdmittedRoute, userId={}", dto.id());
+            log.warn("Skipped user: reason=noAdmittedRoute");
             return null;
         }
         return storeReportedUser(dto.id(), providerId);
@@ -265,7 +265,7 @@ public class GitLabUserService {
     }
 
     /** The native ID a lookup names, or null when it names no readable user. */
-    private static @Nullable Long nativeId(@Nullable GitLabUserLookup lookup) {
+    public static @Nullable Long nativeId(@Nullable GitLabUserLookup lookup) {
         if (lookup == null || lookup.globalId() == null || lookup.username() == null) {
             return null;
         }

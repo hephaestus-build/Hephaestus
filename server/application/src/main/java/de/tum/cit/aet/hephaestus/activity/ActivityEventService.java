@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -178,6 +179,12 @@ public class ActivityEventService implements ActivityRecorder {
                 workspaceId,
                 actor != null ? actor.getId() : null);
         return true;
+    }
+
+    /** Withdraws this workspace's facts about a review that the mirror removed, in the caller's transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int withdrawReview(long workspaceId, long reviewId) {
+        return eventRepository.deleteReviewEvents(workspaceId, reviewId);
     }
 
     /** Records deletions without actor or repository context; the target may be gone. */

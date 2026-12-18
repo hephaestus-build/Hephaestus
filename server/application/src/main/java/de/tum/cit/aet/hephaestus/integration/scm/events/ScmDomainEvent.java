@@ -17,6 +17,7 @@ public final class ScmDomainEvent {
                     MilestoneEvent,
                     CommentEvent,
                     ReviewEvent,
+                    ReviewDeleted,
                     ReviewCommentEvent,
                     ReviewThreadEvent,
                     TeamEvent,
@@ -170,6 +171,10 @@ public final class ScmDomainEvent {
             implements ReviewEvent {}
 
     public record ReviewDismissed(ScmEventPayload.ReviewData review, EventContext context) implements ReviewEvent {}
+
+    /** A review that the mirror removed, such as an editor's synthetic review that no note names any more. */
+    public record ReviewDeleted(Long reviewId, Long pullRequestId, EventContext context)
+            implements Event, ContextualEvent {}
 
     public sealed interface ReviewCommentEvent extends Event, ContextualEvent
             permits ReviewCommentCreated, ReviewCommentEdited, ReviewCommentDeleted {

@@ -107,6 +107,14 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
         """, nativeQuery = true)
     List<Long> unresolvedCommitAuthors(@Param("repositoryId") Long repositoryId);
 
+    /** Removes this workspace's facts about a review that no longer exists. */
+    @Modifying
+    @Query(
+            value = "DELETE FROM activity_event WHERE workspace_id = :workspaceId AND target_type = 'review'"
+                    + " AND target_id = :reviewId",
+            nativeQuery = true)
+    int deleteReviewEvents(@Param("workspaceId") long workspaceId, @Param("reviewId") long reviewId);
+
     @Modifying
     @Query(
             value =

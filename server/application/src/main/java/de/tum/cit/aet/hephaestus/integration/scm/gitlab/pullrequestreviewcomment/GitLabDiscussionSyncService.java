@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabPag
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -611,8 +612,8 @@ public class GitLabDiscussionSyncService {
         }
 
         // The thread starter creates a review; subsequent replies remain comments.
-        Map<Long, PullRequestReview> reviewsByAuthor =
-                reconcileDiscussionReview(noteNodes, discussionGlobalId, pr, repository, provider, providerId, scopeId);
+        Map<Long, PullRequestReview> reviewsByAuthor = reconcileDiscussionReview(
+                storedNotes, discussionGlobalId, pr, repository, provider, providerId, scopeId);
 
         // Process each note in the discussion as a review comment
         PullRequestReviewComment previousComment = null;
@@ -658,6 +659,8 @@ public class GitLabDiscussionSyncService {
                 }
             }
 
+            @SuppressWarnings("unchecked")
+            Long authorId = GitLabUserService.nativeId(userLookup((Map<String, Object>) noteNode.get("author")));
             User author = resolveAuthor(noteNode, providerId);
 
             var noteData = new GitLabPullRequestReviewCommentProcessor.DiffNoteData(
@@ -686,13 +689,15 @@ public class GitLabDiscussionSyncService {
                     previousComment, // first note has no parent, subsequent notes are replies
                     review,
                     scopeId,
-                    true);
+                    true,
+                    authorId);
             PullRequestReviewComment comment = reviewCommentProcessor.findOrCreateComment(noteData, commentContext);
 
             if (comment != null) {
                 diffNotes++;
                 previousComment = comment;
-            } else {
+            } else if (!issueCommentProcessor.erased(authorId, providerId)) {
+                // A note that the writer withheld for an erased author is handled, never missing.
                 missed++;
             }
         }
@@ -700,7 +705,11 @@ public class GitLabDiscussionSyncService {
         return new int[] {diffNotes, 0, missed};
     }
 
-    /** Only an original inline comment is a review; discussion replies stay comments. */
+    /**
+     * Only an original inline comment is a review; discussion replies stay comments. The original is the first note
+     * that Hephaestus stores, as on the webhook, where it is the note with no earlier stored note in its thread. A reply
+     * to an erased person's note, which is stored nowhere, therefore starts the review on both paths.
+     */
     private Map<Long, PullRequestReview> reconcileDiscussionReview(
             List<Map<String, Object>> noteNodes,
             String discussionGlobalId,
@@ -773,7 +782,8 @@ public class GitLabDiscussionSyncService {
                 if (issueCommentProcessor.skipsSyncedNote(syncData, providerId)) continue;
                 if (issueCommentProcessor.processFromSync(syncData, pr, providerId, scopeId) != null) {
                     generalNotes++;
-                } else {
+                } else if (!issueCommentProcessor.isErasedAuthor(syncData, providerId)) {
+                    // A note that the writer withheld for an erased author is handled, never missing.
                     missed++;
                 }
             } catch (ConcurrencyFailureException conflict) {
