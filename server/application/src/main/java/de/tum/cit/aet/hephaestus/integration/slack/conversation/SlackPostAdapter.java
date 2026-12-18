@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 import com.slack.api.model.Message;
 import com.slack.api.model.block.LayoutBlock;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSlackMessages.SlackTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies;
@@ -165,9 +164,8 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
                         : "");
         // In the transaction that admits the send, so that only the attempt that sends records where its reply went: a
         // person's erasure names the reply by it wherever the conversation moves.
-        List<UUID> read = turn.messages().stream().map(ConversationEntryDTO::id).toList();
         BooleanSupplier recorded = () -> {
-            if (!messages.stillShown(workspace, read)) return false;
+            if (!messages.stillShown(workspace, turn)) return false;
             messages.recordDestination(workspace, payload.entryId(), route.team(), route.channel());
             return true;
         };

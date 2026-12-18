@@ -1,0 +1,7 @@
+// The lint configuration ignores the generated client, so the type-aware lint never type-checks it.
+// This program type-checks the client alone, with the package's compiler options.
+{
+	"extends": "./tsconfig.json",
+	"include": ["src/api/**/*.ts"],
+	"exclude": []
+}

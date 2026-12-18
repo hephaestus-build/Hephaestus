@@ -55,7 +55,8 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
    If the preview changes before the plugin has sent it, the plugin sends nothing and says so.
 5. The panel shows the review in the words that Hephaestus writes: status, audience, practice, outcome, summary, problems and the elements they cite.
    It shows the newest observations. The review page of the team in Hephaestus shows all of them.
-   It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. **Check again** reads it again.
+   It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. It stops when the review closes.
+   Until then, **Check again** reads it again. A closed review does not reopen, so the panel does not offer **Check again** for it.
 6. Choose **Show in file** under a finding to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
    This action is available for the latest version you sent from this panel for the current team. After you close the plugin or switch teams, it cannot verify which file the citations belong to.
    The plugin adds nothing to the board.
@@ -84,7 +85,7 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
   For a hidden section, the plugin counts the types of its direct children and reads nothing below them.
   The plugin reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
 - The manifest asks for `dynamic-page` document access, under which Figma refuses its synchronous document APIs.
-  Oxlint refuses the deprecated methods, and `src/dynamic-page.test.ts` refuses the properties that become read-only or write-only.
+  Figma's ESLint plugin (`eslint.config.ts`) refuses those APIs. Oxlint refuses a Figma method taken off its node: Figma throws when the method runs without its node.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
 - The only thing the plugin writes into a file is the **Review with Hephaestus** relaunch button, on an instructor's act.
 

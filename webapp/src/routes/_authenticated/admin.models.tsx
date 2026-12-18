@@ -4,7 +4,7 @@ import { BrainCircuit, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { DocLink } from "@/components/common/DocLink";
 import { readRetry } from "@/components/common/panel-state";
-import { toolChoiceTestState } from "@/lib/llm-tool-choice-test";
+import { toolChoiceTestState, warnUntestedToolChoice } from "@/lib/llm-tool-choice-test";
 import { toast } from "@/lib/toast";
 
 import {
@@ -336,7 +336,7 @@ function AdminLlmPage() {
 		const editing = saved.kind === "editModel" ? saved.model : null;
 		const connectionId = saved.kind === "editModel" ? saved.model.connectionId : saved.connectionId;
 		try {
-			await saveModel.mutateAsync({
+			const testError = await saveModel.mutateAsync({
 				path: editing ? { id: editing.id } : { connectionId },
 				connectionId,
 				editing,
@@ -345,6 +345,7 @@ function AdminLlmPage() {
 			void invalidateModels();
 			setDialog(closedIf(saved));
 			toast.success(editing ? "Model updated" : "Model added");
+			warnUntestedToolChoice(testError);
 		} catch (error) {
 			void invalidateModels();
 			if (error instanceof AdminLlmModelSaveError && error.modelId != null) {

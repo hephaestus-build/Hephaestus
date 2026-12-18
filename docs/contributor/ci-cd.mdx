@@ -266,6 +266,12 @@ Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 
 `Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
 If they differ from the commit, the job fails.
+
+The diff shows that the clients match the spec, not that they compile.
+The lint configurations ignore the generated clients, so `gate:webapp-api-typecheck` and `gate:extension-api-typecheck` type-check them with `tsc`.
+These gates run in the Webapp and Extension legs and in the pre-push hook.
+The Figma plugin's `tsc` gate already includes its client.
+
 The job keeps a Git patch and a record of the original generated paths in the `openapi-generated` artifact for seven days.
 
 1. From the repository root, download the artifact from the failed run to an empty scratch directory.
@@ -711,6 +717,8 @@ A run that a regroup cancelled has the verdict `cancelled`, and CI does not comm
 The merge-queue experiment did not exercise the reporter after a cancel. The first failed merge group on `main` confirms it.
 The gate does not publish the `All CI Passed` status after a cancel.
 No ruleset requires that status.
+A fork's token cannot write statuses, so a fork's run publishes no `All CI Passed` status.
+Its `CI Status Gate` job ends in the verdict instead.
 
 **The cheap legs run first.**
 The heavy legs start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
@@ -882,6 +890,7 @@ The required checks are job names, so a display name does not change them.
 | `openapi-autocommit.yml`              | `autocommit-openapi` label                                                    | Regenerates the OpenAPI spec and client and commits them to the pull request                                                                                                                                                     |
 | `security-mutation.yml`               | PR touching the suite's inputs, manual                                        | Runs the security mutation suite                                                                                                                                                                                                 |
 | `practice-guidance-links.yml`         | PR touching practice guidance, weekly, manual                                 | Checks the web links in bundled practice guides                                                                                                                                                                                  |
+| `figma-rest-oracle.yml` | Manual, on main | Compares the Figma plugin's recorded captures with Figma's REST API for the fixture file. Without `FIGMA_TOKEN`, `FIGMA_FIXTURE_FILE_KEY` or a recording, it checks nothing and fails. The pull request that commits the first recordings adds a weekly schedule (`figma-plugin/test-fixtures/README.md`) |
 | `scorecard.yml`                       | Push to main, branch-protection change, weekly                                | Publishes the OpenSSF Scorecard                                                                                                                                                                                                  |
 | `semgrep.yml`                         | Pull request, push to main                                                    | Tests and scans the repository's own TLS rule pack                                                                                                                                                                               |
 | `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg, the chart upgrade, the sandbox qualification and the sandbox footprint benchmark. They use the newest main build that passed CI, with its chart and images. Reports each failed job on its tracking issue |
@@ -1521,6 +1530,7 @@ CI then reads Docker Hub images in three ways:
 | `prom/prometheus` | Quality / Tooling and docs | Cache |
 | `postgres:18-bookworm` | Build / PostgreSQL drills, init drill | Cache |
 | `node` (trixie-slim) | Migrate a seeded database, provider recorder | Cache |
+| `bitnamilegacy/minio`, `axllent/mailpit` | Server tests / Integration | Cache. The fixtures that start them pin the same references |
 | `swift` | Quality / Client generators | Pull with backoff. At 1.2 GB the image is too large for the cache budget |
 | `swift` | Quality / Swift format | Job container on `mirror.gcr.io` |
 | `rancher/k3s` | The k3d legs and the chart upgrade | Cache. An arm64 leg pulls with backoff: the warm job runs on amd64 |
@@ -1544,6 +1554,9 @@ Every consumer resolves an image through its build commit.
 Pushes, dispatches, and merge groups use `github.sha`.
 A push that reuses its merge group's image publishes the same digest under that tag.
 Pull requests use their head SHA because `github.sha` is a merge commit with no image tag.
+
+The image is still built from that merge commit, and the head SHA only tags it.
+Thus, a job that runs a pull request's images checks out `github.sha`, so that its chart, scripts and CI files are the tree of the images.
 
 Within a run, the vulnerability scan ignores tags.
 It reads the digest that its own build job exported.

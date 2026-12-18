@@ -18,7 +18,22 @@ import org.springframework.stereotype.Repository;
 @Repository
 @WorkspaceAgnostic(
         "Auth audit events are account/system-scoped; workspace is an optional reference, not a tenant scope")
-public interface AuthEventRepository extends JpaRepository<AuthEvent, AuthEvent.Id> {
+public interface AuthEventRepository extends JpaRepository<AuthEvent, AuthEvent.Id>, AccountAuditExport {
+    @Override
+    default List<Entry> portableEvents(long accountId, Instant since) {
+        return findByAccountSince(accountId, since).stream()
+                // Operator-authored impersonation events are excluded under Art. 20(4).
+                .filter(e -> e.getEventType() != AuthEvent.EventType.IMPERSONATION_BEGIN
+                        && e.getEventType() != AuthEvent.EventType.IMPERSONATION_END)
+                .map(e -> new Entry(
+                        e.getId() != null ? e.getId().getOccurredAt() : null,
+                        e.getEventType() != null ? e.getEventType().name() : null,
+                        e.getResult() != null ? e.getResult().name() : null,
+                        e.getIpInet(),
+                        e.getUserAgent()))
+                .toList();
+    }
+
     /**
      * Auth events about the given account at or after {@code since}, newest first. Backs the GDPR
      * data-export's 12-month auth-event window. Uses the

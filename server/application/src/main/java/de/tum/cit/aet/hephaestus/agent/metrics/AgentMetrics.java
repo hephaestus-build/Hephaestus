@@ -89,6 +89,13 @@ public final class AgentMetrics {
      */
     public static final String LLM_USAGE_UNKNOWN_COST_CALLS = "llm.usage.unknown.cost.calls";
 
+    /**
+     * Enabled models that practice reviews and the mentor run on and that reviews cannot require to call their tool, by
+     * {@code state} ({@code unknown}: no test finished; {@code unsupported}: the model rejects a required tool) and
+     * {@code scope} ({@code instance} or {@code workspace}). Such a review lets the model decide, which is less reliable.
+     */
+    public static final String LLM_REVIEW_MODELS_UNFORCED_TOOL_CHOICE = "llm.review.models.unforced.tool.choice";
+
     public static final String LLM_BUDGET_BLOCKED = "llm.budget.blocked";
     public static final String LLM_BUDGET_EXHAUSTED = "llm.budget.exhausted";
     public static final String LLM_POOL_COOLDOWN_ACTIVE = "llm.pool.cooldown.active";

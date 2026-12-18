@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
@@ -54,6 +55,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 @Tag("unit")
@@ -173,6 +176,47 @@ class FeedbackSendTransactionsTest {
         when(copies.beginWrite(1, id, copyId, now)).thenReturn(1);
         assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isTrue();
         verify(parents).updateDelivery(1, id, FeedbackState.UNCONFIRMED, FeedbackStopReason.DELIVERY_UNCONFIRMED, null);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = CopyNotSentReason.class, mode = EnumSource.Mode.EXCLUDE, names = "DRAFTS_DISCARDED")
+    void shouldKeepTheWriterReasonOnThePlannedCopyUntilSettlement(CopyNotSentReason reason) {
+        when(copies.findByIdAndWorkspaceId(copyId, 1))
+                .thenReturn(Optional.of(FeedbackCopy.builder()
+                        .id(copyId)
+                        .feedbackId(id)
+                        .state(FeedbackCopyState.PLANNED)
+                        .build()));
+
+        transactions.receipt(1, id, owner, List.of(CopyReceipt.notSent(copyId, reason)));
+
+        assertThat(reason.error()).contains(reason.name()).doesNotContain("Provider proved");
+        verify(copies).recordPlannedError(1, id, List.of(copyId), reason.error());
+        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
+    }
+
+    @ParameterizedTest
+    @EnumSource(CopyNotSentReason.class)
+    void shouldRecordProviderProofOnlyAfterTheWriterDiscardedDrafts(CopyNotSentReason reason) {
+        when(copies.findByIdAndWorkspaceId(copyId, 1))
+                .thenReturn(Optional.of(FeedbackCopy.builder()
+                        .id(copyId)
+                        .feedbackId(id)
+                        .state(FeedbackCopyState.WRITE_STARTED)
+                        .build()));
+        when(store.check(row))
+                .thenReturn(new FeedbackCheck(
+                        FeedbackCheckStage.EGRESS,
+                        true,
+                        null,
+                        now,
+                        new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false)));
+
+        transactions.receipt(1, id, owner, List.of(CopyReceipt.notSent(copyId, reason)));
+
+        if (reason == CopyNotSentReason.DRAFTS_DISCARDED)
+            verify(copies).recordAbsent(1, id, copyId, "Provider proved the copy was not created.");
+        else verify(copies).recordAbsent(1, id, copyId, reason.error());
     }
 
     @Test

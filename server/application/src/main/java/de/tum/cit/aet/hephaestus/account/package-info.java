@@ -19,10 +19,6 @@
             "core::runtime",
             "core::security",
             "core::web",
-            "practices::spi",
-            "workspace",
-            "workspace::context",
-            "workspace::spi",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.account;

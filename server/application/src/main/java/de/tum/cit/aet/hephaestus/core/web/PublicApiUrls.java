@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.core.web;
 
-import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import java.net.URI;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -11,9 +10,9 @@ public class PublicApiUrls {
     private final String baseUrl;
     private final String originUrl;
 
-    public PublicApiUrls(AuthProperties authProperties) {
-        this.baseUrl = authProperties.apiBaseUrl();
-        this.originUrl = UriComponentsBuilder.fromUri(authProperties.issuer())
+    public PublicApiUrls(PublicApiSettings settings) {
+        this.baseUrl = settings.apiBaseUrl();
+        this.originUrl = UriComponentsBuilder.fromUri(settings.issuer())
                 .replacePath(null)
                 .build()
                 .toUriString();

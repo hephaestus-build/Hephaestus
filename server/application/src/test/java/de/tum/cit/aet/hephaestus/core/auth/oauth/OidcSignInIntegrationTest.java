@@ -300,6 +300,45 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldRefuseTheLinkWhenAnotherBrowserRevokesTheSessionBeforeTheCallback() {
+        String registration = provider("revoked-link");
+        Account owner = accounts.saveAndFlush(new Account("Link owner"));
+        String otherBrowser = sessionOf(owner);
+
+        // The issuer has the authorization request. The browser that began the link still holds its old cookie.
+        SignIn refused = signIn(registration, owner, claims -> {
+            web.delete()
+                    .uri("/user/sessions")
+                    .headers(headers -> headers.setBearerAuth(otherBrowser))
+                    .exchange()
+                    .expectStatus()
+                    .isNoContent()
+                    .expectBody(Void.class);
+            return claims;
+        });
+
+        assertThat(refused.location()).endsWith("/auth/error?code=link_requires_auth");
+        assertThat(refused.sessionCookie()).isFalse();
+        assertThat(identitiesOf(registration, refused.subject())).isEmpty();
+        web.get()
+                .uri("/user/sessions")
+                .headers(headers -> headers.setBearerAuth(otherBrowser))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[0].current")
+                .isEqualTo(true)
+                .jsonPath("$[1]")
+                .doesNotExist();
+
+        SignIn retry = signIn(registration, owner, UnaryOperator.identity(), refused.subject());
+        assertThat(retry.location()).endsWith("/settings");
+        assertThat(retry.sessionCookie()).isFalse();
+        assertThat(onlyIdentity(registration, refused.subject()).accountId()).isEqualTo(owner.getId());
+    }
+
+    @Test
     void shouldLinkADisconnectedIdentityToAnotherAccountAfterFreshProof() {
         String original = provider("original");
         Account first = accounts.saveAndFlush(new Account("First account"));

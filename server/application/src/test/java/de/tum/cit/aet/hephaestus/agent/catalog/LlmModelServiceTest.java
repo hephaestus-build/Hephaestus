@@ -107,8 +107,8 @@ class LlmModelServiceTest extends BaseUnitTest {
         model.setForcedToolChoice(true);
         var oldTarget = new LlmProbeTarget(
                 "https://model.example", LlmAuthMode.BEARER, "old-key", LlmApiProtocol.ANTHROPIC_MESSAGES);
-        assertThatThrownBy(
-                        () -> modelService.recordCapability(7L, "gpt-5", oldTarget, new LlmModelCapabilitiesDTO(false)))
+        assertThatThrownBy(() ->
+                        modelService.recordCapability(7L, "gpt-5", oldTarget, LlmModelCapabilitiesDTO.finished(false)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(model.getForcedToolChoice()).isTrue();
         verifyNoInteractions(llmModelAudit);
@@ -122,7 +122,8 @@ class LlmModelServiceTest extends BaseUnitTest {
         model.setForcedToolChoice(true);
         var target = new LlmProbeTarget(
                 connection.getBaseUrl(), connection.getAuthMode(), null, connection.getApiProtocol());
-        modelService.recordCapability(7L, "gpt-5", target, new LlmModelCapabilitiesDTO(null));
+        modelService.recordCapability(
+                7L, "gpt-5", target, LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.TIMEOUT));
         assertThat(model.getForcedToolChoice()).isTrue();
         verifyNoInteractions(llmModelAudit);
     }

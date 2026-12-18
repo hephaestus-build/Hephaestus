@@ -5,12 +5,19 @@ import path from "node:path";
 import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
+import { snapshot as sourceSnapshot } from "./vertical-trees.ts";
+import { destination, main, mappedOwner, packageName } from "./verticals/plan.ts";
+import {
+	BASELINE_DIRECTORY,
+	DEBT_MARKER,
+	isDebt,
+	isFrozenScm,
+	projectStores,
+	storeEntry,
+	TABLE,
+} from "./verticals/store.ts";
 
-/** Java checks each list against the code. This gate checks the reasons for changes against the base. */
-export const BASELINE_DIRECTORY = "server/application/src/test/resources/architecture";
-
-/** Unexplained entries may only shrink. Other lists in this directory have their own approval rules. */
-export const DEBT_MARKER = "# debt: shrink-only";
+export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./verticals/store.ts";
 
 interface Entry {
 	readonly count: number;
@@ -18,29 +25,20 @@ interface Entry {
 	readonly line: number;
 }
 
-/** Keep the delimiter in sync with LegacyBoundaryBaseline. A field name can contain a literal #. */
 function entries(name: string, source: string): Map<string, Entry> {
 	const result = new Map<string, Entry>();
 	for (const [index, raw] of source.split("\n").entries()) {
-		const line = raw.trim();
-		if (line === "" || line.startsWith("#")) {
+		const entry = storeEntry(raw);
+		if (!entry) {
 			continue;
 		}
-		const separator = line.indexOf(" |");
-		const entry = separator === -1 ? line : line.slice(0, separator).trimEnd();
-		const reason = separator === -1 ? "" : line.slice(separator + 2).trim();
-		const suffix = / x(?<count>\d+)$/u.exec(entry);
-		const key = suffix === null ? entry : entry.slice(0, suffix.index);
+		const { key, count, reason } = entry;
 		if (result.has(key)) {
 			throw new Error(`${name}:${String(index + 1)}: duplicate entry for ${key}.`);
 		}
-		result.set(key, { count: Number(suffix?.groups?.count ?? 1), reason, line: index + 1 });
+		result.set(key, { count, reason, line: index + 1 });
 	}
 	return result;
-}
-
-export function isDebt(source: string): boolean {
-	return source.split("\n", 1)[0]?.trim() === DEBT_MARKER;
 }
 
 export interface DebtCount {
@@ -58,27 +56,35 @@ function git(args: readonly string[], cwd: string): string {
 	});
 }
 
-export function baselineCount(name: string, source: string, base?: string): DebtCount[] {
+export function baselineCount(
+	name: string,
+	source: string,
+	base?: string,
+	projected?: string,
+): DebtCount[] {
 	if (!isDebt(source)) {
 		if (base !== undefined && isDebt(base)) {
 			throw new Error(`${name}: restore the first line "${DEBT_MARKER}".`);
 		}
 		return [];
 	}
-	const previous = entries(name, base ?? "");
-	const frozen =
-		base !== undefined &&
-		(name === "private-scm-review-members.txt" || name === "legacy-scm-members.txt");
+	const previous = entries(name, projected ?? base ?? "");
+	const frozen = base !== undefined && isFrozenScm(name);
 	const problems: string[] = [];
 	let total = 0;
 	for (const [key, entry] of entries(name, source)) {
 		total += entry.count;
 		const old = previous.get(key);
-		if (frozen && (old === undefined || entry.count > old.count)) {
+		if (old !== undefined && entry.count <= old.count) {
+			continue;
+		}
+		if (frozen) {
 			problems.push(
 				`${name}:${String(entry.line)}: cannot add or replace a frozen SCM link: ${key}`,
 			);
-		} else if ((old === undefined || entry.count > old.count) && entry.reason === "") {
+		} else if (projected !== undefined) {
+			problems.push(`${name}:${String(entry.line)}: a package move cannot add or increase ${key}.`);
+		} else if (entry.reason === "") {
 			problems.push(
 				`${name}:${String(entry.line)}: ${key} (${String(old?.count ?? 0)} -> ${String(entry.count)}). Append " | " and a one-line reason for this exception.`,
 			);
@@ -87,7 +93,49 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 	return [{ baseline: name.replace(/\.txt$/u, ""), total, problems }];
 }
 
+// Compare both sides in the checkout's namespace. Only an old source that
+// disappeared and a new source at its mapped destination establish a rename.
+export function projectedBaselines(cwd: string, revision: string) {
+	const deleted = git(
+		["diff", "--no-renames", "--diff-filter=D", "--name-only", "-z", revision, "--", main],
+		cwd,
+	);
+	const moved = new Map<string, string>();
+	for (const file of deleted.split("\0")) {
+		if (!file.endsWith(".java")) {
+			continue;
+		}
+		const relative = file.slice(main.length);
+		const assigned = mappedOwner("java", relative);
+		if (assigned === null || !assigned.startsWith("owner:")) {
+			continue;
+		}
+		const target = main + destination(assigned.slice("owner:".length), relative);
+		const current = path.join(cwd, target);
+		if (
+			!existsSync(path.join(cwd, file)) &&
+			existsSync(current) &&
+			readFileSync(current, "utf8")
+				.split(/\r?\n/u)
+				.includes(`package ${packageName(target)};`)
+		) {
+			moved.set(file, target);
+		}
+	}
+	if (moved.size === 0) {
+		return new Map<string, string>();
+	}
+	const files = sourceSnapshot(revision, cwd);
+	for (const target of moved.values()) {
+		if (files.has(target)) {
+			throw new Error(`Existing source cannot receive a rename: ${target}`);
+		}
+	}
+	return projectStores(files, moved, (file) => readFileSync(path.join(cwd, file), "utf8"));
+}
+
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
+	const projected = revision === undefined ? undefined : projectedBaselines(cwd, revision);
 	const listed =
 		revision === undefined
 			? new Set<string>()
@@ -107,7 +155,12 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 			} else if (listed.has(name)) {
 				base = git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd);
 			}
-			const counts = baselineCount(name, source, base);
+			const counts = baselineCount(
+				name,
+				source,
+				base,
+				projected?.get(`${BASELINE_DIRECTORY}/${name}`),
+			);
 			const count = counts[0];
 			if (
 				base !== undefined &&
@@ -123,8 +176,6 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 			return counts;
 		});
 }
-
-const SOURCE_ROOT = "server/application/src/main/java/de/tum/cit/aet/hephaestus";
 
 /** Integration folders that are part of the core. Every other folder under `integration/` is an adapter. */
 const KERNEL = new Set(["core", "identity"]);
@@ -149,9 +200,6 @@ const BRANCH = new RegExp(
 	].join("|"),
 	"gu",
 );
-
-const TABLE =
-	/@(?:Table|JoinTable|CollectionTable)\(\s*name\s*=\s*"(?:\\")?(?<table>\w+)(?:\\")?"/gu;
 
 function withoutComments(source: string): string {
 	return source.replaceAll(/\/\*[\s\S]*?\*\//gu, "").replaceAll(/\/\/[^\n]*/gu, "");
@@ -205,7 +253,7 @@ function metrics(lean: Leanness): Record<string, number> {
 }
 
 function sources(cwd: string): { relative: string; source: string }[] {
-	const root = path.join(cwd, SOURCE_ROOT);
+	const root = path.join(cwd, main);
 	if (!existsSync(root)) {
 		throw new Error(`Missing Java source root ${root}`);
 	}

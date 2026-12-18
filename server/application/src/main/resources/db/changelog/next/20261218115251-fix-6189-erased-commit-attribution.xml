@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796496301273-1" author="hephaestus">
+        <comment>Commit processing can never store a contributor row that links an erased person again (#6189): the row is skipped. The erasure deleted such rows. CREATE OR REPLACE lets a retry after a partial commit run again.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE TRIGGER trg_commit_contributor_skips_erased_user
+    BEFORE INSERT ON public.commit_contributor
+    FOR EACH ROW EXECUTE FUNCTION public.roster_skips_erased_user();
+ALTER TABLE public.commit_contributor ENABLE ALWAYS TRIGGER trg_commit_contributor_skips_erased_user;
+        ]]></sql>
+        <rollback>
+            <sql>DROP TRIGGER trg_commit_contributor_skips_erased_user ON public.commit_contributor</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796496301273-2" author="hephaestus">
+        <comment>Commit processing can never store an erased person as a commit's author or committer, or name them in a commit link correction, again (#6189). Each trigger clears only the erased id. They fire on INSERT only, so no UPDATE takes a stronger row lock: the writers that update these columns check first. CREATE OR REPLACE lets a retry after a partial commit run again, as the #6188 triggers do.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.git_commit_actors_skip_erased_user() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF NEW.author_id IS NOT NULL AND public.scm_user_erased(NEW.author_id) THEN
+        NEW.author_id := NULL;
+    END IF;
+    IF NEW.committer_id IS NOT NULL AND public.scm_user_erased(NEW.committer_id) THEN
+        NEW.committer_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.commit_identity_change_skips_erased_user() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF NEW.old_user_id IS NOT NULL AND public.scm_user_erased(NEW.old_user_id) THEN
+        NEW.old_user_id := NULL;
+    END IF;
+    IF NEW.new_user_id IS NOT NULL AND public.scm_user_erased(NEW.new_user_id) THEN
+        NEW.new_user_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER trg_git_commit_actors_skip_erased_user
+    BEFORE INSERT ON public.git_commit
+    FOR EACH ROW EXECUTE FUNCTION public.git_commit_actors_skip_erased_user();
+ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_actors_skip_erased_user;
+CREATE OR REPLACE TRIGGER trg_commit_identity_change_skips_erased_user
+    BEFORE INSERT ON public.commit_identity_change
+    FOR EACH ROW EXECUTE FUNCTION public.commit_identity_change_skips_erased_user();
+ALTER TABLE public.commit_identity_change ENABLE ALWAYS TRIGGER trg_commit_identity_change_skips_erased_user;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER trg_git_commit_actors_skip_erased_user ON public.git_commit;
+DROP TRIGGER trg_commit_identity_change_skips_erased_user ON public.commit_identity_change;
+DROP FUNCTION public.git_commit_actors_skip_erased_user();
+DROP FUNCTION public.commit_identity_change_skips_erased_user();
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

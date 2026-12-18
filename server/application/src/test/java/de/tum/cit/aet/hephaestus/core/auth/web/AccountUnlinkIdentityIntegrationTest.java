@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -127,6 +129,52 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         assertThat(identityRepository.findActiveByAccountId(persistedId(account.getId())))
                 .extracting(Identity::getId)
                 .containsExactly(persistedId(gitlab.getId()));
+    }
+
+    @Test
+    void shouldExcludeOnlyTheDisconnectedIdentityFromActiveLinksWhenTwoProvidersShareASubject(
+            @Autowired AccountIdentityQuery links) {
+        var owner = accountRepository.save(new Account("Owner"));
+        var other = accountRepository.save(new Account("Other"));
+        long ownerId = persistedId(owner.getId());
+        long otherId = persistedId(other.getId());
+        var remaining = seedLink(owner, IdentityProviderType.GITHUB, "https://github.com", "71");
+        var removed = seedLink(owner, IdentityProviderType.GITLAB, "https://gitlab.com", "42");
+        var sameSubject = seedLink(other, IdentityProviderType.GITHUB, "https://github.com", "42");
+        var accounts = List.of(ownerId, otherId);
+        var token = tokenFor(owner);
+
+        var before = links.activeLinksForAccounts(List.of(ownerId));
+        assertThat(before).containsOnlyKeys(ownerId);
+        assertThat(before.get(ownerId)).containsExactlyInAnyOrder(viewOf(remaining), viewOf(removed));
+        assertThat(links.resolveActiveAccountId(removed.getProviderId(), "42", null))
+                .contains(ownerId);
+
+        webTestClient
+                .delete()
+                .uri("/user/identities/{id}", removed.getId())
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        assertThat(links.activeLinksForAccounts(accounts))
+                .isEqualTo(Map.of(ownerId, List.of(viewOf(remaining)), otherId, List.of(viewOf(sameSubject))));
+        assertThat(links.linksForAccounts(accounts))
+                .isEqualTo(Map.of(
+                        ownerId, List.of(viewOf(remaining), viewOf(removed)), otherId, List.of(viewOf(sameSubject))));
+        assertThat(links.resolveActiveAccountId(removed.getProviderId(), "42", null))
+                .isEmpty();
+        assertThat(links.resolveHolderAccountId(removed.getProviderId(), "42", removed.getTeamKey()))
+                .contains(ownerId);
+        assertThat(links.resolveActiveAccountId(sameSubject.getProviderId(), "42", null))
+                .contains(otherId);
+    }
+
+    private static AccountIdentityQuery.IdentityView viewOf(Identity link) {
+        return new AccountIdentityQuery.IdentityView(
+                link.getId(), link.getProviderId(), link.getProviderUserKey(), link.getTeamKey());
     }
 
     @Test

@@ -88,6 +88,13 @@ public final class MentorMetrics {
     public static final String TEAM_CHOICE_DROPPED = "mentor.review.team.choice.dropped";
 
     /**
+     * A posted team reply that offered no choice although its packet named problems that leave the team one. The model
+     * found no real choice between strategies. It is not a failure: {@link #TEAM_CHOICE_DROPPED} counts a choice that
+     * the check dropped.
+     */
+    public static final String TEAM_CHOICE_DECLINED = "mentor.review.team.choice.declined";
+
+    /**
      * A team reply, choice, revisit or guidance entry that breaks the shape of the mentor's tool, by the top-level
      * {@code part} of the reply and the {@code rule} it breaks. It counts the malformed replies that {@link
      * #TEAM_REPLY_REFUSED} counts, and the malformed choice, revisits and guidance entries that a posted reply leaves

@@ -29,6 +29,7 @@ import {
 	FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import {
 	Select,
 	SelectContent,
@@ -222,17 +223,15 @@ function DestinationsForm({
 							</FieldDescription>
 							{limitInvalid && <FieldError match>Enter a whole number from 0 to 1000.</FieldError>}
 						</FieldContent>
-						<Input
-							type="number"
-							inputMode="numeric"
-							min={0}
-							max={DAILY_LIMIT_MAX}
+						<NumberInput
 							step={1}
-							value={limit}
+							value={limit === "" ? null : Number(limit)}
+							onValueChange={(next) => setLimit(next === null ? "" : String(next))}
 							disabled={pending}
 							className="w-full @md/field-group:w-56"
-							onChange={(event) => setLimit(event.target.value)}
-						/>
+						>
+							<NumberInputControl inputMode="numeric" />
+						</NumberInput>
 					</Field>
 					<Field orientation="horizontal">
 						<FieldContent>

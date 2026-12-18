@@ -162,6 +162,22 @@
 					"width": 12
 				}
 			]
+		},
+		{
+			"title": "Do team posts keep their choice?",
+			"panels": [
+				{
+					"title": "Team post choices, per day",
+					"description": "Choices that the check dropped, by reason, and posts where the model offered no choice.",
+					"expr": [
+						"sum by (reason) (increase(mentor_review_team_choice_dropped_total{job=\"hephaestus\"}[1d]))",
+						"sum(increase(mentor_review_team_choice_declined_total{job=\"hephaestus\"}[1d]))"
+					],
+					"alias": ["dropped {{reason}}", "declined"],
+					"showLegend": true,
+					"width": 12
+				}
+			]
 		}
 	]
 }

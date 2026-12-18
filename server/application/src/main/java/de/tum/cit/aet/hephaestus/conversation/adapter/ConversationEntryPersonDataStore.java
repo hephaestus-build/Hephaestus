@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
@@ -13,11 +12,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * A store of {@code conversation_entry} rows whose export holds the words the app shows for each message
- * ({@code search_text}, {@link ConversationEntry#getSearchText}) as its {@code text}. The stored text alone misses the words
- * Hephaestus put in a link.
- */
+/** Exports each message's own text. The quotes in the answer's links stay in the payload. */
 class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
     /** The selected rows as t and the entries that the app can still show as e. */
     private static final String SHOWN_ENTRIES = "conversation_entry t JOIN conversation_entry e ON e.id = t.id"
@@ -34,13 +29,9 @@ class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
             int order) {
         super(jdbc, mapper, store, "conversation_entry", predicate, columns, "id", "", order);
         this.projection = Stream.of(columns.split(","))
-                        .map(column -> "'" + column + "'," + value(column))
+                        .map(column -> "'" + column + "',e." + column)
                         .collect(Collectors.joining(",", "jsonb_build_object(", ")"))
                 + "::text";
-    }
-
-    private static String value(String column) {
-        return column.equals("text") ? "e.search_text" : "e." + column;
     }
 
     @Override

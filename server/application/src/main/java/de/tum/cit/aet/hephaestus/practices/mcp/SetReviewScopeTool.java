@@ -50,7 +50,7 @@ class SetReviewScopeTool implements McpTool {
                                 + " keep the reviewScope that get_review_settings returns: undo the change with this tool and"
                                 + " that scope."),
                 INPUT_SCHEMA,
-                McpProjections.REVIEW_SETTINGS_SCHEMA,
+                ReviewSettingsProjection.SCHEMA,
                 McpTools.Effect.CHANGES);
     }
 

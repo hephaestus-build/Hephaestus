@@ -565,7 +565,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     }
 
     /**
-     * Full-text search over the words the app shows ({@link ConversationEntry#getSearchText}), through the full-text index
+     * Full-text search over each message's own words ({@link ConversationEntry#getSearchText}), through the full-text index
      * {@code ix_conversation_entry_text_search}, in the messages on some surfaces of some conversations: the
      * developer's, Hephaestus's and weekly digests, never tool results, summaries, redacted entries or Hephaestus's
      * messages of unknown basis ({@link #UNPROVEN}). Without a query, the newest come first.
@@ -695,7 +695,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     List<CopyingToolResult> findUnredactedCopyingToolResults(
             @Param("workspaceId") long workspaceId, @Param("cutoff") @Nullable Instant cutoff);
 
-    /** The messages of the account's conversations as the app shows them, in every workspace, oldest first. */
+    /** The account's messages and replies without link quotes, in every workspace, oldest first. */
     @WorkspaceAgnostic("The self-service export reads the account's own messages in every workspace")
     @Query(value = """
             SELECT e.id AS id, w.slug AS workspace, e.conversation_id AS conversationId, e.surface AS surface,

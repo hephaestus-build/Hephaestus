@@ -1,0 +1,1519 @@
+{
+	"targets": {
+		"owner:accounts": {
+			"package": "accounts",
+			"allowed": []
+		},
+		"owner:workspaces": {
+			"package": "workspaces",
+			"allowed": ["owner:accounts"]
+		},
+		"owner:connections": {
+			"package": "connections",
+			"allowed": ["owner:workspaces", "owner:accounts"]
+		},
+		"owner:work": {
+			"package": "work",
+			"allowed": ["owner:connections", "owner:workspaces", "owner:accounts"]
+		},
+		"owner:practices": {
+			"package": "practices",
+			"allowed": ["owner:work", "owner:workspaces", "owner:accounts"]
+		},
+		"owner:reviews": {
+			"package": "reviews",
+			"allowed": [
+				"owner:practices",
+				"owner:agentruns",
+				"owner:work",
+				"owner:connections",
+				"owner:workspaces",
+				"owner:accounts"
+			]
+		},
+		"owner:calibration": {
+			"package": "calibration",
+			"allowed": [
+				"owner:reviews",
+				"owner:practices",
+				"owner:agentruns",
+				"owner:work",
+				"owner:workspaces",
+				"owner:accounts"
+			]
+		},
+		"owner:delivery": {
+			"package": "delivery",
+			"allowed": ["owner:connections", "owner:work", "owner:workspaces", "owner:accounts"]
+		},
+		"owner:mentor": {
+			"package": "mentor",
+			"allowed": [
+				"owner:reviews",
+				"owner:delivery",
+				"owner:agentruns",
+				"owner:work",
+				"owner:workspaces",
+				"owner:accounts"
+			]
+		},
+		"owner:agentruns": {
+			"package": "agentruns",
+			"allowed": ["owner:work", "owner:workspaces", "owner:accounts"]
+		},
+		"owner:aimodels": {
+			"package": "aimodels",
+			"allowed": ["owner:agentruns", "owner:workspaces", "owner:accounts"]
+		},
+		"owner:operations": {
+			"package": "operations",
+			"allowed": [
+				"owner:accounts",
+				"owner:workspaces",
+				"owner:connections",
+				"owner:work",
+				"owner:practices",
+				"owner:reviews",
+				"owner:calibration",
+				"owner:delivery",
+				"owner:mentor",
+				"owner:agentruns",
+				"owner:aimodels"
+			]
+		}
+	},
+	"rules": [
+		{
+			"path": "java:core/auth/export",
+			"to": "owner:accounts"
+		},
+		{
+			"path": "java:core/auth/web/AuthAuditController.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "test:core/auth/web/AuthAuditControllerIntegrationTest.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/web/CurrentAccount.java",
+			"to": "shared:security"
+		},
+		{
+			"path": "java:core/auth/web/AccountPrincipal.java",
+			"to": "shared:security"
+		},
+		{
+			"path": "java:core/auth/mcp/McpCallGrant.java",
+			"to": "transport:http-mcp"
+		},
+		{
+			"path": "java:core/auth/spi/AccountErasureContributor.java",
+			"to": "shared:privacy"
+		},
+		{
+			"path": "java:core/privacy/CoreAccountPersonDataCatalog.java",
+			"to": "owner:accounts"
+		},
+		{
+			"path": "java:core/privacy/spi/RowSweepAdmission.java",
+			"to": "owner:accounts"
+		},
+		{
+			"path": "java:core/auth/spi/ErasedNamespaceRemedyAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/GitHubInstallationDecisionAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/InstallationReplayAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/LlmConnectionAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/LlmModelAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/LlmSettingsAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/ProductFeedbackAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/ResearchDisclosureAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/WorkspaceElevationAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:integration/core/connection/OutlineOriginBackfillChange.java",
+			"to": "shared:migrations"
+		},
+		{
+			"path": "java:practices/model/ResultSourceKindsChange.java",
+			"to": "shared:migrations"
+		},
+		{
+			"path": "java:integration/core/connection/IdentityProviderType.java",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackDeliveryPolicy.java",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "test:practices/feedback/FeedbackAdmissionReasonsTest.java",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/spi/FeedbackCheck.java",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/FeedbackChecks.java",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/FeedbackCheckFacts.java",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/FeedbackCheckStage.java",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:core/egress",
+			"to": "shared:egress"
+		},
+		{
+			"path": "java:core/instance",
+			"to": "shared:app-wiring"
+		},
+		{
+			"path": "java:core/image",
+			"to": "shared:app-wiring"
+		},
+		{
+			"path": "java:core/shared",
+			"to": "shared:app-wiring"
+		},
+		{
+			"path": "java:agent/proxy/drafting",
+			"to": "owner:aimodels"
+		},
+		{
+			"path": "java:notification/reports",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:agent/productfeedback/drafting",
+			"to": "owner:aimodels"
+		},
+		{
+			"path": "java:*",
+			"to": "shared:app-wiring"
+		},
+		{
+			"path": "java:account",
+			"to": "owner:accounts"
+		},
+		{
+			"path": "java:activity",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:contributors",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:evidence",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:agent",
+			"to": "owner:agentruns"
+		},
+		{
+			"path": "java:agent/catalog",
+			"to": "owner:aimodels"
+		},
+		{
+			"path": "java:agent/config",
+			"to": "owner:aimodels"
+		},
+		{
+			"path": "java:agent/proxy",
+			"to": "owner:aimodels"
+		},
+		{
+			"path": "java:agent/usage",
+			"to": "owner:aimodels"
+		},
+		{
+			"path": "java:agent/handler",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:agent/scan",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:agent/composer",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:agent/conversation",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:agent/productfeedback",
+			"to": "owner:aimodels"
+		},
+		{
+			"path": "java:agent/job",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:agent/job/AgentProperties*",
+			"to": "owner:agentruns"
+		},
+		{
+			"path": "java:agent/job/Composition*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:agent/job/ReviewCompos*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:agent/job/WorkPlaceHandoff*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:agent/job/FeedbackRepairWake*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:agent/adapter/Review*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:agent/context",
+			"to": "owner:agentruns"
+		},
+		{
+			"path": "java:agent/context/AppliesWhenEvaluator*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:agent/context/CitedSourceAccess*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:agent/context/AttemptCopyReceipts*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:agent/context/CaptureConsentRefused*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:agent/context/PreparedEvidence*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:agent/context/EvidenceCollection*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:agent/context/PublicFeedbackSnapshot*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:agent/context/WorkspaceContextBuilder*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:agent/context/providers",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:agent/context/providers/ReviewHistory*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:config",
+			"to": "shared:app-wiring"
+		},
+		{
+			"path": "java:conversation",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:conversation/support",
+			"to": "owner:operations"
+		},
+		{
+			"path": "java:core",
+			"to": "shared:app-wiring"
+		},
+		{
+			"path": "java:core/Audit*",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth",
+			"to": "owner:accounts"
+		},
+		{
+			"path": "java:core/auth/audit",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/audit",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/provenance",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/privacy",
+			"to": "shared:privacy"
+		},
+		{
+			"path": "java:core/redaction",
+			"to": "shared:privacy"
+		},
+		{
+			"path": "java:core/security",
+			"to": "shared:security"
+		},
+		{
+			"path": "java:core/tenancy",
+			"to": "shared:security"
+		},
+		{
+			"path": "java:core/authority",
+			"to": "shared:security"
+		},
+		{
+			"path": "java:core/database",
+			"to": "shared:persistence"
+		},
+		{
+			"path": "java:core/lock",
+			"to": "shared:persistence"
+		},
+		{
+			"path": "java:core/metrics",
+			"to": "shared:observability"
+		},
+		{
+			"path": "java:core/browserfaults",
+			"to": "shared:observability"
+		},
+		{
+			"path": "java:core/webvitals",
+			"to": "shared:observability"
+		},
+		{
+			"path": "java:core/mcp",
+			"to": "transport:http-mcp"
+		},
+		{
+			"path": "java:core/web",
+			"to": "transport:http-mcp"
+		},
+		{
+			"path": "java:core/webapp",
+			"to": "transport:http-mcp"
+		},
+		{
+			"path": "java:core/webhook",
+			"to": "transport:webhook"
+		},
+		{
+			"path": "java:core/action",
+			"to": "shared:outbox"
+		},
+		{
+			"path": "java:core/release",
+			"to": "owner:operations"
+		},
+		{
+			"path": "java:core/settings",
+			"to": "owner:operations"
+		},
+		{
+			"path": "java:core/configuration",
+			"to": "owner:operations"
+		},
+		{
+			"path": "java:core/evaluation",
+			"to": "outside:evaluation-harness"
+		},
+		{
+			"path": "java:feature",
+			"to": "owner:operations"
+		},
+		{
+			"path": "java:integration",
+			"to": "shared:integration-framework"
+		},
+		{
+			"path": "java:integration/core",
+			"to": "shared:integration-framework"
+		},
+		{
+			"path": "java:integration/core/connection",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/oauth",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/item",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/itemevent",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/api",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/fabric",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/sync",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/webhook",
+			"to": "transport:webhook"
+		},
+		{
+			"path": "java:integration/core/egress",
+			"to": "shared:egress"
+		},
+		{
+			"path": "java:integration/core/events/Connection*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/events/IntegrationAttention*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/events/ReviewCommand*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:integration/core/spi/ApiCredentialProvider*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/AuthMode*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/Installation*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/Connection*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/OAuthExchangeRepair*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/TokenRefresher*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/Webhook*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/ProviderEventSubscriptions*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/ProviderResourceAdapter*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/ProvisioningListener*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/WorkspaceProvisioningHook*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/SelectedRepositoryVerifier*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/RepositoryAccessNarrowing*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/WorkspaceProviderAvailability*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/RateLimitSnapshot*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/Item*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/ListedItem*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/LiveHead*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/Snapshot*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/Submitted*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/Sync*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/Backfill*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/RepoBackfillProgress*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/RecentSyncResult*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/IntegrationSyncRunner*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/Context*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/ConversationWorkQuery*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/ConversationUserCounts*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/Repository*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/MonitoredRepository*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/Captured*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/CheckoutUnverified*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/EventTypeKey*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/OccasionKind*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/VerifiedWebhookHandoff*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/WorkspaceDataSyncTrigger*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/Team*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/ThreadSourceLiveness*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/MirroredThreadStateQuery*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/Source*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/ContentAudienceGuard*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/StoredRepositoryVisibility*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/VisibilityClass*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/ScopeIdResolver*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/Subject*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/BootstrapRepositoryLookup*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/FoundBy*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/LookupPresence*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/ProviderReply*",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/core/spi/TeamDecision*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:integration/core/spi/ProjectTeam*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:integration/core/spi/TeamMembershipListener*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:integration/core/spi/OrganizationMembershipListener*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:integration/core/spi/RoleHolder*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:integration/core/spi/AboutRole*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:integration/core/spi/IdentityProviderLookup*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/ProviderPersonLookup*",
+			"to": "owner:connections"
+		},
+		{
+			"path": "java:integration/core/spi/Copy*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/LineNote*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/Feedback*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/WorkDeliveryTarget*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/WorkRestoreTarget*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/WorkFeedbackThreadChanged*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/Thread*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/ScmCommentReplySink*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/Summary*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/Delivered*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/OnWorkPackage*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/DecisionState*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:integration/core/spi/Citation*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:integration/core/spi/BasisToCheck*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:integration/core/spi/CandidateRefusal*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:integration/core/spi/Review*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:integration/core/spi/Scan*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:integration/core/spi/Proof*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:integration/core/spi/UsagePricingState*",
+			"to": "owner:aimodels"
+		},
+		{
+			"path": "java:integration/submission",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/chat",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/docs",
+			"to": "owner:work"
+		},
+		{
+			"path": "java:integration/identity",
+			"to": "owner:connections"
+		},
+		{
+			"path": "test:integration/schema",
+			"to": "shared:test-harness"
+		},
+		{
+			"path": "java:integration/scm",
+			"to": "adapter:scm"
+		},
+		{
+			"path": "java:integration/scm/github",
+			"to": "adapter:github"
+		},
+		{
+			"path": "java:integration/scm/gitlab",
+			"to": "adapter:gitlab"
+		},
+		{
+			"path": "java:integration/scm/workspace/gitlab",
+			"to": "adapter:gitlab"
+		},
+		{
+			"path": "java:integration/slack",
+			"to": "adapter:slack"
+		},
+		{
+			"path": "java:integration/outline",
+			"to": "adapter:outline"
+		},
+		{
+			"path": "java:integration/figma",
+			"to": "adapter:figma"
+		},
+		{
+			"path": "java:integration/apollon",
+			"to": "adapter:apollon"
+		},
+		{
+			"path": "java:mentor",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:relationship",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:notification",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:observability",
+			"to": "shared:observability"
+		},
+		{
+			"path": "java:practices",
+			"to": "owner:practices"
+		},
+		{
+			"path": "java:practices/catalog",
+			"to": "owner:practices"
+		},
+		{
+			"path": "java:practices/curated/adoption",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/FeedbackModeChoice*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/PracticeFeedbackModeController*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/model/Problem*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/model/Result*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/review",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/review/PracticeTrial*",
+			"to": "owner:calibration"
+		},
+		{
+			"path": "java:practices/review/TrialTargets*",
+			"to": "owner:calibration"
+		},
+		{
+			"path": "java:practices/review/report/TrialReport*",
+			"to": "owner:calibration"
+		},
+		{
+			"path": "java:practices/review/dto/*Trial*",
+			"to": "owner:calibration"
+		},
+		{
+			"path": "java:practices/review/PracticeReviewSettings*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/review/UpdatePracticeReviewSettings*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/review/StalePracticeReviewSettings*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/review/WorkspaceReviewDefaults*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/review/feedbackmode",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/review/setup",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/review/setup/SetupReview*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/review/setup/TeamReviewRequest*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/review/DeliveredWorkFeedback*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/review/TeamFeedback*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/result",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/reviewoutput",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/scan",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/trace",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/growth",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/groupdetail",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/profile",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/acrossworkspace",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/guardrail",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/metrics",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/advice",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/weeklydigest",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/usage",
+			"to": "owner:operations"
+		},
+		{
+			"path": "java:practices/research",
+			"to": "owner:operations"
+		},
+		{
+			"path": "java:practices/mcp",
+			"to": "owner:practices"
+		},
+		{
+			"path": "java:practices/mcp/*Trial*",
+			"to": "owner:calibration"
+		},
+		{
+			"path": "java:practices/mcp/TryPractice*",
+			"to": "owner:calibration"
+		},
+		{
+			"path": "java:practices/mcp/Adopt*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/mcp/PutPracticeInUse*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/mcp/PreviewCatalog*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/mcp/PreviewPracticeReset*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/mcp/ResetPractice*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/mcp/Set*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/mcp/GetReviewSettings*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/mcp/ReviewSettingsChanges*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/mcp/GetReview*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/mcp/ListReviews*",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/adapter",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/adapter/CardCommand*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/adapter/DeliveredComment*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/adapter/FeedbackThreadState*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/adapter/SlackReplyDeletion*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/adapter/ExternalFeedback*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/adapter/ConversationFeedbackErasure*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/adapter/DocumentFeedbackErasure*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/adapter/FeedbackExport*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/adapter/CopiedIdentity*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/adapter/*AdvicePersonDataCatalog*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/adapter/TeamDecisionReferences*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/spi",
+			"to": "owner:reviews"
+		},
+		{
+			"path": "java:practices/spi/Advice*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/PracticeAdvice*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/RetireAdvice*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/ReviseAdvice*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/TeamGuidance*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/GuidanceSource*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/Feedback*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/FeedbackSend*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/spi/FeedbackCopy*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/spi/FeedbackDecision*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/spi/FeedbackReadbackObserved*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/spi/FeedbackRepair*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/spi/Conversation*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/Prepared*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/PreparedReviewOnWork*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/spi/PrivateFeedback*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/PrivateCheckSettled*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/AnsweredProblems*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/PracticePage*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/HistoryCustody*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/TeamFeedbackPort*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/spi/CopyWriteFence*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/spi/OnWork*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/spi/WorkCopyGenerations*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/spi/NoteThreadState*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/spi/PracticeScriptRun*",
+			"to": "owner:practices"
+		},
+		{
+			"path": "java:practices/spi/PracticeStagingStore*",
+			"to": "owner:practices"
+		},
+		{
+			"path": "java:practices/spi/PracticeStartCheck*",
+			"to": "owner:practices"
+		},
+		{
+			"path": "java:practices/spi/PracticeReviewField*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/spi/TeamReviewSetups*",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:practices/feedback",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "java:practices/feedback/delivery",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/command",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/decision",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/thread",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/dto/Card*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/dto/FeedbackCard*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/dto/FeedbackCopy*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/dto/FeedbackSend*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/dto/OwnFeedbackCopy*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackSend*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackDelivery*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackOutcomes*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackProviderReadback*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackProviderWriteBoundary*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackCopy*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackReadback*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackRepair*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackRestore*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackMark*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackGate*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackPublication*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/FeedbackCard*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/WorkCopy*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/NoteCitations*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/OnWorkFeedback*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/Card*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/AbstractCardCommand*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/AbstractFeedbackDelivery*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/AbstractFeedbackRestore*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/CopyDeadline*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/MonotoneCopy*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/Restore*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/WriteStart*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/ResultMarkFeedback*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/ReviewToDelivery*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:practices/feedback/GitLabReturningProblem*",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "java:productfeedback",
+			"to": "owner:operations"
+		},
+		{
+			"path": "java:project",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:project/Host*",
+			"to": "transport:paired-host"
+		},
+		{
+			"path": "java:workspace",
+			"to": "owner:workspaces"
+		},
+		{
+			"path": "java:workspace/context",
+			"to": "shared:security"
+		},
+		{
+			"path": "test:*",
+			"to": "shared:test-harness"
+		},
+		{
+			"path": "test:architecture",
+			"to": "shared:test-harness"
+		},
+		{
+			"path": "test:testconfig",
+			"to": "shared:test-harness"
+		},
+		{
+			"path": "test:performance",
+			"to": "shared:test-harness"
+		},
+		{
+			"path": "res:*",
+			"to": "shared:app-wiring"
+		},
+		{
+			"path": "res:META-INF",
+			"to": "shared:app-wiring"
+		},
+		{
+			"path": "res:db",
+			"to": "shared:migrations"
+		},
+		{
+			"path": "res:practices",
+			"to": "owner:practices"
+		},
+		{
+			"path": "res:agent",
+			"to": "owner:agentruns"
+		},
+		{
+			"path": "res:agent/review-composer*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "res:agent/feedback-*",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "res:agent/conversation",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "res:agent/draft-report.ts",
+			"to": "owner:operations"
+		},
+		{
+			"path": "res:mentor",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "res:copy",
+			"to": "owner:mentor"
+		},
+		{
+			"path": "res:contracts",
+			"to": "owner:work"
+		},
+		{
+			"path": "res:templates",
+			"to": "owner:delivery"
+		},
+		{
+			"path": "res:sandbox",
+			"to": "owner:agentruns"
+		},
+		{
+			"path": "res:security",
+			"to": "shared:security"
+		},
+		{
+			"path": "testres:",
+			"to": "shared:test-harness"
+		},
+		{
+			"path": "file:*",
+			"to": "outside:build"
+		}
+	]
+}

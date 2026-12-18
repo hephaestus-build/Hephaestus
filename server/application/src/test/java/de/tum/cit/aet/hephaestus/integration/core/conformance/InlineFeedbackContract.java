@@ -10,11 +10,13 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import java.util.Objects;
@@ -44,6 +47,49 @@ public interface InlineFeedbackContract {
             IntSupplier publishedNotes) {}
 
     Scenario inlineScenario(ScmFeedbackTargetResolver targets);
+
+    @Test
+    default void shouldExplainAnUnreadableReviewedRevision() {
+        var scenario = inlineScenario(ScmFeedbackFixtures.resolver());
+        var target = scenario.target();
+        var invalid = new FeedbackTarget(target.item(), target.integration(), new ItemVersion("invalid", "base"));
+        var publication = scenario.publication();
+
+        assertThat(scenario.writer().postPackage(invalid, publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.REVIEWED_VERSION_UNREADABLE));
+        assertThat(scenario.publishedNotes().getAsInt()).isZero();
+    }
+
+    @Test
+    default void shouldExplainARefusedFenceBeforeCreationAndWhenRecoveringAPublishedPackage() {
+        var scenario = inlineScenario(ScmFeedbackFixtures.resolver());
+        var writer = scenario.writer();
+        var target = scenario.target();
+        var publication = scenario.publication();
+
+        assertThat(writer.postPackage(target, publication, (ids, done) -> false))
+                .isEqualTo(publication.notSent(CopyNotSentReason.FENCE_REFUSED));
+        assertThat(scenario.publishedNotes().getAsInt()).isZero();
+        assertThat(writer.postPackage(target, publication, (ids, done) -> true).receipts())
+                .allMatch(CopyReceipt::acknowledged);
+        int published = scenario.publishedNotes().getAsInt();
+        assertThat(published).isPositive();
+        assertThat(writer.postPackage(target, publication, (ids, done) -> false))
+                .isEqualTo(publication.notSent(CopyNotSentReason.FENCE_REFUSED));
+        assertThat(scenario.publishedNotes().getAsInt()).isEqualTo(published);
+    }
+
+    @Test
+    default void shouldRecordAnUnexpectedFailureBeforeTheFenceWithoutProviderText() {
+        var targets = mock(ScmFeedbackTargetResolver.class);
+        var scenario = inlineScenario(targets);
+        when(targets.subject(scenario.target(), kind())).thenThrow(new IllegalStateException("private text"));
+        var publication = scenario.publication();
+
+        assertThat(scenario.writer().postPackage(scenario.target(), publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.PREPARATION_FAILED));
+        assertThat(scenario.publishedNotes().getAsInt()).isZero();
+    }
 
     @Test
     default void shouldConfirmTheLineNoteAndRefuseTheSameTargetAfterReinstallation() {
@@ -90,7 +136,7 @@ public interface InlineFeedbackContract {
         var refused = scenario.writer().postPackage(target, publication, (ids, done) -> {
             throw new AssertionError("A replacement connection reached the write fence");
         });
-        assertThat(refused).isEqualTo(publication.notSent());
+        assertThat(refused).isEqualTo(publication.notSent(CopyNotSentReason.TARGET_UNAVAILABLE));
         assertThat(scenario.publishedNotes().getAsInt()).isEqualTo(published);
     }
 

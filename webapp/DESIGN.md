@@ -87,19 +87,30 @@ Each layer uses only the layers above it.
 | Patterns | This document | A recipe for one need, such as a standard page, a drawer level or a loading region. § Composition owners lists them. |
 | Product workflows | `src/components/<area>/` and `src/routes/` | The screens. A route owns the data, and its components take props (`AGENTS.md` § Container/presentation split). |
 
-Two rules keep the layers apart:
+Three rules keep the layers apart:
 
 - **A product component takes its behavior from a primitive.**
   UI SDK is the only source of primitives (ADR 0171).
   Only `ui/` imports its parts from `@ui-sdk/react/<part>`.
   Product code may import `@ui-sdk/react/primitive` and `@ui-sdk/core` to write a missing primitive with `definePrimitive`.
   A fix in `ui/` does not reach a product file that imports a part directly.
-  These files do so until `ui/` can render what they need. Remove a file from the list when its part exists:
-  - `ProductFeedbackDialog`: a docked, non-modal dialog. `ui/dialog` has no docked placement.
-  - `AiChoiceCards`: a radio item rendered as a card. `ui/radio-group` has no card item.
-  - `AiChoiceSection` and `WorkspaceOnboardingPage`: the field around those cards. `ui/field` colors the whole invalid field, cards included.
+  When `ui/` cannot render what a product file needs, add the part or variant to `ui/`.
+  Do not import the SDK part in the product file.
 
-  Check: `no-restricted-imports` in `.oxlintrc.json` refuses Base UI, Radix, cmdk, vaul, sonner, React Aria and Headless UI everywhere, and `@ui-sdk/react/<part>` outside `ui/`. Its exception list names the five files above and only shrinks.
+  Check: `no-restricted-imports` in `.oxlintrc.json` refuses Base UI, Radix, cmdk, vaul, sonner, React Aria and Headless UI everywhere, and `@ui-sdk/react/<part>` outside `ui/`.
+
+- **Interaction is UI SDK's, not ours.**
+  A primitive in `ui/` is a UI SDK part with our look.
+  It holds design tokens, and CSS on `data-slot` and on the state attributes that the part writes (§ Behavior layer).
+  It adds no keyboard handler, focus move, ARIA state or interactive role of its own.
+  Product code keeps the geometry, the words, the permissions and the business rules.
+  When no UI SDK component fits, compose `@ui-sdk/core` behaviors with `definePrimitive`.
+  Do not write the handlers by hand.
+
+  Check: `hephaestus/owned-interaction` counts the keyboard handlers, focus moves, ARIA state and interactive roles in each file of `src/`.
+  `tools/owned-interaction-baseline.json` records the count that each file can keep.
+  The baseline equals the code and only shrinks. When you remove interaction code, lower the entry of the file.
+  `node scripts/owned-interaction-ledger.ts` prints the baseline per directory.
 
 - **A color role that a component restates for dark mode is a missing token or variant.**
   Use the theme's `highlight-wash` and `success-wash` roles for tinted surfaces.

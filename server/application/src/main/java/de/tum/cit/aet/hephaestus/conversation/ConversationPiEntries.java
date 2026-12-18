@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -133,39 +136,18 @@ final class ConversationPiEntries {
         return String.join("\n\n", paragraphs);
     }
 
-    /**
-     * The link tool calls in {@code appended}, one turn's entries, whose tool result is no error: the calls whose words the app
-     * shows ({@link ConversationEntryRepository#SUCCEEDED_LINK_RESULT} reads the same results). A turn's end appends a call
-     * and its result together.
-     */
-    static Set<ShownCall> succeededLinkCalls(UUID turnId, List<JsonNode> appended) {
-        Set<ShownCall> succeeded = new HashSet<>();
-        for (JsonNode piEntry : appended) {
-            JsonNode message = piEntry.path("message");
-            String tool = message.path("toolName").asString("");
-            if ("toolResult".equals(message.path("role").asString(""))
-                    && LinkKind.of(tool) != null
-                    && !message.path("isError").asBoolean(false)) {
-                succeeded.add(new ShownCall(turnId, message.path("toolCallId").asString(""), tool));
+    /** The first message that showed each piece of feedback, in call order, for receipts and Slack admission. */
+    static Map<UUID, UUID> shownFeedback(UUID turnId, List<ConversationEntry> messages, Set<ShownCall> succeeded) {
+        Map<UUID, UUID> shown = new LinkedHashMap<>();
+        for (ConversationEntry message : messages) {
+            if (message.isRedacted()) continue;
+            for (Link link : links(message.getPayload())) {
+                if (link.kind() == LinkKind.FEEDBACK && succeeded.contains(link.in(turnId))) {
+                    shown.putIfAbsent(link.id(), message.getId());
+                }
             }
         }
-        return succeeded;
-    }
-
-    /**
-     * The words the app shows for a Hephaestus message: its text, then the {@code text} of each link call in
-     * {@code succeeded}, in call order. Thinking, other tool calls and tool results stay out.
-     */
-    static String searchText(JsonNode piEntry, UUID turnId, Set<ShownCall> succeeded) {
-        List<String> words = new ArrayList<>();
-        String text = text(piEntry);
-        if (!text.isEmpty()) {
-            words.add(text);
-        }
-        links(piEntry).stream()
-                .filter(link -> succeeded.contains(link.in(turnId)))
-                .forEach(link -> words.add(link.text()));
-        return String.join("\n\n", words);
+        return Collections.unmodifiableMap(shown);
     }
 
     /**
