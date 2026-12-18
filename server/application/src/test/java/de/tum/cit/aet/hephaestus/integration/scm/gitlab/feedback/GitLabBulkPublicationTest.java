@@ -8,6 +8,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.integration.core.conformance.InlineFeedbackContract;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
@@ -22,17 +24,39 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class GitLabBulkPublicationTest extends BaseUnitTest {
+public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFeedbackContract {
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public Scenario inlineScenario(ScmFeedbackTargetResolver targets) {
+        return new Scenario(
+                writerFor(targets),
+                TARGET,
+                publication(),
+                "group/project",
+                "https://gitlab.example",
+                new ConnectionConfig.GitLabConfig("https://gitlab.example", 42L, null, Set.of(), null),
+                () -> provider.threads()
+                        .on(ScriptedGitLabNotes.mergeRequest(42))
+                        .size());
+    }
+
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
             new IntegrationRef(IntegrationKind.GITLAB, 1L, null), "group/project!42", "c".repeat(40));
@@ -42,16 +66,20 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
     private final GitLabDiffVersionReader versions = mock(GitLabDiffVersionReader.class);
     private GitLabLineNoteWriter writer;
 
-    @BeforeEach
-    void setUp() {
-        writer = new GitLabLineNoteWriter(
+    private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets) {
+        return new GitLabLineNoteWriter(
                 provider.provider(),
                 new GitLabNotesApi(provider.provider(), () -> provider.rest(), tokens, guard),
                 tokens,
                 guard,
-                ScmFeedbackFixtures.resolver(),
+                targets,
                 versions,
                 ScmFeedbackFixtures.formatter());
+    }
+
+    @BeforeEach
+    void setUp() {
+        writer = writerFor(ScmFeedbackFixtures.resolver());
         lenient().when(tokens.resolveServerUrl(1L)).thenReturn("https://gitlab.example");
         lenient().when(tokens.getAccessToken(1L)).thenReturn("test-token");
         lenient().when(versions.read(eq(1L), any(), any())).thenReturn(GitLabDiffPositionsTest.VERSION);
@@ -451,7 +479,8 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
 
     private static String delivered(String text, String key) {
         return text + "\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n"
-                + "<sub>AI-generated feedback. Answer or disagree in [Hephaestus](https://hephaestus.example/w/team/feedback/"
+                + "<sub>AI-generated feedback. Answer or disagree in"
+                + " [Hephaestus](https://hephaestus.example/w/team/feedback/"
                 + TARGET.item().itemId() + ").</sub>\n"
                 + "<sub>[Why you see this and how to stop"
                 + " it](https://hephaestus.example/settings#practice-feedback)</sub>\n\n"

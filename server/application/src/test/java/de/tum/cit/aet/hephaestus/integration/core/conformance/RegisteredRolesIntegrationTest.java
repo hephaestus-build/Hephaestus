@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.Capability;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
@@ -39,7 +40,9 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCoverEachRegisteredRoleAndRejectUndeclaredWriters() throws ReflectiveOperationException {
-        var suites = discoverSuites();
+        var suites =
+                discoverSuites(IntegrationManifestContractTest.class, getClass().getPackageName());
+        var inline = discoverSuites(InlineFeedbackContract.class, "de.tum.cit.aet.hephaestus.integration");
         assertThat(registry.registeredKinds()).containsExactlyInAnyOrder(IntegrationKind.values());
         for (var kind : registry.registeredKinds()) {
             var registered = registry.manifestFor(kind).orElseThrow();
@@ -51,14 +54,28 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
             var suite = matches.getFirst();
             // The test fixture enables optional roles even when the running profile does not install their beans.
             var enabled = suite.manifest();
+            if (kind.family() != IntegrationFamily.SUBMISSION
+                    || !enabled.declaredCapabilities().isEmpty()) {
+                assertThat(enabled.enabled())
+                        .as("enabled contract fixture for %s", kind)
+                        .isTrue();
+            }
             assertThat(enabled.declaredCapabilities()).containsAll(registered.declaredCapabilities());
             for (var role : enabled.declaredCapabilities()) {
-                var required = switch (role) {
-                    case WEBHOOK_INGEST -> EventIntakeContract.class;
-                    case TOKEN_REFRESH -> TokenRefreshContract.class;
-                    case FEEDBACK_DELIVERY, INLINE_FEEDBACK -> ScmManifestContractTest.class;
-                };
-                assertThat(suite).as("%s contract for %s", role, kind).isInstanceOf(required);
+                switch (role) {
+                    case WEBHOOK_INGEST ->
+                        assertThat(suite).as("events for %s", kind).isInstanceOf(EventIntakeContract.class);
+                    case TOKEN_REFRESH ->
+                        assertThat(suite).as("tokens for %s", kind).isInstanceOf(TokenRefreshContract.class);
+                    case FEEDBACK_DELIVERY ->
+                        assertThat(suite).as("delivery for %s", kind).isInstanceOf(ScmManifestContractTest.class);
+                    case INLINE_FEEDBACK ->
+                        assertThat(inline)
+                                .filteredOn(test -> test.kind() == kind)
+                                .as("inline publication contract for %s", kind)
+                                .hasSize(1);
+                    default -> throw new AssertionError("Missing contract for " + role);
+                }
             }
             if (!enabled.reviewContribution().observes().isEmpty()) {
                 assertThat(suite).as("item reads for %s", kind).isInstanceOf(ItemReadContractTest.class);
@@ -93,12 +110,11 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private static List<IntegrationManifestContractTest> discoverSuites() throws ReflectiveOperationException {
-        var base = IntegrationManifestContractTest.class;
+    private static <T> List<T> discoverSuites(Class<T> base, String root) throws ReflectiveOperationException {
         var scan = new ClassPathScanningCandidateComponentProvider(false);
         scan.addIncludeFilter(new AssignableTypeFilter(base));
-        var contracts = new ArrayList<IntegrationManifestContractTest>();
-        for (var candidate : scan.findCandidateComponents(base.getPackageName())) {
+        var contracts = new ArrayList<T>();
+        for (var candidate : scan.findCandidateComponents(root)) {
             var type = ClassUtils.resolveClassName(Objects.requireNonNull(candidate.getBeanClassName()), null);
             contracts.add(type.asSubclass(base).getDeclaredConstructor().newInstance());
         }
