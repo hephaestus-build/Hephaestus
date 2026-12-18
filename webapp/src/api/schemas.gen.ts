@@ -7811,6 +7811,11 @@ export const LlmModelSchema = {
 			type: "string",
 			description: "Unique slug within the connection",
 		},
+		toolChoiceTestError: {
+			$ref: "#/components/schemas/ToolChoiceTestError",
+			description:
+				"Why the tool-choice test that this save ran did not finish; null when it finished or none ran",
+		},
 		updatedAt: {
 			type: "string",
 			format: "date-time",
@@ -7846,6 +7851,10 @@ export const LlmModelCapabilitiesSchema = {
 	type: "object",
 	description: "A synthetic probe result, not a claim about the quality of the model's answers.",
 	properties: {
+		error: {
+			$ref: "#/components/schemas/ToolChoiceTestError",
+			description: "Why the test did not finish; null when it finished",
+		},
 		forcedToolChoice: {
 			type: "boolean",
 			description: "forced_tool_choice; null when the probe could not establish support",
@@ -21082,6 +21091,12 @@ export const TimeBucketSizeSchema = {
 	enum: ["DAY", "WEEK", "MONTH"],
 } as const;
 
+export const ToolChoiceTestErrorSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["PROBE_UNAVAILABLE", "BUDGET", "AUTH", "TIMEOUT", "PROVIDER_ERROR", "NO_CALL"],
+} as const;
+
 export const TotalCountSchema = {
 	type: "object",
 	description: "How many rows match",
@@ -23404,6 +23419,11 @@ export const WorkspaceLlmModelSchema = {
 		slug: {
 			type: "string",
 			description: "Unique slug within the workspace",
+		},
+		toolChoiceTestError: {
+			$ref: "#/components/schemas/ToolChoiceTestError",
+			description:
+				"Why the tool-choice test that this save ran did not finish; null when it finished or none ran",
 		},
 		updatedAt: {
 			type: "string",

@@ -91,8 +91,17 @@ public record WorkspaceLlmModelDTO(
         @Schema(
                 description =
                         "The instance pool whose capacity the model's calls share; only an instance admin sets it")
-        LlmCallPoolMembershipDTO callPool) {
-    public static WorkspaceLlmModelDTO from(WorkspaceLlmModel model, @Nullable LlmCallPool callPool) {
+        LlmCallPoolMembershipDTO callPool,
+
+        @Nullable
+        @Schema(
+                description =
+                        "Why the tool-choice test that this save ran did not finish; null when it finished or none ran")
+        ToolChoiceTestError toolChoiceTestError) {
+    public static WorkspaceLlmModelDTO from(
+            WorkspaceLlmModel model,
+            @Nullable LlmCallPool callPool,
+            @Nullable ToolChoiceTestError toolChoiceTestError) {
         return new WorkspaceLlmModelDTO(
                 model.getId(),
                 model.getConnection().getId(),
@@ -120,6 +129,7 @@ public record WorkspaceLlmModelDTO(
                 model.getPriceNote(),
                 model.getCreatedAt(),
                 model.getUpdatedAt(),
-                callPool == null ? null : LlmCallPoolMembershipDTO.from(callPool));
+                callPool == null ? null : LlmCallPoolMembershipDTO.from(callPool),
+                toolChoiceTestError);
     }
 }
