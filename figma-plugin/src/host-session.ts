@@ -1,6 +1,7 @@
 import { createClient } from "./api/client/index.ts";
 import {
 	createHostPairing,
+	getHostNodeFeedback,
 	getHostReview,
 	getHostTeam,
 	listHostTeams,
@@ -11,6 +12,7 @@ import {
 	submitHostVersion,
 } from "./api/sdk.gen.ts";
 import type {
+	HostNodeFeedback,
 	HostReview,
 	HostReviewStarted,
 	HostSessionRefresh,
@@ -175,6 +177,15 @@ function isObservation(value: unknown) {
 		value.citations.every((citation) => isRecord(citation) && isOptionalText(citation.label))
 	);
 }
+
+const isNodeFeedback = (value: unknown): value is HostNodeFeedback =>
+	isRecord(value) &&
+	(value.latest === undefined ||
+		(isRecord(value.latest) &&
+			isText(value.latest.workspaceSlug) &&
+			isText(value.latest.teamId) &&
+			isNumber(value.latest.itemId) &&
+			isText(value.latest.reviewId)));
 
 const isReview = (value: unknown): value is HostReview =>
 	isRecord(value) &&
@@ -942,6 +953,13 @@ export function createHostSession({
 		);
 	}
 
+	/** The latest review of work that held the node, of all that the member may read. */
+	async function findNodeFeedback(node: string) {
+		return ask(isNodeFeedback, async (auth, signal) =>
+			getHostNodeFeedback({ client, auth, signal, query: { node } }),
+		);
+	}
+
 	async function logout() {
 		const saved = tokens;
 		if (!saved || !hasConnection()) {
@@ -983,6 +1001,7 @@ export function createHostSession({
 		submitVersion,
 		requestReview,
 		readReview,
+		findNodeFeedback,
 		logout,
 	};
 }

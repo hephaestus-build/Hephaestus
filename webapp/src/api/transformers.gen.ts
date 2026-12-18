@@ -75,6 +75,7 @@ import type {
 	GetDataExportStatusResponse,
 	GetFeedbackCardResponse,
 	GetFirstAgreementResponse,
+	GetHostNodeFeedbackResponse,
 	GetHostPairingResponse,
 	GetHostReviewResponse,
 	GetHostTeamResponse,
@@ -861,6 +862,25 @@ export const refreshHostSessionResponseTransformer = async (
 	data: any,
 ): Promise<RefreshHostSessionResponse> => {
 	data = hostSessionRefreshSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostNodeReviewSchemaResponseTransformer = (data: any) => {
+	data.requestedAt = new Date(data.requestedAt);
+	return data;
+};
+
+const hostNodeFeedbackSchemaResponseTransformer = (data: any) => {
+	if (data.latest) {
+		data.latest = hostNodeReviewSchemaResponseTransformer(data.latest);
+	}
+	return data;
+};
+
+export const getHostNodeFeedbackResponseTransformer = async (
+	data: any,
+): Promise<GetHostNodeFeedbackResponse> => {
+	data = hostNodeFeedbackSchemaResponseTransformer(data);
 	return data;
 };
 

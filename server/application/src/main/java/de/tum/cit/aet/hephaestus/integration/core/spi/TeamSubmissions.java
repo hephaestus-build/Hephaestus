@@ -37,6 +37,12 @@ public interface TeamSubmissions {
     List<Item> items(Sender sender);
 
     /**
+     * The items of {@link #items} with an available version that holds the element, such as the Figma node that a member
+     * selected. Element ids repeat across files, so an item of another file can match too.
+     */
+    List<Item> itemsWithElement(Sender sender, String elementId);
+
+    /**
      * Reads the work as {@link #submit} would and stores nothing. The sender sees in the answer all that a submit of the
      * same draft stores.
      */

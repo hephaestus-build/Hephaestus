@@ -174,6 +174,7 @@ export { getFeedbackCard } from "./sdk/getFeedbackCard.gen.js";
 export { getFeedbackModeRollup } from "./sdk/getFeedbackModeRollup.gen.js";
 export { getFirstAgreement } from "./sdk/getFirstAgreement.gen.js";
 export { getGitLabRepositorySelection } from "./sdk/getGitLabRepositorySelection.gen.js";
+export { getHostNodeFeedback } from "./sdk/getHostNodeFeedback.gen.js";
 export { getHostPairing } from "./sdk/getHostPairing.gen.js";
 export { getHostReview } from "./sdk/getHostReview.gen.js";
 export { getHostTeam } from "./sdk/getHostTeam.gen.js";

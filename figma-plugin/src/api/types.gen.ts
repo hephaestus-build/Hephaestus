@@ -31,6 +31,27 @@ export type CreateHostPairingRequest = {
 };
 
 /**
+ * The latest review that the session's account may read of work that held one editor node
+ */
+export type HostNodeFeedback = {
+	/**
+	 * Absent where no such review exists and where the account may read none: the two answers are the same.
+	 */
+	latest?: HostNodeReview;
+};
+
+/**
+ * The review, with the team and the item that a host opens it under.
+ */
+export type HostNodeReview = {
+	itemId: number;
+	requestedAt: string;
+	reviewId: string;
+	teamId: string;
+	workspaceSlug: string;
+};
+
+/**
  * An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never
  * by the node that the editor holds now, which may have changed or gone.
  */
@@ -610,6 +631,41 @@ export type ListHostTeamsResponses = {
 };
 
 export type ListHostTeamsResponse = ListHostTeamsResponses[keyof ListHostTeamsResponses];
+
+export type GetHostNodeFeedbackData = {
+	body?: never;
+	path?: never;
+	query: {
+		/**
+		 * The element id of the node, such as a Figma node id
+		 */
+		node: string;
+	};
+	url: "/host/teams/latest-review";
+};
+
+export type GetHostNodeFeedbackErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostNodeFeedbackError = GetHostNodeFeedbackErrors[keyof GetHostNodeFeedbackErrors];
+
+export type GetHostNodeFeedbackResponses = {
+	/**
+	 * OK
+	 */
+	200: HostNodeFeedback;
+};
+
+export type GetHostNodeFeedbackResponse =
+	GetHostNodeFeedbackResponses[keyof GetHostNodeFeedbackResponses];
 
 export type GetHostTeamData = {
 	body?: never;

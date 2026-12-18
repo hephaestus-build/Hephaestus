@@ -170,6 +170,8 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
   session, the account, that the workspace is active, and the current membership of the team and its
   workspace (`HostSessionAuthenticator`). A failed check or an old slug answers 404, an ended session 401.
   `GET /api/host/teams` lists the account's team projects across workspaces.
+  `GET /api/host/teams/latest-review?node=…` reads the latest review of a node in those teams, each team under its
+  own workspace and its review read. It answers no review, not 404, where the account may read none.
 - **Grace of 60 seconds.** The secret that the last refresh replaced answers `200` with an access token
   only: no new refresh secret, no rotation. That token's `issued_jwt` row has no refresh hash, and the
   next rotation revokes it. `auth.client_session.rotation_grace` counts each such answer. After the grace,

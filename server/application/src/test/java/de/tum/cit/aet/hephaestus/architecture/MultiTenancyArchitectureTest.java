@@ -355,7 +355,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             TurnContextController.class,
             // The editor host session (ADR 0175): the account's own team projects across workspaces, so the host can
             // choose one. A route of one team is under its workspace (WorkspaceHostTeamController;
-            // HostClientSessionIntegrationTest).
+            // HostClientSessionIntegrationTest). The latest review of a node reads each of those teams under its own
+            // workspace and the team's review guard (HostReviewControllerIntegrationTest).
             HostTeamController.class,
             // A pairing request precedes any account, team and workspace; the caller's own read, approval and refusal
             // name none (HostPairingIntegrationTest).

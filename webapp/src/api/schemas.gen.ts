@@ -6023,6 +6023,46 @@ export const HostCoverageSchema = {
 	],
 } as const;
 
+export const HostNodeFeedbackSchema = {
+	type: "object",
+	description:
+		"The latest review that the session's account may read of work that held one editor node",
+	properties: {
+		latest: {
+			$ref: "#/components/schemas/HostNodeReview",
+			description:
+				"Absent where no such review exists and where the account may read none: the two answers are the same.",
+		},
+	},
+} as const;
+
+export const HostNodeReviewSchema = {
+	type: "object",
+	description: "The review, with the team and the item that a host opens it under.",
+	properties: {
+		itemId: {
+			type: "integer",
+			format: "int64",
+		},
+		requestedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		teamId: {
+			type: "string",
+			format: "uuid",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+	required: ["itemId", "requestedAt", "reviewId", "teamId", "workspaceSlug"],
+} as const;
+
 export const HostObservationCitationSchema = {
 	type: "object",
 	description:

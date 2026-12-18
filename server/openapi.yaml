@@ -4529,6 +4529,45 @@ paths:
       summary: List the team projects this session may act for
       tags:
       - Host
+  /host/teams/latest-review:
+    get:
+      description: "Of the teams that the team list answers, each item whose available\
+        \ version holds the node as an element. Of those items, the latest review\
+        \ that the item's team read names, the one asked for last. The answer has\
+        \ no review where none exists and where the account may read none, so it never\
+        \ tells whether another team's review exists."
+      operationId: getHostNodeFeedback
+      parameters:
+      - description: "The element id of the node, such as a Figma node id"
+        in: query
+        name: node
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostNodeFeedback"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Find the latest review of work that held an editor node
+      tags:
+      - Host
   /identity-providers:
     get:
       operationId: listIdentityProviders
@@ -26653,6 +26692,39 @@ components:
           truncatedReads:
             type: integer
             format: int32
+    HostNodeFeedback:
+      type: object
+      description: The latest review that the session's account may read of work that
+        held one editor node
+      properties:
+        latest:
+          $ref: "#/components/schemas/HostNodeReview"
+          description: "Absent where no such review exists and where the account may\
+            \ read none: the two answers are the same."
+    HostNodeReview:
+      type: object
+      description: "The review, with the team and the item that a host opens it under."
+      properties:
+        itemId:
+          type: integer
+          format: int64
+        requestedAt:
+          type: string
+          format: date-time
+        reviewId:
+          type: string
+          format: uuid
+        teamId:
+          type: string
+          format: uuid
+        workspaceSlug:
+          type: string
+      required:
+      - itemId
+      - requestedAt
+      - reviewId
+      - teamId
+      - workspaceSlug
     HostObservationCitation:
       type: object
       description: |-

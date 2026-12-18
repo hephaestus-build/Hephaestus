@@ -293,7 +293,9 @@ public class SecurityConfig {
                     for (var method : List.of(HttpMethod.GET, HttpMethod.HEAD)) {
                         requests.requestMatchers(api.matcher(method, "/host/teams"), api.matcher(method, team))
                                 .hasAuthority(HostScope.SUBMIT.authority());
-                        requests.requestMatchers(api.matcher(method, team + "/reviews/{reviewId}"))
+                        requests.requestMatchers(
+                                        api.matcher(method, "/host/teams/latest-review"),
+                                        api.matcher(method, team + "/reviews/{reviewId}"))
                                 .hasAuthority(HostScope.READ_FEEDBACK.authority());
                     }
                     requests.requestMatchers(

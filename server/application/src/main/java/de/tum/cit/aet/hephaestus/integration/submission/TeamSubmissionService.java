@@ -105,6 +105,20 @@ class TeamSubmissionService implements TeamSubmissions {
     @Override
     @Transactional(readOnly = true)
     public List<Item> items(Sender sender) {
+        return readableItems(sender);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Item> itemsWithElement(Sender sender, String elementId) {
+        var items = readableItems(sender);
+        if (items.isEmpty()) return List.of();
+        var holding = Set.copyOf(store.findItemIdsWithElement(sender.workspaceId(), sender.teamId(), elementId));
+        return items.stream().filter(item -> holding.contains(item.itemId())).toList();
+    }
+
+    /** The items that {@link #items} lists, in the caller's transaction. */
+    private List<Item> readableItems(Sender sender) {
         requireCurrentMember(sender);
         var rows = store.findItems(sender.workspaceId(), sender.teamId());
         var attributionRead = attribution.check(

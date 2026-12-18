@@ -472,6 +472,9 @@ import type {
 	GetGitLabRepositorySelectionData,
 	GetGitLabRepositorySelectionErrors,
 	GetGitLabRepositorySelectionResponses,
+	GetHostNodeFeedbackData,
+	GetHostNodeFeedbackErrors,
+	GetHostNodeFeedbackResponses,
 	GetHostPairingData,
 	GetHostPairingErrors,
 	GetHostPairingResponses,
@@ -4193,6 +4196,30 @@ export const listHostTeams = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/host/teams",
+		...options,
+	});
+
+/**
+ * Find the latest review of work that held an editor node
+ *
+ * Of the teams that the team list answers, each item whose available version holds the node as an element. Of those items, the latest review that the item's team read names, the one asked for last. The answer has no review where none exists and where the account may read none, so it never tells whether another team's review exists.
+ */
+export const getHostNodeFeedback = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostNodeFeedbackData, ThrowOnError>,
+): RequestResult<GetHostNodeFeedbackResponses, GetHostNodeFeedbackErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetHostNodeFeedbackResponses,
+		GetHostNodeFeedbackErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/host/teams/latest-review",
 		...options,
 	});
 

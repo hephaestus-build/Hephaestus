@@ -67,8 +67,9 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 After Hephaestus starts a review of a section, a frame or a table, that item carries the **Hephaestus feedback** button.
 Everyone who selects it sees the button in Figma's relaunch bar, which is the same for every person.
 Choose it to open the plugin on that selection.
-On the device that asked for the review, the panel also opens the latest feedback of that work.
-On any other device, choose your team and the work, and then **Show latest feedback**.
+After you connect, the panel opens the latest feedback on work that held this item, if you may read it.
+Every member of the team that sent the work gets the same feedback, on any device.
+If you may read no such feedback, the panel shows your selection. It does not tell whether other people have feedback on the item.
 The button holds only a command name, so the file holds no team, review or feedback.
 Figma lets a person remove a relaunch button from the item. The plugin has no control of its own for that.
 
@@ -98,8 +99,13 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
 - The only thing the plugin writes into a file is the **Hephaestus feedback** relaunch button, on the item that a review was for.
   It holds the command name and an empty description: no team, token, review or feedback text, which everyone on the board can read.
-  Figma's client storage on the device that asked for the review keeps which work the item belongs to.
+  The plugin keeps no link from the item to its work, on the device or in the file.
   A node that cannot hold the button, or a refusal by Figma, leaves the review as it is.
+- The button sends the node ID to `GET /api/host/teams/latest-review`.
+  Hephaestus looks in each team that the session may act for, in the team's own workspace.
+  It answers the latest review of an item whose available version holds that node, and only one that the team's review read lets the member read.
+  The answer for no review is the same as for a review that the member may not read.
+  Node IDs repeat across files, so the answer can be the review of another file that holds a node with the same ID.
 
 ## Generated client
 

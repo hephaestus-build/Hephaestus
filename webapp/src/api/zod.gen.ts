@@ -1653,6 +1653,24 @@ export const zGroupRef = z.object({
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
 
 /**
+ * The review, with the team and the item that a host opens it under.
+ */
+export const zHostNodeReview = z.object({
+	itemId: z.int(),
+	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reviewId: z.uuid(),
+	teamId: z.uuid(),
+	workspaceSlug: z.string(),
+});
+
+/**
+ * The latest review that the session's account may read of work that held one editor node
+ */
+export const zHostNodeFeedback = z.object({
+	latest: zHostNodeReview.optional(),
+});
+
+/**
  * An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never
  * by the node that the editor holds now, which may have changed or gone.
  */

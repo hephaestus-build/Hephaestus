@@ -3,6 +3,7 @@ import { mock, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import type {
+	HostNodeFeedback,
 	HostReview,
 	HostSubmitRequest,
 	HostTeam,
@@ -101,6 +102,9 @@ function setup() {
 		),
 		readReview: mock.fn(
 			async (_team: unknown, _reviewId: string) => ok(review) as Answer<HostReview> | undefined,
+		),
+		findNodeFeedback: mock.fn(
+			async (_node: string) => ok({}) as Answer<HostNodeFeedback> | undefined,
 		),
 	};
 	const reloadTeams = mock.fn();
@@ -881,7 +885,7 @@ await test("a created review names the node it was for, once, and a refused one 
 	await h.flow.retry();
 	assert.deepEqual(
 		h.reviewed.mock.calls.map((call) => call.arguments),
-		[[{ node: "1:9", workspaceSlug: "autumn", teamId: "team-1", itemId: 7 }]],
+		[[{ node: "1:9" }]],
 	);
 });
 
@@ -893,36 +897,59 @@ await test("a preview that is not one section, frame or table names no node", as
 	assert.equal(h.reviewed.mock.callCount(), 0);
 });
 
-await test("the file's button opens the latest feedback of its item, also before the teams arrive", async () => {
+const nodeReview = {
+	workspaceSlug: "autumn",
+	teamId: "team-1",
+	itemId: 7,
+	reviewId: "r-5",
+	requestedAt: "2026-12-11T09:00:00Z",
+};
+
+await test("the file's button asks Hephaestus for the node's feedback once connected, and opens it", async () => {
 	const h = setup();
-	h.session.getTeam.mock.mockImplementation(async () =>
-		ok(detail([{ ...board, latestReview }, untitled])),
-	);
-	h.flow.showFeedback({ workspaceSlug: "autumn", teamId: "team-1", itemId: 7 });
+	h.session.findNodeFeedback.mock.mockImplementation(async () => ok({ latest: nodeReview }));
+	h.flow.showFeedback("1:9");
 	await setImmediate();
-	assert.equal(h.session.getTeam.mock.callCount(), 0);
+	assert.equal(h.session.findNodeFeedback.mock.callCount(), 0);
 	h.flow.setTeams([team, other]);
 	await setImmediate();
-	assert.equal(h.flow.view().team !== "", true);
+	await setImmediate();
+	assert.deepEqual(h.session.findNodeFeedback.mock.calls[0]?.arguments, ["1:9"]);
+	assert.equal(
+		h.flow.view().team,
+		h.flow.view().teams.find(({ label }) => label.startsWith("Studio"))?.value,
+	);
 	assert.equal(h.flow.view().target, "7");
-	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-9"]);
+	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-5"]);
 	assert.equal(h.session.submitVersion.mock.callCount(), 0);
 });
 
-await test("the file's button changes nothing when its team, item or review is gone", async () => {
+await test("the file's button leaves the panel on the selection, and says nothing, without feedback to open", async () => {
 	const h = setup();
-	h.session.getTeam.mock.mockImplementation(async () =>
-		ok(detail([{ ...board, latestReview }, untitled])),
-	);
 	await ready(h, [other]);
-	h.flow.showFeedback({ workspaceSlug: "autumn", teamId: "team-1", itemId: 7 });
+	const answers: (Answer<HostNodeFeedback> | undefined)[] = [
+		ok({}),
+		refused({ status: 0 }),
+		refused({ status: 429, retryAfterMs: 1000 }),
+		ok({ latest: nodeReview }),
+		ok({ latest: { ...nodeReview, workspaceSlug: "winter", teamId: "team-2", itemId: 99 } }),
+	];
+	for (const answer of answers) {
+		h.session.findNodeFeedback.mock.mockImplementationOnce(async () => answer);
+		h.flow.showFeedback("1:9");
+		await setImmediate();
+		await setImmediate();
+	}
+	h.session.findNodeFeedback.mock.mockImplementationOnce(async () => {
+		throw new Error("offline");
+	});
+	h.flow.showFeedback("1:9");
 	await setImmediate();
-	h.flow.showFeedback({ workspaceSlug: "winter", teamId: "team-2", itemId: 99 });
-	await setImmediate();
-	h.flow.showFeedback({ workspaceSlug: "winter", teamId: "team-2", itemId: 8 });
-	await setImmediate();
+	assert.equal(h.session.findNodeFeedback.mock.callCount(), answers.length + 1);
 	assert.equal(h.session.readReview.mock.callCount(), 0);
 	assert.equal(h.flow.view().target, "new");
+	assert.equal(h.flow.view().message, "");
+	assert.deepEqual(h.flow.view().result, []);
 });
 
 await test("a request key is a version 4 UUID from Web Crypto's random bytes", () => {

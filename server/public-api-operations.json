@@ -429,6 +429,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /host/teams/latest-review",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /identity-providers",
 		"access": "public",
 		"callers": [

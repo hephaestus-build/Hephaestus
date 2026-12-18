@@ -46,6 +46,18 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
             @Param("teamId") UUID teamId,
             @Param("versionIds") Collection<UUID> versionIds);
 
+    /** The team's standing items with an available version whose snapshot holds the element. */
+    @NativeQuery("""
+            SELECT DISTINCT i.id FROM team_item i
+            JOIN team_item_version v ON v.item_id = i.id AND v.workspace_id = i.workspace_id
+            JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id
+            JOIN team_element e ON e.snapshot_id = s.id AND e.workspace_id = s.workspace_id
+            WHERE i.workspace_id = :workspaceId AND i.team_id = :teamId AND i.removed_at IS NULL
+              AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp() AND e.element_id = :elementId
+            """)
+    List<Long> findItemIdsWithElement(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("elementId") String elementId);
+
     /** The kind of the team's standing item; empty for any other id. */
     @NativeQuery("SELECT kind FROM team_item WHERE workspace_id = :workspaceId AND team_id = :teamId"
             + " AND id = :itemId AND removed_at IS NULL")

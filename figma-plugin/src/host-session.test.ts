@@ -25,6 +25,7 @@ loader.deregister();
 const origin = "https://example.test";
 const route = {
 	list: "/api/host/teams",
+	nodeFeedback: "/api/host/teams/latest-review",
 	refresh: "/api/host/session/refresh",
 	logout: "/api/host/session/logout",
 	pair: "/api/host/pairings",
@@ -132,7 +133,10 @@ function harness(
 			requests.push({ path, time, origin: url.origin });
 			assert.equal(request.credentials, "omit");
 			assert.equal(request.redirect, "error");
-			assert.equal(url.search, "");
+			// Only the node's feedback is read by a query.
+			if (path !== route.nodeFeedback) {
+				assert.equal(url.search, "");
+			}
 			if (path === route.refresh) {
 				refreshBodies.push(await request.clone().json());
 			}
@@ -1750,6 +1754,32 @@ await test("the team read returns the items and refuses an answer that is not a 
 	assert.deepEqual(await session.getTeam(team), { ok: true, value: { ...team, items: [item] } });
 	await assert.rejects(session.getTeam(team), /expected response/u);
 	await assert.rejects(session.getTeam(team), /expected response/u);
+});
+
+await test("the node's feedback names the node in the query and refuses an answer of another shape", async () => {
+	const latest = {
+		workspaceSlug: "autumn-course",
+		teamId: "team-1",
+		itemId: 7,
+		reviewId,
+		requestedAt: "2026-12-10T12:00:00Z",
+	};
+	const answers = [{ latest }, {}, { latest: { ...latest, itemId: "7" } }, { latest: "r-1" }];
+	const searches: string[] = [];
+	const { session, pair, requests } = harness((_path, request) => {
+		searches.push(new URL(request.url).search);
+		return Response.json(answers.shift());
+	});
+	await pair();
+	assert.deepEqual(await session.findNodeFeedback("12:34"), { ok: true, value: { latest } });
+	assert.deepEqual(await session.findNodeFeedback("12:34"), { ok: true, value: {} });
+	await assert.rejects(session.findNodeFeedback("12:34"), /expected response/u);
+	await assert.rejects(session.findNodeFeedback("12:34"), /expected response/u);
+	assert.deepEqual(
+		searches,
+		Array.from({ length: 4 }, () => "?node=12%3A34"),
+	);
+	assert.deepEqual(requests.filter(({ path }) => path === route.nodeFeedback).length, 4);
 });
 
 await test("a submission sends the draft with its request key and returns the stored version", async () => {

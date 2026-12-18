@@ -1,20 +1,14 @@
 import type { PreviewDocuments } from "./previewer.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 
-/** Where the feedback of a reviewed node lives. It stays on the device of the member who asked for the review. */
-export interface FeedbackLink {
-	workspaceSlug: string;
-	teamId: string;
-	itemId: number;
-}
-
 export type ShowResult = "shown" | "partial" | "missing" | "failed" | "cancelled";
 
 /** What the plugin's main thread tells the panel. A preview stays in the panel: nothing leaves the file. */
 export type MainMessage =
 	| { type: "shown"; id: number; result: ShowResult }
 	| { type: "selection"; summary: SelectionSummary }
-	| { type: "feedback"; link: FeedbackLink }
+	/** The node's relaunch button opened the plugin. The panel asks Hephaestus for the node's latest feedback. */
+	| { type: "relaunched"; node: string }
 	| {
 			type: "preview";
 			result: ({ kind: "DOCUMENT"; root?: string } & PreviewDocuments) | { kind: "NOT_FIGJAM" };
@@ -43,7 +37,7 @@ export function panelSize(value: unknown) {
 
 export type UiMessage =
 	| { type: "show"; id: number; nodes: string[] }
-	| ({ type: "reviewed"; node: string } & FeedbackLink)
+	| { type: "reviewed"; node: string }
 	| PreviewRequest
 	| ({ type: "resize"; save: boolean } & typeof DEFAULT_SIZE);
 
@@ -103,25 +97,6 @@ function parsePreview(value: object): PreviewRequest | undefined {
 		: { type: "preview", excluded: ids, headers };
 }
 
-/** The link is read back from client storage too, so the same check guards both. */
-export function parseLink(value: unknown): FeedbackLink | undefined {
-	if (
-		typeof value !== "object" ||
-		value === null ||
-		!("workspaceSlug" in value && "teamId" in value && "itemId" in value)
-	) {
-		return undefined;
-	}
-	const { workspaceSlug, teamId, itemId } = value;
-	return isId(workspaceSlug) &&
-		isId(teamId) &&
-		typeof itemId === "number" &&
-		Number.isSafeInteger(itemId) &&
-		itemId > 0
-		? { workspaceSlug, teamId, itemId }
-		: undefined;
-}
-
 function parseShow(id: unknown, nodes: unknown): UiMessage | undefined {
 	if (
 		typeof id !== "number" ||
@@ -155,9 +130,8 @@ export function parseUiMessage(value: unknown): UiMessage | undefined {
 		const size = panelSize(value);
 		return size && { type: "resize", ...size, save: value.save };
 	}
-	if (value.type === "reviewed" && keys === 5 && "node" in value && isId(value.node)) {
-		const link = parseLink(value);
-		return link && { type: "reviewed", node: value.node, ...link };
+	if (value.type === "reviewed" && keys === 2 && "node" in value && isId(value.node)) {
+		return { type: "reviewed", node: value.node };
 	}
 	return undefined;
 }

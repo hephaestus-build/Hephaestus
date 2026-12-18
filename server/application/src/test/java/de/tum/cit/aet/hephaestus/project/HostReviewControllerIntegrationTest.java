@@ -628,6 +628,91 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldFindTheLatestReviewOfWorkThatHeldTheNodeForEveryMemberOfTheTeam() {
+        offer();
+        var first = submit(session.accessToken(), team, null, draft("7:1"));
+        started(first.versionId());
+        var second = submit(session.accessToken(), team, null, draft("7:1"));
+        var latest = started(second.versionId());
+        // Asked for last, but of work that held another node.
+        var other = submit(session.accessToken(), team, null, draft("8:1"));
+        var otherReview = started(other.versionId());
+        String teammateCookie = host.signIn("host-teammate");
+        long teammate = McpAuthorizationFlow.accountId(teammateCookie);
+        memberships.createMembership(course, teammate, WorkspaceRole.MEMBER);
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                workspace(),
+                team,
+                teammate);
+        var expected = json(Map.of(
+                "latest",
+                Map.of(
+                        "workspaceSlug", course.getWorkspaceSlug(),
+                        "teamId", team,
+                        "itemId", second.itemId(),
+                        "reviewId", latest.reviewId(),
+                        "requestedAt", stored("SELECT created_at FROM review WHERE id = ?", latest.reviewId()))));
+
+        assertThat(first.itemId()).isNotEqualTo(second.itemId());
+        assertThat(nodeFeedback(session.accessToken(), "7:1")).isEqualTo(expected);
+        assertThat(nodeFeedback(host.pair(teammateCookie).accessToken(), "7:1")).isEqualTo(expected);
+        assertThat(nodeFeedback(session.accessToken(), "8:1")
+                        .at("/latest/reviewId")
+                        .asString())
+                .isEqualTo(otherReview.reviewId().toString());
+    }
+
+    @Test
+    void shouldAnswerAnOutsiderAndAMemberOfAnotherWorkspaceAsIfTheNodeHadNoReview() {
+        offer();
+        started(submit(session.accessToken(), team, null, draft("7:1")).versionId());
+        String outsiderCookie = host.signIn("host-node-outsider");
+        memberships.createMembership(course, McpAuthorizationFlow.accountId(outsiderCookie), WorkspaceRole.MEMBER);
+        var elsewhere = data.scenario().workspace();
+        long elsewhereId = Objects.requireNonNull(elsewhere.getId());
+        rows.teamMentoring(elsewhereId, true);
+        String strangerCookie = host.signIn("host-node-stranger");
+        long stranger = McpAuthorizationFlow.accountId(strangerCookie);
+        memberships.createMembership(elsewhere, stranger, WorkspaceRole.MEMBER);
+        UUID strangersTeam = rows.team(elsewhereId, "Elsewhere", stranger);
+        var none = nodeFeedback(session.accessToken(), "9:1");
+
+        assertThat(none.has("latest")).as("absent, not null").isFalse();
+        assertThat(nodeFeedback(host.pair(outsiderCookie).accessToken(), "7:1")).isEqualTo(none);
+        var strangerToken = host.pair(strangerCookie).accessToken();
+        assertThat(nodeFeedback(strangerToken, "7:1")).isEqualTo(none);
+        assertThat(host.get(strangerToken, "/host/teams")
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(JsonNode.class)
+                        .returnResult()
+                        .getResponseBody())
+                .as("the stranger's own team is listed, so their read covered it")
+                .isEqualTo(json(List.of(Map.of(
+                        "teamId",
+                        strangersTeam,
+                        "teamName",
+                        "Elsewhere",
+                        "workspaceSlug",
+                        elsewhere.getWorkspaceSlug(),
+                        "workspaceName",
+                        elsewhere.getDisplayName()))));
+        rows.teamMentoring(workspace(), false);
+        assertThat(nodeFeedback(session.accessToken(), "7:1")).isEqualTo(none);
+    }
+
+    @Test
+    void shouldRequireTheFeedbackScopeForTheLatestReviewOfANode() {
+        forbidden(tokenWith(HostScope.SUBMIT.value()), HttpMethod.GET, "/host/teams/latest-review?node=7:1");
+        host.get(tokenWith(HostScope.READ_FEEDBACK.value()), "/host/teams/latest-review?node=7:1")
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
+    @Test
     void shouldRefuseAReviewRequestThatCarriesTheSessionCookie() {
         offer();
         var version = submit();
@@ -721,10 +806,22 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
 
     private Map<String, Object> draft() {
         // Each version differs, because a submission equal to the head returns the head.
-        String document = """
+        return body("""
                 {"normalizer":"figma-selection/1","elements":[\
                 {"id":"1:2","kind":"sticky","parent":null,"text":"Return the cup at counter %d"}],"limitations":[]}\
-                """.formatted(documents++);
+                """.formatted(documents++));
+    }
+
+    /** A draft of one section, as the plugin captures a selected section node. */
+    private Map<String, Object> draft(String section) {
+        return body("""
+                {"normalizer":"figma-selection/1","elements":[\
+                {"id":"%s","kind":"section","parent":null,"name":"Cup return"},\
+                {"id":"1:2","kind":"sticky","parent":"%s","text":"Return the cup at counter %d"}],"limitations":[]}\
+                """.formatted(section, section, documents++));
+    }
+
+    private static Map<String, Object> body(String document) {
         var body = new HashMap<String, Object>();
         body.put("kind", "team.board");
         body.put("normalizer", "figma-selection/1");
@@ -786,6 +883,15 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody(HostReviewDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private JsonNode nodeFeedback(String token, String node) {
+        return Objects.requireNonNull(host.get(token, "/host/teams/latest-review?node=" + node)
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
                 .returnResult()
                 .getResponseBody());
     }

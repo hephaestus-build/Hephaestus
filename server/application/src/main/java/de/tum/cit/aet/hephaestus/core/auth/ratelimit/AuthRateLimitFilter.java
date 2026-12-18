@@ -274,9 +274,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+/(previews|submissions)")) {
             return Endpoint.HOST_SUBMISSION;
         }
-        // A plugin polls a review and its team's items, each with the account's own budget of host reads.
+        // A plugin polls a review and its team's items, and finds the latest review of a node across the account's
+        // teams, each with the account's own budget of host reads.
         if (("GET".equals(method) || "HEAD".equals(method))
-                && path.matches("/workspaces/[^/]+/host/teams/[^/]+(/reviews/[^/]+)?")) {
+                && (path.matches("/workspaces/[^/]+/host/teams/[^/]+(/reviews/[^/]+)?")
+                        || path.equals("/host/teams/latest-review"))) {
             return Endpoint.HOST_REVIEW_READ;
         }
         if ("POST".equals(method) && (path.equals("/web-vitals") || path.equals("/browser-faults"))) {
