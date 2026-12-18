@@ -75,7 +75,6 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 	let anchored: HTMLElement | null = null;
 	let pendingJump: string | null = null;
 	let reference: { element: HTMLElement; top: number } | null = null;
-	let commitFrame = 0;
 	let resizeFrame = 0;
 	let visibleFrame = 0;
 	const messages = new Map<string, HTMLElement>();
@@ -83,7 +82,6 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 	const handled = new WeakSet<Element>();
 	let intersection: IntersectionObserver | null = null;
 
-	const scrollable = createStore({ end: false }, (a, b) => a.end === b.end);
 	const visibility = createStore<readonly string[]>(NONE, sameIds, () => {
 		observeVisibility();
 		return stopObservingVisibility;
@@ -127,23 +125,6 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 	/** The spacer that makes `target` the greatest scroll offset, so that a row can sit that high. */
 	const spacerFor = (target: number) =>
 		viewport === null ? 0 : target + viewport.clientHeight - (viewport.scrollHeight - spacerHeight);
-
-	function commit() {
-		if (viewport !== null) {
-			const rest =
-				viewport.scrollHeight - spacerHeight - viewport.scrollTop - viewport.clientHeight;
-			scrollable.set({ end: rest > END_THRESHOLD });
-		}
-	}
-
-	function scheduleCommit() {
-		if (commitFrame === 0) {
-			commitFrame = requestAnimationFrame(() => {
-				commitFrame = 0;
-				commit();
-			});
-		}
-	}
 
 	/** The first row in view, and where it sits: what an arrival above puts back. */
 	function remember() {
@@ -262,7 +243,6 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 			}
 		}
 		remember();
-		commit();
 	}
 
 	/**
@@ -285,7 +265,6 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 		} else {
 			trim();
 		}
-		commit();
 	}
 
 	const scheduleResize = () => {
@@ -359,8 +338,6 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 				observer.disconnect();
 				stopObservingVisibility();
 				cancelAnimationFrame(resizeFrame);
-				cancelAnimationFrame(commitFrame);
-				commitFrame = 0;
 				viewport = null;
 			};
 		},
@@ -417,15 +394,12 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 		scrolled: () => {
 			trim();
 			remember();
-			scheduleCommit();
 		},
 		leaveAnchor,
-		scrollable,
 		visibility,
 		/**
 		 * Whether the end of the rows was in view before the view lost `shrunk` pixels at its bottom, read
-		 * from the layout now. `scrollable` would answer a frame late, after the shrink has already moved
-		 * the end out of view.
+		 * from the layout now: a state written after the shrink would already have the end out of view.
 		 */
 		endWasInView: (shrunk: number) =>
 			viewport !== null &&

@@ -209,12 +209,6 @@ function useMessageScroller() {
 	return useScroller().engine;
 }
 
-/** Whether rows reach below the view, read a frame after the view or the rows change. */
-function useMessageScrollerScrollable() {
-	const { scrollable } = useScroller().engine;
-	return useSyncExternalStore(scrollable.subscribe, scrollable.get, scrollable.get);
-}
-
 /** The ids of the messages in view, top to bottom. */
 function useMessageScrollerVisibility() {
 	const { visibility } = useScroller().engine;
@@ -231,6 +225,5 @@ export {
 	MessageScrollerItem,
 	MessageScrollerButton,
 	useMessageScroller,
-	useMessageScrollerScrollable,
 	useMessageScrollerVisibility,
 };
