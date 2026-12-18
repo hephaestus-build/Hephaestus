@@ -51,9 +51,9 @@ class ItemCaptureProblemAdviceHttpTest extends BaseUnitTest {
                 .andExpect(jsonPath("$.detail").value(MentoringCopy.text(label)));
     }
 
-    /** An invalid record that Hephaestus stored itself is the server's fault: the answer says only that it could not read. */
+    /** An invalid record that Hephaestus stored itself is the server's fault: the answer says that no attempt helps. */
     @Test
-    void shouldAnswerAnInvalidStoredRecordWith500ThatSaysOnlyThatHephaestusCouldNotRead() throws Exception {
+    void shouldAnswerAnInvalidStoredRecordWith500ThatSaysNoAttemptHelps() throws Exception {
         var label = MentoringCopy.code("work-unreadable.", ItemCaptureCode.STORED_RECORD_INVALID);
         mvc.perform(get("/capture/{code}", ItemCaptureCode.STORED_RECORD_INVALID.name()))
                 .andExpect(status().isInternalServerError())
@@ -61,7 +61,7 @@ class ItemCaptureProblemAdviceHttpTest extends BaseUnitTest {
                 .andExpect(jsonPath("$.type")
                         .value(ProblemType.WORK_UNREADABLE.uri().toString()))
                 .andExpect(jsonPath("$.label.code").value(label))
-                .andExpect(jsonPath("$.detail").value("Hephaestus could not read this work."));
+                .andExpect(jsonPath("$.detail").value("Hephaestus cannot read this work, because its saved record of the work is not valid. Another attempt does not help."));
     }
 
     @ParameterizedTest

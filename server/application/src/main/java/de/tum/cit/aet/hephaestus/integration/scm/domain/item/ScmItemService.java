@@ -526,8 +526,9 @@ public class ScmItemService implements ItemSource {
                     .anyMatch(request -> !request.sourceContractVersion()
                                     .equals(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE)
                             || request.scriptContractVersion() != 3))
-                throw new ItemCaptureException(
-                        ItemCaptureCode.STORED_RECORD_INVALID, "Capture contract is unavailable");
+                // Each request is built in this process from this build's contract, and none is stored or sent, so a
+                // queued job or a rolling deploy cannot reach this. A mismatch is a defect, not a record of the work.
+                throw new IllegalArgumentException("Unsupported capture contract");
             if (pinned.item().kind().equals(ScmItemEvents.REPOSITORY)
                     || pinned.item().kind().equals(ScmItemEvents.FILE))
                 return CaptureContribution.composeEach(requests, request -> captureTree(pinned, request));

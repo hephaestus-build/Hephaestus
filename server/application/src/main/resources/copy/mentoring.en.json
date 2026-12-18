@@ -354,6 +354,6 @@
   "work-unreadable.capture-failed": "Hephaestus could not read this work. Try again later.",
   "work-unreadable.checkout-unverified": "Hephaestus could not verify its copy of this work. Try again later.",
   "work-unreadable.unreadable-file-kind": "Hephaestus cannot read this work, because it cannot read this kind of file.",
-  "work-unreadable.stored-record-invalid": "Hephaestus could not read this work.",
+  "work-unreadable.stored-record-invalid": "Hephaestus cannot read this work, because its saved record of the work is not valid. Another attempt does not help.",
   "problem.work-unreadable": "Hephaestus cannot read this work now."
 }

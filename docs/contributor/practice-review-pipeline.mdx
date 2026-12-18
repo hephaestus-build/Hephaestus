@@ -623,7 +623,7 @@ It never becomes a claim about the work.
 A stopped job records the code in its preparation diagnosis as `captureCode`.
 Its preparation reason is `REQUIRED_SOURCE_TOO_LARGE` for `SOURCE_TOO_LARGE`, and `REQUIRED_SOURCE_COLLECTION_FAILED` for the other codes.
 
-A stored record is the copy that Hephaestus keeps of the work, such as a retained occasion, a team version or a capture request.
+A stored record is the copy that Hephaestus keeps of the work, such as a retained occasion or a team version.
 Only a repair of the record helps, so the server tells the operator.
 It logs the record's id at ERROR, never the record's content.
 It counts the stop on `practice_review_refused_total` with the reason `STORED_RECORD_INVALID`.

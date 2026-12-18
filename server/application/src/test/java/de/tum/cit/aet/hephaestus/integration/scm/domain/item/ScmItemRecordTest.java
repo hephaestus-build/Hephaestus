@@ -346,9 +346,12 @@ class ScmItemRecordTest extends BaseUnitTest {
         verifyNoInteractions(items, repositories, workLookup);
     }
 
-    /** A stored request whose capture contract this server no longer reads fails on every attempt. */
+    /**
+     * A request is built in this process from this build's contract and is never stored, so another contract is a defect:
+     * it fails as one and never counts as an invalid record of the work, whose alert would fire on a deploy.
+     */
     @Test
-    void shouldRefuseARequestOfAnUnavailableCaptureContractAsAnInvalidStoredRecord() {
+    void shouldRefuseARequestOfAnotherCaptureContractAsADefect() {
         var pinned = snapshot("scm.repository");
         var repository = new Repository();
         repository.setId(3L);
@@ -364,9 +367,8 @@ class ScmItemRecordTest extends BaseUnitTest {
                 UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "2.0.0", 3);
 
         assertThatThrownBy(() -> service.captureEach(pinned, List.of(request), ScmCapturePreparation.fromMirror()))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
+                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unsupported capture contract");
     }
 
     @Test

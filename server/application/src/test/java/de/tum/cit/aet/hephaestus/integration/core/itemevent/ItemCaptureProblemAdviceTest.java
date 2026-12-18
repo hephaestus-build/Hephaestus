@@ -136,7 +136,7 @@ class ItemCaptureProblemAdviceTest extends BaseUnitTest {
         assertThat(answer.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER)).isFalse();
         var code = MentoringCopy.code("work-unreadable.", ItemCaptureCode.STORED_RECORD_INVALID);
         assertWorkUnreadable(answer.getBody(), code);
-        assertThat(MentoringCopy.text(code)).isEqualTo("Hephaestus could not read this work.");
+        assertThat(MentoringCopy.text(code)).isEqualTo("Hephaestus cannot read this work, because its saved record of the work is not valid. Another attempt does not help.");
         var line = appender.list.getFirst();
         assertThat(line.getLevel()).isEqualTo(Level.ERROR);
         assertThat(line.getThrowableProxy()).isNull();
