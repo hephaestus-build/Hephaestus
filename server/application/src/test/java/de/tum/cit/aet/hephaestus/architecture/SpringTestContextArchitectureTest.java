@@ -160,6 +160,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("practices.result.MigratedHistoryReadIntegrationTest", "review-migrated-history"),
             assignment("practices.profile.PracticeProfileReadCostIntegrationTest", "review-migrated-history-freshness"),
             assignment("practices.profile.PracticeProfileOverviewIntegrationTest", "review-migrated-history"),
+            assignment("practices.review.PracticeTrialControllerIntegrationTest", "review-migrated-history"),
             assignment("practices.result.ResultHistoryIntegrationTest", "review-resulthistory"),
             assignment("practices.review.DisabledIntegrationHistoryIntegrationTest", "review-disabled-integrations"),
             assignment("practices.review.RequestedReviewReuseIntegrationTest", "requested-source-reuse"),
@@ -169,6 +170,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("practices.scan.ScanReportIntegrationTest", "review-scanreport"),
             assignment("practices.review.TeamContentCanarySweepIntegrationTest", "review-content-canary-sweep"),
             assignment("practices.review.ReviewContentStateIntegrationTest", "review-detail-version-race"),
+            assignment("practices.review.PracticeTrialTeamBoardIntegrationTest", "trial-report-read-race"),
             assignment("observability.ScrapeContractIntegrationTest", "scrape-contract"),
             assignment("performance.SignedInApiReadCostIntegrationTest", "signed-in-read-cost"),
             assignment("productfeedback.ProductFeedbackEmailIntegrationTest", "email-capture"),
@@ -221,6 +223,11 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "review-detail-version-race",
                     "real review detail route with person-data suppression spied to end the submitted version between"
                             + " the detail's availability read and its attribution check"),
+            Map.entry(
+                    "trial-report-read-race",
+                    "real trial reads with person-data suppression and the review report query spied to change the"
+                            + " report, an AI choice or the team AI rule between the read's steps, current SCM source"
+                            + " access controlled, and the team source check spied to refuse a board"),
             Map.entry(
                     "personal-goal-export-race",
                     "real account HTTP and export worker with a pause after assembling the export or reading the goal"),
@@ -344,7 +351,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "real authenticated feedback routes with item display labels" + " controlled"),
             Map.entry(
                     "review-migrated-history",
-                    "real persisted historical reads with only current SCM source access controlled"),
+                    "real persisted historical reads and trial routes with only current SCM source access controlled"),
             Map.entry(
                     "review-content-canary-sweep",
                     "real routes and content audience guard with the source check, history custody, one job's"
@@ -580,6 +587,8 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "practices.review.ReviewOperationalViewsIntegrationTest",
             "practices.review.ReviewTimingFactsIntegrationTest",
             "practices.review.TeamContentCanarySweepIntegrationTest",
+            "practices.review.PracticeTrialControllerIntegrationTest",
+            "practices.review.PracticeTrialTeamBoardIntegrationTest",
             "practices.review.feedbackmode.FeedbackModeReviewIntegrationTest",
             "practices.scan.ScanReportIntegrationTest",
             "workspace.RepositoryProviderScopeIntegrationTest");

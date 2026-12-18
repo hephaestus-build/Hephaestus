@@ -1,6 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
 import com.fasterxml.jackson.annotation.JsonValue;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 
 public enum CandidateRefusal {
     MALFORMED_CANDIDATE("malformed_candidate"),
@@ -28,6 +32,9 @@ public enum CandidateRefusal {
     CITATION_ELEMENT_UNRESOLVED("citation_element_unresolved"),
     MET_ON_INCOMPLETE_CAPTURE("met_on_incomplete_capture");
 
+    private static final Set<String> WIRE_VALUES =
+            Arrays.stream(values()).map(CandidateRefusal::wireValue).collect(Collectors.toUnmodifiableSet());
+
     private final String wireValue;
 
     CandidateRefusal(String wireValue) {
@@ -37,5 +44,15 @@ public enum CandidateRefusal {
     @JsonValue
     public String wireValue() {
         return wireValue;
+    }
+
+    /** The stored reasons of every candidate refusal. */
+    public static Set<String> wireValues() {
+        return WIRE_VALUES;
+    }
+
+    /** Whether {@code reason} is the stored reason of a candidate refusal. */
+    public static boolean isWireValue(@Nullable String reason) {
+        return reason != null && WIRE_VALUES.contains(reason);
     }
 }

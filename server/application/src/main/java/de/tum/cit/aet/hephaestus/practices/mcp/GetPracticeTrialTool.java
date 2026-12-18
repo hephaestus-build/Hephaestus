@@ -6,9 +6,7 @@ import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeTrialController;
-import de.tum.cit.aet.hephaestus.practices.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
 import java.util.UUID;
@@ -33,12 +31,10 @@ class GetPracticeTrialTool implements McpTool {
              "properties": {"trialId": {"type": "string", "format": "uuid", "description": "The id that try_practice returned"}}}
             """;
 
-    private final PracticeTrialService trials;
     private final McpTrialOutput output;
     private final McpSchema.Tool definition;
 
-    GetPracticeTrialTool(PracticeTrialService trials, McpTrialOutput output, JsonMapper jsonMapper) {
-        this.trials = trials;
+    GetPracticeTrialTool(McpTrialOutput output, JsonMapper jsonMapper) {
         this.output = output;
         this.definition = McpTools.readTool(
                 jsonMapper,
@@ -70,10 +66,8 @@ class GetPracticeTrialTool implements McpTool {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "The argument trialId is not a trial id.", unreadable);
         }
-        long workspaceId = WorkspaceContextHolder.getContext().id();
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        var trial = trials.get(workspaceId, id, account);
-        return output.result(trial, account);
+        return output.result(id, account);
     }
 }

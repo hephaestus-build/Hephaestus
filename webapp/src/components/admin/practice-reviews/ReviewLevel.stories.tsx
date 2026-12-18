@@ -279,6 +279,40 @@ export const PracticeCountsOpenTheirResults = meta.story({
 	},
 });
 
+/**
+ * A practice whose run produced an observation that Hephaestus refused is done, and it says why it holds no
+ * observation, so it never reads as a practice that found nothing.
+ */
+export const PracticeWithRefusedObservation = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			practices: [
+				{
+					...firstPractice,
+					status: "DONE",
+					reason: "quote_unverified",
+					results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+				},
+				{
+					...secondPractice,
+					status: "DONE",
+					reason: null,
+					results: { met: 1, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+				},
+			],
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const list = panel.getByRole("list", { name: "Every practice in this review" });
+		const [refused, recorded] = list.querySelectorAll('[data-practice-status="DONE"]');
+		await expect(refused).toHaveTextContent(/failed one of Hephaestus’s checks/u);
+		await expect(recorded).toHaveTextContent(/1 met/u);
+		await expect(recorded).not.toHaveTextContent(/failed one of Hephaestus’s checks/u);
+	},
+});
+
 export const ResultsRecordedWhileReady = meta.story({
 	args: {
 		review: ready({

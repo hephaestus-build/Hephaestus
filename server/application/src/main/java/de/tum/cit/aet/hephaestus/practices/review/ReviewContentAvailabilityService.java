@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewContentAvailability;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The review routes' rule on withheld content, for the readers of other modules. */
 @Service
@@ -29,10 +31,15 @@ class ReviewContentAvailabilityService implements ReviewContentAvailability {
     private final PersonResultSuppression freezes;
 
     @Override
+    @Transactional(readOnly = true)
     public boolean available(long workspaceId, UUID reviewId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .map(review -> shown(workspaceId, List.of(review)).contains(reviewId))
-                .orElse(false);
+                .filter(review -> shown(workspaceId, List.of(review)).contains(reviewId))
+                // Only a trial's report has an erasure store of its own. The freeze is on the trial row, so it holds
+                // after retention deleted the trial's review jobs, while the erasure still waits to clear the report.
+                .filter(review -> review.getOrigin() != ReviewOrigin.TRIAL
+                        || freezes.suppressedTrialsInSnapshot(List.of(reviewId)).isEmpty())
+                .isPresent();
     }
 
     @Override

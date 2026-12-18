@@ -10,7 +10,10 @@ import java.util.UUID;
  * on every review route. Neither method asks who reads: the caller asks the content audience guard first.
  */
 public interface ReviewContentAvailability {
-    /** Whether the content of the review reads. False for an unknown review or one whose version cannot be named. */
+    /**
+     * Whether the content of the review reads. False for an unknown review, one whose version cannot be named, and a
+     * trial whose report an active erasure froze.
+     */
     boolean available(long workspaceId, UUID reviewId);
 
     /**

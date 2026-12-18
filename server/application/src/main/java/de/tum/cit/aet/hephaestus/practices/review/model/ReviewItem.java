@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review.model;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.practices.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import jakarta.persistence.Column;
@@ -113,6 +114,19 @@ public class ReviewItem {
     public void reuse(UUID resultId) {
         moveTo(ReviewItemState.REUSED);
         this.resultId = resultId;
+    }
+
+    /**
+     * Whether this membership's run produced a candidate: admission kept it as a result or in a trial's report, an
+     * earlier result answers it, or admission or staging refused it. A membership that ended for any other reason, or
+     * that is still listed or staged, produced none.
+     */
+    public boolean producedCandidate() {
+        return switch (state) {
+            case JUDGED, TRIED, REUSED -> true;
+            case WITHHELD -> CandidateRefusal.isWireValue(reason);
+            case LISTED, STAGED -> false;
+        };
     }
 
     /** Ends this membership without a result, for a recorded reason. */

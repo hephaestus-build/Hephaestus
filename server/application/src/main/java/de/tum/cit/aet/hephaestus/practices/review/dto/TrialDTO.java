@@ -15,7 +15,8 @@ import org.jspecify.annotations.Nullable;
  * @param currentVersion whether the tried version is the practice's current one; a tried version beside it is not
  * @param withheldReason why the outcome is unavailable
  * @param outcome what the practice found, once admission accepted it
- * @param outcomeRemoved whether the trial's report was cleared, after its retention or by person erasure
+ * @param outcomeRemoved whether the trial shows no outcome although it ended: its report was cleared, after its
+ *     retention or by person erasure, or the review routes withhold the content of the same work now
  * @param questions how the practice answered its questions, in order; empty when it asks none or the outcome is not
  *     shown
  */

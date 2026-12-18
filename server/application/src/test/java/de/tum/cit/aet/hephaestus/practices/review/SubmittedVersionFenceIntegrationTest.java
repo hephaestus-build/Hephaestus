@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
 import java.time.Instant;
 import java.util.List;
@@ -53,6 +55,9 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
 
     @Autowired
     private ReviewRepository reviews;
+
+    @Autowired
+    private ReviewClosure closure;
 
     @Autowired
     private JdbcClient jdbc;
@@ -217,6 +222,14 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
                                 + " AND staged_payload IS NULL AND staged_attempt IS NULL",
                         review))
                 .isOne();
+        // Closure decides the practice from its members, so it stays open until the review ends.
+        assertThat(count("review_practice", "status IN ('DONE', 'WITHHELD', 'FAILED')", review))
+                .isZero();
+        transactions.executeWithoutResult(status -> closure.close(
+                reviews.findById(review).orElseThrow(),
+                ReviewStatus.PARTIAL,
+                ReviewStopReason.EXECUTION_INCOMPLETE,
+                Instant.now()));
         assertThat(count("review_practice", "status = 'WITHHELD' AND reason = 'VERSION_UNAVAILABLE'", review))
                 .isOne();
     }

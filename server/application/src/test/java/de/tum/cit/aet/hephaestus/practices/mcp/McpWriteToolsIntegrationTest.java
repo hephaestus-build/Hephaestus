@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.core.auth.spi.McpClientGrants;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
+import de.tum.cit.aet.hephaestus.practices.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.review.report.TrialReport;
@@ -23,6 +25,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.practices.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
@@ -45,10 +49,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -109,6 +118,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private MonitoredPullRequestData monitored;
+
+    @Autowired
+    private AccountRepository accounts;
 
     @Autowired
     private MeterRegistry meterRegistry;
@@ -206,15 +221,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         return insertTrial(versionId, false, accountId);
     }
 
-    private UUID insertTrial(String versionId, boolean running) {
-        return insertTrial(versionId, running, accountId);
-    }
-
     private UUID insertTrial(String versionId, boolean running, long requester) {
         var item = jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',43) RETURNING id",
                 Long.class,
                 workspace.getId());
+        return insertTrial(versionId, running, requester, Objects.requireNonNull(item));
+    }
+
+    private UUID insertTrial(String versionId, boolean running, long requester, long item) {
         var id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,
@@ -313,6 +328,159 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(result.at("/citations/0/untrustedWorkText").asString()).isEqualTo(QUOTE);
     }
 
+    /**
+     * What makes the source check of a pull request refuse it, as it refuses a review result of the same work. A No AI
+     * choice is the control: the source check must not refuse an admin's read for it.
+     */
+    private enum Fence {
+        NONE,
+        AUTHOR_NO_AI,
+        CONTRIBUTOR_BLOCKED,
+        REPOSITORY_NOT_MONITORED,
+        WORK_DELETED
+    }
+
+    static Stream<Arguments> toolsAndFences() {
+        return Stream.of(TRY, GET).flatMap(tool -> Stream.of(Fence.values()).map(fence -> Arguments.of(tool, fence)));
+    }
+
+    /**
+     * Both tools and the web route show what a trial found only while the source check permits the work, as for a
+     * review result: not once its author is blocked, the workspace stops monitoring its repository, or the work is
+     * marked deleted. The fence applies after the trial stored what it found. An author on No AI keeps the outcome,
+     * because a withheld outcome would show staff that choice (ADR 0125); only the detail stays out of the MCP result.
+     */
+    @ParameterizedTest
+    @MethodSource("toolsAndFences")
+    void shouldShowNothingThatATrialFoundOnceTheSourceCheckRefusesTheWork(String tool, Fence fence) {
+        // The trial attributes the work to the requester, so the No AI author is the requester.
+        long author = fence == Fence.AUTHOR_NO_AI
+                ? accountId
+                : McpAuthorizationFlow.accountId(
+                        flow.signIn("mcp-author-" + UUID.randomUUID().toString().substring(0, 8)));
+        var tried = new AtomicReference<UUID>();
+
+        var result = answer(trialCall(
+                        tool,
+                        author,
+                        trial -> {
+                            tried.set(trial);
+                            withhold(fence, author, trial);
+                        },
+                        () -> {}))
+                .at("/result/structuredContent");
+        var web = trialOnTheWeb(Objects.requireNonNull(tried.get()));
+
+        if (fence == Fence.AUTHOR_NO_AI) {
+            assertThat(result.path("outcome").asString()).isEqualTo("NOT_MET");
+            assertThat(result.path("outcomeRemoved").asBoolean()).isFalse();
+            assertThat(result.path("detailWithheld").asBoolean()).isTrue();
+            assertThat(result.toString()).doesNotContain(CLAIM, QUOTE, PATH);
+            assertThat(web.path("outcomeRemoved").asBoolean()).isFalse();
+            assertThat(web.path("outcome")
+                            .path("citations")
+                            .path(0)
+                            .path("quote")
+                            .asString())
+                    .isEqualTo(QUOTE);
+            return;
+        }
+        if (fence == Fence.NONE) {
+            assertThat(result.path("outcome").asString()).isEqualTo("NOT_MET");
+            assertThat(web.path("outcome")
+                            .path("citations")
+                            .path(0)
+                            .path("quote")
+                            .asString())
+                    .isEqualTo(QUOTE);
+            return;
+        }
+        for (var shown : List.of(result, web)) {
+            assertThat(shown.hasNonNull("outcome")).isFalse();
+            assertThat(shown.path("outcomeRemoved").asBoolean()).isTrue();
+            assertThat(shown.toString()).doesNotContain(CLAIM, QUOTE, PATH, "NOT_MET");
+        }
+    }
+
+    private void withhold(Fence fence, long author, UUID trial) {
+        switch (fence) {
+            case NONE -> {}
+            case AUTHOR_NO_AI ->
+                assertThat(jdbc.update(
+                                "UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = ?", author))
+                        .isOne();
+            case CONTRIBUTOR_BLOCKED ->
+                assertThat(jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", author))
+                        .isOne();
+            case REPOSITORY_NOT_MONITORED ->
+                assertThat(jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id = ?", workspace.getId()))
+                        .isOne();
+            case WORK_DELETED ->
+                assertThat(jdbc.update(
+                                "UPDATE issue SET deleted_at = now() WHERE id = (SELECT i.source_id FROM item i"
+                                        + " JOIN review r ON r.item_id = i.id WHERE r.workspace_id = ? AND r.id = ?)",
+                                workspace.getId(),
+                                trial))
+                        .isOne();
+        }
+    }
+
+    /**
+     * A run that the readiness check refused measured nothing and made no claim about the work. When the source check
+     * later refuses the work, the trial keeps its own reason and shows no removed outcome, on the web route and in
+     * the MCP tool.
+     */
+    @Test
+    void shouldKeepWhyARunMeasuredNothingOnceTheSourceCheckRefusesTheWork() {
+        long author = McpAuthorizationFlow.accountId(
+                flow.signIn("mcp-author-" + UUID.randomUUID().toString().substring(0, 8)));
+        var draft =
+                structured(call(writeToken, "save_practice_draft", Map.of("slug", "explain", "files", draftFolder())));
+        long item = monitored.pullRequest(workspace, accounts.findById(author).orElseThrow());
+        UUID trial = insertTrial(draft.path("versionId").asString(), false, accountId, item);
+        jdbc.update(
+                "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_version,state,reason,detail)"
+                        + " SELECT workspace_id,review_id,practice_id,?,'v1','WITHHELD',?,"
+                        + "jsonb_build_object('developerId',CAST(? AS bigint))"
+                        + " FROM review_practice WHERE workspace_id = ? AND review_id = ?",
+                item,
+                ReviewWithholdings.unmeasured(ReviewStopReason.READINESS_REFUSED)
+                        .name(),
+                accountId,
+                workspace.getId(),
+                trial);
+        jdbc.update(
+                "UPDATE review SET status = 'PARTIAL', stop_reason = 'READINESS_REFUSED' WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                trial);
+        var web = trialOnTheWeb(trial);
+        var overMcp = structured(call(writeToken, GET, Map.of("trialId", trial.toString())));
+        assertThat(web.path("withheldReason").asString()).isEqualTo("READINESS_REFUSED");
+        assertThat(web.path("outcomeRemoved").asBoolean(true)).isFalse();
+        assertThat(overMcp.path("withheldReason").asString()).isEqualTo("READINESS_REFUSED");
+
+        assertThat(jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", author))
+                .isOne();
+
+        assertThat(trialOnTheWeb(trial)).isEqualTo(web);
+        assertThat(structured(call(writeToken, GET, Map.of("trialId", trial.toString()))))
+                .isEqualTo(overMcp);
+    }
+
+    /** The trial as the web route returns it to the admin who started it. */
+    private JsonNode trialOnTheWeb(UUID trial) {
+        return JSON.readTree(Objects.requireNonNull(webTestClient
+                .get()
+                .uri("/workspaces/{slug}/practice-trials/{id}", workspace.getWorkspaceSlug(), trial)
+                .header(HttpHeaders.COOKIE, cookieName + "=" + cookie)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody()));
+    }
+
     private String resourceMetadata() {
         return "resource_metadata=\"" + McpAuthorizationFlow.ISSUER
                 + "/.well-known/oauth-protected-resource/api/workspaces/" + workspace.getWorkspaceSlug() + "/mcp\"";
@@ -340,21 +508,35 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         : Map.of("trialId", trial.toString()));
     }
 
-    /** Substitute a local trial for the provider call. Both tools still read its report and apply the AI choice. */
     private WebTestClient.ResponseSpec trialCall(String tool, Runnable change) {
+        return trialCall(tool, accountId, trial -> {}, change);
+    }
+
+    /**
+     * Substitute a local trial of a monitored pull request that {@code author} wrote for the provider call. Both tools
+     * still read its report, check its source and apply the AI choice. {@code before} runs before the call, and
+     * {@code change} once the tool read the trial.
+     */
+    private WebTestClient.ResponseSpec trialCall(String tool, long author, Consumer<UUID> before, Runnable change) {
         var draft =
                 structured(call(writeToken, "save_practice_draft", Map.of("slug", "explain", "files", draftFolder())));
         boolean running = TRY.equals(tool);
-        UUID trial = insertTrial(draft.path("versionId").asString(), running);
+        long item = monitored.pullRequest(workspace, accounts.findById(author).orElseThrow());
+        UUID trial = insertTrial(draft.path("versionId").asString(), running, accountId, item);
         jdbc.update("UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?", accountId);
         if (!running) storeFinding(trial);
+        before.accept(trial);
         MethodInterceptor duringRead = invocation -> {
             if (invocation.getMethod().getName().equals("start")
                     && Objects.equals(invocation.getArguments()[0], workspace.getId())) {
                 return trial;
             }
             var result = invocation.proceed();
-            if (result instanceof TrialDTO read
+            // A poll of try_practice reads the trial; both tools then read it as their client may.
+            var read = result instanceof PracticeTrialService.ClientTrial client
+                    ? client.trial()
+                    : result instanceof TrialDTO trialRead ? trialRead : null;
+            if (read != null
                     && read.id().equals(trial)
                     && (!running || !read.status().isTerminal())) {
                 // Commit outside the read transaction, before the next poll or the return of a stored trial.

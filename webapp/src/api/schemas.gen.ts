@@ -21230,7 +21230,7 @@ export const TrialSchema = {
 		outcomeRemoved: {
 			type: "boolean",
 			description:
-				"whether the trial's report was cleared, after its retention or by person erasure",
+				"whether the trial shows no outcome although it ended: its report was cleared, after its\n     retention or by person erasure, or the review routes withhold the content of the same work now",
 		},
 		practiceSlug: {
 			type: "string",

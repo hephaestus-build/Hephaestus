@@ -11,12 +11,12 @@ record ReviewStatusProjection(
     static final String SCHEMA = """
             {"type": "object", "required": ["slug", "status", "reasonCode"], "additionalProperties": false,
              "properties": {"slug": {"type": "string"}, "status": {"type": "string"},
-                            "reasonCode": {"type": ["string", "null"], "description": "A stop, withheld or practice readiness reason code (ADR 0069 sense)"}}}
+                            "reasonCode": {"type": ["string", "null"], "description": "A stop, withheld or practice readiness reason code (ADR 0069 sense); for a DONE practice, the code of the candidate that Hephaestus refused"}}}
             """;
 
     static ReviewStatusProjection of(ReviewPracticeDTO practice) {
         return new ReviewStatusProjection(
-                practice.practiceSlug(), practice.status().name(), McpProjections.code(practice.reason()));
+                practice.practiceSlug(), practice.status().name(), McpTrialCodes.withheldReason(practice.reason()));
     }
 
     static List<ReviewStatusProjection> all(List<ReviewPracticeDTO> practices) {

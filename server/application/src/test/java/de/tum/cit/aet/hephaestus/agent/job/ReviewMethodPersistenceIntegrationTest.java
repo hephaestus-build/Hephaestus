@@ -186,6 +186,9 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = job.getWorkspaceId();
         var id = job.getInput().assignments().getFirst();
         var pinned = assignments.load(job).getFirst();
+        String practiceStatus =
+                "SELECT status FROM review_practice WHERE workspace_id=? AND review_id=? AND" + " practice_id=?";
+        var before = jdbc.queryForObject(practiceStatus, String.class, workspaceId, job.getReviewId(), id.practiceId());
         assignmentStore.withhold(
                 workspaceId, id, CandidateRefusal.QUOTE_UNVERIFIED, "The quote could not be verified.");
 
@@ -214,13 +217,9 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                             .isEqualTo(pinned.practice().practiceVersionId());
                     assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.WITHHELD);
                 });
-        assertThat(jdbc.queryForObject(
-                        "SELECT status FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
-                        String.class,
-                        workspaceId,
-                        job.getReviewId(),
-                        id.practiceId()))
-                .isEqualTo("WITHHELD");
+        // The membership is withheld. Its practice stays as it was: closure decides it from its members.
+        assertThat(jdbc.queryForObject(practiceStatus, String.class, workspaceId, job.getReviewId(), id.practiceId()))
+                .isEqualTo(before);
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM review_item WHERE workspace_id=? AND review_id=? AND practice_id=? AND"
                                 + " item_id=?",

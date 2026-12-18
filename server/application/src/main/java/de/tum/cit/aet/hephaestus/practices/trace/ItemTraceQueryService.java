@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaultsProvider;
@@ -42,6 +43,7 @@ public class ItemTraceQueryService {
     private final ProductReferenceQuery references;
     private final ReviewSummaryQueryService reviewQuery;
     private final ReviewPracticeRepository assignments;
+    private final ReviewItemRepository members;
     private final ResultRepository results;
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
@@ -74,6 +76,8 @@ public class ItemTraceQueryService {
                 : versions.findByWorkspaceIdAndIdIn(ws, versionIds).stream()
                         .collect(Collectors.toMap(
                                 version -> Objects.requireNonNull(version.getId()), Function.identity()));
+        var refusals = members.candidateRefusals(
+                ws, history.stream().map(Review::getId).toList());
         var refs = reviewQuery.refs(ws, history);
         var defaultMode = defaults.forWorkspace(ws).defaultFeedbackMode();
         var trace = practiceRows.stream()
@@ -113,6 +117,10 @@ public class ItemTraceQueryService {
                             FeedbackModeResolver.effectiveModeOf(p, defaultMode),
                             review == null ? null : refs.get(review.getId()),
                             assigned,
+                            review == null
+                                    ? null
+                                    : refusals.getOrDefault(review.getId(), Map.of())
+                                            .get(p.getId()),
                             resultRows.stream()
                                     .filter(r -> r.getPracticeId() == p.getId()
                                             && (review == null
