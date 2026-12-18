@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteFence;
@@ -419,7 +420,9 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             afterStaging = null;
             if (hook != null) hook.run();
             if (!fence.beforeNotify())
-                return discard(publication.copyIds()) ? publication.notSent() : publication.attempted();
+                return discard(publication.copyIds())
+                        ? publication.notSent(CopyNotSentReason.DRAFTS_DISCARDED)
+                        : publication.attempted();
             submissions++;
             if (loseNotify) {
                 publication.copyIds().forEach(id -> inFlight.put(id, Objects.requireNonNull(drafts.remove(id))));

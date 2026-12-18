@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
@@ -143,10 +144,31 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     @Test
+    void shouldKeepTheReasonOnEveryCopyWhenTheWriterStopsBeforeTheFirstFence() {
+        prepare(true);
+        provider.summaryFailure = Failure.NOT_SENT;
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(children()).hasSize(2).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.FAILED);
+            assertThat(copy.getWriteStartedAt()).isNull();
+            assertThat(copy.getLastError()).isEqualTo(CopyNotSentReason.DISCUSSION_READ_INCOMPLETE.error());
+        });
+        provider.summaryFailure = Failure.NONE;
+        store.retry(workspace.getId(), feedbackId, developerId);
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+            assertThat(copy.getLastError()).isNull();
+        });
+    }
+
+    @Test
     void shouldFailACopyTheProviderNeverSentOnceTheSendSettles() {
         prepare(true);
         provider.noteFailure = Failure.NOT_SENT;
         sender.send(workspace.getId(), feedbackId);
+        assertThat(children().get(1).getLastError()).isEqualTo(CopyNotSentReason.RATE_LIMITED.error());
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.FAILED);
         assertThat(children().get(1).getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
         assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);

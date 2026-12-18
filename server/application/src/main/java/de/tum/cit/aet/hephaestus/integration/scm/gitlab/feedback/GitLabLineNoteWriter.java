@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteFence;
@@ -45,6 +46,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.http.HttpMethod;
@@ -192,36 +194,48 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     public CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
         if (publication.copyIds().isEmpty()) return CopyWriteResult.of(List.of());
         long workspace = target.item().workspaceId();
-        if (gitLabProvider.isRateLimitCritical(workspace)) return publication.notSent();
         boolean fenced = false;
         try {
+            if (gitLabProvider.isRateLimitCritical(workspace))
+                return notSent(target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
             var footer = formatter.footer(target.item());
             var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
-            String revision = ScmVersion.reviewedHead(target.version());
-            if (revision == null || !COMMIT_SHA.matcher(revision).matches()) return publication.notSent();
+            if (target.version().baseVersion() == null
+                    && publication.notes().stream()
+                            .anyMatch(note -> note.anchor().side() == CitationSide.OLD))
+                return notSent(target, publication, CopyNotSentReason.ANCHOR_VERSION_MISSING, Level.WARN);
+            var revision = ScmVersion.parse(target.version()).orElse(null);
+            if (revision == null)
+                return notSent(target, publication, CopyNotSentReason.REVIEWED_VERSION_UNREADABLE, Level.WARN);
             String project = projectUrl(workspace, mr);
             var scan = indexCopies(workspace, mr, publication.notes(), target);
             var found = packageReceipts(workspace, mr, publication, scan);
             if (!found.isEmpty()) {
                 // Even a partial submitted package is never followed by a second notification.
                 // A receipt is recorded only on a fenced copy.
-                if (!fence.beforeCreate(publication.copyIds(), List.of())) return publication.notSent();
+                if (!fence.beforeCreate(publication.copyIds(), List.of()))
+                    return notSent(target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
                 return CopyWriteResult.of(found);
             }
-            var version =
-                    publication.notes().stream().anyMatch(note -> note.anchor().endLine() != null)
-                            ? diffVersions.read(workspace, mr, target.version())
-                            : null;
+            GitLabDiffPositions.Version version = null;
+            if (publication.notes().stream().anyMatch(note -> note.anchor().endLine() != null)) {
+                try {
+                    version = diffVersions.read(workspace, mr, target.version());
+                } catch (FeedbackDeliveryException unavailable) {
+                    return notSent(target, publication, CopyNotSentReason.DIFF_VERSION_UNAVAILABLE, Level.WARN);
+                }
+            }
             var expected = new LinkedHashMap<String, Map<String, Object>>();
             var alternatives = new HashMap<String, Map<String, Object>>();
             for (var note : publication.notes()) {
-                if (note.anchor().endLine() != null
-                        && (version == null || note.anchor().side() == null)) return publication.notSent();
+                if (note.anchor().endLine() != null) {
+                    if (version == null)
+                        return notSent(target, publication, CopyNotSentReason.DIFF_VERSION_UNAVAILABLE, Level.WARN);
+                    if (note.anchor().side() == null)
+                        return notSent(target, publication, CopyNotSentReason.ANCHOR_SIDE_MISSING, Level.WARN);
+                }
                 var position = version == null ? null : GitLabDiffPositions.build(version, note.anchor());
-                String anchorVersion = note.anchor().side() == CitationSide.OLD
-                        ? target.version().baseVersion()
-                        : revision;
-                if (anchorVersion == null) return publication.notSent();
+                String anchorVersion = note.anchor().side() == CitationSide.OLD ? revision.base() : revision.head();
                 var linked = Map.<String, Object>of(
                         "note", locationBody(footer, project, anchorVersion, note.anchor(), note));
                 if (position == null) {
@@ -247,12 +261,14 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             var pending = ownDrafts(workspace, api, scan.author(), expected, alternatives);
             egressGuard.requireDeliveryAllowed("gitlab.publish-feedback-package");
             // A refused fence started nothing: the copies stay as they were.
-            if (!fence.beforeCreate(publication.copyIds(), List.of())) return CopyWriteResult.of(List.of());
+            if (!fence.beforeCreate(publication.copyIds(), List.of()))
+                return notSent(target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
             fenced = true;
             for (var entry : expected.entrySet()) {
                 if (pending.contains(entry.getKey())) continue;
                 if (gitLabProvider.isRateLimitCritical(workspace)) return publication.attempted();
-                if (!fence.beforeCreate(List.of(), List.of())) return discarded(workspace, staging, publication);
+                if (!fence.beforeCreate(List.of(), List.of()))
+                    return discarded(target, staging, publication, Level.INFO);
                 var created = http.exchange(
                         workspace,
                         HttpMethod.POST,
@@ -261,7 +277,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 var linked = alternatives.get(entry.getKey());
                 if (linked != null && created.refusedPosition()) {
                     if (gitLabProvider.isRateLimitCritical(workspace)) return publication.attempted();
-                    if (!fence.beforeCreate(List.of(), List.of())) return discarded(workspace, staging, publication);
+                    if (!fence.beforeCreate(List.of(), List.of()))
+                        return discarded(target, staging, publication, Level.INFO);
                     entry.setValue(linked);
                     created = http.exchange(
                             workspace,
@@ -272,14 +289,20 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 int status = created.status();
                 // Only a client error proves GitLab refused the draft. A server error or a timeout, such as a proxy's
                 // 504, can answer while GitLab still saves it: that draft is settled by a later readback.
-                if (status >= 400 && status < 500 && status != 408) return discarded(workspace, staging, publication);
+                if (status >= 400 && status < 500 && status != 408)
+                    return discarded(target, staging, publication, status == 429 ? Level.INFO : Level.WARN);
                 if (status < 200 || status >= 300) return publication.attempted();
             }
             // Bulk publish includes every draft of this token. Refuse drafts outside this exact checked package.
             if (ownDrafts(workspace, api, scan.author(), expected, Map.of()).size() != expected.size())
                 return publication.attempted();
             egressGuard.requireDeliveryAllowed("gitlab.submit-feedback-package");
-            if (!fence.beforeNotify()) return discarded(workspace, staging, publication);
+            if (!fence.beforeNotify()) {
+                // A top-level summary alone has no draft for the provider to discard.
+                if (staging.markers().isEmpty())
+                    return notSent(target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
+                return discarded(target, staging, publication, Level.INFO);
+            }
             // The reply is already a draft. The bulk note would post a second, top-level summary.
             var fields = new LinkedHashMap<String, Object>();
             if (summary != null && thread == null) {
@@ -306,7 +329,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             throw suppressed;
         } catch (RuntimeException unknown) {
             // A request without an answer, a draft creation too, may still land: only a later readback settles it.
-            return fenced ? publication.attempted() : publication.notSent();
+            return fenced
+                    ? publication.attempted()
+                    : notSent(target, publication, FeedbackDeliveryException.beforeWrite(unknown), Level.WARN);
         }
     }
 
@@ -354,7 +379,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     || !GitLabDiscussionNotes.sameDiscussion(
                             draft.path("discussion_id"), fields.get("in_reply_to_discussion_id"))
                     || !GitLabDiscussionNotes.sameDraftPosition(draft.path("position"), fields.get("position")))
-                throw new FeedbackDeliveryException("Unrelated or changed draft notes prevent bulk publication");
+                throw new FeedbackDeliveryException(
+                        CopyNotSentReason.DRAFT_CONFLICT, "Unrelated or changed draft notes prevent bulk publication");
         }
         return found;
     }
@@ -375,8 +401,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
      * Ends a send that stopped before its publication. Nothing was published, so once GitLab confirms that the
      * package's drafts are gone, no copy of the package exists.
      */
-    private CopyWriteResult discarded(long workspace, Staging staging, OnWorkPackage publication) {
-        return discard(workspace, staging) ? publication.notSent() : publication.attempted();
+    private CopyWriteResult discarded(FeedbackTarget target, Staging staging, OnWorkPackage publication, Level level) {
+        return discard(target.item().workspaceId(), staging)
+                ? notSent(target, publication, CopyNotSentReason.DRAFTS_DISCARDED, level)
+                : publication.attempted();
     }
 
     /**
@@ -435,7 +463,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         for (var note : publication.notes()) {
             var copy = scan.copies().get(note.writeKey());
             if (copy != null && !copy.verified())
-                throw new FeedbackDeliveryException("Existing copy conflicts with the package");
+                throw new FeedbackDeliveryException(
+                        CopyNotSentReason.REVIEW_CONFLICT, "Existing copy conflicts with the package");
             if (copy != null) result.add(copy.preserved(note));
         }
         var summary = publication.summary();
@@ -453,9 +482,11 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                                 && (!note.path("internal").isBoolean()
                                         || !note.path("internal").booleanValue()))
                         || note.path("system").asBoolean(true))
-                    throw new FeedbackDeliveryException("Existing summary conflicts with the package");
+                    throw new FeedbackDeliveryException(
+                            CopyNotSentReason.REVIEW_CONFLICT, "Existing summary conflicts with the package");
                 if (result.stream().anyMatch(receipt -> receipt.copyId().equals(summary.copyId())))
-                    throw new FeedbackDeliveryException("Duplicate summary markers prevent acknowledgement");
+                    throw new FeedbackDeliveryException(
+                            CopyNotSentReason.REVIEW_CONFLICT, "Duplicate summary markers prevent acknowledgement");
                 long id = note.path("id").longValue();
                 String externalRef = "gid://gitlab/Note/" + id;
                 var thread = scan.commandThread();
@@ -464,7 +495,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     if (reply == null
                             || !thread.equals(reply.discussionId())
                             || !GitLabDiscussionNotes.identifies(reply.noteId(), id))
-                        throw new FeedbackDeliveryException("The summary is not in the command discussion");
+                        throw new FeedbackDeliveryException(
+                                CopyNotSentReason.REVIEW_CONFLICT, "The summary is not in the command discussion");
                     externalRef = reply.noteId();
                 }
                 result.add(new CopyReceipt(
@@ -559,10 +591,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 }
                 cursor = next;
             }
-        } catch (FeedbackDeliveryException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new FeedbackDeliveryException("GitLab discussion lookup was inconclusive", e);
+        } catch (RuntimeException e) {
+            if (FeedbackDeliveryException.beforeWrite(e) != CopyNotSentReason.PREPARATION_FAILED) throw e;
+            throw new FeedbackDeliveryException(
+                    CopyNotSentReason.DISCUSSION_READ_INCOMPLETE, "GitLab discussion lookup was inconclusive", e);
         }
     }
 
@@ -591,7 +623,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             }
             if (target.commandCommentId() != null
                     && GitLabDiscussionNotes.identifies(noteId, target.commandCommentId())) {
-                if (found != null) throw new FeedbackDeliveryException("Ambiguous command discussion");
+                if (found != null)
+                    throw new FeedbackDeliveryException(
+                            CopyNotSentReason.COMMAND_AMBIGUOUS, "Ambiguous command discussion");
                 found = GitLabDiscussionNotes.commandDiscussion(note, discussionId);
             }
             if (Boolean.TRUE.equals(note.get("system"))) continue;

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteFence;
@@ -422,6 +423,14 @@ class FeedbackSendServiceTest {
         sender.send(leased);
 
         assertThat(steps).containsExactly("fenced", "staged", "staged", "refused before notifying");
+        verify(transactions)
+                .receipt(
+                        1L,
+                        id,
+                        leased,
+                        List.of(
+                                CopyReceipt.notSent(copyId, CopyNotSentReason.FENCE_REFUSED),
+                                CopyReceipt.notSent(noteId, CopyNotSentReason.FENCE_REFUSED)));
     }
 
     /** Stages each note behind a staging check, then sends one notifying write behind the notifying check. */
@@ -452,7 +461,7 @@ class FeedbackSendServiceTest {
             }
             if (!fence.beforeNotify()) {
                 steps.add("refused before notifying");
-                return publication.notSent();
+                return publication.notSent(CopyNotSentReason.FENCE_REFUSED);
             }
             steps.add("notified");
             return publication.attempted();

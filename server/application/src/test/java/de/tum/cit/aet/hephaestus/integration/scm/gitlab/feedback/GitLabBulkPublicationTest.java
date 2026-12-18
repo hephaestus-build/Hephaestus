@@ -7,14 +7,17 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.conformance.InlineFeedbackContract;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
@@ -26,6 +29,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
@@ -209,14 +213,14 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         var body = ScmFeedbackFixtures.formatter().footer(COMMAND.item()).summary(summary);
         provider.threads().publish(mr, "gid://gitlab/Note/88", body);
 
-        assertNoPublication();
+        assertNoPublication(CopyNotSentReason.REVIEW_CONFLICT);
     }
 
     @Test
     void shouldStopBeforeStagingWhenTheCommandVisibilityIsMissing() {
         provider.threads().publish(ScriptedGitLabNotes.mergeRequest(42), "gid://gitlab/Note/87", "/hephaestus review");
         provider.omitVisibility("gid://gitlab/Note/87");
-        assertNoPublication();
+        assertNoPublication(CopyNotSentReason.COMMAND_INVALID);
     }
 
     @Test
@@ -225,13 +229,58 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         provider.threads().publish(mr, "gid://gitlab/Note/87", "/hephaestus review");
         provider.threads().publish(mr, "gid://gitlab/DiscussionNote/87", "/hephaestus review");
         provider.internal("gid://gitlab/Note/87");
-        assertNoPublication();
+        assertNoPublication(CopyNotSentReason.COMMAND_AMBIGUOUS);
     }
 
-    private void assertNoPublication() {
+    @Test
+    void shouldReportAnIncompleteDiscussionReadOnceForTheWholePackage() {
+        provider.threads().failLookups(true);
+        try (var logs = new LogCapture(GitLabLineNoteWriter.class)) {
+            assertNoPublication(CopyNotSentReason.DISCUSSION_READ_INCOMPLETE);
+            assertThat(logs.events("feedback.package.not_sent"))
+                    .singleElement()
+                    .satisfies(event -> assertThat(event)
+                            .containsEntry("integration.kind", "GITLAB")
+                            .containsEntry("feedback.reason", "DISCUSSION_READ_INCOMPLETE")
+                            .containsEntry("workspace.id", "1")
+                            .containsEntry(
+                                    "item.id", Long.toString(COMMAND.item().itemId())));
+            assertThat(logs.messagesAtLeast(Level.WARN)).containsExactly("Feedback package was not sent");
+        }
+    }
+
+    @Test
+    void shouldExplainAnUnavailableDiffBeforeCreatingDrafts() {
+        when(versions.read(eq(1L), any(), any())).thenThrow(new FeedbackDeliveryException("No matching diff"));
+        var publication = publication();
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.DIFF_VERSION_UNAVAILABLE));
+        assertThat(provider.posts()).isEmpty();
+    }
+
+    @Test
+    void shouldExplainAMissingSideForALineNote() {
+        var publication =
+                new OnWorkPackage(null, List.of(note("line", new FeedbackAnchor("new.java", null, 21, null))));
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.ANCHOR_SIDE_MISSING));
+        assertThat(provider.posts()).isEmpty();
+    }
+
+    @Test
+    void shouldExplainAnOldSideNoteWithoutABaseRevision() {
+        var target = ScmFeedbackFixtures.target(TARGET.integration(), "group/project!42", null);
+        var publication = new OnWorkPackage(
+                null, List.of(note("old", new FeedbackAnchor("old.java", null, null, CitationSide.OLD))));
+        assertThat(writer.postPackage(target, publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.ANCHOR_VERSION_MISSING));
+        assertThat(provider.posts()).isEmpty();
+    }
+
+    private void assertNoPublication(CopyNotSentReason reason) {
         var publication = publication();
         assertThat(writer.postPackage(COMMAND, publication, (ids, done) -> true))
-                .isEqualTo(publication.notSent());
+                .isEqualTo(publication.notSent(reason));
         assertThat(writer.findPosted(COMMAND, publication)).isNull();
         assertThat(provider.posts()).isEmpty();
         assertThat(provider.pendingDrafts()).isZero();
@@ -324,6 +373,9 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         provider.failDraft(2);
         var first = writer.postPackage(TARGET, publication(), (ids, done) -> true);
         assertThat(first.receipts()).hasSize(3).noneMatch(CopyReceipt::unconfirmed);
+        assertThat(first.receipts())
+                .extracting(CopyReceipt::notSentReason)
+                .containsOnly(CopyNotSentReason.DRAFTS_DISCARDED);
         assertThat(provider.pendingDrafts()).isZero();
         assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42))).isEmpty();
         assertThat(provider.bulkPublications()).isZero();
@@ -386,18 +438,29 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     @Test
     void shouldRefuseUnrelatedDraftNotesWithoutPublishingOrDeletingThem() {
         provider.foreignDraft();
-        assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
-                        .receipts())
-                .noneMatch(CopyReceipt::acknowledged);
+        var publication = publication();
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.DRAFT_CONFLICT));
         assertThat(provider.pendingDrafts()).isEqualTo(1);
         assertThat(provider.bulkPublications()).isZero();
         assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42))).isEmpty();
     }
 
     @Test
+    void shouldReportTheFenceRefusalWhenATopLevelSummaryHasNoDraftToDiscard() {
+        var summaryOnly = new OnWorkPackage(publication().summary(), List.of());
+        assertThat(writer.postPackage(TARGET, summaryOnly, (ids, done) -> !ids.isEmpty()))
+                .isEqualTo(summaryOnly.notSent(CopyNotSentReason.FENCE_REFUSED));
+        assertThat(provider.posts()).isEmpty();
+    }
+
+    @Test
     void shouldDeleteItsDraftsSoTheNextPackageDeliversWhenTheFenceIsRevokedAfterCreatingThem() {
         var refused = writer.postPackage(TARGET, publication(), (ids, done) -> provider.pendingDrafts() < 2);
         assertThat(refused.receipts()).hasSize(3).noneMatch(CopyReceipt::unconfirmed);
+        assertThat(refused.receipts())
+                .extracting(CopyReceipt::notSentReason)
+                .containsOnly(CopyNotSentReason.DRAFTS_DISCARDED);
         assertThat(provider.pendingDrafts()).isZero();
         assertThat(provider.bulkPublications()).isZero();
         assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42))).isEmpty();
@@ -479,7 +542,9 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         provider.failDraft(2);
         writer.postPackage(TARGET, publication(), (ids, done) -> true);
         when(provider.provider().isRateLimitCritical(1L)).thenReturn(true);
-        writer.postPackage(TARGET, publication(), (ids, done) -> true);
+        var publication = publication();
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.RATE_LIMITED));
         assertThat(provider.pendingDrafts()).isZero();
         assertThat(provider.bulkPublications()).isZero();
         when(provider.provider().isRateLimitCritical(1L)).thenReturn(false);
@@ -628,7 +693,9 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     void shouldRespectARevokedFenceBeforeTheAlternativeDraft() {
         provider.rejectPositions(true);
         var checks = new AtomicInteger();
-        writer.postPackage(TARGET, publication(), (ids, done) -> checks.incrementAndGet() < 3);
+        var publication = publication();
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> checks.incrementAndGet() < 3))
+                .isEqualTo(publication.notSent(CopyNotSentReason.DRAFTS_DISCARDED));
         assertThat(checks.get()).isEqualTo(3);
         assertThat(provider.bulkPublications()).isZero();
         assertThat(provider.pendingDrafts()).isZero();
