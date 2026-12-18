@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.agent.conversation.turn;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
-import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnProgress;
@@ -92,7 +91,7 @@ public class ConversationTurnCompletion {
     private final ConversationTurnService turns;
     private final ConversationClaims conversationClaims;
     private final ConversationReceiptAnswers answers;
-    private final LlmUsageEventRepository usage;
+    private final RunModelUsage usage;
     private final MeterRegistry meters;
     private final Clock clock;
     private final ApplicationEventPublisher events;
@@ -350,8 +349,8 @@ public class ConversationTurnCompletion {
                 attemptStart,
                 // The database clock at this statement: after the turn's lock, which a claim of the attempt shares, or
                 // after the turn ended, every claim of the attempt committed before it. The transaction's start can
-                // precede a claim. Any repository reads the same clock; this one is already here.
-                usage.databaseClock(),
+                // precede a claim.
+                turns.databaseClock(),
                 shown,
                 unconfirmed,
                 otherwise,
@@ -376,7 +375,7 @@ public class ConversationTurnCompletion {
         if (claims.isEmpty()) {
             return;
         }
-        Instant now = turns.databaseNow();
+        Instant now = turns.databaseClock();
         RuntimeException retry = null;
         var byPerson = claims.stream()
                 .collect(Collectors.groupingBy(
@@ -462,7 +461,7 @@ public class ConversationTurnCompletion {
      * call, or a call without a price, records nothing.
      */
     private void bill(long workspaceId, UUID turnId, int attempt) {
-        BigDecimal cost = usage.sumAttemptCost(workspaceId, UsageSourceType.CONVERSATION_TURN.name(), turnId, attempt);
+        BigDecimal cost = usage.turnAttemptCost(workspaceId, turnId, attempt);
         if (cost == null) return;
         DistributionSummary.builder(AgentMetrics.CONVERSATION_TURN_COST)
                 .baseUnit("usd")

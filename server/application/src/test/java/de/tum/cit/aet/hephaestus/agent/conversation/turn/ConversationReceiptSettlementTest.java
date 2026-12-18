@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
@@ -46,7 +46,7 @@ class ConversationReceiptSettlementTest extends BaseUnitTest {
     private ConversationClaims claims;
 
     @Mock
-    private LlmUsageEventRepository usage;
+    private RunModelUsage usage;
 
     @Mock
     private ApplicationEventPublisher events;
@@ -77,7 +77,7 @@ class ConversationReceiptSettlementTest extends BaseUnitTest {
         when(claims.unsettledConversationClaims(eq(WORKSPACE), eq(turnId), any(), any()))
                 .thenReturn(List.of(new ConversationClaims.Unsettled(fence, PERSON)));
         when(turns.findAnswer(WORKSPACE, turnId)).thenReturn(Optional.empty());
-        when(turns.databaseNow()).thenReturn(now);
+        when(turns.databaseClock()).thenReturn(now);
 
         completion.settle(new ConversationReceiptsDue(
                 WORKSPACE,

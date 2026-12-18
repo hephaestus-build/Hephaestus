@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.turn;
 
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetExhaustedException;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUnpricedUsageBlockedException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLeaseLostException;
@@ -57,7 +57,7 @@ public class ConversationTurnStarter {
     private final ConversationTurnAccess turnRows;
     private final PersonDataWriteFence writeFence;
     private final MeterRegistry meters;
-    private final LlmConnectionHealth connections;
+    private final RunModelStarts models;
 
     /** A claimed and admitted turn attempt: what its host runs, for whom, with which model. */
     public record StartedTurn(ConversationTurn turn, long accountId, ConversationLlmConfig llm) {}
@@ -111,7 +111,7 @@ public class ConversationTurnStarter {
         } catch (LlmBudgetExhaustedException | LlmUnpricedUsageBlockedException blocked) {
             return decline(turn, Objects.requireNonNullElse(blocked.getMessage(), PERSON_DATA_HELD));
         }
-        if (connections.isOpen(llm.connectionScope(), llm.connectionId())) {
+        if (models.isPaused(llm.target())) {
             log.info(
                     "conversation turn {} was not started: its provider connection is paused after failures",
                     turn.getId());

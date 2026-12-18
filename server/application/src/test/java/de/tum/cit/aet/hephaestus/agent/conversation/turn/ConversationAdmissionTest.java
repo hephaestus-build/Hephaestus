@@ -69,6 +69,7 @@ class ConversationAdmissionTest extends BaseUnitTest {
         assertThat(config.connectionId()).isEqualTo(8L);
         assertThat(config.modelId()).isEqualTo(9L);
         assertThat(config.workspaceId()).isEqualTo(1L);
+        assertThat(config.target()).isEqualTo(TARGET);
         assertThat(config.price()).isSameAs(ADMITTED.price());
         assertThat(config.timeoutSeconds()).isEqualTo(120);
     }

@@ -2,16 +2,19 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnContexts;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import org.junit.jupiter.api.Test;
 
 /**
- * A run holds its frozen price as an opaque document, and only AI Models reads its rates. The Agent Runs ports, the
- * turn's stored admission and the turn's context build reach the price only through {@code RunModelStarts}, so none of
- * them may name AI Models' price types again.
+ * A run holds its frozen price as an opaque document, and only AI Models reads its rates. The Agent Runs ports, a
+ * turn's admission, start and stored admission, and the turn's context build reach the price only through
+ * {@code RunModelStarts}, so none of them may name AI Models' price types again.
  */
 class RunPriceOpacityArchTest extends HephaestusArchitectureTest {
 
@@ -21,7 +24,12 @@ class RunPriceOpacityArchTest extends HephaestusArchitectureTest {
                 .that()
                 .resideInAPackage("de.tum.cit.aet.hephaestus.agent.run.model..")
                 .or()
-                .belongToAnyOf(ConversationTurnAdmission.class, ConversationTurnContexts.class)
+                .belongToAnyOf(
+                        ConversationAdmission.class,
+                        ConversationLlmConfig.class,
+                        ConversationTurnAdmission.class,
+                        ConversationTurnContexts.class,
+                        ConversationTurnStarter.class)
                 .should()
                 .dependOnClassesThat()
                 .belongToAnyOf(LlmPriceSnapshot.class, LlmPriceJson.class)

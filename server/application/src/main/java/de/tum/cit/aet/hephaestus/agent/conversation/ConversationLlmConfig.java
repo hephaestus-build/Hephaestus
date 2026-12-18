@@ -37,6 +37,11 @@ public record ConversationLlmConfig(
                 ModelAssignmentLimits.MAX_CONVERSATION_TURN_SECONDS);
     }
 
+    /** The model this turn's calls go to. */
+    public ModelTarget target() {
+        return new ModelTarget(connectionScope, connectionId, modelId, workspaceId);
+    }
+
     public static ConversationLlmConfig fromAdmission(AdmittedRunModel admitted) {
         ModelTarget target = admitted.target();
         return new ConversationLlmConfig(

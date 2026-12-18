@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.JobTokenAuthenticationFilter;
 import de.tum.cit.aet.hephaestus.agent.proxy.SandboxGatewayFixtures;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
@@ -185,6 +186,9 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     @Autowired
     private LlmUsageRecorder usage;
 
+    @Autowired
+    private RunModelUsage runUsage;
+
     private ConversationTurns conversationTurns;
     private ConversationTurnController controller;
     private MockMvc gateway;
@@ -224,7 +228,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private ConversationTurnController controller(ConversationTurnContexts contexts) {
-        return new ConversationTurnController(contexts, completion, conversationTurns, usage);
+        return new ConversationTurnController(contexts, completion, conversationTurns, runUsage);
     }
 
     /** The controller behind the gateway's own credential filter. */
@@ -788,7 +792,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 .when(failingOnce)
                 .end(anyLong(), any(), anyInt(), any(), any());
         gateway = gateway(new ConversationTurnController(
-                ConversationTurnFixtures.contexts(beans), failingOnce, conversationTurns, usage));
+                ConversationTurnFixtures.contexts(beans), failingOnce, conversationTurns, runUsage));
         String end = """
                 {"outcome":"FAILED","entries":[],"reason":"ERROR","detail":"provider_unavailable"}""";
 
