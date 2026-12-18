@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
-import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
@@ -100,7 +100,7 @@ class WorkPlaceCompositionsAdapterTest {
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
-    private final ReviewHistoryContentSource history = mock(ReviewHistoryContentSource.class);
+    private final PublicHistoryContentSource history = mock(PublicHistoryContentSource.class);
     private final AdmittedResultQuery admitted = mock(AdmittedResultQuery.class);
     private final AdmittedResultProjectionService projection = mock(AdmittedResultProjectionService.class);
     private final FeedbackCompositionService composition = mock(FeedbackCompositionService.class);
@@ -418,7 +418,7 @@ class WorkPlaceCompositionsAdapterTest {
         when(receipts.indexLateRead(any(), any(), any()))
                 .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
         when(history.publicSameItemFeedback(any(), any()))
-                .thenReturn(new ReviewHistoryContentSource.PublicHistoryRead(snapshot(), List.of(), List.of()));
+                .thenReturn(new PublicHistoryContentSource.PublicHistoryRead(snapshot(), List.of(), List.of()));
         var candidate = mock(ResultCandidate.class);
         when(candidate.developerId()).thenReturn(DEVELOPER);
         when(candidate.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));

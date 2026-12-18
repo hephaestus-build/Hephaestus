@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
-import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchorQuery;
 import de.tum.cit.aet.hephaestus.agent.job.FeedbackProducerReason;
@@ -145,7 +145,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ReviewWriteGuard writeGuard = mock(ReviewWriteGuard.class);
     private final PracticeStagingStore stagingStore = mock(PracticeStagingStore.class);
     private final FeedbackRepair repairs = mock(FeedbackRepair.class);
-    private final ReviewHistoryContentSource history = mock(ReviewHistoryContentSource.class);
+    private final PublicHistoryContentSource history = mock(PublicHistoryContentSource.class);
     private final FeedbackCompositionService composition = new FeedbackCompositionService(
             feedback,
             mock(PreparedReviewQuery.class),
@@ -1003,7 +1003,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         new FeedbackRepairStatus(UUID.randomUUID(), FeedbackRepairStatus.State.READBACK, 0, List.of()));
         var item = new ItemRefDTO("2", "docs.document", null, null, "Document", null, null, null, null, null);
         when(history.publicSameItemFeedback(job, List.of(assignment)))
-                .thenReturn(new ReviewHistoryContentSource.PublicHistoryRead(
+                .thenReturn(new PublicHistoryContentSource.PublicHistoryRead(
                         new PublicFeedbackSnapshot(
                                 Instant.now(), null, new PublicFeedbackSnapshot.History(item, List.of(listed))),
                         List.of(),
