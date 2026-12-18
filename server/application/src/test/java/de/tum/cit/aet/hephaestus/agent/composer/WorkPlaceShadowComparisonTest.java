@@ -34,7 +34,7 @@ import tools.jackson.databind.node.ObjectNode;
  * The shadow work-place composer against {@code REVIEW_COMPOSE} on the composer fixture set: the 72 labelled
  * composition cases, the replay cases and the golden scenarios. From the handoff alone it renders the legacy review on
  * the work, offers the legacy {@code check_package} as its only tool, and reaches the legacy verdict on every draft.
- * The intended differences are named: the shadow note, "not reached" for a practice whose only result is private, and a
+ * The intended differences are named: the work-call instructions, "not reached" for a practice whose only result is private, and a
  * link that only a private quote supplies.
  */
 @Tag("unit")
@@ -45,19 +45,29 @@ class WorkPlaceShadowComparisonTest {
     /** Built at run time: the character itself in source is refused as a way to conceal code. */
     private static final String RIGHT_TO_LEFT_OVERRIDE = String.valueOf((char) 0x202E);
 
+    /** The mentor restricts editOf to the copies this turn can name. */
+    private static JsonNode withoutEdit(JsonNode schema) {
+        var copy = (ObjectNode) schema.deepCopy();
+        copy.withObject("properties").remove("editOf");
+        return copy;
+    }
+
     @Test
     void shouldRenderTheLegacyReviewTurnFromTheHandoffForEveryEvalCase() throws Exception {
         var scenarios = CompositionEvalCases.load();
         assertThat(scenarios).hasSizeGreaterThan(50);
         for (var scenario : scenarios) {
             var session = WorkPlaceComposer.session(handoff(scenario), scenario.history());
-            assertThat(session.system()).as(scenario.id()).isEqualTo(ComposerPrompts.reviewSystem());
+            assertThat(session.system())
+                    .as(scenario.id())
+                    .isEqualTo(ComposerPrompts.reviewSystem() + WorkPlaceComposer.WORK_CALL);
             assertThat(session.input())
                     .as(scenario.id())
-                    .isEqualTo(scenario.turn().text() + WorkPlaceComposer.SHADOW_NOTE);
+                    .isEqualTo(scenario.turn().text());
             assertThat(session.tools()).as(scenario.id()).singleElement().satisfies(tool -> {
                 assertThat(tool.name()).isEqualTo("check_package");
-                assertThat(tool.parameters()).isEqualTo(scenario.turn().toolParameters());
+                assertThat(withoutEdit(tool.parameters()))
+                        .isEqualTo(withoutEdit(scenario.turn().toolParameters()));
             });
         }
     }
@@ -106,15 +116,15 @@ class WorkPlaceShadowComparisonTest {
         JsonNode read = MAPPER.valueToTree(server.admission.publicFeedbackHistory(identity));
         var handoff = handoff(basis);
         var shadow = WorkPlaceComposer.session(handoff, read);
-        assertThat(shadow.system()).isEqualTo(legacy.system());
-        assertThat(shadow.input()).isEqualTo(legacy.input() + WorkPlaceComposer.SHADOW_NOTE);
+        assertThat(shadow.system()).isEqualTo(legacy.system() + WorkPlaceComposer.WORK_CALL);
+        assertThat(shadow.input()).isEqualTo(legacy.input());
         var check = legacy.tools().stream()
                 .filter(tool -> tool.name().equals("check_package"))
                 .findFirst()
                 .orElseThrow();
         assertThat(shadow.tools()).singleElement().satisfies(tool -> {
             assertThat(tool.name()).isEqualTo(check.name());
-            assertThat(tool.parameters()).isEqualTo(check.parameters());
+            assertThat(withoutEdit(tool.parameters())).isEqualTo(withoutEdit(check.parameters()));
         });
         var legacyTurn = legacyTurn(server, identity, read);
         var everyQuote = FeedbackTextPolicy.suppliedBy(quotes(basis.admission()));
@@ -169,7 +179,7 @@ class WorkPlaceShadowComparisonTest {
                         ComposerFiles.REPOSITORY_ROOT));
         assertThat(WorkPlaceComposer.session(handoff, read).input())
                 .as("with the same not-reached list, the legacy turn is the shadow turn")
-                .isEqualTo(rerendered.text() + WorkPlaceComposer.SHADOW_NOTE);
+                .isEqualTo(rerendered.text());
     }
 
     @Test

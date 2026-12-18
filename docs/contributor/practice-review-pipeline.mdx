@@ -1201,15 +1201,25 @@ A row is `LEGACY` when the review's producer is `LEGACY`, and `COMPOSER` for the
 
 `WorkPlaceComposer` renders the review on the work from a handoff and the public history of Hephaestus's own copies.
 The legacy composition renders the same turn through `OnWorkTurn`.
-The work-place composer's only tool is `check_package`.
+The mentor makes one call to `check_package` for the whole draft.
 The check applies `ReviewOnWork.read` and the feedback text policy. Only the handoff's own quotes supply a link.
-No production code calls the composer yet.
 
 Each call names the place kind of its thread. `PlaceTools` binds each tool to one place kind.
 A work place has `check_package`, `publish_package`, `edit_own` and `reply_on_work`. A channel thread has none of them.
 The composer refuses a tool that the place kind does not bind or that the session does not offer. The refusal names only the tools of the turn.
 
 A checked answer returns a draft ID. Nothing is stored, and only a commit admits the draft.
+
+For a correction, the model sets `editOf` to an ID from the public history in this prompt.
+The mentor submits the checked draft ID and target together at commit, as `edit_own` does.
+A later review can correct only a copy that Hephaestus posted for the same developer on the same work in this workspace.
+The repair checks the support, text, copy count, forms, anchors and provider readback.
+A refusal leaves the original comment in place.
+
+Before the write, `EDIT_FEEDBACK` checks the original marker and the state of the thread.
+GitHub and GitLab keep the comment ID and its replies.
+The editor reads back the new revision marker before it records delivery.
+If the provider cannot confirm the edit, the send records the uncertainty and reads again without another write.
 
 The public history of the work is the developer's delivered copies on the work of the same item, from other reviews.
 Its query selects only those rows, before it applies the limit.

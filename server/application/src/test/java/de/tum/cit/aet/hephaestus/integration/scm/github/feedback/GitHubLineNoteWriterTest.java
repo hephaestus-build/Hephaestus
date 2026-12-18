@@ -12,12 +12,15 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LineNote;
+import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
@@ -37,6 +40,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
@@ -86,6 +91,57 @@ class GitHubLineNoteWriterTest extends BaseUnitTest {
             });
             return request;
         });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, original, EDITED", "false, original, UNSUPPORTED", "true, different, UNSUPPORTED"})
+    void shouldEditOnlyTheRecordedBotCommentInItsThread(boolean author, String key, CopyUpdateKind expected) {
+        var original = note("original", 10);
+        var replacement = note("revision", 10, "Corrected words");
+        var copy = new CopyReceipt(replacement.copyId(), CopyDisposition.POSTED, "PRRC_1", null, true, null, "PRRT_1");
+        var client = mock(HttpGraphQlClient.class);
+        when(provider.forScope(1L)).thenReturn(client);
+        when(client.document(anyString())).thenAnswer(call -> {
+            String document = call.getArgument(0);
+            var request = mock(GraphQlClient.RequestSpec.class);
+            var variables = new HashMap<String, Object>();
+            when(request.variable(anyString(), any())).thenAnswer(set -> {
+                variables.put(set.getArgument(0), set.getArgument(1));
+                return request;
+            });
+            when(request.execute()).thenAnswer(execute -> {
+                assertThat(variables).containsEntry("id", "PRRC_1");
+                if (document.contains("ReadPracticeCopy"))
+                    return Mono.just(response(Map.of(
+                            "node",
+                            Map.of(
+                                    "id",
+                                    "PRRC_1",
+                                    "__typename",
+                                    "PullRequestReviewComment",
+                                    "viewerDidAuthor",
+                                    author,
+                                    "body",
+                                    delivered("Old words", key)))));
+                assertThat(document).contains("updatePullRequestReviewComment");
+                writes.add(Objects.toString(variables.get("body")));
+                return Mono.just(
+                        response(Map.of("updatePullRequestReviewComment.pullRequestReviewComment.id", "PRRC_1")));
+            });
+            return request;
+        });
+
+        var result =
+                writer.editOwn(TARGET, List.of(new LineNoteWriter.OwnedEdit(copy, original.writeKey(), replacement)));
+
+        assertThat(result)
+                .singleElement()
+                .satisfies(update -> assertThat(update.kind()).isEqualTo(expected));
+        if (expected == CopyUpdateKind.EDITED)
+            assertThat(writes)
+                    .singleElement()
+                    .satisfies(body -> assertThat(body).contains("Corrected words", replacement.writeMarker()));
+        else assertThat(writes).isEmpty();
     }
 
     @Test
@@ -485,6 +541,10 @@ class GitHubLineNoteWriterTest extends BaseUnitTest {
             }
             default -> throw new IllegalArgumentException(document);
         }
+        return response(fields);
+    }
+
+    private static ClientGraphQlResponse response(Map<String, Object> fields) {
         var response = mock(ClientGraphQlResponse.class);
         lenient().when(response.getErrors()).thenReturn(List.of());
         lenient().when(response.field(anyString())).thenAnswer(call -> {

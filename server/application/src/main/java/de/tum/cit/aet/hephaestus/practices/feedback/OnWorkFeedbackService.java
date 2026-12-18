@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
@@ -21,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(propagation = Propagation.MANDATORY)
 class OnWorkFeedbackService implements OnWorkFeedback {
     private final FeedbackPreparationStore store;
+    private final FeedbackRepair repairs;
 
     @Override
     public boolean hold(long workspaceId, UUID reviewId) {
@@ -40,11 +42,27 @@ class OnWorkFeedbackService implements OnWorkFeedback {
     @Override
     public PreparedPackage submit(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
         try {
-            return store.prepareSealed(workspaceId, reviewId, drafts);
+            if (drafts.stream().noneMatch(draft -> draft.edit() != null))
+                return store.prepareSealed(workspaceId, reviewId, drafts);
+            return editOwn(workspaceId, reviewId, drafts);
         } catch (FeedbackPreparationRefusal refused) {
             throw new Refused(reason(refused.reason()), detail(refused), refused);
         } catch (ResponseStatusException refused) {
             throw new Refused(Reason.NOT_PUBLISHABLE, detail(refused), refused);
+        }
+    }
+
+    private PreparedPackage editOwn(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
+        try {
+            var draft = drafts.getFirst();
+            if (drafts.size() != 1
+                    || draft.workspaceId() != workspaceId
+                    || !draft.reviewId().equals(reviewId))
+                throw new IllegalArgumentException("A correction needs one draft of the sealed review.");
+            var edit = Objects.requireNonNull(draft.edit());
+            return repairs.prepare(draft, edit.targetId(), edit.draftId());
+        } catch (IllegalArgumentException refused) {
+            throw new Refused(Reason.NOT_PUBLISHABLE, "The correction is no longer publishable.", refused);
         }
     }
 

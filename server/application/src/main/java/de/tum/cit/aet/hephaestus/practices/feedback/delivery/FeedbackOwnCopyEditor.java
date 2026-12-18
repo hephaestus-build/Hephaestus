@@ -90,17 +90,8 @@ public class FeedbackOwnCopyEditor {
                 continue;
             }
             var readAt = clock.instant();
-            var proof = reader.read(
-                    target,
-                    List.of(new CopyReadRequest(
-                            copy.getId(),
-                            prior.nativeRef(),
-                            prior.threadRef(),
-                            started ? Objects.requireNonNull(copy.getWriteMarker()) : prior.marker(),
-                            prior.anchor())));
-            if (proof.size() != 1) continue;
-            var observed = proof.getFirst();
-            if (!observed.copyId().equals(copy.getId())) continue;
+            var marker = started ? Objects.requireNonNull(copy.getWriteMarker()) : prior.marker();
+            var observed = read(reader, target, copy, prior, marker);
             if (started) {
                 if (observed.status().confirmed()) confirmed(copy, prior, owner);
                 else if (observed.status() == CopyReadback.Status.GONE)
@@ -122,18 +113,38 @@ public class FeedbackOwnCopyEditor {
             if (!copy.getId().equals(update.copyId())
                     || (update.externalRef() != null && !prior.nativeRef().equals(update.externalRef())))
                 throw new IllegalArgumentException("A quiet edit must keep its original provider reference.");
-            if (update.kind() == CopyUpdateKind.EDITED && !adopted) confirmed(copy, prior, owner);
-            else if (update.kind() == CopyUpdateKind.UNSUPPORTED && adopted)
-                // The found part stays on the work with its earlier text: it is neither posted nor absent.
-                transactions.unconfirmed(
-                        workspace,
-                        feedbackId,
-                        owner,
-                        copy.getId(),
-                        "The provider refused to edit the copy found on the work.");
-            else if (update.kind() == CopyUpdateKind.GONE || update.kind() == CopyUpdateKind.UNSUPPORTED)
+            if (update.kind() == CopyUpdateKind.GONE) {
                 transactions.absent(workspace, feedbackId, owner, copy.getId(), clock.instant());
+                continue;
+            }
+            if (update.kind() == CopyUpdateKind.EDITED && !adopted) {
+                // A mutation can acknowledge the original id without proving that the new revision is visible.
+                var revision = read(reader, target, copy, prior, Objects.requireNonNull(copy.getWriteMarker()));
+                if (revision.status().confirmed()) {
+                    confirmed(copy, prior, owner);
+                    continue;
+                }
+            }
+            transactions.unconfirmed(
+                    workspace,
+                    feedbackId,
+                    owner,
+                    copy.getId(),
+                    update.kind() == CopyUpdateKind.UNSUPPORTED
+                            ? "The provider refused to edit the copy found on the work."
+                            : "The provider did not confirm the corrected copy.");
         }
+    }
+
+    private static CopyReadback read(
+            FeedbackCopyReader reader, FeedbackTarget target, FeedbackCopy copy, Prior prior, String marker) {
+        var proof = reader.read(
+                target,
+                List.of(new CopyReadRequest(
+                        copy.getId(), prior.nativeRef(), prior.threadRef(), marker, prior.anchor())));
+        return proof.size() == 1 && proof.getFirst().copyId().equals(copy.getId())
+                ? proof.getFirst()
+                : CopyReadback.refused(copy.getId(), CopyReadback.Status.UNAVAILABLE);
     }
 
     private boolean closedToEdits(long workspaceId, @Nullable UUID previous) {
