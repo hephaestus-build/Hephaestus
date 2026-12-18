@@ -93,19 +93,26 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
   The member sees that document, and Hephaestus stores exactly those bytes.
   The panel shows how many items it leaves out for each reason. The stored copy also counts them by Figma node type. These counts include no names, text or IDs.
   For a hidden section, the plugin counts the types of its direct children and reads nothing below them.
-  The plugin reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
+  The capture reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
 - The manifest asks for `dynamic-page` document access, under which Figma refuses its synchronous document APIs.
   Oxlint refuses the deprecated methods, and `src/dynamic-page.test.ts` refuses the properties that become read-only or write-only.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
-- The only thing the plugin writes into a file is the **Hephaestus feedback** relaunch button, on the item that a review was for.
-  It holds the command name and an empty description: no team, token, review or feedback text, which everyone on the board can read.
-  The plugin keeps no link from the item to its work, on the device or in the file.
-  A node that cannot hold the button, or a refusal by Figma, leaves the review as it is.
-- The button sends the node ID to `GET /api/host/teams/latest-review`.
-  Hephaestus looks in each team that the session may act for, in the team's own workspace.
-  It answers the latest review of an item whose available version holds that node, and only one that the team's review read lets the member read.
-  The answer for no review is the same as for a review that the member may not read.
-  Node IDs repeat across files, so the answer can be the review of another file that holds a node with the same ID.
+- After a review starts, the plugin writes two things on the item that it was for: the **Hephaestus feedback** relaunch button and a source key.
+  The button holds the command name and an empty description.
+  The source key is the key of the stored snapshot, in shared plugin data (`hephaestus`, `source`), so the widget can read it too.
+  The panel makes a random UUID for each submission. Hephaestus stores it with a new version and returns it.
+  For unchanged work, Hephaestus returns the version that already holds the document, with that version's own key.
+  The plugin writes the returned key, so the node always holds the key of a snapshot that exists.
+  Any plugin can read shared plugin data. The key names no team, token, person, review or feedback text.
+  A new version of the item writes its key over the old one.
+  A node that cannot hold the button or the key, or a refusal by Figma, leaves the review as it is.
+- The button reads the key and asks `GET /api/workspaces/{slug}/host/teams/{teamId}/latest-review?source=…` for each of the member's teams in turn.
+  A team answers the latest review of its item that a submission with that key went to, and only one that the team's review read lets the member read.
+  The answer is the same for an unknown key, a key of another team or workspace, and a review that the member may not read.
+  The panel opens the first review that a team answers. A node without a key asks nothing, and the panel shows the selection as usual.
+- Figma's documentation does not say whether a duplicate, a paste or a copy of the file keeps a node's shared plugin data.
+  If a copy keeps the key, its button opens the original item's latest review, labelled with the item's title and date.
+  The next submission from either copy writes a new key, so from then on each finds only its own item.
 
 ## Generated client
 

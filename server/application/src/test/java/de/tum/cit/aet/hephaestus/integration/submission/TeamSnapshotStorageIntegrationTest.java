@@ -157,6 +157,7 @@ class TeamSnapshotStorageIntegrationTest extends BaseIntegrationTest {
                 "content = 'x'::bytea, content_sha256 = encode(sha256('x'::bytea), 'hex')",
                 "limitations = '[{\"code\":\"IMAGE\",\"count\":1}]'",
                 "preview = 'p'::bytea",
+                "source_key = gen_random_uuid()",
                 "live_link = 'https://example.org/other'")) {
             assertThatThrownBy(() -> change(version, change))
                     .as(change)

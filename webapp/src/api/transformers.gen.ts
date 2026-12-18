@@ -75,9 +75,9 @@ import type {
 	GetDataExportStatusResponse,
 	GetFeedbackCardResponse,
 	GetFirstAgreementResponse,
-	GetHostNodeFeedbackResponse,
 	GetHostPairingResponse,
 	GetHostReviewResponse,
+	GetHostSourceReviewResponse,
 	GetHostTeamResponse,
 	GetIntegrationCatalogResponse,
 	GetItemFactsResponse,
@@ -862,25 +862,6 @@ export const refreshHostSessionResponseTransformer = async (
 	data: any,
 ): Promise<RefreshHostSessionResponse> => {
 	data = hostSessionRefreshSchemaResponseTransformer(data);
-	return data;
-};
-
-const hostNodeReviewSchemaResponseTransformer = (data: any) => {
-	data.requestedAt = new Date(data.requestedAt);
-	return data;
-};
-
-const hostNodeFeedbackSchemaResponseTransformer = (data: any) => {
-	if (data.latest) {
-		data.latest = hostNodeReviewSchemaResponseTransformer(data.latest);
-	}
-	return data;
-};
-
-export const getHostNodeFeedbackResponseTransformer = async (
-	data: any,
-): Promise<GetHostNodeFeedbackResponse> => {
-	data = hostNodeFeedbackSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2054,6 +2035,25 @@ const hostTeamDetailSchemaResponseTransformer = (data: any) => {
 
 export const getHostTeamResponseTransformer = async (data: any): Promise<GetHostTeamResponse> => {
 	data = hostTeamDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostLatestReviewSchemaResponseTransformer = (data: any) => {
+	data.requestedAt = new Date(data.requestedAt);
+	return data;
+};
+
+const hostSourceReviewSchemaResponseTransformer = (data: any) => {
+	if (data.latest) {
+		data.latest = hostLatestReviewSchemaResponseTransformer(data.latest);
+	}
+	return data;
+};
+
+export const getHostSourceReviewResponseTransformer = async (
+	data: any,
+): Promise<GetHostSourceReviewResponse> => {
+	data = hostSourceReviewSchemaResponseTransformer(data);
 	return data;
 };
 

@@ -133,7 +133,7 @@ GitLabProjectDTO.id  # identifier
 HostCoverage.failedReads
 HostCoverage.reads
 HostCoverage.truncatedReads
-HostNodeReviewDTO.itemId  # identifier
+HostLatestReviewDTO.itemId  # identifier
 HostReviewDTO.itemId  # identifier
 HostReviewDTO.sequence  # version number
 HostReviewSummaryDTO.sequence  # version number

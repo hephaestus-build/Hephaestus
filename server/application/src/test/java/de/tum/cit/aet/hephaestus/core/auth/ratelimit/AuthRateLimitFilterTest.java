@@ -173,8 +173,8 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7",
         "GET, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
         "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
-        "GET, /api/host/teams/latest-review",
-        "HEAD, /api/host/teams/latest-review"
+        "GET, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/latest-review",
+        "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/latest-review"
     })
     void shouldLimitTheReadsOfAnEditorHostByAccount(String method, String path) throws Exception {
         authenticateAs(ACCOUNT_CANARY);

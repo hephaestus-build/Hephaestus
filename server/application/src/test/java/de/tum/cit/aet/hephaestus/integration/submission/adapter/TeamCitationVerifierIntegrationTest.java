@@ -470,6 +470,7 @@ class TeamCitationVerifierIntegrationTest extends BaseIntegrationTest {
                         document.getBytes(StandardCharsets.UTF_8),
                         "Cup return",
                         null,
+                        null,
                         null),
                 UUID.randomUUID());
     }

@@ -7,8 +7,11 @@ export type ShowResult = "shown" | "partial" | "missing" | "failed" | "cancelled
 export type MainMessage =
 	| { type: "shown"; id: number; result: ShowResult }
 	| { type: "selection"; summary: SelectionSummary }
-	/** The node's relaunch button opened the plugin. The panel asks Hephaestus for the node's latest feedback. */
-	| { type: "relaunched"; node: string }
+	/**
+	 * The node's relaunch button opened the plugin on a node that holds the key of its last submission. The panel asks
+	 * Hephaestus for the latest feedback of the item that the key went to.
+	 */
+	| { type: "relaunched"; source: string }
 	| {
 			type: "preview";
 			result: ({ kind: "DOCUMENT"; root?: string } & PreviewDocuments) | { kind: "NOT_FIGJAM" };
@@ -37,7 +40,7 @@ export function panelSize(value: unknown) {
 
 export type UiMessage =
 	| { type: "show"; id: number; nodes: string[] }
-	| { type: "reviewed"; node: string }
+	| { type: "reviewed"; node: string; source: string }
 	| PreviewRequest
 	| ({ type: "resize"; save: boolean } & typeof DEFAULT_SIZE);
 
@@ -59,6 +62,14 @@ function isList(value: unknown): value is readonly unknown[] {
 
 function isId(value: unknown): value is string {
 	return typeof value === "string" && value.length > 0 && value.length <= MAX_ID_LENGTH;
+}
+
+/** A source key as the panel makes it: a UUID. Any plugin can write a node's shared data, so each read checks it. */
+export function isSourceKey(value: unknown): value is string {
+	return (
+		typeof value === "string" &&
+		/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value)
+	);
 }
 
 function parseHeaders(value: unknown): PreviewRequest["headers"] | undefined {
@@ -130,8 +141,15 @@ export function parseUiMessage(value: unknown): UiMessage | undefined {
 		const size = panelSize(value);
 		return size && { type: "resize", ...size, save: value.save };
 	}
-	if (value.type === "reviewed" && keys === 2 && "node" in value && isId(value.node)) {
-		return { type: "reviewed", node: value.node };
+	if (
+		value.type === "reviewed" &&
+		keys === 3 &&
+		"node" in value &&
+		isId(value.node) &&
+		"source" in value &&
+		isSourceKey(value.source)
+	) {
+		return { type: "reviewed", node: value.node, source: value.source };
 	}
 	return undefined;
 }

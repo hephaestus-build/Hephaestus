@@ -1,8 +1,8 @@
 import { createClient } from "./api/client/index.ts";
 import {
 	createHostPairing,
-	getHostNodeFeedback,
 	getHostReview,
+	getHostSourceReview,
 	getHostTeam,
 	listHostTeams,
 	logoutHostSession,
@@ -12,10 +12,10 @@ import {
 	submitHostVersion,
 } from "./api/sdk.gen.ts";
 import type {
-	HostNodeFeedback,
 	HostReview,
 	HostReviewStarted,
 	HostSessionRefresh,
+	HostSourceReview,
 	HostSubmitRequest,
 	HostSubmittedVersion,
 	HostTeam,
@@ -178,14 +178,10 @@ function isObservation(value: unknown) {
 	);
 }
 
-const isNodeFeedback = (value: unknown): value is HostNodeFeedback =>
+const isSourceReview = (value: unknown): value is HostSourceReview =>
 	isRecord(value) &&
 	(value.latest === undefined ||
-		(isRecord(value.latest) &&
-			isText(value.latest.workspaceSlug) &&
-			isText(value.latest.teamId) &&
-			isNumber(value.latest.itemId) &&
-			isText(value.latest.reviewId)));
+		(isRecord(value.latest) && isNumber(value.latest.itemId) && isText(value.latest.reviewId)));
 
 const isReview = (value: unknown): value is HostReview =>
 	isRecord(value) &&
@@ -953,10 +949,16 @@ export function createHostSession({
 		);
 	}
 
-	/** The latest review of work that held the node, of all that the member may read. */
-	async function findNodeFeedback(node: string) {
-		return ask(isNodeFeedback, async (auth, signal) =>
-			getHostNodeFeedback({ client, auth, signal, query: { node } }),
+	/** The latest review that the member may read of the team's item that the source key went to. */
+	async function findSourceReview({ teamId, workspaceSlug }: TeamRef, source: string) {
+		return ask(isSourceReview, async (auth, signal) =>
+			getHostSourceReview({
+				client,
+				auth,
+				signal,
+				path: { workspaceSlug, teamId },
+				query: { source },
+			}),
 		);
 	}
 
@@ -1001,7 +1003,7 @@ export function createHostSession({
 		submitVersion,
 		requestReview,
 		readReview,
-		findNodeFeedback,
+		findSourceReview,
 		logout,
 	};
 }

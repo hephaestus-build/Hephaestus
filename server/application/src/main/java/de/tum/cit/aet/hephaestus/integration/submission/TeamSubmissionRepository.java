@@ -46,17 +46,16 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
             @Param("teamId") UUID teamId,
             @Param("versionIds") Collection<UUID> versionIds);
 
-    /** The team's standing items with an available version whose snapshot holds the element. */
+    /** The team's standing items with an available version whose snapshot carries the source key. */
     @NativeQuery("""
             SELECT DISTINCT i.id FROM team_item i
             JOIN team_item_version v ON v.item_id = i.id AND v.workspace_id = i.workspace_id
             JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id
-            JOIN team_element e ON e.snapshot_id = s.id AND e.workspace_id = s.workspace_id
             WHERE i.workspace_id = :workspaceId AND i.team_id = :teamId AND i.removed_at IS NULL
-              AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp() AND e.element_id = :elementId
+              AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp() AND s.source_key = :sourceKey
             """)
-    List<Long> findItemIdsWithElement(
-            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("elementId") String elementId);
+    List<Long> findItemIdsWithSource(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("sourceKey") UUID sourceKey);
 
     /** The kind of the team's standing item; empty for any other id. */
     @NativeQuery("SELECT kind FROM team_item WHERE workspace_id = :workspaceId AND team_id = :teamId"
@@ -108,6 +107,7 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
             @Nullable String title,
             @Nullable String contentSha256,
             @Nullable String liveLink,
+            @Nullable UUID sourceKey,
             @Nullable String noteText,
             @Nullable Boolean noteShared) {}
 
@@ -115,7 +115,7 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
     @NativeQuery("""
             SELECT v.id, v.item_id, i.kind, v.sequence_number, v.submitted_by, v.submitted_at, v.expires_at,
                    v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp(), v.title, s.content_sha256, s.live_link,
-                   c.text, c.shared_with_review
+                   s.source_key, c.text, c.shared_with_review
             FROM team_item_version v
             JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
             LEFT JOIN team_snapshot s
@@ -177,17 +177,19 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
             String normalizerId,
             int normalizerVersion,
             @Nullable String liveLink,
+            @Nullable UUID sourceKey,
             String limitations) {}
 
     @Modifying
     @NativeQuery("""
             INSERT INTO team_snapshot(id, workspace_id, version_id, snapshot_key, role, entry_route, content,
                 media_type, content_sha256, normalizer_id, normalizer_version, normalized_by, source_how, live_link,
-                limitations)
+                source_key, limitations)
             VALUES (:#{#row.id()}, :#{#row.workspaceId()}, :#{#row.versionId()}, :#{#row.key()}, 'MAIN',
                 :#{#row.entryRoute()}, :#{#row.content()}, :#{#row.mediaType()}, :#{#row.contentSha256()},
                 :#{#row.normalizerId()}, :#{#row.normalizerVersion()}, 'CLIENT', 'MEMBER_SUPPLIED',
-                CAST(:#{#row.liveLink()} AS text), CAST(:#{#row.limitations()} AS jsonb))
+                CAST(:#{#row.liveLink()} AS text), CAST(:#{#row.sourceKey()} AS uuid),
+                CAST(:#{#row.limitations()} AS jsonb))
             """)
     void insertSnapshot(@Param("row") NewSnapshot row);
 

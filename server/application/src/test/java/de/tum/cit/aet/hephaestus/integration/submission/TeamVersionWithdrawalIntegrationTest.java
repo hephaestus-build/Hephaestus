@@ -397,7 +397,15 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
             return submissions.submit(
                     new Sender(id(course), team, student),
                     CaptureRoute.PLUGIN_CAPTURE,
-                    new Draft(item, BOARD, "figma-selection/1", document, "Cup return", new Note("Why", true), null),
+                    new Draft(
+                            item,
+                            BOARD,
+                            "figma-selection/1",
+                            document,
+                            "Cup return",
+                            new Note("Why", true),
+                            null,
+                            null),
                     UUID.randomUUID());
         } catch (IOException e) {
             throw new UncheckedIOException(e);

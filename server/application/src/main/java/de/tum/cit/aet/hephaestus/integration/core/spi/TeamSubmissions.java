@@ -37,10 +37,10 @@ public interface TeamSubmissions {
     List<Item> items(Sender sender);
 
     /**
-     * The items of {@link #items} with an available version that holds the element, such as the Figma node that a member
-     * selected. Element ids repeat across files, so an item of another file can match too.
+     * The items of {@link #items} with an available version whose submission carried the source key. A key is random,
+     * so at most one item matches; a version submitted without a key never does.
      */
-    List<Item> itemsWithElement(Sender sender, String elementId);
+    List<Item> itemsWithSource(Sender sender, UUID sourceKey);
 
     /**
      * Reads the work as {@link #submit} would and stores nothing. The sender sees in the answer all that a submit of the
@@ -78,6 +78,8 @@ public interface TeamSubmissions {
      * @param title what the member calls the work, at most 200 characters
      * @param liveLink where a person can open the source today: an {@code https} address with no user information and
      *     no fragment, whose only query parameter is {@code node-id}
+     * @param sourceKey a random key that the tool made for this submission and keeps on the captured source, such as
+     *     a Figma node, so it finds the item's reviews from there again; it names no person, team or content
      */
     @SuppressWarnings("ArrayRecordComponent") // The component is copied in and out, and compared by content.
     record Draft(
@@ -87,7 +89,8 @@ public interface TeamSubmissions {
             byte[] document,
             @Nullable String title,
             @Nullable Note note,
-            @Nullable URI liveLink) {
+            @Nullable URI liveLink,
+            @Nullable UUID sourceKey) {
 
         public Draft {
             document = document.clone();
@@ -107,12 +110,13 @@ public interface TeamSubmissions {
                     && Arrays.equals(document, draft.document)
                     && Objects.equals(title, draft.title)
                     && Objects.equals(note, draft.note)
-                    && Objects.equals(liveLink, draft.liveLink);
+                    && Objects.equals(liveLink, draft.liveLink)
+                    && Objects.equals(sourceKey, draft.sourceKey);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(itemId, kind, normalizer, Arrays.hashCode(document), title, note, liveLink);
+            return Objects.hash(itemId, kind, normalizer, Arrays.hashCode(document), title, note, liveLink, sourceKey);
         }
 
         /** Names no submitted content, which a log or a failure message must not hold. */
@@ -160,7 +164,15 @@ public interface TeamSubmissions {
      *
      * @param created false where an existing version already held it
      * @param expiresAt when the version ends and its content is deleted
+     * @param sourceKey the key that the version's snapshot carries: the draft's for a new version, and the existing
+     *     version's own, or none, where that version already held the document
      */
     record Submitted(
-            long itemId, UUID versionId, int sequence, boolean created, Instant submittedAt, Instant expiresAt) {}
+            long itemId,
+            UUID versionId,
+            int sequence,
+            boolean created,
+            Instant submittedAt,
+            Instant expiresAt,
+            @Nullable UUID sourceKey) {}
 }

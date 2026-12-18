@@ -4529,45 +4529,6 @@ paths:
       summary: List the team projects this session may act for
       tags:
       - Host
-  /host/teams/latest-review:
-    get:
-      description: "Of the teams that the team list answers, each item whose available\
-        \ version holds the node as an element. Of those items, the latest review\
-        \ that the item's team read names, the one asked for last. The answer has\
-        \ no review where none exists and where the account may read none, so it never\
-        \ tells whether another team's review exists."
-      operationId: getHostNodeFeedback
-      parameters:
-      - description: "The element id of the node, such as a Figma node id"
-        in: query
-        name: node
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostNodeFeedback"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security:
-      - hostSession: []
-      summary: Find the latest review of work that held an editor node
-      tags:
-      - Host
   /identity-providers:
     get:
       operationId: listIdentityProviders
@@ -11049,6 +11010,80 @@ paths:
       security:
       - hostSession: []
       summary: "Read one team project of this session, with its items"
+      tags:
+      - Host
+  /workspaces/{workspaceSlug}/host/teams/{teamId}/latest-review:
+    get:
+      description: "The editor made the key for one submission and keeps it on the\
+        \ captured node. Of this team's item with an available version that carried\
+        \ the key, the latest review that the team read names. The answer has no review\
+        \ for an unknown key, a key of another team or workspace, and a review that\
+        \ the account may not read. A plugin asks its teams in turn."
+      operationId: getHostSourceReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: The key that the submission carried
+        in: query
+        name: source
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostSourceReview"
+          description: "The latest review, if any"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such team for this account (unknown-team)
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This account read its teams and reviews too often. Retry-After
+            says when to read again.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Find the latest review of the item that a source key went to
       tags:
       - Host
   /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews:
@@ -26692,18 +26727,9 @@ components:
           truncatedReads:
             type: integer
             format: int32
-    HostNodeFeedback:
+    HostLatestReview:
       type: object
-      description: The latest review that the session's account may read of work that
-        held one editor node
-      properties:
-        latest:
-          $ref: "#/components/schemas/HostNodeReview"
-          description: "Absent where no such review exists and where the account may\
-            \ read none: the two answers are the same."
-    HostNodeReview:
-      type: object
-      description: "The review, with the team and the item that a host opens it under."
+      description: "The review, with the item of the team that a host opens it under."
       properties:
         itemId:
           type: integer
@@ -26714,17 +26740,10 @@ components:
         reviewId:
           type: string
           format: uuid
-        teamId:
-          type: string
-          format: uuid
-        workspaceSlug:
-          type: string
       required:
       - itemId
       - requestedAt
       - reviewId
-      - teamId
-      - workspaceSlug
     HostObservationCitation:
       type: object
       description: |-
@@ -27039,6 +27058,15 @@ components:
       - accessToken
       - accessTokenExpiresAt
       - sessionExpiresAt
+    HostSourceReview:
+      type: object
+      description: The latest review that the session's account may read of the item
+        that a source key went to
+      properties:
+        latest:
+          $ref: "#/components/schemas/HostLatestReview"
+          description: "Absent for an unknown key, a key of another team or workspace,\
+            \ and a review that the account may not read: the answers are the same."
     HostSubmissionDraft:
       type: object
       description: |-
@@ -27065,6 +27093,12 @@ components:
           type: string
         note:
           $ref: "#/components/schemas/HostSubmissionNote"
+        sourceKey:
+          type: string
+          format: uuid
+          description: "Optional. A random key that the editor makes for this submission\
+            \ and keeps on the captured node, so that the node finds this item's reviews\
+            \ again. It names no person, team or content."
         title:
           type: string
           maxLength: 400
@@ -27165,6 +27199,12 @@ components:
         requestKey:
           type: string
           format: uuid
+        sourceKey:
+          type: string
+          format: uuid
+          description: "Optional. A random key that the editor makes for this submission\
+            \ and keeps on the captured node, so that the node finds this item's reviews\
+            \ again. It names no person, team or content."
         title:
           type: string
       required:
@@ -27188,6 +27228,12 @@ components:
         sequence:
           type: integer
           format: int32
+        sourceKey:
+          type: string
+          format: uuid
+          description: "The source key that the version's snapshot carries. Where\
+            \ an existing version already held the document, its own key, or none:\
+            \ the editor keeps this key on the node."
         submittedAt:
           type: string
           format: date-time

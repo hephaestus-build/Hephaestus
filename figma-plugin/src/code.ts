@@ -1,5 +1,10 @@
 import { DEFAULT_SIZE, panelSize, parseUiMessage, type MainMessage } from "./messages.ts";
-import { addReviewRelaunch, RELAUNCH_COMMAND } from "./node-capabilities.ts";
+import {
+	addReviewRelaunch,
+	readSourceKey,
+	RELAUNCH_COMMAND,
+	writeSourceKey,
+} from "./node-capabilities.ts";
 import { pairingLink } from "./pairing.ts";
 import { createPreviewer } from "./previewer.ts";
 import { summarizeSelection } from "./selection-summary.ts";
@@ -52,23 +57,30 @@ const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
  * it lives: Hephaestus answers which feedback a member may read. The write is optional, so a node that cannot hold a
  * button never turns a created review into an error.
  */
-async function markReviewed(id: string) {
+async function markReviewed(id: string, source: string) {
 	try {
 		const node = await figma.getNodeByIdAsync(id);
 		if (node !== null && TAGGABLE.has(node.type)) {
 			addReviewRelaunch(node);
+			writeSourceKey(node, source);
 		}
 	} catch {
 		// The review stays as it is. The member opens its feedback from the panel.
 	}
 }
 
-/** The relaunch button opens the panel on the selected node. The panel asks Hephaestus for its latest feedback. */
+/**
+ * The relaunch button opens the panel on the selected node. The panel asks Hephaestus for the latest feedback of the
+ * node's source key. A node without one, such as a copy that Figma made without its shared data, asks nothing.
+ */
 function openRelaunched() {
 	const { selection } = figma.currentPage;
 	const [node] = selection;
 	if (figma.command === RELAUNCH_COMMAND && selection.length === 1 && node !== undefined) {
-		send({ type: "relaunched", node: node.id });
+		const source = readSourceKey(node);
+		if (source !== undefined) {
+			send({ type: "relaunched", source });
+		}
 	}
 }
 
@@ -156,7 +168,7 @@ figma.ui.on("message", (value: unknown) => {
 		return;
 	}
 	if (message.type === "reviewed") {
-		void markReviewed(message.node);
+		void markReviewed(message.node, message.source);
 		return;
 	}
 	const { selection } = figma.currentPage;

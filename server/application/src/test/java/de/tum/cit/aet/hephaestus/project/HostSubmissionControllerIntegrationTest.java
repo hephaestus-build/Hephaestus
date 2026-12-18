@@ -100,6 +100,7 @@ class HostSubmissionControllerIntegrationTest extends RealAuthIntegrationTest {
                         document,
                         "Cup return",
                         new TeamSubmissions.Note("Why we changed the map", true),
+                        null,
                         null)));
 
         var preview = post(path(team, "previews"), draft())
@@ -128,11 +129,18 @@ class HostSubmissionControllerIntegrationTest extends RealAuthIntegrationTest {
                 column(stored, "sequence_number", Integer.class),
                 true,
                 column(stored, "submitted_at", Timestamp.class).toInstant(),
-                column(stored, "expires_at", Timestamp.class).toInstant());
+                column(stored, "expires_at", Timestamp.class).toInstant(),
+                null);
         assertThat(first).isEqualTo(version);
         assertThat(replay)
                 .isEqualTo(new HostSubmittedVersionDTO(
-                        version.itemId(), version.versionId(), 1, false, version.submittedAt(), version.expiresAt()));
+                        version.itemId(),
+                        version.versionId(),
+                        1,
+                        false,
+                        version.submittedAt(),
+                        version.expiresAt(),
+                        null));
         assertThat(stored)
                 .containsEntry("sequence_number", 1)
                 .containsEntry("submitted_by", member)

@@ -308,7 +308,7 @@ globalThis.addEventListener(
 				requestPreview();
 			}
 		} else if (message?.type === "relaunched") {
-			flow.showFeedback(message.node);
+			flow.showFeedback(message.source);
 		} else if (message?.type === "preview" && pendingPreviews > 0) {
 			pendingPreviews -= 1;
 			if (pendingPreviews === 0 && ready && flow.view().visible) {

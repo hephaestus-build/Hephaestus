@@ -524,7 +524,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return submissions.submit(
                 new TeamSubmissions.Sender(board.workspace(), board.team(), board.member()),
                 TeamSubmissions.CaptureRoute.PLUGIN_CAPTURE,
-                new TeamSubmissions.Draft(itemId, TEAM_BOARD, "figma-selection/1", document, "Cup return", null, null),
+                new TeamSubmissions.Draft(
+                        itemId, TEAM_BOARD, "figma-selection/1", document, "Cup return", null, null, null),
                 UUID.randomUUID());
     }
 

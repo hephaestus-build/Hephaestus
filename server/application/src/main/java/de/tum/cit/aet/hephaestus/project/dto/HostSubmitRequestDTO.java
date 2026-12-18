@@ -24,9 +24,12 @@ public record HostSubmitRequestDTO(
         @Schema(description = HostSubmissionDraftDTO.LIVE_LINK_DESCRIPTION) @Nullable
         URI liveLink,
 
+        @Schema(description = HostSubmissionDraftDTO.SOURCE_KEY_DESCRIPTION) @Nullable
+        UUID sourceKey,
+
         @NotNull @NonNull UUID requestKey) {
 
     public HostSubmissionDraftDTO draft() {
-        return new HostSubmissionDraftDTO(itemId, kind, normalizer, document, title, note, liveLink);
+        return new HostSubmissionDraftDTO(itemId, kind, normalizer, document, title, note, liveLink, sourceKey);
     }
 }

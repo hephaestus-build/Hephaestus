@@ -294,7 +294,7 @@ public class SecurityConfig {
                         requests.requestMatchers(api.matcher(method, "/host/teams"), api.matcher(method, team))
                                 .hasAuthority(HostScope.SUBMIT.authority());
                         requests.requestMatchers(
-                                        api.matcher(method, "/host/teams/latest-review"),
+                                        api.matcher(method, team + "/latest-review"),
                                         api.matcher(method, team + "/reviews/{reviewId}"))
                                 .hasAuthority(HostScope.READ_FEEDBACK.authority());
                     }

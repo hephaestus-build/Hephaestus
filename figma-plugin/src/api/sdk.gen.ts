@@ -12,12 +12,12 @@ import type {
 	CreateHostPairingData,
 	CreateHostPairingErrors,
 	CreateHostPairingResponses,
-	GetHostNodeFeedbackData,
-	GetHostNodeFeedbackErrors,
-	GetHostNodeFeedbackResponses,
 	GetHostReviewData,
 	GetHostReviewErrors,
 	GetHostReviewResponses,
+	GetHostSourceReviewData,
+	GetHostSourceReviewErrors,
+	GetHostSourceReviewResponses,
 	GetHostTeamData,
 	GetHostTeamErrors,
 	GetHostTeamResponses,
@@ -167,30 +167,6 @@ export const listHostTeams = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Find the latest review of work that held an editor node
- *
- * Of the teams that the team list answers, each item whose available version holds the node as an element. Of those items, the latest review that the item's team read names, the one asked for last. The answer has no review where none exists and where the account may read none, so it never tells whether another team's review exists.
- */
-export const getHostNodeFeedback = <ThrowOnError extends boolean = false>(
-	options: Options<GetHostNodeFeedbackData, ThrowOnError>,
-): RequestResult<GetHostNodeFeedbackResponses, GetHostNodeFeedbackErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetHostNodeFeedbackResponses,
-		GetHostNodeFeedbackErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "hostSession",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/host/teams/latest-review",
-		...options,
-	});
-
-/**
  * Read one team project of this session, with its items
  *
  * Each item has its newest version and its latest review that the member may read. Answers like an unknown team when the session's account is not a current member of the team and of its workspace, the team is removed, or the path names another slug than the current one of the team's workspace.
@@ -207,6 +183,30 @@ export const getHostTeam = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/host/teams/{teamId}",
+		...options,
+	});
+
+/**
+ * Find the latest review of the item that a source key went to
+ *
+ * The editor made the key for one submission and keeps it on the captured node. Of this team's item with an available version that carried the key, the latest review that the team read names. The answer has no review for an unknown key, a key of another team or workspace, and a review that the account may not read. A plugin asks its teams in turn.
+ */
+export const getHostSourceReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostSourceReviewData, ThrowOnError>,
+): RequestResult<GetHostSourceReviewResponses, GetHostSourceReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetHostSourceReviewResponses,
+		GetHostSourceReviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamId}/latest-review",
 		...options,
 	});
 

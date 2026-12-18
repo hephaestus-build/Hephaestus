@@ -961,6 +961,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                         text.getBytes(StandardCharsets.UTF_8),
                         "Cup return",
                         null,
+                        null,
                         null),
                 UUID.randomUUID());
     }
