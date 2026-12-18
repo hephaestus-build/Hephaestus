@@ -565,7 +565,7 @@ class ReviewsContractTest {
                 status == ReviewStatus.PARTIAL ? ReviewStopReason.BUDGET : null,
                 practices,
                 total(practices),
-                ReviewFeedbackCountsDTO.from(Map.of()),
+                ReviewFeedbackCountsDTO.NONE,
                 practices.size(),
                 0,
                 "review-model",
