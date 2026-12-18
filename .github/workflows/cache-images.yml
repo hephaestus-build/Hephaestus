@@ -44,3 +44,11 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           images: prom/prometheus:v3.15.1-distroless@sha256:451a845bae1d51622b41af1780eb2ad911bbb79a9855bc8e9bb67fabbc03f934
+      - uses: ./.github/actions/pinned-images
+        if: ${{ !cancelled() }}
+        with:
+          images: postgres:18-bookworm@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+      - uses: ./.github/actions/pinned-images
+        if: ${{ !cancelled() }}
+        with:
+          images: node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4

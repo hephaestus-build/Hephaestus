@@ -668,14 +668,28 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 		}
 	}
 	// The workflow loads the image that the script runs.
-	const quality = sources.get(".github/workflows/ci-quality-gates.yml") ?? "";
-	for (const [script, pattern] of [
-		["scripts/check-alert-rules.ts", /prom\/prometheus:[^@\s]+@sha256:[a-f0-9]{64}/u],
-		["scripts/check-client-generators.ts", /swift:[^@\s"]+@sha256:[a-f0-9]{64}/u],
+	for (const [script, pattern, workflow] of [
+		[
+			"scripts/check-alert-rules.ts",
+			/prom\/prometheus:[^@\s]+@sha256:[a-f0-9]{64}/u,
+			"ci-quality-gates.yml",
+		],
+		[
+			"scripts/check-client-generators.ts",
+			/swift:[^@\s"]+@sha256:[a-f0-9]{64}/u,
+			"ci-quality-gates.yml",
+		],
+		["scripts/postgres-init-test.ts", /postgres:18-bookworm@sha256:[a-f0-9]{64}/u, "ci-build.yml"],
+		[
+			"scripts/release-upgrade-test.ts",
+			/node:[^@\s"]+-trixie-slim@sha256:[a-f0-9]{64}/u,
+			"release-upgrade.yml",
+		],
 	] as const) {
 		const pinned = pattern.exec(await readFile(script, "utf8"))?.[0];
 		assert.ok(pinned !== undefined, script);
-		assert.ok(quality.includes(`images: ${pinned}`), `ci-quality-gates.yml loads ${pinned}`);
+		const source = sources.get(`.github/workflows/${workflow}`) ?? "";
+		assert.ok(source.includes(`images: ${pinned}`), `${workflow} loads ${pinned}`);
 	}
 });
 
