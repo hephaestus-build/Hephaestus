@@ -105,6 +105,39 @@ void test("a private dependency cannot move to another caller or target at the s
 	}
 });
 
+void test("the private link names the nested declaration, even for an inlined field", () => {
+	const root = "de.tum.cit.aet.hephaestus.account.db.Account";
+	const read = (member: string, extra = "") =>
+		verticalCounts([
+			{ relative: "workspace/package-info.java", source: "@ApplicationModule" },
+			{ relative: "account/package-info.java", source: "@ApplicationModule" },
+			{
+				relative: "account/db/Account.java",
+				source: `class Account {
+					record First(long id) {}
+					record Second(long id) { static final int LIMIT = 7; }
+					@NamedInterface("auth-types")
+					public enum Status { ACTIVE }
+					class Nested { record Id(long id) {} }
+				}`,
+			},
+			{ relative: "workspace/Reader.java", source: `import ${root}.${member};\n${extra}` },
+		]);
+	const first = read("First");
+	for (const next of [read("Second"), read("First", `int limit = ${root}.Second.LIMIT;`)]) {
+		assert.match(
+			growth(first, next).join("\n"),
+			/private-link workspace\.Reader -> account\.db\.Account\.Second grew/u,
+		);
+	}
+	assert.equal(
+		read("Nested.Id").get("private-link workspace.Reader -> account.db.Account.Nested.Id"),
+		1,
+	);
+	assert.equal(read("Status").has("internal-import workspace -> account"), false);
+	assert.equal(read("Second").get("internal-import workspace -> account"), 1);
+});
+
 void test("one published operation leaves its repository and enclosing types private", () => {
 	const counts = verticalCounts([
 		{ relative: "workspace/package-info.java", source: "@ApplicationModule" },

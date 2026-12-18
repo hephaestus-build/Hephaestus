@@ -87,11 +87,56 @@ const receiver = /\b(?<type>\w+Repository)\s+(?<variable>\w+)\b/gu;
 const mutation =
 	/\b(?<variable>\w+)\s*\.\s*(?<method>(?:save|delete|update|upsert|insert|remove|purge|replace|mark|clear|flush|claim|record|set|touch)\w*)\s*\(/gu;
 
+const named = /@(?:org\.springframework\.modulith\.)?NamedInterface\b/u;
+const declarations =
+	/@(?:org\.springframework\.modulith\.)?NamedInterface\b|\b(?:class|record|enum|interface)\s+([\w$]+)|[(){};]/gu;
+
+// Keep the package separate from the type name. A named member type exposes
+// neither its enclosing type nor a sibling. Local classes cannot be imported.
+function indexTypes(
+	code: string,
+	pkg: string,
+	packages: Map<string, string>,
+	exposed: Set<string>,
+): void {
+	const scope: (string | undefined)[] = [pkg];
+	let depth = 0;
+	let published = false;
+	let pending: string | undefined;
+	for (const [token, declaration] of code.matchAll(declarations)) {
+		if (token === "(") {
+			depth += 1;
+		} else if (token === ")") {
+			depth -= 1;
+		} else if (depth === 0) {
+			const container = scope.at(-1);
+			if (token.startsWith("@")) {
+				published = true;
+			} else if (declaration !== undefined && container !== undefined) {
+				pending = `${container}.${declaration}`;
+				packages.set(pending, pkg);
+				if (published) {
+					exposed.add(pending);
+				}
+			} else {
+				if (token === "{") {
+					scope.push(pending);
+				} else if (token === "}") {
+					scope.pop();
+				}
+				pending = undefined;
+				published = false;
+			}
+		}
+	}
+}
+
 // Keep source-only links, including constants that javac inlines. ArchUnit and the
 // table ownership suite separately check compiled references and assembled queries.
 export function verticalCounts(files: readonly JavaSource[]): Map<string, number> {
 	verifyDirections(allowedDependencies);
 	const owners = new Map<string, string>();
+	const packages = new Map<string, string>();
 	const modules = new Map<string, string>();
 	const exposed = new Set<string>();
 	const tables = new Map<string, string>();
@@ -115,20 +160,20 @@ export function verticalCounts(files: readonly JavaSource[]): Map<string, number
 			}
 			return " ";
 		});
-		// A type-level interface exposes only the annotated type. A nested type
-		// does not expose its enclosing entity. The formatter aligns top-level annotations.
-		if (
-			file.endsWith("package-info.java") &&
-			/@(?:org\.springframework\.modulith\.)?ApplicationModule\b/u.test(code)
-		) {
-			modules.set(pkg, pkg);
-		}
-		if (/^@(?:org\.springframework\.modulith\.)?NamedInterface\b/mu.test(code)) {
-			exposed.add(file.endsWith("package-info.java") ? pkg : name);
+		if (file.endsWith("package-info.java")) {
+			if (/@(?:org\.springframework\.modulith\.)?ApplicationModule\b/u.test(code)) {
+				modules.set(pkg, pkg);
+			}
+			if (named.test(code)) {
+				exposed.add(pkg);
+			}
+		} else {
+			packages.set(name, pkg);
+			indexTypes(code, pkg, packages, exposed);
 		}
 		return { source: code, name, owner, pkg, literals };
 	});
-	const index = { modules, exposed, counts, owners, hit };
+	const index = { modules, exposed, counts, owners, packages, hit };
 	for (const file of sources) {
 		const imported = countReferences(file, index);
 		const { source, owner, pkg, literals } = file;
@@ -164,6 +209,7 @@ export function verticalCounts(files: readonly JavaSource[]): Map<string, number
 }
 
 interface SourceIndex {
+	readonly packages: ReadonlyMap<string, string>;
 	readonly modules: ReadonlyMap<string, string>;
 	readonly owners: ReadonlyMap<string, string>;
 	readonly exposed: ReadonlySet<string>;
@@ -183,7 +229,7 @@ function countReferences(
 	file: { source: string; name: string; owner: string; pkg: string },
 	index: SourceIndex,
 ): Map<string, string> {
-	const { modules, exposed, counts, owners, hit } = index;
+	const { modules, exposed, counts, owners, packages, hit } = index;
 	const { source, owner, pkg } = file;
 	const from = enclosing(modules, pkg);
 	const imported = new Map<string, string>();
@@ -194,15 +240,19 @@ function countReferences(
 		if (target === undefined) {
 			continue;
 		}
-		const type = declaringType(target, owners);
-		const other = owners.get(type);
+		const type = declaringType(target, packages);
+		const targetPackage = packages.get(type);
+		if (targetPackage === undefined) {
+			continue;
+		}
+		const fileType = declaringType(type, owners);
+		const other = owners.get(fileType);
 		if (other === undefined) {
 			continue;
 		}
 		if (statement !== undefined) {
 			imported.set(type.slice(type.lastIndexOf(".") + 1), other);
 		}
-		const targetPackage = parent(type);
 		const to = enclosing(modules, targetPackage);
 		if (from !== undefined && to !== undefined && from !== to) {
 			const edge = `${from.slice(prefix.length)} -> ${to.slice(prefix.length)}`;
@@ -222,7 +272,7 @@ function countReferences(
 			Object.hasOwn(allowedDependencies, owner) &&
 			Object.hasOwn(allowedDependencies, other)
 		) {
-			destinations.add(type);
+			destinations.add(fileType);
 		}
 	}
 	for (const type of destinations) {
