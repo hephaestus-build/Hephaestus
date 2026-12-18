@@ -1,11 +1,20 @@
+import { matchesGlob } from "node:path/posix";
+
 import { main, type Sources, testRoot, typeName } from "./paths.ts";
 import type { Names } from "./references.ts";
 
 type Reference = (surface: string, file: string, name: string, from?: string, to?: string) => void;
 
 const gradle = "server/application/build.gradle.kts";
-export const sourcePath =
-	/(?:(?:server\/application\/)?(?:src\/)?(?<scope>main|test|\*\*)\/java\/)?de\/tum\/cit\/aet\/hephaestus\/(?<path>[\w$*/-]+(?:\\?\.java)?)/gu;
+const sourceRoot =
+	/(?:(?:server\/application\/)?(?:src\/)?(?<scope>main|test|\*\*|\{main,test\})\/java\/)?/u;
+const packagePath = /de\/tum\/cit\/aet\/hephaestus\/(?<path>[\w$*/-]+(?:\\?\.java)?)/u;
+const relativeGlob =
+	/(?<glob>(?:\*\*\/|(?:(?<=java\/)|(?<![\w$*/.}:-]))(?=[\w$/.-]+\*))(?:[\w$-]+|\{[\w,.-]+\})\/(?:[\w$*/.?[\]-]|\{[\w,.-]+\})*)/u;
+export const sourcePath = new RegExp(
+	`${sourceRoot.source}(?:${packagePath.source}|${relativeGlob.source})`,
+	"gu",
+);
 
 function illustration(file: string) {
 	return (
@@ -63,11 +72,80 @@ function pathConsumer(file: string) {
 	);
 }
 
-function destinations(paths: Sources, match: RegExpExecArray, direct: boolean) {
+// A globstar can also match a nested package. Preserve the exact set on both
+// sides of a split, including siblings that did not move.
+function globTargets(paths: Sources, token: string, glob: string, input: string[]) {
+	const prefix = glob.startsWith("**/") ? "**/" : "";
+	const root = glob.slice(prefix.length, glob.indexOf("/", prefix.length) + 1);
+	const suffix = glob.slice(prefix.length + root.length);
+	const targets = new Set<string>();
+	const selection: { destination: string; selected: boolean }[] = [];
+	const matches = (file: string, pattern: string) =>
+		matchesGlob(file, pattern.endsWith("/") ? pattern + "**" : pattern);
+	for (const [from, to] of paths) {
+		const kind = input.find((dir) => from.startsWith(dir + "/"));
+		if (!kind) {
+			continue;
+		}
+		const path = from.slice(kind.length + 1);
+		const destination = to.slice(kind.length + 1);
+		const selected = matches(path, glob);
+		selection.push({ destination, selected });
+		if (!selected) {
+			continue;
+		}
+		if (!path.startsWith(root)) {
+			targets.add(glob);
+			continue;
+		}
+		const tail = path.slice(root.length);
+		if (!destination.endsWith(tail)) {
+			return [];
+		}
+		targets.add(prefix + destination.slice(0, -tail.length) + suffix);
+	}
+	if (targets.size === 0 || (targets.size === 1 && targets.has(glob))) {
+		return;
+	}
+	const patterns = [...targets].toSorted();
+	for (const { destination, selected } of selection) {
+		if (selected !== patterns.some((item) => matches(destination, item))) {
+			return [];
+		}
+	}
+	return patterns.map((pattern) => token.slice(0, -glob.length) + pattern);
+}
+
+function destinations(paths: Sources, match: RegExpExecArray, direct: boolean, roots: Set<string>) {
 	const token = match[0];
 	const path = match.groups?.path ?? "";
 	const scope = match.groups?.scope;
 	const input = scope === "main" || scope === "test" ? [scope] : ["main", "test"];
+	const glob = match.groups?.glob;
+	if (glob !== undefined) {
+		const segments = glob.split("/");
+		for (const part of segments) {
+			if (
+				part.startsWith("{") &&
+				part
+					.slice(1, -1)
+					.split(",")
+					.some((name) => roots.has(name))
+			) {
+				return [];
+			}
+		}
+		const start = segments.findIndex(
+			(part, index) =>
+				roots.has(part) &&
+				(index === 0 || ["**", "java", "hephaestus"].includes(segments[index - 1] ?? "")),
+		);
+		if (start === -1) {
+			return;
+		}
+		const offset = segments[start - 1] === "**" ? start - 1 : start;
+		return globTargets(paths, token, segments.slice(offset).join("/"), input);
+	}
 	const exact = path.endsWith(".java") && !path.includes("*");
 	const dir = exact
 		? path.replace(String.raw`\.`, ".")
@@ -106,7 +184,13 @@ function destinations(paths: Sources, match: RegExpExecArray, direct: boolean) {
 	);
 }
 
-function pathReferences(paths: Sources, file: string, source: string, reference: Reference) {
+function pathReferences(
+	paths: Sources,
+	file: string,
+	source: string,
+	reference: Reference,
+	roots: Set<string>,
+) {
 	const workflow = file.startsWith(".github/workflows/");
 	const owners = file === ".github/CODEOWNERS";
 	const direct =
@@ -114,7 +198,21 @@ function pathReferences(paths: Sources, file: string, source: string, reference:
 		source.includes("Files.list(PROVIDERS_DIR)");
 	for (const match of source.matchAll(sourcePath)) {
 		const token = match[0];
-		const replacements = destinations(paths, match, direct);
+		// A bare directory in prose or an archive command can name resources.
+		if (
+			match.groups?.glob === token &&
+			!token.includes("**/") &&
+			!token.endsWith(".java") &&
+			(file.startsWith("docs/") ||
+				file.endsWith(".java") ||
+				(file === "scripts/sandbox-security.ts" &&
+					source.slice(0, match.index).endsWith('output("unzip", ["-q", archive, "')) ||
+				(file === ".github/workflows/release.yml" &&
+					source.slice(0, match.index).endsWith('"${EXTENSION_PACKAGE}.sigstore.json" ')))
+		) {
+			continue;
+		}
+		const replacements = destinations(paths, match, direct, roots);
 		if (replacements === undefined) {
 			continue;
 		}
@@ -211,6 +309,7 @@ function mutations(
 
 export function trackedReferences(files: Sources, move: Names, reference: Reference) {
 	const paths = new Map<string, string>();
+	const roots = new Set<string>();
 	const production = new Map<string, string>();
 	const tests = new Set<string>();
 	for (const file of files.keys()) {
@@ -221,6 +320,10 @@ export function trackedReferences(files: Sources, move: Names, reference: Refere
 			continue;
 		}
 		const to = move.paths.get(file) ?? file;
+		if (file !== to) {
+			const dir = file.startsWith(main) ? main : testRoot;
+			roots.add(file.slice(dir.length).split("/")[0] ?? "");
+		}
 		if (file.startsWith(main)) {
 			paths.set(`main/${file.slice(main.length)}`, `main/${to.slice(main.length)}`);
 			production.set(typeName(file), typeName(to));
@@ -233,8 +336,11 @@ export function trackedReferences(files: Sources, move: Names, reference: Refere
 	const floors = coverage(gradle, build, production, move.root, reference);
 	mutations(build, production, tests, reference);
 	for (const [file, source] of files) {
-		if (source.includes("de/tum/cit/aet/hephaestus/")) {
-			pathReferences(paths, file, source, reference);
+		if (
+			source.includes("de/tum/cit/aet/hephaestus/") ||
+			(source.includes("*") && source.includes("/"))
+		) {
+			pathReferences(paths, file, source, reference, roots);
 		}
 		if (file.startsWith("scripts/kubernetes-chart-render-")) {
 			for (const match of source.matchAll(/javaCapacityConstant\(\s*"(?<name>[\w/]+\.java)"/gu)) {

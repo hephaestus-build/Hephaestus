@@ -98,8 +98,11 @@ It rejects unexpected paths, headers, body changes and unrelated edits.
 If a check fails, correct the inputs and replay from a clean base.
 
 Run `vp run gate:architecture-debt` after the move.
-It checks production and test literals for old class names whose mapped destinations now exist.
+Its `check-moved-literals.ts` check scans only Java string literals in production and test code
+for old class names whose mapped destinations now exist.
 It reports the file, line and destination. Check the original listener IDs and request keys before you change a literal.
+The full inventory checks package names, slash paths and non-Java tracked files when you plan,
+apply, prove or replay a move.
 
 ## Rebase a feature across a move
 

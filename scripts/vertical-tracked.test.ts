@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
+import { pathFilters } from "./check-affected.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { snapshot, writeChanges } from "./vertical-trees.ts";
 
-import { main, testRoot, plan, root, typeName } from "./verticals/plan.ts";
+import { main, packageName, testRoot, plan, root, typeName } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
 
 const gradle = "server/application/build.gradle.kts";
@@ -155,6 +156,114 @@ void test("a source scan cannot silently follow only one destination of a split"
 		[`${main}agent/composer/Example.java`, "class Example {}"],
 		[scan, `Path.of("${main.slice("server/application/".length)}agent")`],
 	]);
+	assert.match(plan("all", files).names.blocked.join("\n"), /unresolved source path/u);
+});
+
+void test("both CI filters still qualify every sandbox and gateway source after the move", () => {
+	const workflow = ".github/workflows/cicd.yml";
+	let body = readFileSync(workflow, "utf8");
+	const files = new Map([[workflow, body]]);
+	const sources = globSync(`${main}{agent,agentruns}/{sandbox,gateway}/**/*.java`);
+	for (const file of sources) {
+		files.set(file, "");
+	}
+	const move = plan("all", files);
+	assert.deepEqual(move.names.blocked, []);
+	for (const [from, to] of move.names.edits.get(workflow) ?? []) {
+		body = body.replaceAll(from, to);
+	}
+	const filters = pathFilters(body);
+	for (const branch of ["sandbox", "gateway"]) {
+		const paths = sources.filter((file) => file.includes(`/${branch}/`));
+		assert.ok(paths.length > 0, branch);
+		for (const file of paths) {
+			const target = move.paths.get(file) ?? file;
+			assert.ok(target.startsWith(`${main}agentruns/${branch}/`), target);
+			for (const name of ["kubernetes", "sandbox-qualification"]) {
+				assert.ok(
+					filters[name]?.some((glob) => path.posix.matchesGlob(target, glob)),
+					`${name}: ${target}`,
+				);
+			}
+		}
+	}
+});
+
+void test("a relative filter follows each branch of a split and the proof requires them all", () => {
+	const workflow = ".github/workflows/qualify.yml";
+	const glob = ["**", "agent", "job", "**"].join("/");
+	const line = `  - '${glob}'`;
+	const files = new Map([[workflow, line]]);
+	for (const name of ["AgentProperties", "PreparationFailure", "CompositionAttemptEnded"]) {
+		files.set(`${main}agent/job/${name}.java`, `package ${root}.agent.job;\nclass ${name} {}\n`);
+	}
+	const move = plan("all", files);
+	assert.deepEqual(move.names.blocked, []);
+	const after = new Map(move.create);
+	for (const [from, to] of move.paths) {
+		after.set(to, (files.get(from) ?? "").replace(packageName(from), packageName(to)));
+	}
+	const projected = move.names.edits.get(workflow)?.get(line);
+	assert.ok(projected);
+	const lines = projected.split("\n");
+	assert.equal(lines.length, 3);
+	for (const target of move.paths.values()) {
+		assert.ok(
+			lines.some((entry) => path.posix.matchesGlob(target, entry.slice(5, -1))),
+			target,
+		);
+	}
+	after.set(workflow, projected);
+	assert.ok(prove(files, after, move).ok);
+	for (const missing of lines) {
+		after.set(workflow, lines.filter((entry) => entry !== missing).join("\n"));
+		assert.equal(prove(files, after, move).ok, false);
+	}
+	files.set(workflow, `paths: ['${glob}']`);
+	assert.match(plan("all", files).names.blocked.join("\n"), /unresolved source path/u);
+});
+
+void test("relative globs in unknown files or with incoming matches stop the move", () => {
+	const sandbox = `${main}agent/sandbox/SandboxProperties.java`;
+	const workflow = ".github/workflows/qualify.yml";
+	const suffix = ["agent", "sandbox", "**"].join("/");
+	for (const glob of [
+		suffix,
+		`**/${suffix}`,
+		`src/**/java/**/${suffix}`,
+		`server/**/${suffix}`,
+		`src/main/java/**/${suffix}/*.java`,
+	]) {
+		const files = new Map([
+			[sandbox, ""],
+			["custom/filters", glob],
+		]);
+		assert.match(plan("all", files).names.blocked.join("\n"), /custom\/filters/u);
+		files.delete("custom/filters");
+		files.set(workflow, `  - "${glob}"`);
+		assert.equal(
+			plan("all", files).names.edits.get(workflow)?.get(glob),
+			glob.replace("agent/", "agentruns/"),
+		);
+		files.set(`${main}agentruns/sandbox/Other.java`, "");
+		assert.match(plan("all", files).names.blocked.join("\n"), /unresolved source path/u);
+	}
+});
+
+void test("a scoped relative glob excludes test-only branches and refuses ambiguous alternatives", () => {
+	const workflow = ".github/workflows/qualify.yml";
+	const directory = "agent/job";
+	const scope = "src/main/java/**/";
+	const glob = `${scope}${directory}/**`;
+	const files = new Map([
+		[`${main}${directory}/AgentProperties.java`, ""],
+		[`${testRoot}${directory}/PreparationFailureTest.java`, ""],
+		[workflow, `  - '${glob}'`],
+	]);
+	const move = plan("all", files);
+	assert.deepEqual(move.names.blocked, []);
+	assert.equal(move.names.edits.get(workflow)?.get(glob), `${scope}agentruns/job/**`);
+	files.set(workflow, `  - '${scope}{agent,other}/job/**'`);
 	assert.match(plan("all", files).names.blocked.join("\n"), /unresolved source path/u);
 });
 

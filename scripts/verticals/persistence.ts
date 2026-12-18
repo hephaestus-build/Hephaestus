@@ -178,6 +178,53 @@ export function inventory(files: Sources, move: Move) {
 		}
 		return true;
 	}
+	function grantAttribute(code: string) {
+		if (
+			!code.includes(
+				"RequestAttributes attributes = RequestContextHolder.getRequestAttributes();",
+			) ||
+			!code.includes("attributes.getAttribute(ATTRIBUTE, RequestAttributes.SCOPE_REQUEST)") ||
+			code.match(/\bATTRIBUTE\b/gu)?.length !== 2
+		) {
+			return false;
+		}
+		let writer = false;
+		let reader = false;
+		for (const [path, body] of files) {
+			if (!path.startsWith(main) || !body.includes("McpCallGrant")) {
+				continue;
+			}
+			const source = body.replaceAll(javaTokens, " ");
+			if (/import\s+static\s+[\w.]+\.McpCallGrant\s*\.\s*\*/u.test(source)) {
+				return false;
+			}
+			const uses = source.match(/\bMcpCallGrant\s*\.\s*ATTRIBUTE\b/gu)?.length ?? 0;
+			if (uses === 0) {
+				continue;
+			}
+			if (uses !== 1) {
+				return false;
+			}
+			if (
+				!writer &&
+				(path === `${main}core/auth/mcp/McpGrantGuard.java` ||
+					path === `${main}accounts/core/auth/mcp/McpGrantGuard.java`) &&
+				/request\.attributes\(\)\s*\.put\(\s*McpCallGrant\.ATTRIBUTE,\s*new McpCallGrant\(/u.test(
+					source,
+				)
+			) {
+				writer = true;
+			} else if (
+				path === `${main}core/mcp/McpWriteScopeFilter.java` &&
+				source.includes("request.attribute(McpCallGrant.ATTRIBUTE)")
+			) {
+				reader = true;
+			} else {
+				return false;
+			}
+		}
+		return writer && reader;
+	}
 	function grantKeys(file: string, code: string) {
 		const type = typeName(file);
 		const grant = `${root}.core.auth.mcp.McpCallGrant`;
@@ -195,10 +242,29 @@ export function inventory(files: Sources, move: Move) {
 				? "public static final String ATTRIBUTE"
 				: "private static final String CHALLENGE";
 		const literal = code.includes(`${field} = "${key}";`);
-		record("MCP request attribute", file, key, !literal);
 		if (literal) {
 			fixedLiteral(file, key);
+			record("MCP request attribute", file, key, false);
+			return;
 		}
+		const declaration = `${field} = `;
+		const value =
+			type === grant
+				? "McpCallGrant.class.getName();"
+				: 'McpGrantGuard.class.getName() + ".challenge";';
+		const index = code.indexOf(declaration + value);
+		const source = code.replaceAll(javaTokens, " ");
+		const verified =
+			index >= 0 &&
+			(type === grant
+				? grantAttribute(source)
+				: source.includes("request.attribute(CHALLENGE)") &&
+					/RequestContextHolder\.currentRequestAttributes\(\)\s*\.setAttribute\(CHALLENGE, refusal, RequestAttributes\.SCOPE_REQUEST\)/u.test(
+						source,
+					) &&
+					source.match(/\bCHALLENGE\b/gu)?.length === 3);
+		record("MCP request attribute", file, key, !verified);
+		return verified ? index + declaration.length : undefined;
 	}
 	// The catalog reads the publication discriminator. Prove the exact SQL
 	// comparison and its migration pair independently of the JSON predicates.
@@ -216,7 +282,7 @@ export function inventory(files: Sources, move: Move) {
 	}
 	function classNames(file: string, code: string) {
 		const type = typeName(file);
-		grantKeys(file, code);
+		const grantKey = grantKeys(file, code);
 		const json =
 			/\b(?:jsonb|SqlTypes\.JSON|JsonType|ObjectNode|putObject|putArray|writeValueAsString|writeValueAsBytes)\b/iu.test(
 				code,
@@ -228,7 +294,7 @@ export function inventory(files: Sources, move: Move) {
 			/(?<type>[\w.$]+)\.class\s*\.\s*get(?:CanonicalName|Name|TypeName)\s*\(/gu,
 		)) {
 			const target = resolve(file, code, name.groups?.type ?? "");
-			if (target === type && requestKey(file, code, name.index)) {
+			if (target === type && (name.index === grantKey || requestKey(file, code, name.index))) {
 				record("request attribute", file, target, false);
 				continue;
 			}
