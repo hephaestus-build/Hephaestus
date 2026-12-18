@@ -174,6 +174,19 @@ void test("a CRLF checkout and an LF index project the same store and still reje
 	assert.equal(prove(lf, checkout, plan("pilot", lf)).ok, false);
 });
 
+void test("an unchanged CRLF store passes proof without a recipe edit", () => {
+	const source = before.get(frozen);
+	assert.ok(source !== undefined);
+	const crlf = source.replaceAll("\n", "\r\n");
+	const input = new Map(before).set(frozen, crlf);
+	const output = new Map(after).set(frozen, crlf);
+	const pilot = plan("pilot", input);
+	assert.equal(pilot.names.edits.has(frozen), false);
+	assert.ok(prove(input, output, pilot).ok);
+	output.set(frozen, crlf.replace("reviews.Other", "reviews.Replacement"));
+	assert.equal(prove(input, output, pilot).ok, false);
+});
+
 void test("the gate requires the source to disappear and its mapped destination to arrive", (t) => {
 	mkdirSync(".context", { recursive: true });
 	const cwd = mkdtempSync(path.resolve(".context", "store-"));
@@ -192,6 +205,10 @@ void test("the gate requires the source to disappear and its mapped destination 
 	writeFileSync(unrelated, "class UnmappedFile {}");
 	git("add", "server");
 	const base = git("write-tree");
+	assert.equal(
+		git("show", `${base}:${bypasses}`),
+		before.get(bypasses)?.replaceAll("\r\n", "\n").trim(),
+	);
 	rmSync(unrelated);
 	writeChanges(cwd, before, after, move.external);
 	assert.deepEqual(projectedBaselines(cwd, base), expected);
