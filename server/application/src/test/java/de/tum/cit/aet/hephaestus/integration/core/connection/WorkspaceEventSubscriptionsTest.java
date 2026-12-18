@@ -1,29 +1,22 @@
-package de.tum.cit.aet.hephaestus.workspace.adapter;
+package de.tum.cit.aet.hephaestus.integration.core.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderEventSubscriptions.Subscription;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceEventScope;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 
 /** A delivery reaches the workspaces whose subscription its subject matches, and no other. */
@@ -32,40 +25,23 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
     private static final long WS = 7L;
 
     @Mock
-    private WorkspaceRepository workspaces;
-
-    @Mock
-    private RepositoryToMonitorRepository monitors;
-
-    @Mock
-    private WorkspaceScopeFilter scope;
+    private WorkspaceEventScope workspaces;
 
     @Mock
     private ConnectionQueries connections;
-
-    @Mock
-    private Workspace workspace;
 
     private WorkspaceEventSubscriptions subscriptions;
 
     @BeforeEach
     void setUp() {
-        subscriptions = new WorkspaceEventSubscriptions(workspaces, monitors, scope, connections, true, true, true);
-        lenient().when(workspaces.findById(WS)).thenReturn(Optional.of(workspace));
-        lenient().when(workspace.getId()).thenReturn(WS);
-        lenient().when(workspace.getStatus()).thenReturn(Workspace.WorkspaceStatus.ACTIVE);
-        lenient().when(workspace.getAccountLogin()).thenReturn("acme");
-        lenient().when(workspace.getRepositoriesToMonitor()).thenReturn(Set.of());
-        lenient().when(scope.isWorkspaceAllowed(workspace)).thenReturn(true);
+        subscriptions = new WorkspaceEventSubscriptions(workspaces, connections, true, true, true);
+        lenient().when(workspaces.admitted(WS)).thenReturn(Optional.of(new Admitted(WS, "acme")));
+        lenient().when(workspaces.monitoredRepositories(WS)).thenReturn(Set.of());
     }
 
     private void monitorsGitHubRepository() {
-        RepositoryToMonitor monitor = mock(RepositoryToMonitor.class);
-        lenient().when(monitor.getNameWithOwner()).thenReturn("acme/app");
-        lenient().when(monitor.getWorkspace()).thenReturn(workspace);
-        lenient().when(workspace.getRepositoriesToMonitor()).thenReturn(Set.of(monitor));
-        lenient().when(scope.isRepositoryAllowed("acme/app")).thenReturn(true);
-        lenient().when(monitors.findWorkspaceIdsByNameWithOwner("acme/app")).thenReturn(List.of(WS));
+        lenient().when(workspaces.monitoredRepositories(WS)).thenReturn(Set.of("acme/app"));
+        lenient().when(workspaces.monitoring("acme/app")).thenReturn(List.of(WS));
         connection(
                 IntegrationKind.GITHUB,
                 new ConnectionConfig.GitHubAppConfig(1L, "acme", "https://github.com", Set.of()));
@@ -82,7 +58,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
     @Test
     void shouldReachTheWorkspaceOfTheOrganizationForAnOrganizationEvent() {
         monitorsGitHubRepository();
-        when(workspaces.findAllByAccountLoginIgnoreCase("acme")).thenReturn(List.of(workspace));
+        when(workspaces.ofAccount("acme")).thenReturn(List.of(WS));
 
         assertThat(subscriptions.subscribers("github.acme.?.organization")).containsExactly(new Subscription(WS, 42L));
     }
@@ -92,21 +68,10 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
         assertThat(subscriptions.subscribers("github.?.?.installation")).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = Workspace.WorkspaceStatus.class,
-            names = {"SUSPENDED", "PURGED"})
-    void shouldNotReachAnInactiveWorkspace(Workspace.WorkspaceStatus status) {
-        monitorsGitHubRepository();
-        when(workspace.getStatus()).thenReturn(status);
-
-        assertThat(subscriptions.subscribers("github.acme.app.issues")).isEmpty();
-    }
-
     @Test
-    void shouldNotReachAWorkspaceOutsideTheMonitoringFilter() {
+    void shouldNotReachAWorkspaceThatTheScopeDoesNotAdmit() {
         monitorsGitHubRepository();
-        when(scope.isWorkspaceAllowed(workspace)).thenReturn(false);
+        when(workspaces.admitted(WS)).thenReturn(Optional.empty());
 
         assertThat(subscriptions.subscribers("github.acme.app.issues")).isEmpty();
     }
@@ -123,7 +88,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @Test
     void shouldNotReachAGitLabWorkspaceWhenTheAdapterIsDisabled() {
-        subscriptions = new WorkspaceEventSubscriptions(workspaces, monitors, scope, connections, true, true, false);
+        subscriptions = new WorkspaceEventSubscriptions(workspaces, connections, true, true, false);
 
         assertThat(subscriptions.subscribers("gitlab.?connection.42.push")).isEmpty();
     }

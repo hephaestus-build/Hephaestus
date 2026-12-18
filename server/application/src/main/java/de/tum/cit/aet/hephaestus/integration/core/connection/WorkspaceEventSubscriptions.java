@@ -1,17 +1,13 @@
-package de.tum.cit.aet.hephaestus.workspace.adapter;
+package de.tum.cit.aet.hephaestus.integration.core.connection;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ConsumerSubjectMath;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderEventSubscriptions;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceEventScope;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceEventScope.Admitted;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -30,25 +26,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
 
-    private final WorkspaceRepository workspaceRepository;
-    private final RepositoryToMonitorRepository monitors;
-    private final WorkspaceScopeFilter workspaceScopeFilter;
+    private final WorkspaceEventScope workspaces;
     private final ConnectionQueries connections;
     private final boolean outlineEnabled;
     private final boolean slackEnabled;
     private final boolean gitlabEnabled;
 
     public WorkspaceEventSubscriptions(
-            WorkspaceRepository workspaceRepository,
-            RepositoryToMonitorRepository monitors,
-            WorkspaceScopeFilter workspaceScopeFilter,
+            WorkspaceEventScope workspaces,
             ConnectionQueries connections,
             @Value("${hephaestus.integration.outline.enabled:false}") boolean outlineEnabled,
             @Value("${hephaestus.integration.slack.enabled:false}") boolean slackEnabled,
             @Value("${hephaestus.integration.gitlab.enabled:false}") boolean gitlabEnabled) {
-        this.workspaceRepository = workspaceRepository;
-        this.monitors = monitors;
-        this.workspaceScopeFilter = workspaceScopeFilter;
+        this.workspaces = workspaces;
         this.connections = connections;
         this.outlineEnabled = outlineEnabled;
         this.slackEnabled = slackEnabled;
@@ -63,11 +53,7 @@ public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
         return candidates(kind.get(), subject).stream()
                 .distinct()
                 .sorted()
-                .flatMap(workspaceId -> workspaceRepository
-                        .findById(workspaceId)
-                        .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
-                        .filter(workspaceScopeFilter::isWorkspaceAllowed)
-                        .stream()
+                .flatMap(workspaceId -> workspaces.admitted(workspaceId).stream()
                         .flatMap(workspace -> connections.findByWorkspaceId(workspaceId).stream()
                                 .filter(connection -> connection.kind() == kind.get())
                                 .filter(connection -> filters(workspace, connection).stream()
@@ -100,26 +86,23 @@ public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
         }
         String owner = tokens[1].replace('~', '.');
         if ("?".equals(tokens[2])) {
-            return workspaceRepository.findAllByAccountLoginIgnoreCase(owner).stream()
-                    .map(Workspace::getId)
-                    .toList();
+            return workspaces.ofAccount(owner);
         }
-        return monitors.findWorkspaceIdsByNameWithOwner(owner + "/" + tokens[2].replace('~', '.'));
+        return workspaces.monitoring(owner + "/" + tokens[2].replace('~', '.'));
     }
 
     /** Route membership and lifecycle admission are separate: the receiver locks and checks the latter. */
-    private Set<String> filters(Workspace workspace, ConnectionView connection) {
+    private Set<String> filters(Admitted workspace, ConnectionView connection) {
         Set<String> subjects = new HashSet<>();
         switch (connection.kind()) {
             case FIGMA -> {
                 return Set.of();
             }
             case GITHUB -> {
-                workspace.getRepositoriesToMonitor().stream()
-                        .map(RepositoryToMonitor::getNameWithOwner)
-                        .filter(workspaceScopeFilter::isRepositoryAllowed)
+                workspaces
+                        .monitoredRepositories(workspace.workspaceId())
                         .forEach(name -> subjects.add(ConsumerSubjectMath.repositoryFilter("github", name)));
-                String login = workspace.getAccountLogin();
+                String login = workspace.accountLogin();
                 if (login != null && !login.isBlank()) {
                     subjects.add(ConsumerSubjectMath.organizationFilter("github", login));
                 }
