@@ -164,7 +164,11 @@ class TeamSealToolSchemaTest {
         refused.add(guidance);
 
         for (var each : refused) {
-            assertThat(check(each)).as(each.toString()).isEqualTo(new Refused(Reason.MALFORMED));
+            assertThat(check(each))
+                    .as(each.toString())
+                    .isInstanceOfSatisfying(
+                            Refused.class,
+                            refusal -> assertThat(refusal.reason()).isEqualTo(Reason.MALFORMED));
         }
     }
 

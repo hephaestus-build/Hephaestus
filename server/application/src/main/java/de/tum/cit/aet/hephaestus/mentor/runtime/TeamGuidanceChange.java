@@ -33,8 +33,25 @@ public sealed interface TeamGuidanceChange {
      * A change that failed its check: it writes nothing, and the advice outcome says {@code TEXT_INVALID}.
      *
      * @param practiceId the practice that the entry names, or null when it names none as an integer
+     * @param shape where and how the entry breaks the tool's shape; set exactly when the reason is {@link Reason#SHAPE}
+     *     or {@link Reason#UNKNOWN_VALUE}, which it refines
      */
-    record Invalid(@Nullable Long practiceId, Reason reason) implements TeamGuidanceChange {
+    record Invalid(
+            @Nullable Long practiceId,
+            Reason reason,
+            @Nullable ReplyShape shape) implements TeamGuidanceChange {
+
+        public Invalid {
+            boolean ofShape = reason == Reason.SHAPE || reason == Reason.UNKNOWN_VALUE;
+            if (ofShape != (shape != null)) {
+                throw new IllegalArgumentException("An invalid change has a shape exactly for SHAPE and UNKNOWN_VALUE");
+            }
+        }
+
+        /** A change that has the tool's shape and failed a later check. */
+        public Invalid(@Nullable Long practiceId, Reason reason) {
+            this(practiceId, reason, null);
+        }
 
         /** Why the check left the change out. A code for the metrics; the entry's text is never kept. */
         public enum Reason {

@@ -50,6 +50,8 @@ import org.springframework.dao.CannotAcquireLockException;
 class TeamSealCommitTest {
     private static final long WORKSPACE = 41;
     private static final long PRACTICE = 3;
+    private static final ReplyShape ENTRY_SHAPE =
+            new ReplyShape(ReplyShape.Path.GUIDANCE_ENTRY, ReplyShape.Rule.WRONG_TYPE);
     private static final Instant SEALED = Instant.parse("2026-12-03T09:00:00Z");
 
     private final SealedReviewReads reads = mock(SealedReviewReads.class);
@@ -193,8 +195,8 @@ class TeamSealCommitTest {
         when(guidance.currentForTeam(WORKSPACE, team)).thenReturn(List.of(guidance(UUID.randomUUID())));
 
         assertThat(commit.writeGuidance(changing(
-                        new TeamGuidanceChange.Invalid(PRACTICE, TeamGuidanceChange.Invalid.Reason.SHAPE),
-                        new TeamGuidanceChange.Invalid(null, TeamGuidanceChange.Invalid.Reason.SHAPE),
+                        new TeamGuidanceChange.Invalid(PRACTICE, TeamGuidanceChange.Invalid.Reason.SHAPE, ENTRY_SHAPE),
+                        new TeamGuidanceChange.Invalid(null, TeamGuidanceChange.Invalid.Reason.SHAPE, ENTRY_SHAPE),
                         new TeamGuidanceChange.Invalid(PRACTICE, TeamGuidanceChange.Invalid.Reason.UNEARNED))))
                 .isEqualTo(ReviewOutcome.TEXT_INVALID);
         verifyNoInteractions(redaction, writer);

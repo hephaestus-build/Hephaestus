@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Rule;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange.Invalid;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
@@ -25,7 +28,7 @@ import tools.jackson.databind.JsonNode;
  * it. Only a {@code guidance} field that is no array refuses the reply as a whole, as any other malformed field does.
  *
  * <p>The shape checks come first, so an entry that the tool's schema refuses is {@link Invalid.Reason#SHAPE} or
- * {@link Invalid.Reason#UNKNOWN_VALUE}, whatever its practice.
+ * {@link Invalid.Reason#UNKNOWN_VALUE}, whatever its practice. Its {@link ReplyShape} names the field and the rule.
  */
 final class TeamSealGuidance {
 
@@ -67,26 +70,40 @@ final class TeamSealGuidance {
             Set<Long> practices,
             TeamSealPacket packet,
             TeamSealReply.MemberNames memberNames) {
+        if (!entry.isObject()) return shape(null, Path.GUIDANCE_ENTRY, Rule.WRONG_TYPE);
+        var practice = entry.get("practice");
+        if (practice == null) return shape(null, Path.GUIDANCE_ENTRY, Rule.MISSING_KEY);
+        if (!practice.canConvertToExactIntegral()) return shape(null, Path.GUIDANCE_PRACTICE, Rule.WRONG_TYPE);
         // The schema's integer has no range, so a practice past a long is the one shape that only the check refuses.
-        var practice = entry.path("practice");
-        if (!entry.isObject() || !practice.canConvertToExactIntegral() || !practice.canConvertToLong()) {
-            return new Invalid(null, Invalid.Reason.SHAPE);
-        }
-        long practiceId = entry.get("practice").asLong();
+        if (!practice.canConvertToLong()) return shape(null, Path.GUIDANCE_PRACTICE, Rule.OUT_OF_RANGE);
+        long practiceId = practice.asLong();
         var names = Set.copyOf(entry.propertyNames());
         boolean revise;
         switch (entry.path("change").asString("")) {
             case "REVISE" -> {
-                if (!REVISE.equals(names) || !typed(entry)) return new Invalid(practiceId, Invalid.Reason.SHAPE);
+                if (!REVISE.equals(names)) {
+                    return shape(practiceId, Path.GUIDANCE_ENTRY, TeamSealReply.keysRule(names, REVISE));
+                }
+                var typed = typed(entry);
+                if (typed != null) return new Invalid(practiceId, Invalid.Reason.SHAPE, typed);
                 revise = true;
             }
             case "RETIRE" -> {
-                if (!RETIRE.equals(names)) return new Invalid(practiceId, Invalid.Reason.SHAPE);
-                if (reason(entry) == null) return new Invalid(practiceId, Invalid.Reason.UNKNOWN_VALUE);
+                if (!RETIRE.equals(names)) {
+                    return shape(practiceId, Path.GUIDANCE_ENTRY, TeamSealReply.keysRule(names, RETIRE));
+                }
+                if (reason(entry) == null) return unknownValue(practiceId, Path.GUIDANCE_REASON);
                 revise = false;
             }
             default -> {
-                return new Invalid(practiceId, Invalid.Reason.UNKNOWN_VALUE);
+                // Without the change, the entry is of no kind, so the missing key is all that its shape can name.
+                if (!entry.has("change")) {
+                    return new Invalid(
+                            practiceId,
+                            Invalid.Reason.UNKNOWN_VALUE,
+                            new ReplyShape(Path.GUIDANCE_ENTRY, Rule.MISSING_KEY));
+                }
+                return unknownValue(practiceId, Path.GUIDANCE_CHANGE);
             }
         }
         var row = assessed.get(practiceId);
@@ -95,11 +112,26 @@ final class TeamSealGuidance {
         return revise ? revise(entry, practiceId, packet, memberNames) : retire(entry, practiceId, row, packet);
     }
 
-    /** Whether the text of a revise entry is a string and its observations and decisions are ids. */
-    private static boolean typed(JsonNode entry) {
-        return entry.get("text").isString()
-                && TeamSealReply.ids(entry.get("observations")) != null
-                && TeamSealReply.ids(entry.get("decisions")) != null;
+    private static Invalid shape(@Nullable Long practiceId, Path path, Rule rule) {
+        return new Invalid(practiceId, Invalid.Reason.SHAPE, new ReplyShape(path, rule));
+    }
+
+    private static Invalid unknownValue(long practiceId, Path path) {
+        return new Invalid(practiceId, Invalid.Reason.UNKNOWN_VALUE, new ReplyShape(path, Rule.UNKNOWN_VALUE));
+    }
+
+    /** Where a revise entry's text is no string, or its observations or decisions are no ids; null when none is. */
+    private static @Nullable ReplyShape typed(JsonNode entry) {
+        if (!entry.get("text").isString()) return new ReplyShape(Path.GUIDANCE_TEXT, Rule.WRONG_TYPE);
+        var observations = entry.get("observations");
+        if (TeamSealReply.ids(observations) == null) {
+            return new ReplyShape(Path.GUIDANCE_OBSERVATIONS, TeamSealReply.idsRule(observations));
+        }
+        var decisions = entry.get("decisions");
+        if (TeamSealReply.ids(decisions) == null) {
+            return new ReplyShape(Path.GUIDANCE_DECISIONS, TeamSealReply.idsRule(decisions));
+        }
+        return null;
     }
 
     /** The retire's reason, or null when it is not one that the check knows. */

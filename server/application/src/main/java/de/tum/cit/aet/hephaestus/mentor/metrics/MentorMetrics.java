@@ -81,5 +81,12 @@ public final class MentorMetrics {
     /** A guidance entry of a posted team reply that its check left out, by {@code reason}. */
     public static final String TEAM_GUIDANCE_INVALID = "mentor.review.team.guidance.invalid";
 
+    /**
+     * A team reply, revisit or guidance entry that breaks the shape of the mentor's tool, by the top-level {@code part}
+     * of the reply and the {@code rule} it breaks. It counts the malformed replies that {@link #TEAM_REPLY_REFUSED}
+     * counts, and the malformed revisits and guidance entries that a posted reply leaves out.
+     */
+    public static final String TEAM_REPLY_SHAPE = "mentor.review.team.reply.shape";
+
     private MentorMetrics() {}
 }
