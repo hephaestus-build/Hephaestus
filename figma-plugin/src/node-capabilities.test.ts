@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type CapabilityNode, inspectNode, setReviewRelaunch } from "./node-capabilities.ts";
+import { addReviewRelaunch, type CapabilityNode, inspectNode } from "./node-capabilities.ts";
 
 /** A node as Figma gives it for some FigJam tables and their cells: none of the relaunch or plugin-data methods. */
 function bareNode(type: string): CapabilityNode {
@@ -41,8 +41,8 @@ await test("node capability guard: inspects a table and its cell without the met
 	}
 });
 
-await test("node capability guard: writes nothing to a node without the method, and says to use Actions", () => {
-	assert.equal(setReviewRelaunch(bareNode("TABLE_CELL"), true), "UNSUPPORTED");
+await test("node capability guard: writes nothing to a node without the method", () => {
+	assert.equal(addReviewRelaunch(bareNode("TABLE_CELL")), false);
 });
 
 await test("node capability guard: catches a refused write", () => {
@@ -52,14 +52,12 @@ await test("node capability guard: catches a refused write", () => {
 			throw new Error("refused");
 		},
 	};
-	assert.equal(setReviewRelaunch(node, true), "REFUSED");
+	assert.equal(addReviewRelaunch(node), false);
 });
 
-await test("node capability guard: stores only the review command, and removes it again", () => {
+await test("node capability guard: stores only the command, with no description", () => {
 	const node = capableNode();
-	assert.equal(setReviewRelaunch(node, true), "WRITTEN");
+	assert.equal(addReviewRelaunch(node), true);
+	assert.deepStrictEqual(node.writes, [{ review: "" }]);
 	assert.deepStrictEqual(inspectNode(node).relaunchCommands, ["review"]);
-	assert.equal(setReviewRelaunch(node, false), "WRITTEN");
-	assert.deepStrictEqual(node.writes, [{ review: "" }, {}]);
-	assert.deepStrictEqual(inspectNode(node).relaunchCommands, []);
 });

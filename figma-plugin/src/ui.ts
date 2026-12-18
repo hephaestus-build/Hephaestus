@@ -42,16 +42,7 @@ function selectionText(summary: SelectionSummary): string {
 	}
 }
 
-const RELAUNCH_TEXT: Record<Extract<MainMessage, { type: "relaunch" }>["result"], string> = {
-	WRITTEN: "Done.",
-	UNSUPPORTED:
-		"This kind of node cannot hold a button. Members open Hephaestus from Actions instead.",
-	REFUSED: "Figma did not allow the change. Members open Hephaestus from Actions instead.",
-	NOT_ONE_TAGGABLE_NODE: "Select exactly one section, frame or table first.",
-};
-
 const selection = byId("selection", HTMLParagraphElement);
-const relaunchStatus = byId("relaunch-status", HTMLParagraphElement);
 const preview = byId("preview", HTMLElement);
 const previewStatus = byId("preview-status", HTMLParagraphElement);
 const previewRows = byId("preview-rows", HTMLUListElement);
@@ -83,6 +74,9 @@ const { session, reloadTeams } = mountSession({
 const flow = createReviewFlow({
 	session,
 	render: review,
+	reviewed: (report) => {
+		parent.postMessage({ pluginMessage: { type: "reviewed", ...report } }, "*");
+	},
 	reloadTeams: () => {
 		void reloadTeams();
 	},
@@ -263,7 +257,9 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 		),
 	);
 	flow.setPreview(
-		result.document.elements.length === 0 ? undefined : { document: result.document, tooLarge },
+		result.document.elements.length === 0
+			? undefined
+			: { document: result.document, tooLarge, root: result.root },
 	);
 	const status = previewStatusText(result.document.elements.length, tooLarge);
 	previewStatus.textContent = result.changed
@@ -289,15 +285,6 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 
 byId("preview-show", HTMLButtonElement).addEventListener("click", requestPreview);
 
-for (const [id, enabled] of [
-	["relaunch-add", true],
-	["relaunch-remove", false],
-] as const) {
-	byId(id, HTMLButtonElement).addEventListener("click", () => {
-		parent.postMessage({ pluginMessage: { type: "relaunch", enabled } }, "*");
-	});
-}
-
 globalThis.addEventListener(
 	"message",
 	(event: MessageEvent<{ pluginMessage?: MainMessage } | null>) => {
@@ -312,8 +299,7 @@ globalThis.addEventListener(
 			ready = message.summary.kind === "READY";
 			selection.hidden = false;
 			selection.textContent = selectionText(message.summary);
-			// A result or a preview of the previous selection would read as one of this one.
-			relaunchStatus.textContent = "";
+			// A preview of the previous selection would read as one of this one.
 			preview.hidden = true;
 			flow.setPreview(undefined);
 			excluded.clear();
@@ -321,8 +307,8 @@ globalThis.addEventListener(
 			if (ready && flow.view().visible) {
 				requestPreview();
 			}
-		} else if (message?.type === "relaunch") {
-			relaunchStatus.textContent = RELAUNCH_TEXT[message.result];
+		} else if (message?.type === "feedback") {
+			flow.showFeedback(message.link);
 		} else if (message?.type === "preview" && pendingPreviews > 0) {
 			pendingPreviews -= 1;
 			if (pendingPreviews === 0 && ready && flow.view().visible) {
