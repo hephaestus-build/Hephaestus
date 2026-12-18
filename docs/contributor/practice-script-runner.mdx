@@ -191,6 +191,11 @@ Otherwise, the review stops with `too-large`.
 A scan practice has no questions.
 Nor has a practice with its own script, because its questions would replace the review that the script asks for.
 
+A practice that reads a source in `ReviewCapabilities.toolReadSources`, such as `scm.repository.tree`, has no questions either.
+A question session has only the answer tool, and no brief holds such a source.
+The validator refuses these combinations when a version is saved.
+The runner's `too-large` stop for a practice that reads the checkout is only an invariant behind it.
+
 An answer is `yes`, `no`, `open` or `inapplicable`, with a one-line summary and at least one citation.
 A `no` names the change that makes it `yes` in `nextStep`. An `open` names the evidence that settles it.
 The host checks each answer as soon as it arrives:

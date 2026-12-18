@@ -66,7 +66,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         lenient().when(event.bindableForAuthoring()).thenReturn(true);
         lenient()
                 .when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of()));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of()));
         validator = new PracticeDefinitionValidator(sources, options);
     }
 
@@ -323,6 +323,33 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 .hasMessageContaining("scans files cannot have questions");
     }
 
+    /** A question session answers from the brief alone, and no brief holds what a session reads only with tools. */
+    @Test
+    void shouldRefuseQuestionsOnAPracticeThatReadsASourceThatOnlyToolsRead() {
+        var checkout = new SourceKind("scm.repository.tree");
+        when(catalog.sourcesFor("scm.pull_request"))
+                .thenReturn(Set.of(new SourceKind("scm.pull-request.core"), checkout));
+        when(descriptor.reviewCapabilities())
+                .thenReturn(
+                        new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of(checkout)));
+        var readsCheckout = withReads(
+                DefinitionTestFixtures.definition(),
+                new PracticeReads(
+                        "3.1.0",
+                        List.of(
+                                new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED),
+                                new PracticeReadSource(checkout, ReadNeed.OPTIONAL))));
+        var question = List.of(new PracticeQuestion("names-change", "Does the description name the change?"));
+
+        assertThatNoException().isThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), readsCheckout));
+        assertThatThrownBy(() -> validator.validate(
+                        new ItemKind("scm.pull_request"),
+                        DefinitionTestFixtures.withQuestions(readsCheckout, question)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(
+                        "Questions cannot read the repository files. Use the free-form review for a practice that needs them.");
+    }
+
     @Test
     void shouldRefuseQuestionsOnAPracticeThatHasItsOwnScript() {
         var definition = DefinitionTestFixtures.withQuestions(
@@ -341,7 +368,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     private void enableScan(boolean supportsComplete) {
         when(descriptor.reviewCapabilities())
                 .thenReturn(new ReviewCapabilities(
-                        List.of(), List.of(), Set.of(), Set.of(), Set.of(new ItemKind("scm.file"))));
+                        List.of(), List.of(), Set.of(), Set.of(), Set.of(new ItemKind("scm.file")), Set.of()));
         lenient().when(catalog.sourcesFor("scm.file")).thenReturn(Set.of(new SourceKind("scm.repository.tree")));
         var source = mock(SourceContract.class);
         lenient()
@@ -353,6 +380,22 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     private static PracticeReads scanReads(String contract, ReadNeed need) {
         return new PracticeReads(
                 contract, List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), need)));
+    }
+
+    private static PracticeDefinition withReads(PracticeDefinition original, PracticeReads reads) {
+        return new PracticeDefinition(
+                original.name(),
+                original.reviewOn(),
+                original.appliesWhen(),
+                original.about(),
+                reads,
+                original.reviewedBy(),
+                original.criteria(),
+                original.script(),
+                original.scan(),
+                original.lineNotes(),
+                original.guidance(),
+                original.questions());
     }
 
     private static PracticeDefinition withScan(PracticeReads reads) {

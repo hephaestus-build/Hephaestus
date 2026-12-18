@@ -222,6 +222,7 @@ When an answer fails its check, Hephaestus asks again once for the whole practic
 When a second answer fails, the review ends without a result for the practice, and shows **Answer failed its check**.
 Every source that the practice reads must fit whole in the review. If one does not, the review ends without a result.
 A practice that scans files cannot ask questions, and neither can a practice with its own `script.ts`.
+Questions cannot read the repository files. Use the free-form review for a practice that needs them.
 
 A change to the questions is a change to what the practice judges, so it makes a new version.
 When a trial has an outcome, `get_practice_trial` gives each answer, whether it needed the second attempt, its summary and the lines that it cites.

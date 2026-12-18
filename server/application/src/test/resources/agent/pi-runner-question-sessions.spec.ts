@@ -60,10 +60,11 @@ async function reviewByQuestions(
 	t: test.TestContext,
 	answers: readonly object[] = ANSWERS,
 	environment: Record<string, string> = {},
+	readsSources?: string[],
 ) {
 	const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-question-sessions-")));
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
-	stagePractices(cwd, [{ slug: "test-practice", questions: QUESTIONS }]);
+	stagePractices(cwd, [{ slug: "test-practice", questions: QUESTIONS, readsSources }]);
 	// The provider forces the tool that a session must call, as a deployment with forced tool choice does.
 	writeFileSync(
 		path.join(cwd, "pi-provider.json"),
@@ -236,4 +237,24 @@ void test("a host read that fails as the result is kept ends the review unavaila
 	);
 	// An unavailable practice is not staged, so a later attempt can review it.
 	assert.deepEqual(capturedLines(cwd, "staging"), []);
+});
+
+void test("a practice with questions that reads the repository files ends too large and asks nothing", async (t) => {
+	const { cwd, exit } = await reviewByQuestions(t, ANSWERS, {}, [
+		"scm.pull-request.core",
+		"scm.repository.tree",
+	]);
+
+	// Each answer cites lines of the brief, and no brief holds the checkout.
+	assert.deepEqual(asked(cwd), [], exit.stderr);
+	assert.deepEqual(
+		execution(cwd),
+		{ stopReason: "too-large", error: "a source of test-practice is not in its brief whole" },
+		exit.stderr,
+	);
+	// The stop is final: staging records the practice as a non-result, with no answer and no result.
+	const { results, nonResults, questions } = stagedRequest(cwd);
+	assert.deepEqual(results, []);
+	assert.deepEqual(nonResults, [{ practiceSlug: "test-practice", reason: "EXECUTION_FAILED" }]);
+	assert.equal(questions, undefined);
 });

@@ -486,7 +486,7 @@ export async function runScope(
 	}
 	/**
 	 * Reviews a practice by its questions: one fresh session per call, whose only tool is the answer tool. Every answer
-	 * cites lines of the brief, so each relevant source must be in it whole.
+	 * cites lines of the brief, so each relevant source must be in it whole. No brief holds the checkout.
 	 */
 	async function reviewQuestions(
 		review: ActiveReview,
@@ -497,7 +497,14 @@ export async function runScope(
 		signal: AbortSignal,
 	): Promise<Candidate> {
 		const { slug } = review;
-		if (relevantBrief.some((source) => !source.supplied || source.omitted !== undefined)) {
+		// An invariant only: the server refuses questions on a practice that reads the checkout when it is saved.
+		const readsCheckout = practiceIndex
+			.find((practice) => practice.slug === slug)
+			?.readsSources.includes(TREE_SOURCE);
+		if (
+			readsCheckout === true ||
+			relevantBrief.some((source) => !source.supplied || source.omitted !== undefined)
+		) {
 			throw new UnratedError("too-large", `a source of ${slug} is not in its brief whole`);
 		}
 		const ended = () => {
@@ -604,6 +611,8 @@ export async function runScope(
 			throw new UnratedError(outcome.reason, `an answer of ${slug} failed its check`);
 		}
 		review.forcedTool = undefined;
+		// A cancel while the last answer was kept ends the scope: its draft is not this run's result.
+		signal.throwIfAborted();
 		if (review.draft === null) {
 			throw new UnratedError(
 				"unavailable",
