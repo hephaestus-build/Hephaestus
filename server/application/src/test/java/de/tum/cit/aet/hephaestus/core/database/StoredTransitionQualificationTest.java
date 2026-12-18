@@ -174,6 +174,18 @@ class StoredTransitionQualificationTest {
                     "UPDATE connection SET attention_problem = NULL WHERE id = 997112",
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'PENDING' AND proof_reason = 'AWAITING_READERS'
+                    FROM repository_to_monitor WHERE id = 997112"""),
+            new StoredTransition(
+                    "repository_to_monitor FAILED CREDENTIAL_REVOKED -> FAILED RESOURCE_UNAVAILABLE after repair",
+                    MONITORED_REPOSITORY + """
+                        UPDATE repository_to_monitor SET unavailable_since = now(),
+                            unavailable_retry_at = now() + interval '1 day',
+                            proof_state = 'FAILED', proof_reason = 'RESOURCE_UNAVAILABLE' WHERE id = 997112;
+                        UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE id = 997112""",
+                    "UPDATE connection SET attention_problem = NULL WHERE id = 997112",
+                    """
+                    SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'RESOURCE_UNAVAILABLE'
+                        AND unavailable_retry_at = now() + interval '1 day'
                     FROM repository_to_monitor WHERE id = 997112"""));
 
     @Test

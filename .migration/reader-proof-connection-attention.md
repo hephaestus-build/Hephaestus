@@ -6,4 +6,4 @@
 Older servers cannot read the new reasons for failed proofs.
 The migration ends the proofs of repositories whose connection already blocks sync.
 It keeps the connection alert and the time of the next availability check.
-After you repair the connection, the next sync checks the repositories again.
+After you repair the connection, an unavailable repository stays failed until the provider confirms access.

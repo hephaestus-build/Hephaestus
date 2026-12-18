@@ -95,12 +95,13 @@ ALTER TABLE public.slack_monitored_channel VALIDATE CONSTRAINT ck_slack_monitore
             <columnExists tableName="connection" columnName="attention_problem"/>
             <columnExists tableName="repository_to_monitor" columnName="proof_generation"/>
             <columnExists tableName="repository_to_monitor" columnName="proof_reason"/>
+            <columnExists tableName="repository_to_monitor" columnName="unavailable_since"/>
         </preConditions>
-        <comment>End proofs that no sync can renew, including those already waiting when the connection stopped. A repair starts a new wait. It never restores the old proof.</comment>
+        <comment>End proofs that no sync can renew, including those already waiting when the connection stopped. A repair starts a new wait only for available repositories. It never restores the old proof.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 -- Only the active source can stop repository sync. Expiry and webhook warnings still permit it.
-CREATE FUNCTION public.repository_sync_problem(kind text, blocking_reason text) RETURNS text
+CREATE OR REPLACE FUNCTION public.repository_sync_problem(kind text, blocking_reason text) RETURNS text
     LANGUAGE sql IMMUTABLE STRICT AS $$
     SELECT CASE WHEN kind IN ('GITHUB', 'GITLAB') AND blocking_reason = 'CREDENTIAL_REVOKED' THEN blocking_reason
                 WHEN kind = 'GITHUB' AND blocking_reason = 'PROVIDER_SUSPENDED' THEN blocking_reason END
@@ -109,7 +110,7 @@ $$;
 -- A monitor added while a connection is being repaired or blocked must be on one side of that change.
 -- Take the same connection lock as a listing before the new monitor exists. Never take it in the reverse
 -- order on an update: the connection writer must itself update the locked monitor before it can commit.
-CREATE FUNCTION public.keep_repository_sync_problem() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION public.keep_repository_sync_problem() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     blocking_reason text;
 BEGIN
@@ -133,10 +134,10 @@ BEGIN
     RETURN NEW;
 END
 $$;
-CREATE TRIGGER repository_proof_initial_attention BEFORE INSERT ON public.repository_to_monitor
+CREATE OR REPLACE TRIGGER repository_proof_initial_attention BEFORE INSERT ON public.repository_to_monitor
     FOR EACH ROW EXECUTE FUNCTION public.keep_repository_sync_problem();
 -- Late negative answers still record availability and advance the generation. They cannot restart the wait.
-CREATE TRIGGER repository_proof_keeps_attention BEFORE UPDATE OF proof_reason ON public.repository_to_monitor
+CREATE OR REPLACE TRIGGER repository_proof_keeps_attention BEFORE UPDATE OF proof_reason ON public.repository_to_monitor
     FOR EACH ROW WHEN (OLD.proof_reason IN ('CREDENTIAL_REVOKED', 'PROVIDER_SUSPENDED')
                        AND OLD.proof_reason IS DISTINCT FROM NEW.proof_reason)
     EXECUTE FUNCTION public.keep_repository_sync_problem();
@@ -163,16 +164,19 @@ BEGIN
     FROM public.connection c
     WHERE c.workspace_id = scope AND c.kind IN ('GITHUB', 'GITLAB') AND c.state = 'ACTIVE';
 
-    -- Lock in the same order as reader removals. Recovery also fences reads begun during the outage.
-    PERFORM 1 FROM public.repository_to_monitor WHERE workspace_id = scope ORDER BY id FOR UPDATE;
+    -- Keep monitors after any copy fence and the ProviderSyncLocks sequence (person keys, workspace rows,
+    -- account rows). The connection writer takes monitors in forget_repository_reader order: native id, then id.
+    PERFORM 1 FROM public.repository_to_monitor WHERE workspace_id = scope ORDER BY native_id, id FOR UPDATE;
+    -- Repair fences reads begun during the outage. Only a fresh availability answer ends a repository failure.
     UPDATE public.repository_to_monitor
     SET repository_visibility_confirmed_at = NULL, public_observation_at = NULL, proof_generation = proof_generation + 1,
         visibility_class = 'UNPROVEN',
-        proof_state = CASE WHEN blocking_reason IS NOT NULL THEN 'FAILED'
+        proof_state = CASE WHEN blocking_reason IS NOT NULL OR unavailable_since IS NOT NULL THEN 'FAILED'
                            WHEN visibility_class IN ('WORKSPACE', 'RESTRICTED')
                              OR proof_reason IN ('CREDENTIAL_REVOKED', 'PROVIDER_SUSPENDED') THEN 'PENDING'
                            ELSE proof_state END,
         proof_reason = CASE WHEN blocking_reason IS NOT NULL THEN blocking_reason
+                            WHEN unavailable_since IS NOT NULL THEN 'RESOURCE_UNAVAILABLE'
                             WHEN visibility_class IN ('WORKSPACE', 'RESTRICTED')
                               OR proof_reason IN ('CREDENTIAL_REVOKED', 'PROVIDER_SUSPENDED') THEN 'AWAITING_READERS'
                             ELSE proof_reason END
@@ -180,8 +184,7 @@ BEGIN
     RETURN NULL;
 END
 $$;
-DROP TRIGGER repository_confirmation_credential_changed ON public.connection;
-CREATE TRIGGER repository_confirmation_credential_changed AFTER UPDATE ON public.connection
+CREATE OR REPLACE TRIGGER repository_confirmation_credential_changed AFTER UPDATE ON public.connection
     FOR EACH ROW WHEN (OLD.kind IN ('GITHUB', 'GITLAB') AND (
         OLD.credentials_generation IS DISTINCT FROM NEW.credentials_generation
         OR (OLD.lifecycle_generation IS DISTINCT FROM NEW.lifecycle_generation
@@ -219,7 +222,8 @@ BEGIN
         IF NOT FOUND OR p_observed_at IS NULL OR p_observed_at > statement_timestamp() THEN RETURN false; END IF;
     END IF;
 
-    SELECT m.proof_generation = p_generation AND m.proof_generation_at <= p_observed_at, m.native_id
+    SELECT m.unavailable_since IS NULL AND m.proof_generation = p_generation AND m.proof_generation_at <= p_observed_at,
+           m.native_id
     INTO monitor_current, monitor_native
     FROM public.repository_to_monitor AS m
     WHERE m.workspace_id = p_workspace AND m.id = p_monitor
@@ -245,14 +249,15 @@ BEGIN
         RETURN true;
     END IF;
 
-    -- A stopped listing keeps the class, so operators see which proof waits; the proof is pending until a complete
-    -- listing, and the proof-change trigger drops the readers that no current listing names.
+    -- A stopped listing fences overlapping reads even when the repository is unavailable. In that case
+    -- keep the failure until a fresh availability answer, or a late listing could restart the wait.
     UPDATE public.repository_to_monitor
     SET proof_generation = proof_generation + 1,
-        visibility_class = CASE WHEN p_outcome <> 'READERS_NOT_LISTABLE' AND visibility_class = 'RESTRICTED'
-            THEN 'RESTRICTED' ELSE 'UNPROVEN' END,
-        proof_state = CASE WHEN p_outcome = 'READERS_NOT_LISTABLE' THEN 'FAILED' ELSE 'PENDING' END,
-        proof_reason = p_outcome
+        visibility_class = CASE WHEN unavailable_since IS NULL AND p_outcome <> 'READERS_NOT_LISTABLE'
+            AND visibility_class = 'RESTRICTED' THEN 'RESTRICTED' ELSE 'UNPROVEN' END,
+        proof_state = CASE WHEN unavailable_since IS NOT NULL OR p_outcome = 'READERS_NOT_LISTABLE' THEN 'FAILED'
+                           ELSE 'PENDING' END,
+        proof_reason = CASE WHEN unavailable_since IS NOT NULL THEN 'RESOURCE_UNAVAILABLE' ELSE p_outcome END
     WHERE id = p_monitor AND workspace_id = p_workspace;
     RETURN true;
 END
@@ -265,7 +270,8 @@ SET repository_visibility_confirmed_at = NULL, public_observation_at = NULL, pro
     visibility_class = 'UNPROVEN', proof_state = 'FAILED', proof_reason = c.attention_problem
 FROM public.connection c
 WHERE c.workspace_id = m.workspace_id AND c.state = 'ACTIVE'
-    AND public.repository_sync_problem(c.kind, c.attention_problem) IS NOT NULL;
+    AND public.repository_sync_problem(c.kind, c.attention_problem) IS NOT NULL
+    AND m.proof_reason IS DISTINCT FROM c.attention_problem;
 ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[

@@ -79,7 +79,7 @@ public class RepositoryReadersMeter {
                 true);
         Instant now = Instant.now();
         waitingSeconds.set(counts.stream()
-                // A failed proof waits for an operator, not for a sync. A proven one that no sync renewed waits as
+                // A failed proof can require repair or a later availability check. An unrenewed proof waits as
                 // much as a pending one: once its age passes the maximum, readers treat it as unproven.
                 .filter(count -> count.proofState() != ProofState.FAILED)
                 .map(RepositoryReadersCount::oldestActiveWait)

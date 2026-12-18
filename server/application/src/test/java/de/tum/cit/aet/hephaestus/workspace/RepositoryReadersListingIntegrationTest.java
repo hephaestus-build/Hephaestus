@@ -113,7 +113,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
     /** A read begun now with the workspace's credential, as the GitHub sync begins one before it lists the readers. */
     private ReadersRead read(RepositoryToMonitor monitor) {
-        return provider.beginReadersProof(scope(monitor), monitor.getId(), repositoryNativeId, gitHub);
+        return provider.beginReadersProof(scope(monitor), monitor.getId(), monitor.getNativeId(), gitHub);
     }
 
     private String proof(RepositoryToMonitor monitor) {
@@ -713,13 +713,97 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         jdbc.update("UPDATE connection SET attention_problem = NULL WHERE workspace_id = ?", scope(monitor));
         assertThat(generation(monitor)).isGreaterThan(inFlight.generation());
         provider.recordRepositoryReaders(inFlight, new ReaderListing.Listed(Set.of(11L)));
-        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
+        long repaired = generation(monitor);
+        provider.recordRepositoryReaders(inFlight, new ReaderListing.Stopped(ProofReason.RATE_LIMITED));
+        assertThat(generation(monitor)).isGreaterThan(repaired);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
+        listed(monitor, 11L);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
         assertThat(readers(monitor)).isEmpty();
 
         confirm(observations, read(monitor), false);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
         listed(monitor, 13L);
         assertThat(proof(monitor)).isEqualTo("RESTRICTED PROVEN READERS_LISTED");
         assertThat(readers(monitor)).containsExactly(13L);
+    }
+
+    @Test
+    void shouldLockMonitorsInRemovalOrderWhenGitHubSuspendsTheInstallation() throws Exception {
+        var higher = monitor("removal-order");
+        long workspace = scope(higher);
+        long lowerNative = repositoryNativeId - 1;
+        var lower = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                Objects.requireNonNull(higher.getWorkspace()), "course/" + lowerNative, lowerNative));
+        assertThat(lower.getId()).isGreaterThan(higher.getId());
+        long reader = readerNativeId();
+        listed(higher, reader);
+        listed(lower, reader);
+        assertThat(readers(higher)).containsExactly(reader);
+        assertThat(readers(lower)).containsExactly(reader);
+        long higherGeneration = generation(higher);
+        long lowerGeneration = generation(lower);
+
+        // Pause the removal at its first lock. A suspension that takes the smaller monitor id first
+        // now holds the second row that the removal needs, and neither transaction can commit.
+        var holderPid = new CompletableFuture<Integer>();
+        var release = new CountDownLatch(1);
+        var removal = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            jdbc.queryForObject(
+                    "SELECT id FROM repository_to_monitor WHERE workspace_id = ? AND id = ? FOR UPDATE",
+                    Long.class,
+                    workspace,
+                    lower.getId());
+            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            awaitLatch(release);
+            provider.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId, lowerNative));
+        }));
+        CompletableFuture<Integer> suspension;
+        try {
+            int holder = holderPid.get(30, TimeUnit.SECONDS);
+            suspension = CompletableFuture.supplyAsync(() -> jdbc.update(
+                    "UPDATE connection SET attention_problem = 'PROVIDER_SUSPENDED' WHERE workspace_id = ?",
+                    workspace));
+            awaitBlockedBy(holder, "the suspension waits for the removal's first monitor");
+        } finally {
+            release.countDown();
+        }
+        removal.get(30, TimeUnit.SECONDS);
+        assertThat(suspension.get(30, TimeUnit.SECONDS)).isOne();
+        assertThat(generation(lower)).isEqualTo(lowerGeneration + 2);
+        assertThat(generation(higher)).isEqualTo(higherGeneration + 2);
+        for (var monitor : List.of(lower, higher)) {
+            assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED PROVIDER_SUSPENDED");
+            assertThat(readers(monitor)).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldFailAMonitorInsertedWhileRevocationHoldsTheConnection() throws Exception {
+        var existing = monitor("insert-during-revocation");
+        long workspace = scope(existing);
+        var added = WorkspaceTestFixtures.repositoryMonitor(
+                Objects.requireNonNull(existing.getWorkspace()), "course/new", repositoryNativeId + 1);
+        var holderPid = new CompletableFuture<Integer>();
+        var release = new CountDownLatch(1);
+        var revocation = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            jdbc.update(
+                    "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?", workspace);
+            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            awaitLatch(release);
+        }));
+        CompletableFuture<RepositoryToMonitor> insertion;
+        try {
+            int holder = holderPid.get(30, TimeUnit.SECONDS);
+            insertion = CompletableFuture.supplyAsync(() -> monitors.saveAndFlush(added));
+            await().atMost(Duration.ofSeconds(30)).until(() -> insertion.isDone() || blockedWriters(holder) == 1);
+        } finally {
+            release.countDown();
+        }
+        revocation.get(30, TimeUnit.SECONDS);
+        var inserted = insertion.get(30, TimeUnit.SECONDS);
+        assertThat(proof(inserted)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
     }
 
     @Test
@@ -817,12 +901,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
     private void awaitBlockedBy(int holder, String description) {
         await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(() -> assertThat(jdbc.queryForObject(
-                                "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
-                                Long.class,
-                                holder))
-                        .as(description)
-                        .isEqualTo(1L));
+                .untilAsserted(
+                        () -> assertThat(blockedWriters(holder)).as(description).isEqualTo(1L));
+    }
+
+    private long blockedWriters(int holder) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))", Long.class, holder));
     }
 
     private long organizationOwningTheRepository() {

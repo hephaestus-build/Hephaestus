@@ -35,7 +35,7 @@ class RepositoryReaderAttentionMigrationTest {
                         '{"type":"GITLAB","serverUrl":"https://gitlab.com","gitlabGroupId":971502}', 'WEBHOOK_UNAVAILABLE');
                 INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner, native_id,
                                                   proof_generation, unavailable_since, unavailable_retry_at)
-                VALUES (971511, 971501, '[]', 'group/project', 42, 7, now() - interval '3 days', now() - interval '2 days'),
+                VALUES (971511, 971501, '[]', 'group/project', 42, 7, now() - interval '3 days', now() + interval '1 day'),
                        (971512, 971502, '[]', 'group/project', 42, 7, NULL, NULL);
                 """);
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
@@ -47,11 +47,22 @@ class RepositoryReaderAttentionMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
             assertThat(PracticeMigrationFixture.column(owner, """
                     SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason || ' ' || proof_generation
-                        || ' ' || (unavailable_retry_at IS NOT NULL)::text
+                        || ' ' || coalesce(unavailable_retry_at > now(), false)::text
                     FROM repository_to_monitor WHERE id IN (971511, 971512) ORDER BY id
                     """))
                     .containsExactly(
                             "UNPROVEN FAILED CREDENTIAL_REVOKED 8 true", "UNPROVEN PENDING AWAITING_READERS 7 false");
+        }
+
+        // A stopped process can commit the backfill before Liquibase records its history row.
+        PracticeMigrationFixture.execute(owner, "DELETE FROM databasechangelog WHERE id = '1797579305674-7'");
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var liquibase = new Liquibase(
+                        "db/master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
             assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
                     UPDATE repository_to_monitor SET proof_state = 'PROVEN', visibility_class = 'WORKSPACE'
                     WHERE id = 971511
