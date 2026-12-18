@@ -1887,12 +1887,16 @@ async function runReview(): Promise<void> {
 	}
 	// A blocked practice without a draft stays not reached.
 	const blockedPractices = new Map<string, UnratedReason>();
+	// A practice whose last submission the host could not check ends unavailable without a draft.
+	const hostCheckFailures = new Map<string, UnfinishedCheck["reason"]>();
 
 	function refusalLimited(slug: string): boolean {
 		return (refusals.get(slug) ?? 0) >= MAX_REFUSALS_PER_PRACTICE;
 	}
 
 	function countRefusal(slug: string): void {
+		// A refusal of the model's own result, also one refused before execute, follows the host's failed check.
+		hostCheckFailures.delete(slug);
 		const count = (refusals.get(slug) ?? 0) + 1;
 		refusals.set(slug, count);
 		if (count >= MAX_REFUSALS_PER_PRACTICE) {
@@ -2007,6 +2011,7 @@ async function runReview(): Promise<void> {
 					: `this review asks no more about '${slug}'; no more submissions are accepted for it.`,
 			};
 		}
+		hostCheckFailures.delete(slug);
 		const sent = JSON.stringify(raw);
 		const earlier = sessionState().refusedItems.get(sent);
 		if (earlier !== undefined) {
@@ -2031,10 +2036,12 @@ async function runReview(): Promise<void> {
 		} catch (error) {
 			if (error instanceof VerificationTimeoutError) {
 				const unfinished = { reason: "verification_timeout", step: error.step } as const;
+				hostCheckFailures.set(slug, unfinished.reason);
 				return { kind: "refused", slug, reason: error.message, unfinished };
 			}
 			if (error instanceof HostCheckError) {
 				const unfinished = { reason: "host_check_failed", step: error.step } as const;
+				hostCheckFailures.set(slug, unfinished.reason);
 				return { kind: "refused", slug, reason: error.message, unfinished };
 			}
 			countRefusal(slug);
@@ -3446,6 +3453,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				assignedInputs,
 				assignmentReceipts,
 				blockedPractices,
+				hostCheckFailures,
 				skippedPractices,
 				practiceSources: runnerDebug.practiceSources,
 				questionAnswers,
