@@ -138,6 +138,35 @@ void test("the private link names the nested declaration, even for an inlined fi
 	assert.equal(read("Second").get("internal-import workspace -> account"), 1);
 });
 
+void test("an unchanged enclosing import cannot hide a different member type", () => {
+	const root = "de.tum.cit.aet.hephaestus.account.db.Account";
+	const read = (expression: string) =>
+		verticalCounts([
+			{ relative: "workspace/package-info.java", source: "@ApplicationModule" },
+			{ relative: "account/package-info.java", source: "@ApplicationModule" },
+			{
+				relative: "account/db/Account.java",
+				source: `class Account {
+					static class First { static final int LIMIT = 7; }
+					static class Second { static final int LIMIT = 8; }
+					@NamedInterface("api") static class Published { static final int LIMIT = 9; }
+				}`,
+			},
+			{
+				relative: "workspace/Reader.java",
+				source: `import ${root};
+					class Reader { int n = Account. /* selections */ ${expression}.LIMIT; }`,
+			},
+		]);
+	const exposed = read("Published");
+	assert.equal(exposed.has("private-link workspace.Reader -> account.db.Account.Published"), false);
+	for (const before of [read("First"), exposed]) {
+		assert.deepEqual(growth(before, read("Second")), [
+			"private-link workspace.Reader -> account.db.Account.Second grew from 0 to 1",
+		]);
+	}
+});
+
 void test("one published operation leaves its repository and enclosing types private", () => {
 	const counts = verticalCounts([
 		{ relative: "workspace/package-info.java", source: "@ApplicationModule" },

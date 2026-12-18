@@ -78,7 +78,7 @@ function enclosing<T>(index: ReadonlyMap<string, T>, name: string): T | undefine
 }
 
 const references =
-	/\b(?<statement>import\s+(?:static\s+)?)?(?<target>de\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+)/gu;
+	/\b(?<statement>import\s+(?:static\s+)?)?(?<root>[\w$]+)(?<selection>(?:\.[\w$]+)+)/gu;
 const table = /@(?:Table|JoinTable|CollectionTable)\s*\(\s*name\s*=\s*"(?:\\")?(?<table>\w+)/gu;
 const tokens = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu;
 const write =
@@ -225,18 +225,54 @@ function declaringType(target: string, owners: ReadonlyMap<string, string>): str
 	return type;
 }
 
+function resolveReference(
+	root: string | undefined,
+	selection: string | undefined,
+	aliases: ReadonlyMap<string, string>,
+): string | undefined {
+	if (root === undefined || selection === undefined) {
+		return undefined;
+	}
+	const qualifier = root === "de" ? root : aliases.get(root);
+	return qualifier === undefined ? undefined : qualifier + selection;
+}
+
+function countModuleLink(
+	index: SourceIndex,
+	caller: string,
+	from: string | undefined,
+	type: string,
+	targetPackage: string,
+	isImport: boolean,
+): void {
+	const { modules, exposed, counts, hit } = index;
+	const to = enclosing(modules, targetPackage);
+	if (from !== undefined && to !== undefined && from !== to) {
+		const edge = `${from.slice(prefix.length)} -> ${to.slice(prefix.length)}`;
+		counts.set(`module ${edge}`, 1);
+		if (to !== targetPackage && !exposed.has(targetPackage) && !exposed.has(type)) {
+			if (isImport) {
+				hit(`internal-import ${edge}`);
+			}
+			counts.set(`private-link ${caller.slice(prefix.length)} -> ${type.slice(prefix.length)}`, 1);
+		}
+	}
+}
+
 function countReferences(
 	file: { source: string; name: string; owner: string; pkg: string },
 	index: SourceIndex,
 ): Map<string, string> {
-	const { modules, exposed, counts, owners, packages, hit } = index;
+	const { modules, owners, packages, hit } = index;
 	const { source, owner, pkg } = file;
 	const from = enclosing(modules, pkg);
 	const imported = new Map<string, string>();
+	const aliases = new Map<string, string>();
 	const destinations = new Set<string>();
 	// Java accepts whitespace or a comment on either side of a dot.
 	const selections = source.replaceAll(/\s*\.\s*/gu, ".");
-	for (const [, statement, target] of selections.matchAll(references)) {
+	for (const [, statement, root, selection] of selections.matchAll(references)) {
+		const target = resolveReference(root, selection, aliases);
 		if (target === undefined) {
 			continue;
 		}
@@ -250,23 +286,12 @@ function countReferences(
 		if (other === undefined) {
 			continue;
 		}
-		if (statement !== undefined) {
-			imported.set(type.slice(type.lastIndexOf(".") + 1), other);
+		if (statement !== undefined && type === target) {
+			const simple = type.slice(type.lastIndexOf(".") + 1);
+			aliases.set(simple, type);
+			imported.set(simple, other);
 		}
-		const to = enclosing(modules, targetPackage);
-		if (from !== undefined && to !== undefined && from !== to) {
-			const edge = `${from.slice(prefix.length)} -> ${to.slice(prefix.length)}`;
-			counts.set(`module ${edge}`, 1);
-			if (to !== targetPackage && !exposed.has(targetPackage) && !exposed.has(type)) {
-				if (statement !== undefined) {
-					hit(`internal-import ${edge}`);
-				}
-				counts.set(
-					`private-link ${file.name.slice(prefix.length)} -> ${type.slice(prefix.length)}`,
-					1,
-				);
-			}
-		}
+		countModuleLink(index, file.name, from, type, targetPackage, statement !== undefined);
 		if (
 			owner !== other &&
 			Object.hasOwn(allowedDependencies, owner) &&
