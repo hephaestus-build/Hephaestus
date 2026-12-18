@@ -23,6 +23,17 @@ public class TeamStorageData {
     private final JdbcClient jdbc;
     private final ReviewIntegrationData data;
 
+    /**
+     * Turns the workspace's team mentoring on or off, as an admin does. While it is off, the content audience guard
+     * lets nobody read a team review, so a test that reads team content turns it on first.
+     */
+    public void teamMentoring(Workspace workspace, boolean on) {
+        jdbc.sql("UPDATE workspace SET team_mentor_enabled = :on WHERE id = :ws")
+                .param("on", on)
+                .param("ws", id(workspace))
+                .update();
+    }
+
     /** A project team of the workspace with these members. */
     public UUID team(Workspace workspace, long... members) {
         UUID id = UUID.randomUUID();

@@ -120,6 +120,7 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         course = scenario.workspace();
+        teams.teamMentoring(course, true);
         ws = Objects.requireNonNull(course.getId());
         practice = Objects.requireNonNull(scenario.practice().getId());
         student = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))

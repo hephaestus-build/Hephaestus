@@ -35,10 +35,10 @@ class TeamVersionHistory {
     @Transactional(readOnly = true)
     public CursorPageDTO<TeamVersionDTO> list(
             long workspaceId, UUID teamId, long accountId, @Nullable String cursor, int size) {
+        // The guard refuses while team mentoring is off.
         boolean admitted = workspaces
                         .findById(workspaceId)
-                        .filter(workspace ->
-                                workspace.active() && workspace.features().teamMentorEnabled())
+                        .filter(WorkspaceQueries.ReviewWorkspace::active)
                         .isPresent()
                 && guard.mayReadTeam(workspaceId, teamId, accountId);
         if (!admitted) throw new EntityNotFoundException("Team project", teamId.toString());

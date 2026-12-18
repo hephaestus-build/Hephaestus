@@ -78,6 +78,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         ws = scm.workspace().getId();
         developer = Objects.requireNonNull(scm.account().getId());
         rows = new TeamReviewRows(jdbc);
+        rows.teamMentoring(ws, true);
         team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
         ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, HIDDEN_AT);
         rows.readBy(ofTeam.getReviewId(), team);

@@ -560,6 +560,27 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         assertThat(row(answer)).containsEntry("redacted_at", null);
     }
 
+    /**
+     * While team mentoring is off, nobody reads the discussion, but the author still takes back their own words. The
+     * exception is for the author alone: a classmate and an owner get the answer for an unknown question.
+     */
+    @Test
+    void shouldTakeAQuestionBackWhileTeamMentoringIsOffAndLetNobodyElse() {
+        accepted(author, UUID.randomUUID(), TEXT);
+        UUID question = answers.only().messageId();
+        long owner = outsider(place, WorkspaceRole.OWNER);
+        teamAi(false);
+
+        assertThat(refusal(withdraw(classmate, review, question))).isEqualTo(unknownWithdrawal(classmate));
+        assertThat(refusal(withdraw(owner, review, question))).isEqualTo(unknownWithdrawal(owner));
+        assertThat(row(question)).containsEntry("body", TEXT);
+
+        withdraw(author, review, question).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(row(question)).containsEntry("body", null);
+        assertThat(answers.withdrawn()).containsExactly(question);
+    }
+
     @Test
     void shouldTakeAQuestionBackAlsoWithoutTeamAiAndAfterTheVersionEnded() {
         accepted(author, UUID.randomUUID(), TEXT);

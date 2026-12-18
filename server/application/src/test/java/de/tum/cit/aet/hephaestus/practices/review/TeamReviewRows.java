@@ -20,6 +20,17 @@ public final class TeamReviewRows {
         this.jdbc = jdbc;
     }
 
+    /**
+     * Turns the workspace's team mentoring on or off, as an admin does. While it is off, the content audience guard
+     * lets nobody read a team review, so a test that reads team content turns it on first.
+     */
+    public void teamMentoring(long workspaceId, boolean on) {
+        jdbc.sql("UPDATE workspace SET team_mentor_enabled = :on WHERE id = :ws")
+                .param("on", on)
+                .param("ws", workspaceId)
+                .update();
+    }
+
     /** A new team of the workspace, with {@code member} as its member. */
     public UUID team(long workspaceId, long member) {
         UUID team = UUID.randomUUID();
