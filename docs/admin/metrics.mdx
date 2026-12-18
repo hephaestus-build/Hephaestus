@@ -462,6 +462,23 @@ The server log line `Refused a model call of team work` names the attempt.
 The composer never sends one, so any count is worth a look in the server log.
 A refusal at a budget cap also counts in `llm_budget_blocked_total`, with `surface="model_call"` and its `cap`.
 
+## Review model tool choice metric
+
+Each server counts the models that practice reviews and the mentor run on and that reviews cannot require to call their tool.
+It counts only models that are on, on a connection that is on, with an assignment for practice review that is on.
+It reads the database every minute. If a read fails, the gauge keeps its last values and the server log records `llm.review_models.tool_choice_gauge_failed`.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `llm_review_models_unforced_tool_choice` | Gauge | `scope`, `state` | Review models whose reviews let the model decide when to call the tool. `scope` is `instance` or `workspace`. `state` is `unknown` when no test has finished, or `unsupported` when the model rejects a required tool |
+
+All servers read the same rows, so take the maximum over the servers.
+`HephaestusReviewModelsUntested` in [Alert rules](./alert-rules.mdx) fires when the `unknown` count of a scope stays above 0 for an hour. The `unsupported` count has no alert, because the model itself rejects a required tool.
+
+`unknown` above zero after a start means that a test did not finish. [Test model tool choice](./ai-providers.mdx#test-model-tool-choice) explains the causes.
+Messages API (Anthropic) models always let the model decide, so the gauge does not count them.
+The gauge does not see a change of the model behind an alias.
+
 ## Person erasure metrics
 
 A person's erasure deletes the Slack replies of Hephaestus that it lists, through the outbox, and waits until Slack answered each delete.

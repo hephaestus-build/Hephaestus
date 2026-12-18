@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProviderInstanceRegistered;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Source-only people need a namespace even when nobody logs in through that provider. */
 @Component
 @RequiredArgsConstructor
-public class SourceProviderNamespaces {
+public class SourceProviderNamespaces implements IdentityProviderLookup.Registration {
     private final IdentityProviderRepository providers;
     private final PersonDataCopyFence copies;
     private final ApplicationEventPublisher events;
@@ -41,6 +42,7 @@ public class SourceProviderNamespaces {
      * Registers login reference data in the resolver's independent transaction, which must commit
      * before account provisioning writes the identity foreign key.
      */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public long registerIdentityProvider(IdentityProviderType type, String serverUrl) {
         copies.holdForCapture();

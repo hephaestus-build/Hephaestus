@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.release;
 
+import de.tum.cit.aet.hephaestus.core.image.ImageReference;
+import de.tum.cit.aet.hephaestus.core.instance.WebAppRelease;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -48,4 +50,5 @@ public record ReleaseProperties(
                 regexp = "|[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?",
                 message = "HEPHAESTUS_RELEASE_POD must be empty or a Pod name")
         @DefaultValue("")
-        String pod) {}
+        String pod)
+        implements WebAppRelease {}

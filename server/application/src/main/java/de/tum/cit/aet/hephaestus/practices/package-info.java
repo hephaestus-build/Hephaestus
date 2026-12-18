@@ -20,6 +20,7 @@
             "core::runtime",
             "core::security",
             "core::settings-spi",
+            "core::silent-mode",
             "core::team-redaction",
             "core::time",
             "core::web",

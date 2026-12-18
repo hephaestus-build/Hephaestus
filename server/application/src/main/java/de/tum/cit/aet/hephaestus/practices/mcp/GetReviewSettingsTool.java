@@ -34,7 +34,7 @@ class GetReviewSettingsTool implements McpTool {
                         + " delivery is paused, and the default feedback mode. People are named by account id; list_members"
                         + " maps them to provider logins.",
                 McpTools.NO_INPUT,
-                McpProjections.REVIEW_SETTINGS_SCHEMA);
+                ReviewSettingsProjection.SCHEMA);
     }
 
     @Override
@@ -45,7 +45,6 @@ class GetReviewSettingsTool implements McpTool {
     @Override
     @RequireAtLeastWorkspaceAdmin
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-        return McpTools.result(
-                McpProjections.ReviewSettings.of(settings.getSettings(WorkspaceContextHolder.getContext())));
+        return McpTools.result(ReviewSettingsProjection.of(settings.getSettings(WorkspaceContextHolder.getContext())));
     }
 }

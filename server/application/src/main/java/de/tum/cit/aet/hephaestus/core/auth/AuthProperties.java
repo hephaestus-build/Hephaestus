@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.core.auth;
 
+import de.tum.cit.aet.hephaestus.core.EvaluationCredentials;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
+import de.tum.cit.aet.hephaestus.core.web.PublicApiSettings;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,7 +63,8 @@ public record AuthProperties(
         @DefaultValue("false") boolean devLoginEnabled,
         @DefaultValue("true") boolean cookieSecure,
         @DefaultValue List<String> browserExtensionIds,
-        @Nullable Instant signingKeyNotBefore) {
+        @Nullable Instant signingKeyNotBefore)
+        implements PublicApiSettings, EvaluationCredentials {
     public AuthProperties {
         if (!("http".equals(issuer.getScheme()) || "https".equals(issuer.getScheme()))
                 || issuer.getHost() == null
@@ -106,7 +109,15 @@ public record AuthProperties(
         return type != null && type.signsIn() && (!type.linksDirectly() || allowsAccountCreation(provider));
     }
 
+    @Override
+    public boolean hasLoginSecretOtherThan(String placeholder) {
+        return loginProviders.values().stream()
+                .map(LoginProviderSeed::clientSecret)
+                .anyMatch(secret -> !secret.isBlank() && !secret.equals(placeholder));
+    }
+
     /** Public API URLs use the configured API origin, never a request Host or forwarded host. */
+    @Override
     public String apiBaseUrl() {
         return UriComponentsBuilder.fromUri(issuer)
                 .replacePath(ApiPath.PREFIX)
@@ -124,6 +135,7 @@ public record AuthProperties(
     }
 
     /** The CSRF cookie name of this deployment, which the web app echoes in its {@code X-XSRF-TOKEN} header. */
+    @Override
     public String csrfCookieName() {
         return csrfCookieName(cookieSecure);
     }

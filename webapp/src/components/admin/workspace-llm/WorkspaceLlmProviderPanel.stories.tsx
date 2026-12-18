@@ -44,6 +44,7 @@ const gpt: WorkspaceLlmModel = {
 	operatedBy: "PROVIDER",
 	enabled: true,
 	readiness: "READY",
+	forcedToolChoice: true,
 	pricingMode: "PRICED",
 	per1mInputUsd: 0.25,
 	per1mOutputUsd: 2,

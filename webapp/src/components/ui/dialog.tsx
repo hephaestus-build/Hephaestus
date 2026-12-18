@@ -26,7 +26,10 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * 2. `DialogBody`, the opt-in scrollable middle, keyboard-focusable for the same reason as
  *    `DrawerBody`: a submitting form disables everything inside it.
  * 3. `DialogForm`, the `display: contents` form wrapper.
- * 4. `DialogContent` opens on the first field inside the body. The body is keyboard-focusable (2), so
+ * 4. `placement="docked"` is a panel in the bottom-right corner with no backdrop. Pair it with
+ *    `modal={false}` on `Dialog`, so the page behind stays usable, Tab can leave and a press on the page
+ *    does not close it. A non-modal dialog hears Escape only while focus is inside it.
+ * 5. `DialogContent` opens on the first field inside the body. The body is keyboard-focusable (2), so
  *    it is the first tab stop, and the default would land focus on an unnamed box instead of the
  *    field the reader came to fill in (WCAG 2.2 SC 2.4.3). UI SDK's default focus prefers an element
  *    marked `data-autofocus`, and a touch open still focuses the dialog itself, so no on-screen
@@ -70,38 +73,58 @@ function markFirstField(content: HTMLDivElement | null) {
 	}
 }
 
-/** Displays the dialog over a backdrop and bounds its height to the viewport. */
+/** The docked panel slides up 8 px as it fades; reduced motion keeps the fade alone. */
+const DOCKED_MOTION =
+	"transition-[opacity,translate] duration-280 ease-enter data-ending-style:translate-y-2 data-ending-style:opacity-0 data-ending-style:duration-200 data-ending-style:ease-exit data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:data-ending-style:translate-y-0 motion-reduce:data-starting-style:translate-y-0";
+
+/**
+ * Displays the dialog and bounds its height to the viewport. `center` shows it over a backdrop.
+ * `docked` shows a panel in the bottom-right corner with no backdrop and no corner close button:
+ * its own header holds the actions.
+ */
 function DialogContent({
 	className,
 	children,
 	showCloseButton = true,
 	motion = "default",
+	placement = "center",
 	...props
 }: Omit<Styled<React.ComponentProps<typeof DialogContentPrimitive>>, "children"> & {
 	children?: React.ReactNode;
 	showCloseButton?: boolean;
 	motion?: keyof typeof DIALOG_MOTION;
+	placement?: "center" | "docked";
 }) {
+	const docked = placement === "docked";
 	return (
 		<>
-			<DialogBackdrop
-				className={cn("fixed inset-0 isolate z-50 bg-scrim", DIALOG_MOTION[motion].backdrop)}
-			/>
+			{!docked && (
+				<DialogBackdrop
+					className={cn("fixed inset-0 isolate z-50 bg-scrim", DIALOG_MOTION[motion].backdrop)}
+				/>
+			)}
 			<DialogContentPrimitive
 				ref={markFirstField}
 				className={cn(
-					"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 outline-none sm:max-w-sm",
-					DIALOG_MOTION[motion].content,
-					// `svh`, not `dvh`: mobile browser chrome collapses while scrolling, and `dvh` would
-					// resize the dialog under the user's finger.
-					"max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain",
-					"has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col has-data-[slot=dialog-body]:overflow-hidden",
+					docked
+						? [
+								"fixed right-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-background text-sm shadow-xl ring-1 ring-foreground/10 focus-visible:outline-hidden",
+								motion === "default" && DOCKED_MOTION,
+							]
+						: [
+								"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 outline-none sm:max-w-sm",
+								DIALOG_MOTION[motion].content,
+								// `svh`, not `dvh`: mobile browser chrome collapses while scrolling, and `dvh` would
+								// resize the dialog under the user's finger.
+								"max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain",
+								"has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col has-data-[slot=dialog-body]:overflow-hidden",
+							],
 					className,
 				)}
 				{...props}
 			>
 				{children}
-				{showCloseButton && (
+				{showCloseButton && !docked && (
 					<DialogClosePrimitive
 						render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}
 					>

@@ -28,6 +28,19 @@ import org.springframework.core.io.ClassPathResource;
 
 class AuthPropertiesTest extends BaseUnitTest {
 
+    @ParameterizedTest
+    @CsvSource({"'',false", "placeholder,false", "other,true"})
+    void shouldDetectLoginCredentialsWhenTheSecretIsNotTheEvaluationPlaceholder(String secret, boolean expected) {
+        var source = new MapConfigurationPropertySource(Map.of(
+                "hephaestus.auth.login-providers.test.type",
+                "OIDC",
+                "hephaestus.auth.login-providers.test.client-secret",
+                secret));
+        var properties = new Binder(source).bindOrCreate("hephaestus.auth", Bindable.of(AuthProperties.class));
+
+        assertThat(properties.hasLoginSecretOtherThan("placeholder")).isEqualTo(expected);
+    }
+
     @Test
     void shouldRejectInsecureCookiesWhenTheIssuerUsesHttps() {
         var source = new MapConfigurationPropertySource(Map.of(

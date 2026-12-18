@@ -55,7 +55,8 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
    If the preview changes before the plugin has sent it, the plugin sends nothing and says so.
 5. The panel shows the review in the words that Hephaestus writes: status, audience, practice, outcome, summary, problems and the elements they cite.
    It shows the newest observations. The review page of the team in Hephaestus shows all of them.
-   It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. **Check again** reads it again.
+   It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. It stops when the review closes.
+   Until then, **Check again** reads it again. A closed review does not reopen, so the panel does not offer **Check again** for it.
 6. Choose **Show in file** under a finding to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
    This action is available for the latest version you sent from this panel for the current team. After you close the plugin or switch teams, it cannot verify which file the citations belong to.
    The plugin adds nothing to the board.

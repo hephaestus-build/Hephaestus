@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.core.auth.webauthn;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -41,7 +40,7 @@ import tools.jackson.core.type.TypeReference;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class PasskeyService implements AccountErasureContributor {
+public class PasskeyService {
     private final PasskeySessionService sessionLifecycle;
     private final PasskeySecurityEvents securityEvents;
     private final AccountRepository accounts;
@@ -272,18 +271,5 @@ public class PasskeyService implements AccountErasureContributor {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    @Override
-    @Transactional
-    public void eraseAccount(long accountId) {
-        challenges.deleteByAccountId(accountId);
-        recoveryCodes.deleteByAccountId(accountId);
-        credentials.deleteByAccountId(accountId);
-        accounts.findById(accountId).ifPresent(a -> {
-            a.setPasskeyUserHandle(null);
-            a.setPasskeyProtectionEnabled(false);
-            a.setPasskeyRecoveryRequired(false);
-        });
     }
 }
