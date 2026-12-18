@@ -51,7 +51,8 @@ class AgentGatewayErrorsScopeTest extends BaseUnitTest {
 
     /**
      * Every REST controller of the application, whatever runtime role or profile would register it. A controller can
-     * carry {@code @RestController} through a composed annotation, such as {@code @WorkspaceScopedController}.
+     * carry {@code @RestController} through a composed annotation, such as {@code @WorkspaceScopedController}. The scan
+     * also finds the stub controllers that other tests nest, which no server registers, so they are left out.
      */
     private static List<Class<?>> controllers() {
         var scanner = new ClassPathScanningCandidateComponentProvider(false) {
@@ -65,7 +66,13 @@ class AgentGatewayErrorsScopeTest extends BaseUnitTest {
                 .filter(Objects::nonNull)
                 .<Class<?>>map(
                         name -> ClassUtils.resolveClassName(name, AgentGatewayErrorsScopeTest.class.getClassLoader()))
+                .filter(controller -> origin(controller).equals(origin(AgentRunController.class)))
                 .toList();
+    }
+
+    /** The class directory or JAR that holds the type: the application's own, or the tests'. */
+    private static String origin(Class<?> type) {
+        return type.getProtectionDomain().getCodeSource().getLocation().toExternalForm();
     }
 
     /** A sandbox calls the routes under these prefixes, and no client of a person does. */
