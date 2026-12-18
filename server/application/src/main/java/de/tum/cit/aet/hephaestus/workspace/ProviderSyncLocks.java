@@ -31,7 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       rows only after its workspaces (#6803). The personal space step is the one exception: it locks the person's
  *       personal workspace after the accounts. Its {@code prepareErasure} suspended that workspace first, so a writer
  *       that shares it then finds it inactive and locks no account row after it.
- *   <li>Connections and the rows below them come after, as {@code docs/contributor/transactions.mdx} lists them.
+ *   <li>Connections and the rows below them come after, as {@code docs/contributor/transactions.mdx} lists them. A
+ *       connection activation or server move registers a namespace, which waits for the copy fence, so it waits for
+ *       that fence before it locks the connection ({@code SourceProviderNamespaces.holdBeforeConnection}).
  * </ol>
  *
  * <p>Call it before anything else in the transaction locks an account or a workspace row; a member event handler calls

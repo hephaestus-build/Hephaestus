@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
@@ -49,6 +50,9 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final String IDENTITY_KEY_LOCK = "de.tum.cit.aet.hephaestus.core.auth.IdentityKeyLock";
 
     private static final Set<String> HOLDS_KEYS = Set.of("holdBeforeEnsuring", "ensureHuman", "claim");
+
+    private static final Set<String> CONNECTION_LOCKS =
+            Set.of("acquireLifecycleLock", "findAndLockLifecycleConnection");
 
     private static final Set<String> COPY_FENCE_WAITS =
             Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");
@@ -145,6 +149,33 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
     }
 
+    /**
+     * A method that waited for the copy fence before it locked the connection holds the fence already, so a later wait
+     * returns at once.
+     */
+    @Test
+    @DisplayName("a method waits for the copy fence before it locks a connection row")
+    void shouldWaitForTheCopyFenceBeforeAConnectionRow() {
+        methods()
+                .should(new ArchCondition<>("wait for the copy fence before a connection row lock") {
+                    @Override
+                    public void check(JavaMethod method, ConditionEvents events) {
+                        int connection = firstLine(method, ProviderSyncLockOrderArchitectureTest::locksAConnection);
+                        int fence = firstLine(method, ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence);
+                        if (fence < connection) return;
+                        accesses(method)
+                                .filter(access -> access.getLineNumber() > connection && waitsForTheCopyFence(access))
+                                .forEach(access -> events.add(SimpleConditionEvent.violated(
+                                        method,
+                                        access.getDescription() + " is a copy fence wait after a connection row lock"
+                                                + " of line " + connection)));
+                    }
+                })
+                .because("an erasure holds the copy fence while it waits for a person's key, and a member sync holds"
+                        + " that key while it waits for the connection")
+                .check(classes);
+    }
+
     private static ArchCondition<JavaMethod> takeNoLockAfter(
             String first,
             Predicate<JavaCodeUnitAccess<?>> firstLock,
@@ -222,6 +253,15 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     /** Whether the access row-locks the repository's table, or runs a method that does. */
     private static boolean locks(JavaCodeUnitAccess<?> access, Class<?> repository) {
         return reaches(access, inner -> rowLock(inner, repository));
+    }
+
+    /** Whether the access locks a connection row, or runs a method that does. */
+    private static boolean locksAConnection(JavaCodeUnitAccess<?> access) {
+        return reaches(
+                access,
+                inner -> rowLock(inner, ConnectionRepository.class)
+                        || (inner.getTargetOwner().isAssignableTo(ConnectionRepository.class)
+                                && CONNECTION_LOCKS.contains(inner.getName())));
     }
 
     /** Whether the access locks a workspace row, or runs a method that does. */

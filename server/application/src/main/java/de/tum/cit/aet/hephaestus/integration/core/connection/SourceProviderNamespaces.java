@@ -22,6 +22,17 @@ public class SourceProviderNamespaces {
     private final PersonDataCopyFence copies;
     private final ApplicationEventPublisher events;
 
+    /**
+     * Waits for the copy fence that {@link #ensure} takes. A caller that may register a namespace calls this before it
+     * locks a connection row: the copy fence comes before every row, in the order that {@code ProviderSyncLocks} states.
+     * An erasure admission holds the copy fence while it waits for a person's key, and a member sync holds that key while
+     * it waits for the connection, so a connection held first can close a cycle with them.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdBeforeConnection() {
+        copies.holdForCapture();
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void ensure(IntegrationKind kind, ConnectionConfig config) {
         var namespace = PersonSourceNamespace.from(kind.name(), configuredUrl(config))
