@@ -41,7 +41,7 @@ class GetReviewTool implements McpTool {
                  "kind": {"type": "string"}, "origin": {"type": "string"}, "status": {"type": "string"},
                  "createdAt": {"type": "string"}, "completedAt": {"type": ["string", "null"]}, "stopReason": {"type": ["string", "null"]},
                  "item": %s, "practices": {"type": "array", "items": %s}, "jobCount": {"type": "integer"}, "activeJobCount": {"type": "integer"}}}
-            """.formatted(McpProjections.ITEM_REFERENCE_SCHEMA, McpProjections.PRACTICE_STATUS_SCHEMA);
+            """.formatted(McpProjections.ITEM_REFERENCE_SCHEMA, ReviewStatusProjection.SCHEMA);
 
     private final ReviewSummaryQueryService reviews;
     private final McpSchema.Tool definition;
@@ -89,7 +89,7 @@ class GetReviewTool implements McpTool {
                 McpProjections.time(review.completedAt()),
                 review.stopReason() == null ? null : review.stopReason().name(),
                 McpProjections.ItemReference.of(review.item()),
-                McpProjections.practices(review.practices()),
+                ReviewStatusProjection.all(review.practices()),
                 review.jobCount(),
                 review.activeJobCount()));
     }
@@ -104,7 +104,7 @@ class GetReviewTool implements McpTool {
             @Nullable String completedAt,
             @Nullable String stopReason,
             McpProjections.ItemReference item,
-            List<McpProjections.PracticeStatus> practices,
+            List<ReviewStatusProjection> practices,
             int jobCount,
             int activeJobCount) {}
 }
