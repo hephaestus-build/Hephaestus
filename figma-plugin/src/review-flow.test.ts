@@ -195,7 +195,7 @@ await test("one team is selected, several are never guessed, and a file never pi
 	assert.equal(view.canSubmit, true);
 	assert.match(
 		view.destination,
-		/^Sends this preview to Workshop\. Only current members of the team can see it\.$/u,
+		/^Get feedback sends this preview to Workshop\. Only current members of the team can see it\.$/u,
 	);
 
 	const single = setup();

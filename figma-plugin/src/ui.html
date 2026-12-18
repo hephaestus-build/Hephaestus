@@ -48,7 +48,7 @@
 		#samples span { background:#ffdf89;color:#241e14;flex:1;min-width:0;box-shadow:0 1px 3px #0002;padding:7px;line-height:16px;font-size:11px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden; }
 		#samples span:nth-child(2) { background:#b3defc; }
 		#samples span:nth-child(3) { background:#d8c6ff; }
-		#review-form:has(#preview[hidden]) :is(#review-submit,#review-destination) { display:none; }
+		#review-form:has(#preview[hidden]) :is(#review-submit,#review-destination,#review-target-field) { display:none; }
 		#review-form { display:grid;gap:14px; }
 		#preview { background:var(--muted);border-radius:10px;padding:14px; }
 		#preview-show { background:transparent;text-decoration:underline; }
@@ -118,7 +118,7 @@
 				</details>
 				<button id="preview-show" type="button">Refresh selection</button>
 			</section>
-			<label>Save as<select id="review-target"></select></label>
+			<label id="review-target-field">Save the selection as<select id="review-target"></select></label>
 			<p id="review-destination"></p>
 			<ui-button id="review-submit" disabled focusable-when-disabled><button class="primary">Get feedback</button></ui-button>
 			<ui-button><button id="review-latest" hidden>Show latest feedback</button></ui-button>
