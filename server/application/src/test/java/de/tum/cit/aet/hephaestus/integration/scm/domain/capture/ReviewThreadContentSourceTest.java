@@ -223,7 +223,12 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         var failing = spy(objectMapper);
         doThrow(StreamWriteException.class).when(failing).createArrayNode();
         var source = new ReviewThreadContentSource(
-                failing, pullRequestRepository, threadRepository, reviewRepository, deliveredComments);
+                failing,
+                pullRequestRepository,
+                threadRepository,
+                reviewRepository,
+                deliveredComments,
+                new ErasedGitLabReviews(reviewRepository, providerLookup));
 
         assertThatThrownBy(() -> source.capture(request(metadataWithPr()), Set.of(ReviewThreadContentSource.KIND)))
                 .isInstanceOfSatisfying(
