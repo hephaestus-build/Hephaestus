@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.core.web.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -76,7 +77,7 @@ public class ConversationEntryController {
             description = "The message is deleted",
             headers =
                     @Header(
-                            name = ConversationController.SCOPE_EPOCH_HEADER,
+                            name = ConversationScopeEpoch.HEADER,
                             description = "The current conversation tree epoch after the deletion",
                             schema = @Schema(type = "integer", format = "int64")))
     @ApiResponse(
@@ -91,9 +92,7 @@ public class ConversationEntryController {
             timeline.requireOwnedEntry(workspace.id(), account, entryId);
             entries.deleteMessage(workspace.id(), entryId);
             return ResponseEntity.noContent()
-                    .header(
-                            ConversationController.SCOPE_EPOCH_HEADER,
-                            Long.toString(timeline.scopeEpoch(workspace.id(), account)))
+                    .header(ConversationScopeEpoch.HEADER, Long.toString(timeline.scopeEpoch(workspace.id(), account)))
                     .build();
         });
     }

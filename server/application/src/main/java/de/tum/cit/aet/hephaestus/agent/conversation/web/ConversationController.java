@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationThreadDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.core.web.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
@@ -38,7 +39,7 @@ import org.springframework.web.bind.annotation.RequestParam;
  * The developer's Hephaestus conversation in a workspace. Hephaestus is for the workspace's own members: instance-admin elevation
  * gives no place in it, and a conversation, message or turn of another member is not found.
  *
- * <p>Every read names the scope epoch it read in ({@link #SCOPE_EPOCH_HEADER}). The epoch is read before the rows, in the
+ * <p>Every read names the scope epoch it read in ({@link ConversationScopeEpoch#HEADER}). The epoch is read before the rows, in the
  * same transaction, so a read never names a newer scope than the rows it returns: the app drops a response of an older
  * scope, and a late response cannot show withdrawn messages again.
  */
@@ -49,8 +50,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
 @RequiredArgsConstructor
 public class ConversationController {
-
-    public static final String SCOPE_EPOCH_HEADER = "X-Conversation-Scope-Epoch";
 
     private static final String SCOPE_EPOCH_READ = "The conversation tree epoch that this read read in";
 
@@ -66,7 +65,7 @@ public class ConversationController {
             description = "The conversation",
             headers =
                     @Header(
-                            name = SCOPE_EPOCH_HEADER,
+                            name = ConversationScopeEpoch.HEADER,
                             description = SCOPE_EPOCH_READ,
                             schema = @Schema(type = "integer", format = "int64")))
     public ResponseEntity<ConversationDTO> getConversation(WorkspaceContext workspace) {
@@ -89,14 +88,14 @@ public class ConversationController {
             description = "The conversation is deleted",
             headers =
                     @Header(
-                            name = SCOPE_EPOCH_HEADER,
+                            name = ConversationScopeEpoch.HEADER,
                             description = "The current conversation tree epoch after the deletion",
                             schema = @Schema(type = "integer", format = "int64")))
     public ResponseEntity<Void> deleteConversation(WorkspaceContext workspace) {
         return scope.write(account -> {
             deletions.delete(workspace.id(), account);
             return ResponseEntity.noContent()
-                    .header(SCOPE_EPOCH_HEADER, Long.toString(timeline.scopeEpoch(workspace.id(), account)))
+                    .header(ConversationScopeEpoch.HEADER, Long.toString(timeline.scopeEpoch(workspace.id(), account)))
                     .build();
         });
     }
@@ -120,7 +119,7 @@ public class ConversationController {
             description = "The page",
             headers =
                     @Header(
-                            name = SCOPE_EPOCH_HEADER,
+                            name = ConversationScopeEpoch.HEADER,
                             description = SCOPE_EPOCH_READ,
                             schema = @Schema(type = "integer", format = "int64")))
     public ResponseEntity<CursorPageDTO<ConversationEntryDTO>> listConversationEntries(
@@ -140,7 +139,7 @@ public class ConversationController {
             description = "The thread; a message without replies has no conversation",
             headers =
                     @Header(
-                            name = SCOPE_EPOCH_HEADER,
+                            name = ConversationScopeEpoch.HEADER,
                             description = SCOPE_EPOCH_READ,
                             schema = @Schema(type = "integer", format = "int64")))
     @ApiResponse(
@@ -163,7 +162,7 @@ public class ConversationController {
 
     private static <T> ResponseEntity<T> inScope(long scopeEpoch, T body) {
         return ResponseEntity.ok()
-                .header(SCOPE_EPOCH_HEADER, Long.toString(scopeEpoch))
+                .header(ConversationScopeEpoch.HEADER, Long.toString(scopeEpoch))
                 .body(body);
     }
 }

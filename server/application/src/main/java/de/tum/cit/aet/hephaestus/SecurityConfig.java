@@ -6,13 +6,13 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClien
 import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicActivityReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.web.PublicUsageReadRequestMatcher;
-import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationController;
 import de.tum.cit.aet.hephaestus.config.CorsProperties;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.core.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.core.security.StaleAuthCookieFilter;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
+import de.tum.cit.aet.hephaestus.core.web.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.core.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import de.tum.cit.aet.hephaestus.core.webapp.WebAppRequests;
@@ -762,7 +762,7 @@ public class SecurityConfig {
         // Retry-After tells the SPA how long a refused editor or sign-in call must wait; a browser hides it from
         // a cross-origin script unless it is listed.
         configuration.setExposedHeaders(
-                List.of(RequestReference.HEADER, ConversationController.SCOPE_EPOCH_HEADER, HttpHeaders.RETRY_AFTER));
+                List.of(RequestReference.HEADER, ConversationScopeEpoch.HEADER, HttpHeaders.RETRY_AFTER));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
