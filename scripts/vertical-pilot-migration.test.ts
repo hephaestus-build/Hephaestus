@@ -3,6 +3,7 @@ import { globSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { revision, snapshot } from "./vertical-trees.ts";
+import { repositoryPath } from "./verticals/paths.ts";
 import { application, plan } from "./verticals/plan.ts";
 import { migration, migrationPath } from "./verticals/publication-migration.ts";
 
@@ -30,7 +31,10 @@ await test("the committed pilot changelog is the one that a replay of the move g
 	const replayed = migration("pilot", pairs, fixed);
 	assert.ok(replayed !== undefined);
 	assert.equal(xml, replayed.xml);
-	assert.equal(migrationPath(replayed.file, [committed]), committed);
+	const renamed = repositoryPath(committed);
+	for (const native of [renamed, renamed.replaceAll("/", "\\")]) {
+		assert.equal(migrationPath(replayed.file, [native]), renamed, native);
+	}
 	assert.equal(
 		migration("pilot", new Map([...pairs].toReversed()), fixed)?.xml,
 		xml,

@@ -10,7 +10,6 @@ import {
 	snapshot,
 	workingTree,
 } from "./vertical-trees.ts";
-import { repositoryPath } from "./verticals/paths.ts";
 import { inventory } from "./verticals/persistence.ts";
 import {
 	application,
@@ -112,7 +111,7 @@ async function main() {
 		if (action === "proof") {
 			const external = [...move.external];
 			if (change) {
-				const candidates = globSync(change.file.replace(/\d{14}/u, "*")).map(repositoryPath);
+				const candidates = globSync(change.file.replace(/\d{14}/u, "*"));
 				external.push(migrationPath(change.file, candidates));
 			}
 			const { files: after, other } = workingTree(head, files, external);

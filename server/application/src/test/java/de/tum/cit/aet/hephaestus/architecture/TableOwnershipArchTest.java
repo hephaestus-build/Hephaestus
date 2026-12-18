@@ -126,12 +126,7 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
         }
 
         boolean exposedBySplit() {
-            return switch (module) {
-                case "accounts" -> owner.equals("core");
-                case "core" -> owner.equals("accounts") || owner.equals("operations");
-                case "operations" -> owner.equals("practices");
-                default -> false;
-            };
+            return LegacyBoundaryBaseline.exposedBySplit(module, owner);
         }
 
         String key() {
