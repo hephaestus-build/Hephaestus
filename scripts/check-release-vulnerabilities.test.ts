@@ -979,12 +979,13 @@ await test("official advisory acquisition is bounded and retains raw bytes", asy
 		"fetch",
 		async (url: string, options: RequestInit) => {
 			requests.push(url);
-			assert.equal(options.redirect, "error");
+			// A redirect is refused, not followed.
+			assert.equal(options.redirect, "manual");
 			assert.ok(options.signal instanceof AbortSignal);
 			return new Response(advisoryRaw);
 		},
 	);
-	assert.deepEqual(await fetchGoAdvisory(ADVISORY), advisoryRaw);
+	assert.deepEqual(Buffer.from(await fetchGoAdvisory(ADVISORY)), advisoryRaw);
 	assert.deepEqual(requests, [`https://vuln.go.dev/ID/${ADVISORY}.json`]);
 	assert.equal(advisoryFile(ADVISORY), `advisory-${ADVISORY}.json`);
 	await assert.rejects(fetchGoAdvisory("../secret"), /malformed Go advisory/u);
@@ -997,6 +998,39 @@ await test("official advisory acquisition is bounded and retains raw bytes", asy
 		throw new Error("native network failure");
 	});
 	await assert.rejects(fetchGoAdvisory(ADVISORY), /native network failure/u);
+	fetchMock.mock.mockImplementation(
+		async () =>
+			new Response(null, { status: 302, headers: { location: "https://example.invalid/" } }),
+	);
+	await assert.rejects(fetchGoAdvisory(ADVISORY), /Invalid artifact redirect/u);
+});
+
+await test("an official advisory is fetched again after a transient failure, and a lasting one stops the gate", async (context) => {
+	const answers = [
+		() => new Response("busy", { status: 503 }),
+		() => {
+			throw new TypeError("fetch failed");
+		},
+		() => new Response(advisoryRaw),
+	];
+	let calls = 0;
+	const fetchMock = context.mock.method(globalThis, "fetch", async () => {
+		const answer = answers[calls] ?? answers.at(-1);
+		calls += 1;
+		return answer?.();
+	});
+	assert.deepEqual(
+		Buffer.from(await fetchGoAdvisory(ADVISORY, { attempts: 4, delayMs: 0 })),
+		advisoryRaw,
+	);
+	assert.equal(calls, 3);
+	calls = 0;
+	fetchMock.mock.mockImplementation(async () => {
+		calls += 1;
+		return new Response("busy", { status: 504 });
+	});
+	await assert.rejects(fetchGoAdvisory(ADVISORY, { attempts: 4, delayMs: 0 }), /answered 504/u);
+	assert.equal(calls, 4);
 });
 
 await test("a jar inventory follows a byte-identical archive and its enforcing test into a rebuilt image", async () => {
