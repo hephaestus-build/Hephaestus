@@ -31,6 +31,8 @@ const uiEvents = events();
 const posted: unknown[] = [];
 const opened: string[] = [];
 let shown = 0;
+/** The nodes that `getNodeByIdAsync` finds, by ID. */
+const nodes = new Map<string, unknown>();
 
 Object.assign(globalThis, {
 	__html__: "<html></html>",
@@ -44,6 +46,7 @@ Object.assign(globalThis, {
 		showUI: () => {
 			shown += 1;
 		},
+		getNodeByIdAsync: async (id: string) => nodes.get(id) ?? null,
 		notify: () => undefined,
 		openExternal: (url: string) => opened.push(url),
 		on: figmaEvents.on,
@@ -100,4 +103,49 @@ await test("a second open keeps the open panel: one window, one set of handlers,
 		[figmaEvents.count("selectionchange"), figmaEvents.count("close"), uiEvents.count("message")],
 		[0, 0, 0],
 	);
+});
+
+function section(id: string, setRelaunchData: (data: Record<string, string>) => void) {
+	return { id, type: "SECTION", setRelaunchData };
+}
+
+/** The `marked` messages that the main thread posted, by whether the item got its button. */
+function marks() {
+	return posted.flatMap((message) =>
+		typeof message === "object" &&
+		message !== null &&
+		"type" in message &&
+		message.type === "marked" &&
+		"added" in message
+			? [message.added]
+			: [],
+	);
+}
+
+await test("after a review, the panel hears whether the reviewed item got its button", async () => {
+	const written: Record<string, string>[] = [];
+	nodes.set(
+		"1:1",
+		section("1:1", (data) => {
+			written.push(data);
+		}),
+	);
+	nodes.set(
+		"2:2",
+		section("2:2", () => assert.fail("Figma refuses")),
+	);
+	const panel = openPanel();
+	const link = { workspaceSlug: "studio", teamId: "7", itemId: 3 };
+
+	posted.length = 0;
+	// One at a time: each answer waits for Figma's node lookup, so answers to messages sent together can cross.
+	for (const node of ["1:1", "2:2", "9:9"]) {
+		uiEvents.emit("message", { type: "reviewed", node, ...link });
+		await setImmediate();
+	}
+	assert.deepEqual(marks(), [true, false, false]);
+	assert.deepEqual(written, [{ review: "Opens Hephaestus on the selected work" }]);
+
+	figmaEvents.emit("close");
+	await panel;
 });

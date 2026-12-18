@@ -90,24 +90,26 @@ const linkKey = (nodeId: string, create = false) =>
 	);
 
 /**
- * After a review exists, the node it was for carries the relaunch button. The file never holds the feedback or where
- * it lives: this device's client storage keeps the item that the node belongs to. Both writes are optional, so a node
- * that cannot hold a button, or storage that refuses, never turns a created review into an error.
+ * After a review exists, the node it was for carries the relaunch button, and the panel says whether it does. The
+ * file never holds the feedback or where it lives: this device's client storage keeps the item that the node belongs
+ * to. Both writes are optional, so a node that cannot hold a button, or storage that refuses, never turns a created
+ * review into an error.
  */
 async function markReviewed({ node: id, ...link }: { node: string } & FeedbackLink) {
+	let added = false;
 	try {
 		const node = await figma.getNodeByIdAsync(id);
-		if (node === null || !TAGGABLE.has(node.type)) {
-			return;
-		}
-		addReviewRelaunch(node);
-		const key = linkKey(node.id, true);
-		if (key !== undefined) {
-			await figma.clientStorage.setAsync(key, link);
+		if (node !== null && TAGGABLE.has(node.type)) {
+			added = addReviewRelaunch(node);
+			const key = linkKey(node.id, true);
+			if (key !== undefined) {
+				await figma.clientStorage.setAsync(key, link);
+			}
 		}
 	} catch {
 		// The button then opens the panel on the selection, as it does for a member who did not ask for the review.
 	}
+	send({ type: "marked", added });
 }
 
 /**

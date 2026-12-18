@@ -4,6 +4,16 @@ import type { Choice, Line, ReviewView } from "./review-flow.ts";
 
 // Mirror only badgeVariant from outcome-defs.ts and severity-defs.ts in webapp/src/components/practice-vocabulary/.
 // The open codes belong to separate vocabularies. A new severity can share an outcome's name.
+/** What the panel says about the relaunch button on the reviewed item. */
+export const relaunchText = {
+	added:
+		"The item you reviewed now has a Review with Hephaestus button. Select the item to see it.",
+	notAdded: "Figma did not let Hephaestus add the review button to this item.",
+	notRemoved: "Figma did not let Hephaestus remove the button from the selected work.",
+	notRemovedSelection:
+		"Select one section, frame or table that has the review button, then remove it.",
+} as const;
+
 export const badgeTones = {
 	outcome: new Map([
 		["MET", "success"],
