@@ -7,15 +7,12 @@ import type { BrandIcon } from "@/components/icons/brand";
 import { Badge } from "@/components/ui/badge";
 import {
 	Select,
-	SelectClear,
 	SelectContent,
-	SelectEmpty,
-	SelectInput,
 	SelectItem,
-	SelectList,
 	SelectSeparator,
 	SelectTrigger,
 } from "@/components/ui/select";
+import { SelectClear, SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { Separator } from "@/components/ui/separator";
 import { hasText } from "@/lib/text";
 
@@ -105,75 +102,78 @@ export function FacetMultiSelect<TValue extends string | number>({
 			onValueChange={onChange}
 			disabled={disabled}
 		>
-			<SelectTrigger
-				aria-label={title}
-				icon={
-					variant === "toolbar" ? null : (
-						<ChevronsUpDownIcon
-							aria-hidden
-							className="size-4 shrink-0 text-muted-foreground opacity-50"
-						/>
-					)
-				}
-				className={cn(
-					variant === "toolbar"
-						? "h-8 max-w-full border-dashed font-normal"
-						: "w-full justify-between font-normal",
-					className,
-				)}
-			>
-				{variant === "toolbar" ? (
-					<>
-						<PlusCircleIcon aria-hidden />
-						{title}
-						{selectedOptions.length > 0 && (
-							<>
-								<Separator
-									orientation="vertical"
-									className="mx-0.5 data-[orientation=vertical]:h-4"
-								/>
-								{selectedOptions.length > MAX_INLINE_CHIPS ? (
-									<Badge variant="secondary" size="xs">
-										{selectedOptions.length} selected
-									</Badge>
-								) : (
-									<>
-										{/* A phone shows the count; the chips need the room of a wider screen. */}
-										<Badge variant="secondary" size="xs" className="sm:hidden">
+			<div className={cn("flex min-w-0 items-center gap-0.5", variant === "field" && "w-full")}>
+				<SelectTrigger
+					aria-label={title}
+					icon={
+						variant === "toolbar" ? null : (
+							<ChevronsUpDownIcon
+								aria-hidden
+								className="size-4 shrink-0 text-muted-foreground opacity-50"
+							/>
+						)
+					}
+					className={cn(
+						variant === "toolbar"
+							? "h-8 min-w-0 border-dashed font-normal"
+							: "min-w-0 flex-1 justify-between font-normal",
+						className,
+					)}
+				>
+					{variant === "toolbar" ? (
+						<>
+							<PlusCircleIcon aria-hidden />
+							{title}
+							{selectedOptions.length > 0 && (
+								<>
+									<Separator
+										orientation="vertical"
+										className="mx-0.5 data-[orientation=vertical]:h-4"
+									/>
+									{selectedOptions.length > MAX_INLINE_CHIPS ? (
+										<Badge variant="secondary" size="xs">
 											{selectedOptions.length} selected
 										</Badge>
-										{selectedOptions.map((option) => (
-											<Badge
-												key={option.value}
-												variant="secondary"
-												size="xs"
-												className="hidden max-w-36 sm:inline-flex"
-											>
-												{option.icon && (
-													<option.icon aria-hidden className={option.iconClassName} />
-												)}
-												<span className="truncate">{option.label}</span>
+									) : (
+										<>
+											{/* A phone shows the count; the chips need the room of a wider screen. */}
+											<Badge variant="secondary" size="xs" className="sm:hidden">
+												{selectedOptions.length} selected
 											</Badge>
-										))}
-									</>
-								)}
-							</>
-						)}
-					</>
-				) : (
-					<span className="min-w-0 truncate text-left">
-						<span>{title}</span>
-						{selectedOptions.length > 0 && (
-							<span className="text-muted-foreground">
-								:{" "}
-								{selectedOptions.length === 1 && selectedOptions[0]
-									? selectedOptions[0].label
-									: `${selectedOptions.length} selected`}
-							</span>
-						)}
-					</span>
-				)}
-			</SelectTrigger>
+											{selectedOptions.map((option) => (
+												<Badge
+													key={option.value}
+													variant="secondary"
+													size="xs"
+													className="hidden max-w-36 sm:inline-flex"
+												>
+													{option.icon && (
+														<option.icon aria-hidden className={option.iconClassName} />
+													)}
+													<span className="truncate">{option.label}</span>
+												</Badge>
+											))}
+										</>
+									)}
+								</>
+							)}
+						</>
+					) : (
+						<span className="min-w-0 truncate text-left">
+							<span>{title}</span>
+							{selectedOptions.length > 0 && (
+								<span className="text-muted-foreground">
+									:{" "}
+									{selectedOptions.length === 1 && selectedOptions[0]
+										? selectedOptions[0].label
+										: `${selectedOptions.length} selected`}
+								</span>
+							)}
+						</span>
+					)}
+				</SelectTrigger>
+				<SelectClear aria-label={`Clear ${title.toLowerCase()}`} />
+			</div>
 
 			<SelectContent
 				align="start"
@@ -209,8 +209,6 @@ export function FacetMultiSelect<TValue extends string | number>({
 						<div className="px-2 py-1">{footer}</div>
 					</>
 				)}
-				{selectedOptions.length > 0 && <SelectSeparator />}
-				<SelectClear>Clear selection</SelectClear>
 			</SelectContent>
 		</Select>
 	);

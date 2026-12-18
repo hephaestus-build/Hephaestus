@@ -229,20 +229,27 @@ export const ChoosesSeveral = meta.story({
 	},
 });
 
-/** Clear is a change of its own: it empties the selection and keeps the list open. */
+/**
+ * Clear sits beside the facet, so Tab reaches it: Tab inside the list closes the list. It is a change
+ * of its own, and focus goes back to the facet.
+ */
 export const ClearsTheSelection = meta.story({
 	args: { selected: ["LOGIN_SUCCESS"] },
 	render: (args) => <ControlledFacet {...args} />,
 	play: async ({ args, canvas }) => {
 		const trigger = canvas.getByRole("combobox", { name: "Event" });
-		await userEvent.click(trigger);
-		await userEvent.click(await screen.findByRole("button", { name: "Clear selection" }));
+		const clear = canvas.getByRole("button", { name: "Clear event" });
+		await userEvent.tab();
+		await expect(trigger).toHaveFocus();
+		await userEvent.tab();
+		await expect(clear).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
 		await expect(args.onChange).toHaveBeenLastCalledWith(
 			[],
 			expect.objectContaining({ reason: "clear-press" }),
 		);
-		await expect(screen.getByRole("listbox", { name: "Event options" })).toBeVisible();
-		await expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
+		await expect(screen.queryByRole("listbox")).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Clear event" })).toBeNull();
 		await expect(trigger).toHaveFocus();
 	},
 });
