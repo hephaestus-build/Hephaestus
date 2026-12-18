@@ -27,9 +27,9 @@ de/tum/cit/aet/hephaestus/agent/context/providers/conversation/ReviewAttemptsCon
 de/tum/cit/aet/hephaestus/agent/conversation/turn/ConversationTurnCompletion.java SLACK x1
 de/tum/cit/aet/hephaestus/agent/handler/FeedbackProducerSelection.java scm.file x1
 de/tum/cit/aet/hephaestus/agent/handler/FeedbackProducerSelection.java scm.issue x1
+de/tum/cit/aet/hephaestus/agent/handler/FeedbackProducerSelection.java scm.pull_request x1 | Moved from WorkPlaceHandoffEnrolment, which reads it here, so Reviews names no Mentor type for it.
 de/tum/cit/aet/hephaestus/agent/handler/FeedbackProducerSelection.java scm.pull_request_review x1
 de/tum/cit/aet/hephaestus/agent/handler/FeedbackProducerSelection.java scm.repository x1
-de/tum/cit/aet/hephaestus/agent/handler/WorkPlaceHandoffEnrolment.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/agent/handler/composition/PinnedInlineAnchors.java scm.pull x2
 de/tum/cit/aet/hephaestus/agent/handler/composition/PinnedInlineAnchors.java scm.repository x2
 de/tum/cit/aet/hephaestus/conversation/ConversationContextPathBuilder.java SLACK x1

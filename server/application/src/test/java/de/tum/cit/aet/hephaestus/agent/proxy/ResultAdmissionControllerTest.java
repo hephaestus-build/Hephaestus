@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptCaptureFailures;
@@ -48,7 +49,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
     @Test
     void shouldRejectCredentialsThatDoNotIdentifyAReviewWorker() {
         var controller = new ResultAdmissionController(
-                mock(ResultAdmissionService.class),
+                mock(CompositionAdmissions.class),
                 mock(AttemptCaptureFailures.class),
                 mock(AttemptServerErrors.class),
                 mock(AgentRunAuthority.class),
@@ -63,7 +64,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseToReadTheReviewsSourcesWhenItsRunsAuthorityNarrowed() {
-        var admission = mock(ResultAdmissionService.class);
+        var answers = mock(CompositionAdmissions.class);
         var authority = mock(AgentRunAuthority.class);
         var id = UUID.randomUUID();
         var now = Instant.now();
@@ -84,7 +85,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 .when(authority)
                 .require(new AgentRunFence(LEASE, 1L, 1), AuthorityBoundary.CONTEXT_READ);
         var controller = new ResultAdmissionController(
-                admission,
+                answers,
                 mock(AttemptCaptureFailures.class),
                 mock(AttemptServerErrors.class),
                 authority,
@@ -94,12 +95,12 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                         new SealResultsRequestDTO(3, UUID.randomUUID(), id, 0),
                         new JobTokenAuthentication(ProxyIdentity.of(jwt), jwt.scopes())))
                 .isInstanceOf(AuthorityRefusedException.class);
-        verifyNoInteractions(admission);
+        verifyNoInteractions(answers);
     }
 
     @Test
     void shouldRefuseTheAnswerWhenTheRunsAuthorityNarrowedDuringTheAdmission() {
-        var admission = mock(ResultAdmissionService.class);
+        var answers = mock(CompositionAdmissions.class);
         var authority = mock(AgentRunAuthority.class);
         var serverErrors = mock(AttemptServerErrors.class);
         var jwt = reviewToken(UUID.randomUUID());
@@ -111,13 +112,13 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 .when(authority)
                 .require(new AgentRunFence(LEASE, 1L, 1), AuthorityBoundary.CONTEXT_READ);
         var controller = new ResultAdmissionController(
-                admission, mock(AttemptCaptureFailures.class), serverErrors, authority, mock(ResultCorrections.class));
+                answers, mock(AttemptCaptureFailures.class), serverErrors, authority, mock(ResultCorrections.class));
 
         assertThatThrownBy(() -> controller.admitResults(
                         new SealResultsRequestDTO(3, UUID.randomUUID(), jwt.id(), 0),
                         new JobTokenAuthentication(ProxyIdentity.of(jwt), jwt.scopes())))
                 .isInstanceOf(AuthorityRefusedException.class);
-        verify(admission).admit(any(), any(), any());
+        verify(answers).admit(any(), any(), any());
         verifyNoInteractions(serverErrors);
     }
 
@@ -129,7 +130,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
         var failure = new IllegalStateException("The check failed");
         when(corrections.check(any(), any())).thenThrow(failure);
         var controller = new ResultAdmissionController(
-                mock(ResultAdmissionService.class),
+                mock(CompositionAdmissions.class),
                 mock(AttemptCaptureFailures.class),
                 serverErrors,
                 mock(AgentRunAuthority.class),
@@ -145,16 +146,16 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
 
     @Test
     void shouldEndTheRunAndRecordNoServerErrorWhenTheAdmissionRefusedForNarrowedAuthority() {
-        var admission = mock(ResultAdmissionService.class);
+        var answers = mock(CompositionAdmissions.class);
         var serverErrors = mock(AttemptServerErrors.class);
         var authority = mock(AgentRunAuthority.class);
         var jwt = reviewToken(UUID.randomUUID());
         // The admission's read-only recheck refused under its locks, so it could not end the run there.
         var refused = new AuthorityRefusedException(new AuthorityRefusal(
                 AuthorityBoundary.CONTEXT_READ, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED));
-        when(admission.admit(any(), any(), any())).thenThrow(refused);
+        when(answers.admit(any(), any(), any())).thenThrow(refused);
         var controller = new ResultAdmissionController(
-                admission, mock(AttemptCaptureFailures.class), serverErrors, authority, mock(ResultCorrections.class));
+                answers, mock(AttemptCaptureFailures.class), serverErrors, authority, mock(ResultCorrections.class));
 
         assertThatThrownBy(() -> controller.admitResults(
                         new SealResultsRequestDTO(3, UUID.randomUUID(), jwt.id(), 0),
@@ -182,7 +183,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("attemptConflicts")
     void shouldReportAnAttemptConflictWithoutAdmittingAnotherPayload(RuntimeException conflict) {
-        var admission = mock(ResultAdmissionService.class);
+        var answers = mock(CompositionAdmissions.class);
         var id = UUID.randomUUID();
         var request = new SealResultsRequestDTO(3, UUID.randomUUID(), id, 0);
         var now = Instant.now();
@@ -199,10 +200,10 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 now.plusSeconds(30));
         var identity = ProxyIdentity.of(jwt);
         var authentication = new JobTokenAuthentication(identity, jwt.scopes());
-        when(admission.admit(eq(new ResultAdmissionService.AdmissionIdentity(id, 1L, 0, LEASE)), eq(request), any()))
+        when(answers.admit(eq(new ResultAdmissionService.AdmissionIdentity(id, 1L, 0, LEASE)), eq(request), any()))
                 .thenThrow(conflict);
         assertThatThrownBy(() -> new ResultAdmissionController(
-                                admission,
+                                answers,
                                 mock(AttemptCaptureFailures.class),
                                 mock(AttemptServerErrors.class),
                                 mock(AgentRunAuthority.class),
@@ -215,7 +216,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
 
     @Test
     void shouldKeepARebuildIoFailureRetryableWithoutEndingTheAttempt() {
-        var admission = mock(ResultAdmissionService.class);
+        var answers = mock(CompositionAdmissions.class);
         var failures = mock(AttemptCaptureFailures.class);
         var id = UUID.randomUUID();
         var request = new SealResultsRequestDTO(3, UUID.randomUUID(), id, 0);
@@ -231,11 +232,11 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 now,
                 now.plusSeconds(60),
                 now.plusSeconds(30));
-        when(admission.admit(eq(new ResultAdmissionService.AdmissionIdentity(id, 1L, 0, LEASE)), eq(request), any()))
+        when(answers.admit(eq(new ResultAdmissionService.AdmissionIdentity(id, 1L, 0, LEASE)), eq(request), any()))
                 .thenThrow(new UncheckedIOException(new IOException("disk temporarily unavailable")));
         var authentication = new JobTokenAuthentication(ProxyIdentity.of(jwt), jwt.scopes());
         assertThatThrownBy(() -> new ResultAdmissionController(
-                                admission,
+                                answers,
                                 failures,
                                 mock(AttemptServerErrors.class),
                                 mock(AgentRunAuthority.class),
