@@ -1121,7 +1121,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
             var commit = CompletableFuture.supplyAsync(() -> {
                 await(barrier);
-                return commit(answering, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+                return commit(answering, lease, personalAnswer());
             });
             var stop = CompletableFuture.runAsync(() -> {
                 await(barrier);
@@ -1162,9 +1162,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
 
         var result = commit(
-                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
-                lease,
-                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease, personalAnswer());
 
         assertThat(result)
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.STOPPED));
@@ -1181,9 +1179,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         observe(lease);
 
         var result = commit(
-                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
-                lease,
-                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease, personalAnswer());
         admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
 
         assertThat(result)
@@ -1205,8 +1201,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         var basis = currentBasis(true);
         var ref = new BasisRef(UUID.randomUUID());
 
-        var result =
-                commit(wiring(authorization, store(), List.of(messageRules(basis))), lease, new Outcome.Answered(ref));
+        var result = commit(
+                wiring(authorization, store(), List.of(messageRules(basis))),
+                lease,
+                new Outcome.Answered(ref, "Use a guard clause."));
 
         assertThat(result)
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
@@ -1231,9 +1229,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 List.of(messageRules(new StaticListableBeanFactory().getBeanProvider(MentorEvidenceBasis.class))));
         var current = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
         List<Map.Entry<MentorAttempts, Outcome>> cases = List.of(
-                Map.entry(current, new Outcome.Answered(null)),
-                Map.entry(stale, new Outcome.Answered(new BasisRef(UUID.randomUUID()))),
-                Map.entry(unwired, new Outcome.Answered(new BasisRef(UUID.randomUUID()))));
+                Map.entry(current, new Outcome.Answered(null, "Use a guard clause.")),
+                Map.entry(stale, personalAnswer()),
+                Map.entry(unwired, personalAnswer()));
         for (var each : cases) {
             UUID request = ask(message());
             AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
@@ -1259,9 +1257,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         authorized = false;
 
         var result = commit(
-                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
-                lease,
-                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease, personalAnswer());
 
         assertThat(result)
                 .isEqualTo(new CommitResult.Settled(
@@ -1281,9 +1277,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(current(credential(lease))).isTrue();
         var result = commit(
-                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
-                lease,
-                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease, personalAnswer());
 
         assertThat(result)
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
@@ -1302,15 +1296,13 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .thenThrow(new PessimisticLockingFailureException("The conversation context fence is busy"));
         var wiring = wiring(authorization, store(), List.of(messageRules(busy)));
 
-        assertThatThrownBy(() -> commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
+        assertThatThrownBy(() -> commit(wiring, lease, personalAnswer()))
                 .isInstanceOf(PessimisticLockingFailureException.class);
         assertThat(attempt(request)).containsEntry("state", "LEASED").containsEntry("end_reason", null);
         assertThat(requestState(request)).isEqualTo("RUNNING");
 
         var retried = commit(
-                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
-                lease,
-                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease, personalAnswer());
         assertThat(retried)
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
@@ -1337,15 +1329,13 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         commitments,
                         mock(MentorEffects.class))));
 
-        assertThatThrownBy(() -> commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
+        assertThatThrownBy(() -> commit(wiring, lease, personalAnswer()))
                 .isInstanceOf(CannotAcquireLockException.class);
         assertThat(attempt(request)).containsEntry("state", "LEASED").containsEntry("end_reason", null);
         assertThat(requestState(request)).isEqualTo("RUNNING");
 
         var retried = commit(
-                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
-                lease,
-                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease, personalAnswer());
         assertThat(retried)
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
@@ -1450,7 +1440,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         observe(lease);
         resultAuthority = PersonalResultAuthority.CONSENT_CHANGED;
 
-        assertThat(commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
+        assertThat(commit(wiring, lease, personalAnswer()))
                 .isEqualTo(
                         new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
         assertThat(owner.queryForObject("SELECT end_reason FROM mentor_request WHERE id = ?", String.class, request))
@@ -1486,6 +1476,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         var basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(current);
         return basis;
+    }
+
+    private static Outcome.Answered personalAnswer() {
+        return new Outcome.Answered(new BasisRef(UUID.randomUUID()), "Use a guard clause.");
     }
 
     /** A commit in its own transaction, as the runner's commit makes it. */

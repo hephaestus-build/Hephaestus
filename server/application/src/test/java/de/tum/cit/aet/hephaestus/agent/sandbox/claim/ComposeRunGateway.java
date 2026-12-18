@@ -131,7 +131,6 @@ public final class ComposeRunGateway implements AutoCloseable {
         var compositionAdmissions = context.getBean(CompositionAdmissions.class);
         var continuation = context.getBean(ReviewCompositionContinuation.class);
         var plans = new CompositionPlans(
-                admission,
                 compositionAdmissions,
                 continuation,
                 context.getBean(ReviewJobAssignments.class),
@@ -141,7 +140,6 @@ public final class ComposeRunGateway implements AutoCloseable {
                 custody,
                 new SimpleMeterRegistry());
         var sessions = new CompositionSessions(
-                admission,
                 compositionAdmissions,
                 context.getBean(PracticeReviewProperties.class),
                 context.getBean(JsonMapper.class),
@@ -149,7 +147,6 @@ public final class ComposeRunGateway implements AutoCloseable {
                 context.getBean(CompositionToolTrace.class),
                 plans);
         var closing = new CompositionClosing(
-                admission,
                 compositionAdmissions,
                 runs.capacity(),
                 context.getBean(MeterRegistry.class),

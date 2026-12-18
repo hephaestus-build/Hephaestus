@@ -11,13 +11,5 @@ public enum ReviewAudience {
     /** The current members of one team project. */
     TEAM,
     /** The readers of one person's work. */
-    PERSONAL;
-
-    /**
-     * The audience of a review that no setup starts. A scan or a trial is for admins, and any other review is about a
-     * person's work. It is never {@link #TEAM}.
-     */
-    public static ReviewAudience withoutSetup(ReviewKind kind, ReviewOrigin origin) {
-        return kind == ReviewKind.SCAN || origin == ReviewOrigin.TRIAL ? OPERATIONAL : PERSONAL;
-    }
+    PERSONAL
 }

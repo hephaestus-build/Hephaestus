@@ -121,12 +121,17 @@ public class AuthSecurityConfig {
 
     private final LoginProviderRepository loginProviderRepository;
     private final RestClient.Builder restClients;
+
+    // Spring Security 7.2 reads user info and key sets only through RestOperations, which RestTemplate implements.
+    @SuppressWarnings("removal")
     private final RestTemplateBuilder restTemplates;
+
     private final WebClient.Builder webClients;
     private final ScmServerEndpointPolicy scmEndpoints;
     private final SecurityHeaders securityHeaders;
     private final PinnedOAuthApp app;
 
+    @SuppressWarnings("removal") // RestTemplateBuilder: see the field
     public AuthSecurityConfig(
             LoginProviderRepository loginProviderRepository,
             RestClient.Builder restClients,
@@ -237,6 +242,7 @@ public class AuthSecurityConfig {
     }
 
     /** Provider user-info calls check the address that they connect to. */
+    @SuppressWarnings("removal") // RestTemplate: see the restTemplates field
     private RestTemplate guardedUserInfoClient() {
         return restTemplates
                 .requestFactory(this::guardedRequestFactory)
@@ -256,6 +262,7 @@ public class AuthSecurityConfig {
      * Spring's factory. {@code oauth2Login} picks up this one bean of the generic type.
      */
     @Bean
+    @SuppressWarnings("removal") // RestTemplate: see the restTemplates field
     public JwtDecoderFactory<ClientRegistration> idTokenDecoderFactory() {
         var spring = new OidcIdTokenDecoderFactory();
         // A slow issuer holds one callback, so each read of its key set waits 5 s, not the shared 30 s.
@@ -311,6 +318,9 @@ public class AuthSecurityConfig {
                 (isPinned(request.getClientRegistration()) ? pinnedClient : guarded).getTokenResponse(request);
     }
 
+    // Spring Security 7.2 offers its OAuth2 error handler only as a ResponseErrorHandler, as its own token clients use
+    // it.
+    @SuppressWarnings("removal")
     private RestClientAuthorizationCodeTokenResponseClient tokenClient(ClientHttpRequestFactory factory) {
         var client = new RestClientAuthorizationCodeTokenResponseClient();
         client.setRestClient(restClients

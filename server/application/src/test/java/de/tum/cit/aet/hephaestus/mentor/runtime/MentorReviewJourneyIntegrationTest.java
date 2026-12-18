@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackProducerProperties;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
@@ -181,6 +182,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ResultAdmissionService admission;
+
+    @Autowired
+    private CompositionAdmissions compositionAdmissions;
 
     @Autowired
     private JobEvidenceFiles files;
@@ -748,8 +752,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         stage(review, request(review, notMetCandidate(SUMMARY)));
         var admitted = seal(review);
         assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
-        var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-        return admission
+        var context =
+                compositionAdmissions.publicFeedbackHistory(review.identity()).publicationContext();
+        return compositionAdmissions
                 .publishPackage(review.identity(), legacyComposition(admitted, context))
                 .pieces()
                 .getFirst()
@@ -1427,7 +1432,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     private AdmissionResponseDTO seal(ClaimedReview review) {
-        return admission.admit(
+        return compositionAdmissions.admit(
                 review.identity(),
                 new SealResultsRequestDTO(
                         3,

@@ -38,6 +38,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
 
 /** A sign-in sends the client secret and a user token, so it follows the same connect-time check as the API clients. */
+@SuppressWarnings(
+        "removal") // The config takes the deprecated RestTemplateBuilder: Spring Security 7.2 needs RestOperations.
 class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
     private static final String REBOUND = "https://signin-rebound.corp.example";
 

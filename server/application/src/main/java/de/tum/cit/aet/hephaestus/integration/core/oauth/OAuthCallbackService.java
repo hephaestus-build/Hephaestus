@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepositor
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.integration.core.oauth.state.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.ConnectFinalization;
@@ -77,6 +78,7 @@ public class OAuthCallbackService {
     private final ConnectionService connectionService;
     private final ProviderResourceRegistrations registrations;
     private final OAuthExchangeRepair exchangeRepairs;
+    private final SourceProviderNamespaces sourceNamespaces;
     private final WorkspaceSummaryQuery workspaces;
     private final CredentialBundleConverter credentialBundleConverter;
     private final AccountMembershipQuery membershipQuery;
@@ -97,8 +99,10 @@ public class OAuthCallbackService {
             AccountMembershipQuery membershipQuery,
             PlatformTransactionManager transactionManager,
             ProviderResourceRegistrations registrations,
-            OAuthExchangeRepair exchangeRepairs) {
+            OAuthExchangeRepair exchangeRepairs,
+            SourceProviderNamespaces sourceNamespaces) {
         this.registrations = registrations;
+        this.sourceNamespaces = sourceNamespaces;
         this.exchangeRepairs = exchangeRepairs;
         this.connectionRepository = connectionRepository;
         this.connectionService = connectionService;
@@ -172,6 +176,8 @@ public class OAuthCallbackService {
 
     private Connection complete(
             Connection pending, ConnectFinalization.Completed completed, @Nullable Long actorAccountId) {
+        // The activation below waits for the copy fence, which comes before the connection row.
+        sourceNamespaces.holdBeforeConnection();
         Connection current = registrations.prepareCredentialCompletion(
                 pending,
                 completed.config() == null ? pending.getConfig() : completed.config(),

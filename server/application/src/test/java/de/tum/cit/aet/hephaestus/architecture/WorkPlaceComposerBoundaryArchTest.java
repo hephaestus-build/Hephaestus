@@ -214,7 +214,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     static final List<Exemption> LEGACY_SENDERS = List.of(
             new Exemption(
-                    HANDLER + "ResultAdmissionService",
+                    HANDLER + "CompositionAdmissions",
                     "the legacy composer's package and repair, for the work, the practice page and conversation",
                     LEGACY_DRAIN),
             new Exemption(

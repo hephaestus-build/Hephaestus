@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultFixtures;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
@@ -256,7 +257,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private ReviewCompositionBasisRepository compositionBasisRepository;
 
     @Autowired
-    private ResultAdmissionService admissions;
+    private CompositionAdmissions admissions;
 
     @Autowired
     private ReviewService reviews;

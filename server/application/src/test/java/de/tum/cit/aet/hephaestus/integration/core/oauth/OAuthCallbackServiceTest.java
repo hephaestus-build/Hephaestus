@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepositor
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.ConnectFinalization;
@@ -68,6 +70,9 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     @Mock
     private ProviderResourceRegistrations registrations;
 
+    @Mock
+    private SourceProviderNamespaces namespaces;
+
     private OAuthCallbackService service;
 
     @BeforeEach
@@ -85,7 +90,8 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 membershipQuery,
                 transactionManager,
                 registrations,
-                mock(OAuthExchangeRepair.class));
+                mock(OAuthExchangeRepair.class),
+                namespaces);
     }
 
     @Test
@@ -112,7 +118,11 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         assertThat(result.getCredentialsAlg()).isEqualTo("aesgcm-v2");
 
         ArgumentCaptor<TransitionRequest> req = ArgumentCaptor.forClass(TransitionRequest.class);
-        verify(connectionService).transition(any(Connection.class), req.capture());
+        // The copy fence comes before the connection row that the completion locks (ProviderSyncLocks).
+        var order = inOrder(namespaces, registrations, connectionService);
+        order.verify(namespaces).holdBeforeConnection();
+        order.verify(registrations).prepareCredentialCompletion(any(), any(), any(), any());
+        order.verify(connectionService).transition(any(Connection.class), req.capture());
         assertThat(req.getValue().next()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(req.getValue().eventType()).isEqualTo("OAUTH_COMPLETE");
         assertThat(req.getValue().actorKind()).isEqualTo("USER");

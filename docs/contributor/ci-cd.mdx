@@ -266,6 +266,12 @@ Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 
 `Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
 If they differ from the commit, the job fails.
+
+The diff shows that the clients match the spec, not that they compile.
+The lint configurations ignore the generated clients, so `gate:webapp-api-typecheck` and `gate:extension-api-typecheck` type-check them with `tsc`.
+These gates run in the Webapp and Extension legs and in the pre-push hook.
+The Figma plugin's `tsc` gate already includes its client.
+
 The job keeps a Git patch and a record of the original generated paths in the `openapi-generated` artifact for seven days.
 
 1. From the repository root, download the artifact from the failed run to an empty scratch directory.
@@ -1189,6 +1195,12 @@ In the 7 days to 2026-11-24, 14 merge-group dequeues came from an integration or
 A selection by module ran 92 % of the integration time for the mean pull request of that week.
 It selected the classes of the changed modules and of the modules that depend on them.
 Almost every module depends on `core`. Thus, the pull request runs every shard, and no selection runs.
+
+The rule was checked again in the 7 days to 2026-12-18.
+In 45 of 430 ready same-repository runs (10.5 %), only a shard or the database tests failed.
+The rest of the run passed, and that head never passed later.
+Without 2026-12-15, a day with one wide failure, the share was 21 of 313 (6.7 %).
+Without these suites, each such failure would remove a group from the queue. Thus, the pull request keeps them.
 
 ### Migration checks on PRs
 

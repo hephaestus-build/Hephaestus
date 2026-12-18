@@ -52,6 +52,13 @@ value = " "
 name = "BP_HEALTH_CHECKER_ENABLED"
 value = "true"
 
+# Spring Cloud Bindings reads the platform's service bindings, and the server uses none. Its
+# environment post-processor does not load on Spring Boot 4.2, so the Spring Boot buildpack must not
+# add it, or the server fails to start.
+[[io.buildpacks.build.env]]
+name = "BP_SPRING_CLOUD_BINDINGS_DISABLED"
+value = "true"
+
 # The memory calculator sizes Metaspace from the number of classes that the JVM loads. By default it
 # estimates 35 % of the classes in the image, which is below what the server loads on Java 25. The
 # value is the most that production loaded on Java 25 with the AOT cache rejected, the worst case
