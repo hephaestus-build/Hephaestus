@@ -9,6 +9,9 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
@@ -17,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -54,6 +58,9 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private WorkspaceModelAssignmentRepository assignments;
 
     private LlmModel instanceModel(String slug, @Nullable Boolean forcedToolChoice) {
         LlmConnection connection = connections.save(LlmCatalogTestFixtures.connection(slug + "-conn"));
@@ -235,5 +242,29 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
         verify(capabilityProbe, never()).refusal(ofModel(model.getId()));
         verify(capabilityProbe, never()).probe(ofModel(model.getId()), any(), anyString());
         assertThat(stored(model)).isNull();
+    }
+
+    private List<Long> unforcedWorkspaceReviewModels() {
+        return assignments.findUnforcedWorkspaceModels(ModelPurpose.PRACTICE_REVIEW).stream()
+                .map(WorkspaceModelAssignmentRepository.UnforcedModel::getId)
+                .toList();
+    }
+
+    @Test
+    void shouldCountAnUntestedReviewModelOnlyWhileItsWorkspaceIsActive() {
+        Workspace workspace = workspace("gauge-active");
+        WorkspaceLlmModel model = workspaceModel(workspace, "gauge-active-model");
+        WorkspaceModelAssignment assignment = new WorkspaceModelAssignment();
+        assignment.setWorkspace(workspace);
+        assignment.setPurpose(ModelPurpose.PRACTICE_REVIEW);
+        assignment.setWorkspaceModel(model);
+        assignments.save(assignment);
+        assertThat(unforcedWorkspaceReviewModels()).contains(model.getId());
+
+        // The start pass does not test a paused workspace's models, so the gauge and its alert must not count them.
+        workspace.suspend();
+        workspaceRepository.save(workspace);
+
+        assertThat(unforcedWorkspaceReviewModels()).doesNotContain(model.getId());
     }
 }

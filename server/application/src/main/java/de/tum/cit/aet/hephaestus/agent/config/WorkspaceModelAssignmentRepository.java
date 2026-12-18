@@ -52,7 +52,10 @@ public interface WorkspaceModelAssignmentRepository extends JpaRepository<Worksp
 
     boolean existsByWorkspaceModelIdAndWorkspaceId(Long workspaceModelId, Long workspaceId);
 
-    /** An enabled model that an enabled assignment of a purpose runs on, and whose tool-choice test has not passed. */
+    /**
+     * An enabled model that an enabled assignment of a purpose runs on, and whose tool-choice test has not passed. Only
+     * the assignments of active team workspaces count: those are the workspaces whose models the start pass tests.
+     */
     interface UnforcedModel {
         Long getId();
 
@@ -64,15 +67,19 @@ public interface WorkspaceModelAssignmentRepository extends JpaRepository<Worksp
 
     @WorkspaceAgnostic("The tool-choice gauge counts the review models of every workspace; it names none")
     @Query("SELECT DISTINCT m.id AS id, m.forcedToolChoice AS forcedToolChoice, c.apiProtocol AS apiProtocol"
-            + " FROM WorkspaceModelAssignment b JOIN b.instanceModel m JOIN m.connection c"
+            + " FROM WorkspaceModelAssignment b JOIN b.workspace w JOIN b.instanceModel m JOIN m.connection c"
             + " WHERE b.enabled = true AND b.purpose = :purpose AND m.enabled = true AND c.enabled = true"
+            + " AND w.status = de.tum.cit.aet.hephaestus.workspace.Workspace.WorkspaceStatus.ACTIVE"
+            + " AND w.kind = de.tum.cit.aet.hephaestus.workspace.WorkspaceKind.TEAM"
             + " AND (m.forcedToolChoice IS NULL OR m.forcedToolChoice = false)")
     List<UnforcedModel> findUnforcedInstanceModels(@Param("purpose") ModelPurpose purpose);
 
     @WorkspaceAgnostic("The tool-choice gauge counts the review models of every workspace; it names none")
     @Query("SELECT DISTINCT m.id AS id, m.forcedToolChoice AS forcedToolChoice, c.apiProtocol AS apiProtocol"
-            + " FROM WorkspaceModelAssignment b JOIN b.workspaceModel m JOIN m.connection c"
+            + " FROM WorkspaceModelAssignment b JOIN b.workspace w JOIN b.workspaceModel m JOIN m.connection c"
             + " WHERE b.enabled = true AND b.purpose = :purpose AND m.enabled = true AND c.enabled = true"
+            + " AND w.status = de.tum.cit.aet.hephaestus.workspace.Workspace.WorkspaceStatus.ACTIVE"
+            + " AND w.kind = de.tum.cit.aet.hephaestus.workspace.WorkspaceKind.TEAM"
             + " AND (m.forcedToolChoice IS NULL OR m.forcedToolChoice = false)")
     List<UnforcedModel> findUnforcedWorkspaceModels(@Param("purpose") ModelPurpose purpose);
 }

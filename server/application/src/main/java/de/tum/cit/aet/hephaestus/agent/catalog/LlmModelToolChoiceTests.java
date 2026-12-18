@@ -76,8 +76,8 @@ public class LlmModelToolChoiceTests {
     }
 
     /**
-     * After a new key on an instance connection, whose save cleared the result of each of its models: tests them again on
-     * a thread of its own, one at a time, so the save does not wait for every provider answer.
+     * After a new key on an instance connection: tests its models again on a thread of its own, one at a time, so the
+     * save does not wait for every provider answer.
      */
     public void retestInstanceConnection(long connectionId) {
         List<Long> ids = instanceModels.idsOnConnection(connectionId);
