@@ -52,7 +52,6 @@ env:
   KUBERNETES_SCHEMAS: https://raw.githubusercontent.com/yannh/kubernetes-json-schema/f7d855e49c34b039c9ef2196444910275e31e09e
   CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/501527ab9c40c827144c8f45945b25a023e344ce/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
 
-
 # Leg names use the distribution, minor and architecture. Each summary records the pinned image.
 # The lowest amd64 minor uses the small profile; other legs use dev. Only the latest uses gVisor.
 jobs:
