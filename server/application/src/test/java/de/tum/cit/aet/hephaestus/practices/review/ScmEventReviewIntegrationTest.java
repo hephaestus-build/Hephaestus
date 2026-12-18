@@ -571,8 +571,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.OUT_OF_REVIEW_SCOPE);
         assertThat(refusal.getBody().getDetail())
                 .isEqualTo("This work or this person is outside the workspace’s review scope.");
-        assertThat(refusal.getBody().getProperties())
-                .containsEntry("label", ReviewRefusal.OUT_OF_REVIEW_SCOPE.label());
+        assertThat(refusal.getBody().getProperties()).containsEntry("label", ReviewRefusal.OUT_OF_REVIEW_SCOPE.label());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
     }

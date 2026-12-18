@@ -82,8 +82,8 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
 
     @Test
     void shouldKeepATypedRefusalOutOfEveryOtherStatus() {
-        assertThatThrownBy(() -> new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.SCAN_ACTIVE, ReviewRefusal.NO_PRACTICE))
+        assertThatThrownBy(() ->
+                        new ReviewRequestRejected(ReviewRequestRejected.Reason.SCAN_ACTIVE, ReviewRefusal.NO_PRACTICE))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

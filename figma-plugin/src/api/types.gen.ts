@@ -742,13 +742,17 @@ export type RequestHostReviewErrors = {
 	 */
 	409: ProblemDetail;
 	/**
-	 * The version was withdrawn or has expired, or the workspace reviews no such work now
+	 * The version was withdrawn or has expired, or the workspace reviews no such work now. The problem type (review-refused or work-unreadable) and the label code name the cause, such as review.refused.version-ended or review.refused.team-ai-not-permitted. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
 	 * The member's review requests or the workspace's AI budget are used up. Retry-After, where present, says when to ask again.
 	 */
 	429: ProblemDetail;
+	/**
+	 * Hephaestus could not read the version (work-unreadable). Another attempt may pass, and no time is known
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

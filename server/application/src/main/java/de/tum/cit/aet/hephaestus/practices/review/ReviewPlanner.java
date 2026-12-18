@@ -253,9 +253,7 @@ class ReviewPlanner {
         boolean trial = request.origin() == ReviewOrigin.TRIAL;
         var refusal = new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
-                ownChoice
-                        ? ReviewRefusal.OWN_AI_CHOICE
-                        : trial ? ReviewRefusal.CANNOT_TRY : ReviewRefusal.NO_PRACTICE,
+                ownChoice ? ReviewRefusal.OWN_AI_CHOICE : trial ? ReviewRefusal.CANNOT_TRY : ReviewRefusal.NO_PRACTICE,
                 ReviewRequestReason.MEMBER_AI_DECLINED);
         if (ownChoice) refusal.getBody().setProperty("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name());
         else if (trial) refusal.getBody().setProperty("withheldReason", ReviewWithholdings.ROLE_UNAVAILABLE);

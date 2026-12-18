@@ -142,13 +142,12 @@ public class SetupReviewRequests {
      */
     private ReviewRequest submittedVersion(SetupReviewRequest request, Setup read, ReviewedItem.SubmittedVersion item) {
         var setup = read.setup();
-        if (setup.audience() != ReviewAudience.TEAM)
-            throw unsupported(ReviewRefusal.SETUP_NOT_TEAM);
+        if (setup.audience() != ReviewAudience.TEAM) throw unsupported(ReviewRefusal.SETUP_NOT_TEAM);
         long workspaceId = request.workspaceId();
         Long teamItem = versions.itemsOf(workspaceId, List.of(item.versionId())).get(item.versionId());
         if (teamItem == null) throw ineligible(ReviewRefusal.VERSION_NOT_AVAILABLE);
-        UUID team = teams.teamOf(workspaceId, teamItem)
-                .orElseThrow(() -> ineligible(ReviewRefusal.VERSION_NOT_AVAILABLE));
+        UUID team =
+                teams.teamOf(workspaceId, teamItem).orElseThrow(() -> ineligible(ReviewRefusal.VERSION_NOT_AVAILABLE));
         if (!transactions
                 .read(() -> setups.findTeamIds(workspaceId, request.setupId()))
                 .contains(team))

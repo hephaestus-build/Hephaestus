@@ -43,7 +43,8 @@ class ItemCaptureProblemAdviceHttpTest extends BaseUnitTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(header().doesNotExist(HttpHeaders.RETRY_AFTER))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.type").value(ProblemType.WORK_UNREADABLE.uri().toString()))
+                .andExpect(jsonPath("$.type")
+                        .value(ProblemType.WORK_UNREADABLE.uri().toString()))
                 .andExpect(jsonPath("$.label.code").value(label))
                 .andExpect(jsonPath("$.detail").value(MentoringCopy.text(label)));
     }
@@ -57,7 +58,8 @@ class ItemCaptureProblemAdviceHttpTest extends BaseUnitTest {
         mvc.perform(get("/capture/{code}", code.name()))
                 .andExpect(status().is(422))
                 .andExpect(header().doesNotExist(HttpHeaders.RETRY_AFTER))
-                .andExpect(jsonPath("$.type").value(ProblemType.WORK_UNREADABLE.uri().toString()));
+                .andExpect(jsonPath("$.type")
+                        .value(ProblemType.WORK_UNREADABLE.uri().toString()));
     }
 
     @RestController

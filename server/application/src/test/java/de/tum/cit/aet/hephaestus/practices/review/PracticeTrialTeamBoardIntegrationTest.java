@@ -689,10 +689,11 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         var other = data.scenario();
         var unknownPractice =
                 missing(start(Map.of("practiceSlug", "no-such-practice", "itemId", Long.toString(board))));
-        for (long version : List.of(
-                Objects.requireNonNull(other.practice().getCurrentVersion().getId()),
-                Long.MAX_VALUE,
-                versionOfAnotherPractice())) {
+        for (long version : new long[] {
+            Objects.requireNonNull(other.practice().getCurrentVersion().getId()),
+            Long.MAX_VALUE,
+            versionOfAnotherPractice()
+        }) {
             var body = new HashMap<>(trialOf(board, null));
             body.put("practiceVersionId", Long.toString(version));
             assertThat(missing(start(body)))
