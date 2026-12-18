@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.integration.core.itemevent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
@@ -13,6 +17,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -48,6 +53,32 @@ class ItemCaptureProblemAdviceTest extends BaseUnitTest {
         assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(answer.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER)).isFalse();
         assertWorkUnreadable(answer.getBody(), MentoringCopy.code("work-unreadable.", code));
+    }
+
+    /** An operator finds what failed: the 503's log line keeps the exception and its cause, the answer never does. */
+    @Test
+    void shouldLogTheCauseOfAFailureThatAnotherAttemptMayPass() {
+        var logger = (Logger) LoggerFactory.getLogger(ItemCaptureProblemAdvice.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            var cause = new IllegalStateException("git fetch failed");
+            advice.handle(new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "collection failed", cause));
+            advice.handle(new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "removed"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).hasSize(2);
+        var retryable = appender.list.getFirst();
+        assertThat(retryable.getLevel()).isEqualTo(Level.WARN);
+        assertThat(Objects.requireNonNull(retryable.getThrowableProxy())
+                        .getCause()
+                        .getMessage())
+                .isEqualTo("git fetch failed");
+        assertThat(appender.list.get(1).getLevel()).isEqualTo(Level.INFO);
+        assertThat(appender.list.get(1).getThrowableProxy()).isNull();
     }
 
     /** ADR 0125 decision 1: staff never read that a consent is not in place, so it answers as work not visible. */

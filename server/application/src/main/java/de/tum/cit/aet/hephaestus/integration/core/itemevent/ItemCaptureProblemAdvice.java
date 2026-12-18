@@ -34,12 +34,12 @@ public class ItemCaptureProblemAdvice {
     public ResponseEntity<ProblemDetail> handle(ItemCaptureException capture) {
         var code = capture.code();
         var status = status(code);
-        // The message can name internal values, so only the code is logged. A failure that a retry can pass is the
-        // server's, so an operator sees it.
-        (status == HttpStatus.SERVICE_UNAVAILABLE ? log.atWarn() : log.atInfo())
+        // The answer never carries the message. A failure that another attempt may pass is the server's, so its log
+        // line keeps the exception and its cause chain, as the catch-all logged it before: the cause names what failed.
+        var line = (status == HttpStatus.SERVICE_UNAVAILABLE ? log.atWarn().setCause(capture) : log.atInfo())
                 .addKeyValue("event.name", "request.work_unreadable")
-                .addKeyValue("capture.code", code.name())
-                .log("Refused a request whose work could not be read");
+                .addKeyValue("capture.code", code.name());
+        line.log("Refused a request whose work could not be read");
         var label = MentoringCopy.label(MentoringCopy.code("work-unreadable.", shown(code)));
         var problem = ProblemType.WORK_UNREADABLE.labelledProblem(status, "Work unreadable", label);
         return ResponseEntity.status(status).body(problem);
