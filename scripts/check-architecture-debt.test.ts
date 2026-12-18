@@ -59,6 +59,52 @@ void test("source links include inlined constants, internal imports, repository 
 	assert.equal(counts.get("sql workspaces -> accounts person"), 1);
 });
 
+void test("a qualified constant restores the reverse link even without an import", () => {
+	const member = "de.tum.cit.aet.hephaestus.integration.outline.webhook.Controller.ROUTE";
+	const measure = (value: string) =>
+		verticalCounts([
+			{ relative: "integration/core/package-info.java", source: "@ApplicationModule" },
+			{ relative: "integration/outline/package-info.java", source: "@ApplicationModule" },
+			{ relative: "integration/outline/webhook/Controller.java", source: "class Controller {}" },
+			{
+				relative: "integration/core/handler/Event.java",
+				source: `String header = ${value}; // ${member}`,
+			},
+		]);
+	const base = measure(`"${member}"`);
+	const edge = "module integration.core -> integration.outline";
+	assert.equal(base.has(edge), false);
+	for (const reference of [member, member.replace(".webhook", " /* comment */ .\n webhook")]) {
+		assert.ok(growth(base, measure(reference)).includes(`${edge} grew from 0 to 1`));
+	}
+});
+
+const privateReferences = (caller: string, type: string) =>
+	verticalCounts([
+		{ relative: "workspace/package-info.java", source: "@ApplicationModule" },
+		{ relative: "account/package-info.java", source: "@ApplicationModule" },
+		{ relative: "account/db/Person.java", source: "class Person {}" },
+		{ relative: "account/db/Grant.java", source: "class Grant {}" },
+		{
+			relative: `workspace/${caller}.java`,
+			source: `import static de.tum.cit.aet.hephaestus.account.db.${type}.KEY;`,
+		},
+	]);
+
+void test("a private dependency cannot move to another caller or target at the same total", () => {
+	const base = privateReferences("Reader", "Person");
+	for (const next of [
+		privateReferences("Reader", "Grant"),
+		privateReferences("Writer", "Person"),
+	]) {
+		assert.equal(next.get("internal-import workspace -> account"), 1);
+		assert.match(
+			growth(base, next).join("\n"),
+			/private-link workspace\.(?:Reader|Writer) -> account\.db\.(?:Grant|Person)/u,
+		);
+	}
+});
+
 void test("one published operation leaves its repository and enclosing types private", () => {
 	const counts = verticalCounts([
 		{ relative: "workspace/package-info.java", source: "@ApplicationModule" },

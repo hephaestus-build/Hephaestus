@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
@@ -47,24 +48,47 @@ class ProviderCouplingArchTest {
     private static final Pattern KIND = Pattern.compile("\\bscm\\.[a-z_]+");
     private static final Pattern PROVIDER = Pattern.compile("\\b(?:" + String.join("|", PROVIDERS) + ")\\b");
 
-    /** javac inlines the inbox header names, so a bytecode check misses imports from adapter classes. */
+    /** javac inlines the inbox header names even when a caller spells out the package instead of importing it. */
     @Test
-    void shouldKeepTheIntegrationCoreFreeOfAdapterImports() throws IOException {
-        String integration = "de.tum.cit.aet.hephaestus.integration.";
+    void shouldKeepTheIntegrationCoreFreeOfAdapterReferences() throws IOException {
         try (Stream<Path> files = Files.walk(INTEGRATION.resolve("core"))) {
             var sources =
                     files.filter(path -> path.toString().endsWith(".java")).toList();
             assertThat(sources).isNotEmpty();
             for (var unit : parse(sources)) {
-                assertThat(unit.getImports().stream()
-                                .map(statement ->
-                                        statement.getQualifiedIdentifier().toString())
-                                .filter(name -> name.startsWith(integration))
-                                .toList())
-                        .as("Imports from %s", unit.getSourceFile().getName())
-                        .allMatch(name -> name.startsWith(integration + "core."));
+                assertThat(adapterReferences(unit))
+                        .as(unit.getSourceFile().getName())
+                        .isEmpty();
             }
         }
+    }
+
+    @Test
+    void shouldDetectBothWaysToNameAnAdapterConstant() throws IOException {
+        var unit = parse("""
+                package de.tum.cit.aet.hephaestus.integration.core;
+                import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.Route.ID;
+                class Event {
+                    String header = de.tum.cit.aet.hephaestus.integration.outline.Controller.ROUTE;
+                    String example = "de.tum.cit.aet.hephaestus.integration.slack.Route.ID";
+                }
+                """);
+        assertThat(adapterReferences(unit)).containsExactly("outline", "scm");
+    }
+
+    private static Set<String> adapterReferences(CompilationUnitTree unit) {
+        Set<String> references = new TreeSet<>();
+        new TreeScanner<Void, Void>() {
+            @Override
+            public Void visitMemberSelect(MemberSelectTree node, Void unused) {
+                if (node.getExpression().toString().equals("de.tum.cit.aet.hephaestus.integration")
+                        && !node.getIdentifier().contentEquals("core")) {
+                    references.add(node.getIdentifier().toString());
+                }
+                return super.visitMemberSelect(node, null);
+            }
+        }.scan(unit, null);
+        return references;
     }
 
     @Test

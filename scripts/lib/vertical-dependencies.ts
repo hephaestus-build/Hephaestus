@@ -77,7 +77,8 @@ function enclosing<T>(index: ReadonlyMap<string, T>, name: string): T | undefine
 	return undefined;
 }
 
-const imports = /^\s*import\s+(?:static\s+)?(?<type>[\w.]+);/gmu;
+const references =
+	/\b(?<statement>import\s+(?:static\s+)?)?(?<target>de\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+)/gu;
 const table = /@(?:Table|JoinTable|CollectionTable)\s*\(\s*name\s*=\s*"(?:\\")?(?<table>\w+)/gu;
 const tokens = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu;
 const write =
@@ -125,11 +126,11 @@ export function verticalCounts(files: readonly JavaSource[]): Map<string, number
 		if (/^@(?:org\.springframework\.modulith\.)?NamedInterface\b/mu.test(code)) {
 			exposed.add(file.endsWith("package-info.java") ? pkg : name);
 		}
-		return { source: code, owner, pkg, literals };
+		return { source: code, name, owner, pkg, literals };
 	});
 	const index = { modules, exposed, counts, owners, hit };
 	for (const file of sources) {
-		const imported = countImports(file, index);
+		const imported = countReferences(file, index);
 		const { source, owner, pkg, literals } = file;
 		const repositories = new Map<string, string>();
 		for (const [, name, variable] of source.matchAll(receiver)) {
@@ -170,8 +171,16 @@ interface SourceIndex {
 	readonly hit: (key: string) => void;
 }
 
-function countImports(
-	file: { source: string; owner: string; pkg: string },
+function declaringType(target: string, owners: ReadonlyMap<string, string>): string {
+	let type = target;
+	while (type && !owners.has(type)) {
+		type = parent(type);
+	}
+	return type;
+}
+
+function countReferences(
+	file: { source: string; name: string; owner: string; pkg: string },
 	index: SourceIndex,
 ): Map<string, string> {
 	const { modules, exposed, counts, owners, hit } = index;
@@ -179,26 +188,33 @@ function countImports(
 	const from = enclosing(modules, pkg);
 	const imported = new Map<string, string>();
 	const destinations = new Set<string>();
-	for (const [, target] of source.matchAll(imports)) {
-		if (target === undefined || !target.startsWith(prefix)) {
+	// Java accepts whitespace or a comment on either side of a dot.
+	const selections = source.replaceAll(/\s*\.\s*/gu, ".");
+	for (const [, statement, target] of selections.matchAll(references)) {
+		if (target === undefined) {
 			continue;
 		}
-		let type = target;
-		while (type && !owners.has(type)) {
-			type = parent(type);
-		}
+		const type = declaringType(target, owners);
 		const other = owners.get(type);
 		if (other === undefined) {
 			continue;
 		}
-		imported.set(type.slice(type.lastIndexOf(".") + 1), other);
+		if (statement !== undefined) {
+			imported.set(type.slice(type.lastIndexOf(".") + 1), other);
+		}
 		const targetPackage = parent(type);
 		const to = enclosing(modules, targetPackage);
 		if (from !== undefined && to !== undefined && from !== to) {
 			const edge = `${from.slice(prefix.length)} -> ${to.slice(prefix.length)}`;
 			counts.set(`module ${edge}`, 1);
 			if (to !== targetPackage && !exposed.has(targetPackage) && !exposed.has(type)) {
-				hit(`internal-import ${edge}`);
+				if (statement !== undefined) {
+					hit(`internal-import ${edge}`);
+				}
+				counts.set(
+					`private-link ${file.name.slice(prefix.length)} -> ${type.slice(prefix.length)}`,
+					1,
+				);
 			}
 		}
 		if (

@@ -247,12 +247,13 @@ The snapshot records one revision. The push gate compares both revisions with th
 
 - `module` records each direction between declared modules once. A new direction fails the gate, so a clean module cannot join a cycle.
 - `internal-import` counts imports below a module root unless a named interface exposes the package or type. This includes open modules.
-- `allowed` and `debt` count distinct imported source types per caller file and pair of target owners.
+- `private-link` identifies each caller file and private target type. Replacing a private type with a different one fails the check even if the total stays the same.
+- `allowed` and `debt` count distinct referenced source types per caller file and pair of target owners.
   Both counts can only fall or stay the same. See `scripts/lib/server-ownership.ts` for the target directions and the most specific path rules.
 - `repository` counts calls to mutation methods on named repository variables across owners.
   `sql` counts literal writes to another owner's mapped table. Both counts can only fall or stay the same.
 
-An absent pair has count zero. The source check includes imports of inlined constants.
+An absent pair has count zero. The source check recognizes imports and fully qualified references to inlined constants.
 It can miss indirect calls, dynamic SQL, same-package references and changes that Hibernate flushes without a repository call.
 Check the compiled dependencies, table ownership and transaction tests before you move a write.
 The [target modules](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) are proposed.
