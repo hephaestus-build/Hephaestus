@@ -1518,6 +1518,7 @@ CI then reads Docker Hub images in three ways:
 | `prom/prometheus` | Quality / Tooling and docs | Cache |
 | `postgres:18-bookworm` | Build / PostgreSQL drills, init drill | Cache |
 | `node` (trixie-slim) | Migrate a seeded database, provider recorder | Cache |
+| `bitnamilegacy/minio`, `axllent/mailpit` | Server tests / Integration | Cache. The fixtures that start them pin the same references |
 | `swift` | Quality / Client generators | Pull with backoff. At 1.2 GB the image is too large for the cache budget |
 | `swift` | Quality / Swift format | Job container on `mirror.gcr.io` |
 | The Dockerfiles' base images | Images | BuildKit: mirror, then Docker Hub |
