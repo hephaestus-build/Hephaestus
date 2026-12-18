@@ -18053,8 +18053,8 @@ paths:
       description: "Each practice with its counts, and each file with what became\
         \ of each of its practices, sorted by path. Only the workspace's owner and\
         \ admins read this route; any other reader gets 403. Coverage for a team review\
-        \ requires current team membership. Other administrators get a 404 for the\
-        \ coverage. Team members can use getTeamReviewFileCoverage."
+        \ requires current team membership while team mentoring is on. Other administrators\
+        \ get a 404 for the coverage. Team members can use getTeamReviewFileCoverage."
       operationId: getReviewFileCoverage
       parameters:
       - description: Workspace slug
@@ -18084,8 +18084,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "No review that the reader may read, or team mentoring is off\
-            \ in the workspace"
+          description: No review that the reader may read. A team review reads only
+            while team mentoring is on
         "4XX":
           content:
             application/problem+json:
@@ -21049,7 +21049,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "No review of this team project that the reader may read, or\
-            \ team mentoring is off in the workspace"
+            \ team mentoring is off"
         "4XX":
           content:
             application/problem+json:

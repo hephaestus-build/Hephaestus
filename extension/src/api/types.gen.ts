@@ -26280,7 +26280,7 @@ export type GetReviewFileCoverageData = {
 
 export type GetReviewFileCoverageErrors = {
 	/**
-	 * No review that the reader may read, or team mentoring is off in the workspace
+	 * No review that the reader may read. A team review reads only while team mentoring is on
 	 */
 	404: ProblemDetail;
 	/**
@@ -28677,7 +28677,7 @@ export type GetTeamReviewFileCoverageData = {
 
 export type GetTeamReviewFileCoverageErrors = {
 	/**
-	 * No review of this team project that the reader may read, or team mentoring is off in the workspace
+	 * No review of this team project that the reader may read, or team mentoring is off
 	 */
 	404: ProblemDetail;
 	/**

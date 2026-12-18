@@ -10560,7 +10560,7 @@ export const cancelReview = <ThrowOnError extends boolean = false>(
 /**
  * Get which files a review covered
  *
- * Each practice with its counts, and each file with what became of each of its practices, sorted by path. Only the workspace's owner and admins read this route; any other reader gets 403. Coverage for a team review requires current team membership. Other administrators get a 404 for the coverage. Team members can use getTeamReviewFileCoverage.
+ * Each practice with its counts, and each file with what became of each of its practices, sorted by path. Only the workspace's owner and admins read this route; any other reader gets 403. Coverage for a team review requires current team membership while team mentoring is on. Other administrators get a 404 for the coverage. Team members can use getTeamReviewFileCoverage.
  */
 export const getReviewFileCoverage = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewFileCoverageData, ThrowOnError>,

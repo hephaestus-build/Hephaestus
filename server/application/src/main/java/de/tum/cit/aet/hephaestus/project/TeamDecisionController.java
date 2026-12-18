@@ -56,7 +56,7 @@ public class TeamDecisionController {
     @ApiResponse(
             responseCode = "404",
             description =
-                    "No team project, or no problem, that you may read, or team mentoring is off in the" + " workspace",
+                    "No team project, or no problem, that you may read, or team mentoring is off in the workspace",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

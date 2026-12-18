@@ -152,7 +152,7 @@ class TeamProjectReadIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void bothReadsAnswerNotFoundWhileTeamMentoringIsOff() {
         rows.teamMentoring(workspace, false);
 
-        read(ada, cups).expectStatus().isNotFound();
+        assertThat(refusal(read(ada, cups))).isEqualTo(refusal(read(ada, UUID.randomUUID())));
         client.get()
                 .uri(MINE, course.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(token(ada)))
