@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionResourcesChangedEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncStateChangedEvent;
@@ -107,6 +108,16 @@ class SyncPushServiceTest extends BaseUnitTest {
                 .notifySyncStatus(
                         eq(SyncPushService.CHANNEL),
                         eq("{\"workspaceId\":42,\"connectionId\":7,\"scope\":\"CONNECTION\"}"));
+        verifyNoInteractions(hub);
+    }
+
+    @Test
+    void shouldPublishAConnectionResourceChangeAsAResourcesInvalidation() {
+        service().onConnectionResourcesChanged(new ConnectionResourcesChangedEvent(42, 7, IntegrationKind.GITLAB));
+        verify(syncJobs)
+                .notifySyncStatus(
+                        eq(SyncPushService.CHANNEL),
+                        eq("{\"workspaceId\":42,\"connectionId\":7,\"scope\":\"RESOURCES\"}"));
         verifyNoInteractions(hub);
     }
 

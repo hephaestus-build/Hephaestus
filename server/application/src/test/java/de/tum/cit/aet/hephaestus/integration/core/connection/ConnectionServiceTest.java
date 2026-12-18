@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -113,7 +112,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
-    private SyncJobService syncJobService;
+    private ActiveSyncJobFence activeSyncJobs;
 
     @Mock
     private PlatformTransactionManager transactionManager;
@@ -140,7 +139,7 @@ class ConnectionServiceTest extends BaseUnitTest {
                 auditRepository,
                 credentialConverter,
                 eventPublisher,
-                syncJobService,
+                activeSyncJobs,
                 new CredentialReader(
                         connectionRepository,
                         credentialConverter,
@@ -154,7 +153,7 @@ class ConnectionServiceTest extends BaseUnitTest {
                 new ActiveScmConnections(connectionRepository, mock(CredentialReader.class)),
                 journal);
         // Default: the connection is free. Only the disconnect fence ever asks.
-        lenient().when(syncJobService.requestCancelForTeardown(anyLong())).thenReturn(Optional.empty());
+        lenient().when(activeSyncJobs.requestCancelForTeardown(anyLong())).thenReturn(Optional.empty());
         workspace = new Workspace();
         workspace.setId(7L);
         lenient()
@@ -376,7 +375,7 @@ class ConnectionServiceTest extends BaseUnitTest {
 
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
-        verify(syncJobService, never()).requestCancelForTeardown(anyLong());
+        verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong());
     }
 
     @Test
@@ -384,7 +383,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         var stored = connection(55L, IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
         service.disconnect(stored, disconnectRequest(), null);
         assertThat(stored.getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        verify(syncJobService).requestCancelForTeardown(55L);
+        verify(activeSyncJobs).requestCancelForTeardown(55L);
         assertThat(stored.getProviderTeardownRequestedAt()).isNull();
         assertThat(journal.facts()).isEmpty();
     }
@@ -414,14 +413,14 @@ class ConnectionServiceTest extends BaseUnitTest {
         connection.setCredentials(new BearerToken("xoxb-secret", null), credentialConverter);
         ConnectionStrategy strategy = mock(ConnectionStrategy.class);
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), "100", connection.getId());
-        InOrder order = inOrder(connectionRepository, syncJobService, strategy, auditRepository);
+        InOrder order = inOrder(connectionRepository, activeSyncJobs, strategy, auditRepository);
 
         service.disconnect(connection, disconnectRequest(), strategy);
 
         // The fence must read the job state under the row lock, or a job could start in the window
         // between the check and the state write.
         order.verify(connectionRepository).acquireLifecycleLock(connection.getId(), workspace.getId());
-        order.verify(syncJobService).requestCancelForTeardown(connection.getId());
+        order.verify(activeSyncJobs).requestCancelForTeardown(connection.getId());
         order.verify(strategy).eraseLocalData(ref);
         order.verify(auditRepository).save(any(ConnectionAudit.class));
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
@@ -458,7 +457,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     @Test
     void disconnect_withActiveSyncRejectsBeforeErasing() {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
-        when(syncJobService.requestCancelForTeardown(connection.getId())).thenReturn(Optional.of(99L));
+        when(activeSyncJobs.requestCancelForTeardown(connection.getId())).thenReturn(Optional.of(99L));
         ConnectionStrategy strategy = mock(ConnectionStrategy.class);
 
         assertThatThrownBy(() -> service.disconnect(connection, disconnectRequest(), strategy))
@@ -498,7 +497,7 @@ class ConnectionServiceTest extends BaseUnitTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThat(connection.getLifecycleGeneration()).isEqualTo(generation);
         verify(auditRepository, never()).save(any());
-        verify(syncJobService, never()).requestCancelForTeardown(anyLong());
+        verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong());
         verify(connectionRepository, never()).save(any());
     }
 
@@ -507,14 +506,14 @@ class ConnectionServiceTest extends BaseUnitTest {
         var connection = connectionInState(IntegrationState.ACTIVE);
         var strategy = mock(ConnectionStrategy.class);
         lenient()
-                .when(syncJobService.requestCancelForTeardown(connection.getId()))
+                .when(activeSyncJobs.requestCancelForTeardown(connection.getId()))
                 .thenReturn(Optional.of(99L));
         when(auditRepository.containsEvent(connection.getId(), workspace.getId(), "DISCONNECT", "recorded"))
                 .thenReturn(true);
         var request = new TransitionRequest(
                 IntegrationState.UNINSTALLED, "DISCONNECT", "SYSTEM", null, "recorded", "ignored");
         assertThat(service.disconnect(connection, request, strategy)).isSameAs(connection);
-        verify(syncJobService, never()).requestCancelForTeardown(anyLong());
+        verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong());
         verifyNoInteractions(strategy);
         verify(auditRepository, never()).save(any());
         assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
