@@ -4,6 +4,17 @@
  * The host plays Figma and the panel: it changes the selection, sends the panel's messages, and keeps what the bundle
  * posts, shows and writes. A member that the host does not give is read as `undefined` and listed in `missing`, so a
  * test sees each API the bundle needs that the host lacks.
+ *
+ * The host keeps the lifetime of a widget that Figma documents, so a widget that Figma would end ends here too:
+ * - A click handler that returns no promise ends the widget when it returns. One that returns a promise ends it when the
+ *   promise settles or the code calls `figma.closePlugin()`.
+ *   (https://developers.figma.com/docs/widgets/handling-user-events/#click-listeners)
+ * - `figma.widget.register` runs once, when the widget's code runs.
+ *   (https://developers.figma.com/docs/widgets/api/properties/widget-register/#remarks)
+ * - A second `figma.showUI` closes the panel that is open before it shows the new one.
+ *   (https://developers.figma.com/docs/plugins/api/properties/figma-showui/#remarks)
+ * - `close` fires when the code calls `figma.closePlugin()` or the person closes the panel, and no callback runs after it.
+ *   (https://developers.figma.com/docs/plugins/api/properties/figma-on/#close)
  */
 
 import vm from "node:vm";
@@ -37,6 +48,15 @@ export interface Host {
 	/** Each `figma` member that the bundle read and the host does not give. */
 	readonly missing: Set<string>;
 	readonly registered: (() => unknown)[];
+	/** Whether a panel shows: the code called `figma.showUI`, and neither the panel nor the code has ended. */
+	panelOpen: () => boolean;
+	/**
+	 * Runs a widget's click handler as Figma does, and resolves when Figma ends the widget: at once for a handler that
+	 * returns no promise, else when its promise settles or the code closes the plugin.
+	 */
+	click: (handler: () => unknown) => Promise<void>;
+	/** The person closes the panel: `close` fires, and the code ends. */
+	closePanel: () => Promise<void>;
 	/** The node of this id on the page, or undefined. */
 	node: (id: string) => FakeNode | undefined;
 	/** The current selection, as `figma.currentPage.selection` gives it. */
@@ -84,6 +104,15 @@ function recorded<T extends object>(name: string, target: T, missing: Set<string
 	});
 }
 
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"then" in value &&
+		typeof value.then === "function"
+	);
+}
+
 function remove(list: Listener[], listener: Listener) {
 	const at = list.indexOf(listener);
 	if (at !== -1) {
@@ -109,8 +138,11 @@ export function figmaHost({ board, editorType = "figjam", command = "" }: HostOp
 		events.set(event, list);
 		return list;
 	};
+	let shown = false;
+	let ended = false;
 	const fire = async (event: string, ...args: unknown[]) => {
-		await Promise.all(listeners(event).map(async (listener) => listener(...args)));
+		const called = ended ? [] : listeners(event).map(async (listener) => listener(...args));
+		await Promise.all(called);
 		await settle();
 	};
 	const missing = new Set<string>();
@@ -123,6 +155,22 @@ export function figmaHost({ board, editorType = "figjam", command = "" }: HostOp
 	const storage = new Map<string, unknown>();
 	let selection: readonly unknown[] = [];
 	let onmessage: Listener | undefined;
+	const endings: (() => void)[] = [];
+	const end = () => {
+		shown = false;
+		ended = true;
+		for (const ending of endings.splice(0)) {
+			ending();
+		}
+	};
+	const close = async () => {
+		if (ended) {
+			return;
+		}
+		const closing = fire("close");
+		end();
+		await closing;
+	};
 
 	const ui = {
 		postMessage: (message: unknown) => {
@@ -144,7 +192,7 @@ export function figmaHost({ board, editorType = "figjam", command = "" }: HostOp
 			calls.push(`ui.resize ${width} × ${height}`);
 		},
 		close: () => {
-			void fire("close");
+			shown = false;
 		},
 	};
 	const currentPage = {
@@ -173,6 +221,9 @@ export function figmaHost({ board, editorType = "figjam", command = "" }: HostOp
 		Text: "Text",
 		useWidgetId: () => "9:1",
 		register: (component: () => unknown) => {
+			if (registered.length > 0) {
+				throw new Error("in register: the widget registered a second time");
+			}
 			registered.push(component);
 		},
 	};
@@ -203,7 +254,11 @@ export function figmaHost({ board, editorType = "figjam", command = "" }: HostOp
 				keysAsync: async () => [...storage.keys()],
 			},
 			showUI: (html: unknown, options: unknown) => {
+				if (shown) {
+					calls.push("ui.replaced");
+				}
 				showUi.push({ html, options });
+				shown = true;
 			},
 			on: (event: string, listener: Listener) => {
 				listeners(event).push(listener);
@@ -226,7 +281,7 @@ export function figmaHost({ board, editorType = "figjam", command = "" }: HostOp
 				external.push(url);
 			},
 			closePlugin: () => {
-				void fire("close");
+				void close();
 			},
 			getNodeByIdAsync: async (id: string) => byId.get(id) ?? null,
 		},
@@ -241,6 +296,22 @@ export function figmaHost({ board, editorType = "figjam", command = "" }: HostOp
 		calls,
 		missing,
 		registered,
+		panelOpen: () => shown && !ended,
+		click: async (handler) => {
+			ended = false;
+			// oxlint-disable-next-line promise/avoid-new -- Resolves when the code closes the plugin or the panel closes.
+			const closed = new Promise<void>((resolve) => {
+				endings.push(resolve);
+			});
+			const result: unknown = handler();
+			if (isThenable(result)) {
+				await Promise.race([Promise.resolve(result).then(end, end), closed]);
+			} else {
+				end();
+			}
+			await settle();
+		},
+		closePanel: close,
 		node: (id) => byId.get(id),
 		selection: () => selection,
 		select: (nodes) => {
@@ -248,10 +319,9 @@ export function figmaHost({ board, editorType = "figjam", command = "" }: HostOp
 			void fire("selectionchange");
 		},
 		send: async (message) => {
-			const handlers = [
-				...listeners("ui:message"),
-				...(onmessage === undefined ? [] : [onmessage]),
-			];
+			const handlers = ended
+				? []
+				: [...listeners("ui:message"), ...(onmessage === undefined ? [] : [onmessage])];
 			await Promise.all(handlers.map(async (handler) => handler(structuredClone(message))));
 			await settle();
 		},

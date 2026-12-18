@@ -14,6 +14,18 @@ function isList(value: unknown): value is readonly unknown[] {
 }
 
 /** The last message of this type that the bundle posted. */
+function isClick(value: unknown): value is () => unknown {
+	return typeof value === "function";
+}
+
+/** The click handler of the first card that the widget registered, or undefined. */
+export function cardClick(host: Host): (() => unknown) | undefined {
+	const rendered = host.registered[0]?.();
+	const onClick =
+		isRecord(rendered) && isRecord(rendered.props) ? rendered.props.onClick : undefined;
+	return isClick(onClick) ? onClick : undefined;
+}
+
 export function lastPosted(host: Host, type: string): Record<string, unknown> | undefined {
 	for (let at = host.posted.length - 1; at >= 0; at -= 1) {
 		const message = host.posted[at];

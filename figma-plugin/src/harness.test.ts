@@ -13,7 +13,7 @@ import {
 	tableInSection,
 } from "./harness-boards.ts";
 import { buildFolder } from "./harness-build.ts";
-import { countDisagreements, lastPosted, preview } from "./harness-checks.ts";
+import { cardClick, countDisagreements, lastPosted, preview } from "./harness-checks.ts";
 import { figmaHost, type Host } from "./harness-host.ts";
 
 const folder = buildFolder();
@@ -41,10 +41,6 @@ function last(host: Host, type: string): Record<string, unknown> {
 	const found = lastPosted(host, type);
 	assert.ok(found, `the bundle posted a ${type} message`);
 	return found;
-}
-
-function isClick(value: unknown): value is () => unknown {
-	return typeof value === "function";
 }
 
 function ids(nodes: readonly unknown[]): unknown[] {
@@ -126,16 +122,16 @@ await test(
 		});
 		host.run(readFileSync(widgetPath, "utf8"));
 		assert.equal(host.registered.length, 1);
-		const rendered = host.registered[0]?.();
-		const onClick =
-			isRecord(rendered) && isRecord(rendered.props) ? rendered.props.onClick : undefined;
-		assert.ok(isClick(onClick), "the card has an onClick handler");
-		const clicked = Promise.resolve(onClick());
+		const onClick = cardClick(host);
+		assert.ok(onClick, "the card has an onClick handler");
+		const clicked = host.click(onClick);
 		await host.fire("noop");
 		assert.deepEqual(ids(host.selection()), ["1:1"]);
 		assert.equal(host.showUi.length, 1);
-		await host.fire("close");
+		assert.ok(host.panelOpen(), "the panel stays open after the click handler returns");
+		await host.closePanel();
 		await clicked;
+		assert.equal(host.handlers("selectionchange"), 0);
 	},
 );
 
