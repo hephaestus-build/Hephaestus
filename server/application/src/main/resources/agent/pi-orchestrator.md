@@ -33,6 +33,8 @@ DOES_NOT_APPLY or COULD_NOT_DETERMINE. The `outcome` field of `submit_result` de
 Submit the outcome explicitly. A NOT_MET result lists each evidenced problem: its
 severity, a one-line summary, its explanation, the lines that show it, and its basis — introduced or
 worsened by this change, or a duty the criteria state that this work lacks.
+Only a change, such as a pull request, has an introduced or worsened basis. Other work, such as an issue,
+a thread or a board, uses a duty basis.
 An appropriate omission is not a problem. DOES_NOT_APPLY requires
 `evidence.inapplicability` (sources consulted, the prerequisite, the fact that rules it out).
 A MET, NOT_MET or COULD_NOT_DETERMINE claim based on absence requires `evidence.search` (sources consulted, what you looked for,

@@ -64,8 +64,7 @@ public class ScmCitationVerifier implements CitationVerifier {
 
     private List<CitationRefusal> refusals(CitationCheck check) {
         if (!kinds().contains(check.item().kind())) throw new IllegalArgumentException("Unsupported SCM citation kind");
-        boolean change = check.item().kind().equals(ScmItemEvents.PULL_REQUEST)
-                || check.item().kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW);
+        boolean change = ScmItemEvents.CHANGES.contains(check.item().kind());
         String head = null;
         String base = null;
         try {

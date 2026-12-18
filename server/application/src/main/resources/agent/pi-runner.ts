@@ -425,12 +425,19 @@ function pinnedTree(inputs: PracticeInputs | undefined): "file" | "repository" |
 	return inputs?.kind === "scm.repository" ? "repository" : null;
 }
 
+/**
+ * The kinds of work that are a change, so that a problem can have an introduced or worsened basis. Admission's
+ * `ScmItemEvents.CHANGES` is the same set; `AgentVocabularySyncTest` keeps the two equal.
+ */
+const CHANGE_KINDS: ReadonlySet<string> = new Set(["scm.pull_request", "scm.pull_request_review"]);
+
 function validateDomainBasis(
 	submission: { problems?: readonly Problem[] },
 	assignment: PracticeInputs | undefined,
 ): void {
 	const tree = pinnedTree(assignment);
 	const scan = tree !== null;
+	const change = assignment !== undefined && CHANGE_KINDS.has(assignment.kind);
 
 	for (const [index, problem] of (submission.problems ?? []).entries()) {
 		if (scan && problem.basis.type !== "state") {
@@ -438,7 +445,7 @@ function validateDomainBasis(
 				`basis_not_allowed: problems.${index}.basis: ${tree === "file" ? "a scan" : "a repository at its commit"} needs state basis. Corrected field example: ${JSON.stringify({ basis: { type: "state", explanation: problem.basis.explanation } })}. Use only when the pinned ${tree === "file" ? "file" : "tree"} supports the claim.`,
 			);
 		}
-		if (!scan && assignment?.kind === "scm.pull_request" && problem.basis.type === "state") {
+		if (!scan && change && problem.basis.type === "state") {
 			throw new Error(
 				`state_basis_not_allowed: problems.${index}.basis.type: an ITEM change needs introduced, worsened or duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "introduced", head: 0, explanation: "<how the cited NEW line introduces this problem>" } })}. This is a shape example; choose introduced only if the changed line proves introduction, worsened only with OLD and NEW witnesses, or duty with an exact criterionQuote and event index. Otherwise remove the problem.`,
 			);
@@ -447,6 +454,16 @@ function validateDomainBasis(
 		if (!scan && assignment !== undefined && problem.basis.type === "state") {
 			throw new Error(
 				`state_basis_not_allowed: problems.${index}.basis.type: this item needs duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: problem.basis.explanation } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
+			);
+		}
+		if (
+			!scan &&
+			assignment !== undefined &&
+			!change &&
+			(problem.basis.type === "introduced" || problem.basis.type === "worsened")
+		) {
+			throw new Error(
+				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened; it needs duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: problem.basis.explanation } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
 			);
 		}
 	}
@@ -2672,7 +2689,7 @@ async function runReview(): Promise<void> {
 			},
 		];
 		return `## How submit_result takes a result
-The arguments are one complete result object for this session's practice, not a list and not a JSON-encoded string. Each block below is a whole alternative call, with an illustrative outcome, not evidence from this work:
+The arguments are one complete result object for this session's practice, not a list and not a JSON-encoded string. Each block below is a whole alternative call, with an illustrative outcome, not evidence from this work. An introduced or worsened basis applies only to a change, such as a pull request; for other work, a problem has a duty basis:
 ${example.map((result) => `\`\`\`json\n${JSON.stringify(result, null, 1)}\n\`\`\``).join("\n\n")}`;
 	})();
 

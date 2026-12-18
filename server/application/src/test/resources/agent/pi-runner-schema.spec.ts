@@ -305,3 +305,27 @@ void test("submit_result explains a state basis on an issue, then stores the dut
 	assert.match(replies[0] ?? "", /state_basis_not_allowed.*duty/iu);
 	assert.match(replies[1] ?? "", /stored/u);
 });
+
+const introduced = {
+	...negative,
+	problems: [
+		{
+			...problem,
+			basis: { type: "introduced", head: 0, explanation: "The work adds the insecure call." },
+		},
+	],
+};
+for (const kind of ["team.board", "scm.issue"]) {
+	void test(`submit_result explains an introduced basis on ${kind}, then stores the duty basis`, async () => {
+		const replies = await replay(introduced, negative, kind);
+		assert.equal(replies.length, 2);
+		assert.match(replies[0] ?? "", /basis_revision_unsupported.*duty/iu);
+		assert.match(replies[1] ?? "", /stored/u);
+	});
+}
+
+void test("submit_result stores an introduced basis on a pull request on the first try", async () => {
+	const replies = await replay(introduced, undefined, "scm.pull_request");
+	assert.equal(replies.length, 1);
+	assert.match(replies[0] ?? "", /stored/u);
+});
