@@ -87,6 +87,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmOccasionEvidence;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmRetainedOccasionEvidence;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.CheckState;
@@ -4591,6 +4592,36 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         .asString())
                 .isEqualTo("a".repeat(40));
         assertThat(completed.getEvidenceExpiresAt()).isNotNull();
+    }
+
+    @Test
+    void shouldKeepAPendingRecordOfANewerSchemaOpenWithoutRollingBackTheMirror() {
+        var prepared = prepare(IdentityProviderType.GITLAB, false);
+        var pull = withoutBase(prepared);
+        publish(prepared);
+        var pending = onlyEvent(prepared);
+        // A newer server wrote this record during a rolling deploy, so this server cannot read it yet.
+        jdbc.update(
+                "UPDATE item_event SET evidence = jsonb_set(evidence, '{schema}', to_jsonb(CAST(? AS integer))) "
+                        + "WHERE workspace_id=? AND id=?",
+                ScmOccasionEvidence.SCHEMA + 1,
+                prepared.item().workspaceId(),
+                pending.getId());
+
+        assertThat(readiness(pull, new GitLabMergeRequestReadinessReader.DiffRefs("b".repeat(40), "a".repeat(40))))
+                .isTrue();
+
+        assertThat(pulls.findById(pull.getId()).orElseThrow().getBaseRefOid()).isEqualTo("a".repeat(40));
+        var unresolved = events.findById(pending.getId()).orElseThrow();
+        assertThat(unresolved.getState()).isEqualTo(pending.getState());
+        assertThat(unresolved.getReason()).isEqualTo(pending.getReason());
+        assertThat(unresolved.getItemVersion()).isNull();
+        assertThat(Objects.requireNonNull(unresolved.getEvidence())
+                        .path("schema")
+                        .asInt())
+                .isEqualTo(ScmOccasionEvidence.SCHEMA + 1);
+        assertThat(reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), pending.getId()))
+                .isEmpty();
     }
 
     /** Records the occasion of {@code prepared} at {@code version}, as the provider event would. */

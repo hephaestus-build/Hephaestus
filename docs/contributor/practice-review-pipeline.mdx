@@ -760,9 +760,12 @@ Older open occasions of the same item go on at their own pinned versions.
 Temporary source failures during capture remain faults that can be retried.
 A retained record that is not valid cannot pass again, so its occasion ends withheld with `OCCASION_EVIDENCE_UNAVAILABLE`.
 A pending occasion whose record is not valid stays open until its pending deadline, and each pass logs and counts it again.
-A record of a newer schema comes from a newer server, so it is a failure that another attempt can pass.
-
 Older open occasions of the same item keep their own records.
+
+A record of a newer schema comes from a newer server, so it is a failure that another attempt can pass.
+A pending occasion with such a record stays pending until a later pass reads it or its pending deadline ends it.
+The sync that reached it still commits.
+
 A manual request still captures the current work under its normal version checks.
 Other item kinds, Slack and Outline retain their existing source contracts.
 

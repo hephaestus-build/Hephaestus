@@ -306,6 +306,18 @@ public class ScmItemEventRecorder {
                     try {
                         completed = occasionEvidence.complete(events.pendingEvidence(workspace, event.id()), version);
                     } catch (ItemCaptureException invalid) {
+                        // A record of a newer schema comes from a newer server. It stays pending for a later pass,
+                        // which its pending deadline bounds, and never rolls back the sync that reached it.
+                        if (invalid.code() == ItemCaptureCode.CAPTURE_FAILED) {
+                            log.warn(
+                                    "Pending occasion evidence stays pending: workspaceId={}, itemId={}, eventId={},"
+                                            + " reason={}",
+                                    workspace,
+                                    item.itemId(),
+                                    event.id(),
+                                    invalid.code());
+                            continue;
+                        }
                         if (invalid.code() != ItemCaptureCode.STORED_RECORD_INVALID) throw invalid;
                         // A bad retained record is local to its occasion, not a failed shared provider read. Only a
                         // repair of the record helps, so an operator is told.
