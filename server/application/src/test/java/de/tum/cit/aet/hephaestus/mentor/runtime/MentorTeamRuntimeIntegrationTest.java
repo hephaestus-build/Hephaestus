@@ -590,14 +590,8 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                 Instant.now());
         var read = new CompletableFuture<TeamReadHold>();
         whileHeld("SELECT 1 FROM pg_advisory_xact_lock(2165, 1)", () -> {
-            CompletableFuture.runAsync(() -> {
-                try {
-                    read.complete(new TransactionTemplate(transactions)
-                            .execute(status -> attempts.holdForRead(lease, List.of(running.review()))));
-                } catch (RuntimeException failure) {
-                    read.completeExceptionally(failure);
-                }
-            });
+            var _ = read.completeAsync(() -> new TransactionTemplate(transactions)
+                    .execute(status -> attempts.holdForRead(lease, List.of(running.review()))));
             Awaitility.await()
                     .atMost(10, TimeUnit.SECONDS)
                     .until(() -> Integer.valueOf(1)
