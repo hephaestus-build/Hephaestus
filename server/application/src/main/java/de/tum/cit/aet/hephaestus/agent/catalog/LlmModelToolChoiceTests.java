@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextExecutor;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -85,12 +86,16 @@ public class LlmModelToolChoiceTests {
                 .start(() -> retest(ids, this::testInstanceAfterSave));
     }
 
-    /** As {@link #retestInstanceConnection}, for the workspace's own connection, under the workspace's context. */
+    /**
+     * As {@link #retestInstanceConnection}, for the workspace's own connection. The thread runs under the given context,
+     * the one that scopes its queries, not under whatever context the calling thread holds.
+     */
     public void retestWorkspaceConnection(WorkspaceContext context, long connectionId) {
         List<Long> ids = workspaceModels.idsOnConnection(context, connectionId);
-        var _ = Thread.ofVirtual()
-                .name("model-tool-choice-connection")
-                .start(WorkspaceContextExecutor.wrap(() -> retest(ids, id -> testWorkspaceAfterSave(context, id))));
+        var _ = Thread.ofVirtual().name("model-tool-choice-connection").start(WorkspaceContextExecutor.wrap(() -> {
+            WorkspaceContextHolder.setContext(context);
+            retest(ids, id -> testWorkspaceAfterSave(context, id));
+        }));
     }
 
     private interface SavedModelTest {

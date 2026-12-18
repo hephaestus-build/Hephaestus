@@ -307,6 +307,32 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     @Test
+    @WithAdminUser
+    void shouldNeitherClearNorTestTheModelsOfAnotherWorkspacesConnectionWhenItsKeyIsSentThroughThisWorkspace() {
+        Workspace owner = setupWorkspace("foreign-key-owner");
+        Workspace other = setupWorkspace("foreign-key-other");
+        var otherConnection = createWorkspaceConnection(other, "foreign-key-other-connection");
+        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
+        var otherModel = createWorkspaceModel(other, otherConnection.id(), "foreign-key-other-model");
+        assertThat(storedToolChoice(other, otherModel.id())).isTrue();
+        reset(capabilityProbe);
+
+        webTestClient
+                .patch()
+                .uri("/workspaces/{slug}/llm/connections/{id}", owner.getWorkspaceSlug(), otherConnection.id())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new UpdateWorkspaceLlmConnectionRequestDTO(null, "sk-foreign-key", null, null, null, null))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+
+        assertThat(storedToolChoice(other, otherModel.id())).isTrue();
+        verifyNoInteractions(capabilityProbe);
+    }
+
+    @Test
     @WithMentorUser
     void shouldRefuseCapabilityProbeWhenTheCallerIsNotAWorkspaceAdmin() {
         Workspace owner = setupWorkspace("cap-member");

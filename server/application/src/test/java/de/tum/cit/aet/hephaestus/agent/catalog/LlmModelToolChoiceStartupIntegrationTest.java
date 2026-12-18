@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -148,6 +150,65 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
                         any(),
                         anyString());
         assertThat(WorkspaceContextHolder.getContext()).isNull();
+    }
+
+    /** Records, for each model, the workspace of the thread's context and the connection that its test ran with. */
+    private void answerWithContext(
+            WorkspaceLlmModel model,
+            boolean forced,
+            Map<Long, @Nullable Long> contexts,
+            Map<Long, @Nullable Long> connections) {
+        when(capabilityProbe.probe(ofModel(model.getId()), any(), anyString())).thenAnswer(call -> {
+            var context = WorkspaceContextHolder.getContext();
+            LlmModelResolver.ConnectionRef ref = call.getArgument(0);
+            contexts.put(model.getId(), context == null ? null : context.id());
+            connections.put(model.getId(), ref.connectionId());
+            return LlmModelCapabilitiesDTO.finished(forced);
+        });
+    }
+
+    @Test
+    void shouldTestTheModelsOfTwoWorkspacesEachUnderItsOwnWorkspaceAndStoreEachOnItsOwnRow() {
+        Workspace first = workspace("start-first");
+        Workspace second = workspace("start-second");
+        WorkspaceLlmModel firstModel = workspaceModel(first, "start-first-model");
+        WorkspaceLlmModel secondModel = workspaceModel(second, "start-second-model");
+        Map<Long, @Nullable Long> contexts = new HashMap<>();
+        Map<Long, @Nullable Long> connectionsUsed = new HashMap<>();
+        // Different answers, so a result stored on the other workspace's row shows.
+        answerWithContext(firstModel, true, contexts, connectionsUsed);
+        answerWithContext(secondModel, false, contexts, connectionsUsed);
+
+        startup.testUntestedModels();
+
+        assertThat(contexts)
+                .containsEntry(firstModel.getId(), first.getId())
+                .containsEntry(secondModel.getId(), second.getId());
+        assertThat(connectionsUsed)
+                .containsEntry(firstModel.getId(), firstModel.getConnection().getId())
+                .containsEntry(secondModel.getId(), secondModel.getConnection().getId());
+        assertThat(stored(firstModel)).isTrue();
+        assertThat(stored(secondModel)).isFalse();
+        assertThat(WorkspaceContextHolder.getContext()).isNull();
+    }
+
+    @Test
+    void shouldStillTestTheNextWorkspaceWhenARuleOfOneWorkspaceRefusesItsCalls() {
+        // The pass goes in workspace order, so the refused workspace comes first.
+        Workspace refused = workspace("start-refused-first");
+        Workspace open = workspace("start-open-second");
+        WorkspaceLlmModel refusedModel = workspaceModel(refused, "start-refused-first-model");
+        WorkspaceLlmModel openModel = workspaceModel(open, "start-open-second-model");
+        when(capabilityProbe.refusal(ofModel(refusedModel.getId()))).thenReturn("BUDGET");
+        Map<Long, @Nullable Long> contexts = new HashMap<>();
+        answerWithContext(openModel, true, contexts, new HashMap<>());
+
+        startup.testUntestedModels();
+
+        verify(capabilityProbe, never()).probe(ofModel(refusedModel.getId()), any(), anyString());
+        assertThat(stored(refusedModel)).isNull();
+        assertThat(contexts).containsEntry(openModel.getId(), open.getId());
+        assertThat(stored(openModel)).isTrue();
     }
 
     @Test

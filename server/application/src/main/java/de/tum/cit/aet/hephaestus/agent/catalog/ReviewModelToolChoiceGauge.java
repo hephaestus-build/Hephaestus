@@ -23,7 +23,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnServerRole
-@WorkspaceAgnostic("Counts the review models of every workspace; its series name no workspace and no model")
 public class ReviewModelToolChoiceGauge {
 
     private static final Logger log = LoggerFactory.getLogger(ReviewModelToolChoiceGauge.class);
@@ -52,6 +51,7 @@ public class ReviewModelToolChoiceGauge {
     }
 
     @Scheduled(fixedDelay = 60, initialDelay = 15, timeUnit = TimeUnit.SECONDS)
+    @WorkspaceAgnostic("Counts the review models of every workspace; its series name no workspace and no model")
     public void sample() {
         try {
             List<WorkspaceModelAssignmentRepository.UnforcedModel> instance =
