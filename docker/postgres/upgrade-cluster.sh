@@ -41,7 +41,8 @@ if [ "$mode" = return ]; then
 		echo "postgresql-upgrade: nothing to return from (active ${active:-none})"
 		exit 0
 	fi
-	if postgres_linked "$postgres_previous"; then
+	# The marker also covers a pg_control.old that someone renamed back: PostgreSQL 19 can have written to the files.
+	if postgres_linked "$postgres_previous" || [ -e "$(postgres_data "$postgres_newest")/hephaestus-linked" ]; then
 		postgres_fail "the PostgreSQL $postgres_previous cluster became part of the PostgreSQL $postgres_newest cluster in a link upgrade, so it cannot start. Restore the final archive of the upgrade window ($postgres_docs)."
 	fi
 	if ! postgres_has_cluster "$postgres_previous"; then
@@ -69,7 +70,26 @@ new_bin=/usr/lib/postgresql/$postgres_newest/bin
 if postgres_linked "$postgres_previous"; then
 	postgres_fail "the PostgreSQL $postgres_previous cluster is part of an earlier link upgrade and cannot be upgraded. Follow $postgres_docs."
 fi
-state=$("$old_bin/pg_controldata" -D "$old" | sed -n 's/^Database cluster state: *//p')
+cluster_state() {
+	"$old_bin/pg_controldata" -D "$old" | sed -n 's/^Database cluster state: *//p'
+}
+# pg_upgrade runs the old server itself, so an upgrade that was killed, as by a restart of the node, leaves the cluster
+# "in production", and so does a loss of power. Crash recovery needs only the WAL in the data directory. A restored
+# backup has the same state, but it needs its archive and the operator's target, so only the release may start it.
+state=$(cluster_state)
+case $state in
+	'in production' | 'in crash recovery' | 'shutting down')
+		if [ ! -e "$old/backup_label" ] && [ ! -e "$old/recovery.signal" ] && [ ! -e "$old/standby.signal" ]; then
+			echo "postgresql-upgrade: the PostgreSQL $postgres_previous cluster did not stop cleanly (state: $state). It starts once to recover, without a port and without its archive."
+			sockets=$(mktemp -d)
+			"$old_bin/pg_ctl" -D "$old" -w -t 86400 \
+				-o "-c listen_addresses= -c unix_socket_directories=$sockets -c archive_mode=off -c autovacuum=off" start &&
+				"$old_bin/pg_ctl" -D "$old" -w -t 86400 -m fast stop || true
+			rm -rf "$sockets"
+			state=$(cluster_state)
+		fi
+		;;
+esac
 if [ "$state" != "shut down" ]; then
 	postgres_fail "the PostgreSQL $postgres_previous cluster did not stop cleanly (state: $state). Start it once with the release that ran it, stop it, and upgrade again."
 fi
@@ -107,6 +127,32 @@ fi
 postgres_write_record "$postgres_previous"
 started=$(date +%s)
 echo "postgresql-upgrade: upgrading PostgreSQL $postgres_previous to $postgres_newest in $mode mode, $((size_kib / 1024)) MiB of data"
+# pg_upgrade writes its socket and its scripts into the working directory.
+work=$(mktemp -d)
+cd "$work"
+free_kib() {
+	df -Pk "$postgres_root" | awk 'NR == 2 { print $4 }'
+}
+# The least free space while the upgrade runs. At its end, it has already deleted its working files.
+while free_kib && sleep 0.2; do :; done >"$work/free" &
+sampler=$!
+fail_upgrade() {
+	status=$?
+	trap - EXIT
+	kill "$sampler" 2>/dev/null || true
+	[ "$status" = 0 ] && return 0
+	# The log stays on the volume; the staging directory does not.
+	# Kubernetes tries again after each failure, so only the last log stays.
+	logs=$postgres_root/upgrade-logs
+	rm -rf "$logs"
+	# A full disk must not stop the undo below.
+	mkdir "$logs" || true
+	cp -R "$staging/pg_upgrade_output.d/." "$logs/" 2>/dev/null || true
+	postgres_undo_unfinished_upgrade
+	echo "postgresql-upgrade: the upgrade failed, and PostgreSQL $postgres_previous is unchanged. The logs of pg_upgrade, if it ran, are in $logs. Follow $postgres_docs." >&2
+	exit "$status"
+}
+trap fail_upgrade EXIT
 mkdir -p "$postgres_root/$postgres_newest"
 # The new cluster gets the settings that pg_upgrade requires to match: the bootstrap superuser and the data
 # checksums. Encoding and locale come from the image's environment, as for the old cluster.
@@ -127,30 +173,11 @@ sed -ri "s/^#?(listen_addresses)\s*=\s*\S+.*/\1 = '*'/" "$staging/postgresql.con
 jobs=$(nproc)
 [ "$jobs" -le 4 ] || jobs=4
 
-# pg_upgrade writes its socket and its scripts into the working directory.
-work=$(mktemp -d)
-cd "$work"
 upgrade() {
 	"$new_bin/pg_upgrade" --old-bindir="$old_bin" --new-bindir="$new_bin" --old-datadir="$old" \
 		--new-datadir="$staging" --username="${POSTGRES_USER:-postgres}" --socketdir="$work" \
 		--jobs="$jobs" "$@"
 }
-fail_upgrade() {
-	status=$?
-	trap - EXIT
-	[ "$status" = 0 ] && return 0
-	# The log stays on the volume; the staging directory does not.
-	# Kubernetes tries again after each failure, so only the last log stays.
-	logs=$postgres_root/upgrade-logs
-	rm -rf "$logs"
-	# A full disk must not stop the undo below.
-	mkdir "$logs" || true
-	cp -R "$staging/pg_upgrade_output.d/." "$logs/" 2>/dev/null || true
-	postgres_undo_unfinished_upgrade
-	echo "postgresql-upgrade: the upgrade failed, and PostgreSQL $postgres_previous is unchanged. The pg_upgrade logs are in $logs. Follow $postgres_docs." >&2
-	exit "$status"
-}
-trap fail_upgrade EXIT
 upgrade --check "$transfer"
 upgrade "$transfer"
 
@@ -159,9 +186,10 @@ if [ "$mode" = copy ]; then
 else
 	: >"$staging/hephaestus-linked"
 fi
-# Before the working files go: the free space that the upgrade took. A rehearsal compares it with the reserve.
-used_kib=$((available_kib - $(df -Pk "$postgres_root" | awk 'NR == 2 { print $4 }')))
-echo "postgresql-upgrade: the upgrade took $((used_kib / 1024)) MiB of free space, and $((need_kib / 1024)) MiB were reserved"
+kill "$sampler" 2>/dev/null || true
+# A rehearsal compares this with the reserve. The last line can be cut off, so the final value comes separately.
+least_kib=$({ sed '$d' "$work/free"; free_kib; } | sort -n | head -n 1)
+echo "postgresql-upgrade: the upgrade took up to $(((available_kib - least_kib + 1023) / 1024)) MiB of free space, and $((need_kib / 1024)) MiB were reserved"
 rm -rf "$staging/pg_upgrade_output.d"
 # The whole new cluster reaches the disk before the rename that commits it.
 sync

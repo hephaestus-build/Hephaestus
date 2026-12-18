@@ -82,7 +82,9 @@ spec:
 # The restore: PostgreSQL and every database role are stopped while it is enabled, so this Job alone
 # mounts the volume. --delta keeps the files that match the backup and replaces the rest. An 18 cluster
 # that a link upgrade made part of a 19 one shares its files, so a restore into it would damage both.
-# The volume can hold a cluster of each major, so the Job first records the one that it restores as active.
+# The volume can hold a cluster of each major. The Job records the restored one as active only after pgBackRest
+# succeeded, so a restore that fails or is abandoned leaves the active one in place. The shell waits for pgBackRest in
+# the background, because it must end at once with its Pod: PostgreSQL can start on the volume after that.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -113,15 +115,20 @@ spec:
             - sh
             - -c
             - >-
-              if [ -e {{ include "hephaestus.postgresqlDataDirectory" . }}/global/pg_control.old ]; then
+              if [ -e {{ include "hephaestus.postgresqlDataDirectory" . }}/global/pg_control.old ]
+              {{- if eq (toString .Values.postgresql.majorVersion) "18" }} || [ -e /var/lib/postgresql/19/docker/hephaestus-linked ]{{ end }}; then
               echo "The cluster on the volume shares its files with a newer one since a link upgrade. Move both aside first (docs/admin/upgrade.mdx § Return to PostgreSQL 18)." >&2;
               exit 1;
               fi;
-              echo {{ .Values.postgresql.majorVersion }} >/var/lib/postgresql/hephaestus-major;
               if [ -n "$RESTORE_TIME" ]; then
-              exec pgbackrest --stanza=hephaestus --delta --type=time --target="$RESTORE_TIME" --target-action=promote restore;
+              set -- --type=time --target="$RESTORE_TIME" --target-action=promote;
               fi;
-              exec pgbackrest --stanza=hephaestus --delta restore
+              trap "exit 143" TERM;
+              pgbackrest --stanza=hephaestus --delta "$@" restore &
+              wait $! &&
+              . /usr/local/bin/postgres-major.sh &&
+              postgres_write_record {{ .Values.postgresql.majorVersion }} &&
+              sync
           env:
             - name: RESTORE_TIME
               value: {{ $backup.restore.time | quote }}

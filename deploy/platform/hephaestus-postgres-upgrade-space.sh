@@ -13,8 +13,9 @@
 # --pending-mib   required. Everything else that the window still writes: the unpacked images that the host has not
 #                 pulled yet, and the growth of the database in the migration of the release.
 # --sizes         eight sizes in KiB that you read yourself, instead of from the Pod: the file system, its free
-#                 space, the 18 cluster without pg_wal, the database, its indexes, its largest index, max_wal_size,
-#                 and with a WAL archive the indexes again, otherwise 0. The script then cannot see a database that
+#                 space, the 18 cluster without pg_wal, the Hephaestus database without its indexes, the indexes of
+#                 all databases, the largest index, max_wal_size, and with a WAL archive the indexes of all databases
+#                 again, otherwise 0. The script then cannot see a database that
 #                 pg_upgrade refuses.
 #
 # It exits 0 when the way back fits without the deletion of the old clusters, 1 when it does not or when pg_upgrade
@@ -88,14 +89,30 @@ read_sizes() {
 		test -s "$data/PG_VERSION"
 		df -Pk /var/lib/postgresql | awk "NR == 2 { print \$2, \$4 }"
 		du -sk --exclude=pg_wal "$data" | cut -f1
-		psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F " " -c "
-			SELECT pg_database_size(current_database()) / 1024,
-				coalesce(sum(pg_relation_size(indexrelid)), 0)::bigint / 1024,
-				coalesce(max(pg_relation_size(indexrelid)), 0) / 1024,
-				pg_size_bytes(current_setting(\$\$max_wal_size\$\$)) / 1024,
-				CASE current_setting(\$\$archive_mode\$\$) WHEN \$\$off\$\$ THEN 0
-					ELSE coalesce(sum(pg_relation_size(indexrelid)), 0)::bigint / 1024 END
+		query() {
+			PGDATABASE=$1 psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -At -F " " -c "$2" </dev/null
+		}
+		query "$POSTGRES_DB" "
+			SELECT (pg_database_size(current_database()) - coalesce(sum(pg_relation_size(indexrelid)), 0)::bigint) / 1024
 			FROM pg_index"
+		settings=$(query "$POSTGRES_DB" "
+			SELECT pg_size_bytes(current_setting(\$\$max_wal_size\$\$)) / 1024,
+				current_setting(\$\$archive_mode\$\$) <> \$\$off\$\$")
+		databases=$(query "$POSTGRES_DB" "SELECT datname FROM pg_database WHERE datallowconn")
+		# The rebuild of the first start covers each of these databases. An unread one gives no number.
+		printf "%s\n" "$databases" | while IFS= read -r database; do
+			query "$database" "
+				SELECT coalesce(sum(pg_relation_size(indexrelid)), 0)::bigint / 1024,
+					coalesce(max(pg_relation_size(indexrelid)), 0) / 1024
+				FROM pg_index" || echo unread
+		done | awk -v settings="$settings" "
+			/unread/ { unread = 1 }
+			{ indexes += \$1; if (\$2 + 0 > largest) largest = \$2 }
+			END {
+				if (unread) { print \"unread\"; exit }
+				split(settings, setting, \" \")
+				printf \"%d %d %d %d\\n\", indexes, largest, setting[1], (setting[2] == \"t\" ? indexes : 0)
+			}"
 	') || cannot "cannot read the sizes from $pod. It must run PostgreSQL 18."
 	# pg_upgrade --check refuses a database without connections, such as one that an earlier restore retained. Opened
 	# again, a retained database would add an index rebuild that the sizes above do not count.
@@ -121,13 +138,12 @@ set -- $sizes
 for size in "$@"; do
 	whole "$size" 12 || cannot "expected eight sizes in KiB, not: $sizes"
 done
-total=$1 free=$2 cluster=$3 database=$4 indexes=$5 largest=$6 wal=$7 archived=$8
-if [ "$total" = 0 ] || [ "$free" -gt "$total" ] || [ "$cluster" = 0 ] || [ "$database" -le "$indexes" ] ||
+total=$1 free=$2 cluster=$3 tables=$4 indexes=$5 largest=$6 wal=$7 archived=$8
+if [ "$total" = 0 ] || [ "$free" -gt "$total" ] || [ "$cluster" = 0 ] || [ "$tables" = 0 ] ||
 	[ "$indexes" -lt "$largest" ] || [ "$wal" = 0 ]; then
 	cannot "these sizes do not belong to one running cluster: $sizes"
 fi
 
-tables=$((database - indexes))
 dump=$((tables * DUMP_PERCENT / 100))
 pending=$((PENDING_MIB * 1024))
 floor=$((total * FLOOR_PERCENT / 100))
