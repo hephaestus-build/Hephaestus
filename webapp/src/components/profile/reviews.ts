@@ -58,13 +58,14 @@ export interface FeedbackResponseControls {
 	 * Applies `change` over the response that stands — the one being written, else `recorded` — and
 	 * writes the complete result, so a new resolution keeps the usefulness and a new usefulness
 	 * keeps the resolution. A key present with no value removes that dimension. A response with nothing
-	 * left in it is cleared.
+	 * left in it is cleared. Settles with whether the response was saved, so that a surface keeps what
+	 * the reader typed until it was.
 	 */
 	write: (
 		feedbackId: string,
 		recorded: FeedbackResponse | undefined,
 		change: FeedbackResponseRequest,
-	) => void;
+	) => Promise<boolean>;
 	clear: (feedbackId: string) => void;
 	responseOf: (
 		feedbackId: string,

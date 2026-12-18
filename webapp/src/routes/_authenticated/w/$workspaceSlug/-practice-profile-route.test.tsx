@@ -1952,6 +1952,59 @@ describe("practice profile response controls", () => {
 	});
 
 	it.each([
+		["a rating", "Helpful", "What worked about this feedback?", { usefulness: "HELPFUL" }],
+		["a disagreement", "Disagree", "What is wrong in this feedback?", { resolution: "DISAGREE" }],
+	])("keeps the note under %s when it does not save", async (_, name, label, answer) => {
+		const note = "The rename was separate.";
+		const path = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response";
+		const sent: unknown[] = [];
+		let saved: object | null = null;
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
+				HttpResponse.json([{ ...feedback, response: saved }]),
+			),
+			http.put(path, async ({ request }) => {
+				const body = await request.json();
+				assert(isRecord(body));
+				sent.push(body);
+				saved = { ...body, createdAt: feedback.preparedAt };
+				return HttpResponse.json(saved);
+			}),
+		);
+		await renderProfile();
+		await userEvent.click(await screen.findByRole("button", { name }, ROUTE_RENDER_WAIT));
+		const field = await screen.findByRole<HTMLInputElement>("textbox", { name: label });
+		await waitFor(() => expect(field.disabled).toBe(false));
+		await userEvent.type(field, note);
+
+		// The press on a rating saved it; only the note meets the failing server.
+		sent.length = 0;
+		server.use(
+			http.put(
+				path,
+				async ({ request }) => {
+					sent.push(await request.json());
+					return HttpResponse.json(
+						{ status: 500, detail: "The server is restarting." },
+						{ status: 500 },
+					);
+				},
+				{ once: true },
+			),
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
+		await screen.findByText("The server is restarting.");
+		expect(screen.getByRole<HTMLInputElement>("textbox", { name: label }).value).toBe(note);
+
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
+		await waitFor(() => expect(screen.queryByRole("textbox", { name: label })).toBeNull());
+		expect(sent).toStrictEqual([
+			{ ...answer, comment: note },
+			{ ...answer, comment: note },
+		]);
+	});
+
+	it.each([
 		["a rating", "Helpful", { usefulness: "HELPFUL" }],
 		["an answer", "I fixed this", { resolution: "ADDRESSED" }],
 	])("saves %s at one press and keeps its name while it saves", async (_, name, expected) => {

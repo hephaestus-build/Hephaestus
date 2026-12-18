@@ -59,7 +59,7 @@ describe("useFeedbackResponseWrite", () => {
 		const { result, written } = renderWrite();
 
 		act(() => {
-			result.current.write(
+			void result.current.write(
 				feedbackId,
 				recorded({ resolution: "ADDRESSED", comment: "Split into two pull requests." }),
 				{ usefulness: "HELPFUL" },
@@ -82,7 +82,7 @@ describe("useFeedbackResponseWrite", () => {
 		const { result, written } = renderWrite();
 
 		act(() => {
-			result.current.write(feedbackId, recorded({ usefulness: "UNHELPFUL" }), {
+			void result.current.write(feedbackId, recorded({ usefulness: "UNHELPFUL" }), {
 				resolution: "DISAGREE",
 				comment: "The rename was its own pull request.",
 			});
@@ -101,11 +101,11 @@ describe("useFeedbackResponseWrite", () => {
 		const { result, written } = renderWrite(answer.promise);
 
 		act(() => {
-			result.current.write(feedbackId, undefined, { usefulness: "HELPFUL" });
+			void result.current.write(feedbackId, undefined, { usefulness: "HELPFUL" });
 		});
 		await waitFor(() => expect(result.current.pendingResponses.has(feedbackId)).toBe(true));
 		act(() => {
-			result.current.write(feedbackId, undefined, { resolution: "NOT_APPLICABLE" });
+			void result.current.write(feedbackId, undefined, { resolution: "NOT_APPLICABLE" });
 		});
 
 		answer.resolve();
@@ -128,7 +128,7 @@ describe("useFeedbackResponseWrite", () => {
 		const { result, written } = renderWrite();
 
 		act(() => {
-			result.current.write(feedbackId, recorded({ usefulness: "HELPFUL" }), {
+			void result.current.write(feedbackId, recorded({ usefulness: "HELPFUL" }), {
 				usefulness: undefined,
 			});
 		});
@@ -141,7 +141,7 @@ describe("useFeedbackResponseWrite", () => {
 		const { result, written } = renderWrite();
 
 		act(() => {
-			result.current.write(feedbackId, recorded({ usefulness: "HELPFUL" }), {
+			void result.current.write(feedbackId, recorded({ usefulness: "HELPFUL" }), {
 				resolution: "DISAGREE",
 				comment: undefined,
 			});
@@ -174,7 +174,7 @@ describe("useFeedbackResponseWrite", () => {
 		}
 
 		act(() => {
-			result.current.write(feedbackId, undefined, { resolution: "ADDRESSED" });
+			void result.current.write(feedbackId, undefined, { resolution: "ADDRESSED" });
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));

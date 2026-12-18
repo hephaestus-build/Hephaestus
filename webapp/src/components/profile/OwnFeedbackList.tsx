@@ -115,7 +115,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 	// Keep the pending response visible until it settles so controls do not jump between old and new answers.
 	const current = responses.responseOf(feedback.id, feedback.response);
 	const shownResolution = pendingResolution ?? current.resolution;
-	const write = (change: FeedbackResponseRequest) =>
+	const write = async (change: FeedbackResponseRequest) =>
 		responses.write(feedback.id, feedback.response, change);
 	const chooseResolution = (resolution: KnownFeedbackResolution) => {
 		// Pressing the draft again, or the recorded answer behind it, drops only the draft.
@@ -127,17 +127,19 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 			return;
 		}
 		if (resolution === current.resolution) {
-			write({ resolution: undefined, comment: undefined });
+			void write({ resolution: undefined, comment: undefined });
 			return;
 		}
 		setPendingResolution(resolution);
 	};
-	const record = (comment: string | undefined) => {
+	// The draft stays open until it is saved, so a failed save loses nothing that the reader typed.
+	const record = async (comment: string | undefined) => {
 		if (pendingResolution === undefined) {
 			return;
 		}
-		setPendingResolution(undefined);
-		write({ resolution: pendingResolution, comment });
+		if (await write({ resolution: pendingResolution, comment })) {
+			setPendingResolution(undefined);
+		}
 	};
 	const destination = definitionFor(
 		FEEDBACK_DESTINATION_DEFS,
@@ -209,12 +211,19 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 					{...NOTE_BAND[pendingResolution]}
 					placeholder="Optional: a note to yourself"
 					pending={isPending}
-					onSend={(comment) => record(comment.trim() || undefined)}
+					sending={isPending}
+					onSend={(comment) => {
+						void record(comment.trim() || undefined);
+					}}
 					// A disagreement holds later feedback back, so Skip only closes its draft, as on the card.
 					// Skip records the other answers without a note.
-					onSkip={() =>
-						pendingResolution === "DISAGREE" ? setPendingResolution(undefined) : record(undefined)
-					}
+					onSkip={() => {
+						if (pendingResolution === "DISAGREE") {
+							setPendingResolution(undefined);
+						} else {
+							void record(undefined);
+						}
+					}}
 				/>
 			)}
 		</div>
