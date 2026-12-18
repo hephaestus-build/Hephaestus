@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.integration.outline.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;

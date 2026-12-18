@@ -99,7 +99,7 @@ void test("a controller, the spec or the registry runs the API operation classif
 	const gate = "gate:api-operation-classification";
 	const tasks = await loadTasks();
 	for (const file of [
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/account/AccountController.java",
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/accounts/AccountController.java",
 		"server/openapi.yaml",
 		"server/public-api-operations.json",
 	]) {

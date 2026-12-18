@@ -9,7 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;

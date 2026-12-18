@@ -1,0 +1,8 @@
+package de.tum.cit.aet.hephaestus.accounts.core.auth.spi;
+
+/** Account-owned subscription choices only; bearer unsubscribe tokens are never exported. */
+public interface NotificationPreferencesExportQuery {
+    Preferences preferences(long accountId);
+
+    record Preferences(boolean productFeedback, boolean workspaceAlerts, boolean productFeedbackUpdates) {}
+}

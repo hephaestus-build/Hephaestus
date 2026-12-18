@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.slack.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;

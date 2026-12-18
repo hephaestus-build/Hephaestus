@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.checkin;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.FirstAgreementAnswers;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.FirstAgreementAnswers;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;

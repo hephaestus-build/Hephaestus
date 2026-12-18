@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditActorRefDTO;
-import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;

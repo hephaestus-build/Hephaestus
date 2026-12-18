@@ -3,10 +3,10 @@
         allowedDependencies = {
             // The server URL is admin-supplied: SSRF-guarded connector + ServerUrlValidator.
             "core",
-            "core::auth-reference",
+            "accounts::auth-reference",
             // Document authors resolve through auth SPI ports; consent reads the exported account control enums.
-            "core::auth-spi",
-            "core::auth-types",
+            "accounts::auth-spi",
+            "accounts::auth-types",
             // A paused or removed collection tells running Hephaestus turns that their context changed.
             "core::event",
             // Admin services throw the shared EntityNotFoundException → 404 via the global advice.

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.project;
 
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.HostScope;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.core.auth.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;

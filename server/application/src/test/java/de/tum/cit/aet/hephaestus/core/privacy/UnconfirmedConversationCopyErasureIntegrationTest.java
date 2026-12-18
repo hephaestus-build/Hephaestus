@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.conversation.spi.TurnRuns;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;

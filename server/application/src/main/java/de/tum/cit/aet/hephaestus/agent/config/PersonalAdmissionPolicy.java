@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.agent.config;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.agent.catalog.ModelLimits;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.core.auth.spi.CommittedConsentQuery.Consent;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.CommittedConsentQuery.Consent;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalGrant;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;

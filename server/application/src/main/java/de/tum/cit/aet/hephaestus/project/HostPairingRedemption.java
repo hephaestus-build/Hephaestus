@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.project;
-
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.core.ControlledClock;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIssuanceHolds;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIssuanceHolds.IssuanceHold;
-import de.tum.cit.aet.hephaestus.core.auth.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIssuanceHolds.IssuanceHold;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.project.dto.HostSessionDTO;
 import jakarta.servlet.http.HttpServletRequest;

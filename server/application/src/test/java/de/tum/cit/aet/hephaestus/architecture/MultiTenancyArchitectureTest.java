@@ -14,7 +14,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.account.AccountController;
+import de.tum.cit.aet.hephaestus.accounts.AccountController;
 import de.tum.cit.aet.hephaestus.activity.overview.PublicActivityController;
 import de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.agent.conversation.host.TurnContextController;
@@ -26,14 +26,14 @@ import de.tum.cit.aet.hephaestus.agent.proxy.LlmProxyController;
 import de.tum.cit.aet.hephaestus.agent.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
-import de.tum.cit.aet.hephaestus.conversation.support.OwnSupportShareController;
+import de.tum.cit.aet.hephaestus.operations.conversation.support.OwnSupportShareController;
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataDeliveryController;
-import de.tum.cit.aet.hephaestus.core.settings.OperatorStatementController;
+import de.tum.cit.aet.hephaestus.operations.core.settings.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.feature.FeatureFlagController;
+import de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagController;
 import de.tum.cit.aet.hephaestus.integration.core.oauth.OAuthCallbackController;
 import de.tum.cit.aet.hephaestus.integration.core.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.integration.outline.webhook.OutlineWebhookController;
@@ -44,9 +44,9 @@ import de.tum.cit.aet.hephaestus.integration.slack.interactivity.SlackInteractiv
 import de.tum.cit.aet.hephaestus.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.WorkAcrossWorkspacesController;
-import de.tum.cit.aet.hephaestus.practices.usage.PublicUsageController;
-import de.tum.cit.aet.hephaestus.productfeedback.InstanceFeedbackController;
-import de.tum.cit.aet.hephaestus.productfeedback.MyProductFeedbackController;
+import de.tum.cit.aet.hephaestus.operations.practices.usage.PublicUsageController;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
 import de.tum.cit.aet.hephaestus.project.HostPairingController;
 import de.tum.cit.aet.hephaestus.project.HostTeamController;
 import de.tum.cit.aet.hephaestus.project.TeamProjectJoinController;
@@ -297,7 +297,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             RequireWorkspaceOwner.class,
             WorkspaceAgnostic.class);
 
-    private static final String CORE_AUTH_PACKAGE = BASE_PACKAGE + ".core.auth";
+    private static final String CORE_AUTH_PACKAGE = BASE_PACKAGE + ".accounts.core.auth";
 
     /**
      * Controllers that act before or outside any workspace. Named by class, so a new controller never inherits the

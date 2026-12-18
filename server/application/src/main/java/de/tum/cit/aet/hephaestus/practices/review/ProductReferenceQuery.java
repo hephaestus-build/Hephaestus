@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
-import de.tum.cit.aet.hephaestus.core.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
-import de.tum.cit.aet.hephaestus.core.auth.dto.ProviderIdentityRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.dto.ProviderIdentityRefDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;

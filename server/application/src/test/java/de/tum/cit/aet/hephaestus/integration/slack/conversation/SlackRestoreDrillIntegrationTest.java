@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.core.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.core.action.RestoreChecks;
-import de.tum.cit.aet.hephaestus.core.settings.InstanceSettingsService;
+import de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;

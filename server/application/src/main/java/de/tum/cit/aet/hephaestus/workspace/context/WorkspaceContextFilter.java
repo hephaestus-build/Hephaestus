@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspace.context;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AdminPasskeyAccess;
-import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry.ActorProfile;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AdminPasskeyAccess;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry.ActorProfile;
 import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceElevationAudit;
 import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;

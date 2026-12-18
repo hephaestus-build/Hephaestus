@@ -110,7 +110,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.notification.preferences.NotificationAccountErasureAdapter",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackNotificationQueryService",
+                    "de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackNotificationQueryService",
                     RuntimeRole.SERVER_PROPERTY),
             // ServerSchedulingConfig silences the @Scheduled tick off-server, but an ungated BEAN still
             // registers its gauges — permanent zeros in agent.run.* / conversation.in_flight.* from pods that
@@ -155,12 +155,12 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.practices.review.PracticeReviewCoverageService",
                     RuntimeRole.SERVER_PROPERTY),
             // Product feedback is a member- and admin-facing web surface.
-            Map.entry("de.tum.cit.aet.hephaestus.productfeedback.FeedbackController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackController", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.productfeedback.InstanceFeedbackController",
+                    "de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.productfeedback.FeedbackAdminController", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.productfeedback.FeedbackService", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnQueueSampler",
                     RuntimeRole.SERVER_PROPERTY),
@@ -378,11 +378,11 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
      * Workspace lifecycle also requires purge admission when the server role is disabled.
      */
     private static final List<String> CROSS_ROLE_AUTH_SPI_IMPLS = List.of(
-            "de.tum.cit.aet.hephaestus.core.auth.AccountIdentityQueryService",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.AccountIdentityQueryService",
             // Capture reads account choices and status through this neutral data-access port.
-            "de.tum.cit.aet.hephaestus.core.auth.AccountDirectoryService",
-            "de.tum.cit.aet.hephaestus.core.auth.AccountSummaryQueryService",
-            "de.tum.cit.aet.hephaestus.core.auth.adapter.RowSweepAdmission");
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.AccountDirectoryService",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.AccountSummaryQueryService",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.adapter.RowSweepAdmission");
 
     @Test
     void workspaceLifecycleRequiresPurgeAdmissionOnEveryRole() {
@@ -419,7 +419,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
         // server.enabled=false. Repositories (interfaces, JPA-only) and @ConfigurationProperties
         // records are not stereotypes.
         List<String> ungated = classes.stream()
-                .filter(c -> c.getPackageName().startsWith("de.tum.cit.aet.hephaestus.core.auth"))
+                .filter(c -> c.getPackageName().startsWith("de.tum.cit.aet.hephaestus.accounts.core.auth") || c.getPackageName().startsWith("de.tum.cit.aet.hephaestus.core.auth"))
                 .filter(c -> !c.isInterface())
                 .filter(c -> !CROSS_ROLE_AUTH_SPI_IMPLS.contains(c.getFullName()))
                 .filter(c -> c.isMetaAnnotatedWith(Component.class))

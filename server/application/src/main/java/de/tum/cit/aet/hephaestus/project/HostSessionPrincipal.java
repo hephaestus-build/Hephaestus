@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.project;
 
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

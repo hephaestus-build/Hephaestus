@@ -1,0 +1,1816 @@
+package de.tum.cit.aet.hephaestus.operations.productfeedback;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.core.action.ActionResult;
+import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ProductfeedbackPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.metrics.ProductFeedbackMetrics;
+import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Random;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * What must hold when a destination does not behave: a public destination is proven public, and a report is never
+ * stuck. The destination names no model here, so every report routes without a draft
+ * ({@link ProductFeedbackDraftIntegrationTest} drafts). Only the GitHub transport is controlled.
+ */
+class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
+    private static final ProductFeedbackIssues.Repository PUBLIC_REPOSITORY =
+            new ProductFeedbackIssues.Repository(51, "R_public", "acme/feedback-public", 7, false);
+    private static final ProductFeedbackIssues.Repository PRIVATE_REPOSITORY =
+            new ProductFeedbackIssues.Repository(52, "R_private", "acme/feedback-private", 7, true);
+
+    @Autowired
+    private DestinationService destinationService;
+
+    @Autowired
+    private RoutingService routing;
+
+    @Autowired
+    private FilingService filing;
+
+    @Autowired
+    private FeedbackService feedbackService;
+
+    @Autowired
+    private MyReportsService reports;
+
+    @Autowired
+    private ProductfeedbackPersonDataCatalog personData;
+
+    @Autowired
+    private FeedbackAccountErasureAdapter feedbackErasure;
+
+    @Autowired
+    private MeterRegistry meters;
+
+    @Autowired
+    private ProductFeedbackDestinationRepository destinationRows;
+
+    @Autowired
+    private ProductFeedbackFilingRepository filings;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private ActionExecutor executor;
+
+    @Autowired
+    private FollowService follow;
+
+    @Autowired
+    private PublishReportAdapter publishAdapter;
+
+    private @Nullable String previousPublic;
+    private @Nullable String previousPrivate;
+    private @Nullable String previousSnapshot;
+    private boolean previousPaused;
+    private Account admin;
+
+    @BeforeEach
+    void setUp() {
+        ProductFeedbackDestination destination = destination();
+        previousPublic = destination.getPublicRepository();
+        previousPrivate = destination.getPrivateRepository();
+        previousSnapshot = destination.getSnapshot();
+        previousPaused = destination.isPaused();
+        destination.setPublicRepository(PUBLIC_REPOSITORY.fullName());
+        destination.setPrivateRepository(PRIVATE_REPOSITORY.fullName());
+        destination.setPaused(false);
+        destinationRows.save(destination);
+        when(issues.repository(PUBLIC_REPOSITORY.fullName())).thenReturn(Optional.of(PUBLIC_REPOSITORY));
+        when(issues.repository(PRIVATE_REPOSITORY.fullName())).thenReturn(Optional.of(PRIVATE_REPOSITORY));
+        Account account = new Account("Trust gate test");
+        account.setPrimaryEmail(UUID.randomUUID() + "@hephaestus.test");
+        account.setPrimaryEmailVerifiedAt(Instant.now());
+        account.setAppRole(Account.AppRole.APP_ADMIN);
+        admin = accounts.save(account);
+    }
+
+    @AfterEach
+    void tearDown() {
+        ProductFeedbackDestination destination = destination();
+        destination.setPublicRepository(previousPublic);
+        destination.setPrivateRepository(previousPrivate);
+        destination.setSnapshot(previousSnapshot);
+        destination.setPaused(previousPaused);
+        destinationRows.save(destination);
+    }
+
+    private ProductFeedbackDestination destination() {
+        return destinationRows
+                .findById(ProductFeedbackDestination.SINGLETON)
+                .orElseGet(ProductFeedbackDestination::new);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAllowErasureDuringTheRepositoryLookup(boolean whileFiling) {
+        Account reporter = newReporter();
+        UUID id = send(reporter, false);
+        if (whileFiling) routing.routeAnswered();
+        dueForLookup(id, whileFiling);
+        var erased = new AtomicBoolean();
+        when(issues.repository(PRIVATE_REPOSITORY.fullName())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            if (erased.compareAndSet(false, true))
+                competingWriter(() -> feedbackErasure.eraseAccount(Objects.requireNonNull(reporter.getId())));
+            return Optional.of(PRIVATE_REPOSITORY);
+        });
+
+        if (whileFiling) filing.fileDue();
+        else routing.routeAnswered();
+
+        assertThat(erased).isTrue();
+        assertThat(filings.findById(id)).isEmpty();
+        assertThat(fileActions(id)).isZero();
+    }
+
+    @Test
+    void shouldKeepAReportPrivateWhenConsentIsWithdrawnDuringTheRoutingLookup() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        transactionTemplate.executeWithoutResult(status -> filings.lock(id)
+                .orElseThrow()
+                .setAnswer(routing.write(new Draft(
+                        Draft.Disposition.ISSUE,
+                        Draft.Type.BUG,
+                        "The list jumps",
+                        "The list jumps when it loads",
+                        "The list stays in place",
+                        List.of("Open the list"),
+                        "",
+                        "",
+                        List.of(),
+                        "",
+                        null,
+                        false,
+                        false,
+                        true,
+                        Draft.Confidence.HIGH))));
+        dueForLookup(id, false);
+        var withdrawn = new AtomicBoolean();
+        when(issues.repository(PUBLIC_REPOSITORY.fullName())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            if (withdrawn.compareAndSet(false, true))
+                competingWriter(() -> reports.keepPrivate(Objects.requireNonNull(reporter.getId()), id));
+            return Optional.of(PUBLIC_REPOSITORY);
+        });
+
+        routing.routeAnswered();
+
+        var row = filings.findById(id).orElseThrow();
+        assertThat(withdrawn).isTrue();
+        assertThat(row.getState()).isEqualTo(FilingState.QUEUED);
+        assertThat(row.getRoute()).isEqualTo(FilingRoute.PRIVATE);
+        assertThat(row.isAllowPublic()).isFalse();
+        assertThat(row.getRepositoryId()).isEqualTo(PRIVATE_REPOSITORY.id());
+        assertThat(row.getRepository()).isEqualTo(PRIVATE_REPOSITORY.fullName());
+        assertThat(fileActions(id)).isZero();
+        filings.deleteById(id);
+    }
+
+    @Test
+    void shouldStartNoRepositoryLookupWhileAMigrationRunsAndStartItOnceTheMigrationEnds() throws Exception {
+        UUID id = privateReportDue();
+        dueForLookup(id, true);
+        int attempt = filings.findById(id).orElseThrow().getAttempt();
+        when(issues.repository(PRIVATE_REPOSITORY.fullName())).thenReturn(Optional.of(PRIVATE_REPOSITORY));
+
+        try (var _ = RunningMigration.start(dataSource)) {
+            filing.fileDue();
+            assertThat(filings.findById(id).orElseThrow().getAttempt())
+                    .as("no lookup lease is taken while a migration runs")
+                    .isEqualTo(attempt);
+            verify(issues, never()).repository(any());
+        }
+
+        filing.fileDue();
+        verify(issues).repository(PRIVATE_REPOSITORY.fullName());
+        filings.deleteById(id);
+    }
+
+    @Test
+    void shouldRefuseALookupLeaseOfAnyStatementShapeWhileAMigrationRunsAndLetAHandOverFinish() throws Exception {
+        UUID id = privateReportDue();
+        dueForLookup(id, true);
+
+        try (var _ = RunningMigration.start(dataSource)) {
+            // A lookup lease of any length: the attempt rises and the next attempt moves out, in the same state.
+            assertThatThrownBy(() -> jdbc.update(
+                            "UPDATE product_feedback_filing SET attempt = attempt + 1,"
+                                    + " next_attempt_at = now() + interval '45 seconds' WHERE feedback_id = ?",
+                            id))
+                    .hasMessageContaining("takes no new lease");
+            // A new draft run counts the generation and can move the next attempt out.
+            assertThat(jdbc.update(
+                            "UPDATE product_feedback_filing SET attempt = attempt + 1, drafting_started_at = now(),"
+                                    + " next_attempt_at = now() + interval '5 minutes' WHERE feedback_id = ?",
+                            id))
+                    .as("a hand-over that counts the attempt finishes")
+                    .isOne();
+        }
+        filings.deleteById(id);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldApplyAnAdminDestinationChangeDuringTheFilingLookup(boolean pause) {
+        UUID id = privateReportDue();
+        dueForLookup(id, true);
+        var replacement = new ProductFeedbackIssues.Repository(99, "R_replacement", "acme/replacement", 7, true);
+        when(issues.repository(replacement.fullName())).thenReturn(Optional.of(replacement));
+        var changed = new AtomicBoolean();
+        when(issues.repository(PRIVATE_REPOSITORY.fullName())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            if (changed.compareAndSet(false, true))
+                competingWriter(() -> destinationService.update(
+                        new UpdateProductFeedbackDestinationsDTO(
+                                PUBLIC_REPOSITORY.fullName(),
+                                pause ? PRIVATE_REPOSITORY.fullName() : replacement.fullName(),
+                                null,
+                                50,
+                                pause,
+                                false),
+                        Objects.requireNonNull(admin.getId())));
+            return Optional.of(PRIVATE_REPOSITORY);
+        });
+
+        filing.fileDue();
+
+        assertThat(changed).isTrue();
+        var row = filings.findById(id).orElseThrow();
+        assertThat(row.getState()).isEqualTo(pause ? FilingState.SAVED : FilingState.QUEUED);
+        assertThat(row.getRepositoryId()).isNull();
+        assertThat(fileActions(id)).isZero();
+        filings.deleteById(id);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRecoverAnExpiredLookupAndIgnoreItsLateAnswer(boolean whileFiling) throws Exception {
+        // The poll claims the oldest report across the instance; this test needs to own the due queue.
+        jdbc.update("DELETE FROM product_feedback");
+        UUID id = whileFiling ? privateReportDue() : report();
+        dueForLookup(id, whileFiling);
+        Object service = AopTestUtils.getUltimateTargetObject(whileFiling ? filing : routing);
+        Clock previous = (Clock) Objects.requireNonNull(ReflectionTestUtils.getField(service, "clock"));
+        Instant now = previous.instant();
+        ReflectionTestUtils.setField(service, "clock", Clock.fixed(now, ZoneOffset.UTC));
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var first = new AtomicBoolean(true);
+        var replacement =
+                new ProductFeedbackIssues.Repository(99, "R_replacement", PRIVATE_REPOSITORY.fullName(), 7, true);
+        when(issues.repository(PRIVATE_REPOSITORY.fullName())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            if (first.compareAndSet(true, false)) {
+                entered.countDown();
+                if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Lookup was not released");
+                return Optional.of(PRIVATE_REPOSITORY);
+            }
+            return Optional.of(replacement);
+        });
+        Runnable run = whileFiling ? filing::fileDue : routing::routeAnswered;
+        var pending = CompletableFuture.runAsync(run);
+        try {
+            assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+            competingWriter(run);
+            assertThat(filings.findById(id).orElseThrow().getRepositoryId()).isNull();
+            ReflectionTestUtils.setField(service, "clock", Clock.fixed(now.plusSeconds(180), ZoneOffset.UTC));
+            competingWriter(run);
+            assertThat(filings.findById(id).orElseThrow().getRepositoryId()).isEqualTo(replacement.id());
+        } finally {
+            release.countDown();
+            ReflectionTestUtils.setField(service, "clock", previous);
+            pending.get(10, TimeUnit.SECONDS);
+        }
+        var row = filings.findById(id).orElseThrow();
+        assertThat(row.getState()).isEqualTo(whileFiling ? FilingState.FILING : FilingState.QUEUED);
+        assertThat(row.getRepositoryId()).isEqualTo(replacement.id());
+        assertThat(fileActions(id)).isEqualTo(whileFiling ? 1 : 0);
+        filings.deleteById(id);
+    }
+
+    private void dueForLookup(UUID id, boolean whileFiling) {
+        transactionTemplate.executeWithoutResult(status -> {
+            var row = filings.lock(id).orElseThrow();
+            row.clearRecipient();
+            row.setNextAttemptAt(Instant.EPOCH.minusSeconds(1));
+            row.setFiledAfter(Instant.EPOCH);
+        });
+        if (whileFiling)
+            ReflectionTestUtils.setField(
+                    AopTestUtils.<FilingService>getUltimateTargetObject(filing), "lastWrite", Instant.EPOCH);
+    }
+
+    private long fileActions(UUID id) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM agent_action WHERE lane_key=? AND kind='FILE_ISSUE'",
+                Long.class,
+                FileIssueAdapter.lane(id)));
+    }
+
+    private static void competingWriter(Runnable writer) throws Exception {
+        CompletableFuture.runAsync(writer).get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void shouldRefuseAPrivateRepositoryWhenItIsNamedAsThePublicDestination() {
+        var secret = new ProductFeedbackIssues.Repository(53, "R_secret", "acme/secret", 7, true);
+        when(issues.repository(secret.fullName())).thenReturn(Optional.of(secret));
+
+        assertThatThrownBy(() -> destinationService.update(
+                        new UpdateProductFeedbackDestinationsDTO(
+                                secret.fullName(), PRIVATE_REPOSITORY.fullName(), null, 50, false, false),
+                        Objects.requireNonNull(admin.getId())))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+                    assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(refused.getReason())
+                            .isEqualTo("acme/secret is private. The public repository must be public.");
+                });
+        assertThat(destination().getPublicRepository()).isEqualTo(PUBLIC_REPOSITORY.fullName());
+    }
+
+    @Test
+    void shouldCountBothNoticeVersionsWhenTwoAdminChangesOverlap() throws Exception {
+        int before = destination().getNoticeVersion();
+        var holding = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        Thread first = Thread.ofVirtual()
+                .start(() -> transactionTemplate.executeWithoutResult(status -> {
+                    ProductFeedbackDestination held = destinationRows
+                            .findForUpdate(ProductFeedbackDestination.SINGLETON)
+                            .orElseThrow();
+                    holding.countDown();
+                    awaitQuietly(release);
+                    held.setNoticeVersion(held.getNoticeVersion() + 1);
+                }));
+        holding.await();
+
+        var second = CompletableFuture.runAsync(() -> destinationService.update(
+                new UpdateProductFeedbackDestinationsDTO(
+                        PUBLIC_REPOSITORY.fullName(), PRIVATE_REPOSITORY.fullName(), null, 50, false, true),
+                Objects.requireNonNull(admin.getId())));
+        // The second change waits for the first instead of reading the version the first is about to replace.
+        assertThatThrownBy(() -> second.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+        release.countDown();
+        first.join();
+        second.get(30, TimeUnit.SECONDS);
+
+        assertThat(destination().getNoticeVersion()).isEqualTo(before + 2);
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void shouldDropTheIssueTitlesWhenThePublicRepositoryTurnsPrivate() {
+        ProductFeedbackDestination destination = destination();
+        destination.setSnapshot("7\tA title from when it was public\n");
+        destination.setSnapshotAt(Instant.now());
+        destinationRows.save(destination);
+        when(issues.repository(PUBLIC_REPOSITORY.fullName()))
+                .thenReturn(Optional.of(new ProductFeedbackIssues.Repository(
+                        PUBLIC_REPOSITORY.id(),
+                        PUBLIC_REPOSITORY.nodeId(),
+                        PUBLIC_REPOSITORY.fullName(),
+                        PUBLIC_REPOSITORY.installationId(),
+                        true)));
+
+        ScheduledLocks.free(jdbc, DestinationService.class, "refreshSnapshot");
+        destinationService.refreshSnapshot();
+
+        assertThat(destination().getSnapshot()).isNull();
+        assertThat(destination().getSnapshotAt()).isNull();
+        verify(issues, never()).openIssues(any(), anyInt());
+    }
+
+    @Test
+    void shouldRouteAReportWithoutADraftWhenNoModelIsChosen() {
+        UUID id = report();
+
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_run WHERE concurrency_key = ? AND kind = 'DRAFT_REPORT'",
+                        Long.class,
+                        "draft:" + id + ":1"))
+                .isZero();
+        routing.routeAnswered();
+
+        ProductFeedbackFiling routed = filings.findById(id).orElseThrow();
+        assertThat(routed.getState()).isEqualTo(FilingState.QUEUED);
+        assertThat(routed.getRoute()).isEqualTo(FilingRoute.PRIVATE);
+        assertThat(routed.getReason()).isEqualTo(FilingReason.NO_DRAFT);
+        assertThat(routed.getDraft()).isNotNull();
+    }
+
+    @Test
+    void shouldKeepAnUndraftedReportForTheAdminsWhileFilingIsPaused() {
+        UUID id = report();
+        routing.routeAnswered();
+        ProductFeedbackDestination destination = destination();
+        destination.setPaused(true);
+        destinationRows.save(destination);
+        jdbc.update(
+                "UPDATE product_feedback_filing SET next_attempt_at = ? WHERE feedback_id = ?",
+                Timestamp.from(Instant.EPOCH),
+                id);
+        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
+        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+
+        target.fileDue();
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.SAVED);
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldLinkARelatedIssueInThePublicRepositoryWhenTheIssueIsPrivate() {
+        UUID id = report();
+        when(issues.isPrivate(any())).thenReturn(Optional.of(true));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        when(issues.create(any(), anyString(), anyString(), isNull()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        90, "I_90", "https://github.com/acme/feedback-private/issues/90"));
+        ProductFeedbackFiling queued = filings.findById(id).orElseThrow();
+        ReflectionTestUtils.setField(queued, "state", FilingState.QUEUED);
+        queued.setRoute(FilingRoute.PRIVATE);
+        queued.setReason(FilingReason.OPTED_OUT);
+        queued.setDraft(routing.write(new Draft(
+                Draft.Disposition.ISSUE,
+                Draft.Type.BUG,
+                "The list jumps while it loads",
+                "The list jumps.",
+                "",
+                List.of(),
+                "",
+                "",
+                List.of(),
+                "",
+                17L,
+                false,
+                false,
+                true,
+                Draft.Confidence.HIGH)));
+        // The oldest row is claimed first, so rows of earlier tests cannot take this claim.
+        queued.setNextAttemptAt(Instant.EPOCH);
+        filings.save(queued);
+        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
+        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+
+        target.fileDue();
+        ActionTestSupport.drain(executor, jdbc);
+
+        var body = ArgumentCaptor.forClass(String.class);
+        verify(issues).create(eq(PRIVATE_REPOSITORY), anyString(), body.capture(), isNull());
+        assertThat(body.getValue())
+                .contains("https://github.com/acme/feedback-public/issues/17")
+                .doesNotContain("acme/feedback-private/issues/17");
+    }
+
+    private UUID send(Account reporter, boolean share) {
+        return feedbackService
+                .add(
+                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", null, share),
+                        Objects.requireNonNull(reporter.getId()),
+                        null,
+                        false)
+                .id();
+    }
+
+    /** A report saved for the admins, as it is after a time with no destination. */
+    private UUID savedReport(boolean allowPublic) {
+        UUID id = report();
+        jdbc.update(
+                "UPDATE product_feedback_filing SET state = 'SAVED', route = 'ADMINS', allow_public = ?,"
+                        + " prompt_input = NULL WHERE feedback_id = ?",
+                allowPublic,
+                id);
+        return id;
+    }
+
+    @Test
+    void shouldStartASavedReportOverAndRecordWhoSentItWhenAnAdminFilesIt() {
+        UUID id = savedReport(false);
+        long admin = Objects.requireNonNull(this.admin.getId());
+
+        assertThat(filing.fileSaved(id, admin)).isTrue();
+
+        // It starts over from drafting; with no model chosen, it goes on without a draft.
+        ProductFeedbackFiling started = filings.findById(id).orElseThrow();
+        assertThat(started.getState()).isEqualTo(FilingState.ANSWERED);
+        assertThat(started.getRoute()).isNull();
+        assertThat(started.getPromptInput()).isNotBlank();
+        assertThat(started.isAllowPublic()).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM auth_event WHERE event_type = 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'"
+                                + " AND acting_account_id = ? AND details::text LIKE ?",
+                        Long.class,
+                        admin,
+                        "%" + id + "%"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldNotMakeAFiledReportPublicWithoutTheReportersChoice() {
+        UUID id = savedReport(false);
+        filing.fileSaved(id, Objects.requireNonNull(admin.getId()));
+
+        routing.routeAnswered();
+
+        assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PRIVATE);
+    }
+
+    @Test
+    void shouldRefuseToFileWhenNoRepositoryCanTakeAPrivateReport() {
+        UUID id = savedReport(false);
+        ProductFeedbackDestination destination = destination();
+        destination.setPrivateRepository(null);
+        destinationRows.save(destination);
+        long admin = Objects.requireNonNull(this.admin.getId());
+
+        assertThat(filing.fileSaved(id, admin)).isFalse();
+
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.SAVED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM auth_event WHERE event_type = 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'"
+                                + " AND details::text LIKE ?",
+                        Long.class,
+                        "%" + id + "%"))
+                .isZero();
+    }
+
+    @Test
+    void shouldNeverPublishByAnAdminsAction() {
+        UUID id = savedReport(true);
+
+        assertThat(filing.fileSaved(id, Objects.requireNonNull(admin.getId()))).isTrue();
+        routing.routeAnswered();
+
+        ProductFeedbackFiling routed = filings.findById(id).orElseThrow();
+        assertThat(routed.isAllowPublic()).isFalse();
+        assertThat(routed.getRoute()).isEqualTo(FilingRoute.PRIVATE);
+    }
+
+    @Test
+    void shouldKeepTheReportersEditWhenAnAdminFilesTheReport() {
+        UUID id = savedReport(true);
+        jdbc.update("UPDATE product_feedback_filing SET prompt_input = 'The edited text' WHERE feedback_id = ?", id);
+
+        filing.fileSaved(id, Objects.requireNonNull(admin.getId()));
+
+        assertThat(filings.findById(id).orElseThrow().getPromptInput()).isEqualTo("The edited text");
+    }
+
+    @Test
+    void shouldFileAPrivateIssueWhenTheReporterKeepsAHeldReportPrivate() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        heldForPublic(id);
+
+        reports.keepPrivate(Objects.requireNonNull(reporter.getId()), id);
+        when(issues.isPrivate(any())).thenReturn(Optional.of(true));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        91, "I_91", "https://github.com/acme/feedback-private/issues/91"));
+        jdbc.update(
+                "UPDATE product_feedback_filing SET next_attempt_at = ? WHERE feedback_id = ?",
+                Timestamp.from(Instant.EPOCH),
+                id);
+        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
+        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        target.fileDue();
+        ActionTestSupport.drain(executor, jdbc);
+
+        verify(issues).create(eq(PRIVATE_REPOSITORY), anyString(), anyString(), any());
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldMentionTheReporterOfAHeldReportOnlyWhileTheirChoiceIsOn(boolean mention) {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        heldForPublic(id);
+        storeMention(id, "synthetic-reporter");
+        UUID other = send(newReporter(), true);
+        storeMention(other, "other-reporter");
+
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()),
+                new FilingDTOs.UpdateProductFeedbackSharingDTO(true, mention));
+        when(issues.isPrivate(any())).thenReturn(Optional.of(false));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        93, "I_93", "https://github.com/acme/feedback-public/issues/93"));
+        fileWhatIsDue(id);
+
+        var body = ArgumentCaptor.forClass(String.class);
+        verify(issues).create(eq(PUBLIC_REPOSITORY), anyString(), body.capture(), any());
+        if (mention) assertThat(body.getValue()).contains("Reported by @synthetic-reporter.");
+        else assertThat(body.getValue()).doesNotContain("synthetic-reporter", "Reported by");
+        assertThat(filings.findById(other).orElseThrow().getMentionLogin()).isEqualTo("other-reporter");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRenderAHandedOverReportAgainWhenTheMentionIsTurnedOffBeforeItsWrite(boolean turnedOnAgain) {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        heldForPublic(id);
+        storeMention(id, "synthetic-reporter");
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(true, true));
+        when(issues.isPrivate(any())).thenReturn(Optional.of(false));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        94, "I_94", "https://github.com/acme/feedback-public/issues/94"));
+        jdbc.update(
+                "UPDATE product_feedback_filing SET next_attempt_at = ?, filed_after = ? WHERE feedback_id = ?",
+                Timestamp.from(Instant.EPOCH),
+                Timestamp.from(Instant.EPOCH),
+                id);
+        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
+        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        target.fileDue();
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(true, false));
+        if (turnedOnAgain)
+            reports.updateSharing(
+                    Objects.requireNonNull(reporter.getId()),
+                    new FilingDTOs.UpdateProductFeedbackSharingDTO(true, true));
+        // The write is still queued, so the row keeps the record until the report is rendered again.
+        assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isEqualTo("synthetic-reporter");
+        ActionTestSupport.drain(executor, jdbc);
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+        fileWhatIsDue(id);
+
+        var body = ArgumentCaptor.forClass(String.class);
+        verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), body.capture(), any());
+        assertThat(body.getValue()).doesNotContain("synthetic-reporter", "Reported by");
+        assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isNull();
+    }
+
+    @Test
+    void shouldFileAHandedOverReportPrivatelyWhenPublicIssuesAreTurnedOffBeforeItsWrite() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        heldForPublic(id);
+        when(issues.isPrivate(any())).thenReturn(Optional.of(true));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        95, "I_95", "https://github.com/acme/feedback-private/issues/95"));
+        jdbc.update(
+                "UPDATE product_feedback_filing SET next_attempt_at = ?, filed_after = ? WHERE feedback_id = ?",
+                Timestamp.from(Instant.EPOCH),
+                Timestamp.from(Instant.EPOCH),
+                id);
+        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
+        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        target.fileDue();
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(false, false));
+        ActionTestSupport.drain(executor, jdbc);
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+        // One pass routes the report private; the next one hands it over.
+        fileWhatIsDue(id);
+        fileWhatIsDue(id);
+
+        verify(issues, never()).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+        verify(issues, times(1)).create(eq(PRIVATE_REPOSITORY), anyString(), anyString(), any());
+        assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PRIVATE);
+    }
+
+    @Test
+    void shouldKeepTheRecordedMentionOfAReportThatAlreadyHasAnIssue() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        filedPrivately(id);
+        storeMention(id, "synthetic-reporter");
+
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(true, false));
+
+        assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isEqualTo("synthetic-reporter");
+    }
+
+    private void storeMention(UUID id, String login) {
+        jdbc.update("UPDATE product_feedback_filing SET mention_login = ? WHERE feedback_id = ?", login, id);
+    }
+
+    @Test
+    void shouldEndAnExpandedFallbackTitleWithoutBlockingTheNextReport() {
+        UUID oversized = privateReportDue();
+        String message = "#1 ".repeat(60).strip();
+        jdbc.update("UPDATE product_feedback SET message = ? WHERE id = ?", message, oversized);
+        jdbc.update(
+                "UPDATE product_feedback_filing SET draft = ? WHERE feedback_id = ?",
+                routing.write(Fallback.of(ProductFeedback.Kind.BUG, message)),
+                oversized);
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Refused("422 title too long"));
+        fileDueAndDrain();
+        var stopped = filings.findById(oversized).orElseThrow();
+        assertThat(stopped.getState()).isEqualTo(FilingState.STOPPED);
+        assertThat(stopped.getReason()).isEqualTo(FilingReason.GITHUB_REFUSED);
+        assertThat(stopped.getIssueTitle())
+                .isEqualTo("issue 1 ".repeat(60).strip())
+                .hasSizeGreaterThan(300);
+
+        UUID next = privateReportDue();
+        doReturn(new ProductFeedbackIssues.Issue(93, "I_93", "https://github.com/acme/feedback-private/issues/93"))
+                .when(issues)
+                .create(any(), anyString(), anyString(), any());
+        fileDueAndDrain();
+        assertThat(filings.findById(next).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+    }
+
+    @Test
+    void shouldFindTheIssueByItsMarkerInsteadOfFilingItAgainWhenGitHubsAnswerWasLost() {
+        UUID id = privateReportDue();
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null));
+        fileDueAndDrain();
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+        String claimedTitle = filings.findById(id).orElseThrow().getIssueTitle();
+        String claimedText = filings.findById(id).orElseThrow().getIssueText();
+        assertThat(claimedTitle).isNotBlank();
+        assertThat(claimedText).isNotBlank();
+
+        when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(id.toString()), any()))
+                .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
+                        92, "I_92", "https://github.com/acme/feedback-private/issues/92")));
+        jdbc.update(
+                "UPDATE agent_action SET leased_until = now() - interval '1 second'"
+                        + " WHERE lane_key = ? AND state = 'EXECUTING'",
+                "file_issue:" + id);
+        ActionTestSupport.drain(executor, jdbc);
+        executor.runDue();
+
+        verify(issues, times(1)).create(any(), anyString(), anyString(), any());
+        var filed = filings.findById(id).orElseThrow();
+        assertThat(filed.getState()).isEqualTo(FilingState.FILED);
+        assertThat(filed.getIssueNumber()).isEqualTo(92L);
+        assertThat(filed.getIssueTitle()).isEqualTo(claimedTitle);
+        assertThat(filed.getIssueText()).isEqualTo(claimedText);
+    }
+
+    @Test
+    void shouldAnswerAPublishOfAReportTheReporterKeptPrivateOnceAndForgetTheCommand() {
+        UUID id = filedPrivately();
+        publishCommented(id);
+
+        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc);
+
+        verify(updates, times(1))
+                .comment(eq(PRIVATE_REPOSITORY), eq(92L), contains("The reporter did not allow public"));
+        verify(issues, never()).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+        assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy()).isNull();
+    }
+
+    @Test
+    void shouldHoldAPublishWhileFilingIsPausedAndAnswerItAfterTheResume() {
+        UUID id = filedPrivately();
+        publishCommented(id);
+        ProductFeedbackDestination paused = destination();
+        paused.setPaused(true);
+        destinationRows.save(paused);
+
+        ActionTestSupport.drain(executor, jdbc);
+
+        verify(updates, never()).comment(any(), anyLong(), anyString());
+        paused.setPaused(false);
+        destinationRows.save(paused);
+        ActionTestSupport.drain(executor, jdbc);
+
+        verify(updates, times(1)).comment(eq(PRIVATE_REPOSITORY), eq(92L), anyString());
+    }
+
+    @Test
+    void shouldKeepOnePublicationCommentWhenAPartialPublishIsPausedAndResumed() {
+        UUID id = publishable();
+        String lane = "file_issue:" + id;
+        var issue = new ProductFeedbackIssues.Issue(301, "I_301", "https://github.com/acme/feedback-public/issues/301");
+        when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                .thenReturn(issue);
+        doThrow(new ProductFeedbackIssues.Unknown("close timed out", null))
+                .doNothing()
+                .when(updates)
+                .close(PRIVATE_REPOSITORY, 92L, "completed");
+        publishCommented(id);
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
+                        .orElseThrow())
+                .isInstanceOf(ActionResult.Reread.class);
+        var body = ArgumentCaptor.forClass(String.class);
+        verify(updates).comment(eq(PRIVATE_REPOSITORY), eq(92L), body.capture());
+        when(issues.findByMarker(
+                        eq(PUBLIC_REPOSITORY),
+                        eq(IssueRenderer.promotionMarker(id).toString()),
+                        any()))
+                .thenReturn(Optional.of(issue));
+        when(updates.states(anyList()))
+                .thenReturn(List.of(new ProductFeedbackIssues.IssueState(
+                        "I_92",
+                        true,
+                        null,
+                        List.of(new ProductFeedbackIssues.Comment(1_001L, "app", true, body.getValue(), Instant.now())),
+                        null)));
+        var paused = destination();
+        paused.setPaused(true);
+        destinationRows.save(paused);
+        ActionTestSupport.due(jdbc, lane);
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
+                        .orElseThrow())
+                .isInstanceOf(ActionResult.Defer.class);
+        assertThat(jdbc.queryForObject(
+                        "SELECT write_started_at IS NULL FROM agent_action WHERE lane_key = ? AND kind = 'PUBLISH_REPORT'",
+                        Boolean.class,
+                        lane))
+                .isTrue();
+        paused.setPaused(false);
+        destinationRows.save(paused);
+        ActionTestSupport.due(jdbc, lane);
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
+                        .orElseThrow())
+                .isInstanceOf(ActionResult.Done.class);
+        verify(updates, times(1)).comment(eq(PRIVATE_REPOSITORY), eq(92L), anyString());
+        verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+        verify(updates, times(2)).close(PRIVATE_REPOSITORY, 92L, "completed");
+        assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+    }
+
+    @Test
+    void shouldPublishAReportTheReporterAllowedAsOnePublicIssueAndCloseThePrivateOne() {
+        UUID id = publishable();
+        when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        301, "I_301", "https://github.com/acme/feedback-public/issues/301"));
+        publishCommented(id);
+
+        ActionTestSupport.drain(executor, jdbc);
+
+        verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+        verify(updates, times(1))
+                .comment(eq(PRIVATE_REPOSITORY), eq(92L), contains("Published as acme/feedback-public#301"));
+        verify(updates, times(1)).close(PRIVATE_REPOSITORY, 92L, "completed");
+        var published = filings.findById(id).orElseThrow();
+        assertThat(published.getRoute()).isEqualTo(FilingRoute.PUBLIC);
+        assertThat(published.getIssueNumber()).isEqualTo(301L);
+        assertThat(published.getIssueTitle()).isEqualTo("The list jumps");
+        assertThat(published.getIssueText()).contains("The list jumps when it loads", "The list stays in place");
+        assertThat(published.getPublishRequestedBy()).isNull();
+    }
+
+    @Test
+    void shouldFindThePublicIssueByItsMarkerInsteadOfPublishingItAgainWhenGitHubsAnswerWasLost() {
+        UUID id = publishable();
+        when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null));
+        publishCommented(id);
+        ActionTestSupport.drain(executor, jdbc);
+
+        when(issues.findByMarker(
+                        eq(PUBLIC_REPOSITORY),
+                        eq(IssueRenderer.promotionMarker(id).toString()),
+                        any()))
+                .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
+                        301, "I_301", "https://github.com/acme/feedback-public/issues/301")));
+        jdbc.update(
+                "UPDATE agent_action SET leased_until = now() - interval '1 second'"
+                        + " WHERE lane_key = ? AND state = 'EXECUTING'",
+                "file_issue:" + id);
+        executor.runDue();
+
+        verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+        var recovered = filings.findById(id).orElseThrow();
+        assertThat(recovered.getIssueNumber()).isEqualTo(301L);
+        assertThat(recovered.getIssueTitle()).isNull();
+        assertThat(recovered.getIssueText()).isNull();
+    }
+
+    @Test
+    void shouldLookForAnUncertainPublishSinceTheFirstCommandWhenAMaintainerAsksAgain() {
+        UUID id = publishable();
+        when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null));
+        publishCommented(id, 1_000L);
+        Instant first =
+                Objects.requireNonNull(filings.findById(id).orElseThrow().getPublishRequestedAt());
+        jdbc.update(
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ? AND state = 'ADMITTED'",
+                "file_issue:" + id);
+        ActionTestSupport.drain(executor, jdbc);
+        assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy())
+                .as("the uncertain command is released")
+                .isNull();
+
+        publishCommented(id, 1_001L);
+        ActionTestSupport.drain(executor, jdbc);
+
+        verify(issues, atLeastOnce())
+                .findByMarker(
+                        eq(PUBLIC_REPOSITORY),
+                        eq(IssueRenderer.promotionMarker(id).toString()),
+                        eq(first.minusSeconds(60)));
+    }
+
+    /** A private issue whose reporter allows public, with a current consent and a draft. */
+    private UUID publishable() {
+        UUID id = filedPrivately();
+        jdbc.update(
+                "UPDATE product_feedback_filing SET allow_public = true, drafted_at = now(), draft = ? WHERE feedback_id = ?",
+                routing.write(new Draft(
+                        Draft.Disposition.ISSUE,
+                        Draft.Type.BUG,
+                        "The list jumps",
+                        "The list jumps when it loads",
+                        "The list stays in place",
+                        List.of("Open the list"),
+                        "",
+                        "",
+                        List.of(),
+                        "",
+                        null,
+                        false,
+                        false,
+                        true,
+                        Draft.Confidence.HIGH)),
+                id);
+        when(updates.permission(any(), eq("maintainer"))).thenReturn("write");
+        return id;
+    }
+
+    @Test
+    void shouldListFiledClosedAndCapacityWaitingReportsInTheirAdminSlices() {
+        UUID filed = filedPrivately();
+        assertThat(feedbackService.list(FeedbackDTOs.FeedbackFilter.ON_GITHUB, PageRequest.of(0, 500)))
+                .anyMatch(report -> report.id().equals(filed));
+        assertThat(feedbackService.list(FeedbackDTOs.FeedbackFilter.OPEN, PageRequest.of(0, 500)))
+                .noneMatch(report -> report.id().equals(filed));
+        jdbc.update(
+                "UPDATE product_feedback_filing SET issue_open = false, issue_state_reason = 'completed'"
+                        + " WHERE feedback_id = ?",
+                filed);
+        assertThat(feedbackService.list(FeedbackDTOs.FeedbackFilter.RESOLVED, PageRequest.of(0, 500)))
+                .anyMatch(report -> report.id().equals(filed));
+        assertThat(feedbackService.list(FeedbackDTOs.FeedbackFilter.ON_GITHUB, PageRequest.of(0, 500)))
+                .noneMatch(report -> report.id().equals(filed));
+
+        UUID waiting = privateReportDue();
+        jdbc.update("UPDATE product_feedback_filing SET state = 'DRAFT_WAITING' WHERE feedback_id = ?", waiting);
+        var waitingItem = feedbackService.list(FeedbackDTOs.FeedbackFilter.IN_FLIGHT, PageRequest.of(0, 500)).stream()
+                .filter(report -> report.id().equals(waiting))
+                .findFirst()
+                .orElseThrow();
+        assertThat(waitingItem.state()).isEqualTo(FilingDTOs.ReportState.DRAFTING);
+        assertThat(waitingItem.canTriage()).isFalse();
+        assertThat(feedbackService.list(FeedbackDTOs.FeedbackFilter.OPEN, PageRequest.of(0, 500)))
+                .noneMatch(report -> report.id().equals(waiting));
+    }
+
+    @Test
+    void shouldShowTheWholeReportAndItsFiledCopyOnlyToItsReporterAndAdmins() {
+        UUID id = filedPrivately();
+        long reporter = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT account_id FROM product_feedback WHERE id = ?", Long.class, id));
+        String original = "The list jumps while loading. ".repeat(12).strip();
+        jdbc.update("UPDATE product_feedback SET message = ? WHERE id = ?", original, id);
+
+        var own = reports.mine(reporter, false).stream()
+                .filter(report -> report.id().equals(id))
+                .findFirst()
+                .orElseThrow();
+        assertThat(own.message()).isEqualTo(original);
+        assertThat(own.state()).isEqualTo(FilingDTOs.ReportState.FILED);
+        assertThat(own.route()).isEqualTo(FilingDTOs.ReportRoute.PRIVATE);
+        assertThat(own.issueUrl()).isNull();
+        assertThat(own.issueTitle()).isEqualTo("The list jumps");
+        assertThat(own.issueText())
+                .contains("The list jumps")
+                .doesNotContain("Private because:", "Report " + id, "hephaestus-product-feedback:");
+        assertThat(reports.mine(Objects.requireNonNull(newReporter().getId()), false))
+                .noneMatch(report -> report.id().equals(id));
+
+        var adminItem = feedbackService.list(FeedbackDTOs.FeedbackFilter.ALL, PageRequest.of(0, 100)).stream()
+                .filter(report -> report.id().equals(id))
+                .findFirst()
+                .orElseThrow();
+        assertThat(adminItem.state()).isEqualTo(FilingDTOs.ReportState.FILED);
+        assertThat(adminItem.route()).isEqualTo(FilingDTOs.ReportRoute.PRIVATE);
+        assertThat(adminItem.issueUrl()).isEqualTo("https://github.com/acme/feedback-private/issues/92");
+        assertThat(adminItem.issueText()).isEqualTo(own.issueText());
+
+        var store = personData.contributors().stream()
+                .filter(contributor -> contributor.store().equals("product_feedback_filing"))
+                .findFirst()
+                .orElseThrow();
+        var scope = new PersonScope(reporter, List.of(), List.of());
+        var selected = store.select(scope);
+        var exported = store.export(selected, scope).stream()
+                .filter(row -> row.path("feedback_id").asString().equals(id.toString()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(exported.path("issue_title").asString()).isEqualTo(own.issueTitle());
+        assertThat(exported.path("issue_text").asString()).isEqualTo(own.issueText());
+        var other = new PersonScope(Objects.requireNonNull(newReporter().getId()), List.of(), List.of());
+        assertThat(store.export(store.select(other), other)).isEmpty();
+        store.erase(selected, scope);
+        assertThat(filings.findById(id)).isEmpty();
+    }
+
+    /** A private issue, filed for a report whose reporter kept it private. */
+    private UUID filedPrivately() {
+        UUID id = privateReportDue();
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        92, "I_92", "https://github.com/acme/feedback-private/issues/92"));
+        fileDueAndDrain();
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        return id;
+    }
+
+    private void publishCommented(UUID id) {
+        publishCommented(id, 1_000L);
+    }
+
+    /** A maintainer comments {@code /publish} on the private issue, and the follow-up reads it. */
+    private void publishCommented(UUID id, long commentId) {
+        jdbc.update("UPDATE product_feedback_filing SET followed_at = NULL WHERE feedback_id = ?", id);
+        when(updates.states(anyList()))
+                .thenReturn(List.of(new ProductFeedbackIssues.IssueState(
+                        "I_92",
+                        true,
+                        null,
+                        List.of(new ProductFeedbackIssues.Comment(
+                                commentId, "maintainer", false, "/publish", Instant.now())),
+                        null)));
+        ScheduledLocks.free(jdbc, FollowService.class, "followDue");
+        follow.followDue();
+        assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy()).isEqualTo("maintainer");
+    }
+
+    @Test
+    void shouldStopWhenGitHubRefusesTheIssue() {
+        UUID id = privateReportDue();
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Refused("422 validation failed"));
+
+        fileDueAndDrain();
+
+        var stopped = filings.findById(id).orElseThrow();
+        assertThat(stopped.getState()).isEqualTo(FilingState.STOPPED);
+        assertThat(stopped.getReason()).isEqualTo(FilingReason.GITHUB_REFUSED);
+    }
+
+    @Test
+    void shouldRouteARetriedReportAgainWhenNoEarlierIssueIsOnGitHub() {
+        UUID id = privateReportDue();
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Refused("422 validation failed"));
+        fileDueAndDrain();
+        when(issues.findByMarker(any(), eq(id.toString()), any())).thenReturn(Optional.empty());
+
+        assertThat(filing.retry(id)).isTrue();
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.QUEUED);
+    }
+
+    @Test
+    void shouldNotFileAReportThatWasErasedWhileItsIssueWaitedInTheOutbox() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        heldForPublic(id);
+        reports.keepPrivate(Objects.requireNonNull(reporter.getId()), id);
+        when(issues.isPrivate(any())).thenReturn(Optional.of(true));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        jdbc.update(
+                "UPDATE product_feedback_filing SET next_attempt_at = ? WHERE feedback_id = ?",
+                Timestamp.from(Instant.EPOCH),
+                id);
+        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
+        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        target.fileDue();
+
+        // The report's own store goes; its action stays, as a workspace purge leaves an instance action.
+        feedbackErasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        assertThat(jdbc.queryForObject(
+                        "SELECT a.next_attempt_at > now() + interval '2 minutes' FROM agent_action a"
+                                + " JOIN product_feedback_cleanup c ON a.idempotency_key = 'cleanup:' || c.id"
+                                + " WHERE c.marker = ?",
+                        Boolean.class,
+                        id))
+                .as("cleanup reconciles only after the action's lease")
+                .isTrue();
+        ActionTestSupport.drain(executor, jdbc);
+
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+    }
+
+    /** A private report that filing takes next. */
+    private UUID privateReportDue() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        heldForPublic(id);
+        reports.keepPrivate(Objects.requireNonNull(reporter.getId()), id);
+        when(issues.isPrivate(any())).thenReturn(Optional.of(true));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        jdbc.update(
+                "UPDATE product_feedback_filing SET next_attempt_at = ? WHERE feedback_id = ?",
+                Timestamp.from(Instant.EPOCH),
+                id);
+        return id;
+    }
+
+    private void fileDueAndDrain() {
+        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
+        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        target.fileDue();
+        ActionTestSupport.drain(executor, jdbc);
+    }
+
+    /** A report from before the composer named the model. */
+    private UUID olderReport() {
+        UUID id = savedReport(false);
+        jdbc.update("UPDATE product_feedback_filing SET file_disclosed = false WHERE feedback_id = ?", id);
+        return id;
+    }
+
+    private long filedAudits(UUID id) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM auth_event WHERE event_type = 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'"
+                        + " AND details::text LIKE ?",
+                Long.class,
+                "%" + id + "%"));
+    }
+
+    @Test
+    void shouldMoveAnOlderReportToThePrivateRepositoryWithNoModelCall() {
+        UUID id = olderReport();
+
+        assertThat(filing.fileSaved(id, Objects.requireNonNull(admin.getId()))).isTrue();
+
+        // ANSWERED never reaches a model. A draft run is queued when the filing enters DRAFT_QUEUED.
+        ProductFeedbackFiling moved = filings.findById(id).orElseThrow();
+        assertThat(moved.getState()).isEqualTo(FilingState.ANSWERED);
+        assertThat(moved.getPromptInput()).isNull();
+
+        routing.routeAnswered();
+
+        ProductFeedbackFiling routed = filings.findById(id).orElseThrow();
+        assertThat(routed.getRoute()).isEqualTo(FilingRoute.PRIVATE);
+        assertThat(routed.getRepository()).isEqualTo(PRIVATE_REPOSITORY.fullName());
+        assertThat(routed.getDraftedAt()).isNull();
+        assertThat(routed.isAllowPublic()).isFalse();
+    }
+
+    @Test
+    void shouldFileTheReportersEditWhenNoDraftComes() throws Exception {
+        UUID id = olderReport();
+        jdbc.update("UPDATE product_feedback_filing SET prompt_input = 'The edited text' WHERE feedback_id = ?", id);
+        filing.fileSaved(id, Objects.requireNonNull(admin.getId()));
+
+        routing.routeAnswered();
+
+        assertThat(filings.findById(id).orElseThrow().getDraft()).contains("The edited text");
+    }
+
+    @Test
+    void shouldMoveEverythingOnceWhenAMoveRunsTwice() {
+        UUID first = olderReport();
+        UUID second = savedReport(false);
+        long admin = Objects.requireNonNull(this.admin.getId());
+
+        assertThat(filing.fileAllSaved(admin)).isGreaterThanOrEqualTo(2);
+        assertThat(filing.fileAllSaved(admin)).isZero();
+
+        assertThat(filings.findById(first).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
+        assertThat(filings.findById(second).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
+        assertThat(filedAudits(first)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldResumeAnInterruptedMoveWithWhatIsLeft() {
+        UUID done = savedReport(false);
+        UUID left = savedReport(false);
+        long admin = Objects.requireNonNull(this.admin.getId());
+        filing.fileSaved(done, admin);
+
+        filing.fileAllSaved(admin);
+
+        assertThat(filings.findById(left).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
+        assertThat(filedAudits(done)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldMoveNothingWhilePaused() {
+        savedReport(false);
+        ProductFeedbackDestination destination = destination();
+        destination.setPaused(true);
+        destinationRows.save(destination);
+
+        assertThat(filing.fileAllSaved(Objects.requireNonNull(admin.getId()))).isZero();
+    }
+
+    @Test
+    void shouldMarkANewReportAsDisclosed() {
+        assertThat(filings.findById(report()).orElseThrow().isFileDisclosed()).isTrue();
+    }
+
+    @Test
+    void shouldRefuseToFileAResolvedReport() {
+        UUID id = savedReport(false);
+        jdbc.update("UPDATE product_feedback SET resolved_at = now() WHERE id = ?", id);
+
+        assertThat(filing.fileSaved(id, Objects.requireNonNull(admin.getId()))).isFalse();
+    }
+
+    @Test
+    void shouldFileOnceWhenAnAdminCallsTwice() {
+        UUID id = savedReport(false);
+        long admin = Objects.requireNonNull(this.admin.getId());
+
+        assertThat(filing.fileSaved(id, admin)).isTrue();
+        assertThat(filing.fileSaved(id, admin)).isFalse();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM auth_event WHERE event_type = 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'"
+                                + " AND details::text LIKE ?",
+                        Long.class,
+                        "%" + id + "%"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldRefuseToFileWhileFilingIsPaused() {
+        UUID id = savedReport(false);
+        ProductFeedbackDestination destination = destination();
+        destination.setPaused(true);
+        destinationRows.save(destination);
+
+        assertThat(filing.fileSaved(id, Objects.requireNonNull(admin.getId()))).isFalse();
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.SAVED);
+    }
+
+    @Test
+    void shouldRefuseToFileAReportThatIsNotSavedForTheAdmins() {
+        UUID id = report();
+
+        assertThat(filing.fileSaved(id, Objects.requireNonNull(admin.getId()))).isFalse();
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
+    }
+
+    @Test
+    void shouldOfferFilingOnlyForASavedReportWhileADestinationTakesIt() {
+        UUID saved = savedReport(false);
+        UUID stopped = savedReport(false);
+        jdbc.update("UPDATE product_feedback_filing SET state = 'STOPPED' WHERE feedback_id = ?", stopped);
+
+        var page = feedbackService
+                .list(FeedbackDTOs.FeedbackFilter.OPEN, PageRequest.of(0, 500))
+                .getContent();
+
+        assertThat(page.stream()
+                        .filter(item -> item.id().equals(saved))
+                        .findFirst()
+                        .orElseThrow()
+                        .canFile())
+                .isTrue();
+        assertThat(page.stream()
+                        .filter(item -> item.id().equals(stopped))
+                        .findFirst()
+                        .orElseThrow()
+                        .canFile())
+                .isFalse();
+    }
+
+    private UUID send(Account reporter, @Nullable Boolean share, @Nullable String page) {
+        return feedbackService
+                .add(
+                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", page, share),
+                        Objects.requireNonNull(reporter.getId()),
+                        null,
+                        false)
+                .id();
+    }
+
+    private long consentsOf(Account reporter) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM product_feedback_consent WHERE account_id = ?", Long.class, reporter.getId()));
+    }
+
+    @Test
+    void shouldKeepAFirstReportPrivateAndRecordNoChoiceWhenNothingWasTicked() {
+        Account reporter = newReporter();
+
+        UUID id = send(reporter, false, null);
+
+        assertThat(filings.findById(id).orElseThrow().isAllowPublic()).isFalse();
+        assertThat(consentsOf(reporter)).isZero();
+    }
+
+    @Test
+    void shouldTakeAFirstReportWithoutAnyAnswerAsPrivate() {
+        Account reporter = newReporter();
+
+        UUID id = send(reporter, null, null);
+
+        assertThat(filings.findById(id).orElseThrow().isAllowPublic()).isFalse();
+        assertThat(consentsOf(reporter)).isZero();
+    }
+
+    @Test
+    void shouldRecordTheChoiceWhenTheBoxIsTicked() {
+        Account reporter = newReporter();
+
+        UUID id = send(reporter, true, null);
+
+        ProductFeedbackFiling filing = filings.findById(id).orElseThrow();
+        assertThat(filing.isAllowPublic()).isTrue();
+        assertThat(filing.getConsentId()).isNotNull();
+        assertThat(consentsOf(reporter)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldLeaveTheRememberedChoiceAloneWhenOneReportIsUnticked() {
+        Account reporter = newReporter();
+        send(reporter, true, null);
+        jdbc.update(
+                "UPDATE product_feedback SET submission_minute = submission_minute - interval '1 hour'"
+                        + " WHERE account_id = ?",
+                reporter.getId());
+
+        UUID id = send(reporter, false, null);
+
+        assertThat(filings.findById(id).orElseThrow().isAllowPublic()).isFalse();
+        assertThat(consentsOf(reporter)).isEqualTo(1);
+        assertThat(reports.sharing(Objects.requireNonNull(reporter.getId())).allowPublic())
+                .isTrue();
+    }
+
+    @Test
+    void shouldNotReverseAWithdrawalWithoutANewTick() {
+        Account reporter = newReporter();
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(false, false));
+
+        UUID id = send(reporter, null, null);
+
+        assertThat(filings.findById(id).orElseThrow().isAllowPublic()).isFalse();
+        assertThat(consentsOf(reporter)).isEqualTo(1);
+    }
+
+    private void filedPrivately(UUID id) {
+        jdbc.update(
+                "UPDATE product_feedback_filing SET state = 'FILED', route = 'PRIVATE', issue_number = 12,"
+                        + " issue_url = 'https://github.com/acme/feedback-private/issues/12' WHERE feedback_id = ?",
+                id);
+    }
+
+    private void withNewNotice(Runnable body) {
+        jdbc.update("UPDATE product_feedback_destination SET notice_version = notice_version + 1");
+        try {
+            body.run();
+        } finally {
+            jdbc.update("UPDATE product_feedback_destination SET notice_version = notice_version - 1");
+        }
+    }
+
+    private int consentNotice(UUID id) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT c.notice_version FROM product_feedback_consent c"
+                        + " JOIN product_feedback_filing f ON f.consent_id = c.id WHERE f.feedback_id = ?",
+                Integer.class,
+                id));
+    }
+
+    @Test
+    void shouldRecordTheChoiceWhenAReportSentUntickedIsAllowedLater() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, false, null);
+        filedPrivately(id);
+
+        reports.allowPublic(Objects.requireNonNull(reporter.getId()), id, true);
+
+        ProductFeedbackFiling filing = filings.findById(id).orElseThrow();
+        assertThat(filing.isAllowPublic()).isTrue();
+        assertThat(filing.getConsentId()).isNotNull();
+        assertThat(consentNotice(id)).isEqualTo(destination().getNoticeVersion());
+        assertThat(consentsOf(reporter)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRecordANewChoiceWhenAReportIsAllowedUnderANewerNotice() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true, null);
+        filedPrivately(id);
+
+        withNewNotice(() -> {
+            reports.allowPublic(Objects.requireNonNull(reporter.getId()), id, true);
+
+            assertThat(consentNotice(id)).isEqualTo(destination().getNoticeVersion());
+            assertThat(consentsOf(reporter)).isEqualTo(2);
+        });
+    }
+
+    @Test
+    void shouldReuseTheCurrentChoiceWhenAReportIsAllowedAgain() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true, null);
+        filedPrivately(id);
+        long account = Objects.requireNonNull(reporter.getId());
+        UUID consent = filings.findById(id).orElseThrow().getConsentId();
+
+        reports.allowPublic(account, id, false);
+        reports.allowPublic(account, id, true);
+
+        assertThat(filings.findById(id).orElseThrow().getConsentId()).isEqualTo(consent);
+        assertThat(consentsOf(reporter)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRecordANewChoiceWhenAReportIsAllowedAfterAWithdrawal() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true, null);
+        filedPrivately(id);
+        long account = Objects.requireNonNull(reporter.getId());
+        UUID consent = filings.findById(id).orElseThrow().getConsentId();
+        reports.updateSharing(account, new FilingDTOs.UpdateProductFeedbackSharingDTO(false, false));
+
+        reports.allowPublic(account, id, true);
+
+        assertThat(filings.findById(id).orElseThrow().getConsentId()).isNotEqualTo(consent);
+        assertThat(consentsOf(reporter)).isEqualTo(3);
+    }
+
+    @Test
+    void shouldRefuseToAllowAReportWhenThereIsNoPublicRepository() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, false, null);
+        filedPrivately(id);
+        ProductFeedbackDestination destination = destination();
+        destination.setPublicRepository(null);
+        destinationRows.save(destination);
+
+        assertThatThrownBy(() -> reports.allowPublic(Objects.requireNonNull(reporter.getId()), id, true))
+                .isInstanceOf(ResponseStatusException.class);
+
+        assertThat(filings.findById(id).orElseThrow().isAllowPublic()).isFalse();
+        assertThat(consentsOf(reporter)).isZero();
+    }
+
+    @Test
+    void shouldKeepARememberedChoiceWhenAReportArrivesWithoutAnAnswer() {
+        Account reporter = newReporter();
+        send(reporter, true, null);
+        jdbc.update(
+                "UPDATE product_feedback SET submission_minute = submission_minute - interval '1 hour'"
+                        + " WHERE account_id = ?",
+                reporter.getId());
+
+        UUID id = send(reporter, null, null);
+
+        ProductFeedbackFiling filing = filings.findById(id).orElseThrow();
+        assertThat(filing.isAllowPublic()).isTrue();
+        assertThat(filing.getConsentId()).isNotNull();
+        assertThat(consentsOf(reporter)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldNotCarryARememberedChoiceOverToANewerNotice() {
+        Account reporter = newReporter();
+        send(reporter, true, null);
+        jdbc.update(
+                "UPDATE product_feedback SET submission_minute = submission_minute - interval '1 hour'"
+                        + " WHERE account_id = ?",
+                reporter.getId());
+
+        withNewNotice(() -> {
+            UUID id = send(reporter, null, null);
+
+            assertThat(filings.findById(id).orElseThrow().isAllowPublic()).isFalse();
+            assertThat(consentsOf(reporter)).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void shouldKeepAReportForTheAdminsEvenWhenTheHourlyGitHubLimitIsFull() {
+        for (int i = 0; i < FilingService.HOURLY_LIMIT; i++)
+            jdbc.update(
+                    "UPDATE product_feedback_filing SET state = 'FILED', first_attempt_at = now() WHERE feedback_id = ?",
+                    report());
+        UUID id = report();
+        jdbc.update("UPDATE product_feedback_filing SET state = 'QUEUED', route = 'ADMINS' WHERE feedback_id = ?", id);
+
+        fileWhatIsDue(id);
+
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.SAVED);
+    }
+
+    @Test
+    void shouldKeepTheClosedPrivateIssueWithinReachOfErasureAfterAPromotion() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true, null);
+        filedPrivately(id);
+        jdbc.update(
+                "UPDATE product_feedback_filing SET repository = ?, repository_id = ?, installation_id = ?"
+                        + " WHERE feedback_id = ?",
+                PRIVATE_REPOSITORY.fullName(),
+                PRIVATE_REPOSITORY.id(),
+                PRIVATE_REPOSITORY.installationId(),
+                id);
+        ProductFeedbackFiling filing = filings.findById(id).orElseThrow();
+        filing.keepPredecessor();
+        filing.setRepository(PUBLIC_REPOSITORY.fullName());
+        filing.setRepositoryId(PUBLIC_REPOSITORY.id());
+        filing.setRoute(FilingRoute.PUBLIC);
+        filing.setIssueNumber(44L);
+        filings.save(filing);
+
+        feedbackErasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+
+        assertThat(jdbc.queryForList(
+                        "SELECT issue_number FROM product_feedback_cleanup WHERE marker = ? ORDER BY issue_number",
+                        Long.class,
+                        id))
+                .containsExactly(12L, 44L);
+    }
+
+    @Test
+    void shouldKeepThePageOffEveryPublicRouteWhenNothingWasTicked() {
+        UUID id = send(newReporter(), false, "/w/$workspaceSlug/activity");
+
+        routing.routeAnswered();
+
+        ProductFeedbackFiling routed = filings.findById(id).orElseThrow();
+        assertThat(routed.getRoute()).isEqualTo(FilingRoute.PRIVATE);
+        assertThat(routed.getRepository()).isEqualTo(PRIVATE_REPOSITORY.fullName());
+    }
+
+    @Test
+    void shouldShowAPrivateIssueOnlyToAnInstanceAdmin() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, false, null);
+        filedPrivately(id);
+        long account = Objects.requireNonNull(reporter.getId());
+
+        assertThat(reports.mine(account, false).getFirst().issueUrl()).isNull();
+        assertThat(reports.mine(account, true).getFirst().issueUrl())
+                .isEqualTo("https://github.com/acme/feedback-private/issues/12");
+    }
+
+    private void heldForPublic(UUID id) {
+        jdbc.update(
+                "UPDATE product_feedback_filing SET state = 'HELD', route = 'PUBLIC', reason = 'NONE', draft = ?,"
+                        + " repository = ?, repository_id = ?, repository_node_id = ?, installation_id = ?"
+                        + " WHERE feedback_id = ?",
+                routing.write(Fallback.of(ProductFeedback.Kind.BUG, "The list jumps")),
+                PUBLIC_REPOSITORY.fullName(),
+                PUBLIC_REPOSITORY.id(),
+                PUBLIC_REPOSITORY.nodeId(),
+                PUBLIC_REPOSITORY.installationId(),
+                id);
+    }
+
+    private void fileWhatIsDue(UUID id) {
+        jdbc.update(
+                "UPDATE product_feedback_filing SET next_attempt_at = ?, filed_after = ? WHERE feedback_id = ?",
+                Timestamp.from(Instant.EPOCH),
+                Timestamp.from(Instant.EPOCH),
+                id);
+        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
+        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        target.fileDue();
+        ActionTestSupport.drain(executor, jdbc);
+    }
+
+    private double refusedMoves() {
+        var counter = meters.find(ProductFeedbackMetrics.STEPS)
+                .tags("step", "transition", "outcome", "refused")
+                .counter();
+        return counter == null ? 0 : counter.count();
+    }
+
+    private void destinationIs(boolean paused, boolean hasPublic) {
+        ProductFeedbackDestination destination = destination();
+        destination.setPaused(paused);
+        destination.setPublicRepository(hasPublic ? PUBLIC_REPOSITORY.fullName() : null);
+        destinationRows.save(destination);
+    }
+
+    /** A person's action that does not fit the state is refused: the row must simply stay as it was. */
+    private static boolean done(Runnable action) {
+        try {
+            action.run();
+            return true;
+        } catch (ResponseStatusException refused) {
+            return false;
+        }
+    }
+
+    /** Real services, a seeded GitHub that refuses and loses answers, and the promises {@code FilingLifecycle} makes. */
+    @Test
+    void shouldKeepEveryPromiseThroughRandomEventSequences() {
+        jdbc.update("DELETE FROM product_feedback");
+        var random = new Random(20261107L);
+        var written = new ArrayList<ProductFeedbackIssues.Repository>();
+        var found = new ArrayList<ProductFeedbackIssues.Issue>();
+        when(issues.isPrivate(any()))
+                .thenAnswer(call -> Optional.of(
+                        call.<ProductFeedbackIssues.Repository>getArgument(0).isPrivate()));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        when(issues.create(any(), anyString(), anyString(), any())).thenAnswer(call -> {
+            int outcome = random.nextInt(4);
+            if (outcome == 0) throw new ProductFeedbackIssues.Refused("refused");
+            ProductFeedbackIssues.Repository repository = call.getArgument(0);
+            var issue = new ProductFeedbackIssues.Issue(
+                    written.size() + 1L,
+                    "I_" + written.size(),
+                    "https://github.com/" + repository.fullName() + "/issues/1");
+            written.add(repository);
+            found.add(issue);
+            if (outcome == 1) throw new ProductFeedbackIssues.Unknown("answer lost", null);
+            return issue;
+        });
+        when(issues.findByMarker(any(), anyString(), any()))
+                .thenAnswer(call -> found.stream().findFirst());
+        var statesSeen = EnumSet.noneOf(FilingState.class);
+        double refusedBefore = refusedMoves();
+        for (int sequence = 0; sequence < 40; sequence++) {
+            written.clear();
+            found.clear();
+            destinationIs(false, true);
+            Account reporter = newReporter();
+            long account = Objects.requireNonNull(reporter.getId());
+            boolean ticked = random.nextBoolean();
+            UUID id = send(reporter, ticked, null);
+            if (ticked) heldForPublic(id);
+            boolean mayBePublic = ticked;
+            boolean paused = false;
+            boolean hasPublic = true;
+            for (int step = 0; step < 14; step++) {
+                switch (random.nextInt(8)) {
+                    case 0 -> routing.routeAnswered();
+                    case 1 -> fileWhatIsDue(id);
+                    case 2 -> {
+                        // Once kept private, a report gets no public issue unless the person allows it again.
+                        if (done(() -> reports.keepPrivate(account, id)) && written.isEmpty()) mayBePublic = false;
+                    }
+                    case 3 -> {
+                        boolean allow = random.nextBoolean();
+                        try {
+                            reports.allowPublic(account, id, allow);
+                            mayBePublic |= allow;
+                        } catch (ResponseStatusException refused) {
+                            assertThat(filings.findById(id)).isPresent();
+                        }
+                    }
+                    case 4 -> {
+                        paused = !paused;
+                        destinationIs(paused, hasPublic);
+                    }
+                    case 5 -> {
+                        hasPublic = !hasPublic;
+                        destinationIs(paused, hasPublic);
+                    }
+                    case 6 -> filing.retry(id);
+                    default -> done(() -> filing.fileSaved(id, Objects.requireNonNull(admin.getId())));
+                }
+                ProductFeedbackFiling row = filings.findById(id).orElseThrow();
+                statesSeen.add(row.getState());
+                String at = "sequence " + sequence + ", step " + step + ", state " + row.getState();
+                assertThat(written).as("No report has two issues: %s", at).hasSizeLessThanOrEqualTo(1);
+                if (!mayBePublic)
+                    assertThat(written)
+                            .as("No private report is public: %s", at)
+                            .allMatch(ProductFeedbackIssues.Repository::isPrivate);
+                if (row.getState() == FilingState.FILED) {
+                    assertThat(row.getIssueNumber()).as(at).isNotNull();
+                    assertThat(written).as(at).hasSize(1);
+                }
+            }
+            feedbackErasure.eraseAccount(account);
+            assertThat(filings.findById(id)).as("Erasure wins from any state").isEmpty();
+        }
+        assertThat(statesSeen)
+                .as("The sequences reached every place a report can wait")
+                .contains(
+                        FilingState.HELD,
+                        FilingState.QUEUED,
+                        FilingState.FILED,
+                        FilingState.SAVED,
+                        FilingState.STOPPED);
+        verify(issues, atLeastOnce()).findByMarker(any(), anyString(), any());
+        assertThat(refusedMoves()).as("No sweeper hit a move the table refuses").isEqualTo(refusedBefore);
+    }
+
+    /** A saved report that may go public, waiting for its draft. */
+    private UUID report() {
+        return feedbackService
+                .add(
+                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", null, true),
+                        // A new account for each report: an account can send one report per minute.
+                        Objects.requireNonNull(newReporter().getId()),
+                        null,
+                        false)
+                .id();
+    }
+
+    private Account newReporter() {
+        Account account = new Account("Trust gate reporter");
+        account.setPrimaryEmail(UUID.randomUUID() + "@hephaestus.test");
+        account.setPrimaryEmailVerifiedAt(Instant.now());
+        return accounts.save(account);
+    }
+}

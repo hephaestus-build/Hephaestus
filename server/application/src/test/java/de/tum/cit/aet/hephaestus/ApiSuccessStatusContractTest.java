@@ -9,10 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import de.tum.cit.aet.hephaestus.core.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExport;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportService;
-import de.tum.cit.aet.hephaestus.core.auth.web.AccountExportController;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.web.AccountExportController;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.core.web.PublicApiUrls;
 import java.net.URI;
 import java.nio.file.Files;

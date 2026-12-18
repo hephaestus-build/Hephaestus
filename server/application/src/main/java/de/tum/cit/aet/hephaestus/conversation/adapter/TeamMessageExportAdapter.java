@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.conversation.TeamMessageExportRepository;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.util.List;

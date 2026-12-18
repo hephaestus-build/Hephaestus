@@ -28,8 +28,8 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
             AND i.teamKey='' AND i.providerId=u.provider.id AND i.providerUserKey=CAST(u.nativeId AS string))
         WHERE m.workspace.id=:workspaceId
           AND (CAST(:query AS string) IS NULL OR (a.status NOT IN (
-              de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING,
-              de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED)
+              de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.DELETING,
+              de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.DELETED)
             AND (LOCATE(LOWER(CAST(:query AS string)),LOWER(a.displayName))>0
               OR LOCATE(LOWER(CAST(:query AS string)),LOWER(u.login))>0
               OR LOCATE(LOWER(CAST(:query AS string)),LOWER(u.name))>0)))
