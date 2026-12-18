@@ -7,15 +7,18 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -44,20 +47,42 @@ public class ElevationRefusingRoutes {
         this.handlerMapping = handlerMapping;
     }
 
-    /** Whether the annotation-mapped handler of the request refuses elevation. A request with no such handler does not. */
+    /**
+     * Whether the request's route refuses elevation. A request that no route of its path takes, for its method or media
+     * type, answers like the path's routes: refused when every one of them refuses. A path with no route does not.
+     */
     public boolean refuse(HttpServletRequest request) {
         RequestMappingHandlerMapping mapping = handlerMapping.getIfAvailable();
         if (mapping == null) return false;
         // The lookup writes its match into request attributes. The dispatcher makes its own lookup later, so this one
         // keeps them to itself.
         var lookup = new LocalAttributes(request);
+        ServletRequestPathUtils.parseAndCache(lookup);
+        HandlerMethod route = route(mapping, lookup);
+        if (route != null) return refuses(route);
+        List<HandlerMethod> onPath = mapping.getHandlerMethods().entrySet().stream()
+                .filter(mapped -> {
+                    var patterns = mapped.getKey().getPathPatternsCondition();
+                    return patterns != null && patterns.getMatchingCondition(lookup) != null;
+                })
+                .map(Map.Entry::getValue)
+                .toList();
+        return !onPath.isEmpty() && onPath.stream().allMatch(ElevationRefusingRoutes::refuses);
+    }
+
+    /** The route that takes the request, or null when none takes its method or media type. */
+    private static @Nullable HandlerMethod route(RequestMappingHandlerMapping mapping, HttpServletRequest request) {
         try {
-            ServletRequestPathUtils.parseAndCache(lookup);
-            HandlerExecutionChain chain = mapping.getHandler(lookup);
-            return chain != null && chain.getHandler() instanceof HandlerMethod handler && refuses(handler);
-        } catch (Exception noMatch) {
-            // No method, media type or parameter matched: the dispatcher answers that request as it does today.
-            return false;
+            HandlerExecutionChain chain = mapping.getHandler(request);
+            // Spring answers an OPTIONS request that no route maps with a handler of its own, which declares no route.
+            return chain != null
+                            && chain.getHandler() instanceof HandlerMethod handler
+                            && AnnotatedElementUtils.hasAnnotation(handler.getMethod(), RequestMapping.class)
+                    ? handler
+                    : null;
+        } catch (Exception noRouteForMethodOrMediaType) {
+            // The dispatcher refuses this request as it would any other, so the routes of its path decide.
+            return null;
         }
     }
 
