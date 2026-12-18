@@ -29,8 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * An adoption admits the installation's account and then provisions its workspace, which takes the copy fence. An
  * erasure of the same person takes the copy fence and then the account's identity lock. The adoption must take them in
- * the same order, or the two deadlock (#6190). An organization's adoption locks its workspace before provisioning takes
- * the copy fence, so its admission takes the copy fence too.
+ * the same order, or the two deadlock (#6190). An organization's adoption takes the copy fence at its admission too.
  */
 class GitHubInstallationAdmissionLockOrderIntegrationTest extends BaseIntegrationTest {
 

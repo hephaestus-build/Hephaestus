@@ -219,8 +219,10 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 erasureBackend.set(backend());
                 personData.requestErasure(request, administratorId, true, false);
             })));
-            awaitASessionBlockedBy(writerBackend.get(), erasure);
+            awaitBlockedBy(erasureBackend, writerBackend.get(), erasure);
+            AtomicInteger syncBackend = new AtomicInteger();
             Future<Throwable> sync = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+                syncBackend.set(backend());
                 var held = providerSyncLocks
                         .lockUsers(fixture.workspace().getId(), List.of(administratorUserId, fixture.userId()))
                         .orElseThrow();
@@ -228,7 +230,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                         held, administratorUserId, Membership.WorkspaceRole.MEMBER);
                 workspaceMembershipService.applyProviderGrant(held, fixture.userId(), Membership.WorkspaceRole.MEMBER);
             })));
-            awaitASessionBlockedBy(erasureBackend.get(), sync);
+            awaitBlockedBy(syncBackend, erasureBackend.get(), sync);
             release.countDown();
             writer.get(30, SECONDS);
 
@@ -250,6 +252,50 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                         .getLeftAt())
                 .as("the sync that waited for the erasure lets the erased person depart")
                 .isNotNull();
+    }
+
+    /**
+     * A sync writes only the people whose keys it holds. A member listed after the sync chose whom to hold keeps their
+     * grant, and a new person listed then is not added: the next sync decides both.
+     */
+    @Test
+    void shouldLeaveThePeopleThatAProviderSyncDidNotHold() {
+        var fixture = memberFixture();
+        long newcomer = Objects.requireNonNull(
+                persistUser("unheld-" + UUID.randomUUID().toString().substring(0, 8))
+                        .getId());
+        Integer before = memberCount(fixture);
+
+        int added = Objects.requireNonNull(transactions.execute(status -> {
+            var sync = new ProviderSync(
+                    workspaceRepository
+                            .findByIdForUpdate(fixture.workspace().getId())
+                            .orElseThrow(),
+                    Set.of());
+            workspaceMembershipService.syncWorkspaceMembers(
+                    sync,
+                    Map.of(
+                            fixture.userId(),
+                            Membership.WorkspaceRole.ADMIN,
+                            newcomer,
+                            Membership.WorkspaceRole.MEMBER));
+            return workspaceMembershipService.ensureMemberships(sync, Set.of(newcomer));
+        }));
+
+        assertThat(added).isZero();
+        var member = workspaceMembershipRepository
+                .findByWorkspace_IdAndId_AccountId(fixture.workspace().getId(), fixture.accountId())
+                .orElseThrow();
+        assertThat(member.getRole()).isEqualTo(Membership.WorkspaceRole.MEMBER);
+        assertThat(member.getLeftAt()).isNull();
+        assertThat(memberCount(fixture)).as("no newcomer").isEqualTo(before);
+    }
+
+    private @Nullable Integer memberCount(MemberFixture fixture) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM membership WHERE workspace_id = ?",
+                Integer.class,
+                fixture.workspace().getId());
     }
 
     private record MemberFixture(Workspace workspace, long userId, long accountId) {}
@@ -348,6 +394,22 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
             Thread.sleep(20); // NOPMD - poll interval of a bounded wait
         }
         throw new AssertionError("The second writer never waited on the first writer's lock");
+    }
+
+    /** Waits until the session that {@code waiter} names waits for the session {@code blocker}. */
+    private void awaitBlockedBy(AtomicInteger waiter, int blocker, Future<Throwable> contender)
+            throws InterruptedException {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(30));
+        while (Instant.now().isBefore(deadline)) {
+            assertThat(contender.isDone())
+                    .as("the contender must wait for the lock")
+                    .isFalse();
+            if (waiter.get() != 0
+                    && Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, blocker, waiter.get()))) return;
+            Thread.sleep(20); // NOPMD - poll interval of a bounded wait
+        }
+        throw new AssertionError("The contender never waited for the expected session");
     }
 
     private int backend() {

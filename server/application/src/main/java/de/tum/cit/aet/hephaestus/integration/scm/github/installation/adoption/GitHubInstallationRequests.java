@@ -78,7 +78,7 @@ public class GitHubInstallationRequests {
 
     private boolean record(
             long installationId, @Nullable Long accountId, String accountLogin, GitHubInstallationAccountKind kind) {
-        if (!admit(accountId, kind)) {
+        if (!admitAccount(accountId, kind)) {
             log.info("Skipped installation record: reason=accountNotAdmitted, installationId={}", installationId);
             return false;
         }
@@ -87,13 +87,18 @@ public class GitHubInstallationRequests {
     }
 
     /**
-     * Holds the copy fence, and for a personal account its person-data write fence, until the caller's transaction
-     * ends. Hold them before the record or a workspace is written or locked, in the order that erasure takes them: the
-     * copy fence first, because an adoption's provisioning takes it after it locks the workspace, and then the
-     * account's own fence (#6190).
+     * Admits an adoption: holds the copy fence, and for a personal account its person-data write fence, until the
+     * caller's transaction ends. An erasure takes the copy fence and then the account's fence, and provisioning takes
+     * the copy fence later in the adoption, so the adoption takes it first (#6190). A record without an adoption takes
+     * no copy fence, so it does not wait for an erasure's whole pass.
      */
     boolean admit(@Nullable Long accountId, GitHubInstallationAccountKind kind) {
         copies.holdForCapture();
+        return admitAccount(accountId, kind);
+    }
+
+    /** Holds a personal account's person-data write fence until the caller's transaction ends. */
+    private boolean admitAccount(@Nullable Long accountId, GitHubInstallationAccountKind kind) {
         if (kind == GitHubInstallationAccountKind.ORGANIZATION) {
             return true;
         }
