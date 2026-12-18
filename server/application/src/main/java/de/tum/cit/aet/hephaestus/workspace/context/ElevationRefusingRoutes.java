@@ -30,12 +30,11 @@ import org.springframework.web.util.ServletRequestPathUtils;
 public class ElevationRefusingRoutes {
 
     /**
-     * The authorization expressions that refuse elevation: {@code WorkspaceAccessService#isMemberWithoutElevation} and
-     * {@code #isAdminWithoutElevation}, as routes declare them directly or through
-     * {@code RequireWorkspaceAdminMembership}.
+     * The authorization of a member-only route, {@code WorkspaceAccessService#isMemberWithoutElevation}. A staff read
+     * with {@code RequireWorkspaceAdminMembership} is not one: elevation opens the workspace's administration, so that
+     * read refuses an elevated admin with 403, as it refuses a plain member.
      */
-    private static final Set<String> REFUSING =
-            Set.of("@workspaceSecure.isMemberWithoutElevation()", "@workspaceSecure.isAdminWithoutElevation()");
+    private static final String MEMBER_ONLY = "@workspaceSecure.isMemberWithoutElevation()";
 
     // The mapping is built after the servlet filters, and it is read only when an instance admin would be elevated.
     private final ObjectProvider<RequestMappingHandlerMapping> handlerMapping;
@@ -66,7 +65,7 @@ public class ElevationRefusingRoutes {
     static boolean refuses(HandlerMethod handler) {
         String expression = expression(handler.getMethod());
         if (expression == null) expression = expression(handler.getBeanType());
-        return expression != null && REFUSING.contains(expression);
+        return MEMBER_ONLY.equals(expression);
     }
 
     private static @Nullable String expression(AnnotatedElement element) {

@@ -24,6 +24,9 @@ class ElevationRefusingRoutesTest extends BaseUnitTest {
     static class AnyRole {
         public void read() {}
 
+        @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+        public void readOwn() {}
+
         @RequireWorkspaceAdminMembership
         public void readReviewRecords() {}
     }
@@ -41,10 +44,17 @@ class ElevationRefusingRoutesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseWhereTheMethodRequiresAnAdminMembershipOnAClassThatAcceptsElevation() {
-        assertThat(ElevationRefusingRoutes.refuses(handler(new AnyRole(), "readReviewRecords")))
+    void shouldRefuseWhereTheMethodReadsTheCallersOwnMembershipOnAClassThatAcceptsElevation() {
+        assertThat(ElevationRefusingRoutes.refuses(handler(new AnyRole(), "readOwn")))
                 .isTrue();
         assertThat(ElevationRefusingRoutes.refuses(handler(new AnyRole(), "read")))
+                .isFalse();
+    }
+
+    /** A staff read answers an elevated admin with 403, like a plain member, so the filter leaves it to the route. */
+    @Test
+    void shouldLeaveAStaffReadOfReviewRecordsToTheRoute() {
+        assertThat(ElevationRefusingRoutes.refuses(handler(new AnyRole(), "readReviewRecords")))
                 .isFalse();
     }
 

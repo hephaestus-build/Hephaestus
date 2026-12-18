@@ -159,7 +159,7 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
     private static boolean refusesElevation(HandlerMethod handler) {
         String expression = expression(handler.getMethod());
         if (expression == null) expression = expression(handler.getBeanType());
-        return expression != null && expression.contains("WithoutElevation()");
+        return "@workspaceSecure.isMemberWithoutElevation()".equals(expression);
     }
 
     private static @Nullable String expression(AnnotatedElement element) {
