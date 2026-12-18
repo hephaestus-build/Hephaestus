@@ -303,13 +303,9 @@ void test("a change is judged against its committed advisory snapshot, and a rel
 	}
 });
 
-void test("a new advisory snapshot judges every image and the whole tree before it merges", () => {
-	for (const filter of [
-		"docker-config",
-		"release-images",
-		"security-config",
-		"advisory-snapshot",
-	]) {
+void test("a new advisory snapshot judges the whole tree and the pinned upstream images before it merges", () => {
+	// ci-image-set.test.ts owns the images that this repository builds.
+	for (const filter of ["release-images", "security-config", "advisory-snapshot"]) {
 		assert.match(
 			pathFilter(cicd, filter),
 			/^\s+- 'security\/advisory-database\.json'$/mu,
@@ -328,23 +324,6 @@ void test("a new advisory snapshot judges every image and the whole tree before 
 			expected,
 		);
 	}
-	for (const flag of ["agent", "postgres"]) {
-		assert.match(
-			String(
-				main.getIn([
-					"jobs",
-					"Docker",
-					"with",
-					flag === "agent" ? "agent_images_changed" : "postgres_image_changed",
-				]),
-			),
-			/needs\.detect-changes\.outputs\.docker-config == 'true'/u,
-		);
-	}
-	assert.match(
-		String(main.getIn(["jobs", "detect-changes", "outputs", "server-image"])),
-		/steps\.filter\.outputs\.docker-config == 'true'/u,
-	);
 });
 
 function preflightDownload(): number {

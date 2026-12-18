@@ -9,6 +9,16 @@ import { parseDocument } from "yaml";
 
 import { isRecord, parseJson } from "./lib/json.ts";
 
+/** The manifest of a snapshot that is this many days old. */
+const manifest = (days: number) =>
+	JSON.stringify({
+		annotations: {
+			"org.opencontainers.image.created": new Date(Date.now() - days * 86_400_000)
+				.toISOString()
+				.replace(/\.\d+Z$/u, "Z"),
+		},
+	});
+
 void test(
 	"prepares Java metadata only when requested and fails if it cannot be prepared",
 	{
@@ -253,5 +263,52 @@ void test(
 					: scenario.read;
 			assert.deepEqual(calls, [`${expected} image --timeout 90s --download-db-only`]);
 		}
+	},
+);
+
+void test(
+	"the daily rescan fails on a snapshot that is 14 days old, or whose age it cannot read",
+	{ skip: process.platform === "win32" },
+	async (context) => {
+		const workflow = parseDocument(await readFile(".github/workflows/rescan-images.yml", "utf8"));
+		const script: unknown = workflow.getIn(["jobs", "advisory-snapshot", "steps", 1, "run"]);
+		if (typeof script !== "string") {
+			throw new TypeError("The snapshot job has no executable step");
+		}
+		const directory = await mkdtemp(path.join(tmpdir(), "snapshot-age-"));
+		context.after(async () => rm(directory, { recursive: true, force: true }));
+		await writeFile(
+			path.join(directory, "docker"),
+			`#!/bin/sh
+printf '%s' "$*" > "$CALLS"
+printf '%s' "$MANIFEST"
+exit "$INSPECT_EXIT"
+`,
+			{ mode: 0o755 },
+		);
+		const calls = path.join(directory, "calls");
+		const check = (answer: string, exit = "0"): SpawnSyncReturns<string> =>
+			spawnSync("bash", ["-c", script], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+					CALLS: calls,
+					INSPECT_EXIT: exit,
+					MANIFEST: answer,
+				},
+			});
+		assert.equal(check(manifest(13.9)).status, 0);
+		const pin = parseJson(await readFile("security/advisory-database.json", "utf8"));
+		assert.ok(isRecord(pin));
+		assert.equal(
+			await readFile(calls, "utf8"),
+			`buildx imagetools inspect ${String(pin.repository)}@${String(pin.digest)} --raw`,
+		);
+		const old = check(manifest(14.1));
+		assert.equal(old.status, 1);
+		assert.match(old.stdout, /::error .*14 days old.*Renovate/u);
+		assert.notEqual(check("{}").status, 0);
+		assert.notEqual(check(manifest(1), "1").status, 0);
 	},
 );

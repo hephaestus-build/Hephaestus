@@ -801,10 +801,35 @@ void describe("ci-contract: release", () => {
 				/uses: \.\/\.github\/actions\/download-trivy-db\n\s+with:\n\s+max-age-hours: "48"/u,
 				`${file} must refuse a stale Trivy database`,
 			);
-			// Non-negotiable 3: the release and the daily rescan judge the newest advisories, never the
-			// snapshot that pull requests and merge groups pin (ADR 0190).
-			assert.doesNotMatch(source, /database: pinned|advisory-database/u, file);
 		}
+		// Non-negotiable 3: the release and the daily rescan judge the newest advisories, never the
+		// snapshot that pull requests and merge groups pin (ADR 0190).
+		for (const file of ["release.yml", "rescan-images.yml"]) {
+			const workflow = parseDocument(await readFile(`.github/workflows/${file}`, "utf8"));
+			const jobs = workflow.get("jobs");
+			assert.ok(isMap(jobs));
+			let downloads = 0;
+			for (const { key, value } of jobs.items) {
+				const steps = isMap(value) ? value.get("steps") : undefined;
+				for (const each of isSeq(steps) ? steps.items : []) {
+					if (isMap(each) && each.get("uses") === "./.github/actions/download-trivy-db") {
+						downloads += 1;
+						assert.equal(each.getIn(["with", "database"]), undefined, `${file} ${String(key)}`);
+					}
+				}
+			}
+			assert.ok(downloads > 0, `${file} downloads the database`);
+		}
+		const download = parseDocument(
+			await readFile(".github/actions/download-trivy-db/action.yml", "utf8"),
+		);
+		assert.equal(download.getIn(["inputs", "database", "default"]), "newest");
+		assert.match(
+			String(
+				namedStep(download, ["runs"], "Download the Trivy database").getIn(["env", "DATABASE"]),
+			),
+			/^\$\{\{ inputs\.database \}\}$/u,
+		);
 	});
 
 	void test("informational dependency reporting cannot delay required CI or release", async () => {

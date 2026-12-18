@@ -667,6 +667,38 @@ void test("a job that installs every image runs exactly when its event needs it 
 	]);
 });
 
+void test("a new advisory snapshot builds every image on both platforms before it merges, and none after", () => {
+	const paths = ["security/advisory-database.json"];
+	const snapshot = (event: string, overrides: Partial<Case> = {}) => {
+		const { built, needs } = run({
+			event,
+			paths,
+			filters: filterOutputs(paths),
+			aliasBase: "0123abc",
+			images: "false",
+			releaseCandidate: "false",
+			...NO_QUEUE,
+			preflight: "false",
+			skip: "",
+			...overrides,
+		});
+		return { built, platforms: needs["detect-changes"]?.outputs?.platforms };
+	};
+	const everyImage = {
+		built: { server: true, agent: true, postgres: true },
+		platforms: '["linux/amd64","linux/arm64"]',
+	};
+	const noImage = { server: false, agent: false, postgres: false };
+	// The label is absent, as on Renovate's pull request.
+	assert.deepEqual(snapshot("pull_request"), everyImage);
+	assert.deepEqual(snapshot("merge_group"), everyImage);
+	assert.deepEqual(snapshot("pull_request", { skip: "draft" }).built, noImage);
+	assert.deepEqual(
+		snapshot("push", { aliasBase: "", images: "", queueImages: ALL_IMAGES }).built,
+		noImage,
+	);
+});
+
 void test("a docs-only eviction dispatch still has every image and its packaged server", () => {
 	const paths = ["docs/user/index.mdx"];
 	const entry: Case = {

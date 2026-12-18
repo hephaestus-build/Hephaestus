@@ -116,8 +116,9 @@ jobs:
       # alone, so a push to it does not pay for arm64. Every other event builds both, so the merge
       # group finds an arm64 failure once per merge, before main. The Version PR builds both too:
       # its preflight evidences each image on both platforms, and the vulnerability policy's match
-      # key includes the platform, so an arm64-only finding must be found before the release.
-      platforms: ${{ github.event_name == 'pull_request' && steps.release_candidate.outputs.release-candidate != 'true' && '["linux/amd64"]' || '["linux/amd64","linux/arm64"]' }}
+      # key includes the platform, so an arm64-only finding must be found before the release. A new
+      # advisory snapshot builds both for the same key: its pull request records each exception.
+      platforms: ${{ github.event_name == 'pull_request' && steps.release_candidate.outputs.release-candidate != 'true' && steps.filter.outputs.advisory-snapshot != 'true' && '["linux/amd64"]' || '["linux/amd64","linux/arm64"]' }}
       # The successful merge-queue run of a default-branch push's exact commit, whose images the push
       # reuses instead of rebuilding; empty after a direct push, which builds every image.
       queue-run: ${{ steps.queue_run.outputs.run-id }}
@@ -131,8 +132,9 @@ jobs:
       alias-base: ${{ steps.alias_base.outputs.commit }}
       # A release candidate publishes its complete image set under its own commit identity.
       # Ordinary PRs can reuse unchanged images when their base has published artifacts. A merge
-      # group aliases nothing, so one that runs the Kubernetes legs builds every image they install.
-      all-images: ${{ steps.alias_base.outputs.commit == '' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event_name == 'merge_group' && (steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.sandbox-qualification == 'true' || steps.filter.outputs.release-evidence == 'true')) }}
+      # group aliases nothing, so one that runs the Kubernetes legs builds every image they install. A
+      # new advisory snapshot judges every image before it merges; the push after it changes no image.
+      all-images: ${{ steps.alias_base.outputs.commit == '' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event_name == 'merge_group' && (steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.sandbox-qualification == 'true' || steps.filter.outputs.release-evidence == 'true')) || (github.event_name != 'push' && steps.filter.outputs.advisory-snapshot == 'true') }}
       # A push and a dispatch validate a commit whole; a pull request and a merge group are each a
       # diff. A merge group's diff starts where the group leaves main (the `group_base` step), so it
       # covers every pull request the group would merge.
@@ -164,9 +166,9 @@ jobs:
       # except on a draft.
       head-images: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.sandbox-qualification == 'true'))) }}
       # Whether this run builds images at all: every event except a pull request, unless that pull
-      # request is a release candidate or needs head images. The merge group builds every other
-      # changed image before it lands. ci-cd.mdx § The `ci:images` label.
-      images: ${{ github.event_name != 'pull_request' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.sandbox-qualification == 'true')))) }}
+      # request is a release candidate, needs head images or moves the advisory snapshot. The merge
+      # group builds every other changed image before it lands. ci-cd.mdx § The `ci:images` label.
+      images: ${{ github.event_name != 'pull_request' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.sandbox-qualification == 'true' || steps.filter.outputs.advisory-snapshot == 'true')))) }}
       # A head that only moved `next/` migrations to later names after the last green head of this pull
       # request (scripts/detect-rename-only.ts). It runs Security, which holds the order guard, the server
       # package and the Generated API replay; the rest of the fast tier is reduced, not empty.
@@ -483,6 +485,7 @@ jobs:
               # test:tooling validates every committed exception and plans the scan subjects from these.
               - 'security/vulnerability-policy.json'
               - 'security/release-images.json'
+              - 'security/advisory-database.json'
               # gate:dependency-baseline finds every pnpm lockfile by name.
               - '**/pnpm-lock.yaml'
               - 'docker/agents/**'
@@ -970,8 +973,6 @@ jobs:
             docker-config:
               - '.github/workflows/reusable-docker-build.yml'
               - 'docker/docker-bake.hcl'
-              # A new snapshot judges every image again, so its bump carries the dispositions it needs.
-              - 'security/advisory-database.json'
             advisory-snapshot:
               - 'security/advisory-database.json'
             # The scan's runner preparation and the server's own scans change no image, so they build
@@ -1977,6 +1978,14 @@ jobs:
           # A skipped startup check is a missing verdict for a merge group that changes the server image.
           if [[ "${{ needs.detect-changes.outputs.queue-server-image == 'true' && needs.Server-image.result != 'success' }}" == "true" ]]; then
             echo "This merge group changes the server image and requires a successful startup check; it was '${{ needs.Server-image.result }}'."
+            echo "status=failure" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+          # A skipped image build leaves a new advisory snapshot without its verdict on our images. A run
+          # that builds none (a draft, a light layer, a fork) skips it on purpose.
+          if [[ "${{ needs.detect-changes.outputs.advisory-snapshot == 'true' && needs.detect-changes.outputs.images == 'true' && needs.detect-changes.outputs.draft != 'true' && needs.detect-changes.outputs.should_skip != 'true' && needs.Docker.result != 'success' }}" == "true" ]]; then
+            echo "A new advisory snapshot requires a successful build and scan of every image; it was '${{ needs.Docker.result }}'."
             echo "status=failure" >> $GITHUB_OUTPUT
             exit 1
           fi

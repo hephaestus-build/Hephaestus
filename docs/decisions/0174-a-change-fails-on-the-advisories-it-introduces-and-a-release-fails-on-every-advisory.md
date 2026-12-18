@@ -72,4 +72,5 @@ The real constraint: a known, fixable vulnerability must not ship in a release, 
 The revisit trigger "A new advisory in an image that a merge group rebuilds blocks the queue" fired.
 [ADR 0190](0190-a-change-is-judged-against-the-advisory-snapshot-that-it-pins-and-a-release-against-the-newest-advisories.md) makes a pull request and a merge group read the advisory snapshot that the commit pins.
 The last consequence above now applies only to the bump pull request of that snapshot.
+The 7-day bound of decision 2 counts for a change only when its snapshot knows the advisory.
 Decision 4 does not change: the Version PR and the release read the newest database.
