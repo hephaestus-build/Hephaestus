@@ -169,6 +169,29 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
         assertThat(state(kept.versionId())).isEqualTo("AVAILABLE");
     }
 
+    /**
+     * The setting no longer decides a withdrawal, so the other gates must still refuse while team mentoring is off: a
+     * blocked account at the write fence, and a suspended workspace at its lock. The service is called directly, past
+     * the filters that answer first over HTTP.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"blocked account", "suspended workspace"})
+    void shouldStillRefuseAndChangeNothingWhileTeamMentoringIsOff(String refusal) {
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", id(course));
+        switch (refusal) {
+            case "blocked account" -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", classmate);
+            case "suspended workspace" ->
+                jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", id(course));
+            default -> throw new IllegalArgumentException(refusal);
+        }
+
+        assertThatThrownBy(() -> withdrawals.withdraw(id(course), team, version.versionId(), classmate))
+                .isInstanceOf(EntityNotFoundException.class);
+
+        assertUnchanged();
+        assertThat(recorded(version.versionId())).isZero();
+    }
+
     /** Each of these reads the same, so a guessed id tells nothing. */
     @ParameterizedTest
     @ValueSource(

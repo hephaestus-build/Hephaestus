@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-A current member of a team project can now withdraw a version of the team's work while the team mentor is off in the workspace, as they can while it is on. Before, the withdrawal answered as for a version that does not exist. The team's work stays the team's to take back, whatever the setting.
+While the team mentor is off in a workspace, the API now accepts a current team member's withdrawal of a version of the team's work, as it does while the team mentor is on. Before, it answered as for a version that does not exist. The team's project review page, where members withdraw a version in the app, stays hidden while the team mentor is off.
