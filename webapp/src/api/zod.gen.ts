@@ -1681,6 +1681,13 @@ export const zHostPairingApprovalRequest = z.object({
 });
 
 /**
+ * A pairing request that the member has not approved yet. Waiting is no error
+ */
+export const zHostPairingPending = z.object({
+	status: z.enum(["PENDING"]),
+});
+
+/**
  * The account that the approval page showed
  */
 export const zHostPairingRefusalRequest = z.object({

@@ -81,7 +81,6 @@
   "problem.oauth-callback-failed": "We could not finish signing you in. Try again.",
   "problem.outline-rate-limited": "Outline is limiting requests. Wait, then try again.",
   "problem.outline-unreachable": "We could not reach Outline. Try again.",
-  "problem.pairing-pending": "Approve this request in Hephaestus to connect your editor.",
   "problem.pairing-unavailable": "This request is no longer waiting. Start a new connection in your editor.",
   "problem.passkey-required": "Verify with your passkey to continue.",
   "problem.request-key-reused": "This request already submitted other work. Start a new submission.",

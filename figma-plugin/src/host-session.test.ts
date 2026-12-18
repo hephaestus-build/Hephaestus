@@ -1554,10 +1554,7 @@ await test("pairing uses S256, polls and stores the grant, then sign-out ends it
 		assert.equal(createHash("sha256").update(body.codeVerifier).digest("base64url"), challenge);
 		redeems += 1;
 		if (redeems === 1) {
-			return Response.json(
-				{ type: "https://example.test/problems#pairing-pending" },
-				{ status: 409 },
-			);
+			return Response.json({ status: "PENDING" }, { status: 202 });
 		}
 		if (redeems === 2) {
 			return Response.json(

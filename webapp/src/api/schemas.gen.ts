@@ -6089,6 +6089,18 @@ export const HostPairingApprovalRequestSchema = {
 	required: ["expectedAccountId", "userCode"],
 } as const;
 
+export const HostPairingPendingSchema = {
+	type: "object",
+	description: "A pairing request that the member has not approved yet. Waiting is no error",
+	properties: {
+		status: {
+			type: "string",
+			enum: ["PENDING"],
+		},
+	},
+	required: ["status"],
+} as const;
+
 export const HostPairingRefusalRequestSchema = {
 	type: "object",
 	description: "The account that the approval page showed",
@@ -12275,7 +12287,6 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
-		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-pending",
 		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
