@@ -51,12 +51,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class TableOwnershipArchTest extends HephaestusArchitectureTest {
     private static final Path SOURCES = Path.of("src/main/java");
     /**
-     * Named exceptions for split reads only. Released Java migrations must operate on the whole schema as it stood at
-     * that point in time. {@code SystemSecretSealingChange} reads {@code jwt_signing_key} and {@code login_provider},
-     * which the split gave to Accounts, so those reads skip the split baseline. Its other reads stay in the legacy
-     * baseline. Each named class must stay a {@code CustomChange} with at least one split read.
+     * Named exceptions for split reads only: a migration class and each table that it may read. Released Java
+     * migrations must operate on the whole schema as it stood at that point in time, and the split gave these tables to
+     * Accounts. Every other read stays in a baseline. Each class must stay a {@code CustomChange} that reads each
+     * table listed for it.
      */
-    private static final Set<String> SPLIT_MIGRATIONS = Set.of(SystemSecretSealingChange.class.getName());
+    private static final Map<String, Set<String>> SPLIT_MIGRATION_READS =
+            Map.of(SystemSecretSealingChange.class.getName(), Set.of("jwt_signing_key", "login_provider"));
 
     private static final Pattern KEYWORD =
             Pattern.compile("\\b(?:from|join|into|update|using|table)\\s+", Pattern.CASE_INSENSITIVE);
@@ -76,7 +77,7 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
         var migrations = new HashSet<String>();
         for (var module : modules) {
             for (JavaClass type : module.getBasePackage().stream().toList()) {
-                if (SPLIT_MIGRATIONS.contains(type.getName()) && type.isAssignableTo(CustomChange.class))
+                if (SPLIT_MIGRATION_READS.containsKey(type.getName()) && type.isAssignableTo(CustomChange.class))
                     migrations.add(type.getName());
                 compiled.computeIfAbsent(type.getName().replaceAll("\\$.*", ""), outer -> new ArrayList<>())
                         .addAll(annotationSql(type));
@@ -98,21 +99,23 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                         owners));
             }
         }
-        assertThat(migrations).as("Each named migration exists").containsExactlyInAnyOrderElementsOf(SPLIT_MIGRATIONS);
+        assertThat(migrations).as("Each named class is a Java migration").isEqualTo(SPLIT_MIGRATION_READS.keySet());
         assertThat(reads.stream().filter(Read::touchesMentoring).toList())
                 .as("Read a mentoring module's table only through its interface, and none of another from one")
                 .isEmpty();
         var split = new ArrayList<Read>();
         var legacy = new ArrayList<Read>();
-        var exempted = new HashSet<String>();
+        Map<String, Set<String>> exempted = new TreeMap<>();
         for (Read read : reads) {
-            if (migrations.contains(read.type()) && read.exposedBySplit()) exempted.add(read.type());
+            if (read.exposedBySplit()
+                    && SPLIT_MIGRATION_READS.getOrDefault(read.type(), Set.of()).contains(read.table()))
+                exempted.computeIfAbsent(read.type(), type -> new HashSet<>()).add(read.table());
             else if (read.exposedBySplit()) split.add(read);
             else legacy.add(read);
         }
         assertThat(exempted)
-                .as("Each named migration reads a table that the split moved")
-                .isEqualTo(migrations);
+                .as("Each named migration reads each table listed for it")
+                .isEqualTo(SPLIT_MIGRATION_READS);
         LegacyBoundaryBaseline.assertMatches("split-native-table-reads", counted(split));
         LegacyBoundaryBaseline.assertMatches("legacy-native-table-reads", counted(legacy));
     }

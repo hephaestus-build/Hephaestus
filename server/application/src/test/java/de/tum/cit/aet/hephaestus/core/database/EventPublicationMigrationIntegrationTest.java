@@ -213,7 +213,8 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                         new Identity("prefix." + old, moved + ".on(" + moved + "," + moved + ")")),
                 new Change(new Identity(old, "stable"), new Identity(moved, "stable")),
                 new Change(new Identity(old + "Extra", old), new Identity(old + "Extra", moved)),
-                // Two moved names around one that stays: the aggregate must keep the order of the parts both ways.
+                // An unmoved name between two moved ones must stay whole, and the rollback must restore the mixed ID.
+                // PilotPublicationChangelogTest owns the order of the parts.
                 new Change(
                         new Identity(old, method(change.before()) + "(" + UNMOVED + "," + old + ")"),
                         new Identity(moved, method(change.after()) + "(" + UNMOVED + "," + moved + ")")));

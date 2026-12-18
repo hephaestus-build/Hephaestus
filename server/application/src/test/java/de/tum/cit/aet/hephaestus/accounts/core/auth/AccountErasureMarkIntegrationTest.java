@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.LongConsumer;
-import java.util.function.LongToIntFunction;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -170,8 +169,8 @@ class AccountErasureMarkIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveAPendingAccountChangeUnflushedWhenTheMarkRuns() {
-        Map<String, LongToIntFunction> marks =
-                Map.of("startErasure", accounts::startErasure, "startErasureOnce", accounts::startErasureOnce);
+        Map<String, LongConsumer> marks =
+                Map.of("startErasure", deletion::startErasure, "startErasureOnce", deletion::startErasureOnce);
         marks.forEach((name, mark) -> {
             long person = account("Marked by " + name, "ACTIVE", null);
             long other = account("Pending before " + name, "ACTIVE", null);
@@ -179,12 +178,16 @@ class AccountErasureMarkIntegrationTest extends BaseIntegrationTest {
             tx.executeWithoutResult(status -> {
                 accounts.findById(other).orElseThrow().setDisplayName("Pending after " + name);
 
-                assertThat(mark.applyAsInt(person)).as(name).isEqualTo(1);
+                mark.accept(person);
 
                 // JdbcTemplate reads on the transaction's connection and never flushes the persistence context.
                 // The marked row proves the connection. The pending row proves that the mark did not flush.
                 assertThat(row(person).status()).as(name).isEqualTo("DELETING");
                 assertThat(displayName(other)).as(name).isEqualTo("Pending before " + name);
+
+                // The change is still pending: a mark that clears the persistence context would lose it.
+                accounts.flush();
+                assertThat(displayName(other)).as(name).isEqualTo("Pending after " + name);
                 status.setRollbackOnly();
             });
         });
