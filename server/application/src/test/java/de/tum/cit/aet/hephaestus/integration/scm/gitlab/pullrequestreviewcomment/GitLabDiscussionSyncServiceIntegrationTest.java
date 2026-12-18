@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResp
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
-import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueSyncService;
@@ -195,8 +194,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var pr = pullRequests.findById(prId).orElseThrow();
             var author = users.findById(authorId).orElseThrow();
-            when(userService.findOrCreateUser((GitLabWebhookUser) null, providerId))
-                    .thenReturn(author);
+            when(userService.findOrCreateReportedUser(2L, providerId)).thenReturn(author);
             var context =
                     ProcessingContext.forWebhook(workspaceId, Objects.requireNonNull(pr.getRepository()), "create");
             assertThat(processor.processDiffNote(note(30, at), context)).isNotNull();
@@ -423,13 +421,13 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     private ApplicationEventPublisher correctionsReachTheApplication() {
         var publisher = mock(ApplicationEventPublisher.class);
         doAnswer(call -> {
-                    applicationEvents.publishEvent(call.getArgument(0));
+                    applicationEvents.publishEvent(call.<Object>getArgument(0));
                     return null;
                 })
                 .when(publisher)
                 .publishEvent(any(ScmDomainEvent.ReviewDeleted.class));
         doAnswer(call -> {
-                    applicationEvents.publishEvent(call.getArgument(0));
+                    applicationEvents.publishEvent(call.<Object>getArgument(0));
                     return null;
                 })
                 .when(publisher)
@@ -456,7 +454,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         createdAt.toString(),
                         "abcdef1234567890",
                         "DiffNote",
-                        null),
+                        2L),
                 null,
                 new GitLabNoteEventDTO.EmbeddedMergeRequest(
                         1L,
@@ -687,12 +685,13 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var userService = mock(GitLabUserService.class);
         when(userService.erased(providerId, 2L)).thenAnswer(call -> erased.get());
         syncDiscussion(prId, List.of(root(), reply()), people, userService, mock());
-        // As the erasure catalog leaves the root author's rows.
+        // As the erasure catalog leaves the root author's rows: a GitLab review also loses its derived ID.
         jdbc.update(
                 "UPDATE pull_request_review_comment SET author_id=NULL, body=NULL WHERE author_id=? AND provider_id=?",
                 authorId,
                 providerId);
-        jdbc.update("UPDATE pull_request_review SET author_id=NULL, body=NULL WHERE author_id=?", authorId);
+        jdbc.update(
+                "UPDATE pull_request_review SET author_id=NULL, body=NULL, native_id=-id WHERE author_id=?", authorId);
         erased.set(true);
 
         syncDiscussion(prId, List.of(root(), reply()), people, userService, mock());
