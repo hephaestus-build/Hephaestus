@@ -247,6 +247,12 @@ public class IdentityRestrictionService
         return frozenRows(FROZEN_RESULTS, resultIds);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public Set<UUID> suppressedTrialsInSnapshot(Collection<UUID> trialIds) {
+        return frozenRows(List.of("trial"), trialIds);
+    }
+
     // Joins the caller's transaction: the account export reads it under its source fence (#5622).
     @Override
     @Transactional(readOnly = true)

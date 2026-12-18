@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -50,6 +51,16 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeTrialService {
+    /**
+     * The stops of a trial that may have found an outcome before its membership was erased: admission refused a
+     * candidate, or withheld its result, or an erasure stopped the run. Every other stop describes the run, its access
+     * or its provider, never the work, so a trial that stopped for it found nothing to remove.
+     */
+    private static final Set<ReviewStopReason> OUTCOME_STOPS = EnumSet.of(
+            ReviewStopReason.EXECUTION_INCOMPLETE,
+            ReviewStopReason.RESULT_WITHHELD,
+            ReviewStopReason.PERSON_DATA_ERASED);
+
     /** The stored reasons of an admission refusal: the only withheld reasons that a team trial treats as a result. */
     private static final Set<String> CANDIDATE_REFUSALS = Arrays.stream(CandidateRefusal.values())
             .map(CandidateRefusal::wireValue)
@@ -153,7 +164,9 @@ public class PracticeTrialService {
                 : report.candidates().getFirst();
         boolean outcomeRemoved = report == null
                 && review.getStatus().isTerminal()
-                && (member == null || refusalWithheld || member.getState() == ReviewItemState.TRIED);
+                && (member == null
+                        ? mayHaveFoundAnOutcome(review.getStopReason())
+                        : refusalWithheld || member.getState() == ReviewItemState.TRIED);
         var trial = new TrialDTO(
                 review.getId(),
                 review.getStatus(),
@@ -178,6 +191,11 @@ public class PracticeTrialService {
                                 report.answersOf(assignment.getPracticeId(), review.getItemId()),
                                 version.getDefinition()));
         return new ClientTrial(withTeamRule(trial, teamWork, shown.mayRead()), candidate != null && shown.mayRead());
+    }
+
+    /** A trial that ended with no stop, or with one of {@link #OUTCOME_STOPS}, may have found an outcome. */
+    private static boolean mayHaveFoundAnOutcome(@Nullable ReviewStopReason stop) {
+        return stop == null || OUTCOME_STOPS.contains(stop);
     }
 
     /**

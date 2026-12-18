@@ -148,12 +148,11 @@ class TrialTargets {
      * must still permit the read as it permits a review result: a contributor who is blocked or restricted, a
      * repository that is no longer connected or monitored, or work marked deleted withholds it. The read is the
      * requester's own human read of an outcome, so a person's AI choice does not decide it here; {@link #mayRead}
-     * decides the detail that a model reads. A review job that an erasure froze withholds it too.
+     * decides the detail that a model reads. An erasure that froze one of the trial's review jobs withholds it
+     * too; content availability holds the freeze of the trial's report itself.
      */
     private boolean withholdsContent(long workspaceId, Review trial, List<ReviewItem> members) {
         if (!content.available(workspaceId, trial.getId())) return true;
-        // A member without a job read nothing from one, or its job is gone: an erasure that deletes a job also
-        // restricts the person, so the source check below withholds the work.
         var jobs = members.stream()
                 .map(ReviewItem::getJobId)
                 .filter(Objects::nonNull)

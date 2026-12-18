@@ -1018,6 +1018,60 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertThat(read(id).outcome()).isNotNull();
     }
 
+    /**
+     * A run that measured nothing keeps why once an erasure removed its membership: the review's own stop says that it
+     * found nothing, so no outcome reads as removed, for a member and for an admin outside the team.
+     */
+    @Test
+    void shouldKeepWhyARunMeasuredNothingOnceItsMembershipIsErased() {
+        UUID notReady = unmeasured(ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED);
+        var before = web(notReady);
+        assertThat(owner.update("DELETE FROM review_item WHERE review_id = ?", notReady))
+                .isOne();
+
+        var body = web(notReady);
+        var overMcp = mcp(notReady);
+        for (var shown : List.of(body, overMcp)) {
+            assertThat(shown.path("status").asString())
+                    .isEqualTo(before.path("status").asString());
+            assertThat(shown.path("stopReason").asString()).isEqualTo("READINESS_REFUSED");
+            assertThat(shown.path("outcomeRemoved").asBoolean(true)).isFalse();
+        }
+
+        leave();
+
+        assertThat(web(notReady)).isEqualTo(body);
+        assertThat(mcp(notReady)).isEqualTo(overMcp);
+        assertThat(body.path("status").asString()).isEqualTo("PARTIAL");
+    }
+
+    /**
+     * An erasure that froze a board trial's report withholds what the trial found after retention deleted its review
+     * job, which clears the members' job ids. The trial shows it again once the request ends.
+     */
+    @Test
+    void shouldShowNothingThatATrialFoundWhileAnErasureFreezesItsReportAfterItsJobIsGone() {
+        UUID id = completed(started(trialOf(board(submit(student, team, null)), null)));
+        owner.update("UPDATE review_item SET job_id = NULL WHERE review_id = ?", id);
+        assertThat(read(id).outcome()).isNotNull();
+        UUID request = UUID.randomUUID();
+        owner.update(
+                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
+                        + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
+                        + " '{}', '{}')",
+                request,
+                "{\"trial\":{\"rows\":[{\"columns\":{\"id\":\"" + id + "\"}}]}}");
+
+        var withheld = read(id);
+        assertThat(withheld.outcome()).isNull();
+        assertThat(withheld.outcomeRemoved()).isTrue();
+        assertThat(mcp(id).toString()).doesNotContain(QUOTE);
+
+        owner.update("DELETE FROM person_data_request WHERE id = ?", request);
+
+        assertThat(read(id).outcome()).isNotNull();
+    }
+
     /** A trial that has not ended, or that was cancelled, was not completed, so it never reads as complete. */
     @Test
     void shouldKeepTheStatusOfATrialThatDidNotEndWhileWithholdingWhatItFoundFromAnAdminOutsideTheTeam() {

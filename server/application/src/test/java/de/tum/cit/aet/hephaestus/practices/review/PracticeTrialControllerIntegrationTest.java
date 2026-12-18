@@ -182,13 +182,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(quotes(getTrial(trial))).containsExactly(quote);
         UUID job = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT job_id FROM review_item WHERE review_id = ?", UUID.class, trial));
-        UUID request = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
-                        + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
-                        + " '{}', '{}')",
-                request,
-                "{\"review_job\":{\"rows\":[{\"columns\":{\"id\":\"" + job + "\"}}]}}");
+        UUID request = freeze("review_job", job);
 
         var withheld = getTrial(trial);
         assertThat(withheld.outcome()).isNull();
@@ -201,6 +195,46 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
 
         assertThat(quotes(getTrial(trial))).containsExactly(quote);
+    }
+
+    /**
+     * An erasure that froze the trial's report withholds what the trial found, even after retention deleted the trial's
+     * review job and so cleared the members' job ids. The trial shows it again once the request ends.
+     */
+    @Test
+    void shouldShowNothingThatATrialFoundWhileAnErasureFreezesItsReportAfterItsJobIsGone() {
+        String quote = "Closes the cup return issue";
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        choose(requester, AiChoice.CLOUD);
+        UUID trial = admissions.completedTrial(scenario, quote);
+        assertThat(jdbc.update("UPDATE review_item SET job_id = NULL WHERE review_id = ?", trial))
+                .isOne();
+        assertThat(quotes(getTrial(trial))).containsExactly(quote);
+        UUID request = freeze("trial", trial);
+
+        var withheld = getTrial(trial);
+        assertThat(withheld.outcome()).isNull();
+        assertThat(withheld.outcomeRemoved()).isTrue();
+        var overMcp = mcpTrial(trial);
+        assertThat(overMcp.path("outcome").isNull()).isTrue();
+        assertThat(overMcp.path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(overMcp.toString()).doesNotContain(quote);
+
+        jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+
+        assertThat(quotes(getTrial(trial))).containsExactly(quote);
+    }
+
+    /** An active erasure request whose selection froze the row {@code id} of {@code store}. */
+    private UUID freeze(String store, UUID id) {
+        UUID request = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
+                        + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
+                        + " '{}', '{}')",
+                request,
+                "{\"" + store + "\":{\"rows\":[{\"columns\":{\"id\":\"" + id + "\"}}]}}");
+        return request;
     }
 
     private static List<String> quotes(TrialDTO trial) {
