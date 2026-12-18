@@ -18,9 +18,6 @@ interface TestSource {
 /**
  * The qualified names of the classes that declare `@ParameterizedClass`, by simple name. A dry run does not
  * expand such a class: its report has one entry for the whole class, without a skipped mark.
- *
- * A name also lists every other top-level class that has it. The report gives a top-level class no package,
- * and a class can inherit the annotation, so the entry can stand for any of them.
  */
 export function parameterizedClasses(sources: readonly TestSource[]): Map<string, string[]> {
 	const classes = new Map<string, string[]>();
@@ -33,20 +30,6 @@ export function parameterizedClasses(sources: readonly TestSource[]): Map<string
 			assert.ok(name !== undefined);
 			const qualified = outer.split(".").at(-1) === name ? outer : `${outer}$${name}`;
 			classes.set(name, [...(classes.get(name) ?? []), qualified]);
-		}
-	}
-	for (const source of sources) {
-		const directory = path.posix.dirname(source.path).replaceAll("/", ".");
-		for (const { groups } of source.text.matchAll(
-			/^(?:@.*\s)?(?:(?:public|abstract|final|sealed|non-sealed)\s+)*(?:class|record)\s+(?<name>\w+)/gmu,
-		)) {
-			const name = groups?.name;
-			assert.ok(name !== undefined);
-			const known = classes.get(name);
-			const qualified = `${directory}.${name}`;
-			if (known !== undefined && !known.includes(qualified)) {
-				classes.set(name, [...known, qualified]);
-			}
 		}
 	}
 	return classes;
@@ -89,6 +72,7 @@ export function testIdentities(
 		return new Set();
 	}
 	const tests: unknown[] = Array.isArray(cases) ? cases : [cases];
+	const unexpanded = new Set<string>();
 	return new Set(
 		tests.map((entry) => {
 			assert.ok(isRecord(entry), "Invalid JUnit testcase");
@@ -103,7 +87,15 @@ export function testIdentities(
 				!Object.hasOwn(entry, "failure") && !Object.hasOwn(entry, "error"),
 				`An inventory contains a failed test: ${className}#${name}`,
 			);
-			return unexpandedClass(className, name, parameterized);
+			const identity = unexpandedClass(className, name, parameterized);
+			// The report has one entry for each class. A second one is another class: it inherits the
+			// annotation, so no source declares it, and it has the same simple name or @DisplayName.
+			assert.ok(
+				!unexpanded.has(identity),
+				`The inventory reports two parameterized classes as ${className}#${name}. Rename the one that is not ${identity}, and declare @ParameterizedClass on it`,
+			);
+			unexpanded.add(identity);
+			return identity;
 		}),
 	);
 }

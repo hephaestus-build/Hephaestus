@@ -351,7 +351,8 @@ Those discovery reports are not evidence that tests passed.
 
 A dry run does not expand a `@ParameterizedClass`, so the inventory counts the whole class as one test.
 The inventory finds the class by its name. Do not put `@DisplayName` on such a class.
-Put the annotation on the class itself, not on a base class, and give the class a name that no other top-level test class has.
+Put the annotation on the class itself, not on a base class.
+The inventory refuses two top-level classes of this kind with the same name.
 
 Execution tasks do not accept the removed `-PtestSelection` property.
 Use the selection command for discovery.
