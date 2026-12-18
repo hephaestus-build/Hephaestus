@@ -1,0 +1,3 @@
+# debt: shrink-only
+# scope: projected
+accounts.AccountCurrentDeveloperAdapter -> reviews.practices.spi.CurrentDeveloperLookup

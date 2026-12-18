@@ -1,0 +1,2 @@
+# debt: shrink-only
+# scope: projected

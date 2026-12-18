@@ -227,7 +227,7 @@ Each entry must match the code. When you fix a violation, remove its entry or re
 It counts direct log dependencies and counter writes by owner. A separate list counts meter bindings outside constructors.
 The rule rejects direct writes to the console. The provider and assessment rules still apply to the approved ports.
 
-Start each debt list with `# debt: shrink-only`.
+Start each debt list directly in `architecture/` with `# debt: shrink-only`.
 `vp run gate:architecture-debt` compares each entry with the commit where your branch left `main`.
 An entry without a reason can only stay the same or shrink.
 For a new entry or a higher count, append ` | ` and a one-line reason for the reviewer.
@@ -259,6 +259,40 @@ See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/dec
 Two more counts give estimates and do not affect the check.
 `tables` counts distinct table names in mapping annotations.
 `core-provider-branches` counts code patterns that select a provider or item kind outside the adapters.
+
+### Dependencies between verticals
+
+`VerticalBoundaries.ALLOWED` lists the owners that each vertical can depend on.
+Spring Modulith also checks the module declarations and their named interfaces.
+Until the packages move, `architecture/vertical-projection.txt` assigns each source file to its first matching owner.
+A dash marks shared code and transports.
+
+The first line records the number of distinct shared source files in the compiled application.
+If this number increases, add a new reason after ` | ` on that line.
+The architecture test checks this number against the `shared` row in `counts.tsv`.
+
+Spring Modulith limits shared modules to their declared dependencies.
+These grants still let Slack use Mentor, Practices and Conversation ports.
+Outline can use Practices and Conversation ports.
+Append ` | ` and a reason when you add a shared rule or change a file's owner.
+Remove rules that no longer match a file.
+
+ArchUnit counts each source and target pair once, including types in the signatures of accessed members.
+It counts a numbered class with its enclosing named class and keeps the names of named nested classes.
+The inventory measures only dependencies that remain in bytecode.
+Java can inline a constant in a query annotation or a timeout calculation.
+The caller still needs the declaration to compile, but its class file can omit that reference.
+Check source imports before moving a vertical, even if its count is zero.
+
+The stores in `architecture/verticals/` also start with `# debt: shrink-only`.
+The next line gives the scope, either `# scope: projected` or `# scope: declared`.
+Each remaining line names one forbidden dependency in the form `source -> target`.
+`scripts/vertical-boundaries.test.ts` permits only removals and a change from projected to declared.
+A reason cannot authorize a new dependency.
+
+To measure the dependencies again, run `VerticalBoundaries.main` from `server/application` with the test classpath.
+Pass the directory of compiled production classes as the only argument.
+Compare `build/reports/verticals/inventory/` with the stores and check `build/reports/verticals/counts.tsv`.
 
 ### Events between modules
 
@@ -357,10 +391,13 @@ The test fails until the table is complete.
 
 ### Context map
 
-The architecture tier generates the context map from the verified module model. CI retains it in `server-context-map-<attempt>` for fourteen days.
-The artifact contains the overview and per-module C4 diagrams, module canvases and `all-docs.adoc`.
+The architecture tier uses the same module model for verification and the context map.
+CI keeps `server-context-map-<attempt>` for fourteen days, even if a test fails.
+Read the JUnit XML for `ModulithVerificationTest` in `test-results/architectureTest/` to see whether verification passed.
+`spring-modulith-docs/` contains the overview and per-module C4 diagrams, module canvases and `all-docs.adoc`.
+The artifact also includes `reports/verticals/` when the architecture tests produce it.
 
-Run `./gradlew :application:architectureTest --tests '*ContextMapCoverageTest'` from `server/` to write the same files under `application/build/spring-modulith-docs`.
+Run `./gradlew :application:architectureTest --tests '*ModulithVerificationTest' --tests '*ContextMapCoverageTest'` from `server/` to verify the modules and write the map under `application/build/spring-modulith-docs`.
 Do not keep a hand-drawn copy of the graph. The table below owns the relationships. Each module declaration owns its dependency list.
 
 | Module | Responsibility | Relationship | Decision |

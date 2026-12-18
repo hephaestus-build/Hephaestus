@@ -84,7 +84,7 @@ Option 3.
 | 5 | ArchUnit `RepositoryOwnershipArchTest#shouldReachNoRepositoryOfAnotherModule` over `ApplicationModules`: a class that uses a Spring Data repository is in that repository's module, except for the SCM-kernel pairs. `ModulithVerificationTest` refuses access to a non-exposed package. |
 | 6 | `ModuleDeclarationTest#shouldDeclareEveryModuleAndItsAllowedDependencies`: every module declares `allowedDependencies` other than `ApplicationModule.OPEN_TOKEN`, and only listed modules are `Type.OPEN`. `ModulithVerificationTest` refuses an unlisted dependency. |
 | 7 | `AfterCommitRepairArchTest`: every after-commit `@TransactionalEventListener` is listed with its repair. |
-| 8 | `ContextMapCoverageTest#shouldDescribeEveryModuleInTheContextMapTable`: every module of `ApplicationModules` is in the table of `system-design.mdx`. `ContextMapCoverageTest#shouldGenerateTheContextMapFromVerifiedModules` verifies the module graph and writes `build/spring-modulith-docs`. |
+| 8 | `ContextMapCoverageTest#shouldDescribeEveryModuleInTheContextMapTable`: every module of `ApplicationModules` is in the table of `system-design.mdx`. `ModulithVerificationTest` verifies the module graph. `ContextMapCoverageTest#shouldGenerateTheContextMapForEveryModule` writes `build/spring-modulith-docs`. |
 | Ratchet | The list of rule 7 names each after-commit listener that still lacks its repair. The test fails when the target version has no pre-release suffix and the list is not empty. The target is `hephaestus.releaseVersion`, or the root `package.json` version by default. |
 | 9 | Not enforced. Review refuses a new dependency (ADR 0072). |
 
