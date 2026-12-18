@@ -1,0 +1,94 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
+			"gzipBytes": 210361,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.settings.tsx?tsr-split=component",
+			"gzipBytes": 48969,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.usage.tsx?tsr-split=component",
+			"gzipBytes": 54127,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.users.tsx?tsr-split=component",
+			"gzipBytes": 25624,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.workspaces.tsx?tsr-split=component",
+			"gzipBytes": 10783,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
+			"gzipBytes": 114318,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/members.tsx?tsr-split=component",
+			"gzipBytes": 77119,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"gzipBytes": 120164,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"gzipBytes": 284187,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
+			"gzipBytes": 248010,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
+			"gzipBytes": 134919,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
+			"gzipBytes": 131042,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
+			"gzipBytes": 59399,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
+			"gzipBytes": 52907,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practice-profile.tsx?tsr-split=component",
+			"gzipBytes": 246651,
+			"acceptedBy": "branch refactor/ui-label",
+			"reason": "The label is rebuilt on the UI SDK label part. Its shared 1.3 KB gzip chunk links a label to a control that is not a native input, such as a radio group, through aria-labelledby. Every form route that shows a label loads it once."
+		}
+	]
+}
