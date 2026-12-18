@@ -249,9 +249,24 @@ Two more counts give estimates and do not affect the check.
 `VerticalBoundaries.ALLOWED` lists the owners that each vertical can depend on.
 Spring Modulith also checks the module declarations and their named interfaces.
 Until the packages move, `architecture/vertical-projection.txt` assigns each source file to its first matching owner.
-A dash marks shared code.
+A dash marks shared code and transports.
+
+The first line records the number of distinct shared source files in the compiled application.
+If this number increases, add a new reason after ` | ` on that line.
+The architecture test checks this number against the `shared` row in `counts.tsv`.
+
+Spring Modulith limits shared modules to their declared dependencies.
+These grants still let Slack use Mentor, Practices and Conversation ports.
+Outline can use Practices and Conversation ports.
 Append ` | ` and a reason when you add a shared rule or change a file's owner.
 Remove rules that no longer match a file.
+
+ArchUnit counts each source and target pair once, including types in the signatures of accessed members.
+It counts a numbered class with its enclosing named class and keeps the names of named nested classes.
+The inventory measures only dependencies that remain in bytecode.
+Java can inline a constant in a query annotation or a timeout calculation.
+The caller still needs the declaration to compile, but its class file can omit that reference.
+Check source imports before moving a vertical, even if its count is zero.
 
 The stores in `architecture/verticals/` also start with `# debt: shrink-only`.
 The next line gives the scope, either `# scope: projected` or `# scope: declared`.

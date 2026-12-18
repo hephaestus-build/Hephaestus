@@ -1,6 +1,7 @@
+# shared-files: 1381
 # Temporary ownership before the package moves. First match wins. Remove rules when their files move.
 # A .java path is exact. A package includes its subpackages. * matches within a file name.
-# A dash marks shared code. Review changes to this file with the owner graph and the stores.
+# A dash marks shared code and transports. Review changes to this file with the owner graph and the stores.
 # Append " | " and a reason to a new shared rule or a rule that changes a file’s owner.
 - integration.core.connection.OutlineOriginBackfillChange.java
 connections integration.core.connection.IdentityProviderType.java
@@ -15,6 +16,15 @@ work integration.core.spi.BootstrapRepositoryLookup*
 connections integration.core.spi.RepositoryAccessNarrowing*
 delivery integration.core.spi.WorkFeedbackThreadChanged*
 connections integration.core.spi.WorkspaceProvisioningHook*
+# The combined move keeps the send aggregate in Mentor and the provider contracts in Delivery.
+# When the hold ends after 2027-01-08, SERVER-DESIGN-R7 owns the cut, due 2027-01-12.
+# Mentor keeps the ledger transaction, locks, copy markers, provenance and persistence.
+# It passes immutable authority, destination, copy, attempt and receipt facts to Delivery.
+# Move the effect decisions from FeedbackSendTransactions, FeedbackSendStateMachine,
+# WorkCopyAdoption and the restore reconciler (FeedbackRestoreCheck, FeedbackRestoreLookup
+# and FeedbackRestoreWrites) to Delivery. Return the attempt or receipt decision to the ledger
+# owner to apply under the same locks. Verify both send orders, uncertain receipts, restore
+# and retry fencing, lock and flush order, and the sole provenance writer before the split.
 delivery practices.feedback.FeedbackDeliveryPolicy.java
 - core.auth.spi.ErasedNamespaceRemedyAudit.java
 work integration.core.spi.MirroredThreadStateQuery*
@@ -270,7 +280,11 @@ work contributors
 mentor conversation
 operations core.release
 delivery notification
-- project.Host*
+reviews project.HostReviewController.java | Reviews handles requests and reads the selected team's observations.
+reviews project.dto.HostReview* | These messages belong to the editor review endpoint.
+work project.HostSubmission* | Work receives submitted team snapshots and checks the payload size.
+work project.dto.HostSub* | These messages carry a submitted version to or from Work.
+workspaces project.Host* | Workspaces binds paired sessions to a team and manages membership and pairing.
 mentor relationship
 aimodels agent.proxy
 aimodels agent.usage

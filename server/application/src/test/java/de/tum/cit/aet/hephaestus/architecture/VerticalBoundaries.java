@@ -42,7 +42,7 @@ import org.springframework.modulith.core.ApplicationModules;
  * dependencies in the wrong direction, even when both modules agree to expose and use the contract.
  *
  * <p>Only dependencies present in bytecode count. For example, javac can copy a constant into a
- * query or a duration without retaining a reference to its owner. See the architecture README
+ * query or a duration without retaining a reference to its owner. See the system design guide
  * for the limits of this inventory.
  */
 final class VerticalBoundaries {
@@ -92,6 +92,11 @@ final class VerticalBoundaries {
     static void check(ApplicationModules modules, JavaClasses types) throws IOException {
         var names = projectedNames(types);
         var inventory = inventory(names, types);
+        var header = Files.readAllLines(STORES.resolveSibling("vertical-projection.txt"))
+                .getFirst();
+        assertThat(header.split(" \\| ", 2)[0])
+                .as("Record the shared source count from counts.tsv in vertical-projection.txt")
+                .isEqualTo("# shared-files: " + sharedFiles(names, types));
         for (String owner : inventory.keySet()) {
             if (types.containPackage(BASE_PACKAGE + "." + owner)) {
                 var module = modules.getModuleByName(owner).orElseThrow();
@@ -124,6 +129,16 @@ final class VerticalBoundaries {
                 .toList();
     }
 
+    private static long sharedFiles(Map<JavaClass, String> names, JavaClasses types) {
+        return types.stream()
+                .filter(type -> type.getName().startsWith(BASE_PACKAGE + "."))
+                .filter(type -> !type.getName().endsWith(".package-info") && !names.containsKey(type))
+                .map(type -> type.getPackageName() + "."
+                        + type.getSource().flatMap(Source::getFileName).orElseThrow())
+                .distinct()
+                .count();
+    }
+
     private static String scope(JavaClasses types, String owner) {
         return types.containPackage(BASE_PACKAGE + "." + owner) ? "declared" : "projected";
     }
@@ -145,9 +160,10 @@ final class VerticalBoundaries {
             Files.write(REPORT.resolve("inventory/" + owner + ".txt"), candidate);
         }
         var counts = new ArrayList<String>();
-        counts.add("owner\tscope\tincoming\toutgoing");
+        counts.add("owner\tscope\tincoming\toutgoing\tshared_files");
         inventory.forEach((owner, edges) -> counts.add(owner + "\t" + scope(types, owner) + "\t"
-                + incoming(owner, inventory).size() + "\t" + edges.size()));
+                + incoming(owner, inventory).size() + "\t" + edges.size() + "\t"));
+        counts.add("shared\tshared\t\t\t" + sharedFiles(names, types));
         Files.write(REPORT.resolve("counts.tsv"), counts);
         return inventory;
     }

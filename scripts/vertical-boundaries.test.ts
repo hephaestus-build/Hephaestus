@@ -94,6 +94,34 @@ function projection(source: string) {
 		});
 }
 
+function sharedLimit(source: string) {
+	const header = /^# shared-files: (?<count>0|[1-9]\d*)(?: \| (?<reason>.+))?$/u.exec(
+		source.split("\n", 1)[0] ?? "",
+	);
+	assert.ok(header?.groups, "Declare the shared file count on the first line");
+	return { count: Number(header.groups.count), reason: header.groups.reason?.trim() };
+}
+
+function checkSharedLimit(source: string, base: string) {
+	const current = sharedLimit(source);
+	const previous = sharedLimit(base);
+	if (current.count > previous.count) {
+		assert.ok(
+			current.reason !== undefined && current.reason !== "" && current.reason !== previous.reason,
+			"Explain the increase in shared files",
+		);
+	}
+}
+
+void test("the shared file count can grow only with a new reason", () => {
+	const base = "# shared-files: 2 | Shared HTTP configuration";
+	checkSharedLimit("# shared-files: 1", base);
+	checkSharedLimit("# shared-files: 3 | New transport", base);
+	assert.throws(() => checkSharedLimit("# shared-files: 3", base), /Explain/u);
+	assert.throws(() => checkSharedLimit(base.replace("2", "3"), base), /Explain/u);
+	assert.throws(() => checkSharedLimit("- core", base), /Declare/u);
+});
+
 // A deletion or a reorder can change the first match without adding a rule.
 function checkProjection(source: string, base: string, files: readonly string[]) {
 	const current = projection(source);
@@ -162,6 +190,7 @@ void test("every vertical store can only lose edges after the initial inventory"
 		const base = git("show", `${revision}:${path}`);
 		const current = readFileSync(path, "utf8");
 		if (current !== base) {
+			checkSharedLimit(current, base);
 			const sources = readdirSync("server/application/src/main/java/de/tum/cit/aet/hephaestus", {
 				encoding: "utf8",
 				recursive: true,
