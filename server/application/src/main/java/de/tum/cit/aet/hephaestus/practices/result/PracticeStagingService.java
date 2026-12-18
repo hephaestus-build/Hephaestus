@@ -113,9 +113,8 @@ public class PracticeStagingService implements PracticeStagingStore {
                         json.writeValueAsString(payload))
                 != 1) throw conflict();
         if (candidate != null) row.stage();
-        // A trial keeps the answers only beside a result that staging kept. A result withheld by the team's rule or by
-        // a
-        // refusal, and a run that stopped, keep none: the answers say what the run found about the person's work.
+        // A trial keeps the answers only beside a result that staging kept. A result that the team's rule or a refusal
+        // withheld, and a run that stopped, keep none: the answers say what the run found about the person's work.
         if (candidate != null && review.getOrigin() == ReviewOrigin.TRIAL && evidence.has("questions")) {
             var report = review.getReport() == null
                     ? TrialReport.empty()
