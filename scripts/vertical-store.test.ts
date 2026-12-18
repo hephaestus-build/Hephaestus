@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+
+import { baselineCount, projectedBaselines } from "./check-architecture-debt.ts";
+import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { writeChanges } from "./vertical-trees.ts";
+import { main, plan, recipe, root } from "./verticals/plan.ts";
+import { prove } from "./verticals/proof.ts";
+import { BASELINE_DIRECTORY, DEBT_MARKER, projectStores } from "./verticals/store.ts";
+
+const directory = `${BASELINE_DIRECTORY}/`;
+const bypasses = `${directory}workspace-agnostic-bypasses.txt`;
+const reads = `${directory}legacy-native-table-reads.txt`;
+const keys = `${directory}legacy-foreign-keys.txt`;
+const providers = `${directory}provider-coupling.txt`;
+const schedules = `${directory}domain-schedules.txt`;
+const dead = `${directory}dead-stores.txt`;
+const frozen = `${directory}verticals/accounts.txt`;
+const old = `${root}.account.Reader`;
+const moved = `${root}.accounts.Reader`;
+const entity = `${root}.core.auth.Person`;
+const target = `${root}.accounts.core.auth.Person`;
+const reason = ` | keep ${old} x9 | $1`;
+
+const before = new Map([
+	[`${main}account/Reader.java`, `package ${root}.account;\nclass Reader {}\n`],
+	[
+		`${main}core/auth/Person.java`,
+		`package ${root}.core.auth;\n@Entity @Table(name = "person") class Person {}\n`,
+	],
+	[
+		`${main}workspace/Team.java`,
+		`package ${root}.workspace;\n@Entity @Table(name = "team") class Team {}\n`,
+	],
+	[bypasses, `# ${old}\r\n${old}$Nested.find(${entity}, java.lang.Long)\r\n`],
+	[dead, `${DEBT_MARKER}\n${entity}${reason}\n`],
+	[schedules, `${DEBT_MARKER}\n${old}.tick${reason}\n`],
+	[providers, `${DEBT_MARKER}\n${old.replaceAll(".", "/")}.java GITHUB x2${reason}\n`],
+	[
+		reads,
+		`${DEBT_MARKER}\naccount ${old} reads team of workspace x2\nworkspace ${root}.workspace.Team reads person of core x3\n`,
+	],
+	[keys, `${DEBT_MARKER}\nfk: person (core) -> team (workspace)\n`],
+	[frozen, `${DEBT_MARKER}\n# scope: projected\naccounts.Reader -> reviews.Other\n`],
+]);
+const move = plan("pilot", before);
+const expected = new Map([
+	[bypasses, `# ${old}\r\n${moved}$Nested.find(${target}, java.lang.Long)\r\n`],
+	[dead, `${DEBT_MARKER}\n${target}${reason}\n`],
+	[schedules, `${DEBT_MARKER}\n${moved}.tick${reason}\n`],
+	[providers, `${DEBT_MARKER}\n${moved.replaceAll(".", "/")}.java GITHUB x2${reason}\n`],
+	[
+		reads,
+		`${DEBT_MARKER}\naccounts ${moved} reads team of workspace x2\nworkspace ${root}.workspace.Team reads person of accounts x3\n`,
+	],
+	[keys, `${DEBT_MARKER}\nfk: person (accounts) -> team (workspace)\n`],
+]);
+const after = new Map([...before, ...expected, ...move.create]);
+for (const [file, dest] of move.paths) {
+	const source = before.get(file);
+	assert.ok(source !== undefined);
+	after.delete(file);
+	after.set(
+		dest,
+		source.replace(".account;", ".accounts;").replace(".core.auth;", ".accounts.core.auth;"),
+	);
+}
+
+void test("the recipe and proof preserve counts, reasons, comments, nested types and both sides of reads", () => {
+	assert.deepEqual(move.names.blocked, []);
+	assert.deepEqual(projectStores(before, move.paths), expected);
+	assert.deepEqual(new Set(move.external), new Set(expected.keys()));
+	for (const [file, result] of expected) {
+		assert.equal(move.names.edits.get(file)?.get(before.get(file) ?? ""), result);
+	}
+	assert.match(recipe(move), /architecture\/workspace-agnostic-bypasses\.txt/u);
+	const proof = prove(before, after, move);
+	assert.ok(proof.ok, proof.remainder.join("\n"));
+	assert.deepEqual(plan("pilot", after).external, []);
+});
+
+void test("the proof rejects stale, additional, replaced or removed exemptions and unrelated bytes", () => {
+	for (const [file, from, to] of [
+		[bypasses, moved, old],
+		[bypasses, moved, `${moved}\n${moved}`],
+		[bypasses, "$Nested", "$Replacement"],
+		[dead, reason, " | different"],
+		[schedules, ".tick", ".other"],
+		[providers, "GITHUB", "GITLAB"],
+		[reads, "x2", "x1"],
+		[reads, "x3", "x4 | explained"],
+		[keys, "team", "other"],
+		[frozen, "projected", "declared"],
+		[frozen, "accounts.Reader -> reviews.Other\n", ""],
+	] as const) {
+		const actual = new Map(after);
+		const body = actual.get(file);
+		assert.ok(body !== undefined);
+		actual.set(
+			file,
+			body.replace(from, () => to),
+		);
+		assert.equal(prove(before, actual, move).ok, false, `${file}: ${from}`);
+	}
+});
+
+void test("a recipe edit cannot authorize a different exemption", () => {
+	const altered = plan("pilot", before);
+	const extra = `${expected.get(bypasses) ?? ""}${moved}\n`;
+	altered.names.edits.get(bypasses)?.set(before.get(bypasses) ?? "", extra);
+	assert.equal(prove(before, new Map(after).set(bypasses, extra), altered).ok, false);
+});
+
+void test("unknown types, ambiguous table owners and duplicate projected entries stop the plan", () => {
+	assert.throws(() => plan("pilot", new Map(before).set(bypasses, `${old}Missing`)), /Unresolved/u);
+	assert.throws(() => plan("pilot", new Map(before).set(bypasses, `${old}\n${old}`)), /duplicate/u);
+	const conflict = new Map(before).set(
+		`${main}core/Other.java`,
+		'@Entity @Table(name = "person") class Other {}',
+	);
+	assert.throws(() => plan("pilot", conflict), /Unresolved table owner/u);
+});
+
+void test("the shrink-only gate compares projected keys individually, including counts on each end", () => {
+	const projected = expected.get(reads);
+	assert.ok(projected !== undefined);
+	function check(source: string) {
+		const [count] = baselineCount(
+			"legacy-native-table-reads.txt",
+			source,
+			before.get(reads),
+			projected,
+		);
+		assert.ok(count);
+		return count.problems;
+	}
+	assert.deepEqual(check(projected), []);
+	assert.deepEqual(check(projected.replace("x2", "x1")), []);
+	assert.equal(check(projected.replace("x2", "x1").replace("x3", "x4 | reason")).length, 1);
+	assert.equal(check(projected.replace("team", "other")).length, 1);
+	assert.equal(check(projected.replace("person of accounts", "person of core")).length, 1);
+});
+
+void test("the gate requires the source to disappear and its mapped destination to arrive", (t) => {
+	mkdirSync(".context", { recursive: true });
+	const cwd = mkdtempSync(path.resolve(".context", "store-"));
+	t.after(() => rmSync(cwd, { force: true, recursive: true }));
+	const git = (...args: string[]) =>
+		execFileSync("git", args, {
+			cwd,
+			env: environmentWithoutGitRepository(),
+			encoding: "utf8",
+		}).trim();
+	git("init", "--quiet");
+	writeChanges(cwd, new Map(), before, [...before.keys()]);
+	git("add", "server");
+	const base = git("write-tree");
+	writeChanges(cwd, before, after, move.external);
+	assert.deepEqual(projectedBaselines(cwd, base), expected);
+	const original = `${main}account/Reader.java`;
+	writeFileSync(path.join(cwd, original), before.get(original) ?? "");
+	assert.equal(projectedBaselines(cwd, base).has(schedules), false);
+	rmSync(path.join(cwd, original));
+	writeFileSync(path.join(cwd, main, "accounts/Reader.java"), "package wrong;\nclass Reader {}\n");
+	assert.equal(projectedBaselines(cwd, base).has(schedules), false);
+});

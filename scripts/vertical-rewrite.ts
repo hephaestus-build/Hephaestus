@@ -44,7 +44,7 @@ async function apply(files: Sources, move: Move, yaml: string, includeResources:
 				`-Drewrite.activeRecipes=build.hephaestus.Move.${move.owner}`,
 				"-Drewrite.failOnInvalidActiveRecipes=true",
 				"-DskipMavenParsing=true",
-				"-Drewrite.additionalPlainTextMasks=**/*.mdx,**/*.factories",
+				"-Drewrite.additionalPlainTextMasks=**/*.mdx,**/*.factories,**/*.txt",
 			],
 			{ cwd },
 		);

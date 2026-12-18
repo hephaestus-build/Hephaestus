@@ -12,7 +12,8 @@ import path from "node:path";
 
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
-import { application, type Sources } from "./verticals/plan.ts";
+import { application, type Sources } from "./verticals/paths.ts";
+import { isStore } from "./verticals/store.ts";
 
 export function git(...args: string[]) {
 	return execFileSync("git", args, {
@@ -35,8 +36,10 @@ const resources = `${application}src/main/resources`;
 
 // Read immutable, byte-counted Git blobs, including the old names of files
 // that the recipe has already removed from the working tree.
-export function snapshot(ref: string) {
+export function snapshot(ref: string, cwd = process.cwd()) {
 	const rows = git(
+		"-C",
+		cwd,
 		"ls-tree",
 		"-rz",
 		ref,
@@ -58,9 +61,13 @@ export function snapshot(ref: string) {
 		if (
 			!javaDirs.some((dir) => file.startsWith(`${dir}/`)) &&
 			!file.startsWith(`${resources}/`) &&
+			!isStore(file) &&
 			!/\.(?:mdx?|ya?ml|properties|json)$/u.test(file)
 		) {
 			return [];
+		}
+		if (isStore(file) && match.mode !== "100644") {
+			throw new Error(`Unexpected store entry ${row}`);
 		}
 		if (
 			javaDirs.some((dir) => file.startsWith(`${dir}/`)) &&
@@ -74,6 +81,7 @@ export function snapshot(ref: string) {
 		throw new Error(`No Java sources at ${ref}`);
 	}
 	const data = execFileSync("git", ["cat-file", "--batch"], {
+		cwd,
 		env: environmentWithoutGitRepository(),
 		input: inputs.map((entry) => `${entry.hash}\n`).join(""),
 		maxBuffer: CAPTURE_LIMIT_BYTES,

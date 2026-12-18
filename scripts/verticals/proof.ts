@@ -1,5 +1,6 @@
 import { type Move, packageName, type Sources, typeName } from "./plan.ts";
 import { referenceExpression } from "./references.ts";
+import { isStore, projectStores } from "./store.ts";
 
 // Compare headers only where Java permits them. A line in a text block that
 // happens to look like an import is application data.
@@ -148,10 +149,15 @@ function qualifiedReferences(file: string, body: string, move: Move) {
 	return { qualified, withDocs };
 }
 
+function externalFile(file: string, source: string, move: Move, stores: Sources) {
+	return isStore(file) ? (stores.get(file) ?? source) : metadata(file, source, move);
+}
+
 export function prove(before: Sources, after: Sources, move: Move) {
 	const remainder: string[] = [];
 	let ok = true;
 	const extra = new Map(after);
+	const stores = projectStores(before, move.paths);
 	const declared = new Set(
 		[...before.keys()].filter((file) => file.endsWith(".java")).map(typeName),
 	);
@@ -165,7 +171,7 @@ export function prove(before: Sources, after: Sources, move: Move) {
 			continue;
 		}
 		if (!file.endsWith(".java")) {
-			const expected = metadata(file, source, move);
+			const expected = externalFile(file, source, move, stores);
 			if (expected !== result) {
 				ok = false;
 			}

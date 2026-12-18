@@ -1,14 +1,12 @@
 import nodePath from "node:path";
 import { stringify } from "yaml";
+import { application, main, packageName, root, type Sources, testRoot, typeName } from "./paths.ts";
 import { externalNames } from "./references.ts";
+import { isStore, projectStores } from "./store.ts";
 
 import mapping from "./mapping.json" with { type: "json" };
 
-export const root = "de.tum.cit.aet.hephaestus";
-export const application = "server/application/";
-export const main = `${application}src/main/java/${root.replaceAll(".", "/")}/`;
-export const testRoot = main.replace("/main/", "/test/");
-export type Sources = ReadonlyMap<string, string>;
+export { application, main, packageName, root, type Sources, testRoot, typeName } from "./paths.ts";
 export const owners = Object.values(mapping.targets).map((target) => target.package);
 const rules = mapping.rules
 	.map(({ path, to }) => {
@@ -82,13 +80,6 @@ export function assignment(file: string) {
 		}
 	}
 	throw new Error(`unmapped path: ${file}`);
-}
-
-export function packageName(file: string) {
-	return nodePath.posix.dirname(file.split("/java/").at(-1) ?? "").replaceAll("/", ".");
-}
-export function typeName(file: string) {
-	return `${packageName(file)}.${nodePath.posix.basename(file, ".java")}`;
 }
 
 export function destination(owner: string, path: string) {
@@ -239,7 +230,18 @@ export function plan(owner: string, files: Sources) {
 	const unchanged = new Set(
 		[...files.keys()].filter((file) => file.endsWith(".java") && !paths.has(file)).map(typeName),
 	);
-	const names = externalNames(files, { root, paths, types, modules, unchanged, create });
+	const names = externalNames(new Map([...files].filter(([file]) => !isStore(file))), {
+		root,
+		paths,
+		types,
+		modules,
+		unchanged,
+		create,
+	});
+	for (const [file, projected] of projectStores(files, paths)) {
+		names.edits.set(file, new Map([[files.get(file) ?? "", projected]]));
+		names.entries.push(`architecture store ${file}`);
+	}
 	const external = [...names.edits.keys()].filter((file) => !file.endsWith(".java"));
 	return { owner, paths, packages, types, split, bindings, modules, create, names, external };
 }
@@ -353,6 +355,16 @@ export function recipe(move: Move) {
 	for (const [file, changes] of move.names.edits) {
 		const target = move.paths.get(file) ?? file;
 		for (const [from, to] of changes) {
+			if (isStore(file)) {
+				// Replace only the exact old blob. A type can recur in a reason or comment.
+				const literal = from.replaceAll(String.raw`\E`, String.raw`\E\\E\Q`);
+				replace(
+					projectPath(file),
+					String.raw`\A\Q${literal}\E\z`,
+					to.replaceAll(/[\\$]/gu, (char) => `\\${char}`),
+				);
+				continue;
+			}
 			const token = String.raw`\Q${from}\E(?![\w$])`;
 			const find =
 				to === "" && file.endsWith("/package-info.java")
