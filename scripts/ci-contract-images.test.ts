@@ -442,10 +442,30 @@ void describe("ci-contract: images", () => {
 		}
 		const upgrade = await readFile(".github/workflows/chart-upgrade.yml", "utf8");
 		assert.equal(checkoutRef(upgrade, ["jobs", "upgrade"]), `\${{ env.CHECKOUT }}`);
+		// A pull request checks out its merge commit. Every other caller passes the commit that its images
+		// were built from: CI/CD its own `github.sha`, the nightly run the newest green commit of main.
 		assert.match(
 			upgrade,
-			/CHECKOUT: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.commit \|\| github\.sha \}\}/u,
+			/CHECKOUT: \$\{\{ github\.event_name == 'pull_request' && github\.sha \|\| inputs\.commit \|\| github\.sha \}\}/u,
 		);
+		assert.match(
+			job(source, "Chart-upgrade"),
+			/commit: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/u,
+		);
+		const nightly = await readFile(".github/workflows/kubernetes-nightly.yml", "utf8");
+		const nightlyUpgrade = parseDocument(nightly).getIn(["jobs", "chart-upgrade"]);
+		assert.ok(isMap(nightlyUpgrade));
+		assert.equal(nightlyUpgrade.get("uses"), "./.github/workflows/chart-upgrade.yml");
+		assert.equal(nightlyUpgrade.getIn(["with", "commit"]), `\${{ needs.build.outputs.commit }}`);
+		const nightlyCluster = parseDocument(nightly).getIn(["jobs", "Kubernetes"]);
+		assert.ok(isMap(nightlyCluster));
+		for (const input of ["commit", "ref"]) {
+			assert.equal(
+				nightlyCluster.getIn(["with", input]),
+				`\${{ needs.build.outputs.commit }}`,
+				`the nightly run checks out the commit whose images it resolves (${input})`,
+			);
+		}
 		assert.doesNotMatch(job(source, "Kubernetes"), /^\s+ref:/mu);
 		assert.match(preflight, /resolve-release-images\.ts "\$COMMIT"/u);
 		assert.match(preflight, /--commit "\$COMMIT"/u);
@@ -615,7 +635,6 @@ void test("a JRE pin below the fix of the 2026-11-17 OpenJDK advisory is refused
 	assert.throws(() => versionBelow("27.0.1_1", JRE_FLOOR), /not on the Java 25 line/u);
 });
 
-/** A first component without a dot or a port names a Docker Hub namespace, not a registry. */
 /** The ref that a job's workspace checkout takes, or undefined for the run's own commit. */
 function checkoutRef(document: string, at: string[]): unknown {
 	const node = parseDocument(document).getIn(at);
@@ -630,6 +649,7 @@ function checkoutRef(document: string, at: string[]): unknown {
 	return isRecord(checkout.with) ? checkout.with.ref : undefined;
 }
 
+/** A first component without a dot or a port names a Docker Hub namespace, not a registry. */
 function dockerHub(image: string): boolean {
 	const head = image.includes("/") ? (image.split("/")[0] ?? "") : "";
 	return head === "" || head === "docker.io" || (!/[.:]/u.test(head) && head !== "localhost");

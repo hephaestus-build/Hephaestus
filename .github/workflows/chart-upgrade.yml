@@ -34,10 +34,10 @@ jobs:
     env:
       # The candidate's images, which the caller's Docker job published under its commit.
       COMMIT: ${{ inputs.commit || github.sha }}
-      # The candidate's chart, scripts and CI files: the tree that the caller's Docker job built the images
-      # from. On a pull request that is the merge commit `github.sha`, and the head commit only tags the
-      # images. Only a dispatch names another candidate.
-      CHECKOUT: ${{ github.event_name == 'workflow_dispatch' && inputs.commit || github.sha }}
+      # The candidate's chart, scripts and CI files: the tree that the images were built from. A pull request
+      # builds them from its merge commit `github.sha`, and its head commit only tags them. Every other
+      # caller passes that tree as the commit: CI/CD its own commit, the nightly run main's newest green one.
+      CHECKOUT: ${{ github.event_name == 'pull_request' && github.sha || inputs.commit || github.sha }}
       NODE_IMAGE: docker.io/rancher/k3s:v1.37.3-k3s1@sha256:80bfd663457d6bab8f12c97a6023bd681ceca2a3e9de8279e995665a33a2b956
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
