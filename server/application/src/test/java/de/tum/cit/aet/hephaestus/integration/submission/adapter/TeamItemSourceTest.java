@@ -27,6 +27,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What the team source makes of stored rows that a submission does not write today. */
@@ -77,14 +79,16 @@ class TeamItemSourceTest extends BaseUnitTest {
     void shouldRefuseStoredLinesWithAGapRatherThanMoveACitation() {
         stored(new Line("main", "MAIN", "[]", "First", 1, 1), new Line("main", "MAIN", "[]", "Third", 3, 3));
 
-        assertFailed(() -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
+        assertStoredRecordInvalid(
+                () -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
     }
 
     @Test
     void shouldRefuseAnElementWhoseTextHasMoreLinesThanItsStoredRange() {
         stored(new Line("main", "MAIN", "[]", "First\nSecond", 1, 1));
 
-        assertFailed(() -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
+        assertStoredRecordInvalid(
+                () -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
     }
 
     @Test
@@ -105,7 +109,25 @@ class TeamItemSourceTest extends BaseUnitTest {
     void shouldRefuseASnapshotKeyThatCannotNameAFile() {
         stored(new Line("../main", "MAIN", "[]", "Board", 1, 1));
 
-        assertFailed(() -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
+        assertStoredRecordInvalid(
+                () -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
+    }
+
+    @Test
+    void shouldRefuseAVersionWithTwoMainSnapshotsAsAnInvalidStoredRecord() {
+        stored(new Line("main", "MAIN", "[]", "Board", 1, 1), new Line("other", "MAIN", "[]", "Board", 1, 1));
+
+        assertStoredRecordInvalid(
+                () -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "[{}]", "[{\"code\": \" \"}]", "not json"})
+    void shouldRefuseStoredLimitationsThatDoNotReadAsAnInvalidStoredRecord(String limitations) {
+        stored(new Line("main", "MAIN", limitations, "Board", 1, 1));
+
+        assertStoredRecordInvalid(
+                () -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
     }
 
     @Test
@@ -124,10 +146,11 @@ class TeamItemSourceTest extends BaseUnitTest {
                 .thenReturn(List.of(lines));
     }
 
-    private static void assertFailed(Runnable call) {
+    /** A stored snapshot that Hephaestus wrote itself and cannot read: no retry passes, so the code says so. */
+    private static void assertStoredRecordInvalid(Runnable call) {
         assertThatThrownBy(call::run)
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
     }
 }

@@ -86,7 +86,8 @@ public class GeneralReviewCommentContentSource {
         Long pullRequestId = metadata.sourceId();
         if (pullRequestId == null) {
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "Review-comment collection has no pull_request_id");
+                    ItemCaptureCode.STORED_RECORD_INVALID,
+                    "Review-comment collection has no pull_request_id: jobId=" + request.jobId());
         }
         var pullRequest = pullRequestRepository.findById(pullRequestId).orElse(null);
         if (pullRequest == null || pullRequest.getDeletedAt() != null) {
@@ -146,7 +147,7 @@ public class GeneralReviewCommentContentSource {
             return root;
         } catch (JacksonException e) {
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "General-review-comment collection failed", e);
+                    ItemCaptureCode.STORED_RECORD_INVALID, "General-review-comment collection failed", e);
         }
     }
 

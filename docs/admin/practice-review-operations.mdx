@@ -144,7 +144,7 @@ The server exports these meters.
 | `agent.job.composition.inputs.read` | The time to read a composition's retained inputs from the database. Each server that serves a composition reads them once for it. |
 | `agent.job.retention.stripped`, `agent.job.retention.deleted` | Rows that the retention sweep pruned. |
 | `llm.budget.exhausted`, `llm.budget.blocked` | A crossed budget cap, and work that a cap refused. `surface="model_call"` counts model calls of a running job that the model proxy refused. |
-| `practice.review.refused` | Refused reviews, by `phase` (`submission` or `execution`) and `reason`. |
+| `practice.review.refused` | Refused reviews, by `phase` (`submission` or `execution`) and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. |
 | `agent.review.practice_scripts` | One count for each practice in the report of a review attempt, by `status`: `ok`, `withheld`, `failed`, `not_reached` or `not_finished`. |
 
 A growing share of `failed`, `not_reached` or `not_finished` in `agent.review.practice_scripts` means that scripts stop before they return a result.

@@ -168,10 +168,10 @@ public class ScmGitTree {
                 var object = repository.open(ObjectId.fromString(entry.objectId()), Constants.OBJ_BLOB);
                 if (object.getSize() > MAX_FILE_BYTES)
                     throw new ItemCaptureException(
-                            ItemCaptureCode.CAPTURE_FAILED, "Assigned file exceeds the capture limit");
+                            ItemCaptureCode.SOURCE_TOO_LARGE, "Assigned file exceeds the capture limit");
                 byte[] bytes = object.getBytes(MAX_FILE_BYTES);
                 if (RawText.isBinary(bytes))
-                    throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Assigned file is binary");
+                    throw new ItemCaptureException(ItemCaptureCode.UNREADABLE_FILE_KIND, "Assigned file is binary");
                 return bytes;
             }));
         } catch (GitRepositoryManager.GitOperationException e) {

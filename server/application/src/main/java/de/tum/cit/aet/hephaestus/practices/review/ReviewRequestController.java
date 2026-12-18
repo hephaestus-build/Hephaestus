@@ -43,13 +43,13 @@ public class ReviewRequestController {
                     + " review.refused.practices-not-eligible, review.refused.out-of-review-scope,"
                     + " review.refused.bot-work or review.refused.own-ai-choice. work-unreadable:"
                     + " work-unreadable.item-removed, work-unreadable.item-not-visible,"
-                    + " work-unreadable.version-unavailable or work-unreadable.source-too-large. Accept codes that"
-                    + " the client does not know",
+                    + " work-unreadable.version-unavailable, work-unreadable.source-too-large or"
+                    + " work-unreadable.unreadable-file-kind. Accept codes that the client does not know",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
             description = "Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready,"
-                    + " work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt may"
+                    + " work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt can"
                     + " pass, and no time is known",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ReviewRequestOutcomeDTO> requestReview(

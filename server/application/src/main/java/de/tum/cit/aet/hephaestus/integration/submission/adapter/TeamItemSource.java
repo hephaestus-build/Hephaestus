@@ -149,7 +149,8 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
             var main = snapshots(lines, TeamSnapshotRole.MAIN);
             if (main.size() != 1)
                 throw new ItemCaptureException(
-                        ItemCaptureCode.CAPTURE_FAILED, "A submitted version has exactly one main snapshot");
+                        ItemCaptureCode.STORED_RECORD_INVALID,
+                        "A submitted version has exactly one main snapshot: versionId=" + versionId);
             capture.add(ELEMENTS, SNAPSHOT_PREFIX, main);
         }
         if (supporting) capture.add(SUPPORTING, SUPPORTING_PREFIX, snapshots(lines, TeamSnapshotRole.SUPPORTING));
@@ -208,7 +209,8 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
         var snapshots = new ArrayList<Snapshot>(grouped.size());
         grouped.forEach((key, rows) -> {
             if (!SNAPSHOT_KEY.matcher(key).matches())
-                throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "A snapshot key cannot name a file");
+                throw new ItemCaptureException(
+                        ItemCaptureCode.STORED_RECORD_INVALID, "A snapshot key cannot name a file");
             var first = rows.getFirst();
             snapshots.add(new Snapshot(
                     key,
@@ -224,17 +226,20 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
         try {
             var stated = mapper.readTree(stored);
             if (!stated.isArray())
-                throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Stored limitations are not a list");
+                throw new ItemCaptureException(
+                        ItemCaptureCode.STORED_RECORD_INVALID, "Stored limitations are not a list");
             var codes = new ArrayList<String>();
             for (var limitation : stated) {
                 var code = limitation.path("code");
                 if (!code.isString() || code.asString().isBlank())
-                    throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "A stored limitation has no code");
+                    throw new ItemCaptureException(
+                            ItemCaptureCode.STORED_RECORD_INVALID, "A stored limitation has no code");
                 codes.add(code.asString());
             }
             return List.copyOf(codes);
         } catch (JacksonException failure) {
-            throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Stored limitations are invalid", failure);
+            throw new ItemCaptureException(
+                    ItemCaptureCode.STORED_RECORD_INVALID, "Stored limitations are invalid", failure);
         }
     }
 
@@ -324,7 +329,8 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
                         || first != next
                         || lines.split("\n", -1).length != last - first + 1)
                     throw new ItemCaptureException(
-                            ItemCaptureCode.CAPTURE_FAILED, "Stored elements do not number their lines without gaps");
+                            ItemCaptureCode.STORED_RECORD_INVALID,
+                            "Stored elements do not number their lines without gaps");
                 text.append(lines).append('\n');
                 next = last + 1;
             }

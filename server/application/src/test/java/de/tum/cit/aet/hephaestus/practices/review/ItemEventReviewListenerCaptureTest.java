@@ -88,6 +88,8 @@ class ItemEventReviewListenerCaptureTest {
         "ITEM_REMOVED, ITEM_GONE",
         "ITEM_NOT_VISIBLE, ITEM_NOT_VISIBLE",
         "OCCASION_EVIDENCE_UNAVAILABLE, OCCASION_EVIDENCE_UNAVAILABLE",
+        "UNREADABLE_FILE_KIND, OCCASION_EVIDENCE_UNAVAILABLE",
+        "STORED_RECORD_INVALID, OCCASION_EVIDENCE_UNAVAILABLE",
     })
     void shouldRecordTheStopOfAnOccasionThatCanNeverBePinnedWithoutFailingThePublication(
             ItemCaptureCode code, ReviewRequestReason reason) {
@@ -97,6 +99,32 @@ class ItemEventReviewListenerCaptureTest {
                 .doesNotThrowAnyException();
 
         verify(events).decide(WORKSPACE, occasion, ItemEventState.RECORDED, ItemEventState.WITHHELD, reason);
+    }
+
+    @Test
+    void shouldReportAnInvalidStoredRecordWhenItWithholdsTheOccasion() {
+        offer(ItemCaptureCode.STORED_RECORD_INVALID);
+
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+
+        verify(events)
+                .reportInvalidRecord(
+                        eq(WORKSPACE),
+                        eq(ITEM),
+                        eq(occasion),
+                        argThat(invalid -> invalid.code() == ItemCaptureCode.STORED_RECORD_INVALID));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ItemCaptureCode.class,
+            names = {"VERSION_UNAVAILABLE", "OCCASION_EVIDENCE_UNAVAILABLE", "UNREADABLE_FILE_KIND"})
+    void shouldReportNoRecordForAnotherWithheldOccasion(ItemCaptureCode code) {
+        offer(code);
+
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+
+        verify(events, never()).reportInvalidRecord(anyLong(), anyLong(), any(), any());
     }
 
     @ParameterizedTest

@@ -137,7 +137,8 @@ public class ReviewRepositoryPreparer {
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Repository belongs to another provider instance");
         String cloneUrl = GitCloneUrl.of(serverUrl, work.repositoryPath())
                 .orElseThrow(() -> new ItemCaptureException(
-                        ItemCaptureCode.CAPTURE_FAILED, "Repository has an invalid provider path"));
+                        ItemCaptureCode.STORED_RECORD_INVALID,
+                        "Repository has an invalid provider path: repositoryId=" + work.repositoryId()));
         return new Access(new RepositoryKey(workspaceId, work.repositoryId()), cloneUrl, source);
     }
 

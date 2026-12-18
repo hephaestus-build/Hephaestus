@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 class PracticeTrialServiceTest {
     private static final long WORKSPACE = 1;
     private static final long ITEM = 42;
-    private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice();
+    private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new SimpleMeterRegistry());
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final PracticeDrafts drafts = mock(PracticeDrafts.class);

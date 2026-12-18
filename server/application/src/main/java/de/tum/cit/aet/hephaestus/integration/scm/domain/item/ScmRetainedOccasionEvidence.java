@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -69,19 +70,21 @@ public class ScmRetainedOccasionEvidence {
         if (retained == null) return null;
         ScmOccasionEvidence evidence;
         try {
-            if (mapper.readTree(retained).has(ItemEventInput.UNRETAINED)) return retained;
-            evidence = mapper.readValue(retained, ScmOccasionEvidence.class);
+            var tree = mapper.readTree(retained);
+            if (tree.has(ItemEventInput.UNRETAINED)) return retained;
+            requireKnownSchema(tree);
+            evidence = mapper.treeToValue(tree, ScmOccasionEvidence.class);
         } catch (JacksonException | IllegalArgumentException unreadable) {
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "Retained occasion evidence is unreadable", unreadable);
+                    ItemCaptureCode.STORED_RECORD_INVALID, "Retained occasion evidence is unreadable", unreadable);
         }
         try {
             return mapper.writeValueAsString(evidence.pinned(version));
         } catch (IllegalArgumentException notThisOccasion) {
             // The unchanged pending fence already proved the occasion's material. A different retained record is
-            // inconsistent, not an original that was never kept; keep the fault visible for repair and retry.
+            // inconsistent, not an original that was never kept; keep the fault visible for repair.
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED,
+                    ItemCaptureCode.STORED_RECORD_INVALID,
                     "Retained occasion evidence does not match its version",
                     notThisOccasion);
         }
@@ -89,7 +92,7 @@ public class ScmRetainedOccasionEvidence {
 
     /**
      * The record exactly this occasion of {@code item} retained. Without one it refuses with
-     * {@link ItemCaptureCode#OCCASION_EVIDENCE_UNAVAILABLE}; a record that cannot be read is a fault.
+     * {@link ItemCaptureCode#OCCASION_EVIDENCE_UNAVAILABLE}; a record that cannot be read is invalid.
      */
     ScmOccasionEvidence occasion(ItemRef item, UUID eventId) {
         var retained = events.evidence(item.workspaceId(), item.itemId(), eventId);
@@ -100,18 +103,33 @@ public class ScmRetainedOccasionEvidence {
                     "The occasion kept no record of the work: " + retained.unretained());
         ScmOccasionEvidence evidence;
         try {
-            evidence = mapper.readValue(json, ScmOccasionEvidence.class);
+            var tree = mapper.readTree(json);
+            requireKnownSchema(tree);
+            evidence = mapper.treeToValue(tree, ScmOccasionEvidence.class);
         } catch (JacksonException | IllegalArgumentException unreadable) {
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "Retained occasion evidence is unreadable", unreadable);
+                    ItemCaptureCode.STORED_RECORD_INVALID,
+                    "Retained occasion evidence is unreadable: eventId=" + eventId,
+                    unreadable);
         }
-        // A record that pins another version than its own pinned occasion, or none, is corrupt: a fault that is
-        // retried.
+        // A record that pins another version than its own pinned occasion, or none, is corrupt: only a repair of the
+        // record helps.
         // A valid record asked for a different version stays unavailable, which currentness compares.
         if (!Objects.equals(evidence.itemVersion(), retained.itemVersion()))
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED,
-                    "Retained occasion evidence pins another version than its occasion");
+                    ItemCaptureCode.STORED_RECORD_INVALID,
+                    "Retained occasion evidence pins another version than its occasion: eventId=" + eventId);
         return evidence;
+    }
+
+    /**
+     * A record of a newer schema comes from a newer server, such as one replica of a rolling deploy. It is valid, and a
+     * replica of that version reads it on a later attempt, so it is a failure that another attempt can pass.
+     */
+    private static void requireKnownSchema(JsonNode tree) {
+        var schema = tree.get("schema");
+        if (schema != null && schema.isIntegralNumber() && schema.longValue() > ScmOccasionEvidence.SCHEMA)
+            throw new ItemCaptureException(
+                    ItemCaptureCode.CAPTURE_FAILED, "Retained occasion evidence has a newer schema than this server");
     }
 }
