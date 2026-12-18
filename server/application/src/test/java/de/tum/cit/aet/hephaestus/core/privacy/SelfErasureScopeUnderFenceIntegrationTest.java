@@ -72,7 +72,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
         var commit = new CountDownLatch(1);
         long user;
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            // A sync writer holds the person's key and writes their first mirror row in its own transaction.
+            // A fenced writer holds the person's key and writes their first mirror row in its own transaction.
             Future<Long> writing = executor.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
                 long written;
                 try {
