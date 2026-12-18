@@ -30,15 +30,27 @@ jobs:
       TRIVY_INCLUDE_DEV_DEPS: "true"
       # trivy-action's default cache directory, so the download and both scans share one database.
       TRIVY_CACHE_DIR: ${{ github.workspace }}/.cache/trivy
-      # The commit this event's change is measured from: the secret scan and the released-chain
-      # guard judge the same range. A merge group's range starts where it leaves main, so a group
-      # behind another judges the pull requests ahead of it too; without that base it refuses.
-      EVENT_BASE: ${{ github.event.pull_request.base.sha || inputs.merge_group_base || github.event.before || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # The commit this event's change is measured from: the dependency verdict, the secret scan and the
+      # released-chain guard judge the same range. A merge group's range starts where it leaves main, so a
+      # group behind another judges the pull requests ahead of it too; without that base it refuses. A pull
+      # request's checkout is its merge commit, whose first parent is the base it merged into. The event's
+      # base.sha stays where the base stood at the last base update, and main's later commits would count.
+      - name: Resolve the event base
+        id: event
+        env:
+          GROUP_OR_PUSH_BASE: ${{ inputs.merge_group_base || github.event.before || '' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "base=$(git rev-parse --verify HEAD^1)" >> "$GITHUB_OUTPUT"
+          else
+            echo "base=$GROUP_OR_PUSH_BASE" >> "$GITHUB_OUTPUT"
+          fi
 
       # The image scans' Trivy and advisory download: retries and a registry fallback, which the
       # action's own per-step download from a single mirror lacks. Both scans below read it.
@@ -80,6 +92,7 @@ jobs:
         env:
           TRIVY_SKIP_DB_UPDATE: "true"
           WHOLE_TREE: ${{ inputs.whole-tree }}
+          EVENT_BASE: ${{ steps.event.outputs.base }}
         run: |
           scan() {
             trivy fs --cache-dir "$TRIVY_CACHE_DIR" --scanners vuln --severity HIGH,CRITICAL \
@@ -115,7 +128,7 @@ jobs:
           image: ghcr.io/trufflesecurity/trufflehog
           version: 3.99.7@sha256:0d003fc3abc4e1565eca8462b992001314de51451e96e3c44de80d116794d5d1
           path: ./
-          base: ${{ env.EVENT_BASE }}
+          base: ${{ steps.event.outputs.base }}
           head: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
           extra_args: --debug --only-verified --fail-on-scan-errors
 
@@ -148,6 +161,8 @@ jobs:
         id: baseline
         continue-on-error: true
         if: always()
+        env:
+          EVENT_BASE: ${{ steps.event.outputs.base }}
         run: |
           set -euo pipefail
           BASE=""

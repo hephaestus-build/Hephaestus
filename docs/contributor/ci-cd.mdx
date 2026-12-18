@@ -2325,6 +2325,8 @@ vp run typecheck:agents      # Agent + practice script TypeScript
 ## Static preview comments
 
 The Storybook preview lists published stories whose story or component paths in the index match changed files.
+A changed file is one that the pull request changed: the check compares the merge commit with its first parent.
+A file that changed only on `main` after the pull request branched is not in the list.
 The index includes `componentPath` only when `meta` gives the `component` as a bare identifier.
 For `component: PracticeTable<PracticeStanding>`, the preview links the story only if its story file changes.
 

@@ -411,6 +411,15 @@ void describe("ci-contract: tooling", () => {
 			checks: "write",
 		});
 		assert.doesNotMatch(stories, /CHROMATIC|chromaui|createCommitStatus|preview-comment/u);
+		// The affected story check diffs a pull request from HEAD^1. Its base.sha can be older, and its `before` is
+		// the previous head of the branch.
+		assert.equal(
+			namedStep(quality, ["jobs", "webapp-stories"], "Check affected story renders").getIn([
+				"env",
+				"BASE_SHA",
+			]),
+			`\${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || '' }}`,
+		);
 		assert.equal(quality.getIn(["on", "workflow_call", "secrets"]), undefined);
 
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
@@ -1106,7 +1115,12 @@ void test("the prose gate ratchets on Linux and Windows with the base history", 
 	}
 	assert.equal(
 		namedStep(workflow, ["jobs", "quality"], "Quality gates").getIn(["env", "PR_BASE_SHA"]),
-		`\${{ github.event.pull_request.base.sha }}`,
+		`\${{ steps.pr_base.outputs.sha }}`,
+	);
+	// The merge commit's first parent, not the event's base.sha, which can be older than the base it merged into.
+	assert.match(
+		String(namedStep(workflow, ["jobs", "quality"], "Resolve the pull request's base").get("run")),
+		/git rev-parse --verify HEAD\^1/u,
 	);
 });
 
