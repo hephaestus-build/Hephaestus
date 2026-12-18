@@ -5552,6 +5552,34 @@ tests:
               summary: A server container restarted three or more times in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a failed PostgreSQL major upgrade fires while its init container restarts, and the main container does not
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="hephaestus",pod="hephaestus-postgresql-0",container="postgresql-upgrade"}'
+        values: "0x5 1x5 2x5 3x30"
+      - series: 'kube_pod_container_status_restarts_total{namespace="hephaestus",pod="hephaestus-postgresql-0",container="postgresql"}'
+        values: "0x5 1x40"
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="hephaestus",pod="hephaestus-migration-7-abcde",container="wait-for-postgresql"}'
+        values: "0x5 1x40"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HephaestusPostgresUpgradeFailed
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: HephaestusPostgresUpgradeFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: hephaestus
+              pod: hephaestus-postgresql-0
+              container: postgresql-upgrade
+            exp_annotations:
+              summary: The upgrade of the bundled PostgreSQL to a new major version failed, so PostgreSQL does not start
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 40m
+        alertname: HephaestusPostgresUpgradeFailed
+        exp_alerts: []
+
   - name: a node with less than 10 % of its memory available fires after 15 minutes, a node above it and a short dip do not
     interval: 1m
     input_series:

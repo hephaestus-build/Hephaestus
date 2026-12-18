@@ -44,6 +44,8 @@ export function renderDeployTopology(root = REPO_ROOT, sandboxEnabled = true): s
 		},
 		postgresql: {
 			tls: { existingSecret: "postgresql-tls" },
+			// Backups need the major version of the bundled cluster.
+			majorVersion: 19,
 			backup: {
 				enabled: true,
 				clientTlsSecret: "backup-tls",

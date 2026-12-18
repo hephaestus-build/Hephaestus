@@ -30,6 +30,8 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 		".migration/upgrade-order.md",
 		"MIGRATION.md",
 		"docker/postgres/Dockerfile",
+		"deploy/platform/hephaestus-postgres-upgrade-space.sh",
+		"scripts/postgres-major-upgrade-test.ts",
 		"scripts/release-upgrade-test.ts",
 		"scripts/resolve-release-upgrade-images.ts",
 		"scripts/lib/upgrade-floor.ts",

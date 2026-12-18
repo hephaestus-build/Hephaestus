@@ -147,8 +147,8 @@ function killAndRemove(): void {
 // port (docker/postgres/reindex-after-glibc-change.sh). This drill writes that data directory with the
 // Debian bookworm image (glibc 2.36), and a physical backup of it, and shows that the image: keeps the port
 // closed while it works, also reaches a named collation, fails closed and keeps the recorded version when an
-// index cannot be built, resumes after a stop, does it once, and does the same for the restored backup, which
-// also replays WAL first.
+// index cannot be built, resumes after a stop, does it once, does it again for a database that the bookworm image
+// restored in between, and does the same for the restored backup, which also replays WAL first.
 
 const BOOKWORM =
 	"postgres:18-bookworm@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af";
@@ -324,12 +324,28 @@ async function collationDrill(): Promise<void> {
 		);
 		docker("exec", container, "pg_amcheck", "-U", "postgres", "--all", "--install-missing");
 
-		// The start after it does nothing.
+		// The start after it rebuilds nothing.
 		const reindexes = count("reindexing database");
 		docker("restart", "--time", "60", container);
 		await waitReady("the restarted server");
-		assert.equal(count("already checked with glibc"), 1, logs());
+		assert.equal(count("reindexed 0 databases"), 1, logs());
 		assert.equal(count("reindexing database"), reindexes, logs());
+
+		// A return to the earlier release restores a dump into this data directory with its own glibc.
+		stop();
+		await onBookworm(data);
+		sql("postgres", "CREATE DATABASE returned TEMPLATE template0");
+		sql("returned", "CREATE TABLE word (value text PRIMARY KEY)");
+		sql("returned", "INSERT INTO word VALUES ('a'), ('B'), ('a-b'), ('ab')");
+		stop();
+		run(image, data);
+		await waitReady("the server after the return");
+		assert.equal(count("reindexing database returned"), 1, logs());
+		assert.equal(
+			sql("postgres", VERSIONS),
+			"app true\nnamed true\npostgres true\nreturned true\ntemplate1 true",
+		);
+		docker("exec", container, "pg_amcheck", "-U", "postgres", "--all", "--install-missing");
 
 		// A restore that pauses at its target cannot be rebuilt, and no client could resume it.
 		run(
