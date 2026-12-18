@@ -474,10 +474,9 @@ async function certificates(
 
 /** Whether the cluster holds certificates of a CA that the work directory no longer has. */
 export async function lostCa(work: string): Promise<boolean> {
-	const hasCa = await access(path.join(work, "ca.key")).then(
-		() => true,
-		() => false,
-	);
+	const hasCa = await access(path.join(work, "ca.key"))
+		.then(() => true)
+		.catch(() => false);
 	return !hasCa && Object.keys(await secretData(`${RELEASE}-postgresql-tls`, NAMESPACE)).length > 0;
 }
 
@@ -2666,10 +2665,9 @@ async function listening(port: number): Promise<void> {
 	for (let attempt = 0; attempt < 300; attempt += 1) {
 		const socket = connect(port, "127.0.0.1");
 		const opened = await Promise.race([
-			once(socket, "connect").then(
-				() => true,
-				() => false,
-			),
+			once(socket, "connect")
+				.then(() => true)
+				.catch(() => false),
 			once(socket, "error").then(() => false),
 		]);
 		socket.destroy();
@@ -4554,7 +4552,9 @@ async function preflight(): Promise<void> {
 	}
 	const dockerMemory = missing.includes("docker")
 		? undefined
-		: await output("docker", ["info", "--format", "{{.MemTotal}}"]).then(Number, () => undefined);
+		: await output("docker", ["info", "--format", "{{.MemTotal}}"])
+				.then(Number)
+				.catch(() => undefined);
 	const helmVersion = missing.includes("helm")
 		? undefined
 		: await output("helm", ["version", "--template", "{{.Version}}"]).then((version) =>
@@ -4584,7 +4584,9 @@ async function preflight(): Promise<void> {
 async function networkPools(): Promise<{ unusedNetworks?: number }> {
 	const probe = "hephaestus-preflight";
 	try {
-		const failure = await output("docker", ["network", "create", probe]).then(() => "", String);
+		const failure = await output("docker", ["network", "create", probe])
+			.then(() => "")
+			.catch(String);
 		if (!failure.includes("address pools")) {
 			return {};
 		}
@@ -4786,11 +4788,11 @@ export function devSignIn(
 
 /** The OAuth app of an earlier run, from the work directory. */
 async function savedSignIn(file: string): Promise<DevSignIn | undefined> {
-	const saved = await readFile(file, "utf8").then(parseJson, () => undefined);
-	if (saved === undefined) {
+	const text = await readFile(file, "utf8").catch(() => undefined);
+	if (text === undefined) {
 		return undefined;
 	}
-	const record = asRecord(saved, "saved sign-in");
+	const record = asRecord(parseJson(text), "saved sign-in");
 	return {
 		clientId: asString(record.clientId, "client ID"),
 		bootstrapAdmins: asString(record.bootstrapAdmins, "bootstrap admins"),

@@ -118,10 +118,8 @@ async function readWorkspacesAfterJoin(queryClient: QueryClient) {
 		const updatesBefore = queryClient.getQueryState(queryKey)?.dataUpdateCount;
 		stopped = await queryClient
 			.query({ ...listWorkspacesOptions(), staleTime: 0, retry: false })
-			.then(
-				() => queryClient.getQueryState(queryKey)?.dataUpdateCount === updatesBefore,
-				(error: unknown) => error instanceof CancelledError,
-			);
+			.then(() => queryClient.getQueryState(queryKey)?.dataUpdateCount === updatesBefore)
+			.catch((error: unknown) => error instanceof CancelledError);
 	}
 }
 

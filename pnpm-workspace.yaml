@@ -36,6 +36,20 @@ trustLockfile: true
 minimumReleaseAgeExclude:
   # DOMPurify 3.5.0 fixes security issues. Its signed release bundles match the npm files.
   - dompurify@3.5.0
+  # vite-plus 1.11.1 fixes four high advisories. Each affects releases up to 1.11.0, from a different
+  # first release: GHSA-9hp4-wvx6-pwcw (1.2.0), GHSA-h9gv-f842-2hfx (0.1.15), GHSA-ff83-cvp9-h5h3
+  # (0.1.0) and GHSA-w3fr-4c3g-xhw3 (0.2.2). vite-plus and its core and native packages were
+  # published on 2026-12-18 with npm provenance. Remove after 2026-12-21T11:03Z.
+  - vite-plus@1.11.1
+  - "@voidzero-dev/vite-plus-core@8.4.4001"
+  - "@voidzero-dev/vite-plus-darwin-arm64@1.11.1"
+  - "@voidzero-dev/vite-plus-darwin-x64@1.11.1"
+  - "@voidzero-dev/vite-plus-linux-arm64-gnu@1.11.1"
+  - "@voidzero-dev/vite-plus-linux-arm64-musl@1.11.1"
+  - "@voidzero-dev/vite-plus-linux-x64-gnu@1.11.1"
+  - "@voidzero-dev/vite-plus-linux-x64-musl@1.11.1"
+  - "@voidzero-dev/vite-plus-win32-arm64-msvc@1.11.1"
+  - "@voidzero-dev/vite-plus-win32-x64-msvc@1.11.1"
 # Astro takes `sharp` as an optional dependency. No docs build transforms an image (docs/astro.config.ts),
 # and the libvips binaries that `sharp` brings are LGPL.
 ignoredOptionalDependencies:
@@ -51,15 +65,15 @@ allowBuilds:
 # The first entries restate the tools vite-plus bundles, at the versions it bundles;
 # `vp run sync:toolchain-pins` writes them.
 catalog:
-  oxfmt: 0.76.0
-  oxlint: 1.91.0
-  oxlint-tsgolint: 7.0.2005
-  "@oxlint/plugins": 1.91.0
-  vitest: 5.1.0
-  "@vitest/browser": 5.1.0
-  "@vitest/browser-playwright": 5.1.0
-  "@vitest/coverage-v8": 5.1.0
-  vite: npm:@voidzero-dev/vite-plus-core@1.5.1
+  oxfmt: 0.83.0
+  oxlint: 1.98.0
+  tsrs: 7.1.0-rc.5
+  "@oxlint/plugins": 1.98.0
+  vitest: 5.1.2
+  "@vitest/browser": 5.1.2
+  "@vitest/browser-playwright": 5.1.2
+  "@vitest/coverage-v8": 5.1.2
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
   # Shared by several workspace packages at one version. `scripts/api-generator`
   # (docs/contributor/local-development.mdx § OpenAPI client) and `docs` keep their own TypeScript 6 pins.
   typescript: 7.0.2

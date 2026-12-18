@@ -16,8 +16,7 @@
 
 	"plugins": ["typescript", "unicorn", "oxc", "import", "promise", "jsdoc"],
 
-	// `typeAware` needs `oxlint-tsgolint`; without it oxlint refuses to start rather than skipping
-	// the rules.
+	// `typeAware` needs `tsrs`; without it oxlint refuses to start rather than skipping the rules.
 	"options": { "reportUnusedDisableDirectives": "error", "typeAware": true, "typeCheck": true },
 
 	// No `warn` tier: oxlint exits 0 on warnings unless `--deny-warnings` is passed. The other
@@ -580,6 +579,26 @@
 		{
 			"files": ["server/application/src/test/resources/agent/*.spec.ts"],
 			"rules": { "complexity": "off" }
+		},
+		{
+			// These compiled-only fixtures state an expression after `void` so that `tsc` checks its type.
+			// Nothing runs them, so no value is discarded.
+			"files": [
+				"docker/agents/practice-scripts/fixtures/public-api-consumer.ts",
+				"docker/agents/practice-scripts/fixtures/public-api-typing.ts",
+				"docker/agents/practice-scripts/fixtures/typing.ts"
+			],
+			"rules": { "typescript/no-meaningless-void-operator": "off" }
+		},
+		{
+			// `@types/k6` declares a scenario as an abstract class, and Hey API's DSL types the nodes
+			// that its factories return as classes. Each library takes the plain value that we pass.
+			"files": [
+				"load-tests/course.js",
+				"scripts/api-generator/discriminated-union-dates.ts",
+				"scripts/api-generator/webapp.config.ts"
+			],
+			"rules": { "typescript/no-unsafe-class-instance-assignment": "off" }
 		},
 		{
 			// A changesets changelog plugin is loaded by `require`, so CommonJS is the format it must be in.

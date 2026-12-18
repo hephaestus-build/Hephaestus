@@ -2,10 +2,12 @@ import type { ESTree } from "@oxlint/plugins";
 
 /**
  * What the `Property` visitor delivers. An object literal's property is the one these rules care
- * about; the two destructuring shapes — `const { a } = x`, `({ a } = x)` — share its `type`.
+ * about; a method written in it (`{ play() {} }`) and the two destructuring shapes — `const { a } = x`,
+ * `({ a } = x)` — share its `type`.
  */
 export type VisitedProperty =
 	| ESTree.ObjectProperty
+	| ESTree.ObjectMethodProperty
 	| ESTree.BindingProperty
 	| ESTree.AssignmentTargetProperty;
 

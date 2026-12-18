@@ -296,10 +296,9 @@ class SecondLoopSession implements RunSession {
 				maxAttempts: retries,
 				delayMs,
 			});
-			const waited = await sleep(delayMs, undefined, { signal }).then(
-				() => true,
-				() => false,
-			);
+			const waited = await sleep(delayMs, undefined, { signal })
+				.then(() => true)
+				.catch(() => false);
 			if (!waited) {
 				// As in Pi, an abort during the wait ends the retry as unsuccessful.
 				this.#emit({ type: "auto_retry_end", attempt: attempt + 1, success: false });

@@ -189,10 +189,7 @@ export function createClientSessionStore(
 		// oxlint-disable-next-line promise/prefer-await-to-then -- Queue the next operation before yielding.
 		const result = pending.then(operation);
 		// oxlint-disable-next-line promise/prefer-await-to-then -- A failed operation must not hold the queue.
-		pending = result.then(
-			() => undefined,
-			() => undefined,
-		);
+		pending = result.then(() => undefined).catch(() => undefined);
 		return result;
 	}
 

@@ -88,10 +88,10 @@
 		"msw-storybook-addon": "2.0.7",
 		"oxc-transform-react": "0.152.0",
 		"oxlint": "catalog:",
-		"oxlint-tsgolint": "catalog:",
 		"playwright": "1.64.1",
 		"storybook": "11.0.5",
 		"tailwindcss": "4.3.3",
+		"tsrs": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:",
 		"vitest": "catalog:"

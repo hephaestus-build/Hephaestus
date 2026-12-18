@@ -233,10 +233,9 @@ async function otherWorktreeSettings(checkout: string): Promise<Record<string, s
 		const resolved = await realpath(other).catch(() => other);
 		if (
 			resolved !== self &&
-			(await access(envFile).then(
-				() => true,
-				() => false,
-			))
+			(await access(envFile)
+				.then(() => true)
+				.catch(() => false))
 		) {
 			settings.push(await readEnvFile(envFile));
 		}

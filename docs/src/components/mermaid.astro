@@ -9,7 +9,11 @@ interface Props {
 const { chart } = Astro.props;
 ---
 
-<pre class="mermaid not-prose my-6 flex justify-center bg-transparent [&_svg]:h-auto [&_svg]:max-w-full" data-pagefind-ignore data-chart={chart}>{chart}</pre>
+<pre
+	class="mermaid not-prose my-6 flex justify-center bg-transparent [&_svg]:h-auto [&_svg]:max-w-full"
+	data-pagefind-ignore
+	data-chart={chart}
+	>{chart}</pre>
 
 <script>
 	// Astro bundles this script as a module, so its names stay local to it.

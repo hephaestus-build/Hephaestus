@@ -286,10 +286,9 @@ async function resolveInEmptyHome(
 		// The wrapper's distribution is no dependency, so the empty home may reuse the caller's.
 		const wrapper = path.join(callerHome, "wrapper");
 		if (
-			await stat(wrapper).then(
-				(entry) => entry.isDirectory(),
-				() => false,
-			)
+			await stat(wrapper)
+				.then((entry) => entry.isDirectory())
+				.catch(() => false)
 		) {
 			// A junction links a directory on Windows without the symlink privilege; POSIX ignores it.
 			await symlink(wrapper, path.join(gradleHome, "wrapper"), "junction");

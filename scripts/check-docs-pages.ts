@@ -69,7 +69,7 @@ function readPage(source: string): {
 } {
 	const lines = source.split(/\r?\n/u);
 	let frontMatterLines = 0;
-	let frontMatter: unknown = undefined;
+	let frontMatter: unknown;
 	let frontMatterError: string | undefined;
 	if (lines[0] === "---") {
 		const end = lines.indexOf("---", 1);

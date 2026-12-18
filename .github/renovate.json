@@ -279,7 +279,7 @@
 				"vite",
 				"oxfmt",
 				"oxlint",
-				"oxlint-tsgolint",
+				"tsrs",
 				"@oxlint/plugins",
 				"vitest",
 				"@vitest/browser",

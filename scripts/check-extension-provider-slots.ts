@@ -104,11 +104,10 @@ export async function checkProviderSlots(cases: readonly SlotCase[] = SLOT_CASES
 			try {
 				const loaded = await page
 					.goto(entry.url, { waitUntil: "domcontentloaded", timeout: 30_000 })
-					.then(
-						(response) =>
-							response?.ok() === true ? undefined : `HTTP ${response?.status() ?? "no response"}`,
-						(error: unknown) => (error instanceof Error ? error.message : String(error)),
-					);
+					.then((response) =>
+						response?.ok() === true ? undefined : `HTTP ${response?.status() ?? "no response"}`,
+					)
+					.catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
 				if (loaded !== undefined) {
 					results.push({
 						url: entry.url,

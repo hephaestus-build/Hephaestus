@@ -110,7 +110,7 @@ void test("only test sources are read", () => {
 
 void test("quoted skip fixtures and comments cannot quarantine a test", () => {
 	const source = [
-		'const quoted = "it.skip(\\\"fixture\\\")";',
+		String.raw`const quoted = "it.skip(\"fixture\")";`,
 		"const template = `it.skip('fixture')`;",
 		String.raw`const pattern = /it.skip\(/;`,
 		"// it.skip('comment', () => {});",
