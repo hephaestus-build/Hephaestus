@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.integration.core.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -11,6 +10,8 @@ import de.tum.cit.aet.hephaestus.core.PublicWorkspaceHostProperties;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.GitLabConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.GitLabProjectExclusions;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.GitLabProjectHook;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.OutlineConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.SlackConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository.WorkspaceConfigRow;
@@ -65,8 +66,7 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
 
     @Test
     void theFirstSourceConnectionNamesTheSourceKind() {
-        GitLabConfig gitlab = mock(GitLabConfig.class);
-        when(gitlab.serverUrl()).thenReturn("https://gitlab.example.org");
+        var gitlab = new GitLabConfig("https://gitlab.example.org", 2L, null, Set.of(), null);
         when(connections.findActiveWorkspaceConfigs(List.of(3L)))
                 .thenReturn(List.of(
                         new WorkspaceConfigRow(
@@ -111,9 +111,69 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void aGitHubPatSummaryNamesItsServerAndToken() {
+        when(connections.findWorkspaceMetadata(6L))
+                .thenReturn(List.of(new WorkspaceMetadataRow(
+                        12L,
+                        IntegrationKind.GITHUB,
+                        new GitHubPatConfig("org", "https://ghe.example.org", Set.of()),
+                        Instant.EPOCH,
+                        true)));
+
+        assertThat(adapter.of(6L))
+                .isEqualTo(new Summary(
+                        IntegrationKind.GITHUB, "https://ghe.example.org", null, null, true, false, null, false));
+    }
+
+    @Test
+    void aGitLabSummaryWithAGroupHookIsRegistered() {
+        when(connections.findWorkspaceMetadata(7L))
+                .thenReturn(List.of(
+                        gitLabRow(new GitLabConfig("https://gitlab.example.org", 2L, 55L, Set.of(), null), true)));
+
+        assertThat(adapter.of(7L))
+                .isEqualTo(new Summary(
+                        IntegrationKind.GITLAB, "https://gitlab.example.org", null, null, true, false, null, true));
+    }
+
+    @Test
+    void aGitLabSummaryWithProjectHooksIsRegistered() {
+        var projectHooks = new GitLabConfig(
+                "https://gitlab.example.org",
+                2L,
+                null,
+                Set.of(),
+                null,
+                GitLabProjectExclusions.empty(),
+                null,
+                null,
+                List.of(new GitLabProjectHook(4L, 5L)),
+                null,
+                null);
+        when(connections.findWorkspaceMetadata(7L)).thenReturn(List.of(gitLabRow(projectHooks, true)));
+
+        assertThat(adapter.of(7L).gitlabWebhookRegistered()).isTrue();
+    }
+
+    @Test
+    void aGitLabSummaryWithoutHooksOrTokenHasNeither() {
+        when(connections.findWorkspaceMetadata(7L))
+                .thenReturn(List.of(
+                        gitLabRow(new GitLabConfig("https://gitlab.example.org", 2L, null, Set.of(), null), false)));
+
+        assertThat(adapter.of(7L))
+                .isEqualTo(new Summary(
+                        IntegrationKind.GITLAB, "https://gitlab.example.org", null, null, false, false, null, false));
+    }
+
+    @Test
     void aWorkspaceWithoutConnectionsHasAnEmptySummary() {
         when(connections.findWorkspaceMetadata(5L)).thenReturn(List.of());
 
         assertThat(adapter.of(5L)).isEqualTo(new Summary(null, null, null, null, false, false, null, false));
+    }
+
+    private static WorkspaceMetadataRow gitLabRow(GitLabConfig config, boolean credentialsPresent) {
+        return new WorkspaceMetadataRow(13L, IntegrationKind.GITLAB, config, Instant.EPOCH, credentialsPresent);
     }
 }

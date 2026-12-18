@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.core.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
@@ -28,7 +27,7 @@ class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
                                 7L,
                                 IntegrationKind.GITHUB,
                                 IntegrationState.ACTIVE,
-                                mock(ConnectionConfig.class),
+                                new ConnectionConfig.GitHubPatConfig("org", null, Set.of()),
                                 "org",
                                 null),
                         new ConnectionView(

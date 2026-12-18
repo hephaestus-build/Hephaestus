@@ -81,6 +81,13 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldFindTheWorkspacesThatMonitorARepository() {
+        when(monitors.findWorkspaceIdsByNameWithOwner("acme/app")).thenReturn(List.of(WS, 9L));
+
+        assertThat(scope.monitoring("acme/app")).containsExactly(WS, 9L);
+    }
+
+    @Test
     void shouldFindTheWorkspacesOfAnAccount() {
         when(workspaces.findAllByAccountLoginIgnoreCase("acme")).thenReturn(List.of(workspace));
 
