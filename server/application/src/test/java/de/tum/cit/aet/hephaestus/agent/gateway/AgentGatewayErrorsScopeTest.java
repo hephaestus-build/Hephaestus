@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.agent.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentController;
+import de.tum.cit.aet.hephaestus.agent.config.SandboxMarkedPersonRoute;
 import de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.agent.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewSandboxController;
@@ -44,12 +46,15 @@ class AgentGatewayErrorsScopeTest extends BaseUnitTest {
                 .build();
     }
 
-    /** Every REST controller of the application, whatever runtime role or profile would register it. */
+    /**
+     * Every REST controller of the application, whatever runtime role or profile would register it. A controller can
+     * carry {@code @RestController} through a composed annotation, such as {@code @WorkspaceScopedController}.
+     */
     private static List<Class<?>> controllers() {
         var scanner = new ClassPathScanningCandidateComponentProvider(false) {
             @Override
             protected boolean isCandidateComponent(MetadataReader reader) {
-                return reader.getAnnotationMetadata().hasAnnotation(RestController.class.getName());
+                return reader.getAnnotationMetadata().isAnnotated(RestController.class.getName());
             }
         };
         return scanner.findCandidateComponents(ROOT).stream()
@@ -68,9 +73,16 @@ class AgentGatewayErrorsScopeTest extends BaseUnitTest {
                         .anyMatch(path -> path.startsWith("/internal/agent") || path.startsWith("/internal/llm"));
     }
 
+    /** The controllers whose selection by the advice differs from whether a sandbox calls them. */
+    private static List<Class<?>> misrouted(List<Class<?>> controllers) {
+        var selection = selection();
+        return controllers.stream()
+                .filter(controller -> selection.test(controller) != sandboxRoute(controller))
+                .toList();
+    }
+
     @Test
     void shouldAnswerEverySandboxRouteAndNoOtherRoute() {
-        var selection = selection();
         var controllers = controllers();
 
         assertThat(controllers)
@@ -86,14 +98,13 @@ class AgentGatewayErrorsScopeTest extends BaseUnitTest {
                         LlmProxyController.class,
                         EvaluationController.class);
         assertThat(controllers)
-                .filteredOn(AgentGatewayErrorsScopeTest::sandboxRoute)
-                .allSatisfy(controller -> assertThat(selection.test(controller))
-                        .as("%s is a sandbox route", controller.getName())
-                        .isTrue());
-        assertThat(controllers)
-                .filteredOn(controller -> !sandboxRoute(controller))
-                .allSatisfy(controller -> assertThat(selection.test(controller))
-                        .as("%s is no sandbox route", controller.getName())
-                        .isFalse());
+                .as("the scan finds a controller that is a REST controller only through a composed annotation")
+                .contains(ModelAssignmentController.class);
+        assertThat(misrouted(controllers)).isEmpty();
+    }
+
+    @Test
+    void shouldFindAPersonsRouteThatCarriesTheSandboxMarker() {
+        assertThat(misrouted(List.of(SandboxMarkedPersonRoute.class))).containsExactly(SandboxMarkedPersonRoute.class);
     }
 }
