@@ -371,6 +371,47 @@ class TeamSealHandlerTest {
         assertThat(appender.list).noneMatch(event -> event.getLevel() == Level.WARN);
     }
 
+    /** A choice that the reply offers and the check keeps is no declined choice. */
+    @Test
+    void shouldCountNoDeclinedChoiceWhenTheReplyOffersAChoiceThatTheCheckKeeps() {
+        prepared();
+        var candidate = packet(List.of(), true).getFirst();
+        when(calls.ask(any()))
+                .thenReturn(withChoice("{\"problem\":\"" + candidate.problemId()
+                        + "\",\"options\":[\"Verify the route\",\"Compare another route\"],\"citations\":[\""
+                        + route.result().id() + "\"]}"));
+
+        handler.run(lease);
+
+        verify(attempts)
+                .commit(
+                        eq(lease),
+                        argThat(outcome -> writtenPost(outcome)
+                                && outcome instanceof Outcome.TeamReviewed reviewed
+                                && reviewed.post().content() instanceof TeamPost.Composed composed
+                                && composed.choice() != null));
+        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
+                .isZero();
+    }
+
+    /** A choice that the check dropped counts as dropped, never also as declined. */
+    @Test
+    void shouldCountNoDeclinedChoiceWhenTheCheckDroppedTheChoice() {
+        prepared();
+        packet(List.of(), true);
+        when(calls.ask(any()))
+                .thenReturn(withChoice("{\"problem\":\"not an id\",\"options\":[\"Verify\","
+                        + "\"Compare\"],\"citations\":[\"" + route.result().id() + "\"]}"));
+
+        handler.run(lease);
+
+        assertThat(meters.counter(MentorMetrics.TEAM_CHOICE_DROPPED, "reason", "MALFORMED")
+                        .count())
+                .isOne();
+        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
+                .isZero();
+    }
+
     /** With no candidate in the packet, a reply without a choice declines nothing. */
     @Test
     void shouldCountNoDeclinedChoiceWhenThePacketNamesNoCandidate() {
@@ -752,6 +793,13 @@ class TeamSealHandlerTest {
                 && composed.body().startsWith("The route");
     }
 
+    private ReviewModelCalls.Answer withChoice(String choice) {
+        return new ReviewModelCalls.Answer.Called(
+                "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
+                        + route.result().id() + "\"],\"choice\":" + choice + ",\"revisits\":[]}",
+                "m");
+    }
+
     private ReviewModelCalls.Answer valid() {
         return new ReviewModelCalls.Answer.Called(
                 "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
@@ -910,9 +958,9 @@ class TeamSealHandlerTest {
 
     /**
      * The packet of the review, with these current decisions of the team. With {@code offered}, the read names the
-     * review's problems that leave the team a choice as candidates.
+     * review's problems that leave the team a choice as candidates, and returns them.
      */
-    private void packet(List<TeamDecisionReads.Head> decisions, boolean offered) {
+    private List<TeamChoices.Candidate> packet(List<TeamDecisionReads.Head> decisions, boolean offered) {
         var packet = TeamSealPacket.of(
                 mapper,
                 new TeamSealPacket.Input(
@@ -928,15 +976,16 @@ class TeamSealHandlerTest {
         var assembled = ContextPacket.assemble(
                 mapper, packet.items(), ContextPacket.MAX_TOKENS, ContextPacket::estimatedTokens);
         assertThat(assembled).isInstanceOf(ContextPacket.Ready.class);
-        if (assembled instanceof ContextPacket.Ready ready) {
-            var read = packet.read(ready);
-            when(reads.read(lease))
-                    .thenReturn(new TeamSealRead.Packet(
-                            new SealedReviewRef(41, review, UUID.randomUUID(), "a".repeat(64)),
-                            read,
-                            ready,
-                            offered ? TeamChoices.of(read, List.of()) : List.of(),
-                            new TeamSealReply.MemberNames(Set.of("Jo"), Set.of())));
-        }
+        if (!(assembled instanceof ContextPacket.Ready ready)) return List.of();
+        var read = packet.read(ready);
+        List<TeamChoices.Candidate> candidates = offered ? TeamChoices.of(read, List.of()) : List.of();
+        when(reads.read(lease))
+                .thenReturn(new TeamSealRead.Packet(
+                        new SealedReviewRef(41, review, UUID.randomUUID(), "a".repeat(64)),
+                        read,
+                        ready,
+                        candidates,
+                        new TeamSealReply.MemberNames(Set.of("Jo"), Set.of())));
+        return candidates;
     }
 }
