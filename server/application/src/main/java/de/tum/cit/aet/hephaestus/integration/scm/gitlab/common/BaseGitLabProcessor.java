@@ -97,6 +97,22 @@ public abstract class BaseGitLabProcessor {
         return gitLabUserService.findOrCreateUser(lookup, providerId);
     }
 
+    /**
+     * The author that a webhook names by native ID. The envelope {@code user} is who acted, which for an edit is the
+     * editor. So its reported profile is stored only when it is the author. Otherwise the author is the stored user
+     * with that ID, or unknown until a sync stores them.
+     */
+    @Nullable
+    protected User findAuthor(@Nullable Long authorId, @Nullable GitLabWebhookUser actor, Long providerId) {
+        if (authorId == null) {
+            return null;
+        }
+        if (actor != null && authorId.equals(actor.id())) {
+            return findOrCreateUser(actor, providerId);
+        }
+        return userRepository.findByNativeIdAndProviderId(authorId, providerId).orElse(null);
+    }
+
     /** Whether a listed user is an erased person, whom an item refresh links to nothing again (#6188). */
     public boolean isErased(GitLabUserLookup lookup, Long providerId) {
         return gitLabUserService.isErased(lookup, providerId);

@@ -38,6 +38,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -57,6 +59,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
@@ -175,6 +178,9 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PullRequestReviewCommentRepository reviewCommentRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @Autowired
     private GitLabPullRequestReviewThreadProcessor threadProcessor;
@@ -305,6 +311,110 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentUpdated.class, savedRepo.getId()))
                     .hasSize(1);
+        }
+    }
+
+    // The envelope user is who acted: for an edit, the editor. The note and its parent name their own author_id.
+    @Nested
+    class Authors {
+
+        private static final long EDITOR_ID = 90_002L;
+        private static final long PARENT_AUTHOR_ID = 90_003L;
+        private static final String PARENT_AUTHOR_LOGIN = "xy34fgh";
+
+        @ParameterizedTest
+        @ValueSource(strings = {"issue", "mergeRequest", "diff"})
+        void shouldStoreTheNoteUnderItsAuthorWhenSomeoneElseEditsItFirst(String path) throws Exception {
+            userRepository.save(TestUserFactory.createUser(NATIVE_USER_ID, FIXTURE_AUTHOR_LOGIN, savedProvider));
+            ObjectNode payload = payload(path, true);
+            payload.putObject("user")
+                    .put("id", EDITOR_ID)
+                    .put("username", "tutor")
+                    .put("name", "Tutor")
+                    .put("avatar_url", "");
+
+            receive(payload);
+
+            assertThat(storedNoteAuthor(path)).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"issue", "mergeRequest", "diff"})
+        void shouldStoreTheParentStubUnderTheParentAuthorWhenANoteArrivesFirst(String path) throws Exception {
+            commentRepository.deleteAll();
+            issueRepository.deleteAll();
+            userRepository.save(TestUserFactory.createUser(PARENT_AUTHOR_ID, PARENT_AUTHOR_LOGIN, savedProvider));
+            ObjectNode payload = payload(path, false);
+            ObjectNode parent = (ObjectNode) payload.get("issue".equals(path) ? "issue" : "merge_request");
+            parent.put("author_id", PARENT_AUTHOR_ID);
+            String words = parent.get("description").asString();
+
+            receive(payload);
+
+            transactionTemplate.executeWithoutResult(status -> {
+                Issue stub = "issue".equals(path)
+                        ? issueRepository
+                                .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+                                .orElseThrow()
+                        : pullRequestRepository
+                                .findByRepositoryIdAndNumber(savedRepo.getId(), MR_IID)
+                                .orElseThrow();
+                assertThat(stub.getBody()).isEqualTo(words);
+                assertNotNull(stub.getAuthor());
+                assertThat(stub.getAuthor().getLogin()).isEqualTo(PARENT_AUTHOR_LOGIN);
+            });
+            assertThat(storedNoteAuthor(path)).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+        }
+
+        /** A delivery of {@code payload}, handled in the transaction a delivery runs in. */
+        private void receive(ObjectNode payload) {
+            GitLabNoteEventDTO event = objectMapper.treeToValue(payload, GitLabNoteEventDTO.class);
+            transactionTemplate.executeWithoutResult(status -> handleOnRoute(event));
+        }
+
+        /** A note fixture on an issue, on a merge request, or on a merge request's diff. */
+        private ObjectNode payload(String path, boolean edit) throws IOException {
+            String fixture =
+                    ("issue".equals(path) ? "note.issue." : "note.mergerequest.") + (edit ? "update" : "create");
+            ObjectNode payload = (ObjectNode) objectMapper.readTree(
+                    new ClassPathResource("gitlab/" + fixture + ".json").getContentAsString(StandardCharsets.UTF_8));
+            if ("diff".equals(path)) {
+                ObjectNode attributes = (ObjectNode) payload.get("object_attributes");
+                attributes.put("type", "DiffNote");
+                ObjectNode position = attributes.putObject("position");
+                position.put("position_type", "text");
+                position.put("new_path", "src/auth.ts");
+                position.put("old_path", "src/auth.ts");
+                position.put("new_line", 12);
+                position.put("base_sha", "a".repeat(40));
+                position.put("start_sha", "a".repeat(40));
+                position.put("head_sha", "b".repeat(40));
+            }
+            return payload;
+        }
+
+        private @Nullable String storedNoteAuthor(String path) {
+            long providerId = Objects.requireNonNull(savedProvider.getId());
+            return transactionTemplate.execute(status -> {
+                User author = switch (path) {
+                    case "issue" ->
+                        commentRepository
+                                .findByNativeIdAndProviderId(NATIVE_NOTE_ID, providerId)
+                                .orElseThrow()
+                                .getAuthor();
+                    case "mergeRequest" ->
+                        commentRepository
+                                .findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, providerId)
+                                .orElseThrow()
+                                .getAuthor();
+                    default ->
+                        reviewCommentRepository
+                                .findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, providerId)
+                                .orElseThrow()
+                                .getAuthor();
+                };
+                return author == null ? null : author.getLogin();
+            });
         }
     }
 

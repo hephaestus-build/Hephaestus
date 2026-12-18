@@ -220,7 +220,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         createdAt.toString(),
                         createdAt.toString(),
                         "abcdef1234567890",
-                        "DiffNote"),
+                        "DiffNote",
+                        null),
                 null,
                 new GitLabNoteEventDTO.EmbeddedMergeRequest(
                         1L,
@@ -234,6 +235,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         "https://example.com/mr",
                         at.toString(),
                         at.toString(),
+                        null,
                         null));
     }
 

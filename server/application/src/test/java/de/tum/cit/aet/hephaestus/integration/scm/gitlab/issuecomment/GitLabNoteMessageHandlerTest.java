@@ -404,7 +404,8 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                 "2026-01-31 19:03:37 +0100",
                 "2026-01-31 19:03:37 +0100",
                 "abc123def456",
-                null);
+                null,
+                90001L);
         return new GitLabNoteEventDTO(
                 "note", "note", createUser(), createProject(), attrs, null, createEmbeddedMergeRequest());
     }
@@ -422,7 +423,8 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                 "2026-01-31 19:03:37 +0100",
                 "2026-01-31 19:03:37 +0100",
                 "abc123def456",
-                null);
+                null,
+                90001L);
         return new GitLabNoteEventDTO(
                 "note", "note", createUser(), createProject(), attrs, null, createEmbeddedMergeRequest());
     }
@@ -446,7 +448,8 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                 "2026-01-31 19:03:37 +0100",
                 "2026-01-31 19:03:37 +0100",
                 "abc123def456",
-                null);
+                null,
+                90001L);
     }
 
     private EmbeddedIssue createEmbeddedIssue(boolean confidential) {
@@ -459,7 +462,8 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                 confidential,
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5",
                 "2026-01-31 19:03:35 +0100",
-                "2026-01-31 19:03:35 +0100");
+                "2026-01-31 19:03:35 +0100",
+                90001L);
     }
 
     private EmbeddedMergeRequest createEmbeddedMergeRequest() {
@@ -475,7 +479,8 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/merge_requests/2",
                 "2026-01-31 19:03:54 +0100",
                 "2026-01-31 19:03:56 +0100",
-                null);
+                null,
+                90001L);
     }
 
     private GitLabWebhookUser createUser() {

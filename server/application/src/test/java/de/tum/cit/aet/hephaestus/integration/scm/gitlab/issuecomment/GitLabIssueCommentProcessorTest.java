@@ -1,0 +1,371 @@
+package de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookUser;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.EmbeddedIssue;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.EmbeddedMergeRequest;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Objects;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.springframework.context.ApplicationEventPublisher;
+
+/** The envelope {@code user} of a note webhook is who acted; the note and its parent each name their own author. */
+@Tag("unit")
+class GitLabIssueCommentProcessorTest extends BaseUnitTest {
+
+    private static final long PROVIDER_ID = 2L;
+    private static final long REPO_ID = 1L;
+    private static final long SCOPE_ID = 3L;
+    private static final long NOTE_ID = 4_406_174L;
+    private static final int ISSUE_IID = 5;
+    private static final int MR_IID = 2;
+    private static final long AUTHOR_NATIVE_ID = 90_001L;
+    private static final long EDITOR_NATIVE_ID = 90_002L;
+    private static final long PARENT_AUTHOR_NATIVE_ID = 90_003L;
+
+    @Mock
+    private GitLabUserService gitLabUserService;
+
+    @Mock
+    private IssueCommentRepository commentRepository;
+
+    @Mock
+    private IssueRepository issueRepository;
+
+    @Mock
+    private PullRequestRepository pullRequestRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private LabelRepository labelRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    private GitLabIssueCommentProcessor processor;
+    private ProcessingContext context;
+
+    @BeforeEach
+    void setUp() {
+        processor = new GitLabIssueCommentProcessor(
+                gitLabUserService,
+                commentRepository,
+                issueRepository,
+                pullRequestRepository,
+                userRepository,
+                labelRepository,
+                new GitLabProperties(
+                        "https://gitlab.lrz.de",
+                        Duration.ofSeconds(30),
+                        Duration.ofSeconds(60),
+                        Duration.ofMillis(200),
+                        Duration.ofMinutes(5)),
+                eventPublisher,
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+
+        IdentityProvider provider = new IdentityProvider();
+        provider.setId(PROVIDER_ID);
+        provider.setType(IdentityProviderType.GITLAB);
+        Repository repository = new Repository();
+        repository.setId(REPO_ID);
+        repository.setNameWithOwner("hephaestustest/demo-repository");
+        repository.setProvider(provider);
+        context = ProcessingContext.forWebhook(SCOPE_ID, repository, "update");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAttributeTheNoteToItsAuthorWhenSomeoneElseEditsIt(boolean mergeRequest) {
+        storedParent(mergeRequest);
+        User author = user(200L, AUTHOR_NATIVE_ID);
+        when(userRepository.findByNativeIdAndProviderId(AUTHOR_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(author));
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.empty());
+        savesComments();
+
+        IssueComment saved = process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null));
+
+        assertThat(saved).isNotNull();
+        assertThat(saved.getAuthor()).isSameAs(author);
+        verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheStoredAuthorWhenAnEditNamesNoAuthor(boolean mergeRequest) {
+        Issue parent = storedParent(mergeRequest);
+        User author = user(200L, AUTHOR_NATIVE_ID);
+        IssueComment stored = new IssueComment();
+        stored.setId(10L);
+        stored.setNativeId(NOTE_ID);
+        stored.setIssue(parent);
+        stored.setAuthor(author);
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(stored));
+        savesComments();
+
+        IssueComment saved = process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, null, null));
+
+        assertThat(saved).isNotNull();
+        assertThat(saved.getAuthor()).isSameAs(author);
+        verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
+    }
+
+    @Test
+    void shouldLeaveTheAuthorUnknownWhenANewNoteNamesNoAuthor() {
+        storedParent(false);
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.empty());
+        savesComments();
+
+        IssueComment saved = process(false, event(false, EDITOR_NATIVE_ID, null, null));
+
+        assertThat(saved).isNotNull();
+        assertThat(saved.getAuthor()).isNull();
+        verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
+    }
+
+    @Test
+    void shouldStoreTheIssueAuthorWhenANoteCreatesAnIssueStub() {
+        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID)).thenReturn(Optional.empty());
+        when(issueRepository.save(any(Issue.class))).thenAnswer(invocation -> {
+            Issue issue = invocation.getArgument(0);
+            issue.setId(100L);
+            return issue;
+        });
+        User commenter = newNoteByItsCommenter();
+        User parentAuthor = parentAuthorIsStored();
+
+        IssueComment saved = process(false, event(false, AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, PARENT_AUTHOR_NATIVE_ID));
+
+        ArgumentCaptor<Issue> stub = ArgumentCaptor.forClass(Issue.class);
+        verify(issueRepository).save(stub.capture());
+        assertThat(stub.getValue().getAuthor()).isSameAs(parentAuthor);
+        assertThat(stub.getValue().getBody()).isEqualTo("Implement OAuth2 authentication flow");
+        assertThat(saved).isNotNull();
+        assertThat(saved.getAuthor()).isSameAs(commenter);
+    }
+
+    @Test
+    void shouldStoreTheMergeRequestAuthorWhenANoteCreatesAMergeRequestStub() {
+        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.empty());
+        when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(invocation -> {
+            PullRequest pullRequest = invocation.getArgument(0);
+            pullRequest.setId(101L);
+            return pullRequest;
+        });
+        User commenter = newNoteByItsCommenter();
+        User parentAuthor = parentAuthorIsStored();
+
+        IssueComment saved = process(true, event(true, AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, PARENT_AUTHOR_NATIVE_ID));
+
+        ArgumentCaptor<PullRequest> stub = ArgumentCaptor.forClass(PullRequest.class);
+        verify(pullRequestRepository).save(stub.capture());
+        assertThat(stub.getValue().getAuthor()).isSameAs(parentAuthor);
+        assertThat(stub.getValue().getBody()).isEqualTo("This MR implements OAuth2 authentication.");
+        assertThat(saved).isNotNull();
+        assertThat(saved.getAuthor()).isSameAs(commenter);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreEmptyWordsWhenANewNoteWebhookCarriesNone(boolean mergeRequest) {
+        storedParent(mergeRequest);
+        User commenter = newNoteByItsCommenter();
+
+        IssueComment saved = process(mergeRequest, event(mergeRequest, AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null, null));
+
+        assertThat(saved).isNotNull();
+        assertThat(saved.getBody()).isEmpty();
+        assertThat(saved.getAuthor()).isSameAs(commenter);
+    }
+
+    @Test
+    void shouldStoreEmptyWordsWhenASyncedNewNoteCarriesNone() {
+        Issue parent = new Issue();
+        parent.setId(100L);
+        parent.setProvider(Objects.requireNonNull(context.provider()));
+        parent.setRepository(Objects.requireNonNull(context.repository()));
+        when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
+        when(commentRepository.findByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.empty());
+        savesComments();
+
+        IssueComment saved = processor.processFromSync(
+                new GitLabIssueCommentProcessor.SyncNoteData(
+                        NOTE_ID, null, null, null, null, null, null, null, null, "2026-01-31T18:27:14Z", null),
+                parent,
+                PROVIDER_ID,
+                SCOPE_ID);
+
+        assertThat(saved).isNotNull();
+        assertThat(saved.getBody()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheStoredWordsWhenAnEditCarriesNone() {
+        Issue parent = storedParent(false);
+        IssueComment stored = new IssueComment();
+        stored.setId(10L);
+        stored.setNativeId(NOTE_ID);
+        stored.setIssue(parent);
+        stored.setBody("Original words");
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(stored));
+        savesComments();
+
+        IssueComment saved = process(false, event(false, EDITOR_NATIVE_ID, null, null, null));
+
+        assertThat(saved).isNotNull();
+        assertThat(saved.getBody()).isEqualTo("Original words");
+    }
+
+    /** A new note whose commenter acted and wrote it, so their reported profile is stored. */
+    private User newNoteByItsCommenter() {
+        User commenter = user(200L, AUTHOR_NATIVE_ID);
+        when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), anyLong()))
+                .thenReturn(commenter);
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.empty());
+        savesComments();
+        return commenter;
+    }
+
+    /** The parent's author did not act, so they are the stored user with their native ID. */
+    private User parentAuthorIsStored() {
+        User parentAuthor = user(300L, PARENT_AUTHOR_NATIVE_ID);
+        when(userRepository.findByNativeIdAndProviderId(PARENT_AUTHOR_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(parentAuthor));
+        return parentAuthor;
+    }
+
+    private Issue storedParent(boolean mergeRequest) {
+        if (mergeRequest) {
+            PullRequest pullRequest = new PullRequest();
+            pullRequest.setId(101L);
+            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                    .thenReturn(Optional.of(pullRequest));
+            return pullRequest;
+        }
+        Issue issue = new Issue();
+        issue.setId(100L);
+        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(issue));
+        return issue;
+    }
+
+    private void savesComments() {
+        when(commentRepository.save(any(IssueComment.class))).thenAnswer(invocation -> {
+            IssueComment comment = invocation.getArgument(0);
+            if (comment.getId() == null) comment.setId(10L);
+            return comment;
+        });
+    }
+
+    private @Nullable IssueComment process(boolean mergeRequest, GitLabNoteEventDTO event) {
+        return mergeRequest
+                ? processor.processMergeRequestNote(event, context)
+                : processor.processIssueNote(event, context);
+    }
+
+    private static User user(long id, long nativeId) {
+        User user = new User();
+        user.setId(id);
+        user.setNativeId(nativeId);
+        return user;
+    }
+
+    private static GitLabNoteEventDTO event(
+            boolean mergeRequest, long actorId, @Nullable Long noteAuthorId, @Nullable Long parentAuthorId) {
+        return event(mergeRequest, actorId, noteAuthorId, parentAuthorId, "Edited words");
+    }
+
+    private static GitLabNoteEventDTO event(
+            boolean mergeRequest,
+            long actorId,
+            @Nullable Long noteAuthorId,
+            @Nullable Long parentAuthorId,
+            @Nullable String body) {
+        var actor = new GitLabWebhookUser(actorId, "actor" + actorId, "Actor", null, null);
+        var note = new NoteAttributes(
+                NOTE_ID,
+                body,
+                mergeRequest ? "MergeRequest" : "Issue",
+                false,
+                false,
+                null,
+                "update",
+                "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5#note_" + NOTE_ID,
+                "2026-01-31 19:03:37 +0100",
+                "2026-02-01 10:00:00 +0100",
+                "abc123def456",
+                null,
+                noteAuthorId);
+        if (mergeRequest) {
+            var parent = new EmbeddedMergeRequest(
+                    334_047L,
+                    MR_IID,
+                    "Implement OAuth authentication",
+                    "This MR implements OAuth2 authentication.",
+                    "opened",
+                    false,
+                    "feature/oauth",
+                    "main",
+                    "https://gitlab.lrz.de/hephaestustest/demo-repository/-/merge_requests/2",
+                    "2026-01-31 19:03:54 +0100",
+                    "2026-01-31 19:03:56 +0100",
+                    null,
+                    parentAuthorId);
+            return new GitLabNoteEventDTO("note", "note", actor, null, note, null, parent);
+        }
+        var parent = new EmbeddedIssue(
+                422_296L,
+                ISSUE_IID,
+                "Feature: Add user authentication",
+                "Implement OAuth2 authentication flow",
+                "opened",
+                false,
+                "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5",
+                "2026-01-31 19:03:35 +0100",
+                "2026-01-31 19:03:35 +0100",
+                parentAuthorId);
+        return new GitLabNoteEventDTO("note", "note", actor, null, note, parent, null);
+    }
+}

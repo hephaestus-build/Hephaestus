@@ -98,7 +98,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
                 .orElse(null);
 
         if (pr == null) {
-            pr = createMinimalPullRequestWithRetry(embeddedMr, context);
+            pr = createMinimalPullRequestWithRetry(embeddedMr, event, context);
             if (pr == null) {
                 log.warn(
                         "Skipped diff note: reason=failedToCreateParent, mrIid={}, noteId={}",
@@ -162,8 +162,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
             return null;
         }
 
-        // Resolve author
-        User author = findOrCreateUser(event.user(), Objects.requireNonNull(context.providerId()));
+        User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
 
         // Create the diff note data
         String noteGlobalId = "gid://gitlab/DiffNote/" + attrs.id();
@@ -220,9 +219,9 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
      */
     @Nullable
     private PullRequest createMinimalPullRequestWithRetry(
-            GitLabNoteEventDTO.EmbeddedMergeRequest dto, ProcessingContext context) {
+            GitLabNoteEventDTO.EmbeddedMergeRequest dto, GitLabNoteEventDTO event, ProcessingContext context) {
         try {
-            return createMinimalPullRequest(dto, context);
+            return createMinimalPullRequest(dto, event, context);
         } catch (DataIntegrityViolationException e) {
             log.debug("Concurrent MR creation, looking up: iid={}", dto.iid());
             return pullRequestRepository
@@ -234,7 +233,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
 
     @Nullable
     private PullRequest createMinimalPullRequest(
-            GitLabNoteEventDTO.EmbeddedMergeRequest dto, ProcessingContext context) {
+            GitLabNoteEventDTO.EmbeddedMergeRequest dto, GitLabNoteEventDTO event, ProcessingContext context) {
         Repository repository = Objects.requireNonNull(context.repository());
         if (repository == null || dto.id() == null) return null;
 
@@ -248,6 +247,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
         pr.setBody(sanitize(dto.description()));
         pr.setState(mappedState);
         pr.setHtmlUrl(dto.url());
+        pr.setAuthor(findAuthor(dto.authorId(), event.user(), Objects.requireNonNull(context.providerId())));
         pr.setDraft(dto.draft());
         pr.setMerged(mappedState == Issue.State.MERGED);
         pr.setAdditions(0);

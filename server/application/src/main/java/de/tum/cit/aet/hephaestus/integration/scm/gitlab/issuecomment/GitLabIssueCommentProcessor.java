@@ -112,7 +112,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 .orElse(null);
 
         if (parent == null) {
-            parent = createMinimalIssueWithRetry(embeddedIssue, context);
+            parent = createMinimalIssueWithRetry(embeddedIssue, event, context);
             if (parent == null) {
                 log.warn(
                         "Skipped issue note: reason=failedToCreateParent, issueIid={}, noteId={}",
@@ -122,7 +122,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             }
         }
 
-        User author = findOrCreateUser(event.user(), Objects.requireNonNull(context.providerId()));
+        User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
         return processCommentInternal(attrs, parent, author, context);
     }
 
@@ -143,7 +143,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 .orElse(null);
 
         if (parent == null) {
-            parent = createMinimalPullRequestWithRetry(embeddedMr, context);
+            parent = createMinimalPullRequestWithRetry(embeddedMr, event, context);
             if (parent == null) {
                 log.warn(
                         "Skipped MR note: reason=failedToCreateParent, mrIid={}, noteId={}",
@@ -153,7 +153,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             }
         }
 
-        User author = findOrCreateUser(event.user(), Objects.requireNonNull(context.providerId()));
+        User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
         return processCommentInternal(attrs, parent, author, context);
     }
 
@@ -204,7 +204,9 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             comment.setProvider(parent.getProvider());
         }
 
+        // A new note always has words, as diff notes do: a stored note with no author and no body reads as erased.
         String sanitizedBody = sanitize(data.body());
+        if (sanitizedBody == null && isNew) sanitizedBody = "";
         if (sanitizedBody != null && !sanitizedBody.equals(comment.getBody())) {
             changedFields.add("body");
             comment.setBody(sanitizedBody);
@@ -300,7 +302,9 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             comment.setProvider(Objects.requireNonNull(context.provider()));
         }
 
+        // A new note always has words, as diff notes do: a stored note with no author and no body reads as erased.
         String sanitizedBody = sanitize(attrs.note());
+        if (sanitizedBody == null && isNew) sanitizedBody = "";
         if (sanitizedBody != null && !sanitizedBody.equals(comment.getBody())) {
             changedFields.add("body");
             comment.setBody(sanitizedBody);
@@ -344,9 +348,9 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private Issue createMinimalIssueWithRetry(EmbeddedIssue dto, ProcessingContext context) {
+    private Issue createMinimalIssueWithRetry(EmbeddedIssue dto, GitLabNoteEventDTO event, ProcessingContext context) {
         try {
-            return createMinimalIssue(dto, context);
+            return createMinimalIssue(dto, event, context);
         } catch (DataIntegrityViolationException e) {
             log.debug("Concurrent issue creation, looking up: iid={}", dto.iid());
             return issueRepository
@@ -357,7 +361,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private Issue createMinimalIssue(EmbeddedIssue dto, ProcessingContext context) {
+    private Issue createMinimalIssue(EmbeddedIssue dto, GitLabNoteEventDTO event, ProcessingContext context) {
         Repository repository = Objects.requireNonNull(context.repository());
         if (repository == null || dto.id() == null) return null;
 
@@ -369,6 +373,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         issue.setBody(sanitize(dto.description()));
         issue.setState(convertIssueState(dto.state()));
         issue.setHtmlUrl(dto.url());
+        issue.setAuthor(findAuthor(dto.authorId(), event.user(), Objects.requireNonNull(context.providerId())));
         issue.setCreatedAt(parseGitLabTimestamp(dto.createdAt()));
         issue.setUpdatedAt(parseGitLabTimestamp(dto.updatedAt()));
         issue.setRepository(repository);
@@ -384,9 +389,10 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private PullRequest createMinimalPullRequestWithRetry(EmbeddedMergeRequest dto, ProcessingContext context) {
+    private PullRequest createMinimalPullRequestWithRetry(
+            EmbeddedMergeRequest dto, GitLabNoteEventDTO event, ProcessingContext context) {
         try {
-            return createMinimalPullRequest(dto, context);
+            return createMinimalPullRequest(dto, event, context);
         } catch (DataIntegrityViolationException e) {
             log.debug("Concurrent MR creation, looking up: iid={}", dto.iid());
             return pullRequestRepository
@@ -397,7 +403,8 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private PullRequest createMinimalPullRequest(EmbeddedMergeRequest dto, ProcessingContext context) {
+    private PullRequest createMinimalPullRequest(
+            EmbeddedMergeRequest dto, GitLabNoteEventDTO event, ProcessingContext context) {
         Repository repository = Objects.requireNonNull(context.repository());
         if (repository == null || dto.id() == null) return null;
 
@@ -410,6 +417,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         Issue.State mappedState = convertMrState(dto.state());
         pr.setState(mappedState);
         pr.setHtmlUrl(dto.url());
+        pr.setAuthor(findAuthor(dto.authorId(), event.user(), Objects.requireNonNull(context.providerId())));
         pr.setDraft(dto.draft());
         pr.setMerged(mappedState == Issue.State.MERGED);
         pr.setAdditions(0);
