@@ -5,6 +5,7 @@
 **Authors:** Felix T.J. Dietrich
 
 **Amends:** [ADR 0092](0092-ci-builds-each-image-once-a-release-signs-one-lock-and-hosts-pull-it.md), decision 3
+**Amended by:** [ADR 0190](0190-a-change-is-judged-against-the-advisory-snapshot-that-it-pins-and-a-release-against-the-newest-advisories.md)
 
 ## Context
 
@@ -65,3 +66,10 @@ The real constraint: a known, fixable vulnerability must not ship in a release, 
 
 - [About dependency review](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-dependency-review): GitHub judges a pull request by the diff of dependency changes between its base and head commits, and leaves the vulnerabilities already in the dependencies to Dependabot alerts. Decision 1 applies the same split to the verdict.
 - [Trivy reporting](https://trivy.dev/latest/docs/configuration/reporting/): the JSON report gives each vulnerability its publication date, which decision 2 reads.
+
+## Update — 2026-12-18: a change reads a pinned advisory snapshot
+
+The revisit trigger "A new advisory in an image that a merge group rebuilds blocks the queue" fired.
+[ADR 0190](0190-a-change-is-judged-against-the-advisory-snapshot-that-it-pins-and-a-release-against-the-newest-advisories.md) makes a pull request and a merge group read the advisory snapshot that the commit pins.
+The last consequence above now applies only to the bump pull request of that snapshot.
+Decision 4 does not change: the Version PR and the release read the newest database.

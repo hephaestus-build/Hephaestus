@@ -95,6 +95,11 @@ jobs:
       security-config: ${{ steps.filter.outputs.security-config }}
       release-images: ${{ steps.filter.outputs.release-images }}
       docker-config: ${{ steps.filter.outputs.docker-config }}
+      # A pull request and a merge group judge a change against the advisory snapshot that their commit
+      # pins, so an advisory published later cannot fail a change that did not cause it. A release
+      # candidate, a push and a dispatch read the newest database (ADR 0190).
+      advisory-database: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.release_candidate.outputs.release-candidate != 'true' && 'pinned' || 'newest' }}
+      advisory-snapshot: ${{ steps.filter.outputs.advisory-snapshot }}
       pmd-canary: ${{ steps.filter.outputs.pmd-canary }}
       gradle-dependencies: ${{ steps.filter.outputs.gradle-dependencies }}
       feedback-eval: ${{ steps.filter.outputs.feedback-eval }}
@@ -913,6 +918,7 @@ jobs:
               - '.github/workflows/ci-security-scan.yml'
               # A suppression has to re-run the gate it suppresses.
               - 'security/trivy-dependency-ignore.yaml'
+              - 'security/advisory-database.json'
             release-images:
               # The pinned upstream digests need no build, so the pull request that edits them —
               # a Renovate digest bump included — is the one that scans them (#1741). The script
@@ -921,6 +927,7 @@ jobs:
               - 'security/release-images.json'
               - 'security/vulnerability-policy.json'
               - 'security/syft.yaml'
+              - 'security/advisory-database.json'
               - 'scripts/scan-upstream-images.ts'
               - 'scripts/check-release-sbom.ts'
               - 'scripts/check-release-vulnerabilities.ts'
@@ -963,6 +970,10 @@ jobs:
             docker-config:
               - '.github/workflows/reusable-docker-build.yml'
               - 'docker/docker-bake.hcl'
+              # A new snapshot judges every image again, so its bump carries the dispositions it needs.
+              - 'security/advisory-database.json'
+            advisory-snapshot:
+              - 'security/advisory-database.json'
             # The scan's runner preparation and the server's own scans change no image, so they build
             # and scan the App Server image, the largest scan, without marking the other images changed.
             image-scan:
@@ -1168,8 +1179,10 @@ jobs:
       packages: read
     with:
       merge_group_base: ${{ needs.detect-changes.outputs.merge-group-base }}
-      # Security runs on a push only for a version bump, and the release is cut from that run.
-      whole-tree: ${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}
+      # Security runs on a push only for a version bump, and the release is cut from that run. A new
+      # advisory snapshot judges the whole tree too, so no finding enters main with the snapshot.
+      whole-tree: ${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.detect-changes.outputs.advisory-snapshot == 'true' }}
+      advisory-database: ${{ needs.detect-changes.outputs.advisory-database }}
 
   # Image policy has one advisory set per attempt. Failed-job reruns retain the producer's
   # artifact ID; rerunning every job creates a new snapshot. Java identification is separate.
@@ -1207,6 +1220,8 @@ jobs:
           install-syft: "false"
       - uses: ./.github/actions/download-trivy-db
         id: database
+        with:
+          database: ${{ needs.detect-changes.outputs.advisory-database }}
       - uses: ./.github/actions/upload-artifact-retry
         id: snapshot
         with:
@@ -1706,9 +1721,10 @@ jobs:
       - uses: ./.github/actions/setup-release-security-tools
 
       # The same freshness bound the release applies: a stale mirror must not be read as a clean scan.
+      # A pinned snapshot has no such bound; only a run that reads the newest database applies it.
       - uses: ./.github/actions/download-trivy-db
         with:
-          max-age-hours: "48"
+          max-age-hours: ${{ needs.detect-changes.outputs.advisory-database == 'newest' && '48' || '' }}
           database-artifact: ${{ needs.vulnerability-database.outputs.artifact-id }}
           java-db: "true"
 

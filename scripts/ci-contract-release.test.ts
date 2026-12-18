@@ -598,7 +598,10 @@ void describe("ci-contract: release", () => {
 			preflight,
 			/node scripts\/verify-release-evidence\.ts evidence --verify-capture\n/u,
 		);
-		assert.match(preflight, /max-age-hours: "48"/u);
+		assert.match(
+			preflight,
+			/max-age-hours: \$\{\{ needs\.detect-changes\.outputs\.advisory-database == 'newest' && '48' \|\| '' \}\}/u,
+		);
 		assert.match(preflight, /if: .*needs\.detect-changes\.outputs\.release-preflight == 'true'/u);
 		assert.match(cicd, /^ {6}release-preflight:$/mu);
 		assertNeeds(cicd, "all-ci-passed", "Release-preflight");
@@ -798,6 +801,9 @@ void describe("ci-contract: release", () => {
 				/uses: \.\/\.github\/actions\/download-trivy-db\n\s+with:\n\s+max-age-hours: "48"/u,
 				`${file} must refuse a stale Trivy database`,
 			);
+			// Non-negotiable 3: the release and the daily rescan judge the newest advisories, never the
+			// snapshot that pull requests and merge groups pin (ADR 0190).
+			assert.doesNotMatch(source, /database: pinned|advisory-database/u, file);
 		}
 	});
 
@@ -956,7 +962,7 @@ void describe("ci-contract: release", () => {
 		const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		assert.equal(
 			cicd.getIn(["jobs", "Security", "with", "whole-tree"]),
-			`\${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}`,
+			`\${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.detect-changes.outputs.advisory-snapshot == 'true' }}`,
 		);
 
 		// The step is continue-on-error so its summary reaches the log; the aggregator is what turns

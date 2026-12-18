@@ -577,6 +577,10 @@ void test("every custom manager reads every file it claims to read", async () =>
 		["Track the Node.js pin in devEngines", ["package.json"]],
 		["Track the pnpm pin in devEngines", ["package.json"]],
 		["Track release image tags and digests", ["security/release-images.json"]],
+		[
+			"Track the advisory snapshot that pull requests and merge groups scan against",
+			["security/advisory-database.json"],
+		],
 		["Track the isolated Semgrep scanner image", [".github/workflows/semgrep.yml"]],
 		["Track the image that the pinned Scorecard action runs", [".github/workflows/scorecard.yml"]],
 		["Track the TruffleHog scanner image", [".github/workflows/ci-security-scan.yml"]],
