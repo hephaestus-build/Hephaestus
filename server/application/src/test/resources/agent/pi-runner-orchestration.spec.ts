@@ -501,8 +501,9 @@ if (scenario !== undefined && scenario !== "") {
 		});
 	}
 	// The host cannot read its pinned Git objects while the first practice is reviewed.
-	let hostReadsFail = scenario === "verification-host-read";
-	if (scenario === "verification-host-read") {
+	const hostRead = scenario.startsWith("verification-host-read");
+	let hostReadsFail = hostRead;
+	if (hostRead) {
 		const file = new URL("../../../main/resources/agent/pi-pinned-object.ts", import.meta.url);
 		const objects = await import("../../../main/resources/agent/pi-pinned-object.ts");
 		mock.module(file.href, {
@@ -1721,6 +1722,33 @@ if (scenario !== undefined && scenario !== "") {
 							}
 							if (scenario.startsWith("verification-") && sessionNumber === 1 && prompts > 1) {
 								record("verification:repair-turn");
+								if (scenario === "verification-host-read-reformat") {
+									// The repair turn sends a result whose evidence is the wrong shape. The tool refuses it
+									// before execute, and the turn reports that refusal as the SDK does.
+									await assert.rejects(
+										tool("submit_result").execute("reformatted", {
+											...notMet("Unsafe authentication call"),
+											evidence: { search: "the whole diff" },
+										}),
+										/evidence\.search must be an object or null/u,
+									);
+									const finishTurn: (
+										turn: {
+											message: { role: "assistant"; stopReason: string; content: unknown[] };
+											toolResults: { toolName: string; toolCallId: string; isError: boolean }[];
+										},
+										signal: AbortSignal,
+									) => Promise<unknown> = agent.finishTurn;
+									await finishTurn(
+										{
+											message: { role: "assistant", stopReason: "toolUse", content: [] },
+											toolResults: [
+												{ toolName: "submit_result", toolCallId: "reformatted", isError: true },
+											],
+										},
+										new AbortController().signal,
+									);
+								}
 								return;
 							}
 							const currentSlug = /### Practice `(?<slug>[^`]+)`/u.exec(text)?.groups?.slug;
@@ -1729,7 +1757,7 @@ if (scenario !== undefined && scenario !== "") {
 							measuredTool = report;
 							const ownCriterion =
 								currentSlug === "second-practice" ? "Complete second criterion." : "Criteria.";
-							if (scenario === "verification-host-read") {
+							if (hostRead) {
 								const result = quotedProblem(
 									"Unsafe authentication call",
 									{
@@ -2663,6 +2691,7 @@ if (scenario !== undefined && scenario !== "") {
 		"verification-worker",
 		"verification-git",
 		"verification-host-read",
+		"verification-host-read-reformat",
 		"model-error",
 		"model-recovered-error",
 		"model-retry-failed",
@@ -2813,6 +2842,8 @@ if (scenario !== undefined && scenario !== "") {
 					"refuses a submission when its Git read never returns and lets the next practice read history",
 				"verification-host-read":
 					"answers a failed host read without counting a refusal and leaves the practice not reached",
+				"verification-host-read-reformat":
+					"ends a practice off-format when a refused reformatted result follows a failed host read",
 				"measure-context-compact":
 					"restores the exact criterion before illustrations and leads when native turn preparation compacts",
 				"measure-context-missing":
@@ -4767,6 +4798,37 @@ for (const item of nullableCases) {
 							assert.equal(
 								candidatesIn(nodePath.join(cwd, "out/result.json")).get("second-practice")?.outcome,
 								"NOT_MET",
+							);
+							break;
+						}
+						case "verification-host-read-reformat": {
+							assert.deepEqual(
+								events.filter(
+									(event) =>
+										event.startsWith("verification:") || event.startsWith("stage:second-practice"),
+								),
+								[
+									...Array.from({ length: 9 }, () => "verification:host-read-failed"),
+									"verification:refused",
+									"verification:repair-turn",
+									"stage:second-practice",
+								],
+								child.stderr,
+							);
+							// The model's own refused result came after the failed check, so the session's last
+							// submission was off-format, and the host's earlier failure no longer explains the end.
+							reached({ "test-practice": "NOT_REACHED", "second-practice": "EVALUATED" });
+							assert.match(child.stderr, /practice\.not_reached .*practice=0 reason=off_format/u);
+							assert.match(
+								child.stderr,
+								/practice\.program_finished practice=0 program=built_in status=failed program_stop=off-format/u,
+							);
+							ran({ "second-practice": "ok", "test-practice": "failed (off-format)" });
+							assert.deepEqual(
+								recordOf(
+									JSON.parse(readFileSync(nodePath.join(cwd, "out/review-state.json"), "utf8")),
+								).nonResults,
+								[{ practiceSlug: "test-practice", reason: "EXECUTION_FAILED" }],
 							);
 							break;
 						}
