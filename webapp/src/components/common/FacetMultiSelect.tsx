@@ -1,17 +1,10 @@
 import type { ChangeDetails } from "@ui-sdk/core";
 import { ChevronsUpDownIcon, type LucideIcon, PlusCircleIcon } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import type { BrandIcon } from "@/components/icons/brand";
 import { Badge } from "@/components/ui/badge";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectSeparator,
-	SelectTrigger,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { SelectClear, SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { Separator } from "@/components/ui/separator";
 import { hasText } from "@/lib/text";
@@ -58,8 +51,6 @@ export interface FacetMultiSelectProps<TValue extends string | number> {
 	disabled?: boolean;
 	className?: string;
 	emptyLabel?: string;
-	/** Below the options, inside the popup: a control that changes which options there are. */
-	footer?: ReactNode;
 }
 
 export function toFacetOptions<TValue extends string>(
@@ -86,7 +77,6 @@ export function FacetMultiSelect<TValue extends string | number>({
 	disabled = false,
 	className,
 	emptyLabel = "No matches. Try a different search.",
-	footer,
 }: FacetMultiSelectProps<TValue>) {
 	const selectedOptions = options.filter((option) => selected.includes(option.value));
 	return (
@@ -203,12 +193,6 @@ export function FacetMultiSelect<TValue extends string | number>({
 						</SelectItem>
 					))}
 				</SelectList>
-				{footer !== undefined && (
-					<>
-						<SelectSeparator />
-						<div className="px-2 py-1">{footer}</div>
-					</>
-				)}
 			</SelectContent>
 		</Select>
 	);

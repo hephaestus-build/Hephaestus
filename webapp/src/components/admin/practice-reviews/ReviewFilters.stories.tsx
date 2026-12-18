@@ -186,7 +186,10 @@ export const ScopeCarriedFromAnotherTab = meta.story({
 function controlsOf(group: HTMLElement) {
 	return Array.from(
 		group.querySelectorAll("button"),
-		(control) => control.getAttribute("aria-label") ?? control.textContent.trim(),
+		// A switch has no text of its own: its label names it.
+		(control) =>
+			control.getAttribute("aria-label") ??
+			(control.role === "switch" ? control.labels[0]?.textContent : control.textContent)?.trim(),
 	);
 }
 
@@ -198,6 +201,8 @@ export const SharedOrder = meta.story({
 		await expect(controlsOf(scope)).toStrictEqual([
 			"Group",
 			"Practice",
+			// It changes which practices the facet before it offers, so it sits beside that facet.
+			expect.stringMatching(/^Show turned-off practices/u),
 			"Created",
 			expect.stringMatching(/^Newest first/u),
 		]);

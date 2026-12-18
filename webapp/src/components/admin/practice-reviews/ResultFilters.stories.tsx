@@ -295,12 +295,26 @@ export const TurnedOffPracticesHidden = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
-		const options = await screen.findByRole("listbox", { name: "Practice options" });
-		await expect(within(options).queryByRole("option", { name: /Thin controllers/u })).toBeNull();
-		const show = await screen.findByRole("switch", { name: /^Show turned-off practices/u });
-		await userEvent.click(show);
-		await within(options).findByRole("option", { name: /Thin controllers/u });
+		const practice = canvas.getByRole("combobox", { name: "Practice" });
+		await userEvent.click(practice);
+		const hiding = await screen.findByRole("listbox", { name: "Practice options" });
+		await expect(within(hiding).queryByRole("option", { name: /Thin controllers/u })).toBeNull();
+		await userEvent.keyboard("{Escape}");
+		await expect(practice).toHaveFocus();
+
+		// The switch sits beside the facet, so the keyboard reaches it without opening the list.
+		await userEvent.tab();
+		const show = canvas.getByRole("switch", {
+			name: /^Show turned-off practices \(\d+ hidden\)$/u,
+		});
+		await expect(show).toHaveFocus();
+		await userEvent.keyboard(" ");
+		await expect(show).toBeChecked();
+		await expect(show).toHaveAccessibleName("Show turned-off practices");
+
+		await userEvent.click(practice);
+		const showing = await screen.findByRole("listbox", { name: "Practice options" });
+		await within(showing).findByRole("option", { name: /Thin controllers/u });
 	},
 });
 

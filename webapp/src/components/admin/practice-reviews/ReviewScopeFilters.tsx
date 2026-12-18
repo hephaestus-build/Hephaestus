@@ -164,15 +164,13 @@ function ScopeFacetControls({
 					onChange={(values) => onChange({ practiceSlug: nonEmpty(values) })}
 					disabled={practices.loading}
 					emptyLabel={practices.isError ? "We could not load practices" : "No practices available"}
-					footer={
-						inGroups.some((option) => option.turnedOff === true) ? (
-							<ShowTurnedOffSwitch
-								checked={showTurnedOff}
-								onCheckedChange={setShowTurnedOff}
-								hidden={inGroups.length - practiceOptions.length}
-							/>
-						) : undefined
-					}
+				/>
+			)}
+			{applies.includes("practice") && inGroups.some((option) => option.turnedOff === true) && (
+				<ShowTurnedOffSwitch
+					checked={showTurnedOff}
+					onCheckedChange={setShowTurnedOff}
+					hidden={inGroups.length - practiceOptions.length}
 				/>
 			)}
 			{applies.includes("dates") && (
