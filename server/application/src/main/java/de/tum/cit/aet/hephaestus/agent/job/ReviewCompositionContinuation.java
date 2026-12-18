@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody.Retained;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
@@ -113,9 +114,6 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
                 .orElseThrow(() -> gone("The original inputs were removed"));
         return verified(job, basis);
     }
-
-    /** The verified inputs of a review, under the digest of the basis row that they were read from. */
-    public record Retained(String digest, Map<String, byte[]> files) {}
 
     private Retained verified(ReviewJob job, ReviewCompositionBasis basis) {
         var custody = Custody.of(basis);

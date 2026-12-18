@@ -245,7 +245,7 @@ class ReviewComposeSandboxKindTest {
     @Test
     void shouldServeTheRoutesTheInputsThatItsRestoreVerified() {
         claim(null);
-        var verified = new ReviewCompositionContinuation.Retained("sealed", Map.of("context/work.md", new byte[] {1}));
+        var verified = new ReviewAttemptCustody.Retained("sealed", Map.of("context/work.md", new byte[] {1}));
         when(continuation.restore(composing.job()))
                 .thenReturn(new ReviewCompositionContinuation.Restored(
                         new PreparedJobInputs(Map.of(), List.of(), List.of(closed::incrementAndGet), null, null),
