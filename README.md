@@ -57,8 +57,9 @@ Hephaestus ships a catalog of practices, and a team can write its own.
 Feedback is about your work, without scores, grades or ranks.
 AI writes it and can make mistakes, so check it against the evidence it cites.
 
-Each member chooses which AI may handle their work.
-**In-house** allows only models that their organization declares it runs. **Cloud** also allows models that their organization declares a cloud provider runs. **No AI** allows none.
+Each member chooses which AI may answer their questions to Hephaestus: **In-house**, **Cloud**, or **No AI**.
+**In-house** allows only models that their organization declares it runs. **Cloud** also allows models that their organization declares a cloud provider runs.
+Hephaestus does not review the work of a member who chose **No AI**.
 See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
 
 <div align="center">
