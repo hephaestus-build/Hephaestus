@@ -14,9 +14,12 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -49,6 +52,31 @@ public class PeopleRegistryService implements PeopleRegistry {
     @Transactional(propagation = Propagation.MANDATORY)
     public void holdBeforeEnsuring(Collection<PersonIdentity> identities) {
         identityKeys.holdBeforeAdmission(List.copyOf(identities));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public HeldAccounts holdAccounts(Collection<PersonIdentity> people) {
+        // The caller holds the ownership keys, so each owner stays fixed. The rows go in id order.
+        var ids = new TreeSet<Long>();
+        people.forEach(identity -> owner(identity).ifPresent(ids::add));
+        Set<Long> held = new HashSet<>();
+        Set<Long> erasing = new HashSet<>();
+        for (long id : ids)
+            accounts.findByIdForUpdate(id).ifPresent(account -> {
+                held.add(id);
+                if (account.getStatus() == Account.Status.DELETING || account.getStatus() == Account.Status.DELETED)
+                    erasing.add(id);
+            });
+        return new HeldAccounts(Set.copyOf(held), Set.copyOf(erasing));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean tryHoldUnerased(long accountId) {
+        return accounts.tryLockStatusForShare(accountId)
+                .filter(status -> !"DELETING".equals(status) && !"DELETED".equals(status))
+                .isPresent();
     }
 
     @Override

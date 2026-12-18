@@ -175,8 +175,12 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   Then the guidance writer takes each entry row.
   The team feedback row and the discussion thread come last.
 - A provider sync (`ProviderSyncLocks`) first holds the native keys and then the ownership keys of the people that it lists.
-  Then it locks the workspace row `FOR UPDATE`.
-  It admits only the people whose keys it holds. A departure takes no key.
+  Then it locks the workspace row, and then their account rows in id order.
+  A team join, a submission and a team mentor run also lock the workspace before an account row.
+  It admits only the people whose keys it holds.
+  A departure writes without a key, but a member-removed event still holds its person's key first.
+  To end the membership of a person that it does not hold, it first tries to share the account row.
+  It does not wait. It skips that departure if the row is busy or the person is being erased.
   An erasure waits for a person's keys before it locks the accounts of the person and the administrator.
   A sync that holds an account row while it waits for a key can deadlock with that erasure.
   A sync that holds the workspace row while it waits makes every other writer of the workspace wait too.

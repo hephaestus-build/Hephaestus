@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspace.exception.WorkspaceLifecycleViolationException;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -69,6 +71,9 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private ProviderSyncLocks providerSyncLocks;
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     private final ExecutorService threads = Executors.newFixedThreadPool(3);
 
@@ -250,8 +255,8 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                         .findByWorkspace_IdAndId_AccountId(fixture.workspace().getId(), fixture.accountId())
                         .orElseThrow()
                         .getLeftAt())
-                .as("the sync that waited for the erasure lets the erased person depart")
-                .isNotNull();
+                .as("the sync that waited for the erasure leaves the membership that the erasure removes (#6797)")
+                .isNull();
     }
 
     /**
@@ -329,11 +334,9 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         Integer before = memberCount(fixture);
 
         int added = Objects.requireNonNull(transactions.execute(status -> {
-            var sync = new ProviderSync(
-                    workspaceRepository
-                            .findByIdForUpdate(fixture.workspace().getId())
-                            .orElseThrow(),
-                    Set.of());
+            var sync = providerSyncLocks
+                    .lockUsers(fixture.workspace().getId(), List.of())
+                    .orElseThrow();
             workspaceMembershipService.syncWorkspaceMembers(
                     sync,
                     Map.of(
@@ -351,6 +354,100 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(member.getRole()).isEqualTo(Membership.WorkspaceRole.MEMBER);
         assertThat(member.getLeftAt()).isNull();
         assertThat(memberCount(fixture)).as("no newcomer").isEqualTo(before);
+    }
+
+    /**
+     * A roster sync that no longer lists a person whom an erasure is deleting writes no departure for them. The erasure
+     * removes the membership itself, and a departure written between its steps would outlive it (#6797).
+     */
+    @Test
+    void shouldWriteNoDepartureForAPersonThatAnErasureIsDeleting() {
+        var fixture = memberFixture();
+        long administratorId =
+                Objects.requireNonNull(persistInstanceAdmin("Erasing admin").getId());
+        UUID request = admittedErasure(administratorId, fixture.accountId());
+
+        ProviderSyncs.sync(transactions, providerSyncLocks, workspaceMembershipService, fixture.workspace(), Map.of());
+
+        assertThat(workspaceMembershipRepository
+                        .findByWorkspace_IdAndId_AccountId(fixture.workspace().getId(), fixture.accountId())
+                        .orElseThrow()
+                        .getLeftAt())
+                .as("the erasure, not the sync, ends this membership")
+                .isNull();
+        personData.run(request);
+        assertThat(jdbc.queryForObject("SELECT state FROM person_data_request WHERE id=?", String.class, request))
+                .isEqualTo("COMPLETE");
+        assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
+                        fixture.workspace().getId(), fixture.accountId()))
+                .isEmpty();
+        assertThat(departures(fixture))
+                .as("no departure about the erased person")
+                .isZero();
+    }
+
+    /**
+     * A team join, a submission and a team mentor run lock the workspace and then an account row. A provider sync that
+     * locked a listed person's account before the workspace would deadlock with such a writer. It takes the workspace
+     * first, so it waits for the writer and holds no account row meanwhile.
+     */
+    @Test
+    void shouldLetAWriterOfTheWorkspaceAndThenAnAccountFinishWhileAProviderSyncListsThatPerson() throws Exception {
+        var fixture = memberFixture();
+        long workspaceId = fixture.workspace().getId();
+        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", fixture.accountId());
+
+        CountDownLatch holding = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger writerBackend = new AtomicInteger();
+        Future<Throwable> writer = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+            assertThat(workspaceLocks.holdActive(workspaceId)).isTrue();
+            writerBackend.set(backend());
+            holding.countDown();
+            await(release);
+            assertThat(personFence.holdForAccountRecordWrite(fixture.accountId()))
+                    .isTrue();
+        })));
+        try {
+            assertThat(holding.await(30, SECONDS)).isTrue();
+            AtomicInteger syncBackend = new AtomicInteger();
+            Future<Throwable> sync = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+                syncBackend.set(backend());
+                var held = providerSyncLocks
+                        .lockUsers(workspaceId, List.of(fixture.userId()))
+                        .orElseThrow();
+                workspaceMembershipService.applyProviderGrant(held, fixture.userId(), Membership.WorkspaceRole.ADMIN);
+            })));
+            awaitBlockedBy(syncBackend, writerBackend.get(), sync);
+            release.countDown();
+
+            assertThat(writer.get(30, SECONDS)).as("the writer").isNull();
+            assertThat(sync.get(30, SECONDS)).as("the sync").isNull();
+        } finally {
+            release.countDown();
+        }
+        assertThat(workspaceMembershipRepository
+                        .findByWorkspace_IdAndId_AccountId(workspaceId, fixture.accountId())
+                        .orElseThrow()
+                        .getRole())
+                .isEqualTo(Membership.WorkspaceRole.ADMIN);
+    }
+
+    /** A preview of the person's account and its erasure, admitted by {@code administratorId}. */
+    private UUID admittedErasure(long administratorId, long accountId) {
+        UUID request = Objects.requireNonNull(personData
+                .preview(administratorId, accountId, List.of())
+                .request()
+                .getId());
+        personData.requestErasure(request, administratorId, true, false);
+        return request;
+    }
+
+    private @Nullable Integer departures(MemberFixture fixture) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM config_audit_event
+                WHERE workspace_id = ? AND entity_type = 'WORKSPACE_ROLE' AND entity_id = ? AND action = 'DELETED'
+                """, Integer.class, fixture.workspace().getId(), Long.toString(fixture.accountId()));
     }
 
     private @Nullable Integer memberCount(MemberFixture fixture) {

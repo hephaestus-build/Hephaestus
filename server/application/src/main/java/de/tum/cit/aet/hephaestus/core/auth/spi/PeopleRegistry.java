@@ -4,15 +4,33 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface PeopleRegistry {
     /**
      * Holds the identities' person-data fences and ownership keys until the caller's transaction ends, and decides
-     * nothing: a later {@link #ensureHuman} of one of them still decides its admission, and does not wait for a key.
-     * Each {@code ensureHuman} locks an account row, and an erasure locks account rows after it holds a person's key. A
-     * caller that ensures several people holds all their keys first.
+     * nothing: a later {@link #ensureHuman} of one of them still decides its admission, and does not wait for a key. An
+     * erasure holds a person's key and then locks account rows. So a caller that writes several people holds all their
+     * keys first, before any workspace or account row.
      */
     void holdBeforeEnsuring(Collection<PersonIdentity> identities);
+
+    /**
+     * Locks the account rows of the identities' owners in id order until the caller's transaction ends, after
+     * {@link #holdBeforeEnsuring} and after the caller's workspace row, the order of every writer that holds both. It
+     * answers which of them an erasure is deleting.
+     */
+    HeldAccounts holdAccounts(Collection<PersonIdentity> identities);
+
+    /** The account rows that {@link #holdAccounts} holds, and those of them that an erasure is deleting. */
+    record HeldAccounts(Set<Long> held, Set<Long> erasing) {}
+
+    /**
+     * Share-locks the account row until the caller's transaction ends, without waiting. True when it got the row and no
+     * erasure is deleting the account. A caller that already holds a workspace takes no other account row any other
+     * way, because each erasure step holds account rows while it waits for workspaces.
+     */
+    boolean tryHoldUnerased(long accountId);
 
     /** The identity's account, created unclaimed if it has none, or the reason it takes none now. */
     HumanAccount ensureHuman(PersonIdentity identity, String displayName);
