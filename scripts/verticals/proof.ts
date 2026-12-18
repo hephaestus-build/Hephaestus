@@ -2,7 +2,7 @@ import { type Move, packageName, type Sources, typeName } from "./plan.ts";
 import { migrationPath } from "./publication-migration.ts";
 import { publications } from "./publications.ts";
 import { referenceExpression } from "./references.ts";
-import { isStore, projectStores, storeText } from "./store.ts";
+import { isStore, projectStores, storeText, tableOwners } from "./store.ts";
 import { sourcePath } from "./tracked.ts";
 
 // Compare headers only where Java permits them. A line in a text block that
@@ -158,6 +158,9 @@ function externalFile(file: string, source: string, move: Move, stores: Sources)
 	if (isStore(file)) {
 		return stores.get(file) ?? storeText(source);
 	}
+	if (file === tableOwners) {
+		return stores.get(file) ?? source;
+	}
 	const edits = move.names.edits.get(file);
 	if (!edits) {
 		return source;
@@ -185,7 +188,7 @@ export function prove(before: Sources, after: Sources, move: Move) {
 			remainder.push(`missing ${target} (from ${file})`);
 			continue;
 		}
-		if (!file.endsWith(".java")) {
+		if (!file.endsWith(".java") || file === tableOwners) {
 			const expected = externalFile(file, source, move, stores);
 			if (expected !== (isStore(file) ? storeText(result) : result)) {
 				ok = false;

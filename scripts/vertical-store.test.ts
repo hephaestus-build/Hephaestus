@@ -254,3 +254,95 @@ void test("only explicit native table assignments survive without a mapped entit
 		);
 	}
 });
+
+const tableOwners = `${testRoot}architecture/TableOwners.java`;
+const agentDescriptor = `${main}agent/package-info.java`;
+const nativeOwner = '"workspace_agent_binding", "agent"';
+const nativeSource = `package ${root}.architecture;
+
+import java.util.Map;
+
+class TableOwners {
+    static final Map<String, String> NATIVE_TABLES = Map.of(
+            ${nativeOwner},
+            "other", "core");
+    String unrelated = "agent";
+}
+`;
+const nativeFiles = new Map([
+	[agentDescriptor, `@org.springframework.modulith.ApplicationModule\npackage ${root}.agent;\n`],
+	[tableOwners, nativeSource],
+]);
+
+void test("native ownership follows the module descriptor even without a baseline", () => {
+	const planned = plan("all", nativeFiles);
+	const projected = nativeSource.replace(nativeOwner, '"workspace_agent_binding", "agentruns"');
+	assert.deepEqual(planned.names.blocked, []);
+	assert.ok(planned.names.edits.has(tableOwners));
+	assert.match(recipe(planned), /workspace_agent_binding.*agentruns/u);
+	const result = new Map([
+		[
+			`${main}agentruns/package-info.java`,
+			(nativeFiles.get(agentDescriptor) ?? "").replace(".agent;", ".agentruns;"),
+		],
+		[tableOwners, projected],
+	]);
+	const proof = prove(nativeFiles, result, planned);
+	assert.ok(proof.ok, proof.remainder.join("\n"));
+	assert.deepEqual(plan("all", result).names.edits, new Map());
+	for (const mutant of [
+		nativeSource,
+		projected.replace("agentruns", "mentor"),
+		projected.replace('"other", "core"', '"other", "core", "extra", "agentruns"'),
+		projected.replace('unrelated = "agent"', 'unrelated = "agentruns"'),
+	]) {
+		planned.names.edits.set(tableOwners, new Map([[nativeSource, mutant]]));
+		assert.equal(prove(nativeFiles, new Map(result).set(tableOwners, mutant), planned).ok, false);
+	}
+});
+
+void test("native reads and foreign keys use the same owner without granting a new exception", () => {
+	const stored = `${DEBT_MARKER}\naccount ${old} reads workspace_agent_binding of agent x2${reason}\n`;
+	const foreign = `${DEBT_MARKER}\nfk: workspace_agent_binding (agent) -> other (core)\n`;
+	const files = new Map([...nativeFiles, ...before]).set(reads, stored).set(keys, foreign);
+	const planned = plan("agentruns", files);
+	assert.throws(
+		() => projectStores(files, planned.paths, () => `package ${root}.agentruns;`),
+		/Unresolved native table owner/u,
+	);
+	const projected = projectStores(files, planned.paths);
+	assert.equal(projected.get(reads), stored.replace("of agent", "of agentruns"));
+	assert.equal(projected.get(keys), foreign.replace("(agent)", "(agentruns)"));
+	for (const mutant of [
+		`${nativeOwner}, "workspace_agent_binding", "core"`,
+		'"workspace_agent_binding", OWNER',
+	]) {
+		assert.throws(
+			() =>
+				plan(
+					"all",
+					new Map(nativeFiles).set(tableOwners, nativeSource.replace(nativeOwner, mutant)),
+				),
+			/native table/u,
+		);
+	}
+});
+
+void test("a native table follows its declaration independently of the selected types", () => {
+	const source = nativeSource.replace('"other", "core"', '"other", "account"');
+	const files = new Map(nativeFiles)
+		.set(tableOwners, source)
+		.set(`${main}account/package-info.java`, `@ApplicationModule\npackage ${root}.account;\n`)
+		.set(
+			`${main}agent/composer/Example.java`,
+			`package ${root}.agent.composer;\nclass Example {}\n`,
+		);
+	const split = plan("mentor", files);
+	assert.equal(split.paths.size, 1);
+	assert.equal(split.names.edits.has(tableOwners), false);
+	const pilot = plan("pilot", files);
+	assert.equal(
+		pilot.names.edits.get(tableOwners)?.get(source),
+		source.replace('"other", "account"', '"other", "accounts"'),
+	);
+});

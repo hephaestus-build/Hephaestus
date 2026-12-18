@@ -63,22 +63,52 @@ type MovedDescriptor = (file: string) => string;
 
 const moduleAnnotation = /@(?:org\.springframework\.modulith\.)?ApplicationModule\b/u;
 
+export const tableOwners = `${testRoot}architecture/TableOwners.java`;
+
+// Only the owner in a literal table/owner pair may change. The same label
+// elsewhere in the test (including a table name) is not a module reference.
+function nativeOwnership(files: Sources, resolve: (previous: string) => string) {
+	const source = files.get(tableOwners);
+	const tables = new Map<string, { previous: string; target: string }>();
+	if (source === undefined) {
+		return { tables, result: source };
+	}
+	const declarations = [
+		...javaCode(source).matchAll(/\bNATIVE_TABLES\s*=\s*Map\.of\((?<entries>[^)]*)\)/gu),
+	];
+	const [declaration] = declarations;
+	if (!declaration || declarations.length !== 1 || source.split(declaration[0]).length !== 2) {
+		throw new Error("Unresolved native table declaration");
+	}
+	const entries = declaration.groups?.entries ?? "";
+	const pair = /"(?<table>\w+)"(?<separator>\s*,\s*)"(?<owner>[\w.]+)"/gu;
+	if (entries.trim() && !/^#(?:\s*,\s*#)*$/u.test(entries.trim().replaceAll(pair, "#"))) {
+		throw new Error("Unresolved native table assignment");
+	}
+	const projected = entries.replaceAll(
+		pair,
+		(_, name: string, separator: string, previous: string) => {
+			if (tables.has(name)) {
+				throw new Error(`Duplicate native table: ${name}`);
+			}
+			const target = resolve(previous);
+			tables.set(name, { previous, target });
+			return `"${name}"${separator}"${target}"`;
+		},
+	);
+	const result =
+		entries === projected
+			? source
+			: source.replace(declaration[0], declaration[0].replace(entries, projected));
+	return { tables, result };
+}
+
 // TableOwnershipArchTest and ForeignKeyDirectionDatabaseTest name the module
 // owning each table. A split can change that label without moving the reader.
 function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor) {
 	const before = new Set<string>();
 	const after = new Set<string>();
 	const tables = new Map<string, Set<string>>();
-	// Tables without a JPA type keep the owner assigned by the architecture test.
-	const manual = javaCode(files.get(`${testRoot}architecture/TableOwners.java`) ?? "");
-	const native =
-		/\bNATIVE_TABLES\s*=\s*Map\.of\((?<entries>[^)]*)\)/u.exec(manual)?.groups?.entries ?? "";
-	const nativeTables = new Map(
-		[...native.matchAll(/"(?<table>\w+)"\s*,\s*"(?<owner>[\w.]+)"/gu)].map(([, name, module]) => [
-			name,
-			module,
-		]),
-	);
 	for (const [file, source] of files) {
 		if (!file.startsWith(main)) {
 			continue;
@@ -103,6 +133,19 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 			tables.set(name, entities);
 		}
 	}
+	// A native table has no entity. Follow its module declaration, even if
+	// some of the module's types move to a different owner.
+	const native = nativeOwnership(files, (previous) => {
+		const destination = paths.get(`${main}${previous.replaceAll(".", "/")}/package-info.java`);
+		if (destination === undefined) {
+			return previous;
+		}
+		const target = packageName(destination).slice(root.length + 1);
+		if (!before.has(previous) || !after.has(target)) {
+			throw new Error(`Unresolved native table owner: ${previous}`);
+		}
+		return target;
+	});
 	function owner(file: string, previous: string) {
 		if (moduleOf(before, file) !== previous) {
 			throw new Error(`Unexpected module ${previous} for ${file}`);
@@ -111,8 +154,9 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 	}
 	function table(name: string, previous: string) {
 		const targets = new Set([...(tables.get(name) ?? [])].map((file) => owner(file, previous)));
-		if (targets.size === 0 && nativeTables.get(name) === previous) {
-			return previous;
+		const assignment = native.tables.get(name);
+		if (targets.size === 0 && assignment?.previous === previous) {
+			return assignment.target;
 		}
 		const [target] = targets;
 		if (targets.size !== 1 || target === undefined) {
@@ -120,7 +164,7 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 		}
 		return target;
 	}
-	return { owner, table };
+	return { owner, table, manual: native.result };
 }
 
 const qualified =
@@ -131,7 +175,10 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 	if (paths.size === 0) {
 		return changed;
 	}
-	const { owner, table } = ownership(files, paths, descriptor);
+	const { owner, table, manual } = ownership(files, paths, descriptor);
+	if (manual !== undefined && manual !== files.get(tableOwners)) {
+		changed.set(tableOwners, manual);
+	}
 	function source(name: string) {
 		const file = javaRoot + (name.endsWith(".java") ? name : `${name.replaceAll(".", "/")}.java`);
 		if (!files.has(file)) {
