@@ -63,6 +63,7 @@ const review: HostReview = {
 	sequence: 4,
 	versionId: "v-4",
 	statusText: "Review is running",
+	closed: false,
 	audienceText: "Only the current members of Studio can read this.",
 	evidenceAvailable: true,
 	observations: [],
@@ -757,6 +758,34 @@ await test("polling reads every 5 seconds for 2 minutes, then every 30, and ends
 	assert.equal(h.session.readReview.mock.callCount(), delays.length + 2);
 	assert.equal(h.sleepers.length, 1);
 	assert.equal(h.flow.view().message, "");
+});
+
+await test("polling ends once the review has closed, and Check again is no longer offered", async () => {
+	const h = setup();
+	await ready(h);
+	await h.flow.submit();
+	assert.equal(h.flow.view().checkAgain, true);
+	h.session.readReview.mock.mockImplementationOnce(async () =>
+		ok({ ...review, statusText: "Review complete", closed: true }),
+	);
+	await h.tick();
+	assert.equal(h.session.readReview.mock.callCount(), 2);
+	assert.equal(h.sleepers.length, 0);
+	assert.equal(h.flow.view().checkAgain, false);
+	assert.equal(h.flow.view().message, "");
+	assert.equal(h.flow.view().announcement, "Review complete");
+});
+
+await test("a review that has already closed is read once", async () => {
+	const h = setup();
+	h.session.readReview.mock.mockImplementation(async () => ok({ ...review, closed: true }));
+	await ready(h);
+	await h.flow.submit();
+	await setImmediate();
+	assert.equal(h.session.readReview.mock.callCount(), 1);
+	assert.equal(h.sleepers.length, 0);
+	assert.equal(h.flow.view().checkAgain, false);
+	assert.notEqual(h.flow.view().result.length, 0);
 });
 
 await test("polling stops on sign-out", async () => {

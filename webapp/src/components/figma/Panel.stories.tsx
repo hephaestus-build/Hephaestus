@@ -153,7 +153,8 @@ function drawReview(
 		message: messages[state],
 		retry: false,
 		latest: false,
-		checkAgain: !["connect", "ready", "empty"].includes(state),
+		// A closed review does not reopen, so the panel offers no Check again for it.
+		checkAgain: !["connect", "ready", "empty", "heldBack", "failed"].includes(state),
 		announcement: "",
 		result:
 			state === "feedback"
@@ -278,6 +279,7 @@ export const ReviewHeldBack = meta.story({
 		await expect(result).toBeVisible();
 		await expect(result).toHaveTextContent("held back what it found");
 		await expect(result).not.toHaveTextContent("no observations yet");
+		await expect(result.ownerDocument.getElementById("review-check")).not.toBeVisible();
 	},
 });
 export const ReviewFailed = meta.story({ render: () => panel("failed") });

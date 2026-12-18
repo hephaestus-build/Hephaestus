@@ -30,6 +30,13 @@ public record HostReviewDTO(
         int sequence,
 
         @NonNull String statusText,
+
+        @Schema(
+                requiredMode = RequiredMode.REQUIRED,
+                description = "True once the review has closed. A closed review does not reopen, so a host stops"
+                        + " reading it again.")
+        boolean closed,
+
         @NonNull String audienceText,
 
         @Schema(
@@ -61,6 +68,7 @@ public record HostReviewDTO(
                 page.versionId(),
                 page.sequence(),
                 text("status", page.status()),
+                TeamReviewObservations.CLOSED_STATUSES.contains(page.status()),
                 MentoringCopy.text("host.review.audience"),
                 page.evidenceAvailable(),
                 page.evidenceAvailable() ? null : MentoringCopy.text("host.review.evidence-unavailable"),

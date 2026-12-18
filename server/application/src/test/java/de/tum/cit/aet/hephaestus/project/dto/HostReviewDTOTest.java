@@ -108,6 +108,7 @@ class HostReviewDTOTest {
                         VERSION,
                         2,
                         "Review complete",
+                        true,
                         "Only current members of your team can see this review’s observations.",
                         true,
                         null,
@@ -136,22 +137,26 @@ class HostReviewDTOTest {
     @CsvSource(
             delimiter = '|',
             value = {
-                "QUEUED|Hephaestus has not started this review yet."
+                "QUEUED|false|Hephaestus has not started this review yet."
                         + " Its observations appear here once it records them.",
-                "RUNNING|Hephaestus is still reviewing this version."
+                "RUNNING|false|Hephaestus is still reviewing this version."
                         + " Its observations appear here once it records them.",
-                "COMPLETE|This review checked no practice, so it has no observations."
+                "COMPLETE|true|This review checked no practice, so it has no observations."
                         + " That says nothing about your work.",
-                "PARTIAL|Hephaestus held back what it found or did not finish checking,"
+                "PARTIAL|true|Hephaestus held back what it found or did not finish checking,"
                         + " so this review shows no observations. That says nothing about your work.",
-                "FAILED|This review failed before it recorded an observation. That says nothing about your work.",
-                "CANCELLED|This review was cancelled before it recorded an observation."
+                "FAILED|true|This review failed before it recorded an observation. That says nothing about your work.",
+                "CANCELLED|true|This review was cancelled before it recorded an observation."
                         + " That says nothing about your work."
             })
-    void shouldSayWhyAReviewOfEachStatusShowsNoObservation(String status, String text) {
+    void shouldSayWhyAReviewOfEachStatusShowsNoObservationAndWhetherItHasClosed(
+            String status, boolean closed, String text) {
         var page = new TeamReviewObservations.Page(REVIEW, TEAM, ITEM, VERSION, 2, status, true, List.of(), null);
 
-        assertThat(HostReviewDTO.from(page, Map.of()).observationsText()).isEqualTo(text);
+        var review = HostReviewDTO.from(page, Map.of());
+
+        assertThat(review.observationsText()).isEqualTo(text);
+        assertThat(review.closed()).isEqualTo(closed);
     }
 
     @Test
@@ -165,6 +170,7 @@ class HostReviewDTOTest {
                         VERSION,
                         2,
                         "Review complete",
+                        true,
                         "Only current members of your team can see this review’s observations.",
                         false,
                         "Evidence no longer available",
