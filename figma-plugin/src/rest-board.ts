@@ -1,11 +1,12 @@
 /**
  * A FigJam board from Figma's REST API (`GET /v1/files/:key`) as harness nodes, so the harness can run the built
  * plugin over a real board's shape. REST gives a table as `TABLE_CELL` children with boxes, and the plugin API gives
- * rows and columns through `cellAt`: the grid comes from where the cells sit, within 1 canvas unit.
+ * rows and columns through `cellAt`: the grid comes from where the cells sit, in the bands of `rest-oracle.ts`.
  * Only the fields that the fakes model are kept. The text stays in memory and is never printed.
  */
 
 import type { CellSpec, NodeSpec } from "./figma-fake.ts";
+import { bandOf, bands } from "./rest-oracle.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -35,27 +36,6 @@ function boxOf(value: unknown): Box | undefined {
 
 function textOf(value: unknown): string {
 	return typeof value === "string" ? value : "";
-}
-
-const TOLERANCE = 1;
-
-/** Each band of values within the tolerance of a neighbour, as its least value. */
-function bands(values: readonly number[]): number[] {
-	const sorted = [...values];
-	sorted.sort((a, b) => a - b);
-	const starts: number[] = [];
-	let previous = Number.NEGATIVE_INFINITY;
-	for (const value of sorted) {
-		if (value - previous > TOLERANCE) {
-			starts.push(value);
-		}
-		previous = value;
-	}
-	return starts;
-}
-
-function bandOf(starts: readonly number[], value: number): number {
-	return starts.filter((start) => start <= value).length - 1;
 }
 
 /** The table's cells by row and column, or an error that says why the cells form no full grid. */

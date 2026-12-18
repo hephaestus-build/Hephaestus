@@ -129,7 +129,7 @@ function placeAll(roots: readonly RestNode[]): ReadonlyMap<string, Placed> {
 const TOLERANCE = 1;
 
 /** Each band of values whose neighbours lie within the tolerance, as its least value, in ascending order. */
-function bands(values: readonly number[]): number[] {
+export function bands(values: readonly number[]): number[] {
 	const sorted = [...values];
 	sorted.sort((a, b) => a - b);
 	const starts: number[] = [];
@@ -144,7 +144,7 @@ function bands(values: readonly number[]): number[] {
 }
 
 /** The position of the band that holds the value. */
-function bandOf(starts: readonly number[], value: number): number {
+export function bandOf(starts: readonly number[], value: number): number {
 	return starts.filter((start) => start <= value).length - 1;
 }
 
