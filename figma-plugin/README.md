@@ -26,7 +26,7 @@ Use the Figma desktop app. The browser version of Figma cannot import a developm
    The file dialog of macOS hides folders whose names start with a dot. If your checkout is in such a folder, copy the build folder to a visible folder first.
 3. Open the plugin from **Plugins → Development**. It is called "Hephaestus", "Hephaestus (staging)" or "Hephaestus (local)".
 
-The manifest has the ID that Figma assigned to the plugin. Do not edit the built manifest: build again instead.
+The manifest has the ID that Figma assigned to the plugin. The three builds share that ID, so import one folder at a time. Do not edit the built manifest: build again instead.
 After a new build into the same folder, Figma runs the new files the next time you open the plugin.
 
 The plugin works in FigJam and Figma Design. It does not support Figma Slides or Figma Buzz: it cannot capture their content for a review.
