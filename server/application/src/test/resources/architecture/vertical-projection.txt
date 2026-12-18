@@ -21,7 +21,6 @@ work integration.core.spi.MirroredThreadStateQuery*
 work integration.core.spi.WorkspaceDataSyncTrigger*
 mentor practices.adapter.ConversationFeedbackErasure*
 workspaces practices.review.UpdatePracticeReviewSettings*
-- core.auth.export.AccountExportRequested.java
 - core.auth.spi.AccountErasureContributor.java
 connections integration.core.events.IntegrationAttention*
 connections integration.core.spi.ProviderResourceAdapter*

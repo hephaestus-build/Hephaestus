@@ -37,6 +37,10 @@ import org.springframework.modulith.core.ApplicationModules;
 /**
  * Modulith verifies cycles, named interfaces and the declared dependencies. The owner graph also rules out
  * dependencies in the wrong direction, even when both modules agree to expose and use the contract.
+ *
+ * <p>Only dependencies present in bytecode count. For example, javac can copy a constant into a
+ * query or a duration without retaining a reference to its owner. See the architecture README
+ * for the limits of this inventory.
  */
 final class VerticalBoundaries {
     private static final Map<String, Set<String>> ALLOWED = Map.ofEntries(
