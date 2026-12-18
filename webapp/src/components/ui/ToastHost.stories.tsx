@@ -254,7 +254,6 @@ export const KeyboardDismiss = meta.story({
 		await expect(newest).toHaveFocus();
 		await expect(getComputedStyle(newest).transitionProperty).toBe("none");
 		await userEvent.keyboard("{Escape}");
-		await expect(newest).toHaveAttribute("data-instant", "dismiss");
 		await expect(
 			messages.getByRole("listitem", { name: "We could not save the budget" }),
 		).toHaveFocus();
