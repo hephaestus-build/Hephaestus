@@ -5,11 +5,13 @@ import de.tum.cit.aet.hephaestus.core.security.WorkspaceElevationContext;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /** Builds audit events; {@link AuthEventWriter} owns their transactional persistence. */
 @ConditionalOnServerRole
 @Component
+@NamedInterface("auth-audit")
 public class AuthEventLogger {
 
     private static final Logger log = LoggerFactory.getLogger(AuthEventLogger.class);
@@ -24,6 +26,7 @@ public class AuthEventLogger {
         return new Draft(type, result);
     }
 
+    @NamedInterface("auth-audit")
     public final class Draft {
 
         private final AuthEvent.EventType type;

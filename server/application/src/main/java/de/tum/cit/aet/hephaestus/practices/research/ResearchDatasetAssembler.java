@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.research;
 
+import de.tum.cit.aet.hephaestus.practices.BundledStandards;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchSnapshot.BasisRow;
@@ -49,9 +50,6 @@ final class ResearchDatasetAssembler {
     private static final Pattern CODE = Pattern.compile("^[A-Z][A-Z0-9_]{0,47}$");
 
     private ResearchDatasetAssembler() {}
-
-    /** One practice as the exporting release's bundled catalogue ships it. */
-    record BundledStandard(String reviewDigest, String criteria) {}
 
     /**
      * @param participantKeys account id → the participant key printed in the file, for the participants
@@ -119,7 +117,7 @@ final class ResearchDatasetAssembler {
             Instant from,
             Instant to,
             Instant useUntil,
-            Map<String, BundledStandard> bundled,
+            Map<String, BundledStandards.Standard> bundled,
             ResearchDataset.StandardSource standardSource,
             ResearchPseudonyms keys) {
         Set<Long> authorised = snapshot.grants().keySet();
@@ -215,7 +213,7 @@ final class ResearchDatasetAssembler {
         for (var version : snapshot.practiceVersions()) {
             if (!versions.contains(version.id())) continue;
             String slug = bundledSlugs.get(version.practiceId());
-            BundledStandard shipped = slug == null ? null : bundled.get(slug);
+            BundledStandards.Standard shipped = slug == null ? null : bundled.get(slug);
             boolean matches = shipped != null && shipped.reviewDigest().equals(version.reviewDigest());
             if (matches) matchedSlugs.add(slug);
             versionRecords.add(new ResearchDataset.PracticeVersion(
@@ -227,7 +225,7 @@ final class ResearchDatasetAssembler {
         }
         List<ResearchDataset.Standard> standards = new ArrayList<>();
         for (String slug : matchedSlugs) {
-            BundledStandard shipped = Objects.requireNonNull(bundled.get(slug));
+            BundledStandards.Standard shipped = Objects.requireNonNull(bundled.get(slug));
             standards.add(
                     new ResearchDataset.Standard(slug, shipped.reviewDigest(), shipped.criteria(), standardSource));
         }

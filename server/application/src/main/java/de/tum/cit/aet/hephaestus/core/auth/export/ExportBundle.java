@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.auth.export;
 
+import de.tum.cit.aet.hephaestus.core.auth.audit.AccountAuditExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountFeedbackExport;
@@ -28,7 +29,7 @@ public record ExportBundle(
         List<Membership> workspaceMemberships,
         List<String> featureFlags,
         @Nullable Preferences preferences,
-        List<AuthEvent> authEvents,
+        List<AccountAuditExport.Entry> authEvents,
         AccountAiChoiceExport.@Nullable Choice aiChoice,
         NotificationPreferencesExportQuery.@Nullable Preferences notificationPreferences,
         List<Passkey> passkeys,
@@ -105,11 +106,4 @@ public record ExportBundle(
 
     public record Preferences(
             boolean participateInResearch, boolean practiceFeedbackDeliveryEnabled, boolean publicActivityVisible) {}
-
-    public record AuthEvent(
-            @Nullable Instant occurredAt,
-            @Nullable String eventType,
-            @Nullable String result,
-            @Nullable String ip,
-            @Nullable String userAgent) {}
 }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.auth.mcp;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.McpWorkspaceDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.McpWriteAccess;
+import de.tum.cit.aet.hephaestus.core.mcp.McpRequestGuard;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
@@ -18,7 +19,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.servlet.function.HandlerFilterFunction;
 import org.springframework.web.servlet.function.HandlerFunction;
 import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
@@ -32,9 +32,9 @@ import org.springframework.web.servlet.function.ServerResponse;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-public class McpGrantGuard implements HandlerFilterFunction<ServerResponse, ServerResponse>, McpWriteAccess {
+public class McpGrantGuard implements McpRequestGuard, McpWriteAccess {
 
-    private static final String CHALLENGE = McpGrantGuard.class.getName() + ".challenge";
+    private static final String CHALLENGE = "de.tum.cit.aet.hephaestus.core.auth.mcp.McpGrantGuard.challenge";
 
     private final McpClientGrantRepository grants;
     private final McpWorkspaceDirectory workspaces;
@@ -121,7 +121,12 @@ public class McpGrantGuard implements HandlerFilterFunction<ServerResponse, Serv
     }
 
     /** The answer to a tool call that needs a scope the grant lacks, so the client can ask for it (ADR 0110 decision 14). */
-    public ServerResponse insufficientScope(String slug, McpScope scope) {
+    @Override
+    public ServerResponse insufficientWriteScope(String slug) {
+        return insufficientScope(slug, McpScope.WRITE);
+    }
+
+    private ServerResponse insufficientScope(String slug, McpScope scope) {
         return refuse(slug, HttpStatus.FORBIDDEN, "insufficient_scope", scope.value());
     }
 

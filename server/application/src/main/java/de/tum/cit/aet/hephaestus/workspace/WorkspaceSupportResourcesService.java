@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.core.settings.spi.OperatorStatementQuery;
+import de.tum.cit.aet.hephaestus.core.instance.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.workspace.audit.WorkspaceAuditSnapshots.SupportResourcesSnapshot;
 import de.tum.cit.aet.hephaestus.workspace.dto.SupportResourcesDTO;
 import lombok.RequiredArgsConstructor;

@@ -6,9 +6,11 @@ import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -372,17 +374,37 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The {@code core.auth.spi} read-only query impls are the cross-role data-access part of auth
-     * (account identity/role/name lookups), consumed by the connection-identity service, the
-     * workspace and practices modules, and product feedback's name resolution and erasure adapters
-     * on every role. They carry no hard prod env and must stay ungated — unlike the web/OAuth/issuance
-     * layer.
+     * Every role needs account lookups for connections, workspaces, practices and feedback.
+     * Workspace lifecycle also requires purge admission when the server role is disabled.
      */
     private static final List<String> CROSS_ROLE_AUTH_SPI_IMPLS = List.of(
             "de.tum.cit.aet.hephaestus.core.auth.AccountIdentityQueryService",
             // Capture reads account choices and status through this neutral data-access port.
             "de.tum.cit.aet.hephaestus.core.auth.AccountDirectoryService",
-            "de.tum.cit.aet.hephaestus.core.auth.AccountSummaryQueryService");
+            "de.tum.cit.aet.hephaestus.core.auth.AccountSummaryQueryService",
+            "de.tum.cit.aet.hephaestus.core.auth.adapter.RowSweepAdmission");
+
+    @Test
+    void workspaceLifecycleRequiresPurgeAdmissionOnEveryRole() {
+        var lifecycle = classes.get(WorkspaceLifecycleService.class);
+        assertThat(lifecycle.getConstructors())
+                .singleElement()
+                .satisfies(constructor -> assertThat(constructor.getRawParameterTypes())
+                        .contains(classes.get(WorkspacePurgeAdmission.class)));
+        var providers = classes.stream()
+                .filter(type -> type.isAssignableTo(WorkspacePurgeAdmission.class))
+                .filter(type -> type.isMetaAnnotatedWith(Component.class) || type.isAnnotatedWith(Component.class))
+                .toList();
+        assertThat(providers).singleElement().satisfies(provider -> {
+            assertThat(CROSS_ROLE_AUTH_SPI_IMPLS).contains(provider.getName());
+            for (var bean : List.of(lifecycle, provider)) {
+                assertThat(conditionalOnPropertyAnnotations(bean).findAny())
+                        .as("%s must be available on every role", bean.getName())
+                        .isEmpty();
+                assertThat(hasInlineRoleGate(bean)).isFalse();
+            }
+        });
+    }
 
     @Test
     void shouldNameOnlyExistingClassesInCrossRoleAuthSpiImpls() {
@@ -392,7 +414,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
     @Test
     void allAuthStereotypeBeansAreServerGated() {
         // The whole core.auth module is the user-facing web/auth surface — server-role only, EXCEPT the
-        // cross-role SPI query impls (see CROSS_ROLE_AUTH_SPI_IMPLS). This is the real drift guard: any new
+        // cross-role SPI implementations (see CROSS_ROLE_AUTH_SPI_IMPLS). This is the real drift guard: any new
         // auth stereotype bean added without @ConditionalOnServerRole would break a context with
         // server.enabled=false. Repositories (interfaces, JPA-only) and @ConfigurationProperties
         // records are not stereotypes.

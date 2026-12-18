@@ -7,7 +7,6 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSObject;
 import com.nimbusds.jose.Payload;
 import com.nimbusds.jose.util.Base64URL;
-import de.tum.cit.aet.hephaestus.core.release.RunningRelease;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -36,10 +35,13 @@ public class ProvenanceSigner {
 
     // Package-private: Spring Modulith adds the types of a public constructor to the named interface, and the keys
     // must stay inside core.
-    ProvenanceSigner(ProvenanceKeys keys, RunningRelease release, @Value("${hephaestus.webapp.url}") String issuer) {
+    ProvenanceSigner(
+            ProvenanceKeys keys,
+            @Value("${spring.application.version}") String version,
+            @Value("${hephaestus.webapp.url}") String issuer) {
         this.keys = keys;
         this.issuer = issuer;
-        this.version = release.get().version();
+        this.version = version;
     }
 
     /** A record and its compact JWS. */

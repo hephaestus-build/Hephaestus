@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.core.database;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepRule;
 import de.tum.cit.aet.hephaestus.core.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
@@ -28,11 +27,11 @@ final class RowSweepAdmissionDatabaseFixture {
                 .queryForObject(
                         "SELECT sealed_value FROM system_secret WHERE name = ?",
                         byte[].class,
-                        RowSweepAdmission.KEY_NAME);
+                        RowSweepAdmissionKey.NAME);
         return new SystemSecrets(properties)
                 .open(
                         Objects.requireNonNull(sealed),
-                        SecretBinding.of("system_secret.sealed_value", RowSweepAdmission.KEY_NAME));
+                        SecretBinding.of("system_secret.sealed_value", RowSweepAdmissionKey.NAME));
     }
 
     static String admit(Connection application, byte[] key, RowSweepRule rule, long subject, @Nullable Long other)

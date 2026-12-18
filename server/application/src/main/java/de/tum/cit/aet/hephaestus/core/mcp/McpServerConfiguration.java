@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.mcp;
 
-import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationService;
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpCallGrant;
-import de.tum.cit.aet.hephaestus.core.auth.mcp.McpGrantGuard;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -93,7 +91,7 @@ class McpServerConfiguration {
     @Bean
     RouterFunction<ServerResponse> mcpRoutes(
             WebMvcStatelessServerTransport mcpTransport,
-            McpGrantGuard grantGuard,
+            McpRequestGuard grantGuard,
             List<McpTool> tools,
             JsonMapper jsonMapper) {
         return mcpTransport
@@ -109,7 +107,7 @@ class McpServerConfiguration {
             List<McpTool> tools,
             ApplicationContext applicationContext,
             MeterRegistry meterRegistry,
-            McpAuthorizationService grants) {
+            McpGrantUsage grants) {
         McpRefusals refusals = new McpRefusals(applicationContext);
         McpToolMetrics metrics = new McpToolMetrics(meterRegistry, tools);
         Runnable recordUse =

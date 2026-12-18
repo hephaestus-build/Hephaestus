@@ -94,6 +94,14 @@ public class AccountDirectoryService
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdActiveAccount(long accountId) {
+        return accounts.lockStatusForShare(accountId)
+                .map(Account.Status.ACTIVE.name()::equals)
+                .orElse(false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public IssuanceHold tryHoldForIssuance(long accountId) {
         return holdAccount(accountId);
     }

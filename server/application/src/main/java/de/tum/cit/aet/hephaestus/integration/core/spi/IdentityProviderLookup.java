@@ -16,6 +16,16 @@ public interface IdentityProviderLookup {
     /** Every provider row of {@code type}, aliases of one server included. */
     List<Provider> findByType(IdentityProviderType type);
 
+    /** Registers the exact sign-in namespace in the caller's independent transaction. */
+    interface Registration {
+        long registerIdentityProvider(IdentityProviderType type, String serverUrl);
+    }
+
+    /** Whether the workspace has an active source at this provider origin. */
+    interface WorkspaceSources {
+        boolean hasActiveSourceInstance(long workspaceId, IntegrationKind kind, String origin);
+    }
+
     record Provider(long id, IdentityProviderType type, String serverUrl) {
         /** Null for an OIDC issuer, which is no integration. */
         public @Nullable IntegrationKind kind() {

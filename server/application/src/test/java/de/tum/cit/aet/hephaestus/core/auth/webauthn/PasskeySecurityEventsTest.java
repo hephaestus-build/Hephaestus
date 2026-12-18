@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.auth.webauthn;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -10,11 +11,24 @@ import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventWriter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.events.core.EventListenerMethodMetadata;
 
 class PasskeySecurityEventsTest extends BaseUnitTest {
+    @Test
+    void shouldKeepPasskeyAuditEventsOutOfThePublicationRegistry() throws NoSuchMethodException {
+        var metadata = EventListenerMethodMetadata.all();
+        assertThat(metadata.triggersRegistry(
+                        PasskeySecurityEvents.class.getMethod("success", PasskeySecurityEvents.PasskeySuccess.class)))
+                .isFalse();
+        assertThat(metadata.triggersRegistry(
+                        PasskeySecurityEvents.class.getMethod("failure", PasskeySecurityEvents.PasskeyFailure.class)))
+                .isFalse();
+    }
+
     @ParameterizedTest
     @EnumSource(
             value = AuthEvent.EventType.class,

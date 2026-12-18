@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation.support;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository;
+import de.tum.cit.aet.hephaestus.conversation.ConversationSupportQuery;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory.AccountView;
@@ -21,7 +18,6 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -46,8 +42,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class SupportShareService {
 
     private final SupportShareRepository shares;
-    private final ConversationTurnRepository turns;
-    private final ConversationEntryRepository entries;
+    private final ConversationSupportQuery conversation;
     private final AccountDirectory accounts;
     private final WorkspaceQueries workspaces;
     private final OwnerScope owners;
@@ -57,7 +52,7 @@ public class SupportShareService {
     @Transactional(readOnly = true)
     public SupportSharePreviewDTO preview(long workspaceId, PersonAct act, UUID turnId, boolean includeText) {
         long accountId = owners.fromPrincipal(act);
-        ConversationTurn turn = ownTurn(workspaceId, accountId, turnId);
+        var turn = ownTurn(workspaceId, accountId, turnId);
         List<SupportShareMessageDTO> messages = includeText ? messages(workspaceId, accountId, turnId) : List.of();
         return new SupportSharePreviewDTO(
                 SupportShareTurnDTO.of(turn, slug(workspaceId)),
@@ -140,8 +135,8 @@ public class SupportShareService {
                 person(accounts.findAll(List.of(share.getAccountId())), share).orElseThrow(() -> notFound(shareId));
         owners.ofJob(share.getAccountId());
         Map<Long, String> slugs = slugs(List.of(share));
-        var turn = turns.findByIdAndWorkspaceId(share.getTurnId(), share.getWorkspaceId())
-                .filter(found -> Objects.equals(found.getAccountId(), share.getAccountId()))
+        var turn = conversation
+                .diagnostics(share.getWorkspaceId(), share.getAccountId(), share.getTurnId())
                 .map(found -> SupportShareTurnDTO.of(found, slugs.getOrDefault(share.getWorkspaceId(), "")))
                 .orElse(null);
         List<SupportShareMessageDTO> messages = List.of();
@@ -154,17 +149,17 @@ public class SupportShareService {
         return received(share, person, slugs, turn, messages, withheld);
     }
 
-    private ConversationTurn ownTurn(long workspaceId, long accountId, UUID turnId) {
-        return turns.findByIdAndWorkspaceId(turnId, workspaceId)
-                .filter(turn -> turn.getAccountId() == accountId)
+    private ConversationSupportQuery.Diagnostics ownTurn(long workspaceId, long accountId, UUID turnId) {
+        return conversation
+                .diagnostics(workspaceId, accountId, turnId)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
     }
 
     private List<SupportShareMessageDTO> messages(long workspaceId, long accountId, UUID turnId) {
-        return entries.findTurnMessages(workspaceId, accountId, turnId).stream()
+        return conversation.messages(workspaceId, accountId, turnId).stream()
                 .map(message -> new SupportShareMessageDTO(
-                        message.id(),
-                        message.kind() == ConversationEntry.Kind.USER
+                        message.entryId(),
+                        message.question()
                                 ? SupportShareMessageDTO.Author.QUESTION
                                 : SupportShareMessageDTO.Author.ANSWER,
                         message.text(),

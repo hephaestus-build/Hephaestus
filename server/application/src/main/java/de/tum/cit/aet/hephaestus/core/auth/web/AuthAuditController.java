@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth.web;
 
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditActorRefDTO;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthAuditService;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -149,8 +150,8 @@ public class AuthAuditController {
         csv.append(
                 "occurred_at_utc,event_type,result,account_id,account_name,account_email,acting_account_id,actor_name,actor_email,failure_reason,workspace_id,ip_address,user_agent,details,elevated_via_instance_admin,viewed_actor_id,viewed_account_id\n");
         for (AuthEvent e : data.events()) {
-            AuthAuditService.AccountRef account = AuthAuditService.refOf(e.getAccountId(), identities);
-            AuthAuditService.AccountRef actor = AuthAuditService.refOf(e.getActingAccountId(), identities);
+            ConfigAuditActorRefDTO account = AuthAuditService.refOf(e.getAccountId(), identities);
+            ConfigAuditActorRefDTO actor = AuthAuditService.refOf(e.getActingAccountId(), identities);
             Csv.appendRow(
                     csv,
                     Arrays.<@Nullable String>asList(
@@ -183,7 +184,7 @@ public class AuthAuditController {
         return value == null ? "" : value.toString();
     }
 
-    private static AuthEventViewDTO toView(AuthEvent e, Map<Long, AuthAuditService.AccountRef> identities) {
+    private static AuthEventViewDTO toView(AuthEvent e, Map<Long, ConfigAuditActorRefDTO> identities) {
         return new AuthEventViewDTO(
                 e.getId().getId(),
                 e.getId().getOccurredAt(),
@@ -203,7 +204,7 @@ public class AuthAuditController {
                 e.getDetails());
     }
 
-    private static @Nullable AuthAuditAccountDTO toRef(AuthAuditService.@Nullable AccountRef ref) {
+    private static @Nullable AuthAuditAccountDTO toRef(@Nullable ConfigAuditActorRefDTO ref) {
         return ref == null ? null : new AuthAuditAccountDTO(ref.id(), ref.displayName(), ref.email());
     }
 }

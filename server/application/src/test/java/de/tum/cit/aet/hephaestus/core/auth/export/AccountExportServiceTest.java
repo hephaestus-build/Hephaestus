@@ -13,9 +13,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.AccountService;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AccountAuditExport;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountFeatureRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -69,7 +69,7 @@ class AccountExportServiceTest extends BaseUnitTest {
     void assemble_includesAuthoritativeConsent_andExcludesTokensAndOtherUsers(boolean participating) {
         AccountService accountService = mock(AccountService.class);
         AccountFeatureRepository featureRepo = mock(AccountFeatureRepository.class);
-        AuthEventRepository authEventRepo = mock(AuthEventRepository.class);
+        AccountAuditExport audit = mock(AccountAuditExport.class);
         AccountMembershipQuery membershipQuery = mock(AccountMembershipQuery.class);
         AccountPreferencesQuery preferencesQuery = mock(AccountPreferencesQuery.class);
         GitProviderRegistry gitProviderRegistry = mock(GitProviderRegistry.class);
@@ -97,7 +97,7 @@ class AccountExportServiceTest extends BaseUnitTest {
         when(accountService.requireById(ACCOUNT_ID)).thenReturn(account);
         when(accountService.activeIdentities(ACCOUNT_ID)).thenReturn(List.of(link));
         when(featureRepo.findFlagsByAccountId(ACCOUNT_ID)).thenReturn(List.of("notification_access"));
-        when(authEventRepo.findByAccountSince(eq(ACCOUNT_ID), any())).thenReturn(List.of());
+        when(audit.portableEvents(eq(ACCOUNT_ID), any())).thenReturn(List.of());
         when(membershipQuery.membershipsForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(new MembershipView(7L, "tum-ase", "TUM ASE", AccountMembershipQuery.Role.MEMBER)));
         when(preferencesQuery.preferencesForAccount(ACCOUNT_ID))
@@ -127,7 +127,7 @@ class AccountExportServiceTest extends BaseUnitTest {
         ExportBundleAssembler assembler = new ExportBundleAssembler(
                 accountService,
                 featureRepo,
-                authEventRepo,
+                audit,
                 membershipQuery,
                 preferencesQuery,
                 gitProviderRegistry,

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.action;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.settings.spi.RestoreBarrierQuery;
+import de.tum.cit.aet.hephaestus.core.egress.RestoreBarrierQuery;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
