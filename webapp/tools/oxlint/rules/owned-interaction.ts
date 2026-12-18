@@ -6,7 +6,7 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
 
 import { isRecord } from "../../../src/lib/is-record.ts";
 
-export const KINDS = ["keydown", "focus", "aria", "role"] as const;
+export const KINDS = ["keydown", "focus", "aria", "role", "part"] as const;
 export type Kind = (typeof KINDS)[number];
 export type Counts = Partial<Record<Kind, number>>;
 export type Baseline = Record<string, Counts>;
@@ -65,6 +65,30 @@ const INTERACTIVE_ROLES = new Set([
 	"treegrid",
 	"treeitem",
 ]);
+
+/**
+ * A UI SDK part renders its own role, ARIA and `data-slot`. A name is the exception: the SDK names a part's root
+ * with `aria-label` or a label part (`@ui-sdk/core` skill, agent-ready.md and create-component.md).
+ */
+const PART_NAMES = new Set(["aria-label", "aria-labelledby"]);
+
+function writesPartAttribute(name: string): boolean {
+	return (
+		name === "role" || name === "data-slot" || (name.startsWith("aria-") && !PART_NAMES.has(name))
+	);
+}
+
+function isSdkModule(source: string): boolean {
+	return source === "@ui-sdk/react" || source.startsWith("@ui-sdk/react/");
+}
+
+/** `Tabs` in `<Tabs.List>`, `Button` in `<Button>`; nothing for an intrinsic element or a namespaced name. */
+function elementRoot(name: ESTree.JSXElementName): string | undefined {
+	if (name.type === "JSXIdentifier") {
+		return name.name;
+	}
+	return name.type === "JSXMemberExpression" ? elementRoot(name.object) : undefined;
+}
 
 function isCounts(value: unknown): value is Counts {
 	return (
@@ -210,7 +234,7 @@ export const ownedInteraction = defineRule({
 		type: "suggestion",
 		docs: {
 			description:
-				"Keyboard handlers, focus moves, ARIA state and interactive roles belong to UI SDK parts. Each file may keep only the count that `tools/owned-interaction-baseline.json` records for it, and the baseline equals the code, so it only shrinks.",
+				"Keyboard handlers, focus moves, ARIA state and interactive roles belong to UI SDK parts, and so do the role, ARIA and `data-slot` on a UI SDK part. Each file may keep only the count that `tools/owned-interaction-baseline.json` records for it, and the baseline equals the code, so it only shrinks.",
 		},
 		messages: {
 			keydown:
@@ -219,6 +243,7 @@ export const ownedInteraction = defineRule({
 				"Focus moves belong to the UI SDK part (initial focus, focus return) or `@ui-sdk/core` focus behaviors. See webapp/DESIGN.md § Layers.",
 			aria: "ARIA state belongs to the UI SDK part that owns the state. See webapp/DESIGN.md § Layers.",
 			role: "An interactive role belongs to the UI SDK part that implements its pattern. See webapp/DESIGN.md § Layers.",
+			part: "A UI SDK part writes its own role, ARIA and data-slot. Pass state through its props, and style it from the data-slot it renders. See webapp/DESIGN.md § Layers.",
 			stale:
 				"The owned-interaction baseline allows {{allowed}} {{kind}} here and the file has {{found}}. Lower the entry in tools/owned-interaction-baseline.json.",
 		},
@@ -238,12 +263,36 @@ export const ownedInteraction = defineRule({
 				? toBaseline(options.baseline)
 				: readBaseline();
 		const allowance = baseline[baselineKey(context.filename)] ?? {};
-		const found: Record<Kind, ESTree.Node[]> = { keydown: [], focus: [], aria: [], role: [] };
+		const found: Record<Kind, ESTree.Node[]> = {
+			keydown: [],
+			focus: [],
+			aria: [],
+			role: [],
+			part: [],
+		};
+		const sdkNames = new Set<string>();
+		// Whether an element is a UI SDK part is known once every import is read.
+		const onElements: { node: ESTree.JSXAttribute; root: string; kind: Kind | undefined }[] = [];
 
 		return {
+			ImportDeclaration(node) {
+				if (isSdkModule(node.source.value)) {
+					for (const specifier of node.specifiers) {
+						sdkNames.add(specifier.local.name);
+					}
+				}
+			},
 			JSXAttribute(node) {
 				const kind = attributeKind(node);
-				if (kind !== undefined) {
+				const root =
+					node.parent.type === "JSXOpeningElement" ? elementRoot(node.parent.name) : undefined;
+				if (
+					root !== undefined &&
+					node.name.type === "JSXIdentifier" &&
+					writesPartAttribute(node.name.name)
+				) {
+					onElements.push({ node, root, kind });
+				} else if (kind !== undefined) {
 					found[kind].push(node);
 				}
 			},
@@ -271,6 +320,13 @@ export const ownedInteraction = defineRule({
 				}
 			},
 			"Program:exit"() {
+				// On a UI SDK part, the attribute counts as `part` only.
+				for (const { node, root, kind } of onElements) {
+					const counted = sdkNames.has(root) ? "part" : kind;
+					if (counted !== undefined) {
+						found[counted].push(node);
+					}
+				}
 				for (const kind of KINDS) {
 					const allowed = allowance[kind] ?? 0;
 					const nodes = found[kind].toSorted((a, b) => a.start - b.start);

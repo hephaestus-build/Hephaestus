@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { asRecord, readJsonFileSync } from "./lib/json.ts";
 
-const KINDS = ["keydown", "focus", "aria", "role"] as const;
+const KINDS = ["keydown", "focus", "aria", "role", "part"] as const;
 type Row = Record<(typeof KINDS)[number] | "files", number>;
 
 const BASELINE = fileURLToPath(
@@ -22,11 +22,11 @@ export function groupOf(file: string): string {
 
 export function ledger(baseline: Record<string, unknown>): string {
 	const rows = new Map<string, Row>();
-	const total: Row = { keydown: 0, focus: 0, aria: 0, role: 0, files: 0 };
+	const total: Row = { keydown: 0, focus: 0, aria: 0, role: 0, part: 0, files: 0 };
 	for (const [file, value] of Object.entries(baseline)) {
 		const counts = asRecord(value, file);
 		const group = groupOf(file);
-		const row = rows.get(group) ?? { keydown: 0, focus: 0, aria: 0, role: 0, files: 0 };
+		const row = rows.get(group) ?? { keydown: 0, focus: 0, aria: 0, role: 0, part: 0, files: 0 };
 		for (const kind of KINDS) {
 			const count = counts[kind] ?? 0;
 			if (typeof count !== "number") {

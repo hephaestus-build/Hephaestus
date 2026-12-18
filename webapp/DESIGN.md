@@ -103,11 +103,14 @@ Three rules keep the layers apart:
   A primitive in `ui/` is a UI SDK part with our look.
   It holds design tokens, and CSS on `data-slot` and on the state attributes that the part writes (§ Behavior layer).
   It adds no keyboard handler, focus move, ARIA state or interactive role of its own.
+  It writes no `role`, `aria-*` or `data-slot` on a UI SDK part: the part writes its own.
+  Pass state through the part's props, and style the part from the `data-slot` that it renders.
+  The exception is a name: `aria-label` and `aria-labelledby` name a part, as UI SDK documents.
   Product code keeps the geometry, the words, the permissions and the business rules.
   When no UI SDK component fits, compose `@ui-sdk/core` behaviors with `definePrimitive`.
   Do not write the handlers by hand.
 
-  Check: `hephaestus/owned-interaction` counts the keyboard handlers, focus moves, ARIA state and interactive roles in each file of `src/`.
+  Check: `hephaestus/owned-interaction` counts the keyboard handlers, focus moves, ARIA state, interactive roles and attributes on UI SDK parts in each file of `src/`.
   `tools/owned-interaction-baseline.json` records the count that each file can keep.
   The baseline equals the code and only shrinks. When you remove interaction code, lower the entry of the file.
   `node scripts/owned-interaction-ledger.ts` prints the baseline per directory.
