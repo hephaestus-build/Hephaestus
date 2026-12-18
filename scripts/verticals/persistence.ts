@@ -1,4 +1,15 @@
-import { main, type Move, packageName, root, type Sources, typeName } from "./plan.ts";
+import { parseAllDocuments } from "yaml";
+import {
+	application,
+	classify,
+	destination,
+	main,
+	type Move,
+	packageName,
+	root,
+	type Sources,
+	typeName,
+} from "./plan.ts";
 
 function resolve(file: string, source: string, name: string) {
 	if (name.startsWith(`${root}.`)) {
@@ -20,22 +31,127 @@ function resolve(file: string, source: string, name: string) {
 	return `${packageName(file)}.${name}`;
 }
 
-function transactionPhase(attributes: string) {
-	return /^\s*phase\s*=\s*TransactionPhase\.(?<phase>BEFORE_COMMIT|AFTER_COMPLETION|AFTER_ROLLBACK)\s*(?:,\s*fallbackExecution\s*=\s*(?:true|false)\s*)?$/u.exec(
-		attributes,
-	)?.groups?.phase;
+// Only the unconditional default from the input tree proves the registry trigger.
+// A second spelling or a profile override makes the effective value ambiguous.
+export function moduleListenersOnly(files: Sources) {
+	const resources = `${application}src/main/resources/`;
+	const config = files.get(`${resources}application.yml`);
+	if (config === undefined) {
+		return false;
+	}
+	let settings = 0;
+	for (const [file, source] of files) {
+		if (file.startsWith(resources) && /\/application[^/]*\.(?:ya?ml|properties)$/u.test(file)) {
+			settings += source.match(/registry[-_]?trigger[-_]?annotation/giu)?.length ?? 0;
+		}
+	}
+	const docs = parseAllDocuments(config);
+	const defaults = docs[0];
+	return (
+		settings === 1 &&
+		docs.every((doc) => doc.errors.length === 0 && doc.warnings.length === 0) &&
+		defaults !== undefined &&
+		!defaults.hasIn(["spring", "profiles"]) &&
+		!/\b(?:on-?profile|on-?cloud-?platform)\b/iu.test(config.slice(0, defaults.range[1])) &&
+		defaults.getIn(["spring", "modulith", "events", "registry-trigger-annotation"]) ===
+			"org.springframework.modulith.events.ApplicationModuleListener"
+	);
 }
 
-function outsideRegistry(code: string, annotation: string, attributes: string) {
-	// Modulith's EventListenerMethodMetadata registers only AFTER_COMMIT.
-	// Require the Spring imports and a complete, literal phase declaration.
-	const phase = transactionPhase(attributes);
-	return phase !== undefined &&
-		annotation.startsWith("@TransactionalEventListener") &&
-		/^import org\.springframework\.transaction\.event\.TransactionalEventListener;$/mu.test(code) &&
+function outsideRegistry(
+	code: string,
+	annotation: string,
+	attributes: string,
+	restricted: boolean,
+) {
+	if (
+		!annotation.startsWith("@TransactionalEventListener") ||
+		!/^import org\.springframework\.transaction\.event\.TransactionalEventListener;$/mu.test(code)
+	) {
+		return;
+	}
+	// Modulith requires AFTER_COMMIT even when no trigger annotation is configured.
+	const phase =
+		/^\s*phase\s*=\s*TransactionPhase\.(?<phase>BEFORE_COMMIT|AFTER_COMPLETION|AFTER_ROLLBACK|AFTER_COMMIT)\s*(?:,\s*fallbackExecution\s*=\s*(?:true|false)\s*)?$/u.exec(
+			attributes,
+		)?.groups?.phase;
+	if (
+		phase !== undefined &&
 		/^import org\.springframework\.transaction\.event\.TransactionPhase;$/mu.test(code)
-		? phase
+	) {
+		return phase === "AFTER_COMMIT" && !restricted ? undefined : phase;
+	}
+	return restricted && /^\s*(?:fallbackExecution\s*=\s*(?:true|false)\s*)?$/u.test(attributes)
+		? "AFTER_COMMIT"
 		: undefined;
+}
+
+// On a later plan the handler has already moved. Its stored ID still names
+// the original class. Accept that class only at its mapped Java destination.
+function pinnedHandler(file: string, stable: string | undefined, method: string, event: string) {
+	const suffix = `.${method}(${event})`;
+	if (stable === undefined || !stable.startsWith(`${root}.`) || !stable.endsWith(suffix)) {
+		return;
+	}
+	const original = stable.slice(0, -suffix.length);
+	if (original !== typeName(file)) {
+		if (!/^(?:[a-z]\w*\.)+[A-Z]\w*$/u.test(original)) {
+			return;
+		}
+		const path = `${original.slice(root.length + 1).replaceAll(".", "/")}.java`;
+		const owner = classify("java", path);
+		if (!owner.startsWith("owner:") || main + destination(owner.slice(6), path) !== file) {
+			return;
+		}
+	}
+	return `${original}.${method}`;
+}
+
+export function* listeners(file: string, source: string, restricted = false) {
+	if (!source.includes("EventListener") && !source.includes("ApplicationModuleListener")) {
+		return;
+	}
+	const code = source.replaceAll(
+		/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"/gu,
+		(token) =>
+			token.startsWith('"') && !token.startsWith('"""') ? token : " ".repeat(token.length),
+	);
+	for (const listener of code.matchAll(
+		/@(?:[\w.]+\.)?(?:ApplicationModuleListener|TransactionalEventListener)\b(?:\s*\((?<attributes>(?:[^"()]|"(?:[^"\\]|\\.)*")*)\))?/gu,
+	)) {
+		const attributes = listener.groups?.attributes ?? "";
+		const method =
+			/^\s*(?:@[\w.]+(?:\([^)]*\))?\s*)*(?:public |protected |private )?void\s+(?<method>\w+)\s*\(\s*(?<event>[\w.$]+)\s+\w+\s*\)/u.exec(
+				code.slice(listener.index + listener[0].length),
+			)?.groups;
+		if (
+			method?.event === undefined ||
+			method.method === undefined ||
+			/\b(?:classes|value)\s*=/u.test(attributes)
+		) {
+			yield null;
+			continue;
+		}
+		// JDBC and Spring use Class.getName(), with a dollar separator for nested events.
+		const resolved = resolve(file, code, method.event);
+		const outer = resolved
+			.split(/\.(?=[A-Z])/u)
+			.slice(0, 2)
+			.join(".");
+		const event = outer + resolved.slice(outer.length).replaceAll(".", "$");
+		const signature = `${typeName(file)}.${method.method}(${event})`;
+		const id = /(?:^|,)\s*id\s*=\s*"(?<id>[^"\\]+)"\s*(?:,|$)/u.exec(attributes);
+		const stable = id?.groups?.id;
+		const pinned = listener[0].startsWith("@ApplicationModuleListener")
+			? pinnedHandler(file, stable, method.method, event)
+			: undefined;
+		const index =
+			id === null
+				? -1
+				: listener.index + listener[0].indexOf("(") + 1 + id.index + id[0].indexOf('"');
+		const phase = outsideRegistry(code, listener[0], attributes, restricted);
+		yield { signature, event, outer, stable, pinned, index, phase };
+	}
 }
 
 // event_type and listener_id are independent. Changing a listener can strand
@@ -63,54 +179,52 @@ export function inventory(files: Sources, move: Move) {
 		}
 		return false;
 	}
-	// The literal scan groups uses by name and file. Only resolve a unique occurrence:
-	// a second use of the same name could be a stored value with a different contract.
-	function fixedLiteral(file: string, name: string) {
+	// The literal scan groups uses by name and file. Each overload must prove a
+	// distinct original signature. A second sink cannot borrow its exemption.
+	function fixedLiteral(file: string, name: string, count = 1) {
 		const source = files.get(file) ?? "";
-		if (source.includes(name) && source.indexOf(name) === source.lastIndexOf(name)) {
-			blocked.delete(`stored or configured name ${name} in ${file}`);
+		if (source.split(name).length !== count + 1) {
+			record("stored or configured name", file, name, true);
+			return;
 		}
+		blocked.delete(`stored or configured name ${name} in ${file}`);
 	}
-	function publications(file: string, code: string) {
-		const type = typeName(file);
-		for (const listener of code.matchAll(
-			/@(?:[\w.]+\.)?(?:ApplicationModuleListener|TransactionalEventListener)\b(?:\s*\((?<attributes>(?:[^"()]|"(?:[^"\\]|\\.)*")*)\))?/gu,
-		)) {
-			const attributes = listener.groups?.attributes ?? "";
-			const method =
-				/^\s*(?:@[\w.]+(?:\([^)]*\))?\s*)*(?:public |protected |private )?void\s+(?<method>\w+)\s*\(\s*(?<event>[\w.$]+)\s+\w+\s*\)/u.exec(
-					code.slice(listener.index + listener[0].length),
-				);
-			if (method?.groups?.event === undefined || /\b(?:classes|value)\s*=/u.test(attributes)) {
-				record("event_publication unresolved listener", file, type, true);
+	const restricted = moduleListenersOnly(files);
+	function publications(file: string, source: string) {
+		const pins = new Map<string, Set<string>>();
+		for (const listener of listeners(file, source, restricted)) {
+			if (!listener) {
+				record("event_publication unresolved listener", file, typeName(file), true);
 				continue;
 			}
-			// Both JDBC and Spring's default listener ID use Class.getName(), including
-			// the dollar separator for an event declared inside another class.
-			const resolved = resolve(file, code, method.groups.event);
-			const outer = resolved
-				.split(/\.(?=[A-Z])/u)
-				.slice(0, 2)
-				.join(".");
-			const event = outer + resolved.slice(outer.length).replaceAll(".", "$");
-			const handler = `${type}.${method.groups.method ?? "unknown"}`;
-			const signature = `${handler}(${event})`;
-			const phase = outsideRegistry(code, listener[0], attributes);
+			const { signature, event, outer, stable, pinned, phase } = listener;
 			if (phase !== undefined) {
 				record("transaction listener outside registry", file, `${phase} ${signature}`, false);
 				continue;
 			}
 			record("event_publication.event_type", file, event, moved(event) || !definitions.has(outer));
-			const stable = /(?:^|,)\s*id\s*=\s*"(?<id>[^"\\]+)"\s*(?:,|$)/u.exec(attributes)?.groups?.id;
-			if (stable === signature) {
-				fixedLiteral(file, handler);
+			if (
+				stable !== undefined &&
+				[...(move.names.edits.get(file)?.keys() ?? [])].some((from) => stable.includes(from))
+			) {
+				record("event_publication listener rewrite", file, stable, true);
+			}
+			if (pinned !== undefined) {
+				const events = pins.get(pinned) ?? new Set<string>();
+				events.add(event);
+				pins.set(pinned, events);
 			}
 			record(
 				"event_publication.listener_id",
 				file,
 				stable ?? signature,
-				stable === undefined && (move.paths.has(file) || moved(event)),
+				stable === undefined
+					? move.paths.has(file) || moved(event)
+					: stable.startsWith(`${root}.`) && stable.includes("(") && pinned === undefined,
 			);
+		}
+		for (const [handler, events] of pins) {
+			fixedLiteral(file, handler, events.size);
 		}
 	}
 	function serializers(file: string, code: string) {
@@ -304,7 +418,7 @@ export function inventory(files: Sources, move: Move) {
 			continue;
 		}
 		const code = source.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
-		publications(file, code);
+		publications(file, source);
 		serializers(file, code);
 		classNames(file, code);
 	}

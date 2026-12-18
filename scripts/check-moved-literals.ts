@@ -1,5 +1,6 @@
 import { globSync, readFileSync } from "node:fs";
 
+import { listeners } from "./verticals/persistence.ts";
 import {
 	classify,
 	destination,
@@ -12,13 +13,16 @@ import {
 
 // These persisted keys survive a package move. The inventory and listener tests
 // check their exact values.
-function fixedKey(type: string, value: string, source: string, index: number) {
+function fixedKey(file: string, type: string, value: string, source: string, index: number) {
 	const prefix = source.slice(0, index);
 	if (value === `${type}.challenge` && type === `${root}.core.auth.mcp.McpGrantGuard`) {
 		return /private static final String CHALLENGE\s*=\s*$/u.test(prefix);
 	}
-	return (
-		value.startsWith(`${type}.on(`) && /@ApplicationModuleListener\(\s*id\s*=\s*$/u.test(prefix)
+	return [...listeners(file, source)].some(
+		(listener) =>
+			listener?.index === index &&
+			listener.pinned?.startsWith(`${type}.`) === true &&
+			listener.stable === value,
 	);
 }
 
@@ -64,7 +68,7 @@ export function staleLiterals(files: Sources) {
 				const target = movedTarget(files, old);
 				if (
 					target === null ||
-					(target === file && fixedKey(old, text.slice(1, -1), source, literal.index))
+					(target === file && fixedKey(file, old, text.slice(1, -1), source, literal.index))
 				) {
 					continue;
 				}

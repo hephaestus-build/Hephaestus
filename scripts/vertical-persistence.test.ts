@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { staleLiterals } from "./check-moved-literals.ts";
 import { inventory } from "./verticals/persistence.ts";
-import { main, plan, root } from "./verticals/plan.ts";
+import { main, packageName, plan, root, typeName } from "./verticals/plan.ts";
 
 const auth = `${main}core/auth/`;
 const event = `${root}.core.event.AccountDeletionRequestedEvent`;
@@ -144,4 +145,159 @@ void test("a historical custom change must remain at the class name in the migra
 	const unchanged = inventory(files, plan("operations", files));
 	assert.deepEqual(unchanged.blocked, []);
 	assert.ok(unchanged.entries.includes(risk));
+});
+
+void test("only the shipped registry trigger excludes plain Spring after-commit listeners", () => {
+	const config = "server/application/src/main/resources/application.yml";
+	const trigger = "org.springframework.modulith.events.ApplicationModuleListener";
+	const yaml = `spring:
+  modulith:
+    events:
+      registry-trigger-annotation: ${trigger}
+`;
+	const file = `${main}conversation/ConversationTurnWaits.java`;
+	const source = `package ${root}.conversation;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+class ConversationTurnWaits {
+ record SlotsChanged() {}
+ @TransactionalEventListener
+ void publishWaits(SlotsChanged change) {}
+}`;
+	function report(body: string, settings: string, override?: string) {
+		const files = new Map([[file, body]]);
+		if (settings !== "") {
+			files.set(config, settings);
+		}
+		if (override !== undefined) {
+			files.set(config.replace(".yml", "-prod.properties"), override);
+		}
+		return inventory(files, plan("all", files));
+	}
+	for (const attr of [
+		"",
+		"(phase = TransactionPhase.AFTER_COMMIT)",
+		"(fallbackExecution = true)",
+	]) {
+		const body = source.replace(
+			"@TransactionalEventListener",
+			`@TransactionalEventListener${attr}`,
+		);
+		const result = report(body, yaml);
+		assert.deepEqual(result.blocked, []);
+		assert.match(
+			result.entries.join("\n"),
+			/outside registry AFTER_COMMIT .*ConversationTurnWaits\$SlotsChanged/u,
+		);
+		for (const settings of [
+			"",
+			yaml.replace(trigger, "org.springframework.transaction.event.TransactionalEventListener"),
+			yaml.replace("modulith:", "other:"),
+			yaml.replace("spring:", "spring:\n  config:\n    activate:\n      on-profile: local"),
+			`${yaml}spring.config.activate.on-profile: local\n`,
+			`${yaml}---\n${yaml}`,
+			`${yaml}spring: {}\n`,
+			`${yaml}invalid: [`,
+		]) {
+			const { blocked } = report(body, settings);
+			assert.match(blocked.join("\n"), /event_publication\.event_type/u, settings);
+			assert.match(blocked.join("\n"), /event_publication\.listener_id/u, settings);
+		}
+		assert.ok(
+			report(body, yaml, "spring.modulith.events.registryTriggerAnnotation=other").blocked.length,
+		);
+	}
+	for (const body of [
+		source.replace(
+			"org.springframework.transaction.event.TransactionalEventListener",
+			"other.TransactionalEventListener",
+		),
+		source.replace("@TransactionalEventListener", "@ApplicationModuleListener"),
+		source.replace("@TransactionalEventListener", "@TransactionalEventListener(phase = custom)"),
+		source.replace(
+			"@TransactionalEventListener",
+			"@TransactionalEventListener(classes = SlotsChanged.class)",
+		),
+	]) {
+		assert.ok(report(body, yaml).blocked.length);
+	}
+});
+
+void test("each overload must prove its own original ID before and after the move", () => {
+	const file = `${main}practices/review/ItemEventReviewListener.java`;
+	const handler = `${typeName(file)}.on`;
+	const contracts = ["ItemEventRecorded", "ItemSourceObserved"];
+	const files = new Map<string, string>();
+	const methods = contracts.map((name) => {
+		const host = `${main}core/event/${name}.java`;
+		files.set(host, `public record ${name}() {}`);
+		return `@ApplicationModuleListener(id = "${handler}(${typeName(host)})", propagation = Propagation.NOT_SUPPORTED)
+ public void on(${name} event) {}`;
+	});
+	const source = `package ${packageName(file)};
+${contracts.map((name) => `import ${root}.core.event.${name};`).join("\n")}
+class ItemEventReviewListener {
+ ${methods.join("\n ")}
+}`;
+	files.set(file, source);
+	const move = plan("all", files);
+	const target = `${main}reviews/practices/review/ItemEventReviewListener.java`;
+	assert.deepEqual([...move.paths], [[file, target]]);
+	assert.deepEqual(inventory(files, move).blocked, []);
+	assert.equal(move.names.edits.has(file), false);
+	move.names.edits.set(file, new Map([[typeName(file), typeName(target)]]));
+	assert.match(inventory(files, move).blocked.join("\n"), /listener rewrite/u);
+	for (const changed of [
+		`${source}\nclass Store { String job = "${handler}"; }`,
+		source.replace("void on(ItemSourceObserved", "void other(ItemSourceObserved"),
+		source.replace(".on(", ".other("),
+		source.replace("id =", "condition ="),
+		source.replaceAll("ItemSourceObserved", "ItemEventRecorded"),
+		source.replace("id =", "id = prefix +"),
+	]) {
+		files.set(file, changed);
+		assert.ok(inventory(files, plan("all", files)).blocked.length, changed);
+	}
+	const after = source.replace(packageName(file), packageName(target));
+	files.delete(file);
+	files.set(target, after);
+	const again = plan("all", files);
+	assert.equal(again.paths.size, 0);
+	assert.deepEqual(inventory(files, again).blocked, []);
+	assert.deepEqual(staleLiterals(files), []);
+	for (const changed of [
+		after.replace("void on(", "void other("),
+		after.replace("id =", "condition ="),
+		`${after}\nclass Store { String job = "${handler}"; }`,
+	]) {
+		files.set(target, changed);
+		assert.ok(staleLiterals(files).length, changed);
+		assert.ok(inventory(files, plan("all", files)).blocked.length, changed);
+	}
+});
+
+void test("a pinned billTakenBack ID cannot authorize a move of the nested ledger event", () => {
+	const ledger = `${main}conversation/ConversationLedgerEvents.java`;
+	const file = `${main}agent/conversation/turn/ConversationTurnCompletion.java`;
+	const eventType = `${typeName(ledger)}$AttemptTakenBack`;
+	const id = `${typeName(file)}.billTakenBack(${eventType})`;
+	const source = `package ${packageName(file)};
+import ${typeName(ledger)}.AttemptTakenBack;
+class ConversationTurnCompletion {
+ @ApplicationModuleListener(
+   id =
+     "${id}")
+ void billTakenBack(AttemptTakenBack event) {}
+}`;
+	const files = new Map([
+		[ledger, "class ConversationLedgerEvents { record AttemptTakenBack() {} }"],
+		[file, source],
+	]);
+	const move = plan("all", files);
+	assert.ok(move.paths.has(ledger));
+	const report = inventory(files, move);
+	assert.ok(report.blocked.includes(`event_publication.event_type ${eventType} in ${file}`));
+	assert.ok(report.entries.includes(`event_publication.listener_id ${id} in ${file}`));
+	files.set(file, source.replace("$AttemptTakenBack", ".AttemptTakenBack"));
+	assert.match(inventory(files, move).blocked.join("\n"), /event_publication\.listener_id/u);
 });

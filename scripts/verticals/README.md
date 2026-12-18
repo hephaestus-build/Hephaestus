@@ -33,7 +33,8 @@ Shared code and resources keep their paths.
 Review the inventory on the **old** tree. It includes consumers outside the selected owners.
 
 - Check both `event_type` and `listener_id` for `event_publication`. A fixed listener ID does not stabilize its event type.
-  The inventory lists Spring transaction listeners with an explicit phase outside the publication registry separately.
+  Check each overload separately. Use the `$` separator for nested event classes.
+  A move that changes a stored event type or an implicit listener ID stops the plan.
 - Check Jackson type IDs, job classes and lock names, JSON writers, `jsonb` columns and literal class names in changelogs.
   Keep stored values readable. Never edit a released migration to change a reference.
 - Check class-derived metrics, logger keys in application and Helm YAML, Spring scans, AOT and reflection hints,
@@ -42,8 +43,15 @@ Review the inventory on the **old** tree. It includes consumers outside the sele
 
 The check reads source files. It cannot inspect deployed rows, external configuration or arbitrary runtime data flow.
 If a name can persist, establish a stable contract and test old values before moving the class.
-A deploy-time guarantee needs separate evidence and a reviewed, tested inventory rule.
 There is no command-line override. Correct an ambiguous mapping or add a focused test and a narrow rule for a proved use.
+
+## Identify registry listeners
+
+The registry only records listeners that run after commit.
+The inventory lists plain Spring transaction listeners separately when the shipped
+`spring.modulith.events.registry-trigger-annotation` selects
+`org.springframework.modulith.events.ApplicationModuleListener`.
+If the setting is missing or ambiguous, the inventory checks those listeners as possible registry targets.
 
 ## Run and prove the move
 

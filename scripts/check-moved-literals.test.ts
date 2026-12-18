@@ -30,7 +30,8 @@ void test("a query fails after a move even in a text block, a test, a formula or
 });
 void test("a stable listener id does not excuse a stale use of the same name", () => {
 	const old = `${root}.core.auth.AccountDeletionRecord`;
-	const listener = `@ApplicationModuleListener(id = "${old}.on(Event)")`;
+	const event = `${root}.core.event.AccountDeletionRequestedEvent`;
+	const listener = `@ApplicationModuleListener(id = "${old}.on(${event})") void on(${event} event) {}`;
 	const files = new Map([
 		[
 			`${main}accounts/core/auth/AccountDeletionRecord.java`,
