@@ -26,7 +26,7 @@ public record McpCallGrant(
         @Nullable Instant passkeyVerifiedAt) {
 
     /** The request attribute that holds the checked grant. */
-    public static final String ATTRIBUTE = McpCallGrant.class.getName();
+    public static final String ATTRIBUTE = "de.tum.cit.aet.hephaestus.core.auth.mcp.McpCallGrant";
 
     /** The grant of the current request, if it is a workspace MCP request that passed the guard. */
     public static Optional<McpCallGrant> current() {

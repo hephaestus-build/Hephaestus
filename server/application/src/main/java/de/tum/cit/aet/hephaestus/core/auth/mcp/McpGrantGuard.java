@@ -34,7 +34,7 @@ import org.springframework.web.servlet.function.ServerResponse;
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 public class McpGrantGuard implements McpRequestGuard, McpWriteAccess {
 
-    private static final String CHALLENGE = McpGrantGuard.class.getName() + ".challenge";
+    private static final String CHALLENGE = "de.tum.cit.aet.hephaestus.core.auth.mcp.McpGrantGuard.challenge";
 
     private final McpClientGrantRepository grants;
     private final McpWorkspaceDirectory workspaces;
