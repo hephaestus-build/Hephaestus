@@ -16,8 +16,8 @@ import {
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 
 void test("frozen SCM links can disappear but cannot be replaced even with a reason", () => {
-	const before = DEBT_MARKER + "\nA -> B | old";
-	const after = DEBT_MARKER + "\nA -> C | replacement";
+	const before = `${DEBT_MARKER}\nA -> B | old`;
+	const after = `${DEBT_MARKER}\nA -> C | replacement`;
 	const name = "private-scm-review-members.txt";
 	assert.equal(baselineCount(name, after, before)[0]?.problems.length, 1);
 	assert.deepEqual(baselineCount(name, DEBT_MARKER, before)[0]?.problems, []);
