@@ -2,7 +2,7 @@ import { type Move, packageName, type Sources, typeName } from "./plan.ts";
 import { migrationPath } from "./publication-migration.ts";
 import { publications } from "./publications.ts";
 import { referenceExpression } from "./references.ts";
-import { isStore, projectStores } from "./store.ts";
+import { isStore, projectStores, storeText } from "./store.ts";
 import { sourcePath } from "./tracked.ts";
 
 // Compare headers only where Java permits them. A line in a text block that
@@ -156,7 +156,7 @@ function qualifiedReferences(file: string, body: string, move: Move) {
 
 function externalFile(file: string, source: string, move: Move, stores: Sources) {
 	if (isStore(file)) {
-		return stores.get(file) ?? source;
+		return stores.get(file) ?? storeText(source);
 	}
 	const edits = move.names.edits.get(file);
 	if (!edits) {
@@ -187,7 +187,7 @@ export function prove(before: Sources, after: Sources, move: Move) {
 		}
 		if (!file.endsWith(".java")) {
 			const expected = externalFile(file, source, move, stores);
-			if (expected !== result) {
+			if (expected !== (isStore(file) ? storeText(result) : result)) {
 				ok = false;
 			}
 			if (source !== result || move.names.edits.has(file)) {

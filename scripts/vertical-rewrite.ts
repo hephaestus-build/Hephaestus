@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { run } from "./lib/process.ts";
 import { headerRecipe } from "./verticals/headers.ts";
+import { repositoryPath } from "./verticals/paths.ts";
 import { application, type Move, projectPath, recipe, type Sources } from "./verticals/plan.ts";
 
 // A source-only Maven project keeps the plugin out of the server build. Only
@@ -49,10 +50,7 @@ async function apply(files: Sources, move: Move, yaml: string, includeResources:
 			{ cwd },
 		);
 		for (const file of globSync("src/**/*.java", { cwd })) {
-			result.set(
-				application + file.replaceAll("\\", "/"),
-				readFileSync(path.join(cwd, file), "utf8"),
-			);
+			result.set(application + repositoryPath(file), readFileSync(path.join(cwd, file), "utf8"));
 		}
 		for (const file of includeResources ? move.external : []) {
 			result.set(file, readFileSync(path.join(cwd, projectPath(file)), "utf8"));

@@ -53,7 +53,7 @@ const before = new Map([
 ]);
 const move = plan("pilot", before);
 const expected = new Map([
-	[bypasses, `# ${old}\r\n${moved}$Nested.find(${target}, java.lang.Long)\r\n`],
+	[bypasses, `# ${old}\n${moved}$Nested.find(${target}, java.lang.Long)\n`],
 	[dead, `${DEBT_MARKER}\n${target}${reason}\n`],
 	[schedules, `${DEBT_MARKER}\n${moved}.tick${reason}\n`],
 	[providers, `${DEBT_MARKER}\n${moved.replaceAll(".", "/")}.java GITHUB x2${reason}\n`],
@@ -161,6 +161,16 @@ void test("the shrink-only gate compares projected keys individually, including 
 	assert.equal(check(projected.replace("person of accounts", "person of core")).length, 1);
 });
 
+void test("a CRLF checkout and an LF index project the same store and still reject replacements", () => {
+	const lf = new Map(before).set(bypasses, before.get(bypasses)?.replaceAll("\r\n", "\n") ?? "");
+	assert.deepEqual(projectStores(lf, move.paths), projectStores(before, move.paths));
+	const crlf = after.get(bypasses)?.replaceAll("\n", "\r\n") ?? "";
+	const checkout = new Map(after).set(bypasses, crlf);
+	assert.ok(prove(lf, checkout, plan("pilot", lf)).ok);
+	checkout.set(bypasses, crlf.replace("$Nested", "$Replacement"));
+	assert.equal(prove(lf, checkout, plan("pilot", lf)).ok, false);
+});
+
 void test("the gate requires the source to disappear and its mapped destination to arrive", (t) => {
 	mkdirSync(".context", { recursive: true });
 	const cwd = mkdtempSync(path.resolve(".context", "store-"));
@@ -172,6 +182,7 @@ void test("the gate requires the source to disappear and its mapped destination 
 			encoding: "utf8",
 		}).trim();
 	git("init", "--quiet");
+	git("config", "core.autocrlf", "true");
 	writeChanges(cwd, new Map(), before, [...before.keys()]);
 	mkdirSync(path.join(cwd, main, "unrelated"));
 	const unrelated = path.join(cwd, main, "unrelated/UnmappedFile.java");

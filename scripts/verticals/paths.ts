@@ -7,6 +7,11 @@ export const main = `${javaRoot}${root.replaceAll(".", "/")}/`;
 export const testRoot = main.replace("/main/", "/test/");
 export type Sources = ReadonlyMap<string, string>;
 
+// Keys in a move are Git paths. Convert native filesystem results before indexing them.
+export function repositoryPath(file: string) {
+	return file.replaceAll("\\", "/");
+}
+
 export function packageName(file: string) {
 	return nodePath.posix.dirname(file.split("/java/").at(-1) ?? "").replaceAll("/", ".");
 }

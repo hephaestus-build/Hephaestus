@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
-import { application, type Sources } from "./verticals/paths.ts";
+import { application, repositoryPath, type Sources } from "./verticals/paths.ts";
 import { isStore } from "./verticals/store.ts";
 
 export function git(...args: string[]) {
@@ -130,7 +130,7 @@ export function workingTree(base: string, before: Sources, external: string[]) {
 }
 
 function pathFromRoot(parent: string, name: string) {
-	return path.relative(process.cwd(), path.join(parent, name)).replaceAll("\\", "/");
+	return repositoryPath(path.relative(process.cwd(), path.join(parent, name)));
 }
 
 export function writeChanges(

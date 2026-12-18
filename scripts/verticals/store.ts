@@ -17,6 +17,10 @@ export function isStore(file: string) {
 	return file.startsWith(`${BASELINE_DIRECTORY}/`) && file.endsWith(".txt");
 }
 
+export function storeText(body: string) {
+	return body.replaceAll("\r\n", "\n");
+}
+
 export function isDebt(source: string) {
 	return source.split("\n", 1)[0]?.trim() === DEBT_MARKER;
 }
@@ -188,7 +192,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 		});
 	}
 	for (const file of [...files.keys()].filter(isStore).toSorted()) {
-		const body = files.get(file) ?? "";
+		const body = storeText(files.get(file) ?? "");
 		const name = file.slice(BASELINE_DIRECTORY.length + 1);
 		// Nested vertical stores already use destination names. Scope declarations
 		// and edge cuts belong to separate changes.

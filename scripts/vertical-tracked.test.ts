@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { pathFilters } from "./check-affected.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { snapshot, writeChanges } from "./vertical-trees.ts";
+import { repositoryPath } from "./verticals/paths.ts";
 
 import { main, packageName, testRoot, plan, root, typeName } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
@@ -159,11 +160,22 @@ void test("a source scan cannot silently follow only one destination of a split"
 	assert.match(plan("all", files).names.blocked.join("\n"), /unresolved source path/u);
 });
 
+void test("Windows source paths use the same keys as the Git snapshot", () => {
+	const file = repositoryPath(path.win32.join(main, "agent", "gateway", "AgentGatewayErrors.java"));
+	const move = plan("all", new Map([[file, ""]]));
+	assert.equal(
+		move.paths.get(`${main}agent/gateway/AgentGatewayErrors.java`),
+		`${main}agentruns/gateway/AgentGatewayErrors.java`,
+	);
+});
+
 void test("both CI filters still qualify every sandbox and gateway source after the move", () => {
 	const workflow = ".github/workflows/cicd.yml";
 	let body = readFileSync(workflow, "utf8");
 	const files = new Map([[workflow, body]]);
-	const sources = globSync(`${main}{agent,agentruns}/{sandbox,gateway}/**/*.java`);
+	const sources = globSync(`${main}{agent,agentruns}/{sandbox,gateway}/**/*.java`).map(
+		repositoryPath,
+	);
 	for (const file of sources) {
 		files.set(file, "");
 	}
