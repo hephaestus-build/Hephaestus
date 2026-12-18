@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -31,6 +33,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -50,6 +53,7 @@ public class AccountService implements AccountDeletion {
 
     private final PrivacyJournal journal;
     private final AuthIntentCookie authIntentCookie;
+    private final IssuedJwtRepository issuedTokens;
 
     public AccountService(
             AccountRepository accountRepository,
@@ -61,8 +65,10 @@ public class AccountService implements AccountDeletion {
             GitProviderRegistry providers,
             PrivacyJournal journal,
             LoginProviderRepository loginProviders,
-            AuthIntentCookie authIntentCookie) {
+            AuthIntentCookie authIntentCookie,
+            IssuedJwtRepository issuedTokens) {
         this.authIntentCookie = authIntentCookie;
+        this.issuedTokens = issuedTokens;
         this.journal = journal;
         this.loginProviders = loginProviders;
         this.accountRepository = accountRepository;
@@ -132,6 +138,28 @@ public class AccountService implements AccountDeletion {
         journal.record(PrivacyJournalKind.ACCOUNT_ERASED, Map.of("accountId", accountId));
         // Same transaction as the status flip: the purge runs only once the deletion committed.
         eventPublisher.publishEvent(new AccountDeletionRequestedEvent(accountId));
+    }
+
+    /**
+     * Marks the account for an administrator's erasure. The erasure request records the deletion, so this writes no
+     * auth event, journal entry or deletion event. The deletion time is the database time of the caller's transaction.
+     */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void startErasure(long accountId) {
+        accountRepository.startErasure(accountId);
+        revokeForErasure(accountId);
+    }
+
+    /** Marks the account once for an erasure that a direct purge or a restore admitted. It writes no event either. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void startErasureOnce(long accountId) {
+        if (accountRepository.startErasureOnce(accountId) != 0) revokeForErasure(accountId);
+    }
+
+    private void revokeForErasure(long accountId) {
+        issuedTokens.revokeAllForAccount(accountId, Instant.now(), IssuedJwt.RevokedReason.ACCOUNT_DELETED);
     }
 
     /**

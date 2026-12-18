@@ -367,14 +367,14 @@ For self-service deletion, `AccountDeletionAdmission` admits the request and cal
 The account service marks the account for deletion and revokes sessions.
 The account purge calls `AccountErasure` to resume the request.
 
-Three privacy operations still update the `account` table with native SQL and call `ErasureTokens.revokeForErasure`.
-The Accounts module must take over these writes when the packages move.
+Three privacy operations mark the account through `AccountDeletion` in the transaction that admits the erasure.
+The account service owns the `account` update and the token revocation. It writes no audit event, journal entry or deletion event for them.
 
-- `PersonDataService.startErasure` marks the account for deletion unless it is already deleted.
-- `PersonDataService.eraseForAccount` starts deletion during a direct purge unless the account is already deleting or deleted.
-- `RestoredPersonErasures.admitAccount` reapplies deletion after a restore unless the account is already deleting or deleted.
+- `PersonDataService.startErasure` calls `startErasure`. It sets the deletion time to the transaction time unless the account is deleted. It always revokes the tokens.
+- `PersonDataService.eraseForAccount` calls `startErasureOnce` after a direct purge admits a request.
+- `RestoredPersonErasures.admitAccount` calls `startErasureOnce` after it locks the restored request.
 
-The direct purge and restore paths preserve an existing deletion time and revoke tokens only when the update changes a row.
+`startErasureOnce` skips a deleting or deleted account. It keeps an existing deletion time and revokes tokens only when the update changes the row.
 
 For a support share, `ConversationSupportQuery` reads the turn and its messages in the caller's transaction.
 It checks the workspace and account before it returns any content.

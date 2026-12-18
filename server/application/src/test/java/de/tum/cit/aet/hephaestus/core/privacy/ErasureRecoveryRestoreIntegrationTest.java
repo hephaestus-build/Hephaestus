@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalGoalForgetContributor;
 import de.tum.cit.aet.hephaestus.core.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
@@ -1943,7 +1942,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     service,
                                     beans.getBean(PersonDataRequestRepository.class),
                                     jdbc,
-                                    beans.getBean(IssuedJwtRepository.class),
+                                    beans.getBean(AccountDeletion.class),
                                     new TransactionTemplate(transactions)),
                             beans.getBeanProvider(RestrictedRowRepair.class)
                                     .orderedStream()

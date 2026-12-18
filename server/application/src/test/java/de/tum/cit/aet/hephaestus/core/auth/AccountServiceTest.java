@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
@@ -72,7 +73,8 @@ class AccountServiceTest extends BaseUnitTest {
                 providers,
                 journal,
                 loginProviders,
-                mock(AuthIntentCookie.class));
+                mock(AuthIntentCookie.class),
+                mock(IssuedJwtRepository.class));
     }
 
     private static Identity link(long id, long gitProviderId) {

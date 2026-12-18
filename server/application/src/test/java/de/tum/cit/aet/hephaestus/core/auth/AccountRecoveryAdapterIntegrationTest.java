@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.core.privacy.ErasureTokens;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
@@ -25,8 +24,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** The account facts that an erasure recovery reapplies after a restore: blocks, revocations, withdrawals. */
 class AccountRecoveryAdapterIntegrationTest extends BaseIntegrationTest {
@@ -44,16 +41,12 @@ class AccountRecoveryAdapterIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void shouldReadAndRevokeOnlyTheSelectedAccountThroughTheRepositoryContracts(
+    void shouldReadOnlyTheSelectedAccountThroughTheRepositoryContracts(
             @Autowired AuditAccounts actors,
             @Autowired AccountAuditExport audit,
-            @Autowired AuthEventLogger logger,
-            @Autowired ErasureTokens revocations,
-            @Autowired PlatformTransactionManager transactions) {
+            @Autowired AuthEventLogger logger) {
         long owner = account("Export owner");
         long other = account("Other account");
-        var selected = token(owner, Instant.now());
-        var untouched = token(other, Instant.now());
         assertThat(logger.event(AuthEvent.EventType.LOGIN, AuthEvent.Result.SUCCESS)
                         .account(owner)
                         .record())
@@ -69,10 +62,6 @@ class AccountRecoveryAdapterIntegrationTest extends BaseIntegrationTest {
         assertThat(audit.portableEvents(owner, Instant.EPOCH))
                 .extracting(AccountAuditExport.Entry::eventType)
                 .containsExactly("LOGIN");
-
-        new TransactionTemplate(transactions).executeWithoutResult(status -> revocations.revokeForErasure(owner));
-        assertThat(tokenRevokedAt(selected)).isNotNull();
-        assertThat(tokenRevokedAt(untouched)).isNull();
     }
 
     @Test

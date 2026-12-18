@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -68,7 +67,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
     private PersonDataWriteFence fence;
 
     @Autowired
-    private IssuedJwtRepository tokens;
+    private AccountDeletion accountDeletion;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -151,7 +150,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                         suppression,
                         fence,
                         new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc)),
-                tokens,
+                accountDeletion,
                 transactions,
                 mapper,
                 jdbc,
