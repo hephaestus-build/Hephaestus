@@ -6,6 +6,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaCodeUnit;
+import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -15,6 +17,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
@@ -90,12 +93,12 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * Every writer waits for the copy fence before it locks a workspace row, and locks workspace rows before account
-     * rows: the order that {@link ProviderSyncLocks} states. A member sync holds the workspace and then waits for the
-     * accounts that it lists, and an erasure holds the copy fence while it waits for a person's key. A method that takes
-     * them in another order can close a cycle with them. The rule sees a lock in the method itself, or in a method that
-     * one of its calls runs. The claim of an unclaimed account and the team mentor run did so (#6803). Two locks on one
-     * line are not ordered here, and a try-lock never waits.
+     * The order that {@link ProviderSyncLocks} states: the copy fence, then person keys, then workspace rows, then
+     * account rows. An erasure admission holds the copy fence while it waits for a person's key, and a member sync holds
+     * keys and the workspace while it waits for the accounts that it lists. A method that takes two of them in the other
+     * order can close a cycle with them (#6803). Each rule sees a lock that the method takes, by a call or a method
+     * reference, itself or in a method that one of its calls runs. Two locks on one line are not ordered here, and a
+     * try-lock of the copy fence never waits.
      */
     @Test
     @DisplayName("a method locks no workspace row after an account row")
@@ -103,9 +106,9 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
         methods()
                 .should(takeNoLockAfter(
                         "an account row",
-                        call -> locks(call, AccountRepository.class),
+                        access -> locks(access, AccountRepository.class),
                         "a workspace row",
-                        call -> locks(call, WorkspaceRepository.class)))
+                        access -> locks(access, WorkspaceRepository.class)))
                 .because("a member sync holds the workspace and then waits for the account rows (#6803)")
                 .check(classes);
     }
@@ -116,7 +119,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
         methods()
                 .should(takeNoLockAfter(
                         "a workspace row",
-                        call -> locks(call, WorkspaceRepository.class),
+                        access -> locks(access, WorkspaceRepository.class),
                         "a wait for the copy fence",
                         ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence))
                 .because("an erasure holds the copy fence while it waits for a person's key, and a member sync holds"
@@ -124,65 +127,87 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
     }
 
+    @Test
+    @DisplayName("a method waits for the copy fence before it holds a person's key")
+    void shouldWaitForTheCopyFenceBeforeAPersonsKey() {
+        methods()
+                .should(takeNoLockAfter(
+                        "a person's key",
+                        ProviderSyncLockOrderArchitectureTest::holdsAPersonsKey,
+                        "a wait for the copy fence",
+                        ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence))
+                .because("an erasure admission holds the copy fence and then waits for the person's key (#6803)")
+                .check(classes);
+    }
+
     private static ArchCondition<JavaMethod> takeNoLockAfter(
-            String first, Predicate<JavaMethodCall> firstLock, String later, Predicate<JavaMethodCall> laterLock) {
+            String first,
+            Predicate<JavaCodeUnitAccess<?>> firstLock,
+            String later,
+            Predicate<JavaCodeUnitAccess<?>> laterLock) {
         return new ArchCondition<>("take no " + later + " after " + first) {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                int firstLine = method.getMethodCallsFromSelf().stream()
+                int firstLine = accesses(method)
                         .filter(firstLock)
-                        .mapToInt(JavaMethodCall::getLineNumber)
+                        .mapToInt(JavaCodeUnitAccess::getLineNumber)
                         .min()
                         .orElse(Integer.MAX_VALUE);
-                method.getMethodCallsFromSelf().stream()
-                        .filter(call -> call.getLineNumber() > firstLine && laterLock.test(call))
-                        .forEach(call -> events.add(SimpleConditionEvent.violated(
+                accesses(method)
+                        .filter(access -> access.getLineNumber() > firstLine && laterLock.test(access))
+                        .forEach(access -> events.add(SimpleConditionEvent.violated(
                                 method,
-                                call.getDescription() + " takes " + later + " after " + first + " of line "
+                                access.getDescription() + " takes " + later + " after " + first + " of line "
                                         + firstLine)));
             }
         };
     }
 
-    /** Whether the call waits for the copy fence, or runs a method that does. */
-    private static boolean waitsForTheCopyFence(JavaMethodCall call) {
-        return copyFenceWait(call)
-                || runs(call).anyMatch(method -> method.getMethodCallsFromSelf().stream()
-                        .anyMatch(ProviderSyncLockOrderArchitectureTest::copyFenceWait));
+    /** The methods that the code unit calls or references. */
+    private static Stream<JavaCodeUnitAccess<?>> accesses(JavaCodeUnit unit) {
+        return Stream.concat(unit.getMethodCallsFromSelf().stream(), unit.getMethodReferencesFromSelf().stream());
     }
 
-    private static boolean copyFenceWait(JavaMethodCall call) {
-        return call.getTargetOwner().isAssignableTo(PersonDataCopyFence.class)
-                && COPY_FENCE_WAITS.contains(call.getName());
+    /** Whether the access waits for the copy fence, or runs a method that does. */
+    private static boolean waitsForTheCopyFence(JavaCodeUnitAccess<?> access) {
+        return reaches(access, inner -> inner.getTargetOwner().isAssignableTo(PersonDataCopyFence.class)
+                && COPY_FENCE_WAITS.contains(inner.getName()));
     }
 
-    /** Whether the call row-locks the repository's table, or runs a method that does. */
-    private static boolean locks(JavaMethodCall call, Class<?> repository) {
-        return rowLock(call, repository)
-                || runs(call).anyMatch(method -> method.getMethodCallsFromSelf().stream()
-                        .anyMatch(inner -> rowLock(inner, repository)));
+    /** Whether the access holds a person's key through the write fence, or runs a method that does. */
+    private static boolean holdsAPersonsKey(JavaCodeUnitAccess<?> access) {
+        return reaches(access, inner -> inner.getTargetOwner().isAssignableTo(PersonDataWriteFence.class));
     }
 
-    private static boolean rowLock(JavaMethodCall call, Class<?> repository) {
-        String name = call.getName();
-        return call.getTargetOwner().isAssignableTo(repository)
+    /** Whether the access row-locks the repository's table, or runs a method that does. */
+    private static boolean locks(JavaCodeUnitAccess<?> access, Class<?> repository) {
+        return reaches(access, inner -> rowLock(inner, repository));
+    }
+
+    private static boolean reaches(JavaCodeUnitAccess<?> access, Predicate<JavaCodeUnitAccess<?>> lock) {
+        return lock.test(access) || runs(access).anyMatch(method -> accesses(method).anyMatch(lock));
+    }
+
+    private static boolean rowLock(JavaCodeUnitAccess<?> access, Class<?> repository) {
+        String name = access.getName();
+        return access.getTargetOwner().isAssignableTo(repository)
                 && (name.startsWith("lock")
                         || name.startsWith("tryLock")
                         || name.contains("ForUpdate")
                         || name.contains("ForShare"));
     }
 
-    /** The production methods that the call can run: the target and its overrides in the target's subclasses. */
-    private static Stream<JavaMethod> runs(JavaMethodCall call) {
-        JavaClass owner = call.getTargetOwner();
+    /** The production methods that the access can run: the target and its overrides in the target's subclasses. */
+    private static Stream<JavaMethod> runs(JavaCodeUnitAccess<?> access) {
+        JavaClass owner = access.getTargetOwner();
         if (!owner.getPackageName().startsWith(BASE_PACKAGE)) return Stream.empty();
-        List<String> parameters = call.getTarget().getRawParameterTypes().stream()
+        List<String> parameters = access.getTarget().getRawParameterTypes().stream()
                 .map(JavaClass::getName)
                 .toList();
         return Stream.concat(Stream.of(owner), owner.getAllSubclasses().stream())
                 .filter(HephaestusArchitectureTest::inProduction)
                 .flatMap(type -> type.getMethods().stream())
-                .filter(method -> method.getName().equals(call.getName())
+                .filter(method -> method.getName().equals(access.getName())
                         && method.getRawParameterTypes().stream()
                                 .map(JavaClass::getName)
                                 .toList()

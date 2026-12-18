@@ -194,10 +194,10 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   `ProviderSyncLockOrderArchitectureTest` checks the callers of `ProviderSyncLocks` and of the membership listeners.
   They lock no workspace or account row through `WorkspaceLocks`, a repository or `WorkspaceSummaryQuery`.
   It also checks that no method locks a workspace row after an account row.
-  No method waits for the copy fence after a workspace row.
+  No method waits for the copy fence after a workspace row or a person's key.
   It looks into the method's own calls, one level deep.
 - An erasure, a feedback writer and a conversation turn's writes lock in this order:
-  1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).
+  1. The copy fence (`PersonDataCopyFence`), then the person-data write fence, in the order that `ProviderSyncLocks` states.
   2. The owner's history scope (`ConversationScopeFence`).
   3. The erasure step's workspace rows, in id order (`HoldsWorkspaceRows`).
      Then the erasure's account and request rows, then its other integration rows: connection, channel, collection, document, repository.
