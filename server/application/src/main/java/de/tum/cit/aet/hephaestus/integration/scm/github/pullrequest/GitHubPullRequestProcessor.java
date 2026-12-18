@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest;
 
 import de.tum.cit.aet.hephaestus.integration.core.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -12,8 +13,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestChange;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
@@ -65,6 +66,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestProcessor.class);
 
     private final PullRequestRepository pullRequestRepository;
+    private final PullRequestWriter writer;
     private final IssueRepository issueRepository;
     private final CommitRepository commitRepository;
     private final CommitAuthorResolver commitAuthorResolver;
@@ -74,6 +76,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
 
     public GitHubPullRequestProcessor(
             PullRequestRepository pullRequestRepository,
+            PullRequestWriter writer,
             IssueRepository issueRepository,
             CommitRepository commitRepository,
             CommitAuthorResolver commitAuthorResolver,
@@ -88,6 +91,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         this.teamRepository = teamRepository;
         this.misfiledWork = misfiledWork;
         this.pullRequestRepository = pullRequestRepository;
+        this.writer = writer;
         this.issueRepository = issueRepository;
         this.commitRepository = commitRepository;
         this.commitAuthorResolver = commitAuthorResolver;
@@ -223,9 +227,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         String baseRefOid = dto.base() != null ? dto.base().sha() : null;
 
         Instant now = Instant.now();
-        var change = new PullRequestChange(
-                new PullRequestChange.Identity(
-                        providerId, dbId, repository.getId(), dto.number(), PullRequestChange.Numbering.STABLE),
+        var change = new PullRequestWriter.Snapshot(
+                new PullRequestWriter.Identity(providerId, dbId, repository.getId(), dto.number()),
                 dto.title(),
                 dto.body(),
                 convertState(dto.state()),
@@ -237,13 +240,14 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 author != null ? author.getId() : null,
                 milestone != null ? milestone.getId() : null,
                 dto.isDraft(),
-                new PullRequestChange.Merge(
+                new PullRequestWriter.Merge(
                         dto.isMerged(), dto.mergedAt(), mergedBy != null ? mergedBy.getId() : null, null),
-                new PullRequestChange.Revision(headRefName, baseRefName, headRefOid, baseRefOid),
-                new PullRequestChange.Counts(
+                new PullRequestWriter.Revision(headRefName, baseRefName, headRefOid, baseRefOid),
+                new PullRequestWriter.Counts(
                         dto.commentsCount(), dto.commits(), dto.additions(), dto.deletions(), dto.changedFiles()),
-                new PullRequestChange.Readiness(dto.reviewDecision(), dto.mergeStateStatus(), dto.isMergeable()));
-        var result = change.upsert(pullRequestRepository, now);
+                new PullRequestWriter.Readiness(dto.reviewDecision(), dto.mergeStateStatus(), dto.isMergeable()),
+                now);
+        var result = writer.writeStableNumber(change);
         PullRequest pr = result.stored();
 
         // The upsert keeps the selected row's native id on a natural-key conflict: a promoted
@@ -251,7 +255,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         // stale row, or a comment stub inserted after the lookup above. This row is the one it
         // locked.
         boolean identityChanged = adoptCanonicalNativeId(pr, dbId, providerId);
-        if (!result.written()) {
+        if (!result.applied()) {
             return identityChanged ? pullRequestRepository.save(pr) : pr;
         }
 
@@ -649,27 +653,17 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
 
         String htmlUrl = "https://github.com/" + repository.getNameWithOwner() + "/commit/" + info.sha();
 
-        // Defense-in-depth: git_commit.message is NOT NULL; default to empty string
-        String message = info.message() != null ? info.message() : "";
-
-        commitRepository.upsertCommit(
+        var observation = new CommitObservation(
+                repository.getId(),
                 info.sha(),
-                message,
+                info.message(),
                 info.messageBody(),
                 htmlUrl,
                 info.authoredDate(),
                 info.committedDate(),
-                info.additions(),
-                info.deletions(),
-                info.changedFiles(),
-                Instant.now(),
-                repository.getId(),
-                authorId,
-                committerId,
-                info.authorEmail(),
-                info.committerEmail(),
-                null,
-                false);
+                new CommitObservation.Actor(authorId, info.authorEmail()),
+                new CommitObservation.Actor(committerId, info.committerEmail()));
+        observation.storeProviderCommit(commitRepository, info.additions(), info.deletions(), info.changedFiles());
 
         var commitOpt = commitRepository.findByShaAndRepositoryId(info.sha(), repository.getId());
         if (commitOpt.isPresent()) {

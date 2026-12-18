@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.MergeStateSt
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestDiffBase;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
@@ -135,6 +136,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         processor = new GitLabMergeRequestProcessor(
                 gitLabUserService,
                 pullRequestRepository,
+                new PullRequestWriter(pullRequestRepository),
                 readiness,
                 milestoneRepository,
                 issueRepository,

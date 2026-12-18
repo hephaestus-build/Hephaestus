@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestChange;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestWriter;
 import org.junit.jupiter.api.Test;
 
 class PullRequestUpsertArchTest extends HephaestusArchitectureTest {
@@ -18,6 +18,6 @@ class PullRequestUpsertArchTest extends HephaestusArchitectureTest {
                         + access.getOrigin().getName())
                 .toList();
 
-        assertThat(callers).containsExactly(PullRequestChange.class.getName() + ".upsert");
+        assertThat(callers).containsExactly(PullRequestWriter.class.getName() + ".write");
     }
 }

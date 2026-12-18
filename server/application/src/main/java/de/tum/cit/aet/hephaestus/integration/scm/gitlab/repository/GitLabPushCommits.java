@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitAuthorResol
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitFileChange;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.DataSource;
@@ -223,24 +224,18 @@ class GitLabPushCommits {
         int changedFiles = commit.changedFilesCount();
         String authorEmail = commit.author() != null ? commit.author().email() : null;
 
-        commitRepository.upsertCommit(
+        var author = new CommitObservation.Actor(null, authorEmail);
+        var observation = new CommitObservation(
+                repository.getId(),
                 sha,
                 extractHeadline(commit.message(), commit.title()),
                 extractBody(commit.message()),
                 commit.url(),
                 authoredAt,
                 authoredAt,
-                asFallback ? null : 0,
-                asFallback ? null : 0,
-                asFallback ? null : (changedFiles > 0 ? changedFiles : null),
-                Instant.now(),
-                repository.getId(),
-                null,
-                null,
-                authorEmail,
-                authorEmail,
-                null,
-                false);
+                author,
+                author);
+        observation.storePush(commitRepository, asFallback, changedFiles > 0 ? changedFiles : null);
 
         if (!asFallback) {
             persistWebhookFileChanges(sha, commit, repository);

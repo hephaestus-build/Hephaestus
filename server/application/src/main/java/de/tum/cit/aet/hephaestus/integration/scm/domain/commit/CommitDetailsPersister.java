@@ -93,25 +93,17 @@ public class CommitDetailsPersister {
 
         Long authorId = origin.userIdByEmail().apply(details.authorEmail());
         Long committerId = origin.userIdByEmail().apply(details.committerEmail());
-        Instant now = Instant.now();
-        commitRepository.upsertCommit(
+        var observation = new CommitObservation(
+                repositoryId,
                 details.sha(),
                 fit(details.message(), Commit.MESSAGE_LENGTH),
                 details.messageBody(),
                 fit(origin.commitUrl().apply(details.sha()), Commit.HTML_URL_LENGTH),
                 details.authoredAt(),
                 details.committedAt(),
-                details.additions(),
-                details.deletions(),
-                details.changedFiles(),
-                now,
-                repositoryId,
-                authorId,
-                committerId,
-                fit(details.authorEmail(), Commit.EMAIL_LENGTH),
-                fit(details.committerEmail(), Commit.EMAIL_LENGTH),
-                now,
-                true);
+                new CommitObservation.Actor(authorId, fit(details.authorEmail(), Commit.EMAIL_LENGTH)),
+                new CommitObservation.Actor(committerId, fit(details.committerEmail(), Commit.EMAIL_LENGTH)));
+        observation.storeGitCapture(commitRepository, details.additions(), details.deletions(), details.changedFiles());
         commitRepository.deleteFileChanges(repositoryId, details.sha());
 
         Commit commit = existing != null

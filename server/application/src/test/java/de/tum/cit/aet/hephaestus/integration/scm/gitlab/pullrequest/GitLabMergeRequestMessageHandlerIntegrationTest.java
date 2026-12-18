@@ -290,6 +290,10 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
                     ProcessingContext.forSync(null, savedRepo));
             PullRequest before = Objects.requireNonNull(synced.item());
             assertThat(before.getCommits()).isOne();
+            // The sync fixture defaults to zero. A reset to zero must fail for every omitted count.
+            jdbcTemplate.update(
+                    "UPDATE issue SET comments_count = 2, additions = 13, deletions = 5, changed_files = 3 WHERE id = ?",
+                    before.getId());
 
             receive(update("2026-01-31 19:12:00 +0100", "Edited\u0000 description"));
 
@@ -300,6 +304,10 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
             assertThat(after.getNativeId()).isEqualTo(NATIVE_MR2_ID);
             assertThat(after.getBody()).isEqualTo("Edited description");
             assertThat(after.getCommits()).isOne();
+            assertThat(after.getCommentsCount()).isEqualTo(2);
+            assertThat(after.getAdditions()).isEqualTo(13);
+            assertThat(after.getDeletions()).isEqualTo(5);
+            assertThat(after.getChangedFiles()).isEqualTo(3);
         }
 
         @Test

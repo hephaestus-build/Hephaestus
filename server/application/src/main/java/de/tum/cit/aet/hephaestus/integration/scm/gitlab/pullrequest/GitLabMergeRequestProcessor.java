@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestChange;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.RequestedReviewer;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -69,6 +69,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitLabMergeRequestProcessor.class);
 
     private final PullRequestRepository pullRequestRepository;
+    private final PullRequestWriter writer;
     private final GitLabMergeRequestReadiness readiness;
     private final MilestoneRepository milestoneRepository;
     private final IssueRepository issueRepository;
@@ -78,6 +79,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     public GitLabMergeRequestProcessor(
             GitLabUserService gitLabUserService,
             PullRequestRepository pullRequestRepository,
+            PullRequestWriter writer,
             GitLabMergeRequestReadiness readiness,
             MilestoneRepository milestoneRepository,
             IssueRepository issueRepository,
@@ -88,6 +90,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             GitLabItemIdentity identity) {
         super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
         this.pullRequestRepository = pullRequestRepository;
+        this.writer = writer;
         this.readiness = readiness;
         this.milestoneRepository = milestoneRepository;
         this.issueRepository = issueRepository;
@@ -771,9 +774,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         if (sameVersion) {
             pr = existingOpt.orElseThrow();
         } else {
-            var change = new PullRequestChange(
-                    new PullRequestChange.Identity(
-                            providerId, nativeId, repositoryId, mrNumber, PullRequestChange.Numbering.REUSABLE),
+            var change = new PullRequestWriter.Snapshot(
+                    new PullRequestWriter.Identity(providerId, nativeId, repositoryId, mrNumber),
                     data.title(),
                     data.description(),
                     mrState,
@@ -785,23 +787,24 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                     author != null ? author.getId() : null,
                     milestoneId,
                     data.draft(),
-                    new PullRequestChange.Merge(
+                    new PullRequestWriter.Merge(
                             isMerged,
                             mergedAtTimestamp,
                             mergeUser != null ? mergeUser.getId() : null,
                             data.mergeCommitSha()),
                     // Only the accepted review snapshot below may supply the base and readiness.
-                    new PullRequestChange.Revision(data.sourceBranch(), data.targetBranch(), data.diffHeadSha(), null),
-                    new PullRequestChange.Counts(
+                    new PullRequestWriter.Revision(data.sourceBranch(), data.targetBranch(), data.diffHeadSha(), null),
+                    new PullRequestWriter.Counts(
                             data.commentsCount(),
                             data.commitCount(),
                             data.additions(),
                             data.deletions(),
                             data.fileCount()),
-                    PullRequestChange.Readiness.OMITTED);
-            var result = change.upsert(pullRequestRepository, now);
+                    PullRequestWriter.Readiness.OMITTED,
+                    now);
+            var result = writer.writeReusableNumber(change);
             pr = result.stored();
-            if (!result.written()) {
+            if (!result.applied()) {
                 if (identity.refuses(
                         GitLabItemIdentity.Path.MERGE_REQUEST_SYNC,
                         repositoryId,
@@ -1014,9 +1017,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         if (closedAtTimestamp == null && isMerged) {
             closedAtTimestamp = mergedAtTimestamp;
         }
-        var change = new PullRequestChange(
-                new PullRequestChange.Identity(
-                        providerId, nativeId, repository.getId(), mrNumber, PullRequestChange.Numbering.REUSABLE),
+        var change = new PullRequestWriter.Snapshot(
+                new PullRequestWriter.Identity(providerId, nativeId, repository.getId(), mrNumber),
                 title,
                 description,
                 mrState,
@@ -1028,15 +1030,16 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 author != null ? author.getId() : null,
                 milestoneId,
                 draft,
-                new PullRequestChange.Merge(
+                new PullRequestWriter.Merge(
                         isMerged, mergedAtTimestamp, mergedBy != null ? mergedBy.getId() : null, mergeCommitSha),
-                new PullRequestChange.Revision(sourceBranch, targetBranch, headRefOid, null),
-                PullRequestChange.Counts.OMITTED,
-                PullRequestChange.Readiness.OMITTED);
-        var result = change.upsert(pullRequestRepository, now);
+                new PullRequestWriter.Revision(sourceBranch, targetBranch, headRefOid, null),
+                PullRequestWriter.Counts.OMITTED,
+                PullRequestWriter.Readiness.OMITTED,
+                now);
+        var result = writer.writeReusableNumber(change);
         PullRequest pr = result.stored();
 
-        if (!result.written()) {
+        if (!result.applied()) {
             // Another merge request can have taken the empty number since the lock found none; the guarded write
             // refused it.
             identity.refuses(

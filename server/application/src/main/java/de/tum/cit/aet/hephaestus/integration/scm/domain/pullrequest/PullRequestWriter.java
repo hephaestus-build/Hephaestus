@@ -5,34 +5,41 @@ import static de.tum.cit.aet.hephaestus.integration.scm.domain.common.PostgresSt
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import java.time.Instant;
 import java.util.Objects;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
-/** The scalar change a webhook or sync observed. The caller owns the transaction and the relationships. */
-public record PullRequestChange(
-        Identity identity,
-        @Nullable String title,
-        @Nullable String body,
-        Issue.State state,
-        @Nullable String htmlUrl,
-        @Nullable Boolean locked,
-        @Nullable Instant createdAt,
-        @Nullable Instant updatedAt,
-        @Nullable Instant closedAt,
-        @Nullable Long authorId,
-        @Nullable Long milestoneId,
-        boolean draft,
-        Merge merge,
-        Revision revision,
-        Counts counts,
-        Readiness readiness) {
+/** Store the scalar change and reload the row in the same transaction as the caller's relationship updates. */
+@Component
+@NamedInterface("spi")
+@Transactional(propagation = Propagation.MANDATORY)
+@RequiredArgsConstructor
+public class PullRequestWriter {
+    private final PullRequestRepository pullRequests;
 
-    /** A stable number can survive issue promotion. A reusable number must still belong to this native ID. */
-    public enum Numbering {
-        STABLE,
-        REUSABLE
-    }
+    public record Snapshot(
+            Identity identity,
+            @Nullable String title,
+            @Nullable String body,
+            Issue.State state,
+            @Nullable String htmlUrl,
+            @Nullable Boolean locked,
+            @Nullable Instant createdAt,
+            @Nullable Instant updatedAt,
+            @Nullable Instant closedAt,
+            @Nullable Long authorId,
+            @Nullable Long milestoneId,
+            boolean draft,
+            Merge merge,
+            Revision revision,
+            Counts counts,
+            Readiness readiness,
+            Instant lastSyncAt) {}
 
-    public record Identity(long providerId, long nativeId, long repositoryId, int number, Numbering numbering) {}
+    public record Identity(long providerId, long nativeId, long repositoryId, int number) {}
 
     public record Merge(
             boolean merged,
@@ -64,33 +71,45 @@ public record PullRequestChange(
     }
 
     /** The row at the number, even when a newer version or another item prevented the write. */
-    public record Result(PullRequest stored, boolean written) {}
+    public record Result(PullRequest stored, boolean applied) {}
 
-    /**
-     * The native upsert clears the persistence context. Reload under the same lock, including on refusal:
-     * a concurrent insert can have claimed a number the caller found empty.
-     */
-    public Result upsert(PullRequestRepository pullRequests, Instant lastSyncAt) {
+    /** GitHub keeps the number when an issue becomes a pull request. */
+    public Result writeStableNumber(Snapshot change) {
+        return write(change, /* sameItemOnly= */ false);
+    }
+
+    /** GitLab can assign a deleted merge request's number to a different item. */
+    public Result writeReusableNumber(Snapshot change) {
+        return write(change, /* sameItemOnly= */ true);
+    }
+
+    /** The upsert clears the persistence context. Reload even on refusal to see a concurrent insert. */
+    private Result write(Snapshot change, boolean sameItemOnly) {
+        var identity = change.identity();
+        var counts = change.counts();
+        var merge = change.merge();
+        var readiness = change.readiness();
+        var revision = change.revision();
         int written = pullRequests.upsertCore(
                 identity.nativeId(),
                 identity.providerId(),
                 identity.number(),
-                Objects.requireNonNullElse(sanitize(title), ""),
-                sanitize(body),
-                state.name(),
+                Objects.requireNonNullElse(sanitize(change.title()), ""),
+                sanitize(change.body()),
+                change.state().name(),
                 null, // Only issues have a state reason.
-                htmlUrl,
-                locked,
-                closedAt,
+                change.htmlUrl(),
+                change.locked(),
+                change.closedAt(),
                 counts.comments(),
-                lastSyncAt,
-                createdAt,
-                updatedAt,
-                authorId,
+                change.lastSyncAt(),
+                change.createdAt(),
+                change.updatedAt(),
+                change.authorId(),
                 identity.repositoryId(),
-                milestoneId,
+                change.milestoneId(),
                 merge.at(),
-                draft,
+                change.draft(),
                 merge.merged(),
                 counts.commits(),
                 counts.additions(),
@@ -105,7 +124,7 @@ public record PullRequestChange(
                 revision.baseRefOid(),
                 merge.mergedById(),
                 merge.commitSha(),
-                identity.numbering() == Numbering.REUSABLE);
+                sameItemOnly);
         PullRequest stored = pullRequests
                 .findByRepositoryIdAndNumber(identity.repositoryId(), identity.number())
                 .orElseThrow(() -> new IllegalStateException("PullRequest not found after upsert: repositoryId="
