@@ -2099,6 +2099,57 @@ void test("pnpm reuses only trusted native verification verdicts and still runs 
 	}
 });
 
+void test("setup-node finds the pinned Node in a cache that only a main push saves", async () => {
+	const action = parseDocument(
+		await readFile(".github/actions/setup-toolchain/action.yml", "utf8"),
+	);
+	const steps = action.getIn(["runs", "steps"]);
+	assert.ok(isSeq(steps));
+	const restore = namedStep(action, ["runs"], "Restore Node.js");
+	const save = namedStep(action, ["runs"], "Save Node.js");
+	const node = steps.items.find(
+		(entry) => isMap(entry) && String(entry.get("uses")).startsWith("actions/setup-node@"),
+	);
+	assert.ok(steps.items.indexOf(restore) < steps.items.indexOf(node));
+	assert.ok(steps.items.indexOf(node) < steps.items.indexOf(save));
+	assert.equal(restore.has("if"), false, "every job that installs Node restores it");
+	assert.match(String(restore.get("uses")), /^actions\/cache\/restore@/u);
+	assert.match(String(save.get("uses")), /^actions\/cache\/save@/u);
+	assert.deepEqual(stepInputs(save).toJSON(), stepInputs(restore).toJSON());
+	// The version's directory holds the install and the marker file that setup-node looks for beside it.
+	assert.deepEqual(stepInputs(restore).toJSON(), {
+		path: `\${{ runner.tool_cache }}/node/\${{ steps.node.outputs.version }}`,
+		key: `node-v1-\${{ runner.os }}-\${{ runner.arch }}-\${{ steps.node.outputs.version }}`,
+	});
+	const parsed = new Parser(
+		new Lexer(String(save.get("if"))).lex().tokens,
+		["steps", "github"],
+		[],
+	).parse();
+	for (const [event, ref, hit, expected] of [
+		["push", "refs/heads/main", "false", true],
+		["push", "refs/heads/main", "true", false],
+		["push", "refs/heads/topic", "false", false],
+		["pull_request", "refs/pull/1/merge", "false", false],
+		["merge_group", "refs/heads/gh-readonly-queue/main/pr-1", "false", false],
+		["workflow_dispatch", "refs/heads/main", "false", false],
+	] as const) {
+		const context: unknown = JSON.parse(
+			JSON.stringify({
+				steps: { "node-cache": { outputs: { "cache-hit": hit } } },
+				github: { ref, event_name: event, event: { repository: { default_branch: "main" } } },
+			}),
+			data.reviver,
+		);
+		assert.ok(context instanceof data.Dictionary);
+		assert.equal(
+			new Evaluator(parsed, context).evaluate().coerceString(),
+			String(expected),
+			`${event} ${ref} ${hit}`,
+		);
+	}
+});
+
 void test("only a successful main push saves the pnpm store, and setup-node saves none", async () => {
 	const action = parseDocument(
 		await readFile(".github/actions/setup-toolchain/action.yml", "utf8"),
