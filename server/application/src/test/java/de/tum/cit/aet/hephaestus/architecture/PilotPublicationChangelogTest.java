@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
@@ -27,6 +28,8 @@ class PilotPublicationChangelogTest extends HephaestusArchitectureTest {
 
     private static final String ROOT = "de.tum.cit.aet.hephaestus.";
     private static final Pattern PAIR = Pattern.compile("\\('([^']+)', '([^']+)'\\)");
+    /** The arguments of a string_agg call, with one level of nested parentheses. */
+    private static final Pattern AGGREGATE = Pattern.compile("string_agg\\(((?:[^()]|\\([^()]*\\))*)\\)");
 
     @Test
     void shouldRenameExactlyTheClassesThatTheStoredDeliveriesNameWhenThePilotMoves() throws IOException {
@@ -81,6 +84,39 @@ class PilotPublicationChangelogTest extends HephaestusArchitectureTest {
         // nested one level deeper, so only the indentation before its closing CDATA marker differs.
         assertThat(sql(sections[1]).stripTrailing().replaceAll(PAIR.pattern(), "()"))
                 .isEqualTo(sql(sections[0]).stripTrailing().replaceAll(PAIR.pattern(), "()"));
+    }
+
+    // PostgreSQL does not promise the input order of an aggregate. A plan can keep the parts in order without the
+    // clause, so a database run alone cannot show that it is missing.
+    @Test
+    void shouldJoinTheTokensOfEachListenerIdInTheirOriginalOrderInBothDirections() throws IOException {
+        for (String section : sections()) {
+            assertTokensInOrder(sql(section));
+        }
+    }
+
+    @Test
+    void shouldRejectAChangelogThatJoinsTheTokensWithoutTheirOrder() throws IOException {
+        for (String section : sections()) {
+            String sql = sql(section);
+            String unordered = sql.replace(" ORDER BY pos)", ")");
+            assertThat(unordered).isNotEqualTo(sql);
+            assertThatThrownBy(() -> assertTokensInOrder(unordered))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessageContaining("ORDER BY pos");
+        }
+    }
+
+    private static void assertTokensInOrder(String sql) {
+        var aggregates =
+                AGGREGATE.matcher(sql).results().map(result -> result.group(1)).toList();
+        assertThat(aggregates)
+                .as("the aggregate that joins the parts of a listener ID")
+                .hasSize(1);
+        assertThat(aggregates)
+                .as("each aggregate joins the parts ORDER BY pos")
+                .allMatch(arguments -> arguments.endsWith(" ORDER BY pos"));
+        assertThat(sql).as("pos is the position of each part").contains("WITH ORDINALITY AS parts(part, pos)");
     }
 
     @Test

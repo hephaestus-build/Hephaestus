@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -12,6 +11,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.tum.cit.aet.hephaestus.core.database.SystemSecretSealingChange;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -49,6 +50,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 class TableOwnershipArchTest extends HephaestusArchitectureTest {
     private static final Path SOURCES = Path.of("src/main/java");
+    /**
+     * Named exceptions for split reads only. Released Java migrations must operate on the whole schema as it stood at
+     * that point in time. {@code SystemSecretSealingChange} reads {@code jwt_signing_key} and {@code login_provider},
+     * which the split gave to Accounts, so those reads skip the split baseline. Its other reads stay in the legacy
+     * baseline. Each named class must stay a {@code CustomChange} with at least one split read.
+     */
+    private static final Set<String> SPLIT_MIGRATIONS = Set.of(SystemSecretSealingChange.class.getName());
 
     private static final Pattern KEYWORD =
             Pattern.compile("\\b(?:from|join|into|update|using|table)\\s+", Pattern.CASE_INSENSITIVE);
@@ -68,7 +76,8 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
         var migrations = new HashSet<String>();
         for (var module : modules) {
             for (JavaClass type : module.getBasePackage().stream().toList()) {
-                if (isDatabaseMigration(type)) migrations.add(type.getName());
+                if (SPLIT_MIGRATIONS.contains(type.getName()) && type.isAssignableTo(CustomChange.class))
+                    migrations.add(type.getName());
                 compiled.computeIfAbsent(type.getName().replaceAll("\\$.*", ""), outer -> new ArrayList<>())
                         .addAll(annotationSql(type));
             }
@@ -89,23 +98,23 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                         owners));
             }
         }
+        assertThat(migrations).as("Each named migration exists").containsExactlyInAnyOrderElementsOf(SPLIT_MIGRATIONS);
         assertThat(reads.stream().filter(Read::touchesMentoring).toList())
                 .as("Read a mentoring module's table only through its interface, and none of another from one")
                 .isEmpty();
         var split = new ArrayList<Read>();
         var legacy = new ArrayList<Read>();
+        var exempted = new HashSet<String>();
         for (Read read : reads) {
-            if (migrations.contains(read.type())) continue;
-            if (read.exposedBySplit()) split.add(read);
+            if (migrations.contains(read.type()) && read.exposedBySplit()) exempted.add(read.type());
+            else if (read.exposedBySplit()) split.add(read);
             else legacy.add(read);
         }
+        assertThat(exempted)
+                .as("Each named migration reads a table that the split moved")
+                .isEqualTo(migrations);
         LegacyBoundaryBaseline.assertMatches("split-native-table-reads", counted(split));
         LegacyBoundaryBaseline.assertMatches("legacy-native-table-reads", counted(legacy));
-    }
-
-    /** Released Java migrations must operate on the whole schema as it stood at that point in time. */
-    private static boolean isDatabaseMigration(JavaClass type) {
-        return type.getPackageName().equals(BASE_PACKAGE + ".core.database") && type.isAssignableTo(CustomChange.class);
     }
 
     private record Read(String module, String type, String table, String owner) {

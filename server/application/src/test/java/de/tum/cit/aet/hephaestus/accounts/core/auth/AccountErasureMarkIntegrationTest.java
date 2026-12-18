@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.LongConsumer;
+import java.util.function.LongToIntFunction;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -168,6 +169,28 @@ class AccountErasureMarkIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldLeaveAPendingAccountChangeUnflushedWhenTheMarkRuns() {
+        Map<String, LongToIntFunction> marks =
+                Map.of("startErasure", accounts::startErasure, "startErasureOnce", accounts::startErasureOnce);
+        marks.forEach((name, mark) -> {
+            long person = account("Marked by " + name, "ACTIVE", null);
+            long other = account("Pending before " + name, "ACTIVE", null);
+
+            tx.executeWithoutResult(status -> {
+                accounts.findById(other).orElseThrow().setDisplayName("Pending after " + name);
+
+                assertThat(mark.applyAsInt(person)).as(name).isEqualTo(1);
+
+                // JdbcTemplate reads on the transaction's connection and never flushes the persistence context.
+                // The marked row proves the connection. The pending row proves that the mark did not flush.
+                assertThat(row(person).status()).as(name).isEqualTo("DELETING");
+                assertThat(displayName(other)).as(name).isEqualTo("Pending before " + name);
+                status.setRollbackOnly();
+            });
+        });
+    }
+
+    @Test
     void shouldRefuseToMarkTheAccountOutsideTheAdmittingTransaction() {
         long person = account("No transaction", "ACTIVE", null);
         UUID token = token(person);
@@ -222,6 +245,11 @@ class AccountErasureMarkIntegrationTest extends BaseIntegrationTest {
                             rs.getLong(3));
                 },
                 account));
+    }
+
+    private String displayName(long account) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT display_name FROM account WHERE id = ?", String.class, account));
     }
 
     /** The revocation reason of the token, or null while it is not revoked. */

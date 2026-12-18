@@ -113,7 +113,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final DescribedPredicate<JavaClass> PRIVATE_OR_WRITING = resideInAnyPackage(
                     BASE_PACKAGE + ".[conversation|operations.conversation]..",
                     BASE_PACKAGE + ".agent.conversation..",
-                    BASE_PACKAGE + ".[account..|accounts|accounts.adapter..|accounts.spi..]",
+                    BASE_PACKAGE + ".[accounts|accounts.adapter..|accounts.spi..]",
                     BASE_PACKAGE + ".notification..",
                     BASE_PACKAGE + ".relationship..",
                     BASE_PACKAGE + ".practices.profile..",

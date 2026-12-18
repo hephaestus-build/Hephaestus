@@ -71,7 +71,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
             ArchRule rule = noClasses()
                     .that()
                     .resideInAPackage(
-                            "[..account..|de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
+                            "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage("..activity..", "..conversation..", "..notification..", "..contributors..")
@@ -89,7 +89,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
             ArchRule rule = noClasses()
                     .that()
                     .resideInAPackage(
-                            "[..account..|de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
+                            "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..integration.scm.sync..")

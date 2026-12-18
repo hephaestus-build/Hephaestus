@@ -36,6 +36,7 @@ import org.springframework.util.ClassUtils;
 
 class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     private static final String PILOT = "1797584400000-1";
+    private static final String UNMOVED = "de.tum.cit.aet.hephaestus.core.event.Unmoved";
 
     @Autowired
     private AbstractApplicationContext context;
@@ -211,7 +212,15 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                         new Identity("prefix." + old, old + ".on(" + old + "," + old + ")"),
                         new Identity("prefix." + old, moved + ".on(" + moved + "," + moved + ")")),
                 new Change(new Identity(old, "stable"), new Identity(moved, "stable")),
-                new Change(new Identity(old + "Extra", old), new Identity(old + "Extra", moved)));
+                new Change(new Identity(old + "Extra", old), new Identity(old + "Extra", moved)),
+                // Two moved names around one that stays: the aggregate must keep the order of the parts both ways.
+                new Change(
+                        new Identity(old, method(change.before()) + "(" + UNMOVED + "," + old + ")"),
+                        new Identity(moved, method(change.after()) + "(" + UNMOVED + "," + moved + ")")));
+    }
+
+    private static String method(Identity identity) {
+        return identity.listener().substring(0, identity.listener().indexOf('('));
     }
 
     private record Row(UUID id, Change change, boolean completed) {
