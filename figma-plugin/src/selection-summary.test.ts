@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { captureSelection, type CaptureNode } from "./capture.ts";
 import { ELEMENT_LIMIT, summarizeSelection, withWholeTables } from "./selection-summary.ts";
 
 await test("summarizeSelection: says when nothing is selected", () => {
@@ -23,6 +24,35 @@ await test("summarizeSelection: counts readable elements, leaves out hidden ones
 		elements: 5,
 		notCaptured: 1,
 		hidden: 1,
+	});
+});
+
+/** A text node whose text is its ID. */
+function text(id: string): CaptureNode {
+	return { id, type: "TEXT", characters: id };
+}
+
+await test("summarizeSelection: counts the items that the capture sends, not the groups, frames, shapes and instances it does not", () => {
+	const section: CaptureNode = {
+		id: "1:1",
+		type: "SECTION",
+		name: "Journey",
+		children: [
+			{ id: "2:1", type: "GROUP", children: [text("3:1"), text("3:2")] },
+			{ id: "2:2", type: "FRAME", children: [text("3:3")] },
+			{ id: "2:3", type: "RECTANGLE" },
+			{ id: "2:4", type: "INSTANCE", children: [text("3:4")] },
+			{ id: "2:5", type: "STICKY", text: { characters: "Note" } },
+		],
+	};
+	const sent = captureSelection([section]).elements.length;
+	assert.equal(sent, 5);
+	assert.deepStrictEqual(summarizeSelection([section]), {
+		kind: "READY",
+		selected: 1,
+		elements: sent,
+		notCaptured: 2,
+		hidden: 0,
 	});
 });
 

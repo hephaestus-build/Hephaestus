@@ -1,3 +1,5 @@
+import { readAs } from "./capture.ts";
+
 /** The node fields the summary reads. Nothing else of a node is read, and no text leaves this module. */
 export interface SummaryNode {
 	readonly type: string;
@@ -9,30 +11,6 @@ export interface SummaryNode {
 	readonly numRows?: number;
 	readonly numColumns?: number;
 }
-
-/** The node types that the FigJam and Design capture reads (PLUGIN-DESIGN § 3). */
-const READ: ReadonlySet<string> = new Set([
-	"STICKY",
-	"SHAPE_WITH_TEXT",
-	"TEXT",
-	"SECTION",
-	"TABLE",
-	"TABLE_CELL",
-	"CONNECTOR",
-	"FRAME",
-	"GROUP",
-	"COMPONENT",
-	"COMPONENT_SET",
-	"INSTANCE",
-	"BOOLEAN_OPERATION",
-	"RECTANGLE",
-	"ELLIPSE",
-	"POLYGON",
-	"STAR",
-	"LINE",
-]);
-// Not read, so counted as not captured: images, media, embeds, stamps, widgets, and vector art or freehand drawing
-// (`VECTOR`, `HIGHLIGHT`), which yield no element (PLUGIN-DESIGN § 3).
 
 /**
  * The selection that Hephaestus reads: a selected table cell stands for its whole table, which is read once and in the
@@ -80,8 +58,9 @@ export type SelectionSummary =
 	| { kind: "READY"; selected: number; elements: number; notCaptured: number; hidden: number };
 
 /**
- * What the selection holds, as counts only. Hidden nodes and everything below them are counted and left out; a node
- * type the capture does not read is counted as not captured. A table counts itself and each cell.
+ * What the selection holds, as counts only, counted as the capture reads it: a group or a frame adds no item, a table
+ * counts itself and each cell, and a node the capture leaves out is counted once as not captured. Hidden nodes and
+ * everything below them are counted and left out.
  */
 export function summarizeSelection(selection: readonly SummaryNode[]): SelectionSummary {
 	if (selection.length === 0) {
@@ -90,17 +69,24 @@ export function summarizeSelection(selection: readonly SummaryNode[]): Selection
 	let elements = 0;
 	let notCaptured = 0;
 	let hidden = 0;
+	// The same reading as the capture's (`readAs`): a group or a frame adds no item, and a node the capture leaves out
+	// is counted once and not read below.
 	const visit = (node: SummaryNode) => {
 		if (node.visible === false) {
 			hidden += 1;
 			return;
 		}
-		if (node.type === "TABLE") {
+		const how = readAs(node.type);
+		if (how === "table") {
 			elements += 1 + (node.numRows ?? 0) * (node.numColumns ?? 0);
-		} else if (READ.has(node.type)) {
-			elements += 1;
-		} else {
+			return;
+		}
+		if (how === "left-out") {
 			notCaptured += 1;
+			return;
+		}
+		if (how === "element" || node.type === "SECTION") {
+			elements += 1;
 		}
 		if (node.sectionContentsHidden === true) {
 			hidden += node.children?.length ?? 0;
