@@ -84,7 +84,7 @@ The item event records why an event waits or does not start a review:
 | `COALESCED` | A newer event of the same window started the review. |
 | `CONCURRENT_DUPLICATE` | An earlier event of the same kind already recorded this version of the work. |
 | `REVIEW_IN_PROGRESS` | An earlier review of the same work still measures a practice that the event selects. Or an earlier automatic review has not started, and its work has not changed. When a newer event changes that work, the earlier review ends as `REPLACED`. |
-| `CONSENT_WITHHELD` | Consent is missing. If it returns before expiry, the review can start only if the recorded version still matches. If resuming a Slack channel adds a history gap, the server withholds the old occasion. The next sweep can review the current thread version with the gap recorded. |
+| `CONSENT_WITHHELD` | Hephaestus does not have consent to read the work. For Slack, the channel can be paused or a participant can withhold consent. If consent returns before the event expires, its review can start only if the recorded version still matches. If the resumed Slack channel has a history gap, the event does not start a review. The next sweep can review the current thread. |
 | `CHECKS_PENDING`, `CHECKS_AWAITING_APPROVAL`, `NO_CHECKS_REPORTED` | A practice needs the work's checks, and the checks have not finished. The next event on the work selects the practice again. |
 | `EVIDENCE_TOO_LARGE` | The evidence of the work is larger than a review holds. The event ends at once, and a newer version of the work starts a new event. |
 | `ALREADY_CURRENT` | Each practice that the event selects already has a current observation. |

@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction;
-import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadEvents;
@@ -427,9 +427,10 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             var original = occasion(item, recording.eventId());
             assertThat(original.getState()).isEqualTo(ItemEventState.WITHHELD);
             assertThat(original.getReason())
-                    .isEqualTo(retryFirst
-                            ? ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE
-                            : ReviewRequestReason.COALESCED);
+                    .isEqualTo(
+                            retryFirst
+                                    ? ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE
+                                    : ReviewRequestReason.COALESCED);
         }
 
         @Test
