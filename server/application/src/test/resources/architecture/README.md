@@ -3,6 +3,7 @@
 `VerticalBoundaries` uses ArchUnit to check compiled production classes.
 It counts a forbidden pair of source and target types once per source owner.
 It also checks the types in the signatures of accessed members.
+A numbered class counts with its enclosing named class. Named nested classes keep their own names.
 Spring Modulith separately verifies declared modules and their named interfaces.
 
 The inventory measures what the compiler retains.

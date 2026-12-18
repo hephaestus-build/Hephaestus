@@ -112,9 +112,6 @@ workspaces.adapter.WorkspaceSyncTargetProvider -> work.integration.core.spi.Sync
 workspaces.adapter.WorkspaceSyncTargetProvider -> work.integration.core.spi.SyncTargetProvider$SyncTarget
 workspaces.adapter.WorkspaceSyncTargetProvider -> work.integration.core.spi.SyncTargetProvider$SyncType
 workspaces.adapter.WorkspaceSyncTargetProvider -> work.integration.core.spi.VisibilityClass
-workspaces.adapter.WorkspaceSyncTargetProvider$1 -> work.integration.core.spi.SyncCursorKind
-workspaces.adapter.WorkspaceSyncTargetProvider$1 -> work.integration.core.spi.SyncTargetProvider$SyncPass
-workspaces.adapter.WorkspaceSyncTargetProvider$1 -> work.integration.core.spi.SyncTargetProvider$SyncType
 workspaces.dto.AdminWorkspaceViewDTO -> connections.integration.core.connection.IdentityProviderType
 workspaces.dto.WorkspaceDTO -> connections.integration.core.connection.ConnectionMetadataQuery$WorkspaceMetadata
 workspaces.dto.WorkspaceDTO -> connections.integration.core.connection.IdentityProviderType
@@ -264,7 +261,6 @@ workspaces.practices.review.feedbackmode.FeedbackModeRollupService -> mentor.pra
 workspaces.practices.review.feedbackmode.FeedbackModeRollupService -> practices.PracticeRepository
 workspaces.practices.review.feedbackmode.FeedbackModeRollupService -> practices.dto.FeedbackModeRollupDTO
 workspaces.practices.review.feedbackmode.FeedbackModeRollupService -> practices.model.Practice
-workspaces.practices.review.feedbackmode.FeedbackModeRollupService$1 -> mentor.practices.spi.FeedbackMode
 workspaces.practices.review.setup.ReviewSetup -> reviews.practices.spi.ReviewAudience
 workspaces.practices.review.setup.ReviewSetup -> reviews.practices.spi.ReviewCadence
 workspaces.practices.review.setup.ReviewSetupRepository$ScheduledSetup -> reviews.practices.spi.ReviewCadence

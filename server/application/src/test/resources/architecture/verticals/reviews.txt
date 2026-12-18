@@ -99,7 +99,6 @@ reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.spi.FeedbackDraft
 reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.spi.FeedbackIds
 reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.spi.FeedbackState
 reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.spi.FeedbackStopReason
-reviews.agent.handler.FeedbackDraftBuilder$1 -> mentor.practices.spi.FeedbackDestination
 reviews.agent.handler.FeedbackProducerSelection -> mentor.practices.spi.FeedbackProducer
 reviews.agent.handler.FeedbackProducerSelection -> mentor.practices.spi.TeamFeedbackPort
 reviews.agent.handler.FeedbackProducerSelection -> mentor.spi.MentorReviewIntake
@@ -114,7 +113,6 @@ reviews.agent.handler.FeedbackProducerSelection -> mentor.spi.TeamReviewIntake
 reviews.agent.handler.FeedbackProducerSelection -> mentor.spi.TeamReviewIntake$SealedTeamReview
 reviews.agent.handler.FeedbackProducerSelection -> mentor.spi.TeamReviewIntake$TeamAdmission
 reviews.agent.handler.FeedbackProducerSelection -> mentor.spi.TeamReviewIntake$TeamAdmission$Admitted
-reviews.agent.handler.FeedbackProducerSelection$1 -> mentor.spi.MentorReviewIntake$Refusal
 reviews.agent.handler.FeedbackProducerSelection$Choice -> mentor.practices.spi.FeedbackProducer
 reviews.agent.handler.MentorReviewSeals -> mentor.practices.spi.FeedbackProducer
 reviews.agent.handler.MentorReviewSeals -> mentor.spi.ReviewSeals
@@ -292,9 +290,7 @@ reviews.practices.adapter.PracticesPersonDataCatalog -> delivery.practices.feedb
 reviews.practices.adapter.PracticesPersonDataCatalog -> mentor.practices.adapter.CopiedIdentityPersonDataStore
 reviews.practices.adapter.PracticesPersonDataCatalog -> mentor.practices.advice.AdviceRedaction
 reviews.practices.adapter.PracticesPersonDataCatalog -> mentor.practices.feedback.FeedbackResultErasure
-reviews.practices.adapter.PracticesPersonDataCatalog$3 -> mentor.practices.advice.AdviceRedaction
-reviews.practices.adapter.PracticesPersonDataCatalog$3 -> mentor.practices.feedback.FeedbackResultErasure
-reviews.practices.adapter.PracticesPersonDataCatalog$3 -> mentor.practices.spi.AdviceStaleCause
+reviews.practices.adapter.PracticesPersonDataCatalog -> mentor.practices.spi.AdviceStaleCause
 reviews.practices.adapter.PracticesScmMirrorErasureListener -> mentor.practices.spi.AdviceStaleCause
 reviews.practices.adapter.PracticesWorkspacePurgeAdapter -> delivery.practices.feedback.FeedbackCopyCleanupCustody
 reviews.practices.guardrail.ComposedCopy$Statement$Delivery -> delivery.practices.spi.FeedbackCopyState
@@ -307,12 +303,10 @@ reviews.practices.guardrail.ObservedProblem -> mentor.practices.spi.FeedbackMode
 reviews.practices.guardrail.WorkCopyFacts -> delivery.practices.spi.FeedbackCopyState
 reviews.practices.guardrail.WorkCopyFacts -> mentor.practices.spi.FeedbackStopReason
 reviews.practices.metrics.PracticeTrustMeters -> mentor.practices.spi.FeedbackResolution
-reviews.practices.metrics.PracticeTrustMeters$1 -> mentor.practices.spi.FeedbackResolution
 reviews.practices.profile.PracticeProfileReviewService -> mentor.practices.feedback.dto.OwnFeedbackRefDTO
 reviews.practices.profile.ProfileChangeQuery -> mentor.practices.feedback.Feedback
 reviews.practices.profile.ProfileChangeQuery -> mentor.practices.feedback.page.FeedbackClosure
 reviews.practices.profile.ProfileChangeQuery -> mentor.practices.spi.FeedbackClosedBy
-reviews.practices.profile.ProfileChangeQuery$1 -> mentor.practices.spi.FeedbackClosedBy
 reviews.practices.profile.ProfileFeedbackQuery -> delivery.practices.feedback.decision.FeedbackDecisionRepository
 reviews.practices.profile.ProfileFeedbackQuery -> delivery.practices.feedback.decision.FeedbackDecisionRepository$Visibility
 reviews.practices.profile.ProfileFeedbackQuery -> delivery.practices.spi.FeedbackDecisionAction

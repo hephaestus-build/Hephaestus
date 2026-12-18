@@ -30,7 +30,6 @@ delivery.practices.feedback.FeedbackCardService -> mentor.practices.spi.Feedback
 delivery.practices.feedback.FeedbackCardService -> reviews.practices.review.ProductReferenceQuery
 delivery.practices.feedback.FeedbackCardService -> reviews.practices.review.ProductReferenceQuery$ReferencedItem
 delivery.practices.feedback.FeedbackCardService -> reviews.practices.spi.CurrentDeveloperLookup
-delivery.practices.feedback.FeedbackCardService$1 -> mentor.practices.spi.FeedbackState
 delivery.practices.feedback.FeedbackCardService$Carded -> mentor.practices.feedback.Feedback
 delivery.practices.feedback.FeedbackCardService$CardedRead -> mentor.practices.feedback.Feedback
 delivery.practices.feedback.FeedbackCardService$Copies -> mentor.practices.feedback.Feedback
@@ -194,7 +193,6 @@ delivery.practices.feedback.OnWorkFeedbackService -> mentor.practices.spi.Feedba
 delivery.practices.feedback.OnWorkFeedbackService -> mentor.practices.spi.FeedbackDraft$Edit
 delivery.practices.feedback.OnWorkFeedbackService -> mentor.practices.spi.PreparedPackage
 delivery.practices.feedback.OnWorkFeedbackService -> reviews.practices.spi.ReviewStatus
-delivery.practices.feedback.OnWorkFeedbackService$1 -> mentor.practices.feedback.FeedbackPreparationRefusal$Reason
 delivery.practices.feedback.WorkCopyAdoption -> mentor.practices.feedback.Feedback
 delivery.practices.feedback.WorkCopyAdoption -> mentor.practices.feedback.FeedbackRepository
 delivery.practices.feedback.WorkCopyAdoption -> mentor.practices.spi.FeedbackDestination

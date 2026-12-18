@@ -62,6 +62,90 @@ void test("declaring a projected owner permits cuts and keeps exact identities",
 	);
 });
 
+function sourcePattern(path: string) {
+	if (path.endsWith(".java")) {
+		return RegExp.escape(path);
+	}
+	if (path.includes("*")) {
+		return (
+			path
+				.split("*")
+				.map((part) => RegExp.escape(part))
+				.join("[^.]*") + "\\.java"
+		);
+	}
+	return RegExp.escape(path) + "\\..+\\.java";
+}
+
+function projection(source: string) {
+	return source
+		.trimEnd()
+		.split(/\r?\n/u)
+		.filter((line) => !line.startsWith("#"))
+		.map((line) => {
+			const [entry, reason = ""] = line.split(" | ", 2);
+			const [owner, path] = entry?.split(" ") ?? [];
+			assert.ok(owner && path, line);
+			return {
+				owner,
+				path,
+				reason: reason.trim(),
+				matches: new RegExp(`^${sourcePattern(path)}$`, "u"),
+			};
+		});
+}
+
+// A deletion or a reorder can change the first match without adding a rule.
+function checkProjection(source: string, base: string, files: readonly string[]) {
+	const current = projection(source);
+	const previous = projection(base);
+	const prior = new Map(previous.map((rule) => [rule.path, rule]));
+	for (const rule of current) {
+		const old = prior.get(rule.path);
+		if ((old || rule.owner === "-") && old?.owner !== rule.owner) {
+			assert.ok(
+				rule.reason && rule.reason !== old?.reason,
+				`Explain the owner of ${rule.path} with | reason`,
+			);
+		}
+	}
+	for (const file of files) {
+		const old = previous.find((rule) => rule.matches.test(file));
+		const next = current.find((rule) => rule.matches.test(file));
+		if (old && next && old.owner !== next.owner) {
+			assert.ok(
+				next.reason && next.reason !== prior.get(next.path)?.reason,
+				`Explain ${file} moving from ${old.owner} to ${next.owner} on ${next.path} with | reason`,
+			);
+		}
+	}
+}
+
+void test("shared rules and changes of effective owner require a new reason", () => {
+	const files = ["agent.jobs.Run.java"];
+	const base = "reviews agent.jobs.Run*\nmentor agent | Old decision.";
+	checkProjection(base, base, files);
+	checkProjection("mentor agent", base, []);
+	assert.throws(() => checkProjection("- core", base, files), /Explain/u);
+	assert.throws(() => checkProjection("- core |  ", base, files), /Explain/u);
+	assert.throws(
+		() => checkProjection(base.replace("reviews", "operations"), base, files),
+		/Explain/u,
+	);
+	assert.throws(() => checkProjection("mentor agent | Old decision.", base, files), /Explain/u);
+	assert.throws(() => checkProjection(`- agent.jobs.Run.java\n${base}`, base, files), /Explain/u);
+	assert.throws(
+		() => checkProjection(`operations agent.jobs.Run.java\n${base}`, base, files),
+		/Explain/u,
+	);
+	assert.throws(
+		() => checkProjection(base.split("\n").reverse().join("\n"), base, files),
+		/Explain/u,
+	);
+	checkProjection(`- agent.jobs.Run.java | Shared entry point.\n${base}`, base, files);
+	checkProjection("mentor agent | Mentor now owns the job.", base, files);
+});
+
 const git = (...args: string[]) =>
 	execFileSync("git", args, { encoding: "utf8", env: environmentWithoutGitRepository() });
 
@@ -75,6 +159,19 @@ void test("every vertical store can only lose edges after the initial inventory"
 			files.map((file) => `${directory}/${file}`),
 			previous.split("\n"),
 		);
+		const path = `${BASELINE_DIRECTORY}/vertical-projection.txt`;
+		const base = git("show", `${revision}:${path}`);
+		const current = readFileSync(path, "utf8");
+		if (current !== base) {
+			const sources = readdirSync("server/application/src/main/java/de/tum/cit/aet/hephaestus", {
+				encoding: "utf8",
+				recursive: true,
+			})
+				.filter((name) => name.endsWith(".java") && !name.endsWith("package-info.java"))
+				.map((name) => name.replaceAll(/[\\/]/gu, "."));
+			assert.ok(sources.length > 0, "No production sources to check against the projection");
+			checkProjection(current, base, sources);
+		}
 	}
 	for (const file of files) {
 		const path = `${directory}/${file}`;

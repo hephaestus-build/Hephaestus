@@ -22,10 +22,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
@@ -161,8 +164,16 @@ final class VerticalBoundaries {
                 .that(describe(
                         owner + " types", type -> names.getOrDefault(type, "").startsWith(owner + ".")))
                 .should(new ArchCondition<>("use only contracts in the permitted direction") {
+                    private final Set<String> reported = new HashSet<>();
+
+                    @Override
+                    public void init(Collection<JavaClass> sources) {
+                        reported.clear();
+                    }
+
                     @Override
                     public void check(JavaClass source, ConditionEvents events) {
+                        String origin = stableName(Objects.requireNonNull(names.get(source)));
                         var direct =
                                 source.getDirectDependenciesFromSelf().stream().map(Dependency::getTargetClass);
                         // A value passed between two calls may occur only in their member signatures.
@@ -174,46 +185,90 @@ final class VerticalBoundaries {
                                 .map(JavaClass::getBaseComponentType)
                                 .filter(names::containsKey)
                                 .map(target -> Objects.requireNonNull(names.get(target)))
-                                .distinct()
                                 .filter(target ->
                                         !target.startsWith(owner + ".") && !allowed.contains(topLevel(target)))
-                                .forEach(target -> events.add(
-                                        SimpleConditionEvent.violated(source, names.get(source) + " -> " + target)));
+                                .map(target -> origin + " -> " + stableName(target))
+                                .filter(reported::add)
+                                .forEach(edge -> events.add(SimpleConditionEvent.violated(source, edge)));
                     }
                 });
     }
 
     private static String topLevel(String name) {
-        return name.substring(0, name.indexOf('.'));
+        int dot = name.indexOf('.');
+        return dot < 0 ? "" : name.substring(0, dot);
     }
 
-    private record Projection(String owner, Pattern pattern) {
-        static Projection parse(String line) {
-            var fields = line.split(" ", 2);
+    // javac can renumber a switch map, anonymous class or local class on an unrelated edit.
+    static String stableName(String name) {
+        return name.replaceFirst("\\$[0-9].*", "");
+    }
+
+    private record Rule(String owner, String path, Pattern pattern) {
+        static Rule parse(String line) {
+            var fields = line.split(" \\| ", 2)[0].split(" ", 2);
             if (!ALLOWED.containsKey(fields[0]) && !fields[0].equals("-")) {
                 throw new IllegalArgumentException("Unknown vertical in " + line);
             }
             String path = fields[1];
             if (path.endsWith(".java")) {
-                return new Projection(fields[0], Pattern.compile(Pattern.quote(path.substring(0, path.length() - 5))));
+                return new Rule(fields[0], path, Pattern.compile(Pattern.quote(path.substring(0, path.length() - 5))));
             }
             String expression = Pattern.quote(path).replace("*", "\\E[^.]*\\Q");
-            return new Projection(fields[0], Pattern.compile(expression + (path.contains("*") ? "" : "\\..+")));
+            return new Rule(fields[0], path, Pattern.compile(expression + (path.contains("*") ? "" : "\\..+")));
+        }
+    }
+
+    static final class Projection {
+        private final List<Rule> rules;
+        private final Set<Rule> unused;
+
+        static Projection read() throws IOException {
+            return new Projection(Files.readAllLines(STORES.resolveSibling("vertical-projection.txt")));
+        }
+
+        Projection(List<String> lines) {
+            rules = lines.stream()
+                    .filter(line -> !line.startsWith("#"))
+                    .map(Rule::parse)
+                    .toList();
+            unused = new HashSet<>(rules);
+        }
+
+        Optional<String> project(String name, String file) {
+            String path = name.substring(0, name.lastIndexOf('.') + 1) + file.replaceFirst("[.]java$", "");
+            for (var rule : rules) {
+                if (!rule.pattern().matcher(path).matches()) continue;
+                unused.remove(rule);
+                String owner = rule.owner();
+                if (owner.equals("-")) return Optional.empty();
+                String top = topLevel(name);
+                return Optional.of(
+                        switch (top) {
+                            case "account", "workspace" -> owner + name.substring(top.length());
+                            case "agent" ->
+                                owner.equals("agentruns") ? owner + name.substring(top.length()) : owner + "." + name;
+                            default -> owner.equals(top) ? name : owner + "." + name;
+                        });
+            }
+            throw new AssertionError("No vertical-projection.txt rule for " + path + ".java");
+        }
+
+        void verify() {
+            assertThat(unused.stream().map(Rule::path).sorted())
+                    .as("Remove unused rules from vertical-projection.txt")
+                    .isEmpty();
         }
     }
 
     // The destination binary name survives the move. Practices and Mentor already have roots, but
     // their classes still span several owners until the other ten roots arrive.
     private static Map<JavaClass, String> projectedNames(JavaClasses types) throws IOException {
-        var rules = Files.readAllLines(STORES.resolveSibling("vertical-projection.txt")).stream()
-                .filter(line -> !line.startsWith("#"))
-                .map(Projection::parse)
-                .toList();
+        var projection = Projection.read();
         var names = new HashMap<JavaClass, String>();
         boolean moved = ALLOWED.keySet().stream().allMatch(owner -> types.containPackage(BASE_PACKAGE + "." + owner));
         for (var type : types) {
-            if (!type.getPackageName().startsWith(BASE_PACKAGE + ".")
-                    || type.getName().endsWith(".package-info")) continue;
+            if (!type.getName().startsWith(BASE_PACKAGE + ".") || type.getName().endsWith(".package-info")) continue;
             String name = type.getName().substring(BASE_PACKAGE.length() + 1);
             String top = topLevel(name);
             if (ALLOWED.containsKey(top) && (moved || (!top.equals("practices") && !top.equals("mentor")))) {
@@ -221,26 +276,12 @@ final class VerticalBoundaries {
                 continue;
             }
             String file = type.getSource().flatMap(Source::getFileName).orElseThrow();
-            String path = name.substring(0, name.lastIndexOf('.') + 1) + file.replaceFirst("[.]java$", "");
-            for (var rule : rules) {
-                if (!rule.pattern().matcher(path).matches()) continue;
-                String owner = rule.owner();
-                if (ALLOWED.containsKey(owner)) {
-                    String target = switch (top) {
-                        case "account", "workspace" -> owner + name.substring(top.length());
-                        case "agent" ->
-                            owner.equals("agentruns") ? owner + name.substring(top.length()) : owner + "." + name;
-                        default -> owner.equals(top) ? name : owner + "." + name;
-                    };
-                    names.put(type, target);
-                }
-                break;
-            }
+            projection.project(name, file).ifPresent(target -> names.put(type, target));
         }
+        projection.verify();
         assertThat(names.values())
                 .as("Each projected binary name must be unique")
                 .doesNotHaveDuplicates();
-        Files.createDirectories(REPORT);
         return names;
     }
 

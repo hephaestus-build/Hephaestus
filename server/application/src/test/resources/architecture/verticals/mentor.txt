@@ -2,9 +2,7 @@
 # scope: declared
 mentor.agent.composer.ComposerRequests -> aimodels.agent.catalog.LlmApiProtocol
 mentor.agent.composer.ComposerRequests -> aimodels.agent.catalog.ReasoningEffort
-mentor.agent.composer.ComposerRequests$1 -> aimodels.agent.catalog.LlmApiProtocol
 mentor.agent.composer.ComposerStreamAnswer -> aimodels.agent.catalog.LlmApiProtocol
-mentor.agent.composer.ComposerStreamAnswer$1 -> aimodels.agent.catalog.LlmApiProtocol
 mentor.agent.composer.ComposerTranscript -> aimodels.agent.catalog.LlmApiProtocol
 mentor.agent.composer.CompositionPlans -> aimodels.agent.proxy.dto.AdmissionResponseDTO
 mentor.agent.composer.CompositionSessions -> aimodels.agent.catalog.LlmApiProtocol

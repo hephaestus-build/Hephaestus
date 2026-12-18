@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.architecture.verticalfixture.accounts.spi.Accou
 import de.tum.cit.aet.hephaestus.architecture.verticalfixture.workspaces.Workspace;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -31,6 +32,63 @@ class VerticalBoundaryArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldKeepOnlyTheRemainingCrossVerticalDependencies() throws IOException {
         VerticalBoundaries.check(ModulithVerificationTest.applicationModules(), classes);
+    }
+
+    @Test
+    void shouldProjectTheFirstMatchingSourceFileAndKeepNamedClasses() {
+        var projection = new VerticalBoundaries.Projection(List.of(
+                "# file before glob before package",
+                "- agent.jobs.Runner.java | Shared entry point.",
+                "reviews agent.jobs.Run*",
+                "agentruns agent",
+                "accounts account",
+                "workspaces workspace"));
+        assertThat(projection.project("agent.jobs.Runner$Inner", "Runner.java")).isEmpty();
+        assertThat(projection.project("agent.jobs.Other$Subject", "RunReview.java"))
+                .contains("reviews.agent.jobs.Other$Subject");
+        assertThat(projection.project("agent.jobs.Run.more.Task", "Task.java"))
+                .contains("agentruns.jobs.Run.more.Task");
+        assertThat(projection.project("account.User", "User.java")).contains("accounts.User");
+        assertThat(projection.project("workspace.Team", "Team.java")).contains("workspaces.Team");
+        projection.verify();
+    }
+
+    @Test
+    void shouldRejectUnassignedFilesEvenInMixedPackages() throws IOException {
+        var projection = VerticalBoundaries.Projection.read();
+        assertThat(projection.project("Application", "Application.java")).isEmpty();
+        assertThat(projection.project("integration.core.spi.IntegrationRef", "IntegrationRef.java"))
+                .isEmpty();
+        assertThatThrownBy(
+                        () -> projection.project("integration.core.spi.ReviewDeliveryHook", "ReviewDeliveryHook.java"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("integration.core.spi.ReviewDeliveryHook.java");
+        assertThatThrownBy(() -> projection.project("billing.Invoice", "Invoice.java"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("billing.Invoice.java");
+    }
+
+    @Test
+    void shouldRejectShadowedAndUnusedProjectionRules() {
+        var projection = new VerticalBoundaries.Projection(
+                List.of("reviews agent.jobs", "mentor agent.jobs.Run*", "- agent.missing"));
+        assertThat(projection.project("agent.jobs.Run", "Run.java")).contains("reviews.agent.jobs.Run");
+        assertThatThrownBy(projection::verify)
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("agent.jobs.Run*")
+                .hasMessageContaining("agent.missing");
+    }
+
+    @Test
+    void shouldIgnoreCompilerNumbersAndKeepNamedNestedClasses() {
+        assertThat(VerticalBoundaries.stableName("reviews.Reader$3")).isEqualTo("reviews.Reader");
+        assertThat(VerticalBoundaries.stableName("reviews.Reader$Subject$1Local"))
+                .isEqualTo("reviews.Reader$Subject");
+        assertThat(VerticalBoundaries.stableName("reviews.Reader$Subject")).isEqualTo("reviews.Reader$Subject");
+        var names = new HashMap<>(NAMES);
+        names.put(classesWithTests.get(Replacement.class), "accounts.ReverseLookup$4");
+        VerticalBoundaries.frozen(names, "accounts", List.of(REVERSE))
+                .check(fixture(ReverseLookup.class, Replacement.class));
     }
 
     @Test

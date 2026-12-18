@@ -1,12 +1,12 @@
-# C1 Java ownership before the package moves. First match wins, longest literal prefix first.
-# A .java path is exact. A package includes its subpackages. * matches within the source file name from the class file.
-# A dash excludes shared code and transports. Remove the projection after the split.
+# Temporary ownership before the package moves. First match wins. Remove rules when their files move.
+# A .java path is exact. A package includes its subpackages. * matches within a file name.
+# A dash marks shared code. Review changes to this file with the owner graph and the stores.
+# Append " | " and a reason to a new shared rule or a rule that changes a file’s owner.
 - integration.core.connection.OutlineOriginBackfillChange.java
 connections integration.core.connection.IdentityProviderType.java
 workspaces integration.core.spi.OrganizationMembershipListener*
 - core.auth.spi.GitHubInstallationDecisionAudit.java
 connections integration.core.spi.WorkspaceProviderAvailability*
-delivery practices.feedback.FeedbackProviderWriteBoundary*
 connections integration.core.spi.ProviderEventSubscriptions*
 connections integration.core.spi.SelectedRepositoryVerifier*
 work integration.core.spi.StoredRepositoryVisibility*
@@ -30,7 +30,6 @@ work integration.core.spi.ConversationUserCounts*
 connections integration.core.spi.IdentityProviderLookup*
 workspaces integration.core.spi.TeamMembershipListener*
 work integration.core.spi.VerifiedWebhookHandoff*
-delivery practices.feedback.AbstractFeedbackDelivery*
 delivery practices.feedback.FeedbackProviderReadback*
 - core.auth.spi.InstallationReplayAudit.java
 - core.auth.spi.ResearchDisclosureAudit.java
@@ -38,14 +37,12 @@ delivery practices.feedback.FeedbackProviderReadback*
 connections integration.core.spi.ApiCredentialProvider*
 work integration.core.spi.ConversationWorkQuery*
 work integration.core.spi.IntegrationSyncRunner*
-delivery practices.feedback.AbstractFeedbackRestore*
 work integration.core.spi.ContentAudienceGuard*
 connections integration.core.spi.ProviderPersonLookup*
 connections integration.core.spi.ProvisioningListener*
 work integration.core.spi.RepoBackfillProgress*
 work integration.core.spi.ThreadSourceLiveness*
 mentor practices.adapter.DocumentFeedbackErasure*
-delivery practices.feedback.GitLabReturningProblem*
 work integration.core.spi.MonitoredRepository*
 connections integration.core.spi.OAuthExchangeRepair*
 delivery integration.core.spi.ScmCommentReplySink*
@@ -62,7 +59,6 @@ workspaces practices.review.PracticeReviewSettings*
 connections integration.core.spi.RateLimitSnapshot*
 aimodels integration.core.spi.UsagePricingState*
 delivery integration.core.spi.WorkRestoreTarget*
-delivery practices.feedback.AbstractCardCommand*
 delivery practices.feedback.FeedbackPublication*
 delivery practices.feedback.dto.OwnFeedbackCopy*
 delivery practices.review.DeliveredWorkFeedback*
@@ -74,7 +70,6 @@ reviews integration.core.events.ReviewCommand*
 reviews integration.core.spi.CandidateRefusal*
 work integration.core.spi.RecentSyncResult*
 delivery practices.adapter.FeedbackThreadState*
-delivery practices.feedback.ResultMarkFeedback*
 mentor practices.spi.FeedbackCheckFacts.java
 mentor practices.spi.FeedbackCheckStage.java
 mentor agent.context.PublicFeedbackSnapshot*
@@ -89,7 +84,6 @@ connections integration.core.spi.TokenRefresher*
 delivery practices.feedback.FeedbackDelivery*
 delivery practices.feedback.FeedbackOutcomes*
 delivery practices.feedback.FeedbackReadback*
-delivery practices.feedback.ReviewToDelivery*
 delivery practices.feedback.dto.FeedbackCard*
 delivery practices.feedback.dto.FeedbackCopy*
 delivery practices.feedback.dto.FeedbackSend*
@@ -134,17 +128,14 @@ connections integration.core.spi.Connection*
 work integration.core.spi.ListedItem*
 work integration.core.spi.Repository*
 workspaces integration.core.spi.RoleHolder*
-delivery practices.feedback.CopyDeadline*
 delivery practices.feedback.FeedbackCard*
 delivery practices.feedback.FeedbackCopy*
 delivery practices.feedback.FeedbackGate*
 delivery practices.feedback.FeedbackMark*
 delivery practices.feedback.FeedbackSend*
-delivery practices.feedback.MonotoneCopy*
 workspaces practices.mcp.GetReviewSettings*
 practices practices.spi.PracticeScriptRun*
 work agent.context.PreparedEvidence*
-aimodels agent.productfeedback.drafting
 workspaces integration.core.spi.AboutRole*
 delivery integration.core.spi.Delivered*
 work integration.core.spi.Submitted*
@@ -163,7 +154,6 @@ delivery integration.core.spi.LineNote*
 work integration.core.spi.LiveHead*
 work integration.core.spi.Snapshot*
 delivery practices.adapter.CardCommand*
-delivery practices.feedback.WriteStart*
 mentor practices.review.TeamFeedback*
 calibration practices.review.TrialTargets*
 workspaces practices.review.feedbackmode
@@ -183,7 +173,11 @@ mentor practices.spi.GuidanceSource*
 mentor practices.spi.HistoryCustody*
 mentor practices.spi.PracticeAdvice*
 connections integration.core.connection
-reviews integration.core.spi.Review*
+reviews integration.core.spi.ReviewCapabilities.java
+reviews integration.core.spi.ReviewLimitation.java
+reviews integration.core.spi.ReviewRequestReason.java
+reviews integration.core.spi.ReviewStateDimension.java
+reviews integration.core.spi.ReviewStateValue.java
 work integration.core.spi.Source*
 delivery integration.core.spi.Thread*
 delivery practices.feedback.WorkCopy*
@@ -195,7 +189,6 @@ mentor agent.job.WorkPlaceHandoff*
 work integration.core.itemevent
 reviews integration.core.spi.Proof*
 workspaces practices.curated.adoption
-delivery practices.feedback.Restore*
 delivery practices.feedback.command
 mentor practices.spi.Conversation*
 delivery practices.spi.FeedbackCopy*
@@ -216,7 +209,6 @@ reviews practices.mcp.ListReviews*
 calibration practices.mcp.TryPractice*
 mentor agent.context.providers
 work integration.core.fabric
-delivery practices.feedback.Card*
 reviews practices.mcp.GetReview*
 reviews practices.model.Problem*
 mentor agent.job.ReviewCompos*
@@ -235,11 +227,9 @@ work integration.core.sync
 reviews practices.groupdetail
 calibration practices.review.dto.*Trial*
 reviews agent.adapter.Review*
-aimodels agent.proxy.drafting
 operations conversation.support
 work integration.core.api
 connections integration.identity
-delivery notification.reports
 mentor practices.spi.Advice*
 delivery practices.spi.OnWork*
 reviews practices.guardrail
@@ -296,3 +286,33 @@ operations feature
 workspaces project
 mentor mentor
 agentruns agent
+# Shared roots and transports. In mixed packages, name the shared files individually.
+- Application.java
+- OpenAPIConfiguration.java
+- OpenApiResponseSchemas.java
+- ProblemSecurityResponses.java
+- SecurityConfig.java
+- WebConfig.java
+- config
+- core
+- observability
+- integration.apollon
+- integration.figma
+- integration.outline
+- integration.scm
+- integration.slack
+- integration.core.ProviderStateVersion.java
+- integration.core.consumer
+- integration.core.egress
+- integration.core.events.BotCommandReceivedEvent.java
+- integration.core.framework
+- integration.core.graphql
+- integration.core.handler
+- integration.core.metrics
+- integration.core.spi.Capability.java
+- integration.core.spi.IntegrationFamily.java
+- integration.core.spi.IntegrationKind.java
+- integration.core.spi.IntegrationManifest.java
+- integration.core.spi.IntegrationRef.java
+- integration.core.spi.IntegrationState.java
+- integration.core.webhook
