@@ -139,18 +139,22 @@ const GATHERING: ReadonlySet<string> = new Set(["SECTION", "GROUP", "FRAME"]);
 const LEAVES: ReadonlySet<string> = new Set(["CONNECTOR", "STICKY", "SHAPE_WITH_TEXT", "TEXT"]);
 
 /**
- * How the capture reads a node of this type, so that the selection summary counts what the capture sends:
- * `gathers` reads the children (a section is also an element of its own), `table` is the table and its cells,
- * `element` is one element, and `left-out` yields none and is not read below.
+ * How the capture reads a node, so that the selection summary counts what the capture sends: `gathers` reads the
+ * children (a section is also an element of its own), `table` is the table and its cells, `element` is one element,
+ * and `left-out` yields none and is not read below. A table without `cellAt` gives no cell text, so it is left out
+ * and counted, not sent with empty cells.
  */
-export function readAs(type: string): "gathers" | "table" | "element" | "left-out" {
-	if (GATHERING.has(type)) {
+export function readAs(node: {
+	readonly type: string;
+	readonly cellAt?: unknown;
+}): "gathers" | "table" | "element" | "left-out" {
+	if (GATHERING.has(node.type)) {
 		return "gathers";
 	}
-	if (type === "TABLE") {
-		return "table";
+	if (node.type === "TABLE") {
+		return typeof node.cellAt === "function" ? "table" : "left-out";
 	}
-	return LEAVES.has(type) ? "element" : "left-out";
+	return LEAVES.has(node.type) ? "element" : "left-out";
 }
 
 const TEXT_KINDS = { STICKY: "sticky", SHAPE_WITH_TEXT: "shape", TEXT: "text" } as const;
@@ -451,7 +455,7 @@ export function captureSelection(
 			omit(counts, "EXCLUDED", node.type);
 			return;
 		}
-		const how = readAs(node.type);
+		const how = readAs(node);
 		if (how === "gathers") {
 			// A group or a frame only gathers nodes: it adds no element, and its children keep its parent.
 			const childParent = node.type === "SECTION" ? node.id : parent;

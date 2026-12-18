@@ -10,6 +10,8 @@ export interface SummaryNode {
 	/** A FigJam table has no `children`: its cells are counted from its rows and columns. */
 	readonly numRows?: number;
 	readonly numColumns?: number;
+	/** A table without it gives no cell text, and the capture leaves it out. */
+	readonly cellAt?: unknown;
 }
 
 /**
@@ -76,7 +78,7 @@ export function summarizeSelection(selection: readonly SummaryNode[]): Selection
 			hidden += 1;
 			return;
 		}
-		const how = readAs(node.type);
+		const how = readAs(node);
 		if (how === "table") {
 			elements += 1 + (node.numRows ?? 0) * (node.numColumns ?? 0);
 			return;

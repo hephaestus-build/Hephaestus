@@ -12,9 +12,10 @@ import {
 	hasReviewRelaunch,
 	RELAUNCH_COMMAND,
 	removeReviewRelaunch,
+	TAGGABLE,
 } from "./node-capabilities.ts";
 import { pairingLink } from "./pairing.ts";
-import { createPreviewer } from "./previewer.ts";
+import { createPreviewer, figjamPreview } from "./previewer.ts";
 import { summarizeSelection, withWholeTables } from "./selection-summary.ts";
 import { HEPHAESTUS_ORIGIN, NOTICE_LINK } from "./session-origin.ts";
 import {
@@ -72,9 +73,6 @@ const showInFile = createShowInFile<SceneNode>(
 		figma.viewport.scrollAndZoomIntoView(nodes);
 	},
 );
-
-/** The node types that carry the relaunch button after a review (PLUGIN-DESIGN § 1). */
-const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
 
 /**
  * No key without a file ID: nothing is stored and no link is followed, so the panel opens on the selection. Only a
@@ -244,21 +242,13 @@ figma.ui.on("message", (value: unknown) => {
 		void markReviewed(message);
 		return;
 	}
-	const { nodes: selection, widened } = readSelection();
-	const [only] = selection;
+	const read = readSelection();
 	// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
 	send({
 		type: "preview",
 		result:
 			figma.editorType === "figjam"
-				? {
-						kind: "DOCUMENT",
-						...(selection.length === 1 && only !== undefined && TAGGABLE.has(only.type)
-							? { root: only.id }
-							: {}),
-						...preview(selection, message),
-						...(widened ? { widened } : {}),
-					}
+				? figjamPreview(read, preview(read.nodes, message))
 				: { kind: "NOT_FIGJAM" },
 	});
 });

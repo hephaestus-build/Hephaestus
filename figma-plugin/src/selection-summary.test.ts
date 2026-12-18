@@ -4,6 +4,9 @@ import { test } from "node:test";
 import { captureSelection, type CaptureNode } from "./capture.ts";
 import { ELEMENT_LIMIT, summarizeSelection, withWholeTables } from "./selection-summary.ts";
 
+/** A table's `cellAt`, which the summary needs only to be present. */
+const cellAt = () => ({ text: { characters: "" } });
+
 await test("summarizeSelection: says when nothing is selected", () => {
 	assert.deepStrictEqual(summarizeSelection([]), { kind: "EMPTY" });
 });
@@ -15,7 +18,7 @@ await test("summarizeSelection: counts readable elements, leaves out hidden ones
 			{ type: "STICKY" },
 			{ type: "STICKY", visible: false, children: [{ type: "TEXT" }] },
 			{ type: "MEDIA" },
-			{ type: "TABLE", numRows: 1, numColumns: 2 },
+			{ type: "TABLE", numRows: 1, numColumns: 2, cellAt },
 		],
 	};
 	assert.deepStrictEqual(summarizeSelection([section]), {
@@ -73,18 +76,32 @@ await test("summarizeSelection: refuses a selection over the element limit", () 
 
 /** A table as Figma gives it: no `children`, only its rows and columns (review of #5477). */
 await test("summarizeSelection: counts a table and each of its cells", () => {
-	assert.deepStrictEqual(summarizeSelection([{ type: "TABLE", numRows: 7, numColumns: 5 }]), {
-		kind: "READY",
-		selected: 1,
-		elements: 1 + 7 * 5,
-		notCaptured: 0,
-		hidden: 0,
-	});
+	assert.deepStrictEqual(
+		summarizeSelection([{ type: "TABLE", numRows: 7, numColumns: 5, cellAt }]),
+		{
+			kind: "READY",
+			selected: 1,
+			elements: 1 + 7 * 5,
+			notCaptured: 0,
+			hidden: 0,
+		},
+	);
+});
+
+await test("summarizeSelection: a table without cellAt counts once as not captured, as the capture leaves it out", () => {
+	const table: CaptureNode = { id: "4:1", type: "TABLE", numRows: 2, numColumns: 3 };
+	const sent = captureSelection([table]);
+	assert.deepStrictEqual(sent.elements, []);
+	assert.deepStrictEqual(sent.limitations, [
+		{ code: "NOT_CAPTURED", count: 1, nodeTypes: { TABLE: 1 } },
+	]);
+	assert.deepStrictEqual(summarizeSelection([table]), { kind: "UNSUPPORTED", notCaptured: 1 });
 });
 
 await test("summarizeSelection: a table over the element limit is too large", () => {
 	assert.equal(
-		summarizeSelection([{ type: "TABLE", numRows: ELEMENT_LIMIT / 50, numColumns: 50 }]).kind,
+		summarizeSelection([{ type: "TABLE", numRows: ELEMENT_LIMIT / 50, numColumns: 50, cellAt }])
+			.kind,
 		"TOO_LARGE",
 	);
 });
@@ -107,7 +124,7 @@ await test("summarizeSelection: counts the children of a section whose contents 
 	const section = {
 		type: "SECTION",
 		sectionContentsHidden: true,
-		children: [{ type: "STICKY" }, { type: "TABLE", numRows: 2, numColumns: 2 }],
+		children: [{ type: "STICKY" }, { type: "TABLE", numRows: 2, numColumns: 2, cellAt }],
 	};
 	assert.deepStrictEqual(summarizeSelection([section]), {
 		kind: "READY",
