@@ -1,11 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import { LoginPage } from "@/components/auth/LoginPage";
 import { useSignInProviders } from "@/hooks/use-sign-in-providers";
 import { pageHead } from "@/lib/page-title";
-import { hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { resolveCurrentUser } from "@/runtime/auth/guard";
 
@@ -37,20 +34,12 @@ function WorkspaceLoginRoute() {
 	const { error } = Route.useSearch();
 	const { login, devLogin } = useAuth();
 
-	const { data: workspace } = useQuery({
-		...getWorkspaceOptions({ path: { workspaceSlug } }),
-		staleTime: 5 * 60 * 1000,
-		retry: false,
-	});
-
-	const heading = hasText(workspace?.displayName)
-		? `Sign in to ${workspace.displayName}`
-		: "Sign in to your workspace";
-
+	// A signed-in reader never sees this page, and the workspace's name is not public: the heading
+	// names no workspace, so an anonymous visitor learns nothing about the tenant.
 	return (
 		<LoginPage
 			options={providers}
-			title={heading}
+			title="Sign in to your workspace"
 			error={error}
 			onSignIn={(registrationId) => login(registrationId, `/w/${workspaceSlug}`)}
 			onDevSignIn={async (username) => devLogin(username, `/w/${workspaceSlug}`)}
