@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.run.model.RunModelBudgets;
@@ -15,11 +17,15 @@ import org.junit.jupiter.api.Test;
 class ReviewBudgetAdapterTest extends BaseUnitTest {
     @Test
     void shouldRefuseScansWhenTheirBudgetIsAbsentOrNonpositive() {
-        var adapter = new ReviewBudgetAdapter(mock(RunModelBudgets.class));
+        var budgets = mock(RunModelBudgets.class);
+        // Both purses permit, so only the scan's own budget can refuse; the guard refuses before it asks them.
+        lenient().when(budgets.verdict(8L, null)).thenReturn(LlmBudgetBlockReason.NONE);
+        var adapter = new ReviewBudgetAdapter(budgets);
         assertThat(adapter.canRequest(8, ReviewKind.SCAN, null)).isFalse();
         assertThat(adapter.canRequest(8, ReviewKind.SCAN, BigDecimal.ZERO)).isFalse();
         assertThat(adapter.canRequest(8, ReviewKind.SCAN, BigDecimal.ONE.negate()))
                 .isFalse();
+        verifyNoInteractions(budgets);
     }
 
     @Test
