@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
@@ -29,6 +31,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamItemSource;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.mcp.McpTrialFixtures;
@@ -173,9 +176,13 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private ReviewRepository reviewRows;
 
     // The scenarios' pull requests have no rows behind them; McpWriteToolsIntegrationTest reads trials of monitored
-    // work through the real source check. A team's board keeps its real check.
+    // work through the real source check.
     @MockitoBean
     private ScmItemSourceAccess source;
+
+    /** Real, except where a test refuses the board's check while its version still reads as available. */
+    @MockitoSpyBean
+    private TeamItemSource boardSource;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -930,7 +937,12 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
 
     /** A trial of the board that ended without a result, as the stop of its run leaves it. */
     private UUID unmeasured(ReviewStatus status, ReviewStopReason stop) {
-        var running = started(trialOf(board(submit(student, team, null)), null));
+        return unmeasured(board(submit(student, team, null)), null, status, stop);
+    }
+
+    /** {@link #unmeasured(ReviewStatus, ReviewStopReason)} of the board's submitted {@code version}. */
+    private UUID unmeasured(long board, @Nullable UUID version, ReviewStatus status, ReviewStopReason stop) {
+        var running = started(trialOf(board, version));
         jdbc.update(
                 "UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?",
                 ReviewWithholdings.unmeasured(stop).name(),
@@ -941,6 +953,69 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 stop.name(),
                 running.id());
         return running.id();
+    }
+
+    /**
+     * A run that measured nothing made no claim about the work, so withholding the work's content removes no outcome:
+     * once its version is withdrawn, the trial reads as before, with its own reason, for a member and for an admin
+     * outside the team.
+     */
+    @Test
+    void shouldKeepWhyARunMeasuredNothingOnceItsVersionIsWithdrawn() {
+        var first = submit(student, team, null);
+        submit(student, team, first.itemId());
+        UUID notReady =
+                unmeasured(board(first), first.versionId(), ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED);
+        var before = web(notReady);
+        var mcpBefore = mcp(notReady);
+        assertThat(before.path("withheldReason").asString()).isEqualTo("READINESS_REFUSED");
+        assertThat(before.path("outcomeRemoved").asBoolean(true)).isFalse();
+
+        withdraw(first);
+
+        assertThat(web(notReady)).isEqualTo(before);
+        assertThat(mcp(notReady)).isEqualTo(mcpBefore);
+
+        leave();
+
+        assertThat(web(notReady)).isEqualTo(before);
+        assertThat(mcp(notReady)).isEqualTo(mcpBefore);
+    }
+
+    /**
+     * The board's source check runs as it runs for a team review result. A refusal of that check alone withholds what
+     * the trial found, while the version still reads as available, and so does a board that the team removed. Each
+     * shows it again once the check permits the board.
+     */
+    @Test
+    void shouldShowNothingThatATrialFoundWhileTheBoardsSourceCheckRefusesIt() {
+        var version = submit(student, team, null);
+        UUID id = completed(started(trialOf(board(version), null)));
+        assertThat(Objects.requireNonNull(read(id).outcome()).citations())
+                .extracting(TrialCitationDTO::quote)
+                .containsExactly(QUOTE);
+
+        doReturn(false).when(boardSource).permits(any(), any());
+        var refused = read(id);
+        assertThat(refused.outcome()).isNull();
+        assertThat(refused.outcomeRemoved()).isTrue();
+        doCallRealMethod().when(boardSource).permits(any(), any());
+        assertThat(read(id).outcome()).isNotNull();
+
+        assertThat(owner.update(
+                        "UPDATE team_item SET removed_at = now() WHERE workspace_id = ? AND id = ?",
+                        workspace(),
+                        version.itemId()))
+                .isOne();
+        var removed = read(id);
+        assertThat(removed.outcome()).isNull();
+        assertThat(removed.outcomeRemoved()).isTrue();
+        assertThat(owner.update(
+                        "UPDATE team_item SET removed_at = NULL WHERE workspace_id = ? AND id = ?",
+                        workspace(),
+                        version.itemId()))
+                .isOne();
+        assertThat(read(id).outcome()).isNotNull();
     }
 
     /** A trial that has not ended, or that was cancelled, was not completed, so it never reads as complete. */

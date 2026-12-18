@@ -152,6 +152,8 @@ class TrialTargets {
      */
     private boolean withholdsContent(long workspaceId, Review trial, List<ReviewItem> members) {
         if (!content.available(workspaceId, trial.getId())) return true;
+        // A member without a job read nothing from one, or its job is gone: an erasure that deletes a job also
+        // restricts the person, so the source check below withholds the work.
         var jobs = members.stream()
                 .map(ReviewItem::getJobId)
                 .filter(Objects::nonNull)
@@ -165,19 +167,19 @@ class TrialTargets {
     }
 
     /**
-     * The check of the one adapter that owns the kind, as a review result reads it. A kind that two adapters claim is
-     * withheld, and so is work outside a team that no adapter claims. A team's item has no person's AI choice in its
-     * check, so its processing check is the whole check. A kind of team work that no adapter claims is governed by its
-     * version state and the team AI rule.
+     * The check of the one adapter that owns the kind, as a review result reads it: a kind that no adapter or two
+     * adapters claim is withheld. A team's item has no person's AI choice in its check, so its processing check is the
+     * whole check.
      */
     private boolean sourcePermits(ItemRef item) {
         var owners = sources.stream()
                 .filter(owner -> owner.kinds().contains(item.kind()))
                 .toList();
-        if (item.kind().isTeamWork())
-            return owners.isEmpty() || (owners.size() == 1 && owners.getFirst().permits(item, PURPOSE));
-        return owners.size() == 1
-                && owners.getFirst().permits(item, PURPOSE, SourceReadAudience.HUMAN_RECORDED_STANDING);
+        if (owners.size() != 1) return false;
+        var owner = owners.getFirst();
+        return item.kind().isTeamWork()
+                ? owner.permits(item, PURPOSE)
+                : owner.permits(item, PURPOSE, SourceReadAudience.HUMAN_RECORDED_STANDING);
     }
 
     /**

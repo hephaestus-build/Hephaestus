@@ -143,18 +143,17 @@ public class PracticeTrialService {
         // The report is read from the database even when the loaded trial has none: admission can store it since.
         var shown = targets.read(workspaceId, review, members, accountId);
         var shownReason = member == null ? null : ReviewWithholdings.shownToStaff(member.getReason());
-        // A candidate refusal judged the work's content, so it stays out while that content is withheld.
-        var reason = shown.withheld() && shownReason != null && CANDIDATE_REFUSALS.contains(shownReason)
-                ? null
-                : shownReason;
+        // A candidate refusal judged the work's content, so it leaves with that content and reads as a removed outcome.
+        // A run that measured nothing keeps its own reason: it makes no claim about the work.
+        boolean refusalWithheld = shown.withheld() && shownReason != null && CANDIDATE_REFUSALS.contains(shownReason);
+        var reason = refusalWithheld ? null : shownReason;
         var report = shown.report() == null ? null : json.readValue(shown.report(), TrialReport.class);
         var candidate = report == null || report.candidates().isEmpty()
                 ? null
                 : report.candidates().getFirst();
-        // Withheld content reads as removed, never as an outcome that found nothing.
         boolean outcomeRemoved = report == null
                 && review.getStatus().isTerminal()
-                && (member == null || shown.withheld() || member.getState() == ReviewItemState.TRIED);
+                && (member == null || refusalWithheld || member.getState() == ReviewItemState.TRIED);
         var trial = new TrialDTO(
                 review.getId(),
                 review.getStatus(),

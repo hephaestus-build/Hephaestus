@@ -226,8 +226,8 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             Map.entry(
                     "trial-report-read-race",
                     "real trial reads with person-data suppression and the review report query spied to change the"
-                            + " report, an AI choice or the team AI rule between the read's steps, and only current SCM"
-                            + " source access controlled"),
+                            + " report, an AI choice or the team AI rule between the read's steps, current SCM source"
+                            + " access controlled, and the team source check spied to refuse a board"),
             Map.entry(
                     "personal-goal-export-race",
                     "real account HTTP and export worker with a pause after assembling the export or reading the goal"),

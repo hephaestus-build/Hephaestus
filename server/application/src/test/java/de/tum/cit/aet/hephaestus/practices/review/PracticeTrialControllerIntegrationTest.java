@@ -169,6 +169,40 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(mcpQuotes(trial)).containsExactly(quote);
     }
 
+    /**
+     * An erasure request that froze the trial's review job withholds what the trial found, on the web route and in the
+     * MCP tool, as it withholds a review result of that job. The trial shows it again once the request ends.
+     */
+    @Test
+    void shouldShowNothingThatATrialFoundWhileAnErasureFreezesItsJob() {
+        String quote = "Closes the cup return issue";
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        choose(requester, AiChoice.CLOUD);
+        UUID trial = admissions.completedTrial(scenario, quote);
+        assertThat(quotes(getTrial(trial))).containsExactly(quote);
+        UUID job = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT job_id FROM review_item WHERE review_id = ?", UUID.class, trial));
+        UUID request = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
+                        + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
+                        + " '{}', '{}')",
+                request,
+                "{\"review_job\":{\"rows\":[{\"columns\":{\"id\":\"" + job + "\"}}]}}");
+
+        var withheld = getTrial(trial);
+        assertThat(withheld.outcome()).isNull();
+        assertThat(withheld.outcomeRemoved()).isTrue();
+        var overMcp = mcpTrial(trial);
+        assertThat(overMcp.path("outcome").isNull()).isTrue();
+        assertThat(overMcp.path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(overMcp.toString()).doesNotContain(quote);
+
+        jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+
+        assertThat(quotes(getTrial(trial))).containsExactly(quote);
+    }
+
     private static List<String> quotes(TrialDTO trial) {
         return Objects.requireNonNull(trial.outcome()).citations().stream()
                 .map(TrialCitationDTO::quote)
@@ -416,6 +450,16 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         var shown = trials.forClient(workspaceId, trial, requester);
         assertThat(shown.mayReadDetail()).isTrue();
         assertThat(shown.trial().outcome()).isNotNull();
+        // Only an active or unclaimed account chose something that still counts. The source check permits the work
+        // here, so the outcome stays and only the detail follows the account.
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", developer);
+        var blocked = trials.forClient(workspaceId, trial, requester);
+        assertThat(blocked.mayReadDetail()).isFalse();
+        assertThat(blocked.trial().outcome()).isNotNull();
+        jdbc.update("UPDATE account SET status = 'UNCLAIMED' WHERE id = ?", developer);
+        assertThat(trials.forClient(workspaceId, trial, requester).mayReadDetail())
+                .isTrue();
+        jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", developer);
         // Another admin did not start this trial.
         assertThatThrownBy(() -> trials.forClient(workspaceId, trial, requester + 1))
                 .isInstanceOf(EntityNotFoundException.class);
