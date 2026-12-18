@@ -15,7 +15,7 @@ import {
 } from "./node-capabilities.ts";
 import { pairingLink } from "./pairing.ts";
 import { createPreviewer } from "./previewer.ts";
-import { summarizeSelection } from "./selection-summary.ts";
+import { summarizeSelection, withWholeTables } from "./selection-summary.ts";
 import { HEPHAESTUS_ORIGIN, NOTICE_LINK } from "./session-origin.ts";
 import {
 	createClientSessionStore,
@@ -36,8 +36,15 @@ function send(message: MainMessage) {
 	figma.ui.postMessage(message, { origin: "*" });
 }
 
+/** The selection that the panel reads. The typings omit a selected table cell; its `parent` is its table. */
+function readSelection(): SceneNode[] {
+	return withWholeTables(figma.currentPage.selection, (node) =>
+		node.parent?.type === "TABLE" ? node.parent : undefined,
+	);
+}
+
 function sendSelection() {
-	const { selection } = figma.currentPage;
+	const selection = readSelection();
 	const [only] = selection;
 	send({
 		type: "selection",
@@ -104,7 +111,7 @@ async function markReviewed({ node: id, ...link }: { node: string } & FeedbackLi
  * by Figma, each get their own sentence in the panel.
  */
 async function removeRelaunch() {
-	const { selection } = figma.currentPage;
+	const selection = readSelection();
 	const [node] = selection;
 	if (selection.length !== 1 || node === undefined) {
 		send({ type: "relaunch-refused", by: "selection" });
@@ -127,7 +134,7 @@ async function removeRelaunch() {
 
 /** The relaunch button opens the panel on the latest feedback of the selected node, when this device knows the item. */
 async function openRelaunched() {
-	const { selection } = figma.currentPage;
+	const selection = readSelection();
 	const [node] = selection;
 	if (figma.command !== RELAUNCH_COMMAND || selection.length !== 1 || node === undefined) {
 		return;
@@ -234,7 +241,7 @@ figma.ui.on("message", (value: unknown) => {
 		void markReviewed(message);
 		return;
 	}
-	const { selection } = figma.currentPage;
+	const selection = readSelection();
 	const [only] = selection;
 	// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
 	send({

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ELEMENT_LIMIT, summarizeSelection } from "./selection-summary.ts";
+import { ELEMENT_LIMIT, summarizeSelection, withWholeTables } from "./selection-summary.ts";
 
 await test("summarizeSelection: says when nothing is selected", () => {
 	assert.deepStrictEqual(summarizeSelection([]), { kind: "EMPTY" });
@@ -86,4 +86,22 @@ await test("summarizeSelection: counts the children of a section whose contents 
 		notCaptured: 0,
 		hidden: 2,
 	});
+});
+
+await test("withWholeTables: a selected cell stands for its whole table, read once and in the cell's place", () => {
+	const table = { id: "5:1", type: "TABLE" };
+	const note = { id: "5:2", type: "STICKY" };
+	const cell = (id: string) => ({ id, type: "TABLE_CELL", table });
+	const tableOf = (node: { id: string; type: string; table?: typeof table }) => node.table;
+	assert.deepStrictEqual(withWholeTables([cell("5:1;0;0")], tableOf), [table]);
+	assert.deepStrictEqual(
+		withWholeTables([note, cell("5:1;0;0"), cell("5:1;1;2"), table], tableOf),
+		[note, table],
+	);
+	const orphan = { id: "6:1", type: "TABLE_CELL" };
+	assert.deepStrictEqual(
+		withWholeTables([orphan], tableOf),
+		[orphan],
+		"a cell without its table stays as it is",
+	);
 });

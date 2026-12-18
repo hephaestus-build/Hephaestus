@@ -34,6 +34,20 @@ const READ: ReadonlySet<string> = new Set([
 // Not read, so counted as not captured: images, media, embeds, stamps, widgets, and vector art or freehand drawing
 // (`VECTOR`, `HIGHLIGHT`), which yield no element (PLUGIN-DESIGN § 3).
 
+/**
+ * The selection that Hephaestus reads: a selected table cell stands for its whole table, which is read once and in the
+ * cell's place. Figma selects a cell as a node of its own, and the capture reads a table only whole.
+ */
+export function withWholeTables<T extends { readonly id: string; readonly type: string }>(
+	selection: readonly T[],
+	tableOf: (cell: T) => T | undefined,
+): T[] {
+	const read = selection.map((node) =>
+		node.type === "TABLE_CELL" ? (tableOf(node) ?? node) : node,
+	);
+	return read.filter((node, index) => read.findIndex(({ id }) => id === node.id) === index);
+}
+
 /** The January limit on elements in one version (CONTRACT § 3). */
 export const ELEMENT_LIMIT = 5000;
 

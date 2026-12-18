@@ -106,7 +106,8 @@ function panel(state: State, dark = false) {
 	}
 	if (state === "ready" || state === "versions" || state === "relaunch") {
 		byId("preview", HTMLElement, root).hidden = false;
-		byId("preview-heading", HTMLElement, root).textContent = "Bike share · 6 columns · 3 notes";
+		byId("preview-heading", HTMLElement, root).textContent =
+			"Bike share · Table, 4 rows × 7 columns · 3 notes";
 		byId("preview-status", HTMLElement, root).textContent = "32 items included.";
 		showSamples(root, ["Find a bike", "Ride to work", "Report a fault"]);
 		showHeaders(root, [{ included: true, headers: { row: true, column: true } }]);
