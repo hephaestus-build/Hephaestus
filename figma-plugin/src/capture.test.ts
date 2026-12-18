@@ -404,6 +404,20 @@ await test("captureSelection: leaves out and counts a node that Figma cannot giv
 	]);
 });
 
+await test("captureSelection: counts a table that Figma cannot give once, not also the cells left out of it", () => {
+	const table: CaptureNode = {
+		...grid("8:9"),
+		cellAt: () => {
+			throw new Error("in cellAt: Expected node, got undefined");
+		},
+	};
+	const document = captureSelection([table], { excluded: new Set([cellId("8:9", 0, 0)]) });
+	assert.deepStrictEqual(document.elements, []);
+	assert.deepStrictEqual(document.limitations, [
+		{ code: "NOT_CAPTURED", count: 1, nodeTypes: { TABLE: 1 } },
+	]);
+});
+
 await test("captureSelection: places no note over two tables, a left-out cell, a table without sizes or a turned or mirrored table", () => {
 	const unsized: CaptureNode = {
 		...grid("9:3", 1000),
