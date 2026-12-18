@@ -72,6 +72,10 @@ function pathConsumer(file: string) {
 	);
 }
 
+function matchesSourceGlob(file: string, pattern: string) {
+	return matchesGlob(file, pattern.endsWith("/") ? `${pattern}**` : pattern);
+}
+
 // A globstar can also match a nested package. Preserve the exact set on both
 // sides of a split, including siblings that did not move.
 function globTargets(paths: Sources, token: string, glob: string, input: string[]) {
@@ -80,16 +84,14 @@ function globTargets(paths: Sources, token: string, glob: string, input: string[
 	const suffix = glob.slice(prefix.length + root.length);
 	const targets = new Set<string>();
 	const selection: { destination: string; selected: boolean }[] = [];
-	const matches = (file: string, pattern: string) =>
-		matchesGlob(file, pattern.endsWith("/") ? pattern + "**" : pattern);
 	for (const [from, to] of paths) {
-		const kind = input.find((dir) => from.startsWith(dir + "/"));
-		if (!kind) {
+		const kind = input.find((dir) => from.startsWith(`${dir}/`));
+		if (kind === undefined) {
 			continue;
 		}
 		const path = from.slice(kind.length + 1);
 		const destination = to.slice(kind.length + 1);
-		const selected = matches(path, glob);
+		const selected = matchesSourceGlob(path, glob);
 		selection.push({ destination, selected });
 		if (!selected) {
 			continue;
@@ -109,11 +111,42 @@ function globTargets(paths: Sources, token: string, glob: string, input: string[
 	}
 	const patterns = [...targets].toSorted();
 	for (const { destination, selected } of selection) {
-		if (selected !== patterns.some((item) => matches(destination, item))) {
+		if (selected !== patterns.some((item) => matchesSourceGlob(destination, item))) {
 			return [];
 		}
 	}
 	return patterns.map((pattern) => token.slice(0, -glob.length) + pattern);
+}
+
+function relativeDestinations(
+	paths: Sources,
+	token: string,
+	glob: string,
+	input: string[],
+	roots: Set<string>,
+) {
+	const segments = glob.split("/");
+	for (const part of segments) {
+		if (
+			part.startsWith("{") &&
+			part
+				.slice(1, -1)
+				.split(",")
+				.some((name) => roots.has(name))
+		) {
+			return [];
+		}
+	}
+	const start = segments.findIndex(
+		(part, index) =>
+			roots.has(part) &&
+			(index === 0 || ["**", "java", "hephaestus"].includes(segments[index - 1] ?? "")),
+	);
+	if (start === -1) {
+		return;
+	}
+	const offset = segments[start - 1] === "**" ? start - 1 : start;
+	return globTargets(paths, token, segments.slice(offset).join("/"), input);
 }
 
 function destinations(paths: Sources, match: RegExpExecArray, direct: boolean, roots: Set<string>) {
@@ -123,28 +156,7 @@ function destinations(paths: Sources, match: RegExpExecArray, direct: boolean, r
 	const input = scope === "main" || scope === "test" ? [scope] : ["main", "test"];
 	const glob = match.groups?.glob;
 	if (glob !== undefined) {
-		const segments = glob.split("/");
-		for (const part of segments) {
-			if (
-				part.startsWith("{") &&
-				part
-					.slice(1, -1)
-					.split(",")
-					.some((name) => roots.has(name))
-			) {
-				return [];
-			}
-		}
-		const start = segments.findIndex(
-			(part, index) =>
-				roots.has(part) &&
-				(index === 0 || ["**", "java", "hephaestus"].includes(segments[index - 1] ?? "")),
-		);
-		if (start === -1) {
-			return;
-		}
-		const offset = segments[start - 1] === "**" ? start - 1 : start;
-		return globTargets(paths, token, segments.slice(offset).join("/"), input);
+		return relativeDestinations(paths, token, glob, input, roots);
 	}
 	const exact = path.endsWith(".java") && !path.includes("*");
 	const dir = exact
@@ -184,6 +196,22 @@ function destinations(paths: Sources, match: RegExpExecArray, direct: boolean, r
 	);
 }
 
+// A bare directory in prose or an archive command can name resources.
+function isResourcePath(file: string, source: string, match: RegExpExecArray) {
+	const token = match[0];
+	return (
+		match.groups?.glob === token &&
+		!token.includes("**/") &&
+		!token.endsWith(".java") &&
+		(file.startsWith("docs/") ||
+			file.endsWith(".java") ||
+			(file === "scripts/sandbox-security.ts" &&
+				source.slice(0, match.index).endsWith('output("unzip", ["-q", archive, "')) ||
+			(file === ".github/workflows/release.yml" &&
+				source.slice(0, match.index).endsWith(`"\${EXTENSION_PACKAGE}.sigstore.json" `)))
+	);
+}
+
 function pathReferences(
 	paths: Sources,
 	file: string,
@@ -198,18 +226,7 @@ function pathReferences(
 		source.includes("Files.list(PROVIDERS_DIR)");
 	for (const match of source.matchAll(sourcePath)) {
 		const token = match[0];
-		// A bare directory in prose or an archive command can name resources.
-		if (
-			match.groups?.glob === token &&
-			!token.includes("**/") &&
-			!token.endsWith(".java") &&
-			(file.startsWith("docs/") ||
-				file.endsWith(".java") ||
-				(file === "scripts/sandbox-security.ts" &&
-					source.slice(0, match.index).endsWith('output("unzip", ["-q", archive, "')) ||
-				(file === ".github/workflows/release.yml" &&
-					source.slice(0, match.index).endsWith('"${EXTENSION_PACKAGE}.sigstore.json" ')))
-		) {
+		if (isResourcePath(file, source, match)) {
 			continue;
 		}
 		const replacements = destinations(paths, match, direct, roots);

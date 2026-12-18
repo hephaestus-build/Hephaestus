@@ -181,7 +181,7 @@ void test("both CI filters still qualify every sandbox and gateway source after 
 			assert.ok(target.startsWith(`${main}agentruns/${branch}/`), target);
 			for (const name of ["kubernetes", "sandbox-qualification"]) {
 				assert.ok(
-					filters[name]?.some((glob) => path.posix.matchesGlob(target, glob)),
+					filters[name]?.some((glob) => path.posix.matchesGlob(target, glob)) === true,
 					`${name}: ${target}`,
 				);
 			}
@@ -204,7 +204,7 @@ void test("a relative filter follows each branch of a split and the proof requir
 		after.set(to, (files.get(from) ?? "").replace(packageName(from), packageName(to)));
 	}
 	const projected = move.names.edits.get(workflow)?.get(line);
-	assert.ok(projected);
+	assert.ok(projected !== undefined && projected !== "");
 	const lines = projected.split("\n");
 	assert.equal(lines.length, 3);
 	for (const target of move.paths.values()) {

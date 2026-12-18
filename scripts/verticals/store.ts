@@ -67,9 +67,13 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 	const tables = new Map<string, Set<string>>();
 	// Tables without a JPA type keep the owner assigned by the architecture test.
 	const manual = javaCode(files.get(`${testRoot}architecture/TableOwners.java`) ?? "");
-	const native = /\bNATIVE_TABLES\s*=\s*Map\.of\(([^)]*)\)/u.exec(manual)?.[1] ?? "";
+	const native =
+		/\bNATIVE_TABLES\s*=\s*Map\.of\((?<entries>[^)]*)\)/u.exec(manual)?.groups?.entries ?? "";
 	const nativeTables = new Map(
-		[...native.matchAll(/"(\w+)"\s*,\s*"([\w.]+)"/gu)].map(([, name, module]) => [name, module]),
+		[...native.matchAll(/"(?<table>\w+)"\s*,\s*"(?<owner>[\w.]+)"/gu)].map(([, name, module]) => [
+			name,
+			module,
+		]),
 	);
 	for (const [file, source] of files) {
 		if (!file.startsWith(main)) {

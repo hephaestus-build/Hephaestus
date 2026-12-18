@@ -255,7 +255,7 @@ export function inventory(files: Sources, move: Move) {
 		const index = code.indexOf(declaration + value);
 		const source = code.replaceAll(javaTokens, " ");
 		const verified =
-			index >= 0 &&
+			index !== -1 &&
 			(type === grant
 				? grantAttribute(source)
 				: source.includes("request.attribute(CHALLENGE)") &&
