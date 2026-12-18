@@ -312,6 +312,8 @@ export function createScrollAnchor(
 				placed = false;
 				anchored = null;
 				reference = null;
+				startCount = 0;
+				pendingJump = null;
 			};
 		},
 		leaveAnchor,

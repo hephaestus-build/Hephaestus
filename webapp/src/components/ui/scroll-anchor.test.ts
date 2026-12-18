@@ -91,8 +91,9 @@ describe("messageLog", () => {
 		}
 	});
 
-	it("places the opening view again when the list binds again", () => {
-		const { view, viewport } = mountLog();
+	it("places the opening view and asks for the start again when the list binds again", () => {
+		const onStart = vi.fn();
+		const { view, viewport } = mountLog({ scrollArea: scrollArea({ atStart: true }), onStart });
 		try {
 			const scrolls = scrollsOf(viewport);
 			rowOf(view, "b");
@@ -102,6 +103,7 @@ describe("messageLog", () => {
 			view.api.bindLog(list)();
 			const opening = { top: 300 - 64, behavior: "instant" };
 			expect(scrolls).toStrictEqual([opening, opening]);
+			expect(onStart).toHaveBeenCalledTimes(2);
 		} finally {
 			view.unmount();
 		}

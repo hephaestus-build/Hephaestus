@@ -472,31 +472,41 @@ export const ScrollsToAMessageThatArrivesLater = meta.story({
 });
 
 function ListMountsAgain() {
-	const [shown, setShown] = useState(true);
+	const [list, setList] = useState<"short" | "hidden" | "long">("short");
 	return (
 		<div className="flex h-full flex-col">
-			<Button variant="outline" onClick={() => setShown(!shown)}>
-				{shown ? "Hide" : "Show"}
-			</Button>
-			<div className="min-h-0 flex-1">
-				<MessageScrollerProvider anchorPeek={PEEK}>
+			<MessageScrollerProvider anchorPeek={PEEK}>
+				<div className="flex gap-2">
+					<JumpToRow />
+					<Button variant="outline" onClick={() => setList("hidden")}>
+						Hide
+					</Button>
+					<Button variant="outline" onClick={() => setList("long")}>
+						Show
+					</Button>
+				</div>
+				<div className="min-h-0 flex-1">
 					<MessageScroller>
 						<MessageScrollerViewport aria-label="Messages">
-							{shown && <Rows rows={rowsOf(30)} />}
+							{list !== "hidden" && <Rows rows={rowsOf(list === "short" ? 8 : 30)} />}
 						</MessageScrollerViewport>
 					</MessageScroller>
-				</MessageScrollerProvider>
-			</div>
+				</div>
+			</MessageScrollerProvider>
 		</div>
 	);
 }
 
-/** A list that mounts again under the same scroller binds again, and opens at the last anchor like a new one. */
+/**
+ * A list that mounts again under the same scroller opens at the last anchor like a new one. A jump
+ * that still waited for its row in the old list does not move the new one.
+ */
 export const OpensAgainWhenTheListMountsAgain = meta.story({
 	render: () => <ListMountsAgain />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		await viewHeldStill(viewport);
+		await userEvent.click(canvas.getByRole("button", { name: "Go to 10" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Hide" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Show" }));
 		const anchor = await canvas.findByText("Message m 24");
