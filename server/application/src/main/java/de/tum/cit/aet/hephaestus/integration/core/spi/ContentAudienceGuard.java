@@ -18,8 +18,9 @@ import java.util.UUID;
  * It does not read the cited sources, which the caller checks at each read. A reader that finds no implementation
  * refuses.
  *
- * <p>Two methods answer whatever the team mentoring setting, each for one person's control over their own data:
- * {@link #inAudienceForOwnWords} and {@link #addressedInOwnExport}. No read of team content asks either.
+ * <p>One method answers whatever the team mentoring setting, for a member's control over their own words:
+ * {@link #inAudienceForOwnWords}. No read of team content asks it. The person's own export never reads this port: it
+ * holds what was addressed to the person whatever the setting.
  */
 public interface ContentAudienceGuard {
     /**
@@ -53,12 +54,4 @@ public interface ContentAudienceGuard {
      * theirs while team mentoring is off too. It reads no content.
      */
     boolean inAudienceForOwnWords(long workspaceId, UUID reviewId, long accountId);
-
-    /**
-     * The exception to the membership checks, for the person's own export only: the observations among
-     * {@code resultIds} that a team review addressed to the account, from every membership, also after a leave or a
-     * rejoin, and whatever the team mentoring setting. It holds no observation about another member and none about the
-     * whole team.
-     */
-    Set<UUID> addressedInOwnExport(long workspaceId, Collection<UUID> resultIds, long accountId);
 }

@@ -26280,7 +26280,7 @@ export type GetReviewFileCoverageData = {
 
 export type GetReviewFileCoverageErrors = {
 	/**
-	 * No review that the reader may read
+	 * No review that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -27551,7 +27551,7 @@ export type GetTeamReviewData = {
 
 export type GetTeamReviewErrors = {
 	/**
-	 * No review that the reader may read
+	 * No review that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -27590,7 +27590,7 @@ export type CompareTeamReviewData = {
 
 export type CompareTeamReviewErrors = {
 	/**
-	 * No review that the reader may read
+	 * No review that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -27633,7 +27633,7 @@ export type GetTeamDiscussionData = {
 
 export type GetTeamDiscussionErrors = {
 	/**
-	 * No review that the reader may read
+	 * No review that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -27677,7 +27677,7 @@ export type AskTeamQuestionErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * No review whose discussion you may ask in: you are not a current member of its team, its submitted version has ended, it has no discussion, the request key belongs to another question, or Hephaestus answers no team questions on this server
+	 * No review whose discussion you may ask in: you are not a current member of its team, team mentoring is off in the workspace, its submitted version has ended, it has no discussion, the request key belongs to another question, or Hephaestus answers no team questions on this server
 	 */
 	404: ProblemDetail;
 	/**
@@ -27769,7 +27769,7 @@ export type ListTeamReviewResultsData = {
 
 export type ListTeamReviewResultsErrors = {
 	/**
-	 * No review that the reader may read
+	 * No review that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -28402,7 +28402,7 @@ export type GetTeamProjectData = {
 
 export type GetTeamProjectErrors = {
 	/**
-	 * No team project that the reader may read
+	 * No team project that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -28490,7 +28490,7 @@ export type ListTeamDecisionsData = {
 
 export type ListTeamDecisionsErrors = {
 	/**
-	 * No team project, or no problem, that you may read
+	 * No team project, or no problem, that you may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -28581,7 +28581,7 @@ export type ListTeamReviewsData = {
 
 export type ListTeamReviewsErrors = {
 	/**
-	 * No team project that the reader may read
+	 * No team project that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**
@@ -28677,7 +28677,7 @@ export type GetTeamReviewFileCoverageData = {
 
 export type GetTeamReviewFileCoverageErrors = {
 	/**
-	 * No review of this team project that the reader may read
+	 * No review of this team project that the reader may read, or team mentoring is off in the workspace
 	 */
 	404: ProblemDetail;
 	/**

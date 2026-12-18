@@ -18084,7 +18084,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review that the reader may read
+          description: "No review that the reader may read, or team mentoring is off\
+            \ in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -19614,7 +19615,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review that the reader may read
+          description: "No review that the reader may read, or team mentoring is off\
+            \ in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -19664,7 +19666,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review that the reader may read
+          description: "No review that the reader may read, or team mentoring is off\
+            \ in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -19730,7 +19733,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review that the reader may read
+          description: "No review that the reader may read, or team mentoring is off\
+            \ in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -19794,9 +19798,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "No review whose discussion you may ask in: you are not a current\
-            \ member of its team, its submitted version has ended, it has no discussion,\
-            \ the request key belongs to another question, or Hephaestus answers no\
-            \ team questions on this server"
+            \ member of its team, team mentoring is off in the workspace, its submitted\
+            \ version has ended, it has no discussion, the request key belongs to\
+            \ another question, or Hephaestus answers no team questions on this server"
         "429":
           content:
             application/problem+json:
@@ -19926,7 +19930,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review that the reader may read
+          description: "No review that the reader may read, or team mentoring is off\
+            \ in the workspace"
         "410":
           content:
             application/problem+json:
@@ -20644,7 +20649,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No team project that the reader may read
+          description: "No team project that the reader may read, or team mentoring\
+            \ is off in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -20760,7 +20766,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "No team project, or no problem, that you may read"
+          description: "No team project, or no problem, that you may read, or team\
+            \ mentoring is off in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -20895,7 +20902,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No team project that the reader may read
+          description: "No team project that the reader may read, or team mentoring\
+            \ is off in the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -21040,7 +21048,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review of this team project that the reader may read
+          description: "No review of this team project that the reader may read, or\
+            \ team mentoring is off in the workspace"
         "4XX":
           content:
             application/problem+json:

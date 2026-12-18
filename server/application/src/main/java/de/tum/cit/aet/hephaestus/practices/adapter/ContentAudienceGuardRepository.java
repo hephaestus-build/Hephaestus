@@ -41,15 +41,4 @@ interface ContentAudienceGuardRepository extends Repository<Review, UUID> {
             @Param("workspaceId") long workspaceId,
             @Param("resultIds") Collection<UUID> resultIds,
             @Param("audience") ReviewAudience audience);
-
-    @Query("""
-        SELECT s.id FROM Result s JOIN Review r ON r.id = s.reviewId AND r.workspaceId = s.workspaceId
-        WHERE s.workspaceId = :workspaceId AND s.id IN :resultIds AND r.audience = :audience
-          AND s.developerId = :accountId
-        """)
-    List<UUID> findTeamObservationsAddressedTo(
-            @Param("workspaceId") long workspaceId,
-            @Param("resultIds") Collection<UUID> resultIds,
-            @Param("accountId") long accountId,
-            @Param("audience") ReviewAudience audience);
 }

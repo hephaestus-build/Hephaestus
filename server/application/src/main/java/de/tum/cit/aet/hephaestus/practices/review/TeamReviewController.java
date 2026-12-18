@@ -57,7 +57,7 @@ public class TeamReviewController {
     @ApiResponse(responseCode = "200", description = "A page of the team's reviews")
     @ApiResponse(
             responseCode = "404",
-            description = "No team project that the reader may read",
+            description = "No team project that the reader may read, or team mentoring is off in the workspace",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -131,7 +131,7 @@ public class TeamReviewController {
     @ApiResponse(responseCode = "200", description = "The review")
     @ApiResponse(
             responseCode = "404",
-            description = "No review that the reader may read",
+            description = "No review that the reader may read, or team mentoring is off in the workspace",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

@@ -65,13 +65,6 @@ class ContentAudienceGuardAdapter implements ContentAudienceGuard {
                 .isPresent();
     }
 
-    @Override
-    public Set<UUID> addressedInOwnExport(long workspaceId, Collection<UUID> resultIds, long accountId) {
-        if (resultIds.isEmpty()) return Set.of();
-        return Set.copyOf(reviews.findTeamObservationsAddressedTo(
-                workspaceId, Set.copyOf(resultIds), accountId, ReviewAudience.TEAM));
-    }
-
     private boolean inTeam(long workspaceId, UUID teamId, long accountId) {
         return workspaceMembers.isActiveMember(workspaceId, accountId)
                 && teams.isCurrentMember(workspaceId, teamId, accountId);

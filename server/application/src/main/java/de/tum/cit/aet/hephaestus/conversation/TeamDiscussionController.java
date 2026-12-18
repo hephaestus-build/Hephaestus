@@ -63,7 +63,7 @@ public class TeamDiscussionController {
     @ApiResponse(responseCode = "200", description = "A page of the discussion")
     @ApiResponse(
             responseCode = "404",
-            description = "No review that the reader may read",
+            description = "No review that the reader may read, or team mentoring is off in the workspace",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -95,9 +95,10 @@ public class TeamDiscussionController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "No review whose discussion you may ask in: you are not a current member of its team, its"
-                    + " submitted version has ended, it has no discussion, the request key belongs to another"
-                    + " question, or Hephaestus answers no team questions on this server",
+            description = "No review whose discussion you may ask in: you are not a current member of its team, team"
+                    + " mentoring is off in the workspace, its submitted version has ended, it has no discussion, the"
+                    + " request key belongs to another question, or Hephaestus answers no team questions on this"
+                    + " server",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
