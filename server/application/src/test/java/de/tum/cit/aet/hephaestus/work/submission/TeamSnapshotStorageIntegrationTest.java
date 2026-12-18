@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -148,7 +149,7 @@ class TeamSnapshotStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNeverChangeASnapshotButForTheRemovalOfItsLiveLink() {
+    void shouldNeverChangeASnapshotButForTheRemovalOfItsLiveLinkOrSourceKey() {
         UUID version = submitted(student);
 
         for (String change : List.of(
@@ -170,6 +171,76 @@ class TeamSnapshotStorageIntegrationTest extends BaseIntegrationTest {
                         "SELECT count(*) FROM team_snapshot WHERE version_id = ? AND live_link IS NULL"
                                 + " AND workspace_id = " + workspace(),
                         version))
+                .isOne();
+    }
+
+    @Test
+    void shouldKeepTheSourceKeyOfASnapshotUntilItIsRemovedForGood() {
+        UUID key = UUID.randomUUID();
+        UUID version = submitted(student, key);
+
+        for (String change :
+                List.of("source_key = gen_random_uuid()", "source_key = gen_random_uuid(), live_link = NULL")) {
+            assertThatThrownBy(() -> change(version, change))
+                    .as(change)
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+        change(version, "source_key = '" + key + "'");
+        assertThat(sourceKey(version)).isEqualTo(key);
+
+        change(version, "source_key = NULL");
+
+        assertThat(sourceKey(version)).isNull();
+        assertThatThrownBy(() -> change(version, "source_key = '" + key + "'"))
+                .as("a removed key does not come back")
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void shouldNotLetAnotherWorkspaceChangeOrTakeASourceKey() {
+        UUID key = UUID.randomUUID();
+        UUID version = submitted(student, key);
+        long other = Objects.requireNonNull(workspaces
+                .save(WorkspaceTestFixtures.activeWorkspace(
+                        "other-" + UUID.randomUUID().toString().substring(0, 8)))
+                .getId());
+
+        for (String value : List.of("NULL", "gen_random_uuid()")) {
+            assertThat(jdbc.update(
+                            "UPDATE team_snapshot SET source_key = " + value
+                                    + " WHERE source_key = ? AND workspace_id = ?",
+                            key,
+                            other))
+                    .as(value)
+                    .isZero();
+        }
+        for (String change : List.of("workspace_id = " + other, "workspace_id = " + other + ", source_key = NULL")) {
+            assertThatThrownBy(() -> change(version, change))
+                    .as(change)
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+
+        assertThat(sourceKey(version)).isEqualTo(key);
+    }
+
+    @Test
+    void shouldDeleteTheSourceKeyWithItsVersionAndKeepItWhenTheSubmitterIsErased() {
+        UUID endedKey = UUID.randomUUID();
+        UUID keptKey = UUID.randomUUID();
+        UUID ended = submitted(student, endedKey);
+        UUID kept = submitted(student, keptKey);
+
+        end(ended, "WITHDRAWN");
+        personData.eraseForAccount(student);
+
+        String holders = "SELECT count(*) FROM team_snapshot WHERE source_key = ? AND workspace_id = " + workspace();
+        assertThat(count(holders, endedKey)).isZero();
+        assertThat(sourceKey(kept)).isEqualTo(keptKey);
+        assertThat(count(
+                        "SELECT count(*) FROM team_item_version WHERE id = ? AND submitted_by IS NULL"
+                                + " AND workspace_id = " + workspace(),
+                        kept))
+                .as("nothing links the key to the erased person")
                 .isOne();
     }
 
@@ -235,6 +306,21 @@ class TeamSnapshotStorageIntegrationTest extends BaseIntegrationTest {
             snapshot(version, Map.of());
             return version;
         }));
+    }
+
+    private UUID submitted(long account, UUID sourceKey) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            UUID version = version(account);
+            snapshot(version, Map.of("source_key", "'" + sourceKey + "'"));
+            return version;
+        }));
+    }
+
+    private @Nullable UUID sourceKey(UUID version) {
+        return jdbc.queryForObject(
+                "SELECT source_key FROM team_snapshot WHERE version_id = ? AND workspace_id = " + workspace(),
+                UUID.class,
+                version);
     }
 
     private UUID version(long account) {
