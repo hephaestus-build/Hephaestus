@@ -48,7 +48,7 @@ import {
 import { assessmentCacheExtension } from "./pi-assessment-cache.ts";
 import { CHANGE_ROOT, pinnedCheckout, readChange, safeRepositoryPath } from "./pi-change.ts";
 import { type DiagnosticValue, diagnose, errorKind, ms } from "./pi-diagnostics.ts";
-import { errorText, HostCheckError } from "./pi-error-text.ts";
+import { errorText, HostCheckError, type VerificationStep } from "./pi-error-text.ts";
 import { waitForGateway } from "./pi-gateway-wait.ts";
 import {
 	type ModelWait,
@@ -123,7 +123,6 @@ import {
 import { resultToolSchemas } from "./pi-result-schema.ts";
 import {
 	buildResultTools,
-	type VerificationStep,
 	asRefusal,
 	VerificationTimeoutError,
 	verificationFailure,

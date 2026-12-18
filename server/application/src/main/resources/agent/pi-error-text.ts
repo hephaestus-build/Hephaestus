@@ -1,5 +1,3 @@
-import type { VerificationStep } from "./pi-result-tools.ts";
-
 /**
  * `catch` binds `unknown`, and every diagnostic in the runners wants a line. A rejected SDK promise
  * is often a message-carrying object rather than an Error, so reading `.message` off both is what
@@ -14,6 +12,9 @@ export function errorText(e: unknown): string {
 	}
 	return String(e);
 }
+
+/** The steps of a result check that read the host's files. The sandbox driver loads this module, so it imports none. */
+export type VerificationStep = "verify_citation" | "prove_searches";
 
 /** A verification step that the host could not run, such as a read of a captured file. It says nothing about the result. */
 export class HostCheckError extends Error {

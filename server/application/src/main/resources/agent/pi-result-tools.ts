@@ -1,6 +1,6 @@
 import { defineTool, type AgentToolResult } from "@earendil-works/pi-coding-agent";
 
-import { errorText, HostCheckError } from "./pi-error-text.ts";
+import { errorText, HostCheckError, type VerificationStep } from "./pi-error-text.ts";
 import type { ProblemDrafts } from "./pi-problem-drafts.ts";
 import { RefusalError } from "./pi-result-normalize.ts";
 import { resultToolSchemas } from "./pi-result-schema.ts";
@@ -20,8 +20,6 @@ export const RESULT_TOOL_NAMES = [
 	"read_problem",
 	"submit_result",
 ];
-
-export type VerificationStep = "verify_citation" | "prove_searches";
 
 export class VerificationTimeoutError extends Error {
 	override name = "VerificationTimeoutError";
