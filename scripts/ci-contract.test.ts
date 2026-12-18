@@ -411,8 +411,15 @@ void describe("ci-contract: tooling", () => {
 			checks: "write",
 		});
 		assert.doesNotMatch(stories, /CHROMATIC|chromaui|createCommitStatus|preview-comment/u);
-		// The affected story check diffs a pull request from HEAD^1. The event's base.sha can be older.
-		assert.doesNotMatch(stories, /pull_request\.base\.sha/u);
+		// The affected story check diffs a pull request from HEAD^1. Its base.sha can be older, and its `before` is
+		// the previous head of the branch.
+		assert.equal(
+			namedStep(quality, ["jobs", "webapp-stories"], "Check affected story renders").getIn([
+				"env",
+				"BASE_SHA",
+			]),
+			`\${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || '' }}`,
+		);
 		assert.equal(quality.getIn(["on", "workflow_call", "secrets"]), undefined);
 
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
