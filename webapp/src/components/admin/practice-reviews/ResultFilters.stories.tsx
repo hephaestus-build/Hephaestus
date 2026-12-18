@@ -74,7 +74,7 @@ export const FilteredCountReadsDifferently = meta.story({
 export const ReportsAChosenSeverity = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Severity" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Severity" }));
 		const listbox = await screen.findByRole("listbox", { name: "Severity options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /Major/u }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ severity: ["MAJOR"] });
@@ -121,8 +121,8 @@ export const WhileTheCatalogueLoads = meta.story({
 		practices: { options: [], loading: true, isError: false },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Group" })).toBeDisabled();
-		await expect(canvas.getByRole("button", { name: "Practice" })).toBeDisabled();
+		await expect(canvas.getByRole("combobox", { name: "Group" })).toBeDisabled();
+		await expect(canvas.getByRole("combobox", { name: "Practice" })).toBeDisabled();
 	},
 });
 
@@ -132,7 +132,7 @@ export const TheCatalogueCouldNotBeLoaded = meta.story({
 		practices: { options: [], loading: false, isError: true },
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Group" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Group" }));
 		await screen.findByText("We could not load groups");
 	},
 });
@@ -157,8 +157,8 @@ export const UnassessedStatuses = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("button", { name: /^Outcome/u })).toHaveAccessibleName(
-			"Outcome Does not apply Could not determine",
+		await expect(canvas.getByRole("combobox", { name: "Outcome" })).toHaveTextContent(
+			/Does not apply\s*Could not determine/u,
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
 		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
@@ -167,7 +167,7 @@ export const UnassessedStatuses = meta.story({
 
 export const ReportsAChosenOutcome = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Outcome" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Outcome" }));
 		const listbox = await screen.findByRole("listbox", { name: "Outcome options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /Not met/u }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ outcome: ["NOT_MET"] });
@@ -237,7 +237,7 @@ export const NoDisagreementFacet = meta.story({
 export const SetFacetShowsItsValue = meta.story({
 	args: { search: { ...UNFILTERED, severity: ["MAJOR"] }, total: 2 },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: /Severity/u })).toHaveTextContent("Major");
+		await expect(canvas.getByRole("combobox", { name: "Severity" })).toHaveTextContent("Major");
 	},
 });
 
@@ -275,7 +275,7 @@ export const ScopeCarriedFromAnotherTab = meta.story({
 export const AGroupNarrowsThePractices = meta.story({
 	args: { search: { ...UNFILTERED, groupSlug: [practiceGroups[0]?.slug ?? ""] } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Practice" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
 		const listbox = await screen.findByRole("listbox", { name: "Practice options" });
 		const offered = await within(listbox).findAllByRole("option");
 		const inGroup = workspacePractices.filter(
@@ -295,7 +295,7 @@ export const TurnedOffPracticesHidden = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Practice" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
 		const options = await screen.findByRole("listbox", { name: "Practice options" });
 		await expect(within(options).queryByRole("option", { name: /Thin controllers/u })).toBeNull();
 		const show = await screen.findByRole("switch", { name: /^Show turned-off practices/u });
@@ -316,7 +316,7 @@ export const ChosenTurnedOffPracticeStays = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Practice/u }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
 		const options = await screen.findByRole("listbox", { name: "Practice options" });
 		await within(options).findByRole("option", { name: /Thin controllers/u });
 	},
