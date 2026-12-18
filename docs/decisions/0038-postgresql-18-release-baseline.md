@@ -1,6 +1,6 @@
 # ADR 0038: PostgreSQL 18 is the only supported major version
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0189](0189-postgresql-19-is-the-release-baseline-and-the-operator-upgrades-a-bundled-cluster.md)
 
 ## Context
 

@@ -1,6 +1,6 @@
 # ADR 0189: PostgreSQL 19 is the release baseline, and the operator upgrades a bundled cluster
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-18
 **Authors:** Hephaestus maintainers
 **Supersedes:** [ADR 0038](0038-postgresql-18-release-baseline.md)
