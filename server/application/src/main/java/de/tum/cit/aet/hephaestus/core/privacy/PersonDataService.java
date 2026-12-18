@@ -66,7 +66,7 @@ public class PersonDataService implements AccountErasure {
     private final PersonDataRegistry registry;
     private final PersonDataRequestRepository requests;
     private final PersonDataErasureHold hold;
-    private final ErasureTokens issuedTokens;
+    private final AccountDeletion accounts;
     private final PlatformTransactionManager transactions;
     private final ObjectMapper mapper;
     private final JdbcTemplate jdbc;
@@ -280,13 +280,7 @@ public class PersonDataService implements AccountErasure {
                         HttpStatus.CONFLICT, "An erasure request already owns this account. Resume that request.");
         }
         hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed);
-        if (person.accountId() != null) {
-            jdbc.update(
-                    "UPDATE account SET status='DELETING',deleted_at=CURRENT_TIMESTAMP,version=version+1"
-                            + " WHERE id=? AND status<>'DELETED'",
-                    person.accountId());
-            issuedTokens.revokeForErasure(person.accountId());
-        }
+        if (person.accountId() != null) accounts.startErasure(person.accountId());
         r.startErasure(administratorId);
         if (unresolved != null) {
             r.fail(WAITING_FOR_ADMINISTRATOR);
@@ -378,15 +372,7 @@ public class PersonDataService implements AccountErasure {
         var request = tx.execute(status -> {
             var admitted = admitAccount(accountId);
             // A direct purge can admit an active account without going through the HTTP deletion admission.
-            if (admitted != null
-                    && jdbc.update(
-                                    "UPDATE account SET status='DELETING',"
-                                            + "deleted_at=COALESCE(deleted_at,CURRENT_TIMESTAMP),version=version+1"
-                                            + " WHERE id=? AND status NOT IN ('DELETING','DELETED')",
-                                    accountId)
-                            != 0) {
-                issuedTokens.revokeForErasure(accountId);
-            }
+            if (admitted != null) accounts.startErasureOnce(accountId);
             return admitted;
         });
         if (request == null) return;

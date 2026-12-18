@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.core.auth.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -119,7 +118,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     private PersonDataCopyFence copyFence;
 
     @Autowired
-    private IssuedJwtRepository tokens;
+    private AccountDeletion accountDeletion;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -719,7 +718,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 new PersonDataRegistry(List.of(new ErasureSteps(List.of(source, toolResults)))),
                 requests,
                 new PersonDataErasureHold(suppression, writeFence, copyFence),
-                tokens,
+                accountDeletion,
                 transactions,
                 mapper,
                 jdbc,

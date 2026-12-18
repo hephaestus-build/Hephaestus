@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.audit.AuditAccounts;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditActorRefDTO;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -12,12 +13,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -162,6 +165,31 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
                     + " FOR SHARE SKIP LOCKED",
             nativeQuery = true)
     Optional<Long> lockActiveAuthorityGeneration(@Param("id") long id);
+
+    /**
+     * An administrator's erasure: {@code DELETING} at the transaction time unless the account is deleted. The statement
+     * does not flush, so the privacy caller's pending writes keep their place in its lock order.
+     */
+    @Modifying
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
+    @Query(value = """
+            UPDATE account SET status = 'DELETING', deleted_at = CURRENT_TIMESTAMP, version = version + 1
+            WHERE id = :id AND status <> 'DELETED'
+            """, nativeQuery = true)
+    int startErasure(@Param("id") long id);
+
+    /**
+     * A direct purge or a restored erasure: {@code DELETING} unless the account is deleting or deleted, with an earlier
+     * deletion time kept. It does not flush, as {@link #startErasure} does not.
+     */
+    @Modifying
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
+    @Query(value = """
+            UPDATE account SET status = 'DELETING', deleted_at = COALESCE(deleted_at, CURRENT_TIMESTAMP),
+                version = version + 1
+            WHERE id = :id AND status NOT IN ('DELETING', 'DELETED')
+            """, nativeQuery = true)
+    int startErasureOnce(@Param("id") long id);
 
     /** Whether the account is active, without a lock: it tells a skipped row from a missing one. */
     @Query(value = "SELECT EXISTS (SELECT 1 FROM account WHERE id = :id AND status = 'ACTIVE')", nativeQuery = true)

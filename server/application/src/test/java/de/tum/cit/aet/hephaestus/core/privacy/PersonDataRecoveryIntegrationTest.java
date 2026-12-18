@@ -3087,7 +3087,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 journal),
                         beans.getBean(PersonDataWriteFence.class),
                         beans.getBean(PersonDataCopyFence.class)),
-                beans.getBean(IssuedJwtRepository.class),
+                beans.getBean(AccountDeletion.class),
                 beans.getBean(PlatformTransactionManager.class),
                 mapper,
                 jdbc,
@@ -3417,7 +3417,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 recoveryService,
                                 beans.getBean(PersonDataRequestRepository.class),
                                 jdbc,
-                                beans.getBean(IssuedJwtRepository.class),
+                                beans.getBean(AccountDeletion.class),
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class))) {
                             // The shared test database holds other tests' unfinished requests; a restore would not.
                             @Override
