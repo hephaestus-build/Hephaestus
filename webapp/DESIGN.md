@@ -105,7 +105,7 @@ Three rules keep the layers apart:
   It adds no keyboard handler, focus move, ARIA state or interactive role of its own.
   It writes no `role`, `aria-*` or `data-slot` on a UI SDK part: the part writes its own.
   Pass state through the part's props, and style the part from the `data-slot` that it renders.
-  The exception is a name: `aria-label` and `aria-labelledby` name a part, as UI SDK documents.
+  The exception is a name: `aria-label`, `aria-labelledby` and `aria-description` replace the name of a part, as UI SDK documents.
   Product code keeps the geometry, the words, the permissions and the business rules.
   When no UI SDK component fits, compose `@ui-sdk/core` behaviors with `definePrimitive`.
   Do not write the handlers by hand.

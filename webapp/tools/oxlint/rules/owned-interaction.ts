@@ -67,10 +67,11 @@ const INTERACTIVE_ROLES = new Set([
 ]);
 
 /**
- * A UI SDK part renders its own role, ARIA and `data-slot`. A name is the exception: the SDK names a part's root
- * with `aria-label` or a label part (`@ui-sdk/core` skill, agent-ready.md and create-component.md).
+ * A UI SDK part renders its own role, ARIA and `data-slot`. A name is the exception: a name you pass replaces the
+ * part's own (`@ui-sdk/react` docs, parts-and-composition.md). Spread props and a local name that shadows an
+ * import are not seen.
  */
-const PART_NAMES = new Set(["aria-label", "aria-labelledby"]);
+const PART_NAMES = new Set(["aria-label", "aria-labelledby", "aria-description"]);
 
 function writesPartAttribute(name: string): boolean {
 	return (

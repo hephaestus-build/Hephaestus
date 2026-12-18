@@ -51,9 +51,9 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 		}),
 		// Another file's entry does not apply here.
 		at("const g = 1;", { "src/components/other/Other.tsx": { focus: 1 } }),
-		// A UI SDK part is named with `aria-label` or `aria-labelledby` (the `@ui-sdk/core` skill, agent-ready.md).
+		// A name passed to a UI SDK part replaces its own (`@ui-sdk/react` docs, parts-and-composition.md).
 		at(
-			'import { Tabs } from "@ui-sdk/react/tabs";\nconst h = <Tabs.List aria-label="Sections" aria-labelledby={id} className="flex" />;',
+			'import { Tabs } from "@ui-sdk/react/tabs";\nconst h = <Tabs.List aria-label="Sections" aria-labelledby={id} aria-description="Practice areas" className="flex" />;',
 		),
 		// Our own elements and components keep their `data-slot`, roles and ARIA names.
 		at(
