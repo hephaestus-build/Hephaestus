@@ -15,12 +15,11 @@ export function personLabel(person: TeamProjectPerson): string {
 }
 
 /**
- * A team project as a workspace admin sees it: that it exists, its members and its counts. Never its messages,
- * decisions or versions.
+ * A team project as a workspace admin sees it: that it exists and its members. Never its messages, decisions or
+ * versions.
  */
 export interface TeamProjectRow {
 	id: string;
 	name: string;
 	members: readonly TeamProjectPerson[];
-	reviewCount: number;
 }

@@ -22,6 +22,7 @@ import {
 } from "../../../main/resources/agent/conversation-host-protocol.ts";
 import {
 	breakpointBeforeSituation,
+	CUT_OFF_STEER,
 	failureSummary,
 	httpTurnApi,
 	leaseLost,
@@ -83,6 +84,7 @@ interface FauxModule {
 		options?: { stopReason?: string; errorMessage?: string },
 	) => unknown;
 	fauxText: (text: string) => unknown;
+	fauxThinking: (thinking: string) => unknown;
 	fauxToolCall: (name: string, args: Record<string, unknown>) => unknown;
 }
 
@@ -651,85 +653,105 @@ void test("search_conversation asks the worker in the shape the worker binds", a
 	assert.deepEqual(worker.searched, [query]);
 });
 
-/** Whether a model request offered a tool, as its definition or as one Pi added in a system message. */
-function offers(request: FauxRequest | undefined, tool: string): boolean {
-	return JSON.stringify(request ?? null).includes(`"name":"${tool}"`);
-}
-
-void test("Hephaestus has read, bash and load_context only in a turn whose context says the worker serves them", async () => {
-	for (const contextFolder of [false, true]) {
-		const requests: FauxRequest[] = [];
-		const worker = fakeWorker({ ...contextOf([], "question"), contextFolder });
-		await runTurn(
-			worker,
-			fauxModels([
-				(context) => {
-					requests.push(context);
-					return faux.fauxAssistantMessage("answer");
-				},
-			]),
-		);
-		for (const tool of CONTEXT_FOLDER_TOOL_NAMES) {
-			assert.equal(offers(requests[0], tool), contextFolder, tool);
-		}
-		assert.ok(offers(requests[0], "search_conversation"));
-	}
-
-	// A worker that does not name the field serves no context folder.
-	const served: unknown = JSON.parse(
-		readFileSync(
-			new URL("conversation-turn-contract/context.response.json", import.meta.url),
-			"utf8",
-		),
-	);
-	assert.ok(isRecord(served));
-	const { contextFolder: _contextFolder, ...withoutFolder } = served;
-	const server = createServer((_request, response) => {
-		response.writeHead(200, { "content-type": "application/json" });
-		response.end(JSON.stringify(withoutFolder));
-	});
-	server.listen(0, "127.0.0.1");
-	await once(server, "listening");
-	try {
-		const address = server.address();
-		assert.ok(isRecord(address) && typeof address.port === "number");
-		const context = await httpTurnApi({
-			base: `http://127.0.0.1:${address.port}/turn/turn-1`,
-			headers: { Authorization: "Bearer token" },
-			label: "turn turn-1",
-			patience: new AbortController().signal,
-		}).context();
-		assert.equal(context.contextFolder, false);
-	} finally {
-		server.close();
-	}
-});
-
-void test("a turn without a context folder never reaches the worker for files and still ends with its answer", async () => {
-	const worker = fakeWorker({
-		...contextOf([], "Why is my pull request not met?"),
-		contextFolder: false,
-	});
+void test("a turn keeps its own reasoning for the model calls after its tool calls", async () => {
+	// The path that seeds a turn holds no earlier turn's reasoning (ConversationContextPathBuilder).
 	const requests: FauxRequest[] = [];
+	const worker = fakeWorker(contextOf([], "Is the release ready?"));
+
 	const end = await runTurn(
 		worker,
 		fauxModels([
+			() =>
+				faux.fauxAssistantMessage(
+					[
+						faux.fauxThinking("Weigh the release notes first."),
+						faux.fauxToolCall("search_conversation", { query: "release" }),
+					],
+					{ stopReason: "toolUse" },
+				),
 			(context) => {
 				requests.push(context);
-				return faux.fauxAssistantMessage([faux.fauxToolCall("read", { path: "INDEX.md" })], {
-					stopReason: "toolUse",
-				});
-			},
-			(context) => {
-				requests.push(context);
-				return faux.fauxAssistantMessage("I can't look at your pull requests right now.");
+				return faux.fauxAssistantMessage("The release is ready.");
 			},
 		]),
 	);
 
 	assert.equal(end.outcome, "DONE");
-	assert.equal(requests.length, 2);
-	assert.equal(worker.loads.length, 0);
+	assert.equal(requests.length, 1);
+	assert.ok(JSON.stringify(requests[0]).includes("Weigh the release notes first."));
+});
+
+/** Whether a model request offered a tool, as its definition or as one Pi added in a system message. */
+function offers(request: FauxRequest | undefined, tool: string): boolean {
+	return JSON.stringify(request ?? null).includes(`"name":"${tool}"`);
+}
+
+/** Every tool that a model request offered, sorted. A tool added later without an access rule shows up here. */
+function offered(request: FauxRequest | undefined): string[] {
+	const names = JSON.stringify(request ?? null).matchAll(/"name":"(?<name>[^"]+)"/gu);
+	return [...new Set(Array.from(names, (match) => match.groups?.name ?? ""))].toSorted((a, b) =>
+		a.localeCompare(b),
+	);
+}
+
+void test("a Slack turn offers only read, bash and conversation search and gets only the staged documents", async () => {
+	const files = {
+		"INDEX.md": "inputs/context/practice_catalog.json and inputs/context/workspace.json",
+		"FIELDS.md": "Workspace practices",
+		"inputs/context/practice_catalog.json": '{"practices":["small changes"]}',
+		"inputs/context/workspace.json": '{"workspace":{"slug":"test","displayName":"Test"}}',
+	};
+	const context = { ...contextOf([], "Which practices apply?"), loadContext: false };
+	const worker = fakeWorker(context, files);
+	const end = await runTurn(
+		worker,
+		fauxModels([
+			(request) => {
+				assert.deepEqual(offered(request), ["bash", "read", "search_conversation"]);
+				return faux.fauxAssistantMessage(
+					[
+						faux.fauxToolCall("read", { path: "inputs/context/practice_catalog.json" }),
+						faux.fauxToolCall("bash", { command: "find . -type f | sort" }),
+					],
+					{ stopReason: "toolUse" },
+				);
+			},
+			() => faux.fauxAssistantMessage("Keep changes small."),
+		]),
+	);
+	assert.equal(end.outcome, "DONE");
+	const [catalog, listing] = toolRuns(worker.appended);
+	assert.equal(catalog?.text, files["inputs/context/practice_catalog.json"]);
+	assert.equal(
+		listing?.text,
+		Object.keys(files)
+			.toSorted()
+			.map((name) => `./${name}\n`)
+			.join(""),
+	);
+	assert.deepEqual(worker.loads, []);
+});
+
+void test("an app turn offers folder tools, feedback links and conversation search", async () => {
+	const worker = fakeWorker(contextOf([], "question"));
+	const end = await runTurn(
+		worker,
+		fauxModels([
+			(request) => {
+				for (const tool of [
+					...CONTEXT_FOLDER_TOOL_NAMES,
+					"link_result",
+					"link_problem",
+					"show_feedback",
+					"search_conversation",
+				]) {
+					assert.ok(offers(request, tool), tool);
+				}
+				return faux.fauxAssistantMessage("answer");
+			},
+		]),
+	);
+	assert.equal(end.outcome, "DONE");
 });
 
 function contract(name: string): Record<string, unknown> {
@@ -2025,13 +2047,26 @@ void test("a stop before the session exists ends the turn stopped without a mode
 	assert.equal(calls, 0);
 });
 
-function completionChunk(delta: Record<string, unknown>, finish: string | null): string {
-	const chunk = { id: "c", object: "chat.completion.chunk", created: 1, model: "m" };
+function completionChunk(
+	delta: Record<string, unknown>,
+	finish: string | null,
+	usage?: Record<string, number>,
+): string {
+	const chunk = {
+		id: "c",
+		object: "chat.completion.chunk",
+		created: 1,
+		model: "m",
+		...(usage === undefined ? {} : { usage }),
+	};
 	return `data: ${JSON.stringify({ ...chunk, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
 }
 
+/** What the stand-in streams: an answer's text, or thinking that the output limit cuts off before any words. */
+type ProxyReply = string | { thinkingCutOff: string };
+
 /** An OpenAI-compatible endpoint standing in for the worker's LLM proxy. */
-async function fakeProxy(answer: (request: IncomingMessage, body: string) => Promise<string>) {
+async function fakeProxy(answer: (request: IncomingMessage, body: string) => Promise<ProxyReply>) {
 	const server = createServer((request, response) => {
 		// Another local process can probe a newly opened port. Only the provider call counts.
 		if (request.method !== "POST") {
@@ -2044,10 +2079,26 @@ async function fakeProxy(answer: (request: IncomingMessage, body: string) => Pro
 		});
 		request.on("end", () => {
 			void (async () => {
-				const text = await answer(request, body);
+				const reply = await answer(request, body);
 				response.writeHead(200, { "content-type": "text/event-stream" });
-				response.write(completionChunk({ role: "assistant", content: text }, null));
-				response.write(completionChunk({}, "stop"));
+				if (typeof reply === "string") {
+					response.write(completionChunk({ role: "assistant", content: reply }, null));
+					response.write(completionChunk({}, "stop"));
+				} else {
+					response.write(
+						completionChunk({ role: "assistant", reasoning_content: reply.thinkingCutOff }, null),
+					);
+					// The whole limit spent: Pi compacts and retries a cut below it itself (isRecoverableLength).
+					const { max_completion_tokens: completion, max_tokens: tokens } = parsedBody(body);
+					const limit = typeof completion === "number" ? completion : Number(tokens);
+					response.write(
+						completionChunk({}, "length", {
+							prompt_tokens: 1,
+							completion_tokens: limit,
+							total_tokens: 1 + limit,
+						}),
+					);
+				}
 				response.end("data: [DONE]\n\n");
 			})();
 		});
@@ -2097,6 +2148,88 @@ void test("a summary asks for thinking off through the standard control only, wi
 		assert.ok(answer);
 		assert.equal(answer.reasoning_effort, "high", "the answer keeps the configured effort");
 		assert.equal("chat_template_kwargs" in answer, false);
+	} finally {
+		proxy.close();
+	}
+});
+
+/** A request body that a stand-in proxy received, as an object. */
+function parsedBody(body: string): Record<string, unknown> {
+	const parsed: unknown = JSON.parse(body);
+	return isRecord(parsed) ? parsed : {};
+}
+
+void test("an answer cut off before any words gets one more call with thinking stopped, and only its answer is stored", async () => {
+	const bodies: Record<string, unknown>[] = [];
+	const proxy = await fakeProxy(async (_request, body) => {
+		bodies.push(parsedBody(body));
+		return bodies.length === 1
+			? { thinkingCutOff: "Let me weigh every file once more." }
+			: "The release is ready.";
+	});
+	try {
+		const context = contextOf([], "Is the release ready?");
+		context.model.reasoningEffort = "HIGH";
+		const worker = fakeWorker(context);
+		const end = await runTurn(worker, proxyModels(proxy.url, AGENT_DIR));
+
+		assert.equal(end.outcome, "DONE");
+		assert.equal(bodies.length, 2);
+		const [first, second] = bodies;
+		assert.ok(first !== undefined && second !== undefined);
+		assert.equal(first.reasoning_effort, "high");
+		assert.equal(second.reasoning_effort, "none", "the second call stops the thinking");
+		assert.ok(!JSON.stringify(first.messages).includes(CUT_OFF_STEER));
+		assert.ok(JSON.stringify(second.messages).includes(CUT_OFF_STEER));
+		// Later turns read one answer: neither the cut answer nor the request for another is stored.
+		assert.deepEqual(
+			messages(worker.appended, "assistant").map((entry) => textOf(entry.message)),
+			["The release is ready."],
+		);
+		assert.equal(
+			worker.appended.some((entry) => entry.type === "custom_message"),
+			false,
+		);
+	} finally {
+		proxy.close();
+	}
+});
+
+void test("an answer cut off before any words a second time fails the turn at the output limit", async () => {
+	let calls = 0;
+	const proxy = await fakeProxy(async () => {
+		calls += 1;
+		return { thinkingCutOff: "Let me weigh every file once more." };
+	});
+	try {
+		const context = contextOf([], "Is the release ready?");
+		context.model.reasoningEffort = "HIGH";
+		const end = await runTurn(fakeWorker(context), proxyModels(proxy.url, AGENT_DIR));
+
+		assert.equal(end.outcome, "FAILED");
+		assert.equal(end.reason, "ERROR");
+		assert.equal(end.detail, "output_limit");
+		assert.deepEqual(end.entries, []);
+		assert.equal(calls, 2, "a turn asks once more, not twice");
+	} finally {
+		proxy.close();
+	}
+});
+
+void test("an answer cut off before any words on a route at the provider's default effort fails the turn at once", async () => {
+	let calls = 0;
+	const proxy = await fakeProxy(async () => {
+		calls += 1;
+		return { thinkingCutOff: "Let me weigh every file once more." };
+	});
+	try {
+		const end = await turnAgainst(proxy.url);
+
+		assert.equal(end.outcome, "FAILED");
+		assert.equal(end.reason, "ERROR");
+		assert.equal(end.detail, "output_limit");
+		assert.deepEqual(end.entries, []);
+		assert.equal(calls, 1, "no effort to lower, so no second call");
 	} finally {
 		proxy.close();
 	}

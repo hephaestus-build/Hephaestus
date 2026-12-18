@@ -9,6 +9,10 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.HostScope;
+import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -45,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -71,6 +76,12 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private WebTestClient http;
+
+    @Autowired
+    private HephaestusJwtIssuer issuer;
+
+    @Autowired
+    private AuthProperties auth;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -146,6 +157,88 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                 member,
                 Timestamp.from(JOINED));
         session = host.pair(cookie);
+    }
+
+    @Test
+    void shouldRequireTheScopeInTheTokenEvenWhenThePluginKindGrantsBoth() {
+        offer();
+        String submitToken = tokenWith(HostScope.SUBMIT.value());
+        String readToken = tokenWith(HostScope.READ_FEEDBACK.value());
+        String project = path(team);
+
+        for (String uri : List.of("/host/teams", project)) {
+            forbidden(readToken, HttpMethod.GET, uri);
+            host.get(submitToken, uri).expectStatus().isOk().expectBody(Void.class);
+        }
+        for (String operation : List.of("/previews", "/submissions", "/reviews")) {
+            forbidden(readToken, HttpMethod.POST, project + operation);
+        }
+
+        var draft = draft();
+        http.post()
+                .uri(project + "/previews")
+                .headers(h -> h.setBearerAuth(submitToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(draft)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        var version = submit(submitToken, team, null, draft);
+        var started = Objects.requireNonNull(request(submitToken, team, version.versionId())
+                .expectStatus()
+                .isOk()
+                .expectBody(HostReviewStartedDTO.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(reviewsOf(version.versionId())).containsExactly(started.reviewId());
+
+        var latest = Objects.requireNonNull(host.get(submitToken, project)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(JsonNode.class)
+                        .returnResult()
+                        .getResponseBody())
+                .at("/items/0/latestReview");
+        assertThat(latest).isEqualTo(json(summary(started, version, "Review queued", true)));
+        String review = project + "/reviews/" + started.reviewId();
+        forbidden(submitToken, HttpMethod.GET, review);
+        host.get(readToken, review).expectStatus().isOk().expectBody(Void.class);
+    }
+
+    @Test
+    void shouldIgnoreARetiredScopeOnAnExistingToken() {
+        String legacy = tokenWith("host:submit host:feedback:read host:mentor:converse");
+        host.get(legacy, "/host/teams").expectStatus().isOk().expectBody(Void.class);
+        forbidden(tokenWith("host:mentor:converse"), HttpMethod.GET, "/host/teams");
+    }
+
+    private String tokenWith(String scopes) {
+        var audience = new TokenConstraints.ScopedAudience(auth.audience() + "-host", scopes);
+        var constraints =
+                TokenConstraints.scopedClientSession(sessionId(), session.sessionExpiresAt(), Instant.now(), audience);
+        return issuer.issueForClientSession(member, constraints, null, null).value();
+    }
+
+    private void forbidden(String token, HttpMethod method, String uri) {
+        var refused = problem(
+                http.method(method)
+                        .uri(uri)
+                        .header(HttpHeaders.ORIGIN, "null")
+                        .headers(h -> h.setBearerAuth(token))
+                        .exchange()
+                        .expectHeader()
+                        .valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                        .expectHeader()
+                        .doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS)
+                        .expectHeader()
+                        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                HttpStatus.FORBIDDEN);
+        assertThat(refused)
+                .as(uri)
+                .containsEntry("status", 403)
+                .containsEntry("title", "Forbidden")
+                .containsEntry("detail", "Your account does not have access to this.");
     }
 
     @Test
@@ -304,20 +397,32 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldNameEachCitedElementOfAnObservationByItsStoredLabel() {
+    void shouldSendTheOutcomeAndSeverityNamesBesideTheirDisplayText() {
         var teams = new TeamStorageData(JdbcClient.create(jdbc), data);
         long board = teams.teamItem(course, team, "team.board");
         long item = teams.item(course, "team.board", board);
         var capture = Objects.requireNonNull(
                 transactions.execute(status -> teams.capturedBoard(course, board, member, LABEL)));
         UUID version = capture.versionId();
-        String evidence = """
-                {"citations":[%s,%s]}
-                """.formatted(
-                        citation(version, "team.work.elements", "board", "sticky"),
-                        citation(version, "team.work.supporting", "notes", "note"));
+        String citations = "[" + citation(version, "team.work.elements", "board", "sticky") + "]";
         UUID result = Objects.requireNonNull(transactions.execute(
-                status -> teams.resultWithEvidence(scenario, team, item, version, RECORDED, evidence)));
+                status -> teams.resultWithProblemCitations(scenario, team, item, version, RECORDED, citations)));
+
+        read(team, sealedReview(result))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.observations[0].outcome")
+                .isEqualTo("NOT_MET")
+                .jsonPath("$.observations[0].outcomeText")
+                .isEqualTo("Not met")
+                .jsonPath("$.observations[0].problems[0].severity")
+                .isEqualTo("MAJOR")
+                .jsonPath("$.observations[0].problems[0].severityText")
+                .isEqualTo("Major");
+    }
+
+    private UUID sealedReview(UUID result) {
         UUID review = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT review_id FROM result WHERE id = ?", UUID.class, result));
         jdbc.update(
@@ -332,6 +437,25 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                   'complete', true, 'refused', false, 'repositoryIds', '[]'::jsonb, 'sourceJobIds', '[]'::jsonb))
                 WHERE workspace_id = ? AND review_id = ? AND result_id = ?
                 """, workspace(), review, result);
+        return review;
+    }
+
+    @Test
+    void shouldNameEachCitedElementOfAnObservationByItsStoredLabel() {
+        var teams = new TeamStorageData(JdbcClient.create(jdbc), data);
+        long board = teams.teamItem(course, team, "team.board");
+        long item = teams.item(course, "team.board", board);
+        var capture = Objects.requireNonNull(
+                transactions.execute(status -> teams.capturedBoard(course, board, member, LABEL)));
+        UUID version = capture.versionId();
+        String evidence = """
+                {"citations":[%s,%s]}
+                """.formatted(
+                        citation(version, "team.work.elements", "board", "sticky"),
+                        citation(version, "team.work.supporting", "notes", "note"));
+        UUID result = Objects.requireNonNull(transactions.execute(
+                status -> teams.resultWithEvidence(scenario, team, item, version, RECORDED, evidence)));
+        UUID review = sealedReview(result);
         var stored = jdbc.queryForMap(
                 "SELECT r.summary, v.name FROM result r LEFT JOIN practice_version v ON v.id = r.practice_version_id"
                         + " WHERE r.id = ?",
@@ -350,6 +474,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         List.of(new HostReviewObservationDTO(
                                 result,
                                 String.valueOf(stored.get("name")),
+                                HostReviewDTO.Outcome.MET,
                                 "Met",
                                 (String) stored.get("summary"),
                                 RECORDED,
@@ -581,7 +706,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         null,
                         null))
                 .getId()));
-        setups.offer(workspace(), teamProjectId, practice, UUID.randomUUID());
+        setups.offer(workspace(), teamProjectId, List.of(practice), UUID.randomUUID());
     }
 
     /** A new version of new work, submitted through the host route. */
@@ -591,6 +716,10 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
 
     /** A new version of the team project's item, or of new work, submitted through the host route. */
     private HostSubmittedVersionDTO submit(UUID teamProjectId, @Nullable Long itemId) {
+        return submit(session.accessToken(), teamProjectId, itemId, draft());
+    }
+
+    private Map<String, Object> draft() {
         // Each version differs, because a submission equal to the head returns the head.
         String document = """
                 {"normalizer":"figma-selection/1","elements":[\
@@ -600,12 +729,18 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
         body.put("kind", "team.board");
         body.put("normalizer", "figma-selection/1");
         body.put("document", Base64.getEncoder().encodeToString(document.getBytes(StandardCharsets.UTF_8)));
-        body.put("requestKey", UUID.randomUUID());
         body.put("title", TITLE);
+        return body;
+    }
+
+    private HostSubmittedVersionDTO submit(
+            String token, UUID teamProjectId, @Nullable Long itemId, Map<String, Object> draft) {
+        var body = new HashMap<>(draft);
+        body.put("requestKey", UUID.randomUUID());
         if (itemId != null) body.put("itemId", itemId);
         return Objects.requireNonNull(http.post()
                 .uri(path(teamProjectId) + "/submissions")
-                .headers(h -> h.setBearerAuth(session.accessToken()))
+                .headers(h -> h.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange()

@@ -15,23 +15,34 @@ public record CopyReadback(
         boolean outdated) {
     public enum Status {
         FOUND,
+        /** The provider moved the note and still identifies the posted range. The anchor is that original range. */
+        MOVED_BY_PROVIDER,
         GONE,
         NOT_OWNED,
         HUMAN_EDITED,
-        UNAVAILABLE
+        UNAVAILABLE;
+
+        public boolean confirmed() {
+            return this == FOUND || this == MOVED_BY_PROVIDER;
+        }
     }
 
     public CopyReadback {
         Objects.requireNonNull(copyId);
         Objects.requireNonNull(status);
-        if (status == Status.FOUND && (body == null || renderedBody == null))
+        if (status.confirmed() && (body == null || renderedBody == null))
             throw new IllegalArgumentException("A readback needs the provider's text and rendering");
-        if (status != Status.FOUND && (body != null || renderedBody != null || anchor != null))
+        if (status == Status.MOVED_BY_PROVIDER && (anchor == null || !anchor.ranged()))
+            throw new IllegalArgumentException("A moved note needs its posted range");
+        if (!status.confirmed() && (body != null || renderedBody != null || anchor != null))
             throw new IllegalArgumentException("An unverified copy supplies no content");
     }
 
+    public boolean allowsEdit() {
+        return !resolved && (status == Status.MOVED_BY_PROVIDER || (status == Status.FOUND && !outdated));
+    }
+
     public static CopyReadback refused(UUID copyId, Status status) {
-        if (status == Status.FOUND) throw new IllegalArgumentException("A found copy needs its content");
         return new CopyReadback(copyId, status, null, null, null, false, false);
     }
 }

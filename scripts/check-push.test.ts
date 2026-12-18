@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import type { ChangelogSnapshot } from "./check-changelog-immutability.ts";
+import { type ChangelogSnapshot, LEGACY_OWNER_POLICIES } from "./check-changelog-immutability.ts";
 import {
 	changelogProblems,
 	focusedTests,
@@ -124,6 +124,7 @@ const notInHook: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 			"A complete Node suite. The hook runs the changed and companion test files; PR CI runs the suite.",
 		"test:agents":
 			"A complete agent-runtime suite. The hook runs the changed spec files; PR CI runs the suite.",
+		"test:evals": "The evals package's complete suite. PR CI runs it.",
 	},
 	server: {
 		"gate:server":
@@ -330,6 +331,7 @@ void test("focused Node tests include changed tests and existing source companio
 
 void test("a split suite runs whole when its shared helpers or a workflow change", () => {
 	const contract = [
+		"scripts/ci-contract-draft-tier.test.ts",
 		"scripts/ci-contract-images.test.ts",
 		"scripts/ci-contract-kubernetes.test.ts",
 		"scripts/ci-contract-merge-queue.test.ts",
@@ -426,6 +428,28 @@ async function fixture() {
 		});
 	return { directory, git, run, calls };
 }
+
+void test("the hook skips Java tasks for a staged Unicode webapp path", async () => {
+	const f = await fixture();
+	try {
+		f.git("config", "core.quotePath", "true");
+		const changed = "webapp/src/café.ts";
+		await mkdir(path.join(f.directory, "webapp/src"), { recursive: true });
+		await writeFile(path.join(f.directory, changed), "export const feature = 1;\n");
+		f.git("add", "--", changed);
+		const result = f.run();
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		const calls = await readFile(f.calls, "utf8");
+		assert.ok(calls.includes(JSON.stringify(["run", "gate:webapp"])));
+		const javaTasks = ["check:push:server", "test:server:selection"];
+		assert.deepEqual(
+			javaTasks.filter((task) => calls.includes(JSON.stringify(["run", task]))),
+			[],
+		);
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
 
 void test("a selected failing test blocks the push after static checks, with one worker", async () => {
 	const f = await fixture();
@@ -1029,6 +1053,7 @@ void test("a push that touches a changelog runs the changelog guard of CI, and a
 	assert.match(changelogProblems([added], "base", read).join("\n"), /without a rollback/u);
 	assert.deepEqual(reads, ["base", "HEAD"]);
 	assert.notDeepEqual(changelogProblems([master], "base", read), []);
+	assert.notDeepEqual(changelogProblems([LEGACY_OWNER_POLICIES], "base", read), []);
 	reads.length = 0;
 	assert.deepEqual(
 		changelogProblems(["server/application/src/main/java/A.java", "docs/a.mdx"], "base", read),

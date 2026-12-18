@@ -14,7 +14,7 @@ const readyBinding: ModelAssignment = {
 	enabled: true,
 	ready: true,
 	instanceModelId: 1,
-	servedTiers: ["IN_HOUSE", "CLOUD"],
+	servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 };
 const model = {
 	status: "ready" as const,

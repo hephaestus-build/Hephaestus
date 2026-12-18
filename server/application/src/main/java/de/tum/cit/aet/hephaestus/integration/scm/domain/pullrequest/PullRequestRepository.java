@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
@@ -35,17 +36,39 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             nativeQuery = true)
     long countStoredByRepositoryId(@Param("repositoryId") long repositoryId);
 
-    boolean existsByIdAndDeletedAtIsNull(Long id);
-
     /** Records whether a read from the provider reached the end of this work's threads, reviews and comments. */
     @Modifying
     @Transactional
     @Query(value = "UPDATE issue SET discussion_read_whole = :whole WHERE id = :id", nativeQuery = true)
     void recordDiscussionRead(@Param("id") long id, @Param("whole") boolean whole);
 
-    /** Whether a provider read of this work item reached the end of its discussion. Unknown coverage is not whole. */
-    @Query("SELECT COUNT(p) > 0 FROM PullRequest p WHERE p.id = :id AND p.discussionReadWhole = TRUE")
-    boolean isDiscussionReadWhole(@Param("id") long id);
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE PullRequest i SET i.discussionReadWhole = :whole WHERE i.id = :id AND
+        """ + IssueRepository.MONITORED_DISCUSSION)
+    int recordCapturedDiscussionRead(
+            @Param("workspaceId") long workspaceId, @Param("id") long id, @Param("whole") boolean whole);
+
+    /**
+     * A partial read retains the previous gap unless it finds a more severe one. A whole read writes only if the gap is
+     * still the one it saw before reading, so a webhook that recorded a note meanwhile is not cleared.
+     */
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE PullRequest i SET i.discussionReadWhole = :whole,
+            i.discussionUnstoredNotes = CASE WHEN :whole = TRUE THEN :unstored
+                WHEN i.discussionUnstoredNotes = REFUSED THEN i.discussionUnstoredNotes
+                ELSE COALESCE(:unstored, i.discussionUnstoredNotes) END
+        WHERE i.id = :id AND (:whole = FALSE OR i.discussionUnstoredNotes IS NOT DISTINCT FROM :seen) AND
+        """ + IssueRepository.MONITORED_DISCUSSION)
+    int recordMergeRequestDiscussion(
+            @Param("workspaceId") long workspaceId,
+            @Param("id") long id,
+            @Param("whole") boolean whole,
+            @Param("unstored") Issue.@Nullable UnstoredNotes unstored,
+            @Param("seen") Issue.@Nullable UnstoredNotes seen);
 
     /** Whether this repository holds a work item without a recorded whole discussion read. */
     @WorkspaceAgnostic("GitHub and GitLab backfill repair jobs inspect the monitored repository's shared discussions")
@@ -219,7 +242,10 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
      * <b>Note:</b> This only handles scalar fields and FK references. ManyToMany relationships
      * (labels, assignees, requestedReviewers) must be handled separately after calling this method.
      *
-     * @return 1 if inserted or updated, 0 when a newer stored version prevents the write
+     * @param sameItemOnly whether the write leaves a row alone that holds another native ID;
+     *     {@code IssueRepository.upsertCore} explains who sets it
+     * @return 1 if inserted or updated, 0 when a newer stored version or, with {@code sameItemOnly}, another item
+     *     prevents the write
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Transactional
@@ -291,7 +317,9 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             -- a quoted range it never finds the end of, and the whole ApplicationContext fails to
             -- start. NativeQueryCommentArchTest enforces this.
             deleted_at = NULL
-        WHERE issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at
+        WHERE (issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at)
+            -- A GitLab number can name another item later, so a GitLab write updates only the row of its own item.
+            AND (NOT CAST(:sameItemOnly AS boolean) OR (issue.provider_id = EXCLUDED.provider_id AND issue.native_id = EXCLUDED.native_id))
         """, nativeQuery = true)
     int upsertCore(
             @Param("nativeId") Long nativeId,
@@ -326,5 +354,6 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("headRefOid") @Nullable String headRefOid,
             @Param("baseRefOid") @Nullable String baseRefOid,
             @Param("mergedById") @Nullable Long mergedById,
-            @Param("mergeCommitSha") @Nullable String mergeCommitSha);
+            @Param("mergeCommitSha") @Nullable String mergeCommitSha,
+            @Param("sameItemOnly") boolean sameItemOnly);
 }

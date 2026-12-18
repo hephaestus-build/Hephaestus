@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.HashMap;
@@ -30,7 +31,10 @@ class SlackThreadsCaptureSourceTest extends BaseUnitTest {
                 .thenReturn(objectMapper.createObjectNode().put("source", "slack"));
 
         Map<String, byte[]> files = new HashMap<>();
-        source.contribute(new ConversationContextRequest(11L, 22L, UUID.randomUUID(), null), files);
+        source.contribute(
+                new ConversationContextRequest(
+                        11L, 22L, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE),
+                files);
 
         assertThat(files).containsOnlyKeys(SlackThreadsCaptureSource.OUTPUT_KEY);
         JsonNode payload =

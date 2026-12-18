@@ -16,19 +16,20 @@ import de.tum.cit.aet.hephaestus.conversation.dto.TeamEntryDTO.TeamRevisitConclu
 import de.tum.cit.aet.hephaestus.conversation.dto.TeamEntryDTO.TeamRevisitDTO;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonResultSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.integration.core.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamRecords;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSnapshotElements;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSnapshotElements.ElementRef;
 import de.tum.cit.aet.hephaestus.practices.spi.ChoiceProblems;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewContentAvailability;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
-import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -46,6 +47,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -58,8 +60,9 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * The discussion of one team review, for the current members of its team (ADR 0167 decision 3). Every read asks the
  * content audience guard for the review, and this class adds no rule of its own about who reads. A reader whom the
- * guard refuses gets the same answer as for a review that does not exist, and so does every reader once the review's
- * submitted version has ended, as on the review routes. A read records nothing: no cursor, no seen marker, no delivery.
+ * guard refuses gets the same answer as for a review that does not exist, and so does every reader while the review's
+ * content does not read: its submitted version has ended, or a restriction on its submitter applies, as on the review
+ * routes. A read records nothing: no cursor, no seen marker, no delivery.
  *
  * <p>A message of Hephaestus reads as {@code STALE} when it was redacted or the reader cannot read something it
  * rests on, including what another message rests on. The cause is never in the answer.
@@ -76,10 +79,11 @@ class TeamDiscussionReader {
     private final ChoiceProblems choices;
     private final ReviewContentAvailability reviewContent;
     private final TeamGuidanceReads guidance;
-    private final PersonResultSuppression freezes;
-    private final AccountDirectory accounts;
-    private final ProjectTeams teams;
+    private final TeamItemAttribution attribution;
+    private final ProjectTeamRecords decisions;
+    private final TeamDiscussionAuthors authors;
     private final ObjectMapper mapper;
+    private final ObjectProvider<TeamQuestionAnswers> answering;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TeamDiscussionDTO read(long workspaceId, UUID reviewId, long reader, @Nullable String cursor, int size) {
@@ -154,10 +158,10 @@ class TeamDiscussionReader {
 
     private static TeamMemberPartDTO member(MessageRow row, Facts facts) {
         var view = facts.visibleAuthor(row);
-        if (view == null) return new TeamMemberPartDTO(null, null, true);
+        if (view == null) return new TeamMemberPartDTO(null, null, true, null);
         long id = view.id();
         var author = new TeamAuthorDTO(id, view.displayName(), id == facts.reader, !facts.currentAuthors.contains(id));
-        return new TeamMemberPartDTO(author, row.body(), false);
+        return new TeamMemberPartDTO(author, row.body(), false, facts.answerStates.get(row.id()));
     }
 
     private static boolean mentorKind(MessageRow row) {
@@ -203,6 +207,9 @@ class TeamDiscussionReader {
         private final long reader;
         private final Set<UUID> readableResults;
         private final Map<UUID, Long> itemOfVersion;
+        private final Map<UUID, UUID> decisionVersions;
+        private final TeamItemAttribution.Read attributed;
+        private final long workspaceId;
         private final Map<SubmittedVersions.Ref, SubmittedVersions.State> states;
         private final Map<SubmittedVersions.Ref, Integer> numbers;
         private final Map<ElementRef, TeamSnapshotElements.Located> located;
@@ -210,6 +217,7 @@ class TeamDiscussionReader {
         private final Set<UUID> readableGuidance;
         private final Set<Long> currentAuthors;
         private final Map<Long, AccountDirectory.AccountView> views;
+        private final Map<UUID, TeamQuestionAnswers.AnswerState> answerStates;
         private final Map<UUID, Content> visibleContent = new HashMap<>();
 
         Facts(
@@ -219,6 +227,7 @@ class TeamDiscussionReader {
                 List<MessageRow> shown,
                 List<MessageRow> evidence,
                 Map<UUID, List<SourceRow>> sources) {
+            this.workspaceId = workspaceId;
             this.reader = reader;
             var all = sources.values().stream().flatMap(List::stream).toList();
             var problemIds = new HashSet<>(ids(all, TeamMessageSourceKind.PROBLEM));
@@ -230,8 +239,8 @@ class TeamDiscussionReader {
             var resultIds = new HashSet<>(ids(all, TeamMessageSourceKind.RESULT));
             problems.values().forEach(problem -> resultIds.add(problem.resultId()));
             this.readableResults = new HashSet<>(guard.readableObservations(workspaceId, resultIds, reader));
-            // An active erasure deletes a frozen result in a later step than the rows that name its people (#5223).
-            readableResults.removeAll(freezes.suppressedResultsInSnapshot(readableResults));
+            // The guard asks only who reads. A result of a withheld review, or of an erasure, is withheld too.
+            readableResults.removeAll(reviewContent.withheldResults(workspaceId, readableResults));
             this.readableGuidance = ids(all, TeamMessageSourceKind.ADVICE).stream()
                     .filter(id -> switch (guidance.revision(workspaceId, teamId, id, reader)
                             .state()) {
@@ -248,18 +257,28 @@ class TeamDiscussionReader {
             this.located = snapshots.locate(workspaceId, teamId, anchors);
             var versionIds = new HashSet<>(ids(all, TeamMessageSourceKind.VERSION));
             located.values().forEach(place -> versionIds.add(place.versionId()));
+            this.decisionVersions =
+                    decisions.decisionVersions(workspaceId, teamId, ids(all, TeamMessageSourceKind.DECISION));
+            versionIds.addAll(decisionVersions.values());
             this.itemOfVersion = versionIds.isEmpty() ? Map.of() : versions.itemsOf(workspaceId, versionIds);
             var refs = itemOfVersion.entrySet().stream()
                     .map(version -> new SubmittedVersions.Ref(version.getValue(), version.getKey()))
                     .toList();
             this.states = refs.isEmpty() ? Map.of() : versions.states(workspaceId, refs);
             this.numbers = refs.isEmpty() ? Map.of() : versions.numbers(workspaceId, refs);
+            this.attributed = attribution.check(workspaceId, itemOfVersion.values());
             var pageAuthors = authorsOf(shown);
             var authorIds = authorsOf(evidence);
             authorIds.addAll(pageAuthors);
-            this.views = authorIds.isEmpty() ? Map.of() : accounts.findAll(authorIds);
-            this.currentAuthors =
-                    pageAuthors.isEmpty() ? Set.of() : Set.copyOf(teams.currentMemberAccounts(workspaceId, teamId));
+            var read = authors.read(workspaceId, teamId, authorIds, !pageAuthors.isEmpty());
+            this.views = read.views();
+            this.currentAuthors = read.current();
+            var questions = shown.stream()
+                    .filter(row -> !mentorKind(row) && visibleAuthor(row) != null)
+                    .map(MessageRow::id)
+                    .toList();
+            var answers = questions.isEmpty() ? null : answering.getIfAvailable();
+            this.answerStates = answers == null ? Map.of() : answers.states(workspaceId, teamId, questions);
             resolveMessages(evidence, sources);
         }
 
@@ -329,7 +348,7 @@ class TeamDiscussionReader {
             try {
                 var cited = new ArrayList<TeamCitationDTO>();
                 for (var source : sources) {
-                    if (!source.cited() || kind(source) != TeamMessageSourceKind.RESULT) continue;
+                    if (!source.cited() || !placed(source)) continue;
                     var citation = citation(source);
                     if (citation == null) return null;
                     cited.add(citation);
@@ -351,8 +370,13 @@ class TeamDiscussionReader {
                 }
                 case ADVICE -> readableGuidance.contains(UUID.fromString(source.refId()));
                 case VERSION -> available(UUID.fromString(source.refId()));
+                case REVIEW -> reviewContent.available(workspaceId, UUID.fromString(source.refId()));
+                case DECISION -> {
+                    var version = decisionVersions.get(UUID.fromString(source.refId()));
+                    yield version != null && available(version);
+                }
                 // MESSAGE edges are resolved after every message's own sources are checked.
-                case REVIEW, DECISION, MESSAGE -> true;
+                case MESSAGE -> true;
                 case SUMMARY -> false;
             };
         }
@@ -360,13 +384,22 @@ class TeamDiscussionReader {
         private boolean available(UUID versionId) {
             var item = itemOfVersion.get(versionId);
             return item != null
+                    && attributed.allows(workspaceId, item)
                     && states.get(new SubmittedVersions.Ref(item, versionId)) == SubmittedVersions.State.AVAILABLE;
         }
 
+        /**
+         * Whether the source is a result at a place in the work. A cited result without one points at no element: the
+         * message still rests on it, but there is no place to list or to open.
+         */
+        private static boolean placed(SourceRow source) {
+            return kind(source) == TeamMessageSourceKind.RESULT
+                    && source.anchorSnapshotId() != null
+                    && source.anchorElementId() != null;
+        }
+
         private @Nullable TeamCitationDTO citation(SourceRow source) {
-            UUID observation = UUID.fromString(source.refId());
-            if (source.anchorSnapshotId() == null || source.anchorElementId() == null)
-                return new TeamCitationDTO(observation, null, true);
+            if (source.anchorSnapshotId() == null || source.anchorElementId() == null) return null;
             var place = located.get(new ElementRef(source.anchorSnapshotId(), source.anchorElementId()));
             if (place == null || !available(place.versionId())) return null;
             var item = itemOfVersion.get(place.versionId());
@@ -375,7 +408,7 @@ class TeamDiscussionReader {
             var number = numbers.get(ref);
             if (number == null) return null;
             return new TeamCitationDTO(
-                    observation,
+                    UUID.fromString(source.refId()),
                     new TeamAnchorDTO(
                             place.versionId(),
                             number,
@@ -422,14 +455,14 @@ class TeamDiscussionReader {
             }
         }
 
-        /** The results that the ordinals name, in order. A citation to another kind of source names no observation. */
+        /** The places that the ordinals name, in order. */
         private List<TeamCitationDTO> citations(JsonNode ordinals, Map<Integer, SourceRow> byOrdinal)
                 throws Unreadable {
             var citations = new ArrayList<TeamCitationDTO>();
             for (var ordinal : ordinals) {
                 var source = byOrdinal.get(ordinal.asInt(-1));
                 if (source == null) throw new Unreadable();
-                if (kind(source) != TeamMessageSourceKind.RESULT) continue;
+                if (!placed(source)) continue;
                 var citation = citation(source);
                 if (citation == null) throw new Unreadable();
                 citations.add(citation);
@@ -444,8 +477,13 @@ class TeamDiscussionReader {
                     count(sources, TeamMessageSourceKind.MESSAGE));
         }
 
+        /** The rows of one kind that the message rests on. A result cited at several places counts once. */
         private static int count(List<SourceRow> sources, TeamMessageSourceKind kind) {
-            return (int) sources.stream().filter(source -> kind(source) == kind).count();
+            return (int) sources.stream()
+                    .filter(source -> kind(source) == kind)
+                    .map(SourceRow::refId)
+                    .distinct()
+                    .count();
         }
 
         private static List<UUID> ids(List<SourceRow> sources, TeamMessageSourceKind kind) {

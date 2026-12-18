@@ -334,15 +334,6 @@ export function numberedResults(results: readonly LineageResult[]): NumberedResu
 	return [...groups.values()].flat().map((result, index) => ({ result, number: index + 1 }));
 }
 
-export function silentNotMet(
-	records: Pick<LineageRecords, "results" | "feedback">,
-): LineageResult[] {
-	return records.results.filter(
-		(result) =>
-			result.outcome === "NOT_MET" && feedbackOf(records.feedback, result.id).length === 0,
-	);
-}
-
 export interface StageCounts {
 	results: number;
 	feedback: number;

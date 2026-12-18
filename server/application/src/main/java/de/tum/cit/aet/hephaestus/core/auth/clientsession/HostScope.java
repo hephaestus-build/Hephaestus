@@ -11,9 +11,7 @@ public enum HostScope {
     /** Submit the person's work to a team they belong to. */
     SUBMIT("host:submit"),
     /** Read the person's own feedback and their team's. */
-    READ_FEEDBACK("host:feedback:read"),
-    /** Ask the mentor about the work, in the person's own conversation. */
-    MENTOR_CONVERSATION("host:mentor:converse");
+    READ_FEEDBACK("host:feedback:read");
 
     private final String value;
 
@@ -24,5 +22,10 @@ public enum HostScope {
     /** The scope as the token's {@code scope} claim and the sessions list write it. */
     public String value() {
         return value;
+    }
+
+    /** The authority checked by the host security chain. */
+    public String authority() {
+        return "SCOPE_" + value;
     }
 }

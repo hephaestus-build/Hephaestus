@@ -36,6 +36,9 @@ Without a login provider, the instance starts but shows **no sign-in button**.
    - On one host, the installer asks for both.
    - On a Kubernetes cluster, set the client ID as `config.github.oauthClientId` in `site.yaml`. Put the client secret in the [Secret](./kubernetes#create-the-secret) as `GITHUB_OAUTH_CLIENT_SECRET`.
 
+For [Figma sign-in](./configuration-readiness#link-a-figma-account) as the first provider, set both `config.figma.oauthClientId` and `config.figma.allowAccountCreation: true` in the Helm values.
+The one-host installer still needs GitHub when it creates a new `site.yaml`.
+
 ## 2. Name the first admin
 
 The admin UI requires admin access, so the **first instance admin comes from the install values**, not from the UI.
@@ -46,6 +49,7 @@ The admin UI requires admin access, so the **first instance admin comes from the
    On public github.com, another person can take an abandoned login, but never a numeric ID.
 
 Add one item for each admin, as `<provider>:<numeric-id>` or `<provider>:@<username>`.
+For Figma, use `figma:<user-id>`. A Figma handle cannot grant admin access.
 Hephaestus makes each listed person an instance admin when they sign in.
 It never removes the admin role from a person.
 
@@ -117,7 +121,7 @@ Sync and reviews can run while silent mode blocks feedback on the work.
    Turn them on only for the first post after you turn off silent mode.
 4. Open **Automated review**, and turn on **Start practice reviews**.
    You can turn it on when the model that you assigned in [Connect an AI provider](#6-connect-an-ai-provider) is ready.
-5. Turn on **Start requested reviews**. Follow [Turn on practice reviews](/user/practice-reviews#turn-on-practice-reviews) to save the settings.
+5. Turn on **Start requested reviews**. Follow [Turn on practice reviews](/user/practice-reviews#turn-on-practice-reviews) to tell the members first and to save the settings.
 6. From **Activity**, [request a review](/user/activity#request-a-review) on your own open, ready pull request in a controlled repository.
    Use one with a known problem that the practice checks.
 7. When the review finishes, follow [Prove silence, then turn off silent mode](./silent-deployment).

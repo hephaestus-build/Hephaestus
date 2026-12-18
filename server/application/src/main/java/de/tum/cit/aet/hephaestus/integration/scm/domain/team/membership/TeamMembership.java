@@ -22,6 +22,8 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.jdbc.Expectation;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Persistable;
 
@@ -37,6 +39,9 @@ import org.springframework.data.domain.Persistable;
  */
 @Entity
 @Table(name = "team_membership")
+// Two writers legitimately delete these rows: the sync's stale removal and the erasure sweep (#6185). An already
+// deleted row is not an error. The entity has no version, so no optimistic lock check is skipped.
+@SQLDelete(sql = "DELETE FROM team_membership WHERE team_id = ? AND user_id = ?", verify = Expectation.None.class)
 @Getter
 @Setter
 @NoArgsConstructor

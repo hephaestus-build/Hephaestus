@@ -17,7 +17,6 @@ const READY: MemberReviewReadiness = {
 		"scm.pull_request.ready",
 		"scm.pull_request_review.submitted",
 	],
-	approvalBeforePosting: false,
 };
 
 const blocked = (blocker: MemberReviewReadiness["blocker"]): MemberReviewReadiness => ({
@@ -222,23 +221,11 @@ export const NoAi = meta.story({
 	},
 });
 
-export const ChoiceRequired = meta.story({
-	args: { readiness: blocked("CHOICE_REQUIRED") },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Choose your AI to get reviews")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Choose your AI" })).toHaveAttribute(
-			"href",
-			AI_CHOICE_HREF,
-		);
-	},
-});
-
-export const NoModelForChoice = meta.story({
+export const NoReviewModel = meta.story({
 	args: { readiness: blocked("NO_MODEL") },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Practice reviews are not set up for your AI choice yet"),
-		).toBeVisible();
+		await expect(canvas.getByText("Practice reviews are not set up here yet")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /AI choice/u })).toBeNull();
 	},
 });
 
@@ -283,15 +270,11 @@ export const OnRequestOnlyForAdmin = meta.story({
 	},
 });
 
-/** An admin without a model for their AI choice can add one from the setup summary, or change the choice. */
-export const NoModelForChoiceForAdmin = meta.story({
+/** An admin of a workspace without a ready review model can add one from the setup summary. */
+export const NoReviewModelForAdmin = meta.story({
 	args: { readiness: blocked("NO_MODEL"), adminLinks: ADMIN_LINKS },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/until a workspace admin adds one/u)).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Your AI choice" })).toHaveAttribute(
-			"href",
-			AI_CHOICE_HREF,
-		);
 		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
 			"href",
 			SETUP_SUMMARY_HREF,

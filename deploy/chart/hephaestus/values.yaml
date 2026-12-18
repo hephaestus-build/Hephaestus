@@ -333,7 +333,7 @@ sandbox:
     enabled: false
     # A platform pin, like the controller of k3s-agent-sandbox.yaml, which it equals: a chart test
     # compares them, and scan-platform-images.ts checks that file's pin.
-    image: registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.10@sha256:594f4853913bca2b336d0267fe0978445f1aaa5837ed23797e48e745c8d6b610
+    image: registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.14@sha256:31d7b52e203f7ee833e7d0050e2ba3a97be88c980387f7128c831798eb0a38d3
     resources:
       requests: { cpu: 10m, memory: 64Mi, ephemeral-storage: 64Mi }
       limits: { cpu: "1", memory: 256Mi, ephemeral-storage: 128Mi }
@@ -476,6 +476,10 @@ config:
     appId: 0
     appClientId: ""
     appInstallationUrl: ""
+  # Set the matching FIGMA_OAUTH_CLIENT_SECRET key in the release Secret.
+  figma:
+    oauthClientId: ""
+    allowAccountCreation: false
   gitlab:
     enabled: false
     oauthClientId: ""

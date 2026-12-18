@@ -77,7 +77,26 @@ public class ConversationTurnService {
         this.maxFollowUps = maxFollowUps;
     }
 
-    public record Submission(ConversationTurn turn, ConversationEntry question, boolean created) {}
+    public record Submission(ConversationTurn turn, ConversationEntry question, boolean created) {
+
+        /**
+         * The first submission of a repeated request id, if the repeat asks the same question: the same words and the
+         * same attachments. Other words or attachments are another message, so the id is reused
+         * ({@link ConversationRejectedException.Reason#REQUEST_ID_REUSED}). A question erased since has no words left
+         * to compare, so it comes back as the erased entry, and its attachments, which are ids, are still compared.
+         */
+        static Submission repeated(
+                ConversationTurn turn,
+                ConversationEntry question,
+                String text,
+                List<ConversationAnchors.Anchor> anchors) {
+            boolean sameWords = question.isRedacted() || question.getText().equals(text);
+            if (!sameWords || !ConversationAnchors.of(turn).equals(anchors)) {
+                throw new ConversationRejectedException(ConversationRejectedException.Reason.REQUEST_ID_REUSED);
+            }
+            return new Submission(turn, question, false);
+        }
+    }
 
     /**
      * An ended attempt, read under the turn's lock after the proxy's fence closed.
@@ -156,14 +175,15 @@ public class ConversationTurnService {
                 .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
         ConversationService.holdWrite(writeFence, owner);
-        Conversation conversation = entryService.lock(workspaceId, conversationId);
+        Conversation conversation = entryService.lockWithTree(workspaceId, conversationId);
         Optional<ConversationTurn> earlier = turns.findByWorkspaceIdAndRequestId(workspaceId, requestId);
         if (earlier.isPresent()) {
             ConversationTurn turn = earlier.get();
             if (!turn.getConversationId().equals(conversationId)) {
                 throw new ConversationRejectedException(ConversationRejectedException.Reason.REQUEST_ID_REUSED);
             }
-            return new Submission(turn, entries.findStimulus(turn.getWorkspaceId(), turn.getId()), false);
+            return Submission.repeated(
+                    turn, entries.findStimulus(turn.getWorkspaceId(), turn.getId()), asked.text(), asked.anchors());
         }
         if (entries.findByWorkspaceIdAndRequestId(workspaceId, requestId).isPresent()) {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.REQUEST_ID_REUSED);
@@ -337,6 +357,11 @@ public class ConversationTurnService {
     public void recordFailure(
             ConversationTurn ended, @Nullable String cause, @Nullable String callKind, @Nullable Integer callStatus) {
         ended.recordFailure(cause, callKind, callStatus);
+    }
+
+    /** The kind of failure that a turn's sandbox reported in {@code cause} ({@link ConversationTurn#sandboxDetail}). */
+    public @Nullable String sandboxDetail(@Nullable String cause) {
+        return ConversationTurn.sandboxDetail(cause);
     }
 
     /**

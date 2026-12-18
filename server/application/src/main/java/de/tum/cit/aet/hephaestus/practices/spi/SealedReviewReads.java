@@ -15,9 +15,9 @@ public interface SealedReviewReads {
     /**
      * The admitted results and their problems that a team review recorded for {@code teamId}, or none. Only a review
      * that the team mentor produces counts: never a scan, a trial or a person's review. Every result is linked to the
-     * team, names no person, and reads a version that is still available on an item that is not removed. A review that
-     * has a result an active person erasure froze for deletion returns none. A team result names no person, so the
-     * database keeps one result of a practice per review.
+     * team, names no person, and reads a version that is still available on an item that is not removed. A review
+     * with any result frozen by an active erasure or based on a suppressed source returns none. A team result names no
+     * person, so the database keeps one result of a practice per review.
      */
     List<SealedTeamResult> forTeam(long workspaceId, UUID teamId, UUID reviewId);
 
@@ -49,17 +49,24 @@ public interface SealedReviewReads {
      * @param recordedAt when the review recorded the result
      * @param problemIdentities each problem's identity within its practice and item, for the problems that have one.
      *     It matches a problem to a decision and to an earlier choice, and never leaves the server.
+     * @param places the elements of the version that the result and then its problems cite, each once. An element that
+     *     the version does not store is left out: nothing could open it.
      */
     record SealedTeamResult(
             AdmittedResultSnapshot result,
             long teamItemId,
             UUID versionId,
             Instant recordedAt,
-            Map<UUID, String> problemIdentities) {
+            Map<UUID, String> problemIdentities,
+            List<Place> places) {
         public SealedTeamResult {
             problemIdentities = Map.copyOf(problemIdentities);
+            places = List.copyOf(places);
         }
     }
+
+    /** One element of one stored snapshot of the work. */
+    record Place(UUID snapshotId, String elementId) {}
 
     record PreviousTeamReview(UUID reviewId, Instant sealedAt, List<SealedTeamResult> results) {
         public PreviousTeamReview {

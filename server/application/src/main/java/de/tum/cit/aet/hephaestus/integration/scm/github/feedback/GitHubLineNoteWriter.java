@@ -88,7 +88,8 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     public LiveHead liveHead(FeedbackTarget target) {
         long workspace = target.item().workspaceId();
         String reviewed = commitOid(target);
-        if (reviewed == null || gitHubProvider.isRateLimitCritical(workspace)) return LiveHead.UNKNOWN;
+        if (reviewed == null) return LiveHead.READ_FAILED;
+        if (gitHubProvider.isRateLimitCritical(workspace)) return LiveHead.RATE_LIMITED;
         try {
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
             String head = execute(
@@ -97,12 +98,12 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                             Map.of("owner", pr.owner(), "name", pr.name(), "number", pr.number()))
                     .field("repository.pullRequest.headRefOid")
                     .getValue();
-            if (head == null || head.isBlank()) return LiveHead.UNKNOWN;
+            if (head == null || head.isBlank()) return LiveHead.READ_FAILED;
             if (!head.equalsIgnoreCase(reviewed)) return LiveHead.MOVED;
             // The package needs the rest of the budget: a read that spent it lets the send wait, not fail.
-            return gitHubProvider.isRateLimitCritical(workspace) ? LiveHead.UNKNOWN : LiveHead.CURRENT;
+            return gitHubProvider.isRateLimitCritical(workspace) ? LiveHead.RATE_LIMITED : LiveHead.CURRENT;
         } catch (RuntimeException unknown) {
-            return LiveHead.UNKNOWN;
+            return LiveHead.READ_FAILED;
         }
     }
 

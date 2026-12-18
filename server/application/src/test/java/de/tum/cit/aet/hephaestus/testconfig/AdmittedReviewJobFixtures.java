@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** A real legacy-slot route for delivery tests whose member has not made an optional AI choice. */
+/** Team review and conversation assignments for feedback delivery tests. */
 public final class AdmittedReviewJobFixtures {
 
     private AdmittedReviewJobFixtures() {}
@@ -40,20 +40,19 @@ public final class AdmittedReviewJobFixtures {
         return ConfigSnapshot.from(bindings.saveAndFlush(binding), resolver).toJson(mapper);
     }
 
-    /** A conversation-capable fixture reuses the review's configured model through a distinct Conversation binding. */
+    /** A team review can use an undeclared model, but a conversation needs a model a member can choose. */
     public static WorkspaceModelAssignment conversationBinding(
-            Workspace workspace, WorkspaceModelAssignmentRepository bindings) {
+            Workspace workspace,
+            LlmConnectionRepository connections,
+            LlmModelRepository models,
+            WorkspaceModelAssignmentRepository bindings) {
         var existing = bindings.findByWorkspaceIdAndPurposeAndDataHandlingTier(
-                workspace.getId(), ModelPurpose.CONVERSATION, DataHandlingTier.UNDECLARED);
+                workspace.getId(), ModelPurpose.CONVERSATION, DataHandlingTier.CLOUD);
         if (existing.isPresent()) return existing.get();
-        var review = bindings.findByWorkspaceIdAndPurposeAndDataHandlingTier(
-                        workspace.getId(), ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.UNDECLARED)
-                .orElseThrow();
-        var conversation = new WorkspaceModelAssignment();
-        conversation.setWorkspace(workspace);
-        conversation.setPurpose(ModelPurpose.CONVERSATION);
-        conversation.setInstanceModel(review.getInstanceModel());
-        conversation.setWorkspaceModel(review.getWorkspaceModel());
-        return bindings.saveAndFlush(conversation);
+
+        String slug = "conversation-delivery-" + workspace.getId();
+        var connection = connections.save(LlmCatalogTestFixtures.connection(slug));
+        var model = models.save(LlmCatalogTestFixtures.cloudModel(connection, slug, "test-model"));
+        return bindings.saveAndFlush(LlmCatalogTestFixtures.conversationBinding(workspace, model));
     }
 }

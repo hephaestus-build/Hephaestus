@@ -6,6 +6,7 @@ import type { Practice, PracticeDefinition } from "@/api/types.gen";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
+import { nextFrame } from "@/test/async";
 
 import {
 	catalogOrigin,
@@ -41,6 +42,33 @@ function withDefinition(practice: Practice, definition: Partial<PracticeDefiniti
 }
 
 const nameOf = (practice: Practice) => currentDefinition(practice).name;
+
+/** How close to a viewport edge a held drag pointer starts the page scrolling (`@ui-sdk/core` auto-scroll). */
+const AUTO_SCROLL_EDGE = 48;
+
+/**
+ * Scrolls the page so the middles of `elements` sit inside the viewport, away from its edges. While a
+ * drag is held near an edge, the page scrolls and the dragged practice follows whatever group then
+ * lies under the pointer, so a drop that a play holds there lands wherever the scroll has reached. A
+ * layout in which the elements do not fit fails here instead of in the drop.
+ */
+async function keepDragAwayFromEdges(...elements: HTMLElement[]) {
+	const middles = () =>
+		elements.map((element) => {
+			const rect = element.getBoundingClientRect();
+			return rect.top + rect.height / 2;
+		});
+	const before = middles();
+	window.scrollBy({
+		top: (Math.min(...before) + Math.max(...before)) / 2 - window.innerHeight / 2,
+		behavior: "instant",
+	});
+	await nextFrame();
+	for (const middle of middles()) {
+		await expect(middle).toBeGreaterThan(AUTO_SCROLL_EDGE);
+		await expect(middle).toBeLessThan(window.innerHeight - AUTO_SCROLL_EDGE);
+	}
+}
 
 const longNamedGroup = {
 	...reviewReadyGroup,
@@ -627,9 +655,11 @@ export const CrossGroupDrag = meta.story({
 			throw new Error("Destination group not rendered");
 		}
 		const destination = within(destinationGroup).getByText("No practices here");
+		await keepDragAwayFromEdges(handle, destination);
 		const start = handle.getBoundingClientRect();
 		const end = destination.getBoundingClientRect();
 		const coords = { x: end.left + end.width / 2, y: end.top + end.height / 2 };
+		const scrollTop = window.scrollY;
 
 		await userEvent.pointer([
 			{
@@ -645,6 +675,7 @@ export const CrossGroupDrag = meta.story({
 			}),
 		).toBeVisible();
 		await expect(args.onMovePractice).not.toHaveBeenCalled();
+		await expect(window.scrollY).toBe(scrollTop);
 
 		await userEvent.pointer({ target: destinationGroup, coords, keys: "[/MouseLeft]" });
 
@@ -676,6 +707,7 @@ export const BetweenRowsDrag = meta.story({
 		if (!anchorRow) {
 			throw new Error("Destination practice row not rendered");
 		}
+		await keepDragAwayFromEdges(handle, anchorRow);
 		const start = handle.getBoundingClientRect();
 		const end = anchorRow.getBoundingClientRect();
 
@@ -723,6 +755,7 @@ export const BlockedDestinationDrag = meta.story({
 			throw new Error("Blocked destination group not rendered");
 		}
 		const destination = within(destinationGroup).getByText("No practices here");
+		await keepDragAwayFromEdges(handle, destination);
 		const start = handle.getBoundingClientRect();
 		const end = destination.getBoundingClientRect();
 

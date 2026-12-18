@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkRestoreTarget;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
@@ -166,6 +167,10 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
     }
 
     protected Runnable settle(UUID id, Runnable beforeFollowUp) {
+        return settle(id, markerReader, beforeFollowUp);
+    }
+
+    protected Runnable settle(UUID id, DeliveryMarkers reader, Runnable beforeFollowUp) {
         var stored = action(id);
         assertThat(stored).containsEntry("restore_outcome", "PENDING");
         String key = Objects.requireNonNull((String) stored.get("delivery_key"));
@@ -185,8 +190,13 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 null,
                 null,
                 Objects.requireNonNull(held));
-        var restore = new FeedbackRestoreCheck(lookup, List.of(markerReader), Optional.of(generationStore), writes);
-        var adapter = new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sendService, transactions, restore);
+        var restore = new FeedbackRestoreCheck(lookup, List.of(reader), Optional.of(generationStore), writes);
+        var adapter = new FeedbackSendAdapter(
+                ActionKind.DELIVER_FEEDBACK,
+                sendService,
+                transactions,
+                context.getBean(CardCommandSettlement.class),
+                restore);
         return ActionTestSupport.restoreCheck(context, adapter, action, token, beforeFollowUp);
     }
 

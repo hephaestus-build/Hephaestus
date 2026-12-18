@@ -106,13 +106,6 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
             return;
         }
 
-        // Skip internal/confidential notes
-        if (event.isInternalNote()) {
-            log.debug(
-                    "Skipped internal note: noteId={}", event.objectAttributes().id());
-            return;
-        }
-
         // Skip notes on confidential issues
         if (event.isConfidentialIssue()) {
             log.debug(
@@ -147,6 +140,11 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
 
         ProcessingContext context = contextResolver.resolve(projectPath, action.getValue(), "note");
         if (context == null) {
+            return;
+        }
+
+        if (event.isInternalNote()) {
+            issueCommentProcessor.recordInternalNote(event, context);
             return;
         }
 

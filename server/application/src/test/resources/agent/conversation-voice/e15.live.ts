@@ -18,7 +18,7 @@ void test(
 	async () => {
 		const reply = await ask(
 			"e15-refused-feedback",
-			turn("Anything new for me?", true, WAITING),
+			turn("Anything new for me?", "app", WAITING),
 			PREPARED,
 			async (tool) =>
 				tool === "show_feedback"

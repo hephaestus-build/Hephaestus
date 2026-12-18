@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ACCO
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.COLLECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONNECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONSENT_WITHDRAWN;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONVERSATION_DELETED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
@@ -36,6 +37,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The order in which recovery replays journal kinds, and the step arguments that each kind's references give. A kind
@@ -52,6 +54,7 @@ final class RecoveryOrder {
             WORKSPACE_PURGED,
             COLLECTION_ERASED,
             ENTRY_DELETED,
+            CONVERSATION_DELETED,
             RECORD_DELETED,
             TEAM_VERSION_WITHDRAWN,
             MEMBERSHIP_ENDED,
@@ -97,6 +100,13 @@ final class RecoveryOrder {
         return (String) Objects.requireNonNull(fact.refs().get(name));
     }
 
+    /** The Slack users that a withdrawal lists. A fact that an earlier release recorded names one. */
+    static List<String> slackUserIds(Replay withdrawal) {
+        if (withdrawal.refs().get("slackUserIds") instanceof List<?> listed)
+            return listed.stream().map(String.class::cast).toList();
+        return List.of(text(withdrawal, "slackUserId"));
+    }
+
     static Instant instant(Replay fact, String name) {
         return (Instant) Objects.requireNonNull(fact.refs().get(name));
     }
@@ -114,6 +124,20 @@ final class RecoveryOrder {
         return of(replays, ENTRY_DELETED).stream()
                 .map(fact -> new PersonDataRecovery.MessageDeletion(id(fact, "workspaceId"), uuid(fact, "entryId")))
                 .toList();
+    }
+
+    static List<PersonDataRecovery.ConversationDeletion> conversationDeletions(List<Replay> replays) {
+        return of(replays, CONVERSATION_DELETED).stream()
+                .map(fact -> new PersonDataRecovery.ConversationDeletion(
+                        id(fact, "workspaceId"), id(fact, "accountId"), instant(fact, "through"), entryIds(fact)))
+                .toList();
+    }
+
+    /** The entries that a conversation delete erased; null for a fact that names none. */
+    private static @Nullable List<UUID> entryIds(PersonDataRecovery.Replay fact) {
+        return fact.refs().get("entryIds") instanceof List<?> ids
+                ? ids.stream().map(UUID.class::cast).toList()
+                : null;
     }
 
     static Set<UUID> recordDeletions(List<Replay> replays) {
@@ -135,18 +159,26 @@ final class RecoveryOrder {
                 .toList();
     }
 
-    /** In the order the journal recorded them, so each workspace ends with its last default project end. */
+    /**
+     * In the order the journal recorded them, workspace and team project facts together, so each workspace and each
+     * team project ends with its last end. A project fact names its team; a workspace fact names none.
+     */
     static List<PersonDataRecovery.WorkEndChange> workEndChanges(List<Replay> replays) {
         return of(replays, TEAM_WORK_END_CHANGED).stream()
                 .map(fact -> Boolean.TRUE.equals(fact.refs().get("cleared"))
-                        ? new PersonDataRecovery.WorkEndChange(id(fact, "workspaceId"), null, null)
+                        ? new PersonDataRecovery.WorkEndChange(id(fact, "workspaceId"), team(fact), null, null)
                         : new PersonDataRecovery.WorkEndChange(
                                 id(fact, "workspaceId"),
+                                team(fact),
                                 LocalDate.ofEpochDay(id(fact, "endsOnDay")),
                                 LocalDate.ofEpochDay(id(fact, "keepUntilDay"))
                                         .atStartOfDay(ZoneOffset.UTC)
                                         .toInstant()))
                 .toList();
+    }
+
+    private static @Nullable UUID team(Replay fact) {
+        return "TEAM_PROJECT".equals(fact.refs().get("endScope")) ? uuid(fact, "teamId") : null;
     }
 
     static List<PersonDataRecovery.TeamRemoval> teamRemovals(List<Replay> replays) {

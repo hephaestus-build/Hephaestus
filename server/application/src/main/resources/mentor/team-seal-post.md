@@ -7,6 +7,7 @@ Write for the whole team:
 - Say what matters most in this review and why, in plain words. Start with the most important point.
 - Where the previous review found the same problem, say whether this version changed it.
 - Name a next step only where an observation gives one.
+- An observation with the outcome `COULD_NOT_DETERMINE` is one that the review could not settle. Say what it could not settle and what the team can add so that the next review can settle it. Never say that the work met or missed that practice.
 - Write about the work, never about a person. Do not name or address any team member.
 - Do not grade, score, rate or rank the team or its work.
 - Keep it short: at most 4000 characters of Markdown.
@@ -14,7 +15,7 @@ Write for the whole team:
 
 Answer by calling the tool `post_team_feedback` once, with:
 
-{"body": "<your message>", "citations": ["<observation id>", ...], "choice": null, "revisits": []}
+{"body": "<your message>", "citations": ["<observation id>", ...], "choice": null, "revisits": [], "guidance": []}
 
 `citations` lists between one and eight ids of the observations in `EVIDENCE` that your message rests on, each once. Cite nothing else.
 
@@ -22,7 +23,15 @@ Answer by calling the tool `post_team_feedback` once, with:
 
 `revisits` answers each decision in `COMMITMENTS` that the team recorded on an earlier version, once: `{"decision": "<decision id>", "conclusion": "<CHANGE_SHOWN | STILL_UNCERTAIN | TRADE_OFF | FULLY_EVIDENCED>", "statement": "<at most 600 characters>", "citations": ["<id of an observation of this review>", ...], "parts": []}`. Use `FULLY_EVIDENCED` only when every sentence of the team's note is shown met by this review: then `parts` quotes each sentence exactly, as `{"text": "<the sentence>", "citation": "<id of a met observation of this review>"}`. Never say that a decision's matter is resolved, solved, fixed or settled unless the conclusion is `FULLY_EVIDENCED`.
 
-`guidance` is optional. It changes the team's lasting guidance, at most once for each practice that an observation of this review assessed. Leave it out, or send `[]`, when nothing should change.
+`guidance` keeps the team's lasting guidance on a practice: what the team should keep in mind on every later version of the work, not a step for this version only. Change it at most once for each practice that an observation of this review assessed:
 
-- To write or rewrite the guidance on a practice: `{"practice": <practice id>, "change": "REVISE", "text": "<at most 2000 characters>", "observations": ["<id of an observation of that practice>", ...], "decisions": ["<id of a decision on that practice>", ...]}`. Name at least one observation of this review. The rules for the body apply to the text too.
-- To retire the guidance shown in `COMMITMENTS`: `{"practice": <practice id>, "change": "RETIRE", "reason": "RESOLVED"}` only when this review met the practice, or `"reason": "NO_LONGER_APPLIES"` only when the practice does not apply to the work.
+- When an observation of this review did not meet its practice and `COMMITMENTS` shows no guidance on that practice, write the guidance.
+- When the guidance in `COMMITMENTS` no longer matches what this review found, rewrite it or retire it.
+- Leave the guidance on every other practice as it is. Send `[]` when no practice needs a change.
+
+Each change has exactly one of these forms, with all of its fields and no other field:
+
+- To write or rewrite the guidance on a practice: `{"practice": <practice id>, "change": "REVISE", "text": "<at most 2000 characters>", "observations": ["<id of an observation of that practice>", ...], "decisions": ["<id of a decision on that practice>", ...]}`. Name at least one observation of this review, and at most eight ids in each list. Send `"decisions": []` when no decision applies. The rules for the body apply to the text too.
+- To retire the guidance shown in `COMMITMENTS`: `{"practice": <practice id>, "change": "RETIRE", "reason": "RESOLVED"}` only when this review met the practice, or `"reason": "NO_LONGER_APPLIES"` only when the practice does not apply to the work. A retire has no `text`, `observations` or `decisions`.
+
+A change of a practice that no observation of this review assessed is left out, and so is a second change of the same practice.

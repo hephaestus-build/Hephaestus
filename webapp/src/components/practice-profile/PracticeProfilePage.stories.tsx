@@ -9,9 +9,11 @@ import {
 	groups,
 	LATEST_REVIEW,
 	practiceStandings,
+	pullRequest,
 } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
+import { inStoryYear } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
 import { withProvider } from "@/stories/decorators";
@@ -180,6 +182,37 @@ export const FeedbackTabs = meta.story({
 	},
 });
 
+/**
+ * Only their copy on the work keeps these cards: the page no longer shows the words of their
+ * feedback. They are no open feedback and resolved nothing, so only "All" lists them.
+ */
+export const CopyOnlyCards = meta.story({
+	args: {
+		feedbackCards: [],
+		copyOnlyCards: [
+			{
+				kind: "copy-only",
+				feedbackId: "copy-only-42",
+				work: pullRequest(42),
+				preparedAt: inStoryYear("09-10T09:00"),
+				copySummary: { copyState: "POSTED" },
+			},
+		],
+		feedbackTab: "open",
+	},
+	render: FeedbackTabs.input.render,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No open feedback yet")).toBeVisible();
+		await expect(canvas.queryByRole("article")).toBeNull();
+		await userEvent.click(canvas.getByRole("tab", { name: /^All/u }));
+		await canvas.findByRole("tabpanel", { name: /^All/u });
+		await expect(
+			canvas.getByRole("article", { name: "This page no longer shows this feedback" }),
+		).toBeVisible();
+		await expect(canvas.queryByText("No open feedback yet")).toBeNull();
+	},
+});
+
 export const ColdStart = meta.story({
 	args: {
 		latestReview: undefined,
@@ -213,7 +246,6 @@ export const DayOne = meta.story({
 			readiness: {
 				blocker: null,
 				events: ["scm.pull_request.opened", "scm.pull_request.ready"],
-				approvalBeforePosting: false,
 			},
 		},
 	},

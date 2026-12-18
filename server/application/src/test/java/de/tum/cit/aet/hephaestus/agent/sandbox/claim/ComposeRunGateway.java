@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agent.gateway.testing.AgentNextWaitsFixtures;
 import de.tum.cit.aet.hephaestus.agent.gateway.testing.AgentReviewDrainFixtures;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.agent.job.ProviderOutages;
@@ -127,9 +128,11 @@ public final class ComposeRunGateway implements AutoCloseable {
         var transactions = context.getBean(TransactionTemplate.class);
         var jobs = context.getBean(ReviewJobRepository.class);
         var admission = context.getBean(ResultAdmissionService.class);
+        var compositionAdmissions = context.getBean(CompositionAdmissions.class);
         var continuation = context.getBean(ReviewCompositionContinuation.class);
         var plans = new CompositionPlans(
                 admission,
+                compositionAdmissions,
                 continuation,
                 context.getBean(ReviewJobAssignments.class),
                 context.getBean(ItemDescriptorRegistry.class),
@@ -139,6 +142,7 @@ public final class ComposeRunGateway implements AutoCloseable {
                 new SimpleMeterRegistry());
         var sessions = new CompositionSessions(
                 admission,
+                compositionAdmissions,
                 context.getBean(PracticeReviewProperties.class),
                 context.getBean(JsonMapper.class),
                 context.getBean(FeedbackRepair.class),
@@ -146,6 +150,7 @@ public final class ComposeRunGateway implements AutoCloseable {
                 plans);
         var closing = new CompositionClosing(
                 admission,
+                compositionAdmissions,
                 runs.capacity(),
                 context.getBean(MeterRegistry.class),
                 context.getBean(FeedbackRepair.class),

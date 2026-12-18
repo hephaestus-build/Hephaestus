@@ -13,7 +13,7 @@
 #   - The agent-sandbox controller: the pin line and the image digest of k3s-agent-sandbox.yaml,
 #     which upstream ships as a manifest and not as a chart.
 #
-# pin: k3s v1.37.2+k3s1 ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b
+# pin: k3s v1.37.3+k3s1 ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b
 ---
 # cert-manager issues the Gateway certificate and the PostgreSQL certificates, and renews them.
 # Its Gateway API support lets an ACME issuer answer HTTP-01 challenges through the Gateway. Until
@@ -79,7 +79,7 @@ metadata:
 spec:
   repo: https://traefik.github.io/charts
   chart: traefik
-  version: 42.4.0
+  version: 43.3.0
   targetNamespace: traefik
   createNamespace: true
   # Until k3s has installed the Gateway API definitions, the install fails, and the Helm controller's
@@ -89,8 +89,8 @@ spec:
     image:
       registry: docker.io
       repository: traefik
-      tag: v3.7.19
-      digest: sha256:aa942a00bce033c909bf1f7e861d93761be4b31a035f10d2410d33e38a8f41cf
+      tag: v3.8.2
+      digest: sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968
     deployment:
       replicas: 1
     # Two Pods cannot hold the same host port: the old Pod stops before the new one starts.

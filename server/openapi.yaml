@@ -225,7 +225,12 @@ tags:
      Every route answers 404 while team mentoring is off in the workspace.
   name: team-project-read
 - description: |-
-    A workspace admin offers a team project the practice that reviews its work (ADR 0165). Every route answers 404 while
+    A workspace admin's end of one team project's work, inside the workspace's default project end, which stays the ceiling (ADR
+     0165, policy P4). Every route answers 404 while team mentoring is off in the workspace, and for a team project that
+     is removed or belongs to another workspace, as for one that does not exist.
+  name: team-project-work-end
+- description: |-
+    A workspace admin offers a team project the practices that review its work (ADR 0165). Every route answers 404 while
      team mentoring is off in the workspace, as the other team project routes do.
   name: team-review-setup
 - description: |-
@@ -7031,6 +7036,69 @@ paths:
       summary: Show or hide yourself and finish this workspace's onboarding
       tags:
       - public-activity-onboarding
+  /user/restore-notice:
+    get:
+      operationId: getRestoreNotice
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoreNotice"
+          description: The notice
+        "204":
+          description: "The instance was never restored, or the account is newer than\
+            \ the restore"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the notice of the last restore
+      tags:
+      - Account
+    put:
+      description: Hides the notice on every device. A restoredAt of an older restore
+        changes nothing.
+      operationId: dismissRestoreNotice
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DismissRestoreNoticeRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoreNotice"
+          description: The notice
+        "204":
+          description: "The instance was never restored, or the account is newer than\
+            \ the restore"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Dismiss the notice of the last restore
+      tags:
+      - Account
   /user/sessions:
     delete:
       description: |-
@@ -8789,8 +8857,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The team project has no join link or does not exist, or team\
-            \ mentoring is off"
+          description: "The team project has no working join link or does not exist,\
+            \ or team mentoring is off"
         "4XX":
           content:
             application/problem+json:
@@ -8807,9 +8875,12 @@ paths:
       tags:
       - team-project
     post:
-      description: "Any current member of the workspace who has the link can join\
-        \ the team. A team has one link; a repeated call answers it unchanged. To\
-        \ replace a link, revoke it and make a new one."
+      description: "A signed-in person who has the link can join the team, and becomes\
+        \ a member of the workspace if they are not one. Where the workspace's members\
+        \ come from a provider roster sync, only current members can join. A team\
+        \ has one link, which stops working 30 days after it was made. A repeated\
+        \ call answers a working link unchanged and replaces an expired one. To end\
+        \ a link sooner, revoke it."
       operationId: createTeamProjectJoinLink
       parameters:
       - description: Workspace slug
@@ -8833,7 +8904,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TeamProjectJoinLink"
-          description: The team's existing join link
+          description: "The team's working join link, made earlier"
         "201":
           content:
             application/json:
@@ -9040,8 +9111,9 @@ paths:
       tags:
       - team-review-setup
     post:
-      description: Each offer is a new setup and replaces the team's last one. A review
-        that already started keeps the setup it started with.
+      description: Offer a set of practices that review the same kind of team work.
+        Each new offer replaces the team's last setup. A review that already started
+        keeps its setup.
       operationId: offerTeamReviewSetup
       parameters:
       - description: Workspace slug
@@ -9072,7 +9144,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/TeamReviewSetup"
           description: "The setup, new or offered earlier with the same request key,\
-            \ team and practice"
+            \ team and set of practices"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Choose 1 to 20 distinct positive practice IDs and supply a
+            request key
         "404":
           content:
             application/problem+json:
@@ -9092,7 +9171,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The practice does not review team work
+          description: The practices do not all review the same kind of team work
         "4XX":
           content:
             application/problem+json:
@@ -9105,9 +9184,191 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Offer a team project one practice as its review setup
+      summary: Offer a team project a set of practices as its review setup
       tags:
       - team-review-setup
+  /workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end:
+    delete:
+      description: "A version submitted from now on ends at the default project end's\
+        \ keep-until or 365 days after its submission, whichever is earlier. Without\
+        \ a default project end, it ends 365 days after its submission. Stored ends\
+        \ stay as they are."
+      operationId: clearTeamProjectWorkEnd
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The team project has no end of its own
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project, or team mentoring\
+            \ is off"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Another change got in the way (problem type concurrent-modification)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The project's end is cleared and its recovery record is pending
+            (journal-pending)
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Clear the end of a team project's work
+      tags:
+      - team-project-work-end
+    get:
+      operationId: getTeamProjectWorkEnd
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectWorkEnd"
+          description: The project's end and when its work ends
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project, or team mentoring\
+            \ is off"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read how long a team project's work is kept
+      tags:
+      - team-project-work-end
+    put:
+      description: "A version submitted from now on ends at the earlier of the keep-untils\
+        \ of this end and of the workspace's default project end, or 365 days after\
+        \ its submission if that is earlier. A stored version of the project that\
+        \ ends after this end's keep-until moves to it. A stored end never moves later.\
+        \ After the keep period was shortened, this can shorten a stored version although\
+        \ the end date moved later. Other team projects keep their stored ends."
+      operationId: setTeamProjectWorkEnd
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetTeamProjectWorkEndRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectWorkEnd"
+          description: The project's end is set
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project, or team mentoring\
+            \ is off"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The change would end submitted work earlier than planned and\
+            \ was sent without confirm (problem type retention-shortens), or another\
+            \ change got in the way (concurrent-modification)"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The project's end is set and its recovery record is pending
+            (journal-pending)
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Set the end of a team project's work
+      tags:
+      - team-project-work-end
   /workspaces/{workspaceSlug}/admin/team-work/retention:
     delete:
       description: Later submissions end 365 days after they are submitted. Stored
@@ -10137,6 +10398,48 @@ paths:
       tags:
       - Connections
   /workspaces/{workspaceSlug}/conversation:
+    delete:
+      description: "Erases every message of the conversation and its threads, every\
+        \ summary that read them, and every answer that Hephaestus derived from them.\
+        \ A question Hephaestus has not answered yet is not answered. Messages in\
+        \ Slack stay in Slack. A team discussion is not part of the conversation.\
+        \ Deleting an empty conversation changes nothing."
+      operationId: deleteConversation
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "204":
+          description: The conversation is deleted
+          headers:
+            X-Conversation-Scope-Epoch:
+              description: The current conversation tree epoch after the deletion
+              schema:
+                type: integer
+                format: int64
+              style: simple
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Delete the developer's whole conversation in this workspace
+      tags:
+      - Conversation
     get:
       operationId: getConversation
       parameters:
@@ -10494,7 +10797,8 @@ paths:
     post:
       description: Stores the question before anything is shown and queues a turn.
         A question while Hephaestus answers waits as a follow-up. Repeating a requestId
-        returns the first submission.
+        with the same text and attachments returns the first submission. The same
+        requestId with other text or attachments is refused.
       operationId: submitConversationTurn
       parameters:
       - description: Workspace slug
@@ -10525,9 +10829,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus declines the developer (conversation-refused),\
-            \ too many follow-ups wait, the requestId was used for another message,\
-            \ the parent cannot have a thread, or something attached is not available\
-            \ to the developer now (conversation-rejected)"
+            \ too many follow-ups wait, the requestId was used for a message with\
+            \ other text or attachments, the parent cannot have a thread, or something\
+            \ attached is not available to the developer now (conversation-rejected)"
         "4XX":
           content:
             application/problem+json:
@@ -13171,6 +13475,43 @@ paths:
       summary: List the draft practices
       tags:
       - practice-draft
+  /workspaces/{workspaceSlug}/practice-drafts/proposals:
+    get:
+      operationId: listPracticeProposals
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PracticeProposal"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Review draft practices and proposed definitions
+      tags:
+      - practice-draft
   /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}:
     delete:
       operationId: deletePracticeDraft
@@ -14432,7 +14773,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/PracticePageFeedback"
+                  $ref: "#/components/schemas/PracticePageCard"
           description: OK
         "4XX":
           content:
@@ -14497,6 +14838,123 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Read the copy on the work of your practice feedback
+      tags:
+      - Feedback Card
+  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands:
+    post:
+      description: Takes effect only if the card still has the revision that you checked.
+        The same operation ID again returns the stored command.
+      operationId: sendCardCommand
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CardCommandRequest"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CardCommand"
+          description: "The command, open until its effect is done or refused"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No practice feedback of yours with a copy on the work has\
+            \ this ID, or the card has no such problem"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The card refused the command, and nothing changed. The label\
+            \ names why"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Confirm a command on the copy on the work of your practice feedback
+      tags:
+      - Feedback Card
+  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands/{operationId}:
+    get:
+      operationId: getCardCommand
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: operationId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CardCommand"
+          description: The command
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No practice feedback of yours with a copy on the work has\
+            \ this ID, or it has no such command"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a command that you confirmed on the card
       tags:
       - Feedback Card
   /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response:
@@ -16540,6 +16998,41 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - feedback-review
+  /workspaces/{workspaceSlug}/practices/reviews/health:
+    get:
+      operationId: getReviewHealth
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewHealth"
+          description: Practice review health problems returned
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Show current practice review health problems
+      tags:
+      - Practice reviews
   /workspaces/{workspaceSlug}/practices/reviews/lineage:
     get:
       operationId: getReviewLineage
@@ -16621,9 +17114,12 @@ paths:
     get:
       description: "In total, over time and by practice. Reviews count by when they\
         \ were created, a team review that the reader cannot read by the UTC day of\
-        \ it, results by when they were recorded and feedback by when it was created,\
-        \ as the review, result and feedback lists filter them. The range is split\
-        \ into days, weeks or months, by its length, in the given time zone."
+        \ it, results by when they were recorded and feedback by when it was created.\
+        \ The range is split into UTC days, weeks or months, by its length. A count\
+        \ read from 1 to 4 reviews is null, as is a total that could reveal it. Queued\
+        \ and running counts are exact. The range is widened to whole UTC days: from\
+        \ rounds down and to rounds up to a UTC midnight, and the response's from\
+        \ and to give the range counted."
       operationId: getReviewOverview
       parameters:
       - description: Workspace slug
@@ -16650,17 +17146,9 @@ paths:
         schema:
           type: string
           format: date-time
-      - description: "The IANA time zone whose midnights start the buckets, such as\
-          \ Europe/Berlin"
-        in: query
-        name: zone
-        required: false
-        schema:
-          type: string
-          default: UTC
       - description: "True counts all of the workspace's practice reviews: from the\
-          \ first one's request, whatever from says, so the range may span more than\
-          \ 400 days. The response's from says where it started."
+          \ UTC day of the first one's request, whatever from says, so the range may\
+          \ span more than 400 days. The response's from says where it started."
         in: query
         name: allTime
         required: false
@@ -16679,7 +17167,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: Invalid range or time zone
+          description: Invalid range
         "4XX":
           content:
             application/problem+json:
@@ -16764,11 +17252,6 @@ paths:
           type: boolean
       - in: query
         name: accepted
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: disagreed
         required: false
         schema:
           type: boolean
@@ -16996,11 +17479,6 @@ paths:
           type: boolean
       - in: query
         name: accepted
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: disagreed
         required: false
         schema:
           type: boolean
@@ -17341,9 +17819,11 @@ paths:
     get:
       description: "The median and 90th percentile of each stage, over the reviews\
         \ created in the range, and the reviews that need a look. A team review that\
-        \ the reader cannot read is left out, as its stage times are exact. Queue\
-        \ waits and budget holds are counted as they stand now, whenever the review\
-        \ was requested."
+        \ the reader cannot read is left out, as its stage times are exact. A stage\
+        \ measured on 1 to 4 reviews is null. Queue waits and budget holds are counted\
+        \ as they stand now, whenever the review was requested. The range is widened\
+        \ to whole UTC days: from rounds down and to rounds up to a UTC midnight,\
+        \ and the response's from and to give the range counted."
       operationId: getReviewTiming
       parameters:
       - description: Workspace slug
@@ -17371,8 +17851,8 @@ paths:
           type: string
           format: date-time
       - description: "True counts all of the workspace's practice reviews: from the\
-          \ first one's request, whatever from says, so the range may span more than\
-          \ 400 days. The response's from says where it started."
+          \ UTC day of the first one's request, whatever from says, so the range may\
+          \ span more than 400 days. The response's from says where it started."
         in: query
         name: allTime
         required: false
@@ -19194,6 +19674,140 @@ paths:
       summary: Read the discussion of a team review
       tags:
       - Team discussion
+  /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions:
+    post:
+      description: "Stores a question in the review's discussion under your name,\
+        \ where every current member of the team reads it. Hephaestus answers later\
+        \ in the same discussion. The same request key and text again answer with\
+        \ the stored question."
+      operationId: askTeamQuestion
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AskTeamQuestionRequest"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamEntry"
+          description: The stored question
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The text or the request key is not valid
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No review whose discussion you may ask in: you are not a current\
+            \ member of its team, its submitted version has ended, it has no discussion,\
+            \ the request key belongs to another question, or Hephaestus answers no\
+            \ team questions on this server"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Hephaestus has not answered your earlier questions to this
+            team's discussions yet
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask Hephaestus about a team review
+      tags:
+      - Team discussion
+  /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions/{messageId}:
+    delete:
+      description: "Removes your question's text and your name from the discussion\
+        \ for good, and Hephaestus's answer to it loses its content. The empty message\
+        \ keeps its place."
+      operationId: withdrawTeamQuestion
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: messageId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The question is empty. A repeat by its author answers the same
+            while the journal keeps the record of the withdrawal
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No question of yours in this discussion: you are not a current\
+            \ member of the review's team, someone else asked it, or it is empty and\
+            \ the journal keeps no record of your withdrawal"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The question is empty and its recovery record is pending (journal-pending)
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Take back your question about a team review
+      tags:
+      - Team discussion
   /workspaces/{workspaceSlug}/reviews/{reviewId}/results:
     get:
       description: Newest first.
@@ -19247,7 +19861,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Evidence no longer available: the work that the review read\
-            \ ended"
+            \ ended or is withheld"
         "4XX":
           content:
             application/problem+json:
@@ -20360,11 +20974,77 @@ paths:
       summary: Get which files a review of your team project covered
       tags:
       - Team reviews
+  /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions:
+    get:
+      description: "Every version that the team submitted, newest first. A version\
+        \ that has ended stays in the list without its title."
+      operationId: listTeamVersions
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 25
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOTeamVersion"
+          description: A page of the team's versions
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "You cannot read the team project's versions: its workspace\
+            \ is not active, the team mentor is off, your account is not active, you\
+            \ are not a current member of the team project, or it does not exist"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the versions of your team's work
+      tags:
+      - Team work
   /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}:
     delete:
-      description: "Deletes the content of the version and what rests on it. This\
-        \ cannot be undone: submit the work again. A version that has already ended\
-        \ stays as it is."
+      description: "Deletes the content of the version at once. A cleanup that runs\
+        \ every hour deletes its review results and the feedback that rests on them.\
+        \ The team's decisions stay. This cannot be undone: submit the work again.\
+        \ A version that has already ended stays as it is."
       operationId: withdrawTeamVersion
       parameters:
       - description: Workspace slug
@@ -21388,21 +22068,24 @@ components:
           type: string
         merged:
           type: boolean
-    ApprovalRequiredCard:
+    AskTeamQuestionRequest:
       type: object
-      description: |-
-        A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
-         admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
+      description: A member's question to Hephaestus about a team review. The team
+        reads it under the member's name
       properties:
-        copyState:
+        requestKey:
           type: string
-          enum:
-          - APPROVAL_REQUIRED
-        item:
-          $ref: "#/components/schemas/ItemRef"
+          format: uuid
+          description: "A new id for each question. The same id and text again answers\
+            \ with the stored question, so a retried request never asks twice"
+        text:
+          type: string
+          description: "The member's own words, stored as sent"
+          maxLength: 4000
+          pattern: "[\\s\\S]*\\S[\\s\\S]*"
       required:
-      - copyState
-      - item
+      - requestKey
+      - text
     AssignRoleRequest:
       type: object
       properties:
@@ -21723,6 +22406,49 @@ components:
           - CANCELLED
       required:
       - status
+    CardCommand:
+      discriminator:
+        mapping:
+          DONE: "#/components/schemas/DoneCardCommand"
+          PENDING: "#/components/schemas/PendingCardCommand"
+          REFUSED: "#/components/schemas/RefusedCardCommand"
+        propertyName: state
+      oneOf:
+      - $ref: "#/components/schemas/PendingCardCommand"
+      - $ref: "#/components/schemas/DoneCardCommand"
+      - $ref: "#/components/schemas/RefusedCardCommand"
+    CardCommandKind:
+      type: string
+      description: "An open code: accept a value that the client does not know."
+      enum:
+      - WITHDRAW
+      - POST_EXACT
+      - REQUEST_NEW_COPY
+      - EXCLUDE_PROBLEM
+      - INCLUDE_PROBLEM
+    CardCommandRequest:
+      type: object
+      description: |-
+        A person's confirmation of a command. <code>revision</code> is the card's revision that the preview showed.
+         <code>problemId</code> names a problem of the card for <code>EXCLUDE_PROBLEM</code> and <code>INCLUDE_PROBLEM</code> only.
+      properties:
+        command:
+          $ref: "#/components/schemas/CardCommandKind"
+        operationId:
+          type: string
+          format: uuid
+          description: The client's ID of this confirmation. The same ID again returns
+            the stored command.
+        problemId:
+          type: string
+          format: uuid
+        revision:
+          type: string
+          minLength: 1
+      required:
+      - command
+      - operationId
+      - revision
     CardProblem:
       type: object
       description: A problem that the copy states. <code>label</code> is the problem's
@@ -22143,6 +22869,9 @@ components:
       description: The state to move a draft practice to. Only <code>ACTIVE</code>
         is a change a draft can make.
       properties:
+        expectedVersionId:
+          type: string
+          pattern: "[1-9][0-9]*"
         state:
           $ref: "#/components/schemas/PracticeState"
       required:
@@ -22376,6 +23105,7 @@ components:
       - WORKSPACE_FEATURES
       - TEAM_PROJECT
       - TEAM_WORK_RETENTION
+      - TEAM_PROJECT_WORK_END
       - WORKSPACE_STATUS
       - WORKSPACE_TOKEN
       - WORKSPACE_VISIBILITY
@@ -22785,6 +23515,7 @@ components:
       required:
       - activeTurns
       - latestSeq
+      - scopeEpoch
       - threads
     ConversationAnchorKind:
       type: string
@@ -23227,6 +23958,7 @@ components:
       - id
       - maxAttempts
       - requestId
+      - scopeEpoch
       - status
       - surface
     ConversationTurnAnchor:
@@ -23331,7 +24063,9 @@ components:
           type: string
           format: uuid
           description: "Chosen by the app for each message. Sending the same id again\
-            \ returns the first submission, so a retried request never asks twice."
+            \ with the same text and attachments returns the first submission, so\
+            \ a retried request never asks twice. The same id with other text or attachments\
+            \ is refused (conversation-rejected)."
         text:
           type: string
           description: The developer's words
@@ -23488,9 +24222,6 @@ components:
       properties:
         action:
           $ref: "#/components/schemas/FeedbackDecisionAction"
-        contentDigest:
-          type: string
-          pattern: "^[0-9a-f]{64}$"
         note:
           type: string
           maxLength: 500
@@ -24181,6 +24912,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOTeamVersion:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamVersion"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     DataHandlingTier:
       type: string
       enum:
@@ -24192,17 +24936,28 @@ components:
       description: A composed copy whose first write did not start by its deadline;
         its words are kept.
       properties:
+        allowedCommands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
           - DEADLINE_PASSED
         item:
           $ref: "#/components/schemas/ItemRef"
+        pendingCommand:
+          $ref: "#/components/schemas/CardCommand"
+        revision:
+          type: string
+          description: Digest of every row the card read. A command names it.
         words:
           $ref: "#/components/schemas/CopyWords"
       required:
+      - allowedCommands
       - copyState
       - item
+      - revision
       - words
     DeliveredFeedbackPractice:
       type: object
@@ -24276,6 +25031,71 @@ components:
       - deliveredAt
       - id
       - practices
+    DeliveryEvidence:
+      type: object
+      properties:
+        deliveryStatus:
+          $ref: "#/components/schemas/PracticeDeliveryStatus"
+      required:
+      - deliveryStatus
+    DismissRestoreNoticeRequest:
+      type: object
+      description: The <code>restoredAt</code> of the notice that the person saw.
+        A value of an older restore dismisses nothing.
+      properties:
+        restoredAt:
+          type: string
+          format: date-time
+      required:
+      - restoredAt
+    DispatchHoldEvidence:
+      type: object
+      properties:
+        admitted:
+          type: integer
+          format: int64
+        congested:
+          type: integer
+          format: int64
+        full:
+          type: integer
+          format: int64
+        spacing:
+          type: integer
+          format: int64
+        starting:
+          type: integer
+          format: int64
+      required:
+      - admitted
+      - congested
+      - full
+      - spacing
+      - starting
+    DoneCardCommand:
+      type: object
+      properties:
+        command:
+          $ref: "#/components/schemas/CardCommandKind"
+        confirmedAt:
+          type: string
+          format: date-time
+        operationId:
+          type: string
+          format: uuid
+        settledAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+          - DONE
+      required:
+      - command
+      - confirmedAt
+      - operationId
+      - settledAt
+      - state
     DutyBasis:
       allOf:
       - $ref: "#/components/schemas/ClaimBasis"
@@ -24509,26 +25329,6 @@ components:
       required:
       - displayName
       - id
-    FeedbackAnswer:
-      type: object
-      description: "Not sent: a staff feedback read says nothing of the developer's\
-        \ answer"
-      properties:
-        comment:
-          type:
-          - string
-          - "null"
-          description: "Only for a disagreement, and only for 30 days after the developer\
-            \ gave it"
-        createdAt:
-          type: string
-          format: date-time
-        resolution:
-          $ref: "#/components/schemas/FeedbackResolution"
-      required:
-      - comment
-      - createdAt
-      - resolution
     FeedbackBasis:
       type: object
       properties:
@@ -24553,7 +25353,6 @@ components:
     FeedbackCard:
       discriminator:
         mapping:
-          APPROVAL_REQUIRED: "#/components/schemas/ApprovalRequiredCard"
           DEADLINE_PASSED: "#/components/schemas/DeadlinePassedCard"
           NONE: "#/components/schemas/NoCopyCard"
           POSTED: "#/components/schemas/PostedCard"
@@ -24566,12 +25365,22 @@ components:
       oneOf:
       - $ref: "#/components/schemas/NoCopyCard"
       - $ref: "#/components/schemas/StagedCard"
-      - $ref: "#/components/schemas/ApprovalRequiredCard"
       - $ref: "#/components/schemas/WriteStartedCard"
       - $ref: "#/components/schemas/PostedCard"
       - $ref: "#/components/schemas/WithdrawnCard"
       - $ref: "#/components/schemas/DeadlinePassedCard"
       - $ref: "#/components/schemas/WithheldCard"
+    FeedbackCardCopyState:
+      type: string
+      enum:
+      - NONE
+      - STAGED
+      - POSTING
+      - READBACK_FAILED
+      - POSTED
+      - WITHDRAWN
+      - DEADLINE_PASSED
+      - WITHHELD
     FeedbackCheck:
       type: object
       properties:
@@ -24596,14 +25405,14 @@ components:
       - stage
     FeedbackCheckFacts:
       type: object
+      description: The facts of a check that staff read. It leaves out whether the
+        person allows a model and comments (ADR 0125 decision 1).
       properties:
         admittedRolloutRevision:
           type: string
         approvalCurrent:
           type: boolean
         currentVersion:
-          type: boolean
-        deliveryEnabled:
           type: boolean
         evaluatedRolloutRevision:
           type: string
@@ -24613,20 +25422,16 @@ components:
           type: boolean
         incorrectBasis:
           type: boolean
-        modelAllowed:
-          type: boolean
         writeStarted:
           type: boolean
       required:
       - admittedRolloutRevision
       - approvalCurrent
       - currentVersion
-      - deliveryEnabled
       - evaluatedRolloutRevision
       - evidenceAllowed
       - inScope
       - incorrectBasis
-      - modelAllowed
       - writeStarted
     FeedbackCheckStage:
       type: string
@@ -24648,12 +25453,6 @@ components:
           type:
           - string
           - "null"
-        conversationEntryId:
-          type:
-          - string
-          - "null"
-          format: uuid
-          description: The Hephaestus answer that showed a conversation copy
         endLine:
           type:
           - "null"
@@ -24714,7 +25513,6 @@ components:
           format: date-time
       required:
       - body
-      - conversationEntryId
       - endLine
       - externalRef
       - externalUrl
@@ -24782,6 +25580,21 @@ components:
       - FAILED
       - WITHHELD
       - RETRACTED
+    FeedbackCopySummary:
+      type: object
+      description: What a practice-page card says about its copy on the work before
+        the person opens the copy.
+      properties:
+        deadline:
+          type:
+          - string
+          - "null"
+          format: date-time
+        state:
+          $ref: "#/components/schemas/FeedbackCardCopyState"
+      required:
+      - deadline
+      - state
     FeedbackDecision:
       type: object
       properties:
@@ -24845,30 +25658,6 @@ components:
       - ON_WORK
       - PRACTICE_PAGE
       - CONVERSATION
-    FeedbackDisagreement:
-      type: object
-      description: "A developer's current disagreement with feedback, as a workspace\
-        \ admin reads it on a result."
-      properties:
-        comment:
-          type:
-          - string
-          - "null"
-          description: "The developer's explanation, only for 30 days after they gave\
-            \ it (ADR 0125)"
-        destination:
-          $ref: "#/components/schemas/FeedbackDestination"
-        feedbackId:
-          type: string
-          format: uuid
-        respondedAt:
-          type: string
-          format: date-time
-      required:
-      - comment
-      - destination
-      - feedbackId
-      - respondedAt
     FeedbackFilter:
       type: string
       enum:
@@ -24995,12 +25784,21 @@ components:
       - source
       - workCopyEnabled
       - workCopyInEffect
+    FeedbackModeEvidence:
+      type: object
+      properties:
+        practicesInUse:
+          type: integer
+          format: int64
+        practicesOff:
+          type: integer
+          format: int64
+      required:
+      - practicesInUse
+      - practicesOff
     FeedbackModeRollup:
       type: object
       properties:
-        approveFirst:
-          type: integer
-          format: int32
         automatic:
           type: integer
           format: int32
@@ -25023,7 +25821,6 @@ components:
           type: integer
           format: int32
       required:
-      - approveFirst
       - automatic
       - automaticWorkCopyOff
       - defaultMode
@@ -25104,7 +25901,8 @@ components:
       properties:
         comment:
           type: string
-          description: Optional explanation; required when resolution is DISAGREE.
+          description: "Optional note. Only the recipient reads it, a disagreement's\
+            \ included."
           maxLength: 2000
           minLength: 0
         resolution:
@@ -25868,8 +26666,8 @@ components:
     HostReview:
       type: object
       description: |-
-        A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets
-         no status, outcome or severity name.
+        A team review as an editor host shows it. A host can use the outcome and severity codes to style the
+         server's text. It shows the text even when it does not recognize a code.
       properties:
         audienceText:
           type: string
@@ -25923,6 +26721,8 @@ components:
         observationId:
           type: string
           format: uuid
+        outcome:
+          $ref: "#/components/schemas/HostReviewOutcome"
         outcomeText:
           type: string
         practiceName:
@@ -25939,22 +26739,35 @@ components:
       required:
       - citations
       - observationId
+      - outcome
       - outcomeText
       - practiceName
       - problems
       - recordedAt
+    HostReviewOutcome:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - MET
+      - NOT_MET
+      - DOES_NOT_APPLY
+      - COULD_NOT_DETERMINE
     HostReviewProblem:
       type: object
       properties:
         problemId:
           type: string
           format: uuid
+        severity:
+          $ref: "#/components/schemas/HostReviewSeverity"
         severityText:
           type: string
         summary:
           type: string
       required:
       - problemId
+      - severity
       - severityText
     HostReviewRequest:
       type: object
@@ -25968,6 +26781,15 @@ components:
           format: uuid
       required:
       - versionId
+    HostReviewSeverity:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - CRITICAL
+      - MAJOR
+      - MINOR
+      - TRIVIAL
     HostReviewStarted:
       type: object
       description: "The team's review of the version: the one this request started,\
@@ -26319,6 +27141,7 @@ components:
       - GITLAB
       - SLACK
       - OUTLINE
+      - FIGMA
       - OIDC
     IdentityProviderView:
       type: object
@@ -26352,6 +27175,11 @@ components:
           type: integer
           format: int64
         lastLoginAt:
+          type: string
+          format: date-time
+        linkConfirmation:
+          type: string
+        linkedAt:
           type: string
           format: date-time
         providerType:
@@ -26522,6 +27350,7 @@ components:
       - SCM
       - MESSAGING
       - DOCUMENTATION
+      - SUBMISSION
     IntegrationKind:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -26531,6 +27360,7 @@ components:
       - GITLAB
       - SLACK
       - OUTLINE
+      - FIGMA
     IntegrationState:
       type: string
       enum:
@@ -27506,6 +28336,7 @@ components:
       - SLACK
       - OUTLINE
       - OIDC
+      - FIGMA
     LoginProviderView:
       type: object
       description: Admin view of a login provider. The client secret is never included.
@@ -27682,10 +28513,6 @@ components:
       description: "Whether and how the workspace reviews one member's work, from\
         \ the rules that start and admit a review."
       properties:
-        approvalBeforePosting:
-          type: boolean
-          description: Whether a workspace admin approves feedback from at least one
-            of those practices before it is posted on the work
         blocker:
           anyOf:
           - $ref: "#/components/schemas/ReviewReadinessBlocker"
@@ -27708,7 +28535,6 @@ components:
           items:
             type: string
       required:
-      - approvalBeforePosting
       - blocker
       - events
     MembershipRoleSource:
@@ -27742,8 +28568,10 @@ components:
           type: array
           description: "The members this model assignment serves now, named by the\
             \ tier of their choice: IN_HOUSE and CLOUD for the members who chose them,\
-            \ UNDECLARED for the members who have not chosen. Empty when the model\
-            \ assignment serves no member."
+            \ UNDECLARED for the members who have not chosen. Practice reviews of\
+            \ a team workspace run on one assignment for all three. Conversations\
+            \ serve no member who has not chosen. Empty when the model assignment\
+            \ serves no member."
           items:
             $ref: "#/components/schemas/DataHandlingTier"
         timeoutSeconds:
@@ -27904,15 +28732,26 @@ components:
       type: object
       description: The review put no copy on the work.
       properties:
+        allowedCommands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
           - NONE
         item:
           $ref: "#/components/schemas/ItemRef"
+        pendingCommand:
+          $ref: "#/components/schemas/CardCommand"
+        revision:
+          type: string
+          description: Digest of every row the card read. A command names it.
       required:
+      - allowedCommands
       - copyState
       - item
+      - revision
     NotReviewedScanReportItem:
       allOf:
       - type: object
@@ -27972,18 +28811,24 @@ components:
     OfferTeamReviewSetupRequest:
       type: object
       properties:
-        practiceId:
-          type: integer
-          format: int64
-          description: A practice of the workspace that is in use.
-          exclusiveMinimum: 0
+        practiceIds:
+          type: array
+          description: Active practices in this workspace that review the same kind
+            of team work.
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+          maxItems: 20
+          minItems: 1
+          uniqueItems: true
         requestKey:
           type: string
           format: uuid
-          description: "A new id for each offer. The same id, team and practice again\
-            \ answers with the same setup."
+          description: Use a new ID for each offer. Reuse it with the same team and
+            set of practices to get the same setup.
       required:
-      - practiceId
+      - practiceIds
       - requestKey
     OffsetPageDTOAdminAccountView:
       type: object
@@ -28876,6 +29721,26 @@ components:
       - recoveryRequired
       - verified
       - workspaceAdminRequired
+    PendingCardCommand:
+      type: object
+      properties:
+        command:
+          $ref: "#/components/schemas/CardCommandKind"
+        confirmedAt:
+          type: string
+          format: date-time
+        operationId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - PENDING
+      required:
+      - command
+      - confirmedAt
+      - operationId
+      - state
     PersonDataCopyHandler:
       type: string
       enum:
@@ -29021,6 +29886,10 @@ components:
       type: object
       description: The copy is on the work.
       properties:
+        allowedCommands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardCommandKind"
         copies:
           type: array
           items:
@@ -29031,6 +29900,8 @@ components:
           - POSTED
         item:
           $ref: "#/components/schemas/ItemRef"
+        pendingCommand:
+          $ref: "#/components/schemas/CardCommand"
         postedAt:
           type: string
           format: date-time
@@ -29038,12 +29909,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CardProblem"
+        revision:
+          type: string
+          description: Digest of every row the card read. A command names it.
       required:
+      - allowedCommands
       - copies
       - copyState
       - item
       - postedAt
       - problems
+      - revision
     Practice:
       type: object
       properties:
@@ -29628,6 +30504,19 @@ components:
       enum:
       - ITEM
       - MEMBER
+    PracticePageCard:
+      description: |-
+        One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only
+         the work and the copy on it, when the page cannot show the words but the copy is still live.
+      discriminator:
+        mapping:
+          COPY_ONLY: "#/components/schemas/PracticePageCopyOnly"
+          FEEDBACK: "#/components/schemas/PracticePageFeedback"
+          REPLACED: "#/components/schemas/PracticePageFeedback"
+        propertyName: kind
+      oneOf:
+      - $ref: "#/components/schemas/PracticePageFeedback"
+      - $ref: "#/components/schemas/PracticePageCopyOnly"
     PracticePageCleanWork:
       type: object
       properties:
@@ -29647,6 +30536,33 @@ components:
       - recordedAt
       - resultId
       - reviewId
+    PracticePageCopyOnly:
+      type: object
+      description: |-
+        A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:
+         only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
+         no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.
+      properties:
+        copy:
+          $ref: "#/components/schemas/FeedbackCopySummary"
+        id:
+          type: string
+          format: uuid
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        kind:
+          type: string
+          enum:
+          - COPY_ONLY
+        preparedAt:
+          type: string
+          format: date-time
+      required:
+      - copy
+      - id
+      - item
+      - kind
+      - preparedAt
     PracticePageEvidence:
       type: object
       properties:
@@ -29673,6 +30589,9 @@ components:
       - summary
     PracticePageFeedback:
       type: object
+      description: |-
+        A card whose words the page shows. <code>REPLACED</code> is replaced feedback that the page keeps for its answer: the
+         card shows its words and that answer, and offers no answer controls.
       properties:
         body:
           type:
@@ -29694,6 +30613,10 @@ components:
           anyOf:
           - $ref: "#/components/schemas/FeedbackClosedBy"
           - type: "null"
+        copy:
+          anyOf:
+          - $ref: "#/components/schemas/FeedbackCopySummary"
+          - type: "null"
         evidence:
           type: array
           items:
@@ -29711,6 +30634,11 @@ components:
         id:
           type: string
           format: uuid
+        kind:
+          type: string
+          enum:
+          - FEEDBACK
+          - REPLACED
         nextStep:
           type:
           - string
@@ -29749,11 +30677,13 @@ components:
       - cleanWork
       - closedAt
       - closedBy
+      - copy
       - evidence
       - groupName
       - groupSlug
       - headline
       - id
+      - kind
       - nextStep
       - practiceName
       - practiceSlug
@@ -29810,6 +30740,37 @@ components:
       - reviewReadiness
       - reviewedItems
       - window
+    PracticeProposal:
+      type: object
+      description: "A draft or a definition saved beside a practice in use, and the\
+        \ caller's latest finished trial, if any."
+      properties:
+        definition:
+          $ref: "#/components/schemas/PracticeDefinition"
+        expectedVersionId:
+          type: string
+        ownTrialId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        state:
+          $ref: "#/components/schemas/PracticeState"
+        tried:
+          type: boolean
+        versionId:
+          type: string
+        versionNumber:
+          type: integer
+          format: int32
+      required:
+      - definition
+      - expectedVersionId
+      - slug
+      - state
+      - tried
+      - versionId
+      - versionNumber
     PracticeReadSource:
       type: object
       properties:
@@ -30722,6 +31683,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#no-model
       - https://docs.hephaestus.build/contributor/api-error-handling#check-in-rejected
       - https://docs.hephaestus.build/contributor/api-error-handling#notice-required
+      - https://docs.hephaestus.build/contributor/api-error-handling#card-command-rejected
       - https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable
@@ -31096,6 +32058,7 @@ components:
           - GITLAB
           - SLACK
           - OUTLINE
+          - FIGMA
       required:
       - provider
     ProviderResourceAdapterResourceType:
@@ -31582,6 +32545,46 @@ components:
           pattern: "\\d{4}-(04|10)"
       required:
       - period
+    QueueBudgetEvidence:
+      type: object
+      properties:
+        heldForBudget:
+          type: integer
+          format: int64
+      required:
+      - heldForBudget
+    QueueStallEvidence:
+      type: object
+      properties:
+        dispatch:
+          anyOf:
+          - $ref: "#/components/schemas/DispatchHoldEvidence"
+          - type: "null"
+        finishedLastHour:
+          type: integer
+          format: int64
+        oldestWaitSeconds:
+          type:
+          - number
+          - "null"
+          format: double
+          description: "How long the oldest waiting review has waited, among the reviews\
+            \ that the reader may read. Null when none of them waits. A waiting team\
+            \ review that the reader may not read counts in waiting, but not here."
+        queueP90Seconds:
+          type:
+          - number
+          - "null"
+          format: double
+        waiting:
+          type: integer
+          format: int64
+      required:
+      - dispatch
+      - finishedLastHour
+      - oldestWaitSeconds
+      - queueP90Seconds
+      - waiting
     RateLimitSnapshot:
       type: object
       description: "Vendor API rate-limit observation, read from in-memory trackers\
@@ -31785,6 +32788,35 @@ components:
       - localTime
       - timeZone
       - weekday
+    RefusedCardCommand:
+      type: object
+      description: <code>reason</code> is an open code; its label code is <code>card-command.refused.&lt;reason&gt;</code>.
+      properties:
+        command:
+          $ref: "#/components/schemas/CardCommandKind"
+        confirmedAt:
+          type: string
+          format: date-time
+        operationId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          description: "An open code: attempt-limit, deadline, work-moved-on or restored"
+        settledAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+          - REFUSED
+      required:
+      - command
+      - confirmedAt
+      - operationId
+      - reason
+      - settledAt
+      - state
     RegisterOutlineCollectionRequest:
       type: object
       description: Register an Outline collection for mirroring (lands ENABLED + PENDING)
@@ -32198,6 +33230,24 @@ components:
       - pending
       - stale
       - total
+    RestoreNotice:
+      type: object
+      description: |-
+        What a person sees after a database restore: when it finished, the time of the backup that the database came from,
+         and whether they dismissed the notice for this restore.
+      properties:
+        dismissed:
+          type: boolean
+        restorePoint:
+          type: string
+          format: date-time
+        restoredAt:
+          type: string
+          format: date-time
+      required:
+      - dismissed
+      - restorePoint
+      - restoredAt
     ResultCoverage:
       discriminator:
         propertyName: source
@@ -32923,15 +33973,25 @@ components:
       - unverifiableReason
     ReviewBucket:
       type: object
+      description: "One UTC day, week or month. A count read from 1 to 4 reviews is\
+        \ null. A total can be null when a part is withheld in this response. 0 is\
+        \ shown when its group is shown. When the whole bucket is withheld, every\
+        \ count is null, including 0."
       properties:
         feedback:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int32
         results:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int32
         reviews:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int32
         start:
           type: string
@@ -33299,13 +34359,6 @@ components:
           format: date-time
         destination:
           $ref: "#/components/schemas/FeedbackDestination"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "Always null: a staff feedback read says nothing of the developer's\
-            \ answer (ADR 0125)"
         id:
           type: string
           format: uuid
@@ -33355,7 +34408,6 @@ components:
       - createdAt
       - deliveredAt
       - destination
-      - disagreedAt
       - id
       - item
       - location
@@ -33371,9 +34423,6 @@ components:
     ReviewFeedbackCounts:
       type: object
       properties:
-        awaitingApproval:
-          type: integer
-          format: int32
         delivered:
           type: integer
           format: int32
@@ -33396,7 +34445,6 @@ components:
           type: integer
           format: int32
       required:
-      - awaitingApproval
       - delivered
       - failed
       - ready
@@ -33407,14 +34455,6 @@ components:
     ReviewFeedbackDetail:
       type: object
       properties:
-        answer:
-          anyOf:
-          - $ref: "#/components/schemas/FeedbackAnswer"
-            description: "Always null: a staff feedback read says nothing of the developer's\
-              \ answer (ADR 0125)"
-          - type: "null"
-          description: "Always null: a staff feedback read says nothing of the developer's\
-            \ answer (ADR 0125)"
         basis:
           type: array
           items:
@@ -33457,13 +34497,6 @@ components:
           format: date-time
         destination:
           $ref: "#/components/schemas/FeedbackDestination"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "Always null: a staff feedback read says nothing of the developer's\
-            \ answer (ADR 0125)"
         id:
           type: string
           format: uuid
@@ -33511,7 +34544,6 @@ components:
         withdrawn:
           type: boolean
       required:
-      - answer
       - basis
       - body
       - bodyPreview
@@ -33524,7 +34556,6 @@ components:
       - decisions
       - deliveredAt
       - destination
-      - disagreedAt
       - id
       - item
       - location
@@ -33611,6 +34642,52 @@ components:
       - reviewId
       - status
       - truncated
+    ReviewHealth:
+      type: object
+      description: Current problems with review operation or workspace configuration
+      properties:
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewHealthProblem"
+      required:
+      - problems
+    ReviewHealthCode:
+      type: string
+      enum:
+      - QUEUE_STALLED
+      - QUEUE_HELD_FOR_BUDGET
+      - DELIVERY_PAUSED
+      - FEEDBACK_OFF
+      - NOTHING_IN_SCOPE
+    ReviewHealthEvidence:
+      oneOf:
+      - $ref: "#/components/schemas/QueueStallEvidence"
+      - $ref: "#/components/schemas/QueueBudgetEvidence"
+      - $ref: "#/components/schemas/DeliveryEvidence"
+      - $ref: "#/components/schemas/FeedbackModeEvidence"
+      - $ref: "#/components/schemas/ScopeEvidence"
+    ReviewHealthProblem:
+      type: object
+      properties:
+        code:
+          $ref: "#/components/schemas/ReviewHealthCode"
+        drillDown:
+          type: string
+        evidence:
+          $ref: "#/components/schemas/ReviewHealthEvidence"
+        severity:
+          $ref: "#/components/schemas/ReviewHealthSeverity"
+      required:
+      - code
+      - drillDown
+      - evidence
+      - severity
+    ReviewHealthSeverity:
+      type: string
+      enum:
+      - CRITICAL
+      - WARNING
     ReviewItemCounts:
       type: object
       description: |-
@@ -33848,6 +34925,9 @@ components:
       - TRIAL
     ReviewOverview:
       type: object
+      description: "Counts for one window. 0 is shown when its group is shown. Every\
+        \ count in a withheld group is null, including 0. Queued and running counts\
+        \ are exact."
       properties:
         bucket:
           $ref: "#/components/schemas/TimeBucketSize"
@@ -33856,7 +34936,9 @@ components:
           items:
             $ref: "#/components/schemas/ReviewBucket"
         feedback:
-          $ref: "#/components/schemas/ReviewFeedbackCounts"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewOverviewFeedbackCounts"
+          - type: "null"
         from:
           type: string
           format: date-time
@@ -33865,9 +34947,13 @@ components:
           items:
             $ref: "#/components/schemas/ReviewPracticeCounts"
         results:
-          $ref: "#/components/schemas/ReviewResultCounts"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewOverviewResultCounts"
+          - type: "null"
         resultsMarkedIncorrect:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int32
         reviews:
           $ref: "#/components/schemas/ReviewStatusCounts"
@@ -33884,6 +34970,83 @@ components:
       - resultsMarkedIncorrect
       - reviews
       - to
+    ReviewOverviewFeedbackCounts:
+      type: object
+      description: Feedback by delivery state. A count read from 1 to 4 reviews is
+        null
+      properties:
+        delivered:
+          type:
+          - "null"
+          - integer
+          format: int32
+        failed:
+          type:
+          - "null"
+          - integer
+          format: int32
+        ready:
+          type:
+          - "null"
+          - integer
+          format: int32
+        rejected:
+          type:
+          - "null"
+          - integer
+          format: int32
+        replaced:
+          type:
+          - "null"
+          - integer
+          format: int32
+        unconfirmed:
+          type:
+          - "null"
+          - integer
+          format: int32
+        withheld:
+          type:
+          - "null"
+          - integer
+          format: int32
+      required:
+      - delivered
+      - failed
+      - ready
+      - rejected
+      - replaced
+      - unconfirmed
+      - withheld
+    ReviewOverviewResultCounts:
+      type: object
+      description: Observations by outcome. A count read from 1 to 4 reviews is null
+      properties:
+        couldNotDetermine:
+          type:
+          - "null"
+          - integer
+          format: int32
+        doesNotApply:
+          type:
+          - "null"
+          - integer
+          format: int32
+        met:
+          type:
+          - "null"
+          - integer
+          format: int32
+        notMet:
+          type:
+          - "null"
+          - integer
+          format: int32
+      required:
+      - couldNotDetermine
+      - doesNotApply
+      - met
+      - notMet
     ReviewPair:
       type: object
       description: "One planned pair of a review: what became of one practice on one\
@@ -33997,9 +35160,14 @@ components:
       - status
     ReviewPracticeCounts:
       type: object
+      description: One practice's counts. A row read from 1 to 4 reviews is withheld.
+        A breakdown that could reveal a withheld bucket is also null. Rows with both
+        breakdowns withheld come after the shown rows.
       properties:
         feedback:
-          $ref: "#/components/schemas/ReviewFeedbackCounts"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewOverviewFeedbackCounts"
+          - type: "null"
         group:
           anyOf:
           - $ref: "#/components/schemas/GroupRef"
@@ -34009,9 +35177,13 @@ components:
         practiceSlug:
           type: string
         results:
-          $ref: "#/components/schemas/ReviewResultCounts"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewOverviewResultCounts"
+          - type: "null"
         resultsMarkedIncorrect:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int32
       required:
       - feedback
@@ -34047,11 +35219,6 @@ components:
             \ Null when the capture record is missing."
         currentness:
           $ref: "#/components/schemas/Currentness"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
         endLine:
           type:
           - "null"
@@ -34119,7 +35286,6 @@ components:
       - acceptedAt
       - capturedAt
       - currentness
-      - disagreedAt
       - endLine
       - evidenceHidden
       - group
@@ -34175,11 +35341,6 @@ components:
             \ Null when the capture record is missing."
         currentness:
           $ref: "#/components/schemas/Currentness"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
         endLine:
           type:
           - "null"
@@ -34251,7 +35412,6 @@ components:
       - acceptedAt
       - capturedAt
       - currentness
-      - disagreedAt
       - endLine
       - evidenceHidden
       - group
@@ -34394,7 +35554,6 @@ components:
       - NO_AI
       - OUTSIDE_REVIEW_SCOPE
       - NOT_ELIGIBLE
-      - CHOICE_REQUIRED
       - NO_MODEL
       - NO_PRACTICE
       - ON_REQUEST_ONLY
@@ -34472,6 +35631,7 @@ components:
       - LEGACY_REVIEW_UNBOUND
       - OCCASION_EVIDENCE_UNAVAILABLE
       - EVIDENCE_TOO_LARGE
+      - CONSENT_WITHHELD
       - QUIET_WINDOW
       - REVIEW_IN_PROGRESS
       - ALREADY_CURRENT
@@ -34623,10 +35783,6 @@ components:
           - type: "null"
         currentness:
           $ref: "#/components/schemas/Currentness"
-        disagreements:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackDisagreement"
         endReason:
           anyOf:
           - $ref: "#/components/schemas/ResultEndReason"
@@ -34724,7 +35880,6 @@ components:
       - capturedAt
       - coverage
       - currentness
-      - disagreements
       - endReason
       - endedAt
       - evidence
@@ -34902,18 +36057,29 @@ components:
       - CANCELLED
     ReviewStatusCounts:
       type: object
+      description: "Reviews by status. Queued and running counts are exact. A finished\
+        \ status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews,\
+        \ all finished status counts are null, including 0."
       properties:
         cancelled:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int32
         complete:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int32
         failed:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int32
         partial:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int32
         queued:
           type: integer
@@ -34966,6 +36132,7 @@ components:
       - NOT_RUN
       - AUTHORITY_CHANGED
       - TEAM_AI_NOT_PERMITTED
+      - PERSON_ATTRIBUTION_UNKNOWN
     ReviewSummary:
       type: object
       properties:
@@ -35144,26 +36311,52 @@ components:
       - preparation
       - queue
       - runUnsplit
+    ReviewTimeSharesUnavailable:
+      type: string
+      description: Why the stage shares are null. WITHHELD means the breakdown has
+        a withheld count. RETRIED means earlier attempt times are unavailable. NO_MEASURED_TIME
+        means there is no positive measured stage time.
+      enum:
+      - WITHHELD
+      - RETRIED
+      - NO_MEASURED_TIME
     ReviewTiming:
       type: object
       properties:
         asked:
           $ref: "#/components/schemas/ReviewTimingStage"
         feedbackWithheldAsMerged:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int64
+          description: Null when the feedback comes from 1 to 4 reviews
         finished:
           $ref: "#/components/schemas/ReviewTimingStage"
         finishedAfterMerge:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int64
+          description: "Null when the total or a part counts 1 to 4 reviews, or when\
+            \ a merge count contains a timing cohort with a withheld remainder"
         finishedAfterMergeStartedByMerge:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int64
+          description: "Null when the total or a part counts 1 to 4 reviews, or when\
+            \ a merge count contains a timing cohort with a withheld remainder"
         finishedShares:
           anyOf:
           - $ref: "#/components/schemas/ReviewTimeShares"
           - type: "null"
+        finishedSharesUnavailable:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewTimeSharesUnavailable"
+            description: Null when finishedShares is shown
+          - type: "null"
+          description: Null when finishedShares is shown
         from:
           type: string
           format: date-time
@@ -35186,6 +36379,12 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ReviewTimeShares"
           - type: "null"
+        totalSharesUnavailable:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewTimeSharesUnavailable"
+            description: Null when totalShares is shown
+          - type: "null"
+          description: Null when totalShares is shown
         waitingLong:
           type: integer
           format: int64
@@ -35196,6 +36395,7 @@ components:
       - finishedAfterMerge
       - finishedAfterMergeStartedByMerge
       - finishedShares
+      - finishedSharesUnavailable
       - from
       - model
       - posted
@@ -35205,12 +36405,18 @@ components:
       - to
       - total
       - totalShares
+      - totalSharesUnavailable
       - waitingLong
     ReviewTimingStage:
       type: object
+      description: One stage's measurements. All three are null when the stage was
+        measured on 1 to 4 reviews or a part of the stage is withheld. A zero count
+        is shown only when the stage is shown.
       properties:
         count:
-          type: integer
+          type:
+          - "null"
+          - integer
           format: int64
         medianSeconds:
           type:
@@ -35974,6 +37180,18 @@ components:
       - practiceCount
       - repository
       - status
+    ScopeEvidence:
+      type: object
+      properties:
+        selectedPeople:
+          type: integer
+          format: int32
+        selectedRepositories:
+          type: integer
+          format: int32
+      required:
+      - selectedPeople
+      - selectedRepositories
     ScriptKind:
       type: string
       enum:
@@ -36122,6 +37340,20 @@ components:
       properties:
         enabled:
           type: boolean
+    SetTeamProjectWorkEndRequest:
+      type: object
+      properties:
+        confirm:
+          type: boolean
+          description: Set to true to apply a change that ends the project's submitted
+            work earlier than planned. Such a change cannot be undone; without it
+            the request answers 409 retention-shortens.
+        endsOn:
+          type: string
+          format: date
+          description: The day the team project's work ends.
+      required:
+      - endsOn
     SetTeamWorkRetentionRequest:
       type: object
       properties:
@@ -36325,6 +37557,11 @@ components:
                  person holds a personal context grant there, so the screen can turn it off
         personalContext:
           $ref: "#/components/schemas/SlackPersonalContext"
+        slackAccountConnected:
+          type: boolean
+          description: |-
+            whether the person's Slack account is connected to their account now; after a
+                 disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them
         slackTeamId:
           type: string
         slackTeamName:
@@ -36336,6 +37573,7 @@ components:
       required:
       - paused
       - personalContext
+      - slackAccountConnected
       - slackTeamId
       - workspaceName
       - workspaceSlug
@@ -36344,6 +37582,10 @@ components:
       description: The copy is ready and posts on its own; <code>deadlineAt</code>
         only while its send has a deadline.
       properties:
+        allowedCommands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
@@ -36353,16 +37595,23 @@ components:
           format: date-time
         item:
           $ref: "#/components/schemas/ItemRef"
+        pendingCommand:
+          $ref: "#/components/schemas/CardCommand"
         problems:
           type: array
           items:
             $ref: "#/components/schemas/CardProblem"
+        revision:
+          type: string
+          description: Digest of every row the card read. A command names it.
         words:
           $ref: "#/components/schemas/CopyWords"
       required:
+      - allowedCommands
       - copyState
       - item
       - problems
+      - revision
       - words
     Standing:
       type: string
@@ -37218,9 +38467,14 @@ components:
     TeamMemberPart:
       type: object
       description: |-
-        A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing
-         shows it as anyone's.
+        A member's message. The message of an erased member, or one that its author took back, is <code>deleted</code>: it has
+         no author and no text, and nothing shows it as anyone's.
       properties:
+        answerState:
+          $ref: "#/components/schemas/TeamQuestionAnswerState"
+          description: "WAITING while Hephaestus can still answer the question, NOT_ANSWERED\
+            \ when no answer comes. Absent once the answer is in the discussion, for\
+            \ a question without a request, and for a message that is not a question"
         author:
           $ref: "#/components/schemas/TeamAuthor"
         deleted:
@@ -37298,6 +38552,9 @@ components:
             $ref: "#/components/schemas/TeamProjectMember"
         name:
           type: string
+        reviewSetup:
+          $ref: "#/components/schemas/TeamProjectReviewSetup"
+          description: "The team's standing review setup, left out while it has none"
       required:
       - id
       - members
@@ -37309,7 +38566,7 @@ components:
       enum:
       - JOINING_MAKES_YOU_A_WORKSPACE_MEMBER
       - TEAM_HISTORY_IS_SHARED
-      - COURSE_AI_RULE
+      - TEAM_AI_RULE
       - PERSONAL_CONVERSATIONS_STAY_PRIVATE
     TeamProjectJoin:
       type: object
@@ -37346,6 +38603,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: The time after which the link no longer works
         onlyCurrentMembersCanJoin:
           type: boolean
           description: "Whether only current members of the workspace can join through\
@@ -37358,6 +38619,7 @@ components:
             \ never in its path or query"
       required:
       - createdAt
+      - expiresAt
       - onlyCurrentMembersCanJoin
       - token
     TeamProjectJoinPreview:
@@ -37433,6 +38695,24 @@ components:
       required:
       - id
       - name
+    TeamProjectReviewSetup:
+      type: object
+      description: The review setup that a team project is offered
+      properties:
+        practiceSlugs:
+          type: array
+          description: "The slugs of the setup's practices that are in use, sorted.\
+            \ A practice that Hephaestus does not review stays named, and a review\
+            \ request of the team skips it."
+          items:
+            type: string
+        setupId:
+          type: string
+          format: uuid
+          description: The setup. A review of the team's work keeps it.
+      required:
+      - practiceSlugs
+      - setupId
     TeamProjectView:
       type: object
       description: "A team project as its readers see it: its name and its current\
@@ -37461,6 +38741,47 @@ components:
           type: string
       required:
       - displayName
+    TeamProjectWorkEnd:
+      type: object
+      description: "How long one team project's submitted work is kept, inside the\
+        \ workspace's end."
+      properties:
+        earliestStoredEnd:
+          type: string
+          format: date-time
+          description: "The earliest end of a version of the project that its members\
+            \ can still read. It can differ from keepUntil both ways: a stored end\
+            \ never moves later, and a changed keep period reaches a stored version\
+            \ only when an end is set again. Absent when no such version exists."
+        endsOn:
+          type: string
+          format: date
+          description: "The team project's own end. Absent while none is set: a version\
+            \ submitted then ends at the default project end's keep-until or 365 days\
+            \ after its submission, whichever is earlier. Without a default project\
+            \ end, it ends 365 days after its submission."
+        keepAfterEnd:
+          type: string
+          description: "How long the instance keeps work after an end, as an ISO-8601\
+            \ period."
+        keepUntil:
+          type: string
+          format: date-time
+          description: "The cutoff for new submissions: the earlier of the keep-untils\
+            \ of the project's end and the workspace's end, under the keep period\
+            \ the instance has now. A keep-until is the start of the day after an\
+            \ end plus the keep period, in UTC. A version submitted now ends here\
+            \ or 365 days after it is submitted, whichever is earlier. Absent while\
+            \ neither end is set. A stored version keeps the end it was given, so\
+            \ after a change of the keep period it can end later than this. earliestStoredEnd\
+            \ shows the earliest stored end."
+      required:
+      - keepAfterEnd
+    TeamQuestionAnswerState:
+      type: string
+      enum:
+      - WAITING
+      - NOT_ANSWERED
     TeamRef:
       type: object
       description: "A team, by name"
@@ -37504,20 +38825,23 @@ components:
       - reviewId
     TeamReviewSetup:
       type: object
-      description: "The review setup that a team project is offered: one version,\
-        \ which never changes what it names."
+      description: The review setup that a team project is offered and the practices
+        it contains at the time of the offer.
       properties:
         id:
           type: string
           format: uuid
           description: The setup. A member submits work for review with it.
-        practiceId:
-          type: integer
-          format: int64
-          description: The practice that reviews the team's work.
+        practiceIds:
+          type: array
+          description: "The practices that review the team's work, in ascending ID\
+            \ order."
+          items:
+            type: integer
+            format: int64
       required:
       - id
-      - practiceId
+      - practiceIds
     TeamRevisit:
       type: object
       description: What a later review says about a decision that the team recorded.
@@ -37584,6 +38908,39 @@ components:
       - hidden
       - id
       - name
+    TeamVersion:
+      type: object
+      description: "One submitted version of a team's work, as the team's members\
+        \ list it. It names no submitter."
+      properties:
+        available:
+          type: boolean
+          description: Whether the content can still be read. A version that has ended
+            never becomes available again.
+        itemId:
+          type: integer
+          format: int64
+          description: The item that this is a version of
+        number:
+          type: integer
+          format: int32
+          description: The version's number in its item. A number is never used again.
+        submittedAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+          description: What the team called the work. Absent when it has no title
+            or is no longer available.
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - available
+      - itemId
+      - number
+      - submittedAt
+      - versionId
     TeamWorkRetention:
       type: object
       description: How long a workspace keeps its project teams' submitted work.
@@ -37752,7 +39109,7 @@ components:
           $ref: "#/components/schemas/ReviewStopReason"
         withheldReason:
           type: string
-          description: "why the practice ended without an outcome, when it did"
+          description: why the outcome is unavailable
       required:
       - createdAt
       - currentVersion
@@ -38203,6 +39560,14 @@ components:
         expectedVersionId:
           type: string
           pattern: "[1-9][0-9]*"
+        placement:
+          anyOf:
+          - $ref: "#/components/schemas/BindPracticeGroupRequest"
+            description: Omit to keep the current group. Set groupSlug to null to
+              unassign the practice.
+          - type: "null"
+          description: Omit to keep the current group. Set groupSlug to null to unassign
+            the practice.
       required:
       - definition
       - expectedVersionId
@@ -38863,12 +40228,21 @@ components:
       description: "The person took the copy off the work, or withdrew it before it\
         \ posted."
       properties:
+        allowedCommands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
           - WITHDRAWN
         item:
           $ref: "#/components/schemas/ItemRef"
+        pendingCommand:
+          $ref: "#/components/schemas/CardCommand"
+        revision:
+          type: string
+          description: Digest of every row the card read. A command names it.
         withdrawnAt:
           type: string
           format: date-time
@@ -38880,8 +40254,10 @@ components:
         words:
           $ref: "#/components/schemas/CopyWords"
       required:
+      - allowedCommands
       - copyState
       - item
+      - revision
       - withdrawnAt
       - withdrawnBy
       - words
@@ -38889,20 +40265,31 @@ components:
       type: object
       description: The copy was not posted on the work.
       properties:
+        allowedCommands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
           - WITHHELD
         item:
           $ref: "#/components/schemas/ItemRef"
+        pendingCommand:
+          $ref: "#/components/schemas/CardCommand"
         reason:
           type: string
           description: "An open code: a stop reason that the person can act on, or\
             \ DELIVERY_FAILED"
+        revision:
+          type: string
+          description: Digest of every row the card read. A command names it.
       required:
+      - allowedCommands
       - copyState
       - item
       - reason
+      - revision
     WithheldScanReportItem:
       allOf:
       - type: object
@@ -39625,6 +41012,9 @@ components:
           $ref: "#/components/schemas/AccountRef"
         eligibleForPracticeReview:
           type: boolean
+          description: "Whether the people part of the workspace review scope can\
+            \ include this member. It says nothing of the member's own settings, which\
+            \ can still stop a review of their work."
         hidden:
           type: boolean
         inReviewScope:
@@ -39632,7 +41022,8 @@ components:
           description: "Whether the people part of the workspace review scope includes\
             \ this member: the member is eligible, and the people scope is all eligible\
             \ members or selects them. The repository part of the scope still decides\
-            \ which of their repository work is reviewed."
+            \ which of their repository work is reviewed. It says nothing of the member's\
+            \ own settings."
         joinedAt:
           type: string
           format: date-time
@@ -39675,8 +41066,6 @@ components:
       properties:
         aiChoice:
           $ref: "#/components/schemas/AiChoice"
-        aiChoiceRequired:
-          type: boolean
         aiOptions:
           type: array
           items:
@@ -39701,7 +41090,6 @@ components:
             or a repository in review scope. Present only for workspace admins and
             owners.
       required:
-      - aiChoiceRequired
       - aiOptions
       - enabled
       - links
@@ -39736,12 +41124,7 @@ components:
       - required
     WorkspaceOnboardingSettings:
       type: object
-      description: |-
-        <code>aiChoiceRequired</code> is read on GET and ignored on PUT: the server latches it the first time
-         the setup page is enabled and never clears it.
       properties:
-        aiChoiceRequired:
-          type: boolean
         enabled:
           type: boolean
         requiredConnectionIds:
@@ -39756,7 +41139,6 @@ components:
           type: integer
           format: int64
       required:
-      - aiChoiceRequired
       - enabled
       - requiredConnectionIds
       - revision
@@ -39987,6 +41369,10 @@ components:
       description: "A write started: it is still posting, or its send ended without\
         \ proof that the copy is on the work."
       properties:
+        allowedCommands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
@@ -39994,12 +41380,19 @@ components:
           - READBACK_FAILED
         item:
           $ref: "#/components/schemas/ItemRef"
+        pendingCommand:
+          $ref: "#/components/schemas/CardCommand"
+        revision:
+          type: string
+          description: Digest of every row the card read. A command names it.
         startedAt:
           type: string
           format: date-time
       required:
+      - allowedCommands
       - copyState
       - item
+      - revision
       - startedAt
   securitySchemes:
     bearerAuth:

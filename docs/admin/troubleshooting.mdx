@@ -163,19 +163,21 @@ After 10 minutes, it stops and restarts.
 
 ## The login page has no sign-in button
 
-**Cause:** No complete GitHub, GitLab or OpenID Connect login provider is configured, or Hephaestus cannot read the discovery document of the OpenID Connect provider.
+**Cause:** No complete GitHub, GitLab, Figma or OpenID Connect login provider is configured, or Hephaestus cannot read the discovery document of the OpenID Connect provider.
 
 **Fix:**
 
 1. On a new instance, configure the OAuth App, as [Configure a login provider](./first-steps#1-configure-a-login-provider) describes.
 2. To change an existing provider, open **Instance administration → Login providers**.
 
-**Check:** The login page offers **Continue with GitHub**, or the button of your GitLab or OpenID Connect provider.
+**Check:** The login page offers **Continue with GitHub**, or the button of your GitLab, Figma or OpenID Connect provider.
 
 ## Sign-in succeeds, but the account has no instance-admin navigation
 
 **Cause:** `config.auth.bootstrapAdmins` does not name the account by the stable account identifier of the provider.
 Hephaestus promotes an account only when it signs in.
+If a new account does not match the configured list, the server logs the Hephaestus account ID and the registration ID of the login provider.
+Get the stable account identifier from the provider.
 
 **Fix:**
 
@@ -337,6 +339,57 @@ The budget is fixed in each release, and no setting changes it.
 2. Report the count and the release version to the maintainers. Do not send the content of the review.
 
 **Check:** After the release that fixes it, the `TOO_LARGE` count stops increasing.
+
+## The mentor ends a review without feedback because the model's output limit cut its answer
+
+**Cause:** The model stopped its answer at its output limit, so the mentor had no complete reply to check.
+A reasoning model can spend the whole limit on its reasoning.
+When an admin set the model's reasoning effort, the mentor first asks the model again with the effort `none`.
+It does not ask again when the effort is **Provider default** or `none`, or when the model uses the Messages API.
+The mentor posts nothing and makes no claim about the work.
+The review records the outcome `OUTPUT_LIMIT`.
+
+**Fix:**
+
+1. Read `mentor_review_outcome_total` and `mentor_review_team_post_total` with `outcome="OUTPUT_LIMIT"`, as [Mentor metrics](./metrics#mentor-metrics) describes.
+2. In **AI providers**, open the model of the review route.
+3. Raise its **Max output tokens**, or set a lower reasoning effort.
+
+**Check:** New reviews no longer add to the `OUTPUT_LIMIT` count.
+
+## A team review ends without a post because the mentor's replies failed their check
+
+**Cause:** The mentor checks each reply before the team sees it.
+A reply that fails the check gets one more call.
+When the second reply fails too, the mentor posts nothing and makes no claim about the work.
+The review records the outcome `ANSWER_INVALID`, and the team sees that the mentor is not mentoring this review.
+No row keeps the text of a reply.
+
+**Fix:**
+
+1. Find the `mentor.review.team_reply_refused` warning of the review in the server logs, as [Log records](./log-records) describes. `mentor.reply.reasons` names why each reply failed, in call order.
+2. Read `mentor_review_team_reply_refused_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes, to see whether one reason increases.
+3. Report the reasons, the count and the release version to the maintainers. Do not send the content of the review.
+
+**Check:** The next seal of the team's work gets a post, or the reasons show which check refuses it.
+
+## A team post goes out without some of its guidance changes
+
+**Cause:** A team post can also revise or retire the team's guidance on a practice.
+The mentor checks each guidance change alone.
+A change that fails its check is left out, and the post goes out without it.
+The team's guidance on that practice stays as it was until a later review changes it.
+A rising count means that the model's guidance changes drift from the tool's schema, or name practices that the review did not assess.
+No alert fires, because the team still gets its post.
+
+**Fix:**
+
+1. Read `mentor_review_team_guidance_invalid_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes. The reason names the check that each change failed.
+2. Note the release version. The release fixes the prompt and the tool schema that the model answered.
+3. When most changes fail for `SHAPE` or `UNKNOWN_VALUE`, ask the workspace admins to change the model. They assign another model to **Practice reviews** on the **AI models** page of the workspace.
+4. Report the reasons, the count and the release version to the maintainers. Do not send the content of the review.
+
+**Check:** The count of the reason stops rising.
 
 ## A practice script stopped without a candidate observation: `it ran out of time`
 

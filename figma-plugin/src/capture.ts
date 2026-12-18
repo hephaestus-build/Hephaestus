@@ -4,8 +4,19 @@
  * elements itself and never accepts an index that a client made.
  *
  * Only the selected nodes and their children are read. Colour, authors, comments, plugin data and the file are never
- * read. A note's position comes from structure only: a sticky over a table stays a sticky, and no cell is guessed for it.
+ * read: of a fill, only whether it is an image. Of a position, only whether a note's centre lies in a table cell: a
+ * note over a table names that cell, and a note on a cell edge, over two tables or off every cell names none.
  */
+
+interface Box {
+	readonly x: number;
+	readonly y: number;
+	readonly width: number;
+	readonly height: number;
+}
+
+/** A 2 × 3 affine matrix, as Figma gives it. */
+type Matrix = readonly [readonly [number, number, number], readonly [number, number, number]];
 
 /** A connector end is attached to a node, or only placed on the canvas. */
 type ConnectorEnd =
@@ -34,9 +45,22 @@ export interface CaptureNode {
 	readonly cellAt?: (
 		row: number,
 		column: number,
-	) => { readonly text: { readonly characters: string } };
+	) => {
+		readonly text: { readonly characters: string };
+		readonly width?: number;
+		readonly height?: number;
+	};
+	/** Where the node sits on the canvas, read only to place a note in a table cell. */
+	readonly absoluteBoundingBox?: Box | null;
+	/**
+	 * Where the node sits on the canvas, with the turns of its parents. A table node has no `rotation`.
+	 * A turned table's bounding box does not show where its cells are, so nothing is placed on it.
+	 */
+	readonly absoluteTransform?: Matrix;
 	readonly connectorStart?: ConnectorEnd;
 	readonly connectorEnd?: ConnectorEnd;
+	/** A shape's fills, read only to tell a picture from a drawing. Figma gives a symbol for mixed fills. */
+	readonly fills?: readonly { readonly type: string }[] | symbol;
 }
 
 export type CapturedElement =
@@ -51,7 +75,14 @@ export type CapturedElement =
 			headerColumn: boolean;
 	  }
 	| { id: string; kind: "cell"; parent: string; row: number; column: number; text: string }
-	| { id: string; kind: "sticky" | "shape" | "text"; parent: string | null; text: string }
+	| {
+			id: string;
+			kind: "sticky" | "shape" | "text";
+			parent: string | null;
+			text: string;
+			/** The table cell under the note's centre. Written only when one cell holds it. */
+			cell?: string;
+	  }
 	| {
 			id: string;
 			kind: "connector";
@@ -61,22 +92,43 @@ export type CapturedElement =
 			to: string | null;
 	  };
 
-/** What the capture left out, by reason. A review cannot claim that anything is absent while one of these is counted. */
-const LIMITATION_CODES = ["HIDDEN", "EXCLUDED", "NOT_CAPTURED"] as const;
+/**
+ * What the capture left out, by reason or by the kind of node it does not read. A review can say that something is
+ * absent from the text only when it names the left-out images, media, embeds and widgets as its limit, and never while
+ * anything else is counted: a drawing can be an arrow, and a hidden or unknown node can hold text. A stamp holds
+ * neither, and Hephaestus does not count it against the text.
+ */
+const LIMITATION_CODES = [
+	"HIDDEN",
+	"EXCLUDED",
+	"IMAGE",
+	"MEDIA",
+	"EMBED",
+	"WIDGET",
+	"DRAWING",
+	"STAMP",
+	"NOT_CAPTURED",
+] as const;
 export type LimitationCode = (typeof LIMITATION_CODES)[number];
 
 export interface SelectionDocument {
 	normalizer: "figma-selection/1";
 	elements: CapturedElement[];
-	limitations: { code: LimitationCode; count: number }[];
+	limitations: { code: LimitationCode; count: number; nodeTypes: Record<string, number> }[];
 }
 
 export interface CaptureChoices {
 	/** Element ids the member left out in the preview. Everything below them is left out too. */
 	readonly excluded?: ReadonlySet<string>;
-	/** Tables whose first row or first column the member confirmed as headers. Nothing is assumed otherwise. */
+	/**
+	 * The member's choice of header row and column per table. A table without a choice starts with the headers that it
+	 * looks like it has (`looksLikeHeaders`), and the preview shows them ticked.
+	 */
 	readonly headers?: ReadonlyMap<string, { readonly row: boolean; readonly column: boolean }>;
 }
+
+/** Nodes that hold other nodes. A section is an element; a group or a frame only gathers its children. */
+const GATHERING: ReadonlySet<string> = new Set(["SECTION", "GROUP", "FRAME"]);
 
 const TEXT_KINDS = { STICKY: "sticky", SHAPE_WITH_TEXT: "shape", TEXT: "text" } as const;
 
@@ -104,7 +156,171 @@ function normalizeText(value: string): string {
 	return wellFormed;
 }
 
-type Counts = Record<LimitationCode, number>;
+type Counts = Partial<Record<LimitationCode, Record<string, number>>>;
+
+/** Only type tokens and counts enter a limitation. Never include a node's name, text or id. */
+function omit(counts: Counts, code: LimitationCode, type: string) {
+	counts[code] ??= {};
+	const nodeTypes = counts[code];
+	const key = /^[A-Z][A-Z0-9_]{0,63}$/u.test(type) ? type : "UNKNOWN";
+	nodeTypes[key] = (nodeTypes[key] ?? 0) + 1;
+}
+
+/** FigJam's drawn and vector nodes: marker strokes, lines, washi tape and plain shapes. */
+const DRAWN = new Set([
+	"HIGHLIGHT",
+	"VECTOR",
+	"LINE",
+	"WASHI_TAPE",
+	"RECTANGLE",
+	"ELLIPSE",
+	"POLYGON",
+	"STAR",
+	"BOOLEAN_OPERATION",
+]);
+
+/** Why a node that yields no element is left out: its kind, or NOT_CAPTURED for a kind the capture does not know. */
+function leftOutAs(node: CaptureNode): LimitationCode {
+	const { fills } = node;
+	if (typeof fills !== "symbol" && fills?.some((paint) => paint.type === "IMAGE") === true) {
+		return "IMAGE";
+	}
+	switch (node.type) {
+		case "MEDIA": {
+			return "MEDIA";
+		}
+		case "EMBED":
+		case "LINK_UNFURL": {
+			return "EMBED";
+		}
+		case "WIDGET": {
+			return "WIDGET";
+		}
+		case "STAMP": {
+			return "STAMP";
+		}
+		default: {
+			return DRAWN.has(node.type) ? "DRAWING" : "NOT_CAPTURED";
+		}
+	}
+}
+
+/**
+ * How far from a cell's edge a note's centre must lie, in canvas units. A centre on or near an edge is between two
+ * cells, and the note names neither.
+ */
+const EDGE_MARGIN = 2;
+
+/** A captured table's cell edges on the canvas: columns from the widths of row 1, rows from the heights of column 1. */
+interface Grid {
+	readonly table: string;
+	readonly columns: readonly number[];
+	readonly rows: readonly number[];
+}
+
+/** Each edge from the first, or null when a size is missing: a table with an unsized cell places no note. */
+function edges(start: number, sizes: readonly (number | undefined)[]): number[] | null {
+	const result = [start];
+	let at = start;
+	for (const size of sizes) {
+		if (size === undefined || !(size > 0)) {
+			return null;
+		}
+		at += size;
+		result.push(at);
+	}
+	return result;
+}
+
+/** True when the transform neither turns nor mirrors the node. A full turn leaves float noise, hence the tolerance. */
+function upright(transform: Matrix | undefined): boolean {
+	if (transform === undefined) {
+		return true;
+	}
+	const [[xx, xy], [yx, yy]] = transform;
+	return xx > 0 && yy > 0 && Math.abs(xy) < 1e-6 && Math.abs(yx) < 1e-6;
+}
+
+function gridOf(node: CaptureNode): Grid | null {
+	const { absoluteBoundingBox: box, cellAt } = node;
+	const rows = node.numRows ?? 0;
+	const columns = node.numColumns ?? 0;
+	if (
+		box === undefined ||
+		box === null ||
+		cellAt === undefined ||
+		rows === 0 ||
+		columns === 0 ||
+		!upright(node.absoluteTransform)
+	) {
+		return null;
+	}
+	const columnEdges = edges(
+		box.x,
+		Array.from({ length: columns }, (_, column) => cellAt(0, column).width),
+	);
+	const rowEdges = edges(
+		box.y,
+		Array.from({ length: rows }, (_, row) => cellAt(row, 0).height),
+	);
+	return columnEdges && rowEdges ? { table: node.id, columns: columnEdges, rows: rowEdges } : null;
+}
+
+/** The band that holds a coordinate clear of both its edges, or -1. */
+function band(bounds: readonly number[], at: number): number {
+	return bounds.findIndex(
+		(start, index) =>
+			index + 1 < bounds.length &&
+			at > start + EDGE_MARGIN &&
+			at < (bounds[index + 1] ?? start) - EDGE_MARGIN,
+	);
+}
+
+/** The one captured cell under a note's centre, or undefined when none or more than one table holds it. */
+function cellUnder(box: Box, grids: readonly Grid[], ids: ReadonlySet<string>): string | undefined {
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	const found = grids.flatMap((grid) => {
+		const column = band(grid.columns, x);
+		const row = band(grid.rows, y);
+		return column < 0 || row < 0 ? [] : [cellId(grid.table, row, column)];
+	});
+	const [only] = found;
+	return found.length === 1 && only !== undefined && ids.has(only) ? only : undefined;
+}
+
+/** A header holds one short line: a phase or a row's name, not an entry. */
+const HEADER_LENGTH = 60;
+
+/**
+ * Whether the first row (or column) of a table reads as headers: every cell in it, the corner aside, holds one short
+ * line, and no note sits on any of them. A row that the member left out in part is not assumed to be headers.
+ */
+function looksLikeHeaders(
+	table: { id: string; rows: number; columns: number },
+	along: "row" | "column",
+	texts: ReadonlyMap<string, string>,
+	placedOn: ReadonlySet<string>,
+): boolean {
+	const count = along === "row" ? table.columns : table.rows;
+	if (table.rows < 2 || table.columns < 2) {
+		return false;
+	}
+	for (let index = 1; index < count; index += 1) {
+		const id = along === "row" ? cellId(table.id, 0, index) : cellId(table.id, index, 0);
+		const text = texts.get(id)?.trim();
+		if (
+			text === undefined ||
+			text === "" ||
+			text.includes("\n") ||
+			text.length > HEADER_LENGTH ||
+			placedOn.has(id)
+		) {
+			return false;
+		}
+	}
+	return true;
+}
 
 /** A table and each of its cells, row by row. A cell the member left out is counted, not written. */
 function tableElements(
@@ -131,7 +347,7 @@ function tableElements(
 		for (let column = 0; column < columns; column += 1) {
 			const id = cellId(node.id, row, column);
 			if (choices.excluded?.has(id) === true) {
-				counts.EXCLUDED += 1;
+				omit(counts, "EXCLUDED", "TABLE_CELL");
 				continue;
 			}
 			const text = normalizeText(node.cellAt?.(row, column).text.characters ?? "");
@@ -179,19 +395,21 @@ export function captureSelection(
 ): SelectionDocument {
 	const elements: CapturedElement[] = [];
 	const ends = new Map<string, { from: string | undefined; to: string | undefined }>();
-	const counts: Counts = { HIDDEN: 0, EXCLUDED: 0, NOT_CAPTURED: 0 };
+	const grids: Grid[] = [];
+	const boxes = new Map<string, Box>();
+	const counts: Counts = {};
 
 	const visit = (node: CaptureNode, parent: string | null) => {
 		if (node.visible === false) {
-			counts.HIDDEN += 1;
+			omit(counts, "HIDDEN", node.type);
 			return;
 		}
 		if (choices.excluded?.has(node.id) === true) {
-			counts.EXCLUDED += 1;
+			omit(counts, "EXCLUDED", node.type);
 			return;
 		}
-		if (node.type === "SECTION" || node.type === "GROUP") {
-			// A group only gathers nodes: it adds no element, and its children keep the group's parent.
+		if (GATHERING.has(node.type)) {
+			// A group or a frame only gathers nodes: it adds no element, and its children keep its parent.
 			const childParent = node.type === "SECTION" ? node.id : parent;
 			if (node.type === "SECTION") {
 				elements.push({
@@ -202,7 +420,9 @@ export function captureSelection(
 				});
 			}
 			if (node.sectionContentsHidden === true) {
-				counts.HIDDEN += node.children?.length ?? 0;
+				for (const child of node.children ?? []) {
+					omit(counts, "HIDDEN", child.type);
+				}
 				return;
 			}
 			for (const child of node.children ?? []) {
@@ -212,15 +432,22 @@ export function captureSelection(
 		}
 		if (node.type === "TABLE") {
 			elements.push(...tableElements(node, parent, choices, counts));
+			const grid = gridOf(node);
+			if (grid !== null) {
+				grids.push(grid);
+			}
 			return;
 		}
 		const element = leafElement(node, parent);
 		if (element === undefined) {
 			// Images, media, embeds, stamps, widgets and drawings yield no element, and nothing below them is read.
-			counts.NOT_CAPTURED += 1;
+			omit(counts, leftOutAs(node), node.type);
 			return;
 		}
 		elements.push(element);
+		if (node.absoluteBoundingBox) {
+			boxes.set(element.id, node.absoluteBoundingBox);
+		}
 		if (element.kind === "connector") {
 			ends.set(element.id, {
 				from: attachedTo(node.connectorStart),
@@ -242,11 +469,38 @@ export function captureSelection(
 			element.from = inDocument(end.from);
 			element.to = inDocument(end.to);
 		}
+		const box = boxes.get(element.id);
+		if ((element.kind === "sticky" || element.kind === "shape" || element.kind === "text") && box) {
+			const cell = cellUnder(box, grids, ids);
+			if (cell !== undefined) {
+				element.cell = cell;
+			}
+		}
 	}
 
-	const limitations = LIMITATION_CODES.filter((code) => counts[code] > 0).map((code) => ({
-		code,
-		count: counts[code],
-	}));
+	// Headers the member did not choose are read from the table itself, once every note is placed.
+	const texts = new Map(
+		elements.flatMap((element) => (element.kind === "cell" ? [[element.id, element.text]] : [])),
+	);
+	const placedOn = new Set(
+		elements.flatMap((element) =>
+			"cell" in element && element.cell !== undefined ? [element.cell] : [],
+		),
+	);
+	for (const element of elements) {
+		if (element.kind === "table" && choices.headers?.has(element.id) !== true) {
+			element.headerRow = looksLikeHeaders(element, "row", texts, placedOn);
+			element.headerColumn = looksLikeHeaders(element, "column", texts, placedOn);
+		}
+	}
+
+	const limitations = LIMITATION_CODES.flatMap((code) => {
+		const nodeTypes = counts[code];
+		if (!nodeTypes) {
+			return [];
+		}
+		const count = Object.values(nodeTypes).reduce((sum, value) => sum + value, 0);
+		return [{ code, count, nodeTypes }];
+	});
 	return { normalizer: "figma-selection/1", elements, limitations };
 }

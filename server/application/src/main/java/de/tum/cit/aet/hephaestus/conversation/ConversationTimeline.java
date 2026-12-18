@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -83,10 +84,18 @@ public class ConversationTimeline {
                         scopeEpoch,
                         progress.snapshot(turn)))
                 .toList();
-        List<ConversationThreadSummaryDTO> threads =
-                entries.findThreadSummariesOfMain(workspaceId, main.getId(), MAX_THREADS).stream()
-                        .map(ConversationThreadSummaryDTO::from)
-                        .toList();
+        List<ConversationThreadSummaryDTO> threads = entries
+                .findThreadSummariesOfMain(
+                        workspaceId,
+                        main.getId(),
+                        ConversationTurn.Surface.APP.readable().stream()
+                                .map(Enum::name)
+                                .toList(),
+                        true,
+                        MAX_THREADS)
+                .stream()
+                .map(ConversationThreadSummaryDTO::from)
+                .toList();
         return new ConversationDTO(
                 main.getId(),
                 entries.findLatestShownSeq(workspaceId, main.getId()),
@@ -148,14 +157,49 @@ public class ConversationTimeline {
         return views.dtos(owner(entry), List.of(entry)).getFirst();
     }
 
-    /** Checks ownership before a writer locks and loads the entry. */
+    /**
+     * The question of a submission. Repeating a requestId returns it also after the developer deleted it, as the erased
+     * entry that it now is.
+     */
+    @Transactional(readOnly = true)
+    public ConversationEntryDTO question(long workspaceId, long accountId, UUID entryId) {
+        ConversationEntry entry = entries.findByIdAndWorkspaceId(entryId, workspaceId)
+                .filter(found -> owner(found).getAccountId() == accountId)
+                .orElseThrow(() -> new EntityNotFoundException("ConversationEntry", entryId.toString()));
+        return views.dtos(owner(entry), List.of(entry)).getFirst();
+    }
+
+    /** Checks ownership before a writer locks and loads the entry. An entry that the app no longer shows is absent. */
     @Transactional(readOnly = true)
     public void requireOwnedEntry(long workspaceId, long accountId, UUID entryId) {
         if (entries.findAccountIdByIdAndWorkspaceId(entryId, workspaceId)
-                .filter(owner -> owner == accountId)
-                .isEmpty()) {
+                        .filter(owner -> owner == accountId)
+                        .isEmpty()
+                || entries.isCleared(workspaceId, entryId)) {
             throw new EntityNotFoundException("ConversationEntry", entryId.toString());
         }
+    }
+
+    /**
+     * The submission of {@code requestId} that the account already made in its main conversation, or in its thread on
+     * {@code parentEntryId}, if the request asks the same question
+     * ({@link ConversationTurnService.Submission#repeated}). It reads and writes nothing else.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ConversationTurnService.Submission> repeat(
+            long workspaceId,
+            long accountId,
+            @Nullable UUID parentEntryId,
+            String requestId,
+            String text,
+            List<ConversationAnchors.Anchor> anchors) {
+        return turns.findByWorkspaceIdAndRequestId(workspaceId, requestId)
+                .filter(turn -> turn.getAccountId() == accountId)
+                .filter(turn -> Objects.equals(
+                        parentEntryId,
+                        conversation(workspaceId, turn.getConversationId()).getParentEntryId()))
+                .map(turn -> ConversationTurnService.Submission.repeated(
+                        turn, entries.findStimulus(turn.getWorkspaceId(), turn.getId()), text, anchors));
     }
 
     /** Checks ownership before a writer locks and loads the turn. */
@@ -195,7 +239,8 @@ public class ConversationTimeline {
 
     /**
      * The account's entry as the live stream sends it. Empty when it is another account's or the app does not show it.
-     * A Hephaestus message that was erased is sent as deleted, so the app removes it.
+     * A Hephaestus message that was erased is sent as deleted, so the app removes it. An entry of a conversation that the
+     * developer deleted is not sent: the app reads the conversation again when the scope epoch moves.
      */
     @Transactional(readOnly = true)
     public Optional<ConversationEntryDTO> liveEntry(long workspaceId, long accountId, UUID entryId) {
@@ -205,7 +250,7 @@ public class ConversationTimeline {
             return Optional.empty();
         }
         ConversationEntry entry = changed.get();
-        if (!entry.getKind().isMessage()) {
+        if (!entry.getKind().isMessage() || entries.isCleared(workspaceId, entryId)) {
             return Optional.empty();
         }
         if (entry.getSurface() == ConversationEntry.Surface.SYSTEM
@@ -233,7 +278,8 @@ public class ConversationTimeline {
 
     private Optional<ConversationEntry> ownedEntry(long workspaceId, long accountId, UUID entryId) {
         return entries.findByIdAndWorkspaceId(entryId, workspaceId)
-                .filter(entry -> owner(entry).getAccountId() == accountId);
+                .filter(entry -> owner(entry).getAccountId() == accountId)
+                .filter(entry -> !entries.isCleared(workspaceId, entryId));
     }
 
     private Conversation owner(ConversationEntry entry) {

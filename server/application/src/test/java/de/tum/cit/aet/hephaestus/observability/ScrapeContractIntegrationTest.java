@@ -73,6 +73,9 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry("web_vital_duration_seconds_count", "a browser report creates it"),
             Map.entry("commit_identity_pending", "the commit link correction job registers it when enabled"),
             Map.entry("commit_identity_resolutions_total", "the commit link correction job counts each answer"),
+            Map.entry(
+                    "evidence_discussion_reads_total",
+                    "the first discussion read creates its provider and outcome series"),
             Map.entry("tenancy_violation_total", "a refused statement creates its series"),
             Map.entry("agent_job_infra_retry_requeued_total", "worker role"),
             Map.entry("agent_job_server_error_total", "worker role"),
@@ -96,7 +99,9 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry("llm_pool_upstream_throttled_total", "worker role"),
             Map.entry("llm_budget_blocked_total", "the first blocked call creates it, with its surface and cap"),
             Map.entry("llm_budget_exhausted_total", "the first exhausted budget creates it, with its cap"),
-            Map.entry("conversation_turn_completed_total", "the first ended turn creates it, with its outcome"),
+            Map.entry(
+                    "conversation_turn_completed_total",
+                    "the first ended turn creates it, with its outcome and detail"),
             Map.entry("event_publications_overdue", "the first overdue publication creates it, with its listener"),
             Map.entry("event_publications_exhausted", "the first exhausted publication creates it, with its listener"),
             Map.entry("integration_consumer_retry_total", "the first retry creates it, with its kind"),

@@ -127,7 +127,8 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "state,end_reason,claims,due_at,deadline,created_at,ended_at,route_payer,"
                                 + "route_model_id,lease_epoch,leased_until,basis_id,route_workspace_id,"
                                 + "route_connection_id,observed_epoch,observed_at,observed_reader_epoch,route_tier,"
-                                + "route_price_id,route_context_window_tokens,route_max_output_tokens,work_place_id",
+                                + "route_price_id,route_context_window_tokens,route_max_output_tokens,work_place_id,"
+                                + "route_model_catalog",
                         "id",
                         393),
                 new MentorStore(
@@ -137,7 +138,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "version,state,audience_transport,audience_container_id,audience_thread_root,"
                                 + "scope_authority,scope_native_actor_id,opened_at,deadline,admitted_revision,"
                                 + "delivery_fence,end_reason,settled_at,work_outcome,advice_outcome,"
-                                + "contact_outcome,post_outcome,audience_connection_id,"
+                                + "contact_outcome,post_outcome,work_refusal,audience_connection_id,"
                                 + "scope_account_generation,scope_reader_epoch,scope_consent_epoch,"
                                 + "scope_workspace_id,scope_workspace_generation,scope_binding_id,"
                                 + "scope_binding_generation,admitted_source_ref,delivery_generation,work_place_id",
@@ -146,11 +147,11 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                 new MentorStore(
                         "mentor_source",
                         PERSONAL,
-                        "id,owner_kind,team_id,workspace_id,transport,binding_id,container_id,native_message_id,"
-                                + "producer,revision,state",
+                        "id,owner_kind,team_id,workspace_id,review_id,transport,binding_id,container_id,"
+                                + "native_message_id,producer,revision,state",
                         "id",
                         395),
-                // Request erasure cascades to coverage. This store also exports its source and post
+                // Request erasure cascades to coverage. This store also exports its source and delivery
                 // references.
                 new LiveJdbcPersonDataStore(
                         jdbc,
@@ -158,7 +159,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                         "reply_coverage",
                         "reply_coverage",
                         "t.account_id = :account",
-                        "workspace_id,source_key,request_id,delivery_key,post_ts",
+                        "workspace_id,source_key,request_id,delivery_key",
                         "workspace_id,source_key",
                         "",
                         397),

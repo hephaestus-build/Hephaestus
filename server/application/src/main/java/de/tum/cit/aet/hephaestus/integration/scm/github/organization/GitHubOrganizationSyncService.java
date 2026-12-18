@@ -11,11 +11,13 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
@@ -45,6 +47,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -69,30 +72,36 @@ public class GitHubOrganizationSyncService {
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubOrganizationProcessor organizationProcessor;
     private final GitHubUserProcessor userProcessor;
+    private final ErasedScmPeople erased;
     private final OrganizationMembershipRepository organizationMembershipRepository;
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private final IdentityProviderLookup identityProviders;
+    private final TransactionTemplate transactionTemplate;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
     public GitHubOrganizationSyncService(
             GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubOrganizationProcessor organizationProcessor,
             GitHubUserProcessor userProcessor,
+            ErasedScmPeople erased,
             OrganizationMembershipRepository organizationMembershipRepository,
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            IdentityProviderLookup identityProviders) {
+            IdentityProviderLookup identityProviders,
+            TransactionTemplate transactionTemplate) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.organizationProcessor = organizationProcessor;
         this.userProcessor = userProcessor;
+        this.erased = erased;
         this.organizationMembershipRepository = organizationMembershipRepository;
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
         this.identityProviders = identityProviders;
+        this.transactionTemplate = transactionTemplate;
     }
 
     /**
@@ -116,19 +125,20 @@ public class GitHubOrganizationSyncService {
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
         try {
-            ClientGraphQlResponse graphQlResponse = Mono.defer(() -> client.documentName(GET_ORGANIZATION_DOCUMENT)
-                            .variable("login", organizationLogin)
-                            .execute())
-                    .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                            .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                            .jitter(JITTER_FACTOR)
-                            .filter(ScmTransportErrors::isTransportError)
-                            .doBeforeRetry(signal -> log.warn(
-                                    "Retrying after transport error: context=organizationSync, scopeId={}, attempt={}, error={}",
-                                    logScopeId,
-                                    signal.totalRetries() + 1,
-                                    signal.failure().getClass().getSimpleName())))
-                    .block(syncProperties.graphqlTimeout());
+            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
+                    Mono.defer(() -> client.documentName(GET_ORGANIZATION_DOCUMENT)
+                                    .variable("login", organizationLogin)
+                                    .execute())
+                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                    .jitter(JITTER_FACTOR)
+                                    .filter(ScmTransportErrors::isTransportError)
+                                    .doBeforeRetry(signal -> log.warn(
+                                            "Retrying after transport error: context=organizationSync, scopeId={}, attempt={}, error={}",
+                                            logScopeId,
+                                            signal.totalRetries() + 1,
+                                            signal.failure().getClass().getSimpleName()))),
+                    syncProperties.graphqlTimeout());
 
             if (graphQlResponse == null || !graphQlResponse.isValid()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
@@ -266,26 +276,27 @@ public class GitHubOrganizationSyncService {
             final String currentCursor = cursor;
             final int currentPage = pageCount;
 
-            ClientGraphQlResponse graphQlResponse = Mono.defer(() -> client.documentName(
-                                    GET_ORGANIZATION_MEMBERS_DOCUMENT)
-                            .variable("login", organization.getLogin())
-                            .variable(
-                                    "first",
-                                    adaptPageSize(
-                                            LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                            .variable("after", currentCursor)
-                            .execute())
-                    .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                            .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                            .jitter(JITTER_FACTOR)
-                            .filter(ScmTransportErrors::isTransportError)
-                            .doBeforeRetry(signal -> log.warn(
-                                    "Retrying after transport error: context=orgMembersSync, organizationId={}, page={}, attempt={}, error={}",
-                                    organization.getId(),
-                                    currentPage,
-                                    signal.totalRetries() + 1,
-                                    signal.failure().getClass().getSimpleName())))
-                    .block(syncProperties.graphqlTimeout());
+            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
+                    Mono.defer(() -> client.documentName(GET_ORGANIZATION_MEMBERS_DOCUMENT)
+                                    .variable("login", organization.getLogin())
+                                    .variable(
+                                            "first",
+                                            adaptPageSize(
+                                                    LARGE_PAGE_SIZE,
+                                                    graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                    .variable("after", currentCursor)
+                                    .execute())
+                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                    .jitter(JITTER_FACTOR)
+                                    .filter(ScmTransportErrors::isTransportError)
+                                    .doBeforeRetry(signal -> log.warn(
+                                            "Retrying after transport error: context=orgMembersSync, organizationId={}, page={}, attempt={}, error={}",
+                                            organization.getId(),
+                                            currentPage,
+                                            signal.totalRetries() + 1,
+                                            signal.failure().getClass().getSimpleName()))),
+                    syncProperties.graphqlTimeout());
 
             if (graphQlResponse == null || !graphQlResponse.isValid()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
@@ -390,17 +401,23 @@ public class GitHubOrganizationSyncService {
 
             // Convert GraphQL User to GitHubUserDTO and ensure user exists
             GitHubUserDTO userDTO = convertUserToDTO(graphQlUser);
-            User user = userProcessor.ensureExists(
-                    userDTO, Objects.requireNonNull(organization.getProvider().getId()));
+            long providerId = Objects.requireNonNull(organization.getProvider().getId());
+            User user = userProcessor.ensureExists(userDTO, providerId);
 
             if (user != null) {
-                syncedUserIds.add(user.getId());
-
-                // Get role from edge
+                long databaseId = Objects.requireNonNull(userDTO.getDatabaseId());
+                Long userId = user.getId();
                 OrganizationMemberRole role = mapRole(edge.getRole());
-
-                // Upsert membership
-                organizationMembershipRepository.upsertMembership(organization.getId(), user.getId(), role);
+                // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one. The
+                // check runs in the short transaction that writes, so it wakes the restricted-identity sweep after the
+                // row commits. A row the database refused for an erasure is neither kept nor counted (#6185).
+                boolean kept = Boolean.TRUE.equals(transactionTemplate.execute(status -> !erased.erased(
+                                providerId, databaseId)
+                        && organizationMembershipRepository.upsertMembership(organization.getId(), userId, role) > 0));
+                if (!kept) {
+                    continue;
+                }
+                syncedUserIds.add(user.getId());
                 memberCount++;
                 log.debug(
                         "Synced organization membership: orgId={}, userId={}, role={}",

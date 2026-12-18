@@ -276,7 +276,23 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.MOVED);
 
         provider.head(42, null);
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
+    }
+
+    @Test
+    void shouldReportAnotherMergeRequestThatGitLabGaveTheReviewedNumber() {
+        provider.head(42, "c".repeat(40));
+        provider.mergeRequestId(42, 4242);
+
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.REPLACED);
+    }
+
+    @Test
+    void shouldWaitWhenGitLabAnswersTheMergeRequestWithoutItsGlobalId() {
+        provider.head(42, "c".repeat(40));
+        provider.withholdMergeRequestId(42, true);
+
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
     }
 
     @Test
@@ -325,14 +341,14 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
         provider.head(42, "c".repeat(40));
         provider.hideSourceRepository(42);
 
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
     }
 
     @Test
     void shouldNotReadTheHeadWhileTheRateLimitIsCritical() {
         provider.head(42, "c".repeat(40));
         when(provider.provider().isRateLimitCritical(1L)).thenReturn(true);
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
     }
 
     @Test

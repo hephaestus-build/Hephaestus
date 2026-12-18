@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -122,14 +123,14 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
         return review(in, "TEAM", teamId, "SUBMITTED_VERSION");
     }
 
-    /** A copy of the place's review with this audience, on an item of its own. */
+    /** A copy of the place's review with this audience, on an item of its own, which no real team item shares. */
     UUID review(Place in, String audience, @Nullable UUID teamId, String versionKind) {
         UUID id = UUID.randomUUID();
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board',"
+                        + " nextval(pg_get_serial_sequence('team_item', 'id'))) RETURNING id",
                 Long.class,
-                in.id(),
-                numbers.incrementAndGet()));
+                in.id()));
         copyReview(in, in.baseReview(), id, item, audience, teamId, versionKind);
         return id;
     }
@@ -164,7 +165,7 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
     Chosen teamProblem(Place in, UUID teamId, long member, String identity) {
         long teamItem = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
-                        + " VALUES (?, ?, 'team.repository', now()) RETURNING id",
+                        + " VALUES (?, ?, 'team.board', now()) RETURNING id",
                 Long.class,
                 in.id(),
                 teamId));
@@ -178,7 +179,7 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
                 teamItem,
                 member);
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.repository', ?) RETURNING id",
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
                 Long.class,
                 in.id(),
                 teamItem));
@@ -445,5 +446,55 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
     long sources(UUID message) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT count(*) FROM team_message_source WHERE message_id = ?", Long.class, message));
+    }
+
+    record Reviewed(UUID review, UUID version) {}
+
+    /**
+     * A team review of an available submitted version of a board of the team, as a sealed team review reads it. The
+     * review routes read a review's content only while its version stands.
+     */
+    Reviewed availableTeamReview(long submitter) {
+        return availableTeamReview(place, team, submitter);
+    }
+
+    /** As {@link #availableTeamReview(long)}, for a team of another place. */
+    Reviewed availableTeamReview(Place in, UUID teamId, long submitter) {
+        long board = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
+                        + " VALUES (?, ?, 'team.board', now()) RETURNING id",
+                Long.class,
+                in.id(),
+                teamId));
+        UUID version = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
+                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
+                version,
+                in.id(),
+                board,
+                submitter);
+        long item = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
+                Long.class,
+                in.id(),
+                board));
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
+                  'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
+                  'item_version', ?::text, 'audience', 'TEAM', 'audience_team_id', ?::text,
+                  'version_kind', 'SUBMITTED_VERSION'))).*
+                FROM review v WHERE v.id = ? AND v.workspace_id = ?
+                """, id.toString(), item, version.toString(), teamId.toString(), in.baseReview(), in.id());
+        return new Reviewed(id, version);
+    }
+
+    /** The answer body with every id replaced, so that two answers differ only in what they say. */
+    static String shapeOf(byte[] body) {
+        return new String(body, StandardCharsets.UTF_8)
+                .replaceAll("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<id>")
+                .replaceAll("\"requestId\":\"[0-9a-f]+\"", "\"requestId\":\"<request>\"");
     }
 }

@@ -67,6 +67,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
@@ -75,8 +76,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
@@ -84,8 +83,6 @@ import de.tum.cit.aet.hephaestus.practices.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.practices.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
@@ -116,6 +113,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
+import org.assertj.core.api.SoftAssertions;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -230,12 +228,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private ActionExecutor executor;
 
     @Autowired
-    private FeedbackDecisionService decisions;
-
-    @Autowired
-    private FeedbackContentDigest digests;
-
-    @Autowired
     private InstanceSettingsService settings;
 
     @Autowired
@@ -252,6 +244,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorAttemptRepository attemptRows;
+
+    @Autowired
+    private MentorReviewSignals signals;
 
     @Autowired
     private MentorReviewRepository reviewRows;
@@ -321,7 +316,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         ReviewRouteAdmission routes = new ReviewRouteAdmission() {
             @Override
             public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {
-                return new RouteAdmission.Admitted(FrozenRoute.workspace(review.workspaceId(), 11L, 12L));
+                return new RouteAdmission.Admitted(
+                        FrozenRoute.workspace(review.workspaceId(), ModelCatalog.WORKSPACE, 11L, 12L));
             }
 
             @Override
@@ -338,7 +334,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
-                List.of(rules));
+                List.of(rules),
+                signals);
         // The runner holds no transaction: each step of the attempt store runs in its own, as the server's bean does.
         var proxy = new ProxyFactory(store);
         proxy.setProxyTargetClass(true);
@@ -359,7 +356,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 new MentorReviewProperties(true),
                 meters,
                 mock(MentorTeamAttempts.class),
-                mock(TeamReviewWork.class));
+                mock(TeamReviewWork.class),
+                mock(TeamQuestionWork.class));
     }
 
     @AfterEach
@@ -497,6 +495,74 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * Case 3b: an attempt stages a NOT_MET result and is lost before its seal. The next attempt finds every practice
+     * ended, so it seals what the lost attempt staged without a new capture, as {@code ReviewAttemptPreparation}
+     * completes it without execution. The staged finding still reaches its author: the seal writes the work place,
+     * its prompt reads and is vouched for under the lost attempt's capture, and the Mentor's answer is checked and
+     * delivered on the work.
+     */
+    @Test
+    void shouldComposeAWorkPlaceReviewThatAReSealAdmittedWithoutANewCapture() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            stage(review, request(review, notMetCandidate(SUMMARY)));
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            int resealing = RuntimeJobTestData.retry(jdbc, job);
+            assertThat(resealing).as("the attempt after the lost one").isOne();
+            var identity = new ResultAdmissionService.AdmissionIdentity(
+                    job.getId(), review.workspaceId(), resealing, job.getRunId());
+            openTheGate(review);
+            boolean tookStaged;
+            try {
+                tookStaged = admission.sealUnmeasured(
+                        identity, SealResultsRequestDTO.ofServer(review.reviewId(), job.getId(), resealing));
+            } finally {
+                producers.setAllowMentorBeforeAdviceErasure(false);
+                producers.setMentorWorkspaceIds(Set.of());
+            }
+            close(review);
+            var sealed = jobs.findById(job.getId()).orElseThrow();
+            assertThat(tookStaged)
+                    .as("the seal admits the lost attempt's staged result")
+                    .isTrue();
+            assertThat(resultOutcomes(review)).containsExactly("NOT_MET");
+            assertThat(sealed.getAdmissionAttempt()).isEqualTo(resealing);
+            var ref = new SealedReviewRef(
+                    review.workspaceId(),
+                    review.reviewId(),
+                    job.getId(),
+                    Objects.requireNonNull(sealed.getAdmissionDigest()));
+
+            var soft = new SoftAssertions();
+            soft.assertThat(producer(review)).as("producer").containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
+            soft.assertThat(owner.queryForObject(
+                            "SELECT count(*) FROM review_composition_basis WHERE job_id = ?",
+                            Integer.class,
+                            job.getId()))
+                    .as("the seal keeps the composition inputs")
+                    .isOne();
+            soft.assertThat(handoffs(review))
+                    .as("the seal writes the work place's handoff")
+                    .isOne();
+            soft.assertThat(workPlaces.prompt(ref))
+                    .as("the work place's prompt")
+                    .isPresent();
+            soft.assertThat(workPlaces.vouches(ref))
+                    .as("the captured inputs still vouch for a prompt")
+                    .isTrue();
+            soft.assertThat(intake.admit(review.developerId(), 20)).as("intake").isOne();
+            model = this::raise;
+            runner.run(review.developerId());
+            soft.assertThat(requests(review)).as("the Mentor's request").containsExactly("ANSWERED REVIEWED SUBMITTED");
+            drain();
+            soft.assertThat(feedback(review))
+                    .as("the author's feedback")
+                    .extracting(Feedback::body)
+                    .containsExactly(SUMMARY);
+            soft.assertAll();
+        }
+    }
+
+    /**
      * Case 4: the Mentor withholds a finding below its bar. The withheld feedback stays inspectable with its reason,
      * and nothing reaches the work. Defer: later. The runner records a response or a silence with its reason, never a
      * defer or a check-in.
@@ -630,7 +696,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
             assertThat(reviewItems(review)).containsExactly("TRIED null");
             assertThat(resultOutcomes(review)).isEmpty();
-            assertThat(producer(review)).containsExactly("LEGACY", null, null);
+            assertThat(producer(review)).hasSize(3).containsOnlyNulls();
             assertThat(handoffs(review)).isZero();
             assertThat(events(review)).isEmpty();
             assertThat(intake.admit(review.developerId(), 20)).isZero();
@@ -641,82 +707,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(feedback(review)).isEmpty();
             drain();
             assertThat(posts(review)).isEmpty();
-        }
-    }
-
-    /**
-     * Case 7a: an Approve first draft that still waits for approval when the gate opens posts nothing. Its Results
-     * and its feedback rows stay, and the Mentor gets no event for it. ADR 0121, amendment of 2026-12-06, item 4, also
-     * closes it with its own stop reason. That stop reason is not in the code yet, so this test does not assert the
-     * draft's state.
-     */
-    @Test
-    void shouldPostNothingForAnApproveFirstDraftThatStillWaitsWhenTheGateOpens() {
-        try (var review = claimedReview(FeedbackMode.APPROVE_FIRST, ReviewOrigin.REQUEST)) {
-            UUID draft = legacyDraft(review);
-            drain();
-            assertThat(posts(review)).as("waiting for approval").isEmpty();
-
-            openTheGate(review);
-            drain();
-            drain();
-
-            assertThat(posts(review)).isEmpty();
-            assertThat(resultOutcomes(review)).containsExactly("NOT_MET");
-            assertThat(feedback(review))
-                    .extracting(Feedback::id)
-                    .as("the draft and its private feedback stay")
-                    .contains(draft);
-            assertThat(feedback(review)).noneMatch(row -> row.state().equals("DELIVERED"));
-            assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
-            assertThat(events(review)).isEmpty();
-            assertThat(intake.admit(review.developerId(), 20)).isZero();
-            assertThat(requests(review)).isEmpty();
-        }
-    }
-
-    /**
-     * Case 7b: a write that an approval started before the gate opens keeps its receipt and its readback after it. The
-     * flip writes it no second time, and the Mentor gets no event for it.
-     */
-    @Test
-    void shouldKeepTheReceiptAndReadbackOfAWriteThatStartedBeforeTheGateOpens() {
-        try (var review = claimedReview(FeedbackMode.APPROVE_FIRST, ReviewOrigin.REQUEST)) {
-            UUID draft = legacyDraft(review);
-            drain();
-            decisions.decide(
-                    review.workspaceId(),
-                    draft,
-                    review.developerId(),
-                    new FeedbackDecisionInput(
-                            FeedbackDecisionAction.APPROVE, null, null, digests.current(review.workspaceId(), draft)));
-            drain();
-            drain();
-            var posted = posts(review);
-            assertThat(posted)
-                    .singleElement()
-                    .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
-            var receipt = receipt(review, draft);
-            assertThat(receipt)
-                    .containsExactly(FeedbackIds.copy(draft, FeedbackCopyKind.SUMMARY, 0) + " POSTED "
-                            + posted.getFirst().id());
-            var readback = readback(review, draft);
-            assertThat(readback).as("the send read its copy back").isNotNull();
-
-            openTheGate(review);
-            drain();
-            drain();
-
-            assertThat(posts(review)).as("no second write").isEqualTo(posted);
-            assertThat(receipt(review, draft)).isEqualTo(receipt);
-            assertThat(readback(review, draft)).isEqualTo(readback);
-            assertThat(feedback(review))
-                    .singleElement()
-                    .satisfies(row -> assertThat(row.state()).isEqualTo("DELIVERED"));
-            assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
-            assertThat(events(review)).isEmpty();
-            assertThat(intake.admit(review.developerId(), 20)).isZero();
-            assertThat(requests(review)).isEmpty();
         }
     }
 
@@ -764,26 +754,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 .pieces()
                 .getFirst()
                 .feedbackId();
-    }
-
-    private List<@Nullable String> receipt(ClaimedReview review, UUID feedbackId) {
-        return owner.queryForList(
-                "SELECT id || ' ' || state || ' ' || external_ref FROM feedback_copy"
-                        + " WHERE workspace_id = ? AND feedback_id = ?",
-                String.class,
-                review.workspaceId(),
-                feedbackId);
-    }
-
-    /** The provider readback that the send recorded, with the time it read. */
-    private @Nullable String readback(ClaimedReview review, UUID feedbackId) {
-        return owner.queryForObject(
-                "SELECT CASE WHEN jsonb_typeof(composition->'readback') = 'array'"
-                        + " THEN (composition->'readback')::text || ' ' || (composition->>'readAt') END"
-                        + " FROM feedback WHERE workspace_id = ? AND id = ?",
-                String.class,
-                review.workspaceId(),
-                feedbackId);
     }
 
     /**
@@ -889,8 +859,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Three reviews of one author, each of another pull request. A second person's words are in the first pull request
-     * only. When that person is erased, the first review's result goes, and the author keeps the two others: neither
-     * copied the person's words. The mentor's feedback on them goes, because its text came after the read of the first.
+     * only. When that person is erased, the first review's result and feedback go, and the author keeps those of the two
+     * others: neither copied the person's words. The mentor's feedback names the people that its own call read.
      */
     @ParameterizedTest
     @CsvSource({
@@ -926,7 +896,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                     if (reader == Reader.MENTOR_WORK_CALL)
                         assertThat(reviews.stream().map(this::feedbackLeft).toList())
                                 .as("feedback left of the three reviews")
-                                .containsExactly(0, 0, 0);
+                                .containsExactly(0, 1, 1);
                 }
             }
         }
@@ -934,8 +904,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The read after the seal puts the person on the job's receipt, and the receipt expires long before the feedback.
-     * The next review of the same work takes the person over from the receipt, so a later erasure still finds both
-     * reviews' feedback. It also deletes the next review's result, whose record now names the person.
+     * The next review of the same work takes the person over from the receipt, so a later erasure still finds its
+     * feedback and its result: their records now name the person. The second review's feedback stays: its own record
+     * names the people that its call read, as when the receipts are kept.
      */
     @Test
     void shouldDeleteTheFeedbackOfRepeatedReviewsAfterTheirReceiptsExpired() {
@@ -960,7 +931,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
                     assertThat(reviews.stream().map(this::feedbackLeft).toList())
                             .as("feedback left of the three reviews")
-                            .containsExactly(0, 0, 0);
+                            .containsExactly(0, 1, 0);
                     assertThat(reviews.stream().map(this::resultsLeft).toList())
                             .as("results left of the three reviews")
                             .containsExactly(0, 1, 0);

@@ -109,6 +109,8 @@ spring:
                 # the formatter pass on every statement.
                 format_sql: "false"
                 jdbc:
+                    # Batching also lets a transaction commit when a trigger skips an erased person's row (#6185,
+                    # #6188): Hibernate drops the 0 row count of a batched insert, and an unbatched one fails the flush.
                     batch_size: 50
                 order_inserts: true
                 order_updates: true
@@ -389,6 +391,13 @@ hephaestus:
                 display-name: ${SLACK_OAUTH_DISPLAY_NAME:Slack}
                 client-id: ${HEPHAESTUS_INTEGRATION_SLACK_CLIENT_ID:}
                 client-secret: ${HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET:}
+            figma:
+                type: FIGMA
+                base-url: ${FIGMA_OAUTH_BASE_URL:https://www.figma.com}
+                display-name: ${FIGMA_OAUTH_DISPLAY_NAME:Figma}
+                client-id: ${FIGMA_OAUTH_CLIENT_ID:}
+                client-secret: ${FIGMA_OAUTH_CLIENT_SECRET:}
+                allow-account-creation: ${FIGMA_OAUTH_ALLOW_ACCOUNT_CREATION:false}
             # Link-only provider (like Slack): it attaches an Outline identity to an already signed-in
             # account, it is never a sign-in button. Self-hosted, so the base URL is the wiki's origin.
             # Scopes are pinned to `read` by type (LoginProviderService.OUTLINE_SCOPES) — Outline is plain

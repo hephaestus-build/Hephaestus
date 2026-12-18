@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.TurnRuns;
 import de.tum.cit.aet.hephaestus.core.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.FeedbackRetentionProperties;
@@ -90,15 +89,6 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private ConversationEntryRepository entryRepository;
-
-    @Autowired
-    private ConversationTurnRepository turnRows;
-
-    @Autowired
-    private TurnRuns turnRuns;
-
-    @Autowired
-    private ErasedDigestTurns digestTurns;
 
     @Autowired
     private ObjectMapper mapper;
@@ -350,8 +340,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     /** Redaction that counts, after commit, the entries each erasure reported as changed. */
     private ConversationRedaction reportingRedaction() {
-        return new ConversationRedaction(
-                entryRepository, historyRemoval, turnRows, digestTurns, turnRuns, reporting(), mapper, basis);
+        return new ConversationRedaction(entryRepository, historyRemoval, reporting(), mapper, basis);
     }
 
     private ApplicationEventPublisher reporting() {
@@ -467,8 +456,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
         UUID thirdBatchSummary = summaryOver(main, before + 11, before + 15);
         AtomicInteger calls = new AtomicInteger();
         ConversationRedaction dying =
-                new ConversationRedaction(
-                        entryRepository, historyRemoval, turnRows, digestTurns, turnRuns, reporting(), mapper, basis) {
+                new ConversationRedaction(entryRepository, historyRemoval, reporting(), mapper, basis) {
                     @Override
                     public boolean removeHistory(long workspaceId, long accountId, List<UUID> entryIds) {
                         boolean removed = super.removeHistory(workspaceId, accountId, entryIds);
@@ -575,9 +563,6 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
                                     new ConversationRedaction(
                                             entryRepository,
                                             historyRemoval,
-                                            turnRows,
-                                            digestTurns,
-                                            turnRuns,
                                             reporting(Objects.requireNonNull(reportedBy.get(replica))),
                                             mapper,
                                             basis) {

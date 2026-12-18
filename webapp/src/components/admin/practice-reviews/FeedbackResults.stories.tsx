@@ -64,11 +64,11 @@ export const Default = meta.story({
 		// A withheld row says why in the words the "Why withheld" filter offers, and its precise reason
 		// on hover.
 		await expect(canvas.getAllByText("The work moved on").length).toBeGreaterThan(0);
-		await expect(canvas.getAllByText("The developer’s choice").length).toBeGreaterThan(0);
-		await expect(canvas.getAllByText("Housekeeping").length).toBeGreaterThan(0);
+		await expect(canvas.getAllByText("Reason not shown")).toHaveLength(2);
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
-		canvas.getByTitle("Feedback to this person is turned off in this workspace.");
-		canvas.getByTitle("It said nothing the developer was not already told.");
+		await expect(
+			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
+		).toHaveLength(2);
 		// No text is previewed, private or not.
 		await expect(canvas.queryByText(/Before this thread scrolls away/u)).toBeNull();
 		await expect(canvas.queryByText(PRIVATE_FEEDBACK_TEXT)).toBeNull();
@@ -323,7 +323,7 @@ export const Empty = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		await expect(
-			within(canvas.getByRole("table", TABLE)).getByText("No feedback yet"),
+			within(canvas.getByRole("table", TABLE)).getByText("No feedback listed"),
 		).toBeVisible();
 	},
 });

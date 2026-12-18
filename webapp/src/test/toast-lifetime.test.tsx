@@ -63,6 +63,7 @@ describe("toast lifetime", () => {
 	);
 
 	it("pauses the lifetime while a reader hovers or focuses a message", async () => {
+		const user = userEvent.setup();
 		render(<ToastHost />);
 		act(() => {
 			toast.info("Connection settings changed");
@@ -73,7 +74,10 @@ describe("toast lifetime", () => {
 		await passTime(5000);
 		within(region).getByText("Connection settings changed");
 
-		act(() => close.focus());
+		// Only keyboard focus pauses a message. Focus from a click or a script does not.
+		await user.tab();
+		await user.tab();
+		expect(document.activeElement).toBe(close);
 		fireEvent.pointerLeave(region, { pointerType: "mouse" });
 		await passTime(5000);
 		within(region).getByText("Connection settings changed");

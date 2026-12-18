@@ -1,5 +1,5 @@
-import { focusManager } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, delay, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,7 @@ import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 import { authClient } from "@/runtime/auth/auth-client";
 import { currentUserQueryOptions } from "@/runtime/auth/guard";
+import { SessionKeepAlive } from "@/runtime/auth/use-session-keep-alive";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 import {
@@ -246,6 +247,41 @@ describe("the editor pairing route", () => {
 			expect(answer).toHaveBeenCalledOnce();
 		},
 	);
+
+	it("keeps the request and the limit notice when the read at Retry-After is also limited", async () => {
+		const answer = vi.fn(() => problem(429, undefined, { "Retry-After": "1" }));
+		server.use(http.post(REFUSAL, answer));
+		const queryClient = testQueryClient();
+		renderRouteAtWithRouter(PAIR_URL, queryClient);
+		const code = await screen.findByRole("radio", { name: "LMNP-QRST" }, ROUTE_RENDER_WAIT);
+		await userEvent.click(code);
+		let readAt = new Date();
+		const read = vi.fn(() => {
+			readAt = new Date();
+			return problem(429, undefined, { "Retry-After": "600" });
+		});
+		server.use(http.get(REQUEST, read));
+		const answeredAt = new Date();
+		await userEvent.click(screen.getByRole("button", { name: "Decline" }));
+		await screen.findByText("Too many requests", undefined, ROUTE_RENDER_WAIT);
+		const answerLimit = screen.getByText(/^Try again after /u).textContent;
+		expect(read).not.toHaveBeenCalled();
+
+		await waitFor(() => expect(read).toHaveBeenCalledOnce(), ROUTE_RENDER_WAIT);
+		expect(readAt.getTime() - answeredAt.getTime()).toBeGreaterThanOrEqual(1000);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), ROUTE_RENDER_WAIT);
+		// The notice now names the read's limit, 10 minutes after the answer's.
+		await waitFor(
+			() => expect(screen.getByText(/^Try again after /u).textContent).not.toBe(answerLimit),
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByText("Too many requests");
+		expect(screen.getByRole("radio", { name: "LMNP-QRST", checked: true })).toBe(code);
+		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(true);
+		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Decline" }).disabled).toBe(true);
+		expect(read).toHaveBeenCalledOnce();
+		expect(answer).toHaveBeenCalledOnce();
+	});
 
 	it("clears the answer backoff timer when leaving the request and resumes it on return", async () => {
 		server.use(http.post(REFUSAL, () => problem(429, undefined, { "Retry-After": "1" })));
@@ -679,6 +715,61 @@ describe("the editor pairing route", () => {
 			expect(refuse).not.toHaveBeenCalled();
 			expect(screen.queryByText("We could not send your answer")).toBeNull();
 		} finally {
+			Object.defineProperty(window, "location", { configurable: true, value: location });
+		}
+	});
+
+	it("clears the tab before a keep-alive read can show a different account with the old pairing", async () => {
+		const queryClient = testQueryClient();
+		const identityKey = currentUserQueryOptions().queryKey;
+		const first = { ...currentUser, accessTokenExpiresAt: 1 };
+		const second = { ...currentUser, id: 4242, username: "maple" };
+		let identity = first;
+		const renew = vi.fn(() => {
+			identity = { ...first, ...second };
+			return new HttpResponse(null, { status: 204 });
+		});
+		server.use(
+			http.get("*/user", () => HttpResponse.json(identity)),
+			http.post("*/auth/refresh", renew),
+		);
+		renderRouteAt(PAIR_URL, queryClient);
+		await screen.findByText("Maple’s editor", undefined, ROUTE_RENDER_WAIT);
+		const queries = queryClient.getQueryCache();
+		const mutations = queryClient.getMutationCache();
+		await mutations
+			.build(queryClient, { mutationFn: async () => "private reply" })
+			.execute(undefined);
+		const published = new Set<number | undefined>();
+		const unsubscribe = queries.subscribe(() => {
+			published.add(queryClient.getQueryData(identityKey)?.id);
+		});
+		const reload = vi.fn(() => ({ queries: queries.getAll(), mutations: mutations.getAll() }));
+		const { location } = window;
+		Object.defineProperty(window, "location", {
+			configurable: true,
+			value: {
+				href: location.href,
+				origin: location.origin,
+				pathname: location.pathname,
+				search: location.search,
+				reload,
+			},
+		});
+		try {
+			render(
+				<QueryClientProvider client={queryClient}>
+					<SessionKeepAlive />
+				</QueryClientProvider>,
+			);
+			await waitFor(() => expect(reload).toHaveBeenCalledOnce(), ROUTE_RENDER_WAIT);
+			expect(renew).toHaveBeenCalledOnce();
+			expect(published).toContain(first.id);
+			expect(published).not.toContain(second.id);
+			expect(reload).toHaveReturnedWith({ queries: [], mutations: [] });
+			expect(screen.queryByText("maple on GitHub")).toBeNull();
+		} finally {
+			unsubscribe();
 			Object.defineProperty(window, "location", { configurable: true, value: location });
 		}
 	});

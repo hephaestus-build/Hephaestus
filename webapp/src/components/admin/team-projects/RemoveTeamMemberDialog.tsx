@@ -34,6 +34,7 @@ export function RemoveTeamMemberDialog({
 			confirmLabel="Remove from team"
 			onConfirm={onConfirm}
 			onClose={onClose}
+			agentHidden
 		/>
 	);
 }

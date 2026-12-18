@@ -5,20 +5,28 @@ import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValid
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -48,6 +56,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
     private static final String FULL_PATH = "hephaestustest/demo-repository";
     private static final String DOCUMENT = "GetIssueNotes";
 
+    private final IssueRepository issues = mock(IssueRepository.class);
     private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
 
     @Mock
@@ -82,7 +91,8 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
                         Duration.ZERO,
                         Duration.ofMinutes(5)),
                 new TransactionTemplate(transactionManager),
-                projectAdmission);
+                projectAdmission,
+                issues);
         lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
@@ -121,6 +131,100 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         verify(graphQlClientProvider).recordFailure(failure);
     }
 
+    @Test
+    void shouldKeepTheProviderTotalAndRememberAnInternalNoteOnTheLastPage() {
+        var repository = repository();
+        var issue = new Issue();
+        issue.setId(8L);
+        issue.setCommentsCount(2);
+        scriptedResponses.add(page(true));
+        var hidden = Map.of("id", "gid://gitlab/Note/502", "internal", true, "system", false);
+        var last = Map.of("count", 2, "nodes", List.of(hidden), "pageInfo", Map.of("hasNextPage", false));
+        scriptedResponses.add(GraphQlResponses.of(
+                Map.of("project", Map.of("issue", Map.of("notes", last))), List.of()));
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
+
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, issue)).isOne();
+
+        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.INTERNAL, null);
+        verify(issueCommentProcessor).processFromSync(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRecordRefusalInsteadOfCertifyingTheVisibleNotes() {
+        var issue = parent();
+        scriptedResponses.add(page(true));
+        scriptedResponses.add(page(false));
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any()))
+                .thenReturn(new IssueComment())
+                .thenReturn(null);
+
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, issue)).isOne();
+
+        verify(issues, never())
+                .recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), eq(UnstoredNotes.NONE), any());
+        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.REFUSED, null);
+    }
+
+    @Test
+    void shouldNotRecordTheLastPageWhenTheCountExceedsTheNodes() {
+        scriptedResponses.add(page(false));
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
+
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent()))
+                .isOne();
+
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void shouldNotRecordAMatchingCountWhenThePageLimitStopsTheRead() {
+        var odd = notesPage(0, List.of(), "odd");
+        var even = notesPage(0, List.of(), "even");
+        for (int i = 0; i < GitLabSyncConstants.MAX_PAGINATION_PAGES; i++)
+            scriptedResponses.add(i % 2 == 0 ? odd : even);
+
+        service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
+
+        verify(requestSpec, times(GitLabSyncConstants.MAX_PAGINATION_PAGES)).execute();
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void shouldNotRecordAMatchingCountWhenTheLastPageFails() {
+        scriptedResponses.add(notesPage(0, List.of(), "next"));
+        scriptedResponses.add(GraphQlResponses.of(null, List.of(GraphQlResponses.error("Unavailable", "project"))));
+
+        service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
+
+        verify(requestSpec, times(2)).execute();
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void shouldRememberAnInternalNoteWithoutClosingAStoppedRead() {
+        var hidden = Map.of("id", "gid://gitlab/Note/502", "internal", true, "system", false);
+        scriptedResponses.add(notesPage(1, List.of(hidden), "next"));
+
+        service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
+
+        verify(issues).recordUnstoredNote(SCOPE_ID, 7L, 3, Issue.class, UnstoredNotes.INTERNAL);
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
+    }
+
+    private static Issue parent() {
+        var issue = new Issue();
+        issue.setId(8L);
+        issue.setNumber(3);
+        issue.setCommentsCount(2);
+        return issue;
+    }
+
+    private static ClientGraphQlResponse notesPage(int count, List<?> nodes, String cursor) {
+        var page = Map.of("count", count, "nodes", nodes, "pageInfo", Map.of("hasNextPage", true, "endCursor", cursor));
+        return GraphQlResponses.of(Map.of("project", Map.of("issue", Map.of("notes", page))), List.of());
+    }
+
     private Repository repository() {
         IdentityProvider provider = new IdentityProvider();
         provider.setId(2L);
@@ -135,13 +239,20 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
     /** One page of issue #3's notes, holding one user comment. */
     private static ClientGraphQlResponse page(boolean hasNextPage) {
         List<Map<String, Object>> nodes = List.of(Map.of(
-                "id", "gid://gitlab/Note/501",
-                "body", "Please add a regression test.",
-                "system", false,
-                "internal", false,
-                "createdAt", "2026-04-15T10:23:58.766+02:00",
-                "updatedAt", "2026-04-15T10:23:58.766+02:00",
-                "author", Map.of("id", "gid://gitlab/User/90002", "username", "erika.maria.sample")));
+                "id",
+                hasNextPage ? "gid://gitlab/Note/501" : "gid://gitlab/Note/502",
+                "body",
+                "Please add a regression test.",
+                "system",
+                false,
+                "internal",
+                false,
+                "createdAt",
+                "2026-04-15T10:23:58.766+02:00",
+                "updatedAt",
+                "2026-04-15T10:23:58.766+02:00",
+                "author",
+                Map.of("id", "gid://gitlab/User/90002", "username", "erika.maria.sample")));
         assertVendorCouldReturn(GITLAB, DOCUMENT, "project.issue.notes.nodes", nodes);
         Map<String, @Nullable Object> pageInfo = new HashMap<>();
         pageInfo.put("hasNextPage", hasNextPage);

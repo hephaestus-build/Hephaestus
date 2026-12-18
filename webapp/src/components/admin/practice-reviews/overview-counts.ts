@@ -1,4 +1,5 @@
 import type { ReviewOverview } from "@/api/types.gen";
+import { exactCount, shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 
 import {
 	type AttentionGroup,
@@ -14,7 +15,7 @@ import type { ReviewCountState, ReviewOverviewState } from "./review-states";
 /** A count the overview already holds, in the state of the overview itself. */
 export function overviewCount(
 	overview: ReviewOverviewState,
-	count: (overview: ReviewOverview) => number,
+	count: (overview: ReviewOverview) => ShownSum | null,
 ): ReviewCountState {
 	return overview.status === "ready"
 		? { status: "ready", total: count(overview.overview), stale: overview.stale }
@@ -29,15 +30,19 @@ export function deliveryFailures(
 		...scopeSearch(scope),
 		state: ["FAILED"],
 	};
+	const feedback = overview.status === "ready" ? overview.overview.feedback : null;
 	return {
-		state: overviewCount(overview, ({ feedback }) => feedback.failed),
+		state: overviewCount(
+			overview,
+			(counted) => counted.feedback && shownFigure(counted.feedback.failed),
+		),
 		list: { list: "feedback", search },
 		of:
-			overview.status === "ready"
-				? overview.overview.feedback.delivered +
-					overview.overview.feedback.unconfirmed +
-					overview.overview.feedback.failed
-				: undefined,
+			feedback === null
+				? undefined
+				: exactCount(
+						shownSum([feedback.delivered, feedback.unconfirmed, feedback.failed].map(shownFigure)),
+					),
 	};
 }
 

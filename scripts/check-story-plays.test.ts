@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import {
 	awaitOutcome,
+	checkAgain,
 	checkAll,
 	DEFAULT_SIZE,
 	describeFailure,
@@ -13,9 +14,11 @@ import {
 	describeRequest,
 	failures,
 	type FramePage,
+	isLoadFailure,
 	lastPhase,
 	type LifecycleEvent,
 	listenToStorybook,
+	missingReason,
 	type OpenContext,
 	resolveOutcome,
 	type Result,
@@ -31,12 +34,16 @@ const OPTIONS = {
 	broken: { name: "Broken", styles: { width: "50%", height: "568px" } },
 };
 
-const result = (id: string, outcome: Result["outcome"]): Result => ({
+const result = (id: string, outcome: Result["outcome"], loadFailure = false): Result => ({
 	id,
 	size: DEFAULT_SIZE,
 	outcome,
 	detail: "",
+	loadFailure,
 });
+
+const FETCH_FAILED =
+	"Failed to fetch dynamically imported module: http://127.0.0.1:4000/assets/visual-B4zvway1.js";
 
 await test("a story that names a viewport opens at that viewport's size", () => {
 	assert.deepEqual(viewportSize({ key: "reflow", options: OPTIONS }), { width: 320, height: 568 });
@@ -52,16 +59,70 @@ await test("a viewport the preview does not define, or not in px, fails", () => 
 	assert.throws(() => viewportSize({ key: "broken", options: OPTIONS }), /in px/u);
 });
 
-await test("a story that fails once fails the check, and the rerun only labels it", () => {
-	const first = [result("a", "play-failed"), result("b", "timeout"), result("c", "passed")];
-	const rerun = [result("a", "play-failed"), result("b", "passed")];
+await test("only a load failure that passes when opened again does not fail the check", () => {
+	const first = [
+		result("cleared", "timeout", true),
+		result("again", "timeout", true),
+		result("unopened", "timeout", true),
+		result("play", "play-failed"),
+		result("viewport", "unknown-viewport"),
+		result("passed", "passed"),
+	];
+	const rerun = [
+		result("cleared", "passed"),
+		result("again", "render-failed", true),
+		result("play", "passed"),
+		result("viewport", "passed"),
+	];
 	assert.deepEqual(
-		failures(first, rerun).map(({ id, repeat }) => [id, repeat]),
+		failures(first, rerun).map(({ id, repeat, again, blocking }) => [
+			id,
+			repeat,
+			again?.outcome,
+			blocking,
+		]),
 		[
-			["a", "consistent"],
-			["b", "intermittent"],
+			["cleared", "intermittent", "passed", false],
+			["again", "consistent", "render-failed", true],
+			["unopened", "consistent", undefined, true],
+			["play", "intermittent", "passed", true],
+			["viewport", "intermittent", "passed", true],
 		],
 	);
+});
+
+await test("only a timeout, a module fetch or a missing frame without an error is a load failure", () => {
+	assert.equal(isLoadFailure("timeout", ""), true);
+	assert.equal(isLoadFailure("missing", ""), true);
+	assert.equal(isLoadFailure("render-failed", FETCH_FAILED), true);
+	assert.equal(isLoadFailure("render-failed", "Importing a module script failed."), true);
+	assert.equal(isLoadFailure("missing", `TypeError: ${FETCH_FAILED}`), true);
+	assert.equal(isLoadFailure("render-failed", ""), false);
+	assert.equal(isLoadFailure("render-failed", "TypeError: x is not a function"), false);
+	assert.equal(isLoadFailure("play-failed", FETCH_FAILED), false);
+	assert.equal(isLoadFailure("unknown-viewport", ""), false);
+});
+
+await test("an error that only contains a module fetch message is no load failure", () => {
+	for (const message of [
+		`Unexpected render error while handling: ${FETCH_FAILED}`,
+		"Importing a module script failed. The cache key is undefined",
+		"Failed to fetch dynamically imported module: the error heading is missing",
+	]) {
+		assert.equal(isLoadFailure("render-failed", message), false, message);
+		assert.equal(isLoadFailure("missing", message), false, message);
+	}
+});
+
+await test("a missing frame takes its reason from the console, and an exception outranks a fetch", () => {
+	const notFound = "Failed to load resource: the server responded with a status of 404 (Not Found)";
+	const fetchError = `TypeError: ${FETCH_FAILED}`;
+	const threw = "Error: the story module threw while it loaded";
+	assert.equal(missingReason([fetchError, threw]), threw);
+	assert.equal(missingReason([notFound, fetchError]), fetchError);
+	assert.equal(missingReason([notFound]), "");
+	assert.equal(missingReason([]), "");
+	assert.equal(missingReason(["", " ", threw]), threw);
 });
 
 await test("the index lists stories, not docs", () => {
@@ -293,7 +354,7 @@ await test("a render or a finish of another story does not decide this one", () 
 	assert.equal(lastPhase(other, STORY), undefined);
 });
 
-await test("a play that never finishes times out and stays red", async () => {
+await test("a play that never finishes times out", async () => {
 	const stalled = [event("storyRenderPhaseChanged", { storyId: STORY, phase: "playing" })];
 	const settled = await awaitOutcome(async () => stalled, STORY, 30, 5);
 	assert.equal(settled.outcome, "timeout");
@@ -301,7 +362,7 @@ await test("a play that never finishes times out and stays red", async () => {
 	assert.equal(lastPhase(settled.events, STORY), "playing");
 });
 
-await test("a pass that arrives after the deadline stays red", async () => {
+await test("a pass that arrives after the deadline is a timeout", async () => {
 	const settled = await awaitOutcome(
 		async () => later(80, [rendered, finished] as readonly LifecycleEvent[]),
 		STORY,
@@ -347,14 +408,14 @@ await test("the report keeps the first line of a message, with its URLs cut to t
 		describeRequest("GET", "http://example.invalid/a?token=CANARY", 404),
 	);
 	const [failure] = failures(
-		[{ id: STORY, size: DEFAULT_SIZE, outcome: settled.outcome, detail }],
-		[],
+		[{ ...result(STORY, settled.outcome), detail }],
+		[{ ...result(STORY, "timeout", true), detail: "the frame did not answer" }],
 	);
 	assert.ok(failure);
 	const report = describeResult(failure);
 	assert.equal(
 		report,
-		"  button--default (1440 × 900): render-failed, consistent — configError: Failed to fetch http://example.invalid/a and https://example.invalid/file(1).js (404); last phase: none; first failed request: GET http://example.invalid/a → 404",
+		"  button--default (1440 × 900): consistent; first: render-failed — configError: Failed to fetch http://example.invalid/a and https://example.invalid/file(1).js (404); last phase: none; first failed request: GET http://example.invalid/a → 404; again: timeout — the frame did not answer",
 	);
 	assert.doesNotMatch(report, /CANARY|token|frag/u);
 });
@@ -367,16 +428,28 @@ const BUDGETS = { timeoutMs: 40, pollMs: 5, callMs: 40 };
 const fakeBrowser = (
 	scripts: Record<string, (storage: ReadonlySet<string>) => Promise<readonly LifecycleEvent[]>>,
 	viewport: (id: string) => Promise<ViewportRequest> = async () => NO_VIEWPORT,
+	{
+		load = async () => undefined,
+		errors = {},
+	}: { load?: (id: string) => Promise<void>; errors?: Record<string, readonly string[]> } = {},
 ) => {
-	const started: { id: string; at: number }[] = [];
+	const started: { id: string; at: number; context: number }[] = [];
+	let contexts = 0;
 	const openContext: OpenContext = async () => {
+		contexts += 1;
+		const context = contexts;
+		let onError: ((text: string) => void) | undefined;
 		const storage = new Set<string>();
 		let current = "";
 		const page: FramePage = {
 			open: async (url) => {
 				current = new URL(url).searchParams.get("id") ?? "";
-				started.push({ id: current, at: Date.now() });
+				started.push({ id: current, at: Date.now(), context });
 				storage.add(`written by ${current}`);
+				for (const text of errors[current] ?? []) {
+					onError?.(text);
+				}
+				await load(current);
 			},
 			events: async () => (await scripts[current]?.(storage)) ?? [],
 			viewport: async () => viewport(current),
@@ -384,6 +457,12 @@ const fakeBrowser = (
 				storage.clear();
 			},
 			watchRequests: () => () => undefined,
+			watchConsole: (listener) => {
+				onError = listener;
+				return () => {
+					onError = undefined;
+				};
+			},
 		};
 		return { page: async () => page, close: async () => undefined };
 	};
@@ -419,4 +498,110 @@ await test("a story whose frame stops answering leaves its storage behind a reti
 	});
 	await checkAll(openContext, "http://x", ["a", "b"], 1, BUDGETS);
 	assert.deepEqual(seen[0], ["written by b"]);
+});
+
+await test("the whole message decides a load failure, and the report shows only its shortened form", async () => {
+	const long = `Failed to fetch dynamically imported module: http://x/${"a".repeat(400)} and the heading was missing`;
+	const { openContext } = fakeBrowser({
+		fetch: async () => [event("storyThrewException", { message: `${FETCH_FAILED}?token=CANARY` })],
+		long: async () => [event("storyThrewException", { message: long })],
+		multiline: async () => [
+			event("storyThrewException", { message: `${FETCH_FAILED}\nthen it threw` }),
+		],
+	});
+	const results = await checkAll(
+		openContext,
+		"http://x",
+		["fetch", "long", "multiline"],
+		1,
+		BUDGETS,
+	);
+	assert.deepEqual(
+		results.map(({ id, loadFailure }) => [id, loadFailure]),
+		[
+			["fetch", true],
+			["long", false],
+			["multiline", false],
+		],
+	);
+	assert.ok(results.every(({ detail }) => !detail.includes("CANARY")));
+});
+
+const missing = async () => [event("storyMissing")];
+
+await test("a missing story is a load failure unless its module threw", async () => {
+	const { openContext } = fakeBrowser({ quiet: missing, threw: missing }, undefined, {
+		errors: { threw: [`TypeError: ${FETCH_FAILED}`, "Error: the module threw\n  at BODY_CANARY"] },
+	});
+	const results = await checkAll(openContext, "http://x", ["quiet", "threw"], 1, BUDGETS);
+	assert.deepEqual(
+		results.map(({ id, detail, loadFailure }) => [id, detail, loadFailure]),
+		[
+			["quiet", "storyMissing; last phase: none", true],
+			["threw", "storyMissing: Error: the module threw; last phase: none", false],
+		],
+	);
+});
+
+await test("a document that does not load fails its own story, and cannot hide a play that threw", async () => {
+	const timeout = Object.assign(new Error("Timeout 30000ms exceeded."), { name: "TimeoutError" });
+	const { openContext, started } = fakeBrowser(
+		{
+			crash: async () => {
+				throw new Error("Target crashed");
+			},
+			slow: async () => [],
+			threw: async () => [event("playFunctionThrewException", { message: "expected 1 to be 2" })],
+			b: async () => DONE,
+		},
+		undefined,
+		{
+			load: async (id) => {
+				if (id === "crash") {
+					throw new Error("Page crashed");
+				}
+				if (id !== "b") {
+					throw timeout;
+				}
+			},
+		},
+	);
+	const ids = ["crash", "slow", "threw", "b"];
+	const results = await checkAll(openContext, "http://x", ids, 1, BUDGETS);
+	assert.deepEqual(
+		results.map(({ id, outcome, loadFailure }) => [id, outcome, loadFailure]),
+		[
+			["b", "passed", false],
+			["crash", "render-failed", false],
+			["slow", "timeout", true],
+			["threw", "play-failed", false],
+		],
+	);
+	assert.deepEqual(
+		started.map(({ context }) => context),
+		[1, 2, 3, 4],
+		"a page that did not load is not used again",
+	);
+});
+
+await test("each second attempt opens alone, in a new browser context", async () => {
+	const { openContext, started } = fakeBrowser({
+		a: async () => [
+			event("storyRendered", { storyId: "a" }),
+			event("storyFinished", { storyId: "a" }),
+		],
+		b: async () => DONE,
+	});
+	const results = await checkAgain(openContext, "http://x", ["a", "b"], BUDGETS);
+	assert.deepEqual(
+		results.map(({ outcome }) => outcome),
+		["passed", "passed"],
+	);
+	assert.deepEqual(
+		started.map(({ id, context }) => [id, context]),
+		[
+			["a", 1],
+			["b", 2],
+		],
+	);
 });

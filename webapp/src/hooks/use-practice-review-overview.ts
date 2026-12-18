@@ -1,5 +1,4 @@
 import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
-import { subDays } from "date-fns";
 import { useEffect, useRef } from "react";
 
 import {
@@ -20,11 +19,9 @@ import { QUEUE_POLL_MS, queueActive } from "@/components/admin/practice-reviews/
 import {
 	REVIEW_RANGE_DEFS,
 	type ReviewRange,
+	UTC_DAY_MS,
 } from "@/components/admin/practice-reviews/review-range";
-import {
-	ACTIVE_REVIEW_POLL_MS,
-	dateWindowQuery,
-} from "@/components/admin/practice-reviews/review-search";
+import { ACTIVE_REVIEW_POLL_MS } from "@/components/admin/practice-reviews/review-search";
 import type {
 	PreviousReviewPeriodState,
 	ReviewOverviewState,
@@ -32,14 +29,14 @@ import type {
 import type { ReviewQueueState } from "@/components/admin/practice-reviews/ReviewQueueNow";
 import type { ReviewTimingState } from "@/components/admin/practice-reviews/ReviewTimeCard";
 import { combinePanelStates, panelState, queryLoadState } from "@/components/common/panel-state";
-import { browserTimeZone } from "@/lib/dates";
+import { utcDayWindow } from "@/lib/date-range-search";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 
 /**
- * What the reviews did from `from` until now, in the reader's time zone, or since the workspace's
- * first review where `from` is absent, for all time; re-read while a review in it is still queued
- * or running. While another range loads, the previous range's figures stand in, marked stale.
+ * What the reviews did from `from` until now, in whole UTC days, or since the workspace's first
+ * review where `from` is absent, for all time; re-read while a review in it is still queued or
+ * running. While another range loads, the previous range's figures stand in, marked stale.
  */
 export function usePracticeReviewOverview(
 	workspaceSlug: string,
@@ -48,7 +45,7 @@ export function usePracticeReviewOverview(
 	const query = useQuery({
 		...getReviewOverviewOptions({
 			path: { workspaceSlug },
-			query: { ...rangeQuery(from), zone: browserTimeZone() },
+			query: rangeQuery(from),
 		}),
 		placeholderData: keepSameSubject({ workspaceSlug }),
 		refetchInterval: ({ state: { data } }) =>
@@ -124,10 +121,10 @@ export function usePreviousReviewPeriod(
 	const query = useQuery({
 		...getReviewOverviewOptions({
 			path: { workspaceSlug },
+			// UTC days have one length, so the period before is that many of them.
 			query: {
-				from: from === undefined ? undefined : subDays(from, days),
+				from: from === undefined ? undefined : new Date(from.getTime() - days * UTC_DAY_MS),
 				to: from,
-				zone: browserTimeZone(),
 			},
 		}),
 		enabled: from !== undefined,
@@ -152,7 +149,8 @@ export function useDeliveryBreakdown(
 	overview: ReviewOverviewState,
 ): DeliveryBreakdownReads {
 	const path = { workspaceSlug };
-	const days = dateWindowQuery(scope);
+	// The same UTC days as the tiles count.
+	const days = utcDayWindow(scope);
 	const live = {
 		placeholderData: keepSameSubject({ workspaceSlug }),
 		refetchInterval:
@@ -238,6 +236,7 @@ const SETTLING_READS: ReadonlySet<string> = new Set([
 	"getReviewTabCounts",
 ]);
 
+/** Keep refreshing while reviews in the range are queued or running. */
 function reviewsActive({ reviews }: ReviewOverview): boolean {
-	return reviews.queued + reviews.running > 0;
+	return reviews.queued !== 0 || reviews.running !== 0;
 }

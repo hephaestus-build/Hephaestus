@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
@@ -11,6 +14,8 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamChoices;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPost;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply;
@@ -18,10 +23,12 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
@@ -31,6 +38,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.TeamGuidanceSince;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -43,6 +52,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,8 +66,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -68,6 +81,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
+    private static final String EARLIER_GUIDANCE = "Check the route before the run.";
 
     @Autowired
     private MentorTeamAttemptRepository attemptRows;
@@ -147,6 +161,22 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
+    @Autowired
+    private WebTestClient web;
+
+    @Autowired
+    private TeamGuidanceWrites guidanceWrites;
+
+    @Autowired
+    private TeamGuidanceReads guidanceReads;
+
+    /** The application's own connection, which joins the transaction of the commit. */
+    @Autowired
+    private JdbcTemplate app;
+
+    /** Runs inside the commit, after its basis check and its guidance writes, right before the post. */
+    private Runnable beforePost = () -> {};
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -192,15 +222,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 workspace,
                 teamId));
-        version = UUID.randomUUID();
-        owner.update(
-                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
-                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
-                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
-                version,
-                workspace,
-                teamItem,
-                student);
+        version = versionWithABoard();
         item = Objects.requireNonNull(owner.queryForObject(
                 "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
                 Long.class,
@@ -216,7 +238,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 teamId,
                 workspace);
         admitSealedReview();
-        FrozenRoute route = FrozenRoute.workspace(workspace, 11L, 12L);
+        FrozenRoute route = FrozenRoute.workspace(workspace, ModelCatalog.WORKSPACE, 11L, 12L);
         ReviewRouteAdmission routes = new ReviewRouteAdmission() {
             @Override
             public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef sealed) {
@@ -228,8 +250,22 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 return true;
             }
         };
-        var rules = new ReviewKindRules(
-                reviewRows, mock(MentorWorkPlaceRepository.class), authority, routes, onWork, teamAi, sealCommit);
+        var rules =
+                new ReviewKindRules(
+                        reviewRows,
+                        mock(MentorWorkPlaceRepository.class),
+                        authority,
+                        routes,
+                        onWork,
+                        teamAi,
+                        sealCommit) {
+                    @Override
+                    public void committed(
+                            MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
+                        beforePost.run();
+                        super.committed(request, attempt, outcome, state);
+                    }
+                };
         attempts = new MentorTeamAttempts(
                 attemptRows,
                 teamOwners,
@@ -405,6 +441,171 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * The team's guidance came from an earlier seal, this call read it, and its reply revises it. The commit writes the
+     * next revision before the post, and the post still rests on the revision that the call read: a replaced revision
+     * keeps its text, so it still stands.
+     */
+    @Test
+    void shouldPostOverTheGuidanceThatTheSameCommitRevises() {
+        UUID seen = guidanceOfAnEarlierSeal();
+        TeamAttemptLease lease = prepared();
+        var plain = sealPost(guidanceReads.currentForTeam(workspace, team.teamId()));
+        var change = new TeamGuidanceChange.Revise(practice(), seen, "Plan a fallback for each route.", sources());
+
+        assertThat(commit(lease, new Outcome.TeamReviewed(plain.decision(), plain.post(), List.of(change))))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(row("mentor_request", request()))
+                .containsEntry("post_outcome", "WRITTEN")
+                .containsEntry("advice_outcome", "WRITTEN");
+        assertThat(revisions()).containsExactly("1:" + EARLIER_GUIDANCE, "2:Plan a fallback for each route.");
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
+        assertThat(adviceSources()).containsExactly(seen);
+    }
+
+    /** As above for a reply that retires the guidance: a retired revision keeps its text too. */
+    @Test
+    void shouldPostOverTheGuidanceThatTheSameCommitRetires() {
+        UUID seen = guidanceOfAnEarlierSeal();
+        TeamAttemptLease lease = prepared();
+        var plain = sealPost(guidanceReads.currentForTeam(workspace, team.teamId()));
+        var change = new TeamGuidanceChange.Retire(practice(), seen, TeamGuidanceWrites.RetireReason.RESOLVED);
+
+        assertThat(commit(lease, new Outcome.TeamReviewed(plain.decision(), plain.post(), List.of(change))))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(row("mentor_request", request()))
+                .containsEntry("post_outcome", "WRITTEN")
+                .containsEntry("advice_outcome", "WRITTEN");
+        assertThat(owner.queryForList("SELECT state FROM team_advice WHERE team_id = ?", String.class, team.teamId()))
+                .containsExactly("RETIRED");
+        assertThat(revisions()).containsExactly("1:" + EARLIER_GUIDANCE);
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
+        assertThat(adviceSources()).containsExactly(seen);
+    }
+
+    /**
+     * The team's guidance came from an earlier seal, and this call read it. The reply's guidance holds a retire with a
+     * text, which a retire does not have, and a revise of a practice that the review did not assess. The check leaves
+     * out each entry and accepts the reply, so the post goes out. The standing guidance stays as it was.
+     */
+    @Test
+    void shouldPostAndKeepTheStandingGuidanceWhenNoGuidanceEntryOfTheReplyCanBeUsed() {
+        UUID seen = guidanceOfAnEarlierSeal();
+        TeamAttemptLease lease = prepared();
+        var packet = packet(Set.of(), guidanceReads.currentForTeam(workspace, team.teamId()));
+        long practice = practice();
+        var checked = TeamSealReply.check(
+                mapper,
+                """
+                {"body": "The route still has no fallback.", "citations": ["%s"], "choice": null, "revisits": [],
+                 "guidance": [
+                   {"practice": %d, "change": "RETIRE", "reason": "RESOLVED", "text": "The route has a fallback."},
+                   {"practice": %d, "change": "REVISE", "text": "Plan a fallback for each route.",
+                    "observations": ["%s"], "decisions": []}]}
+                """.formatted(result, practice, practice + 1_000, result),
+                packet,
+                List.of(),
+                new TeamSealReply.MemberNames(Set.of(), Set.of()));
+
+        assertThat(checked).isInstanceOf(TeamSealReply.Accepted.class);
+        var accepted = (TeamSealReply.Accepted) checked;
+        assertThat(accepted.guidance())
+                .containsExactly(
+                        new TeamGuidanceChange.Invalid(practice, TeamGuidanceChange.Invalid.Reason.SHAPE),
+                        new TeamGuidanceChange.Invalid(
+                                practice + 1_000, TeamGuidanceChange.Invalid.Reason.NOT_ASSESSED));
+        var post = TeamSealPost.of(team, review, request(), packet, accepted);
+        var reviewed = new Outcome.TeamReviewed(
+                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN),
+                post,
+                accepted.guidance());
+
+        assertThat(commit(lease, reviewed))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(row("mentor_request", request()))
+                .containsEntry("post_outcome", "WRITTEN")
+                .containsEntry("advice_outcome", "TEXT_INVALID");
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
+        assertThat(revisions()).containsExactly("1:" + EARLIER_GUIDANCE);
+        assertThat(owner.queryForList("SELECT state FROM team_advice WHERE team_id = ?", String.class, team.teamId()))
+                .containsExactly("CURRENT");
+        assertThat(guidanceReads.currentForTeam(workspace, team.teamId()))
+                .extracting(TeamGuidanceSince::revisionId)
+                .containsExactly(seen);
+    }
+
+    /**
+     * A row that the post rests on stops standing after the commit checked its basis: the team link of the cited result
+     * goes inside the commit, after its guidance writes. The post checks every source before its message, so the whole
+     * commit rolls back and says why. Committed again with a changed basis, the team gets the fixed line, once.
+     */
+    @Test
+    void shouldEndWithAChangedBasisWhenASourceStopsStandingAfterTheBasisCheck() {
+        TeamAttemptLease lease = prepared();
+        var post = sealPost();
+        beforePost =
+                () -> app.update("DELETE FROM team_result WHERE result_id = ? AND workspace_id = ?", result, workspace);
+
+        assertThatThrownBy(() -> commit(lease, post)).isInstanceOf(TeamPlacePosts.SourceNotStanding.class);
+        beforePost = () -> {};
+
+        assertThat(messages()).isEmpty();
+        assertThat(owner.queryForObject("SELECT count(*) FROM team_result WHERE result_id = ?", Integer.class, result))
+                .isOne();
+        assertThat(commit(lease, new Outcome.Failed(Refusal.BASIS_CHANGED)))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED));
+        assertThat(row("mentor_request", request()))
+                .containsEntry("end_reason", "BASIS_CHANGED")
+                .containsEntry("post_outcome", "NOT_RUN");
+        assertThat(feedback()).containsExactly("WITHHELD:BASIS_CHANGED");
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:NOT_COMPOSED");
+    }
+
+    /** The team's guidance on the result's practice, as the seal of an earlier review writes it; its revision. */
+    private UUID guidanceOfAnEarlierSeal() {
+        long practice = practice();
+        var sources = sources();
+        var receipt = new TransactionTemplate(transactions)
+                .execute(status ->
+                        guidanceWrites.revise(workspace, team.teamId(), practice, EARLIER_GUIDANCE, 0, sources));
+        assertThat(receipt).isInstanceOf(TeamGuidanceWrites.Receipt.Written.class);
+        return ((TeamGuidanceWrites.Receipt.Written) Objects.requireNonNull(receipt)).latestRevisionId();
+    }
+
+    private long practice() {
+        return reads.forTeam(workspace, team.teamId(), review)
+                .getFirst()
+                .result()
+                .candidate()
+                .practiceId();
+    }
+
+    /** The review's result, with the version that it read. */
+    private TeamGuidanceWrites.Sources sources() {
+        var read = reads.forTeam(workspace, team.teamId(), review).getFirst();
+        return new TeamGuidanceWrites.Sources(
+                List.of(new TeamGuidanceWrites.ResultSource(result, null, read.versionId())), List.of());
+    }
+
+    private List<@Nullable String> revisions() {
+        return owner.queryForList(
+                "SELECT number || ':' || text FROM team_advice_revision WHERE team_id = ? ORDER BY number",
+                String.class,
+                team.teamId());
+    }
+
+    /** The guidance revisions that the review's message rests on. */
+    private List<@Nullable UUID> adviceSources() {
+        return owner.queryForList(
+                "SELECT s.ref_id::uuid FROM team_message_source s JOIN team_message m ON m.id = s.message_id"
+                        + " JOIN team_thread t ON t.id = m.thread_id WHERE t.review_id = ? AND s.kind = 'ADVICE'",
+                UUID.class,
+                review);
+    }
+
+    /**
      * A team's call leaves only while its lease holds the attempt on the call's model, the team may still have the
      * review answered, and its read is recorded.
      */
@@ -417,7 +618,22 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
         assertThat(send(lease, 11L, sent)).isEqualTo(MentorDispatchFence.Admission.SENT);
         assertThat(send(lease, 99L, sent)).as("another model").isEqualTo(MentorDispatchFence.Admission.ENDED);
-        assertThat(fence().send(lease.attemptId(), lease.leaseEpoch() + 1, 11L, 12L, sent::incrementAndGet))
+        assertThat(fence().send(
+                                lease.attemptId(),
+                                lease.leaseEpoch(),
+                                ModelCatalog.INSTANCE,
+                                11L,
+                                12L,
+                                sent::incrementAndGet))
+                .as("the other catalog's model with the same ids")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(fence().send(
+                                lease.attemptId(),
+                                lease.leaseEpoch() + 1,
+                                ModelCatalog.WORKSPACE,
+                                11L,
+                                12L,
+                                sent::incrementAndGet))
                 .as("another epoch")
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
@@ -499,7 +715,13 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     private MentorDispatchFence.Admission send(TeamAttemptLease lease, long model, AtomicInteger sent) {
-        return fence().send(lease.attemptId(), lease.leaseEpoch(), model, 12L, sent::incrementAndGet);
+        return fence().send(
+                        lease.attemptId(),
+                        lease.leaseEpoch(),
+                        ModelCatalog.WORKSPACE,
+                        model,
+                        12L,
+                        sent::incrementAndGet);
     }
 
     /** Records what a read of the review finds as the attempt's basis, under the read's locks. */
@@ -605,6 +827,92 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         return earlierResult;
     }
 
+    /**
+     * From the sealed rows to the member's screen: every citation of the message, of its choice and of its revisit
+     * opens its element of the reviewed version. An element that the version does not store, or that a citation names
+     * in another version, is not listed. Once the version is withdrawn, the read answers as for an unknown review, so
+     * no place reads as available.
+     */
+    @Test
+    void shouldShowAMemberEachPlaceThatTheMessageCitesUntilItsVersionIsGone() {
+        TeamAttemptLease lease = prepared();
+        var row = reads.forTeam(workspace, team.teamId(), review).getFirst();
+        var problem = row.result().problems().getFirst();
+        var choice = new TeamSealLoop.ChoicePoint(
+                new TeamChoices.Candidate(
+                        problem.id(),
+                        result,
+                        row.result().candidate().practiceId(),
+                        Objects.requireNonNull(row.problemIdentities().get(problem.id()))),
+                List.of(new TeamPost.Option("retry", "Retry once"), new TeamPost.Option("skip", "Skip the step")),
+                List.of(result));
+        var decision = new TeamDecisionReads.Head(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                row.result().candidate().practiceId(),
+                "key:labels",
+                version,
+                TeamDecisionReads.State.OPEN,
+                null,
+                Instant.now());
+        var revisit = new TeamSealLoop.Revisit(
+                decision, TeamPost.Conclusion.STILL_UNCERTAIN, "The entrance is still empty.", List.of(result));
+
+        assertThat(commit(lease, sealPost(Set.of(), choice, List.of(revisit))))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        var mentor = mentorMessage();
+        assertThat(mentor.path("status").asString()).isEqualTo("COMPOSED");
+        var route = "Route in version 1 of " + version;
+        var entrance = "Entrance in version 1 of " + version;
+        assertThat(places(mentor.path("citations"))).containsExactly(route, entrance);
+        assertThat(places(mentor.path("choicePoint").path("citations"))).containsExactly(route, entrance);
+        assertThat(places(mentor.path("revisits").path(0).path("citations"))).containsExactly(route, entrance);
+        assertThat(mentor.path("answerUse").path("observations").asInt())
+                .as("one observation, cited at two places")
+                .isEqualTo(1);
+
+        owner.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", version);
+
+        discussion().expectStatus().isNotFound();
+    }
+
+    /** The one message of the review's discussion, as a member of the team reads it. */
+    private JsonNode mentorMessage() {
+        var page = Objects.requireNonNull(discussion()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(page.path("entries").path("content")).hasSize(1);
+        return page.path("entries").path("content").path(0).path("mentor");
+    }
+
+    private WebTestClient.ResponseSpec discussion() {
+        return web.get()
+                .uri(
+                        "/workspaces/{slug}/reviews/{id}/discussion",
+                        scenario.workspace().getWorkspaceSlug(),
+                        review)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + student))
+                .exchange();
+    }
+
+    /** Each citation as the member reads it: its label, and the version that it opens. */
+    private List<String> places(JsonNode citations) {
+        var places = new ArrayList<String>();
+        for (var citation : citations) {
+            assertThat(citation.path("observationId").asString()).isEqualTo(result.toString());
+            assertThat(citation.path("available").asBoolean()).isTrue();
+            var anchor = citation.path("anchor");
+            places.add(anchor.path("label").asString() + " in version "
+                    + anchor.path("versionSequence").asInt() + " of "
+                    + anchor.path("versionId").asString());
+        }
+        return places;
+    }
+
     /** The seal post as the handler commits it: the packet over the review's rows, citing its result. */
     private Outcome.TeamReviewed sealPost() {
         return sealPost(Set.of());
@@ -612,6 +920,34 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     /** As above, as far as the call read it: the budget dropped the items of {@code dropped}. */
     private Outcome.TeamReviewed sealPost(Set<UUID> dropped) {
+        return sealPost(dropped, null, List.of());
+    }
+
+    /** As above, with the team's guidance that the call read. */
+    private Outcome.TeamReviewed sealPost(List<TeamGuidanceSince> guidance) {
+        return sealPost(Set.of(), null, List.of(), guidance);
+    }
+
+    private Outcome.TeamReviewed sealPost(
+            Set<UUID> dropped, TeamSealLoop.@Nullable ChoicePoint choice, List<TeamSealLoop.Revisit> revisits) {
+        return sealPost(dropped, choice, revisits, List.of());
+    }
+
+    private Outcome.TeamReviewed sealPost(
+            Set<UUID> dropped,
+            TeamSealLoop.@Nullable ChoicePoint choice,
+            List<TeamSealLoop.Revisit> revisits,
+            List<TeamGuidanceSince> guidance) {
+        var packet = packet(dropped, guidance);
+        var reply = new TeamSealReply.Accepted(
+                "The route still has no fallback.", List.of(result), choice, revisits, List.of(), List.of());
+        var post = TeamSealPost.of(team, review, request(), packet, reply);
+        return new Outcome.TeamReviewed(
+                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post, List.of());
+    }
+
+    /** The packet over the review's rows, as far as the call read it: the budget dropped the items of {@code dropped}. */
+    private TeamSealPacket packet(Set<UUID> dropped, List<TeamGuidanceSince> guidance) {
         var rows = reads.forTeam(workspace, team.teamId(), review);
         assertThat(rows).extracting(row -> row.result().id()).containsExactly(result);
         Instant sealedAt = reads.sealedAt(workspace, team.teamId(), review).orElseThrow();
@@ -619,18 +955,53 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         var built = TeamSealPacket.of(
                 mapper,
                 new TeamSealPacket.Input(
-                        workspace, team.teamId(), review, sealedAt, rows, previous, List.of(), Set.of(), List.of()));
-        var packet = built.read(new ContextPacket.Ready(
+                        workspace, team.teamId(), review, sealedAt, rows, previous, List.of(), Set.of(), guidance));
+        return built.read(new ContextPacket.Ready(
                 "{}",
                 built.items().stream()
                         .map(ContextPacket.Item::ref)
                         .filter(ref -> !dropped.contains(UUID.fromString(ref.id())))
                         .toList()));
-        var reply = new TeamSealReply.Accepted(
-                "The route still has no fallback.", List.of(result), null, List.of(), List.of(), List.of());
-        var post = TeamSealPost.of(team, review, request(), packet, reply);
-        return new Outcome.TeamReviewed(
-                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post, List.of());
+    }
+
+    /** The first version with its board of two cells: the database takes a snapshot only with its new version. */
+    private UUID versionWithABoard() {
+        UUID id = UUID.randomUUID();
+        UUID board = UUID.randomUUID();
+        var ownerTransactions =
+                new TransactionTemplate(new JdbcTransactionManager(Objects.requireNonNull(owner.getDataSource())));
+        ownerTransactions.executeWithoutResult(status -> {
+            owner.update(
+                    "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by,"
+                            + " submitted_at, request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(),"
+                            + " gen_random_uuid(), 'AVAILABLE', now() + interval '30 days', 'Cup return')",
+                    id,
+                    workspace,
+                    teamItem,
+                    student);
+            owner.update("""
+                    INSERT INTO team_snapshot(id, workspace_id, version_id, snapshot_key, role, entry_route, content,
+                        media_type, content_sha256, source_how, limitations)
+                    VALUES (?, ?, ?, 'board', 'MAIN', 'PLUGIN_CAPTURE', 'board'::bytea, 'application/json',
+                        encode(sha256('board'::bytea), 'hex'), 'MEMBER_SUPPLIED', '[]')
+                    """, board, workspace, id);
+            owner.update("""
+                    INSERT INTO team_element(id, workspace_id, snapshot_id, element_id, kind, label, text,
+                        first_line, last_line)
+                    VALUES (gen_random_uuid(), ?, ?, 'route', 'cell', 'Route', 'Stairs only', 1, 1),
+                           (gen_random_uuid(), ?, ?, 'entrance', 'cell', 'Entrance', 'Empty', 2, 2)
+                    """, workspace, board, workspace, board);
+        });
+        return id;
+    }
+
+    /** One citation of an element, as the server admits it. */
+    private static String citation(String versionId, String elementId) {
+        return """
+                {"sourceKind":"team.work.elements","sourcePath":"context/board.json","path":"context/board.json",
+                 "startLine":1,"endLine":1,"quote":"Stairs only","anchor":{"versionId":"%s","snapshotKey":"board",
+                 "elementId":"%s","kind":"cell","labelAtCapture":"As captured"}}
+                """.formatted(versionId, elementId);
     }
 
     private TeamAttemptLease prepared() {
@@ -694,23 +1065,36 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The team review's result: a copy of the base result on the team item, {@code NOT_MET} with one problem, in one
-     * statement because the database checks the problem count at the end of the statement.
+     * statement because the database checks the problem count at the end of the statement. The result cites the route
+     * of its version. The problem cites the route again, the entrance, an element that no snapshot holds and the route
+     * of another version.
      */
     private UUID resultWithProblem(Result base, UUID reviewId) {
         UUID id = UUID.randomUUID();
+        String read = Objects.requireNonNull(base.getItemVersion());
+        String ofResult = "[" + citation(read, "route") + "]";
+        String ofProblem = "["
+                + String.join(
+                        ",",
+                        citation(read, "route"),
+                        citation(read, "entrance"),
+                        citation(read, "never-stored"),
+                        citation(UUID.randomUUID().toString(), "route"))
+                + "]";
         owner.update("""
                 WITH copied AS (INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
                   || jsonb_build_object('id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint,
                     'person_account_id', NULL, 'outcome', 'NOT_MET', 'ended_at', r.recorded_at,
-                    'end_reason', 'REPLACED', 'evidence', r.evidence - 'inapplicability'))).*
+                    'end_reason', 'REPLACED', 'evidence', (r.evidence - 'inapplicability')
+                      || jsonb_build_object('citations', ?::jsonb)))).*
                   FROM result r WHERE r.id = ? AND r.workspace_id = ? RETURNING id, workspace_id)
                 INSERT INTO problem(id, workspace_id, result_id, position, severity, summary, explanation, citations,
                   basis, identity)
                 SELECT gen_random_uuid(), workspace_id, id, 0, 'MINOR', 'The route has no fallback',
-                  'The route has no fallback', '[{"path":"context/board.json","startLine":1,"endLine":1}]'::jsonb,
+                  'The route has no fallback', ?::jsonb,
                   '{"type":"duty","criterionQuote":"Plan a fallback","event":0,"explanation":"The route has no fallback"}'::jsonb,
                   'key:route-fallback' FROM copied
-                """, id.toString(), reviewId.toString(), item, base.getId(), workspace);
+                """, id.toString(), reviewId.toString(), item, ofResult, base.getId(), workspace, ofProblem);
         return id;
     }
 

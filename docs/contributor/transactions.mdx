@@ -174,16 +174,16 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   A retire takes no redaction lock of its own, so without this a later revise or the post would take it after an entry row.
   Then the guidance writer takes each entry row.
   The team feedback row and the discussion thread come last.
-- An erasure and a conversation turn's writes lock in this order:
+- An erasure, a feedback writer and a conversation turn's writes lock in this order:
   1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).
   2. The owner's history scope (`ConversationScopeFence`).
-  3. The erasure's account and request rows, then its integration rows: workspace, connection, channel, collection, document, repository, item.
+  3. The erasure's account and request rows, then its integration rows: workspace, connection, channel, collection, document, repository.
      The Outline sync shares the collection row after the write fence and before it writes a document, so a collection removal, which locks the row first, never leaves a document behind.
      The installation step locks each selected workspace row `FOR UPDATE`, in id order, before it erases the namespace or leaves it for the purge.
      A workspace purge holds that row too, and erases a namespace left for it in a contributor that takes no request row (`ErasedNamespacePurgeContributor`).
   4. The workspace's context fence (`ConversationContextFence`).
   5. Outbox actions, the sandbox, the turn, then its run.
-  6. Feedback, then feedback copies.
+  6. The review and the reviews that reuse its results, the item, the practice versions (`lock_team_redaction`), the results in id order, the feedback, then the feedback copies.
   7. The main conversation rows of every tree, in one `lockTreesOf` call.
   8. Basis edges and advice revisions, then entries.
 
@@ -194,9 +194,55 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   Only a revoked sandbox ends the attempt.
   A handoff that binds a source that an erasure removed after the build read it also answers `503`, and the runtime builds the context again.
   The erasure's revocation of the sandboxes commits with it, so a later write of a turn there is refused.
-  A handoff that sends a repository's content, a fetch or the last handoff of a load, locks the sandbox `FOR NO KEY UPDATE` in step 5, not `FOR SHARE`, because it marks the sandbox (`AgentSandboxes.hold`).
+  A handoff that sends the turn context or a repository's content locks the sandbox `FOR NO KEY UPDATE` in step 5 to mark it for retirement (`AgentSandboxes.hold`).
   Two handoffs that shared the row and then updated it would deadlock.
-  An exclusive holder of the context fence may take the rows of steps 5 to 8 in its own order, because no turn writes beside it.
+
+  An eraser that only needs the order takes the fence without a revocation.
+  `DerivedResultEraser` refuses to run without it, except for a retention.
+  An eraser of several workspaces takes the fence of all of them before its first practices row.
+  The result step of a person erasure is the one exception.
+  After it locks the results, it can find copied feedback in one more workspace, and it then takes that fence too.
+  Only one person erasure pass at a time holds the copy fence, in all runtimes.
+  Only these passes hold the fences of several workspaces.
+  Every other holder holds the fence of one workspace and locks only the rows of that workspace.
+  So the late fence does not close a cycle of waits.
+  Each exclusive hold stays well under two minutes, the time for which a turn's model call retries a busy fence.
+  The target is 30 seconds. `conversation_context_fence_hold_seconds` measures each hold, and a longer hold is logged.
+  Another eraser waits for the fence at most the pool's `lock_timeout`, 10 seconds.
+  The wait then ends with `55P03`, and its transaction rolls back whole.
+  A provider inbox event and a person-data erasure step then try again in a later pass.
+  An ended-version sweep tries again in its next run.
+  An after-commit listener tries again through the registry.
+  A disconnect or a purge that an administrator starts answers `409`, and the administrator starts it again.
+  A Slack opt-out does not wait, because the person waits for it.
+  It deletes the person's outbox actions, messages and thread participation, then tries the fence without a wait (`ConversationContextFence.tryExclude`).
+  If another transaction holds the fence, the opt-out commits without the conversation results.
+  A turn that prepares an answer shares the fence, so this also occurs during an answer.
+  A listener of its stored publication then erases the results under the fence (`SlackPersonErasureService.onOptOutResultErasure`).
+  The registry retries the listener after a lock timeout.
+  The publication keeps the person's Slack identity.
+  A sign-in can absorb the account into another account before the listener runs.
+  So the listener also erases the results of the account that has the identity at that time.
+  The restored-participant cleanup of an erasure recovery deletes the outbox actions first and waits for the fence after them.
+  Step 5 puts the actions after the fence.
+  A turn that shares the fence and then waits for one of those actions meets it in the opposite order.
+  PostgreSQL then aborts one of them with `40P01`.
+  Recovery runs before the server takes requests, so no turn runs beside it.
+
+  An exclusive holder of the context fence may take the rows of steps 5, 7 and 8 in its own order, because no turn writes beside it.
+  So it may also call `lockTreesOf` more than once: a second holder in the workspace waits at the fence.
+  A transaction without the fence that locks a tree and then a copy in another tree can still meet such a holder in the opposite order.
+  PostgreSQL then aborts one of them with `40P01`, and that transaction rolls back whole, so no redaction stays half done.
+  Spring translates it to a `PessimisticLockingFailureException`, as it does a lock timeout (below).
+  It takes the rows of step 6 in the order above, because feedback composition and review admission take them without the fence.
+  A workspace purge is an exception: it locks the practice versions before the reviews, so that a job that ends a version waits for the purge.
+  Feedback composition and repair lock the review, then share the keys of every result that they cite, in id order, before they lock any feedback.
+
+  Feedback composition, repair and a feedback send (`FeedbackSendTransactions.admit`) take the write fence after their review, item or feedback rows.
+  The retention sweeper takes the account `FOR SHARE` before the scope lock.
+  These exceptions to step 1 close no cycle.
+  The only exclusive holder of the write fence is a `DELETING` account, and the write fence does not wait for it.
+
   A turn locks no row of step 3, with one exception: its inserts take `FOR KEY SHARE` on the workspace row through their foreign keys.
   So an eraser locks the rows of step 3 before the fence.
   Before the fence, it takes the workspace row only in a mode that does not conflict with `FOR KEY SHARE`, such as `FOR SHARE` (`WorkspaceLocks.holdForErasure`).

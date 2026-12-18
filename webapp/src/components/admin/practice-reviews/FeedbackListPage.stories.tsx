@@ -29,6 +29,9 @@ const PRACTICES: FacetSource = {
 };
 
 const loadMoreFeedback = fn();
+const listed = (row: ReviewFeedback) => row.destination !== "CONVERSATION";
+const listedFeedback = reviewFeedback.filter(listed);
+const longList = manyFeedback(60).filter(listed);
 
 /**
  * Every row a story has to choose from. It travels in the `feedback` arg because that is the prop
@@ -81,7 +84,7 @@ const meta = preview.meta({
 			location: undefined,
 		},
 		onSearchChange: fn(),
-		feedback: pool(reviewFeedback),
+		feedback: pool(listedFeedback),
 		groups: STORY_GROUPS,
 		practices: PRACTICES,
 	},
@@ -118,7 +121,7 @@ function facets(group: HTMLElement, titles: readonly string[]) {
  */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await canvas.findByText("21 pieces of feedback.");
+		await canvas.findByText("18 pieces of feedback.");
 		// The same order as on every tab: the scope, which applies to every tab, with the time order
 		// after its date, then this list's own facets, all in one row.
 		const scope = canvas.getByRole("group", { name: "Applies to every tab" });
@@ -132,9 +135,10 @@ export const Default = meta.story({
 			"Why withheld",
 		]);
 		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
-		canvas.getByTitle("It said nothing the developer was not already told.");
+		await expect(
+			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
+		).toHaveLength(2);
 		canvas.getByTitle("Found while reviewing past work, which is measured but never sent.");
-		canvas.getByTitle("Feedback to this person is turned off in this workspace.");
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
 	},
 });
@@ -145,12 +149,12 @@ export const Default = meta.story({
  * read on its sheet.
  */
 /**
- * Feedback on a practice page or in a conversation names nobody to staff. Feedback on the work keeps
+ * Feedback on a practice page names nobody to staff. Feedback on the work keeps
  * its developer: it is posted to them there, as the work names them.
  */
 export const OnlyFeedbackOnTheWorkNamesItsDeveloper = meta.story({
 	play: async ({ canvas }) => {
-		await canvas.findByText("21 pieces of feedback.");
+		await canvas.findByText("18 pieces of feedback.");
 		await expect(canvas.queryByRole("button", { name: "Developer" })).toBeNull();
 		await expect(canvas.getAllByText("Not shown").length).toBeGreaterThan(0);
 	},
@@ -165,37 +169,36 @@ export const LongFeedbackReadsAsProse = meta.story({
 	},
 });
 
-/**
- * Every row says where its feedback went, by provider, in a short label beside the provider's mark:
- * on GitHub or GitLab, or in conversation. It does not say where the developer read a conversation piece.
- */
+/** Staff see feedback on the work and on practice pages. */
 export const EveryRowNamesItsLocation = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
-		await canvas.findByText("21 pieces of feedback.");
+		await canvas.findByText("18 pieces of feedback.");
 		const table = within(canvas.getByRole("table", { name: "Feedback" }));
 		await expect(table.getAllByText("On GitHub").length).toBeGreaterThan(0);
 		await expect(table.getAllByText("On GitLab").length).toBeGreaterThan(0);
-		await expect(table.getAllByText("In conversation").length).toBeGreaterThan(0);
+		await expect(table.getAllByText("On the practice page").length).toBeGreaterThan(0);
+		await expect(table.queryByText("In conversation")).toBeNull();
 	},
 });
 
 export const FilterToOneDestination = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("21 pieces of feedback.");
+		await canvas.findByText("18 pieces of feedback.");
 		const trigger = canvas.getByRole("button", { name: "Destination" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Destination options" });
-		for (const name of ["On the work", "In conversation", "On the practice page"]) {
-			within(listbox).getByRole("option", { name: new RegExp(name, "u") });
-		}
-		await userEvent.click(within(listbox).getByRole("option", { name: /In conversation/u }));
+		const options = within(listbox);
+		await expect(options.getByRole("option", { name: /On the work/u })).toBeVisible();
+		await expect(options.queryByRole("option", { name: /In conversation/u })).toBeNull();
+		await userEvent.click(options.getByRole("option", { name: /On the practice page/u }));
 		await userEvent.click(trigger);
 		await canvas.findByText(/match(?:es)? your filters\./u);
 		const table = within(canvas.getByRole("table", { name: "Feedback" }));
 		await expect(table.queryByText("On GitHub")).not.toBeInTheDocument();
-		await expect(table.getAllByText("In conversation").length).toBeGreaterThan(0);
+		await expect(table.getAllByText("On the practice page").length).toBeGreaterThan(0);
+		await expect(table.queryByText("In conversation")).toBeNull();
 	},
 });
 
@@ -209,7 +212,7 @@ export const WhyWithheldFacetOpen = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Why withheld" }));
 		const listbox = await screen.findByRole("listbox");
 		await within(listbox).findByRole("option", { name: /The work moved on/u });
-		within(listbox).getByRole("option", { name: /The developer’s choice/u });
+		within(listbox).getByRole("option", { name: /Reason not shown/u });
 	},
 });
 
@@ -217,16 +220,20 @@ export const WhyWithheldFacetOpen = meta.story({
 export const FilterToOneWithholdingFamily = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("21 pieces of feedback.");
+		await canvas.findByText("18 pieces of feedback.");
 		const trigger = canvas.getByRole("button", { name: "Why withheld" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
-		await userEvent.click(await within(listbox).findByRole("option", { name: /Housekeeping/u }));
+		await userEvent.click(
+			await within(listbox).findByRole("option", { name: /Reason not shown/u }),
+		);
 		// Closed again: these facets are multi-select and stay open after a choice, so the next facet
 		// would otherwise put a second listbox on screen.
 		await userEvent.click(trigger);
 		await canvas.findByText("2 pieces of feedback match your filters.");
-		canvas.getByTitle("It said nothing the developer was not already told.");
+		await expect(
+			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
+		).toHaveLength(2);
 
 		await userEvent.click(canvas.getByRole("button", { name: "Destination" }));
 		const destinations = await screen.findByRole("listbox", { name: "Destination options" });
@@ -236,7 +243,7 @@ export const FilterToOneWithholdingFamily = meta.story({
 		await userEvent.keyboard("{Escape}");
 		await canvas.findByText("No feedback matches these filters");
 		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
-		await canvas.findByText("21 pieces of feedback.");
+		await canvas.findByText("18 pieces of feedback.");
 	},
 });
 
@@ -247,7 +254,7 @@ export const FilterToOneWithholdingFamily = meta.story({
 export const SortOldestFirst = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ args, canvas, userEvent }) => {
-		await canvas.findByText("21 pieces of feedback.");
+		await canvas.findByText("18 pieces of feedback.");
 		await userEvent.click(canvas.getByRole("combobox", { name: /Sort/u }));
 		await userEvent.click(await screen.findByRole("option", { name: "Oldest first" }));
 		await expect(args.onSearchChange).toHaveBeenLastCalledWith(
@@ -261,10 +268,10 @@ export const SortOldestFirst = meta.story({
  * the end of the list scrolls into view.
  */
 export const LoadsMoreAtTheEnd = meta.story({
-	args: { feedback: pool(manyFeedback(60), { onLoadMore: loadMoreFeedback }) },
+	args: { feedback: pool(longList, { onLoadMore: loadMoreFeedback }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
-		await canvas.findByText("60 pieces of feedback.");
+		await canvas.findByText(`${longList.length} pieces of feedback.`);
 		const more = canvas.getByRole("button", { name: "Show more feedback" });
 		more.scrollIntoView();
 		await waitFor(async () => expect(loadMoreFeedback).toHaveBeenCalled());
@@ -273,7 +280,7 @@ export const LoadsMoreAtTheEnd = meta.story({
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
 export const LoadingMore = meta.story({
-	args: { feedback: pool(reviewFeedback, { hasMore: true, isLoadingMore: true }) },
+	args: { feedback: pool(listedFeedback, { hasMore: true, isLoadingMore: true }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, canvasElement }) => {
 		await expectPlaceholderRows(canvasElement, canvas.getByRole("table", { name: "Feedback" }));
@@ -286,7 +293,7 @@ export const Mobile = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await canvas.findByText("21 pieces of feedback.");
+		await canvas.findByText("18 pieces of feedback.");
 		await expectNoPageOverflow();
 	},
 });
@@ -314,19 +321,19 @@ export const Loading = meta.story({
 	},
 });
 
-/** Nothing has been composed yet, which is not the same as a filter that matched nothing. */
+/** The full list is empty before the reader applies a filter. */
 export const NoFeedbackYet = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { feedback: pool([]) },
 	play: async ({ canvas }) => {
-		await canvas.findByText("No feedback yet");
+		await canvas.findByText("No feedback listed");
 	},
 });
 
 const retryRefresh = fn();
 export const RefreshFailed = meta.story({
 	args: {
-		feedback: loadedList(reviewFeedback, {
+		feedback: loadedList(listedFeedback, {
 			refreshFailure: { error: { status: 503 }, pending: false, onRetry: retryRefresh },
 		}),
 	},

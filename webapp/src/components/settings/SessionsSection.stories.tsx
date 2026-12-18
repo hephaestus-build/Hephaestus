@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 
 import { storySessions } from "@/stories/sessions-story-mock-data";
 import { Stateful } from "@/stories/stateful";
+import { daysBefore, hoursBefore, secondsAfter } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 
 import { SessionsSection, type SessionsSectionProps, type SessionsState } from "./SessionsSection";
@@ -45,9 +46,7 @@ export const Default = meta.story({
 		await expect(
 			within(editor).getByRole("button", { name: "Sign out Figma plugin" }),
 		).toBeEnabled();
-		await expect(
-			within(editor).getByText("Can submit work, read feedback, talk with the mentor"),
-		).toBeVisible();
+		await expect(within(editor).getByText("Can submit work, read feedback")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Sign out 5 other sessions" })).toBeEnabled();
 		// A session is a grant to act as the person, so page tools never see its controls (ADR 0170
 		// decision 4).
@@ -69,12 +68,23 @@ export const Revoking = meta.story({
 	play: async ({ canvas }) => {
 		const revoking = canvas.getByRole("listitem", { name: "Firefox on Linux" });
 		await expect(
-			within(revoking).getByRole("button", { name: "Sign out Firefox on Linux" }),
+			within(revoking).getByRole("button", { name: "Signing out Firefox on Linux" }),
 		).toHaveAttribute("aria-disabled", "true");
 		const other = canvas.getByRole("listitem", { name: "Safari on iOS" });
 		await expect(
 			within(other).getByRole("button", { name: "Sign out Safari on iOS" }),
 		).toBeEnabled();
+	},
+});
+
+/** The other sessions are signing out: the button says so at once and takes no second press. */
+export const RevokingOthers = meta.story({
+	args: { state: { ...ready, revokingOthers: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Signing out…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 
@@ -286,6 +296,39 @@ export const MixedList = meta.story({
 		);
 		await expect(boxes()).toEqual(before);
 		signOutAnswer.resolve();
+	},
+});
+
+/** The start of a minute five hours ago, so that a time 30 seconds later shows the same minute. */
+const minuteStart = new Date(Math.floor(hoursBefore(5).getTime() / 60_000) * 60_000);
+
+const figmaSessions = storySessions.flatMap((session) =>
+	session.client === "FIGMA_PLUGIN"
+		? [
+				{ ...session, issuedAt: minuteStart },
+				{ ...session, sessionId: "sess-figma-007", issuedAt: daysBefore(2) },
+				{ ...session, sessionId: "sess-figma-008", issuedAt: secondsAfter(minuteStart, 30) },
+			]
+		: [],
+);
+
+/**
+ * Three sessions of one product. The time that each row shows tells two apart; the two with the same time are
+ * told apart by their place in the list.
+ */
+export const ThreeFigmaPlugins = meta.story({
+	args: { state: { ...ready, sessions: figmaSessions } },
+	play: async ({ canvas, userEvent }) => {
+		const signOuts = canvas.getAllByRole("button", { name: /^Sign out Figma plugin, signed in /u });
+		const names = signOuts.map((button) => button.getAttribute("aria-label") ?? "");
+		await expect(new Set(names).size).toBe(3);
+		await expect(names.filter((name) => / \([12] of 2\)$/u.test(name))).toHaveLength(2);
+		// The editor wrote its label, so it tells no row apart by name.
+		await expect(names.join(" ")).not.toContain("Ada");
+		await expect(canvas.getByText("Figma plugin (2 of 2)")).toBeVisible();
+		const tied = canvas.getByRole("listitem", { name: /\(2 of 2\)$/u });
+		await userEvent.click(within(tied).getByRole("button"));
+		await expect(ready.onRevoke).toHaveBeenCalledWith("sess-figma-008");
 	},
 });
 

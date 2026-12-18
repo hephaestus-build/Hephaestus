@@ -1,3 +1,4 @@
+import type { HostTeam } from "./api/types.gen.ts";
 import { isHostFrame } from "./bridge.ts";
 import { createHostSession, PairingExpiredError, type SessionState } from "./host-session.ts";
 import { formatUserCode, pairingLink } from "./pairing.ts";
@@ -107,7 +108,7 @@ function panelStore(): SessionStore {
 	};
 }
 
-async function wait(delay: number, signal: AbortSignal): Promise<void> {
+export async function wait(delay: number, signal: AbortSignal): Promise<void> {
 	signal.throwIfAborted();
 	// oxlint-disable-next-line promise/avoid-new -- Adapt a cancelable browser timer to the clock port.
 	return new Promise((resolve) => {
@@ -126,7 +127,8 @@ interface SessionControls {
 	action: Pick<HTMLButtonElement, "textContent" | "hidden" | "disabled" | "addEventListener">;
 	link: Pick<HTMLAnchorElement, "textContent" | "hidden" | "href" | "addEventListener">;
 	signOut: Pick<HTMLButtonElement, "hidden" | "addEventListener">;
-	showTeams: (rows: readonly string[] | undefined) => void;
+	/** The member's teams once connected, `undefined` whenever the connection is not usable. */
+	showTeams: (teams: readonly HostTeam[] | undefined) => void;
 }
 
 export function mountSession({ status, action, link, signOut, showTeams }: SessionControls) {
@@ -141,8 +143,16 @@ export function mountSession({ status, action, link, signOut, showTeams }: Sessi
 		onState: (next) => {
 			const previous = state;
 			state = next;
-			if (next.kind !== "connected") {
+			// A check in the middle of a session (a refresh after a 401) keeps what the panel shows.
+			if (next.kind !== "connected" && next.kind !== "checking") {
 				showTeams(undefined);
+			}
+			if (!canRetryCheck()) {
+				// The next connection can be another account: the answer of this check is no longer about it.
+				check = undefined;
+				if (next.kind !== "signing-out") {
+					teams = undefined;
+				}
 			}
 			if (next.kind === "approval" && previous.kind === "connecting") {
 				post({ type: "open-pairing", pairingId: next.pairingId });
@@ -151,7 +161,10 @@ export function mountSession({ status, action, link, signOut, showTeams }: Sessi
 		},
 	});
 	let restoreFailed = false;
-	let checkingConnection = false;
+	/** The check that runs for this connection. One that started before the connection ended is dropped. */
+	let check: object | undefined;
+	/** The last teams of this connection, for a sign-out that Hephaestus refuses. */
+	let teams: readonly HostTeam[] | undefined;
 	let checkFailure = false;
 
 	function render() {
@@ -215,7 +228,7 @@ export function mountSession({ status, action, link, signOut, showTeams }: Sessi
 				link.textContent = "Open Hephaestus";
 				link.hidden = false;
 				action.textContent = "Try again";
-				action.disabled = checkingConnection;
+				action.disabled = check !== undefined;
 				signOut.hidden = false;
 				break;
 			}
@@ -232,27 +245,35 @@ export function mountSession({ status, action, link, signOut, showTeams }: Sessi
 	}
 
 	async function checkConnection() {
-		if (checkingConnection || !canRetryCheck()) {
+		if (check !== undefined || !canRetryCheck()) {
 			return;
 		}
-		checkingConnection = true;
+		const own = {};
+		check = own;
 		if (checkFailure) {
 			status.textContent = "Checking connection…";
 		}
 		action.disabled = true;
 		checkFailure = false;
 		try {
-			const teams = await session.listTeams();
-			if (state.kind === "connected" && teams) {
-				showTeams(teams.map(({ teamName, workspaceName }) => `${teamName} (${workspaceName})`));
+			const listed = await session.listTeams();
+			if (check === own && state.kind === "connected" && listed) {
+				teams = listed;
+				showTeams(listed);
 			}
 		} catch (error) {
-			if (canRetryCheck() && !(error instanceof DOMException && error.name === "AbortError")) {
+			if (
+				check === own &&
+				canRetryCheck() &&
+				!(error instanceof DOMException && error.name === "AbortError")
+			) {
 				checkFailure = true;
 			}
 		} finally {
-			checkingConnection = false;
-			render();
+			if (check === own) {
+				check = undefined;
+				render();
+			}
 		}
 	}
 
@@ -275,6 +296,11 @@ export function mountSession({ status, action, link, signOut, showTeams }: Sessi
 		try {
 			await session.logout();
 		} catch {
+			if (state.kind === "connected" && teams) {
+				showTeams(teams);
+			} else if (state.kind !== "notice") {
+				await checkConnection();
+			}
 			status.textContent = "We could not sign out. Try again.";
 		}
 	}
@@ -337,4 +363,5 @@ export function mountSession({ status, action, link, signOut, showTeams }: Sessi
 		}
 	});
 	void restore();
+	return { session, reloadTeams: checkConnection };
 }

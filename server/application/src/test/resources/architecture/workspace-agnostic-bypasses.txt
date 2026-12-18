@@ -125,6 +125,7 @@ de.tum.cit.aet.hephaestus.agent.usage.fx.FxRateRepository
 de.tum.cit.aet.hephaestus.contributors.ContributorController
 de.tum.cit.aet.hephaestus.contributors.ContributorService
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.countChangedSinceInCoverage(java.util.UUID, long, long, java.time.Instant)
+de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.dropReasoningInTreesOf([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findDueForRetention(long, de.tum.cit.aet.hephaestus.core.privacy.spi.DueWorkKind, java.lang.Long, de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository$DuePage, int)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findOwnMessages(long)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findRedactionTargets([Ljava.util.UUID;, [Ljava.util.UUID;, boolean, boolean, boolean, [Ljava.util.UUID;)
@@ -133,8 +134,10 @@ de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.ownedAmong([L
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.redactWithCopies([Ljava.util.UUID;, [Ljava.util.UUID;, java.lang.String, boolean, boolean, boolean)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.unredactedAmong([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.findMemberWorkspaceIds(long)
+de.tum.cit.aet.hephaestus.conversation.ConversationRepository.holdsExclusively(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.lockScope(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.shareHistory(java.lang.String)
+de.tum.cit.aet.hephaestus.conversation.ConversationRepository.tryLockScope(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.tryShare(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper
 de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.commitWithoutFlushWait()
@@ -272,8 +275,10 @@ de.tum.cit.aet.hephaestus.core.settings.InstanceSettingsService
 de.tum.cit.aet.hephaestus.core.settings.OperatorStatementService
 de.tum.cit.aet.hephaestus.core.settings.PublicActivityPolicyService
 de.tum.cit.aet.hephaestus.core.settings.PublicUsagePolicyService
+de.tum.cit.aet.hephaestus.core.settings.RestoreNoticeController
 de.tum.cit.aet.hephaestus.core.webvitals.WebVitalsController
 de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService.workspacesHoldingSources(java.lang.String, java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService.workspacesWithSources(java.util.Collection, java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAuditRepository.scrubOlderThan(int)
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAuditRetentionJob.sweep()
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionMaintenanceQueries.findActiveInstallationSnapshot(long)
@@ -307,7 +312,7 @@ de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.awai
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.backlog()
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.boundLocks(java.lang.String)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.boundStatements(java.lang.String)
-de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.claim(long)
+de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.claim(long, java.util.List)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.claimStep(long, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.complete(long, int)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.dead(long, int, java.lang.String)
@@ -340,6 +345,7 @@ de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore.replay(ja
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore.retry(long, int, java.time.Duration, boolean)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore.store(java.util.List)
 de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository.findWorkspaceIdsHoldingSources(java.lang.String, java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository.findWorkspaceIdsWithSources(java.util.Collection, java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository.claimDue(java.time.Instant, int)
 de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository.deleteUnreferenced(java.time.Instant, int)
 de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository.expire(java.time.Instant, java.time.Instant, de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason)
@@ -415,6 +421,7 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.findHoldi
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.lockByRepositoryIdAndNumber(long, int)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.moveToRepository(long, long, java.lang.String, int, long, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.registeredAsItem(java.lang.String, long)
+de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.tombstoneIssueOfNativeId(long, int, long, long, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.tombstoneIssuesByRepositoryIdAndNumbers(java.lang.Long, java.util.Collection, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(java.lang.Long, java.util.Collection, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository
@@ -460,6 +467,9 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullReq
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.completeRootComment(long, de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.deleteEmptyReconciled(long, java.util.List)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.lockByNativeIdAndProviderId(long, long)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.clearReadersListed(long)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.invalidateReaderListings(long, java.util.List, boolean)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.markReadersListed(long, java.time.Instant, long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.restrictPublicAccess(long, long, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.count()
@@ -468,7 +478,8 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.findGitHubIdsByNameIgnoringCase(java.lang.String)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.isIndexedByAnyWorkspace(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.updateLastSyncAt(java.lang.Long, java.time.Instant)
-de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findByOrgLoginAndPermissions(java.lang.String, java.lang.Long, java.util.List)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(java.lang.String, java.lang.Long, java.util.List)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findReadByAll(java.util.Collection, long, java.util.Collection, java.util.Collection, long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository.findByTeam_IdAndUser_Id(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(java.lang.String, java.lang.Long)
@@ -484,6 +495,7 @@ de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption.GitHubIns
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabRateLimitTracker
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabPreflightService
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup.reconcile()
+de.tum.cit.aet.hephaestus.integration.scm.privacy.ScmRestrictedIdentitySweep
 de.tum.cit.aet.hephaestus.integration.scm.sync.backfill.HistoricalBackfillScheduler
 de.tum.cit.aet.hephaestus.integration.scm.workspace.ExcludedRepositoryWithdrawalService
 de.tum.cit.aet.hephaestus.integration.scm.workspace.ManualMonitorGrants
@@ -524,7 +536,6 @@ de.tum.cit.aet.hephaestus.mentor.checkin.CheckInController
 de.tum.cit.aet.hephaestus.mentor.checkin.FirstAgreementController
 de.tum.cit.aet.hephaestus.mentor.contact.MentorCheckInTermsRepository
 de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorAnswerVoteRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisEdgeRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository
@@ -535,9 +546,12 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewWaiting
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewWaitingRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwnerRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamQuestionRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceRepository
 de.tum.cit.aet.hephaestus.notification.NotificationRedeliveryJob
 de.tum.cit.aet.hephaestus.notification.OverduePublicationMeter
@@ -647,6 +661,8 @@ de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.findWorkspaceI
 de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.monitorHoldsAnotherInstancesId(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.updateHistoricalBackfillSyncError(java.lang.Long, java.lang.String)
 de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository.updateRecentSyncError(java.lang.Long, java.lang.String)
+de.tum.cit.aet.hephaestus.workspace.ResourceReaderRepository.endListings(long, long)
+de.tum.cit.aet.hephaestus.workspace.ResourceReaderRepository.forgetReader(long, [Ljava.lang.Long;, long)
 de.tum.cit.aet.hephaestus.workspace.WorkspaceAdminService
 de.tum.cit.aet.hephaestus.workspace.WorkspaceQueryService
 de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository

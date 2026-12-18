@@ -224,6 +224,16 @@ export const ReportsAChosenGroup = meta.story({
 	},
 });
 
+export const SharedDestinations = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Destination" }));
+		const options = within(await screen.findByRole("listbox", { name: "Destination options" }));
+		await options.findByRole("option", { name: /On the work/u });
+		options.getByRole("option", { name: /On the practice page/u });
+		await expect(options.queryByRole("option", { name: /conversation/iu })).toBeNull();
+	},
+});
+
 export const EveryFacetInOneRow = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		canvas.getByRole("button", { name: "Delivery" });

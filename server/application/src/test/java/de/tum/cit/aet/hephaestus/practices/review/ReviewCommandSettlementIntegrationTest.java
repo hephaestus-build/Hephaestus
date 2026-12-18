@@ -148,7 +148,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                         .startsWith("Hephaestus did not start a review: " + reason)
                         .doesNotContain("private test detail"));
         assertThat(publicationStatus(publication)).isEmpty();
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         target.event().workspaceId(), target.event().itemId()))
                 .isEmpty();
     }

@@ -40,6 +40,31 @@ afterEach(() => {
 });
 
 describe("contextual sign-in", () => {
+	it.each([
+		["/about", "GitHub"],
+		["/pair?request=4b8f0c1e-0000-4000-8000-000000000002", "Figma"],
+	])("orders sign-in options for %s and keeps the return address", async (destination, first) => {
+		server.use(
+			http.get("*/identity-providers", () =>
+				HttpResponse.json([
+					{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
+					{ registrationId: "figma", displayName: "Figma", providerType: "FIGMA" },
+				]),
+			),
+		);
+		const login = vi.spyOn(authClient, "login").mockReturnValue(undefined);
+		renderRouteAtWithRouter(`/login?returnTo=${encodeURIComponent(destination)}`);
+		const buttons = await screen.findAllByRole(
+			"button",
+			{ name: /^Continue with /u },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(buttons).toHaveLength(2);
+		expect(buttons.at(0)?.textContent).toBe(`Continue with ${first}`);
+		await userEvent.click(screen.getByRole("button", { name: "Continue with Figma" }));
+		expect(login).toHaveBeenCalledWith("figma", destination);
+	});
+
 	it("keeps the page mounted with a shareable login URL, and supports back/forward and dismissal", async () => {
 		const { router, queryClient } = renderRouteAtWithRouter("/about#team");
 		const signIn = await screen.findByRole("button", { name: "Sign in" }, ROUTE_RENDER_WAIT);

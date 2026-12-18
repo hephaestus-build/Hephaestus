@@ -1,5 +1,13 @@
 import { formatDistance } from "date-fns";
-import { definitionFor } from "@/components/common/status-def";
+import {
+	ClockIcon,
+	RefreshCwIcon,
+	CircleCheckIcon,
+	TriangleAlertIcon,
+	CircleXIcon,
+	BanIcon,
+} from "lucide-react";
+import { definitionFor, type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 
 import type { ConnectionSyncStatus, IntegrationCatalogEntry, SyncJob } from "@/api/types.gen";
 import type { FreshnessTone } from "@/components/common/RelativeTime";
@@ -82,14 +90,44 @@ export const CONNECTION_STATE_LABEL: Record<ConnectionState, string> = {
 	UNINSTALLED: "removed",
 };
 
-export const JOB_STATUS_LABEL = {
-	PENDING: "Pending",
-	RUNNING: "Running",
-	SUCCEEDED: "Succeeded",
-	SUCCEEDED_WITH_WARNINGS: "Succeeded with warnings",
-	FAILED: "Failed",
-	CANCELLED: "Canceled",
-} satisfies Record<string, string>;
+export const JOB_STATUS_DEFS = {
+	PENDING: {
+		label: "Pending",
+		icon: ClockIcon,
+		badgeVariant: "secondary",
+		description: "The sync is waiting to start.",
+	},
+	RUNNING: {
+		label: "Running",
+		icon: RefreshCwIcon,
+		badgeVariant: "default",
+		description: "The sync is in progress.",
+	},
+	SUCCEEDED: {
+		label: "Succeeded",
+		icon: CircleCheckIcon,
+		badgeVariant: "success",
+		description: "The sync finished successfully.",
+	},
+	SUCCEEDED_WITH_WARNINGS: {
+		label: "Succeeded with warnings",
+		icon: TriangleAlertIcon,
+		badgeVariant: "warning",
+		description: "The sync finished with warnings.",
+	},
+	FAILED: {
+		label: "Failed",
+		icon: CircleXIcon,
+		badgeVariant: "destructive",
+		description: "The sync failed.",
+	},
+	CANCELLED: {
+		label: "Canceled",
+		icon: BanIcon,
+		badgeVariant: "secondary",
+		description: "The sync was canceled.",
+	},
+} satisfies StatusDefs<SyncJob["status"]>;
 
 /**
  * Both `SyncResourceState.state` and `BackfillSummary.state` are free-form, integration-defined
@@ -154,8 +192,9 @@ export const JOB_TRIGGER_LABEL = {
  * The words for a job's status, type or trigger. A newer server can name one that this build does
  * not know; the label is then its own token in sentence case, the same rule as `stateLabel`.
  */
-export const jobStatusLabel = (status: SyncJob["status"]) =>
-	definitionFor(JOB_STATUS_LABEL, status, stateLabel(status));
+export const jobStatusDef = (status: SyncJob["status"]) =>
+	definitionFor(JOB_STATUS_DEFS, status, { ...UNKNOWN_STATUS_DEF, label: stateLabel(status) });
+export const jobStatusLabel = (status: SyncJob["status"]) => jobStatusDef(status).label;
 export const jobTypeLabel = (type: SyncJob["type"]) =>
 	definitionFor(JOB_TYPE_LABEL, type, stateLabel(type));
 export const jobTriggerLabel = (trigger: SyncJob["trigger"]) =>

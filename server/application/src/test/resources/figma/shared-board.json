@@ -1,0 +1,21 @@
+{
+  "version": "42",
+  "nodes": {
+    "0:1": {
+      "document": {"id": "0:1", "type": "CANVAS", "children": [
+        {"id": "1:1", "type": "SECTION", "name": "Planning", "children": [
+          {"id": "1:2", "type": "STICKY", "characters": "Try this", "absoluteBoundingBox": {"x": 1, "y": 2, "width": 3, "height": 4}},
+          {"id": "1:3", "type": "STICKY", "characters": "Next"},
+          {"id": "1:4", "type": "GROUP", "visible": false, "children": [
+            {"id": "1:5", "type": "STICKY", "characters": "LEAK-MARKER-7"}
+          ]},
+          {"id": "1:6", "type": "STICKY", "visible": false, "characters": "LEAK-MARKER-7"}
+        ]},
+        {"id": "2:1", "type": "SECTION", "children": [
+          {"id": "2:2", "type": "STICKY", "characters": "LEAK-MARKER-7"}
+        ]}
+      ]},
+      "components": {}, "componentSets": {}, "styles": {}
+    }
+  }
+}

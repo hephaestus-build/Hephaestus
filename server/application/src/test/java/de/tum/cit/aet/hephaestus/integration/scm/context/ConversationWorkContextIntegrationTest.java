@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
@@ -59,6 +61,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -244,11 +249,32 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         }
     }
 
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(
+            value = UnstoredNotes.class,
+            names = {"INTERNAL", "REFUSED"})
+    void shouldKeepLinkedIssueCommentsPartialWithoutProofOfStorage(@Nullable UnstoredNotes notes) {
+        var work = issue(course, 14, student, "Work");
+        work.setCommentsCount(0);
+        issueRepository.saveAndFlush(work);
+        if (notes != null)
+            assertThat(issueRepository.recordIssueDiscussion(workspace.getId(), work.getId(), 0, 0, notes, null))
+                    .isOne();
+        var detail = issueDetail
+                .inspect(workspace.getId(), accountId(student), work.getId())
+                .path("issue");
+        assertThat(detail.path("commentsStatus").asString()).isEqualTo("PARTIAL");
+    }
+
     @Test
     void shouldDistinguishKnownEmptyIssueCommentsFromAStoredCountGap() {
         var work = issue(course, 14, student, "Work");
         work.setCommentsCount(0);
         issueRepository.saveAndFlush(work);
+        assertThat(issueRepository.recordIssueDiscussion(
+                        workspace.getId(), work.getId(), 0, 0, UnstoredNotes.NONE, null))
+                .isOne();
         var empty = issueDetail
                 .inspect(workspace.getId(), accountId(student), work.getId())
                 .path("issue");
@@ -556,8 +582,13 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                         ConversationContextPaths.issue(authored.getId()),
                         ConversationContextRequest.Sources.NONE))
                 .isEmpty();
-        assertThat(issueDetail.supports(
-                        new ConversationContextRequest(workspace.getId(), accountId(student), UUID.randomUUID(), null)))
+        assertThat(issueDetail.supports(new ConversationContextRequest(
+                        workspace.getId(),
+                        accountId(student),
+                        UUID.randomUUID(),
+                        null,
+                        Access.FULL,
+                        ConversationContextRequest.Sources.NONE)))
                 .as("the issue detail is read on demand only")
                 .isFalse();
     }
@@ -629,7 +660,14 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private JsonNode read(ContentSource source, String key) {
         Map<String, byte[]> files = new HashMap<>();
         source.contribute(
-                new ConversationContextRequest(workspace.getId(), accountId(student), UUID.randomUUID(), null), files);
+                new ConversationContextRequest(
+                        workspace.getId(),
+                        accountId(student),
+                        UUID.randomUUID(),
+                        null,
+                        Access.FULL,
+                        ConversationContextRequest.Sources.NONE),
+                files);
         return objectMapper.readTree(Objects.requireNonNull(files.get(key)));
     }
 

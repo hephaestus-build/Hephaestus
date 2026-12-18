@@ -170,8 +170,9 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
+    /** A mirror's provider row is a new instance row too, so it is registered once and inherits the restrictions. */
     @Test
-    void shouldRetainTheMirrorProviderSpellingWithoutRegisteringASourceCapture() {
+    void shouldRetainTheMirrorProviderSpellingAndRegisterItsInstance() {
         String spelling = "HTTPS://mirror-" + UUID.randomUUID() + ".example.test:443/";
         long id = namespaces.createIdentityProvider(IdentityProviderType.GITLAB, spelling);
         assertThat(providers.findId(IdentityProviderType.GITLAB, spelling)).contains(id);
@@ -179,7 +180,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 .contains(new IdentityProviderLookup.Provider(id, IdentityProviderType.GITLAB, spelling));
         assertThat(events.stream(
                         PersonProviderInstanceRegistered.class, PersonProviderInstanceRegistered::providerId, id))
-                .isEmpty();
+                .hasSize(1);
     }
 
     @Test

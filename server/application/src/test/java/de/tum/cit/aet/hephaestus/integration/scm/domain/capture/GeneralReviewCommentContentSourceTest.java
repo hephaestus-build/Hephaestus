@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommen
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -26,6 +27,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,13 +60,12 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(pullRequestRepository.isDiscussionReadWhole(PR_ID)).thenReturn(true);
+        var pull = new PullRequest();
+        pull.setDiscussionReadWhole(true);
         lenient()
                 .when(deliveredCommentLookup.findForPullRequest(anyLong(), anyLong(), eq(ScmItemEvents.PULL_REQUEST)))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of()));
-        lenient()
-                .when(pullRequestRepository.existsByIdAndDeletedAtIsNull(PR_ID))
-                .thenReturn(true);
+        lenient().when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pull));
         provider = new GeneralReviewCommentContentSource(
                 objectMapper, issueCommentRepository, pullRequestRepository, deliveredCommentLookup);
         lenient()
@@ -388,13 +389,13 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseUnavailableDiscussionAndAllowItWhenTheParentReturns() {
-        when(pullRequestRepository.existsByIdAndDeletedAtIsNull(PR_ID)).thenReturn(false);
+        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.empty());
         var captured = provider.capture(request(metadataWithPr()), provider.sourceKinds());
         assertThat(captured.files()).isEmpty();
         assertThat(captured.stateOverrides())
                 .containsValue(new SourceCaptureState.Unavailable(SourceAbsenceReason.NOT_FOUND));
         verifyNoInteractions(issueCommentRepository);
-        when(pullRequestRepository.existsByIdAndDeletedAtIsNull(PR_ID)).thenReturn(true);
+        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(new PullRequest()));
         var restored = provider.capture(request(metadataWithPr()), provider.sourceKinds());
         assertThat(restored.stateOverrides()).isEmpty();
         assertThat(restored.files()).isNotEmpty();

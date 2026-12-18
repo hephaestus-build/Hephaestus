@@ -12,9 +12,11 @@ public enum PrivacyJournalKind {
     CONNECTION_ERASED("workspaceId", "connectionId"),
     COLLECTION_ERASED("workspaceId", "connectionId", "collectionId"),
     ENTRY_DELETED("workspaceId", "entryId"),
+    /** A developer deleted their whole conversation in a workspace, at {@code through}; the fact lists what it erased. */
+    CONVERSATION_DELETED("workspaceId", "accountId", "through"),
     SLACK_CHANNEL_ERASED("workspaceId", "channelId"),
     SLACK_MESSAGE_CHANGED("workspaceId", "messageId", "change"),
-    SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "slackUserId", "scope", "decidedAt"),
+    SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "scope", "decidedAt"),
     REPOSITORY_REMOVED("workspaceId"),
     SCOPE_ERASED("workspaceId", "scopeId"),
     RECORD_DELETED("recordId"),
@@ -42,8 +44,9 @@ public enum PrivacyJournalKind {
     TEAM_MEMBER_REMOVED("workspaceId", "teamId", "accountId"),
     /**
      * An end of team work set or cleared. {@code endScope} names what it covers: {@code WORKSPACE} is the workspace's
-     * default and ceiling. A set carries {@code endsOnDay} and {@code keepUntilDay} as epoch days; a clear carries
-     * neither. Within a workspace, the last fact by recording time decides the end.
+     * default and ceiling, and {@code TEAM_PROJECT} is one team project's end inside it, which also carries
+     * {@code teamId}. A set carries {@code endsOnDay} and {@code keepUntilDay} as epoch days; a clear carries neither.
+     * For each workspace and each team project, the last fact by recording time decides the end.
      */
     TEAM_WORK_END_CHANGED("workspaceId", "endScope", "cleared");
 

@@ -67,6 +67,11 @@ public interface DeliveryMarkers {
 
     record Incomplete(String reason) implements Read {}
 
+    enum NoteForm {
+        LINE,
+        FILE
+    }
+
     /**
      * One parsed marker.
      *
@@ -76,6 +81,7 @@ public interface DeliveryMarkers {
      * @param covers the {@code ts} of the covered Slack messages, empty when the post covers none
      * @param draft a GitLab draft note or a pending GitHub review: it counts for the generation floor, never as found
      * @param threadRef the GitHub review thread or GitLab discussion that holds an anchored part; null elsewhere
+     * @param noteForm the published form of a line or file part; null when it does not apply
      */
     record Marker(
             String key,
@@ -86,5 +92,19 @@ public interface DeliveryMarkers {
             @Nullable String part,
             @Nullable String kind,
             List<String> covers,
-            boolean draft) {}
+            boolean draft,
+            @Nullable NoteForm noteForm) {
+        public Marker(
+                String key,
+                String nativeRef,
+                @Nullable String threadRef,
+                @Nullable String lane,
+                @Nullable Integer gen,
+                @Nullable String part,
+                @Nullable String kind,
+                List<String> covers,
+                boolean draft) {
+            this(key, nativeRef, threadRef, lane, gen, part, kind, covers, draft, null);
+        }
+    }
 }

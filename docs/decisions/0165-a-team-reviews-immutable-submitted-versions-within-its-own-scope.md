@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0095](0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md)
 
-**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow). The [amendment of 2026-12-02](#amendment-of-2026-12-02-a-private-answer-from-team-evidence) (accepted, Felix 2026-12-02): when a private answer from team evidence is deleted.
+**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow), [ADR 0185](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md) (the Figma link import). The [amendment of 2026-12-02](#amendment-of-2026-12-02-a-private-answer-from-team-evidence) (accepted, Felix 2026-12-02): when a private answer from team evidence is deleted.
 The [amendment of 2026-12-07](#amendment-of-2026-12-07-only-current-team-members-read-team-work) (accepted, Felix 2026-12-07, voice): only current team members read team work.
 
 **Builds on:** [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md), [ADR 0099](0099-aggregates-own-their-lifecycle-and-module-boundaries.md), [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md)
@@ -50,7 +50,7 @@ Practice Review already measures a pinned version of an item and verifies each c
 7. **Team observations belong to the team.** They create no person's observation, standing or score (ADR 0162 decision 4, ADR 0125). They reach no practice page and no shared source. They reach no staff view unless this ADR or a later one names it. `Readers` gains a project team kind (ADR 0127).
 8. **Only a team member records a decision** on a problem: open, acted on or dismissed. A new decision supersedes an old one.
 9. **Every store has its reverse.** Withdrawal of a version deletes its content. Deletion and erasure paths ship before the first write.
-10. **A named review setup chooses what Practice Review measures.** It selects existing practices of one item kind. It names required and optional evidence slots, and the team projects that can use it. A review keeps a copy of its setup. The compiled definitions and the captured sources decide eligibility. No adapter selects practices, and no model guesses a kind. A rationale never satisfies evidence about the work.
+10. **A named review setup chooses what Practice Review measures.** It selects existing practices of one item kind. It names required and optional evidence slots, and the team projects that can use it. A review keeps a copy of its setup. A request through a setup reviews only the setup's practices that Hephaestus reviews at that time. A practice that an admin stopped stays in the setup. The compiled definitions and the captured sources decide eligibility. No adapter selects practices, and no model guesses a kind. A rationale never satisfies evidence about the work.
 11. **The seal chooses the presentation once.** Nothing reads it again as a choice. `OBSERVATIONS` shows the sealed observations and their next steps, labeled as observations. No composer runs.
 12. **A team composition is a later extension of ADR 0160, not a change of it.** The seal chooses the `TEAM` producer once, only for a requested review. The composer runs on the mentor runtime after that runtime's release path is safe. Practice Review owns applicability, coverage, observations and the seal. The composer orders and words guidance about sealed problems, or says nothing. It creates no evidence and changes no result. It reads only this item's sealed rows, its previous review and the team's decisions. It never reads a personal record. It has its own audience check at composition, commit and render. It has its own erasure and withdrawal basis. It sends nothing proactively. The owner-only rules of ADR 0160 do not change.
 13. **Each invariant has one owning module in the one deployment.**
@@ -223,6 +223,7 @@ Not enforced yet. Before the team mentor is enabled, tests must add these checks
   Each cited source must still allow the read. The date of a join does not limit the read.
 - **Coaches.** A coach who belongs to the team is a member. A workspace admin who is a member reads as a member.
 - **A workspace admin outside the team reads no team content.** The admin sets up the team and sees the run status of its reviews, with no content.
+  A practice trial on the team's work follows this rule ([ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md), amendment of 2026-12-09).
 - **This replaces these clauses:**
   - § Decision drivers: "and the workspace's staff".
   - § What this does not decide: staff visibility is no longer one of the open questions.

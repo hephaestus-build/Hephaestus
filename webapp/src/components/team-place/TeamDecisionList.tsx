@@ -3,10 +3,14 @@ import type { ReactElement } from "react";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { decisionsByProblem, type TeamDecisionData } from "./team-decisions";
 import { TeamDecisionRecord } from "./TeamDecisionRecord";
+
+/** Where Retry sends focus when the decisions load and the button leaves. */
+const DECISIONS_HEADING_ID = "team-decisions-heading";
 
 /** A read of the decisions that failed. One Retry reads every failed read again. */
 export interface TeamDecisionReadFailure {
@@ -43,9 +47,13 @@ export interface TeamDecisionListProps {
  */
 export function TeamDecisionList({ state, questionLink }: TeamDecisionListProps) {
 	return (
-		<section aria-labelledby="team-decisions-heading" className="flex flex-col gap-3">
+		<section aria-labelledby={DECISIONS_HEADING_ID} className="flex flex-col gap-3">
 			<div className="flex flex-col gap-0.5">
-				<h2 id="team-decisions-heading" className="text-base font-semibold">
+				<h2
+					id={DECISIONS_HEADING_ID}
+					tabIndex={-1}
+					className="text-base font-semibold focus-visible:outline-hidden"
+				>
 					Team decisions
 				</h2>
 				<p className="text-sm text-muted-foreground">
@@ -101,10 +109,12 @@ function DecisionListBody({ state, questionLink }: TeamDecisionListProps) {
 }
 
 function ReadFailureAlert({ failure }: { failure: TeamDecisionReadFailure }) {
+	const keepFocusOnDecisions = useFocusOnLeave(DECISIONS_HEADING_ID);
 	return (
 		<QueryErrorAlert
 			error={failure.error}
 			title="Team decisions could not load"
+			retryRef={keepFocusOnDecisions}
 			pending={failure.pending}
 			onRetry={failure.onRetry}
 		/>

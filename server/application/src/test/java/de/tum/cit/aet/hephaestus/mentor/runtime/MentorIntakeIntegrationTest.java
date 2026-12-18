@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -124,7 +125,14 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                                     where.workspaceId(), where.connectionId(), 13, actor.nativeActorId()))))
                     .orElse(new MentorAuthorization.Capture.Refused());
         });
-        intake = new MentorIntake(rows, fence, owners, authorization, mock(MentorEffects.class));
+        intake = new MentorIntake(
+                rows,
+                fence,
+                owners,
+                authorization,
+                mock(MentorEffects.class),
+                mock(MentorTeamAttempts.class),
+                Clock.systemUTC());
     }
 
     @Test
@@ -683,6 +691,56 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * An edit into text that the transport's guard diverts, as for a self-harm message, leaves the open request's
+     * question as it was: no new version and no new attempt. The answer to the old text is fenced, and the source keeps
+     * the newer revision, so a later edit still compares against it.
+     */
+    @Test
+    void shouldKeepTheOpenRequestsQuestionAndFenceItsAnswerWhenAnEditIsDiverted() {
+        String message = message();
+        UUID request = opened(admit(IngressKind.MESSAGE, "e1", message, FIRST)).requestId();
+        var edit = diverted(IngressKind.MESSAGE_EDITED, "e2", message, EDITED);
+
+        assertThat(inTransaction(() -> intake.admit(edit, Producer.MENTOR))).isEqualTo(admitted("e2", null));
+
+        assertThat(event("e2")).containsEntry("reason", "DIVERTED");
+        assertThat(column(request, "version")).isEqualTo(1);
+        assertThat(column(request, "delivery_fence")).isEqualTo("SOURCE_EDITED");
+        assertThat(source(message)).containsEntry("revision", EDITED);
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM mentor_attempt WHERE request_id = ?", Integer.class, request))
+                .isEqualTo(1);
+    }
+
+    /** A settled question's unsent answer is fenced too, so no answer to the earlier text follows a crisis reply. */
+    @Test
+    void shouldFenceASettledQuestionsAnswerWhenItsEditIsDiverted() {
+        String message = message();
+        UUID request = opened(admit(IngressKind.MESSAGE, "e1", message, FIRST)).requestId();
+        owner.update("UPDATE mentor_request SET state = 'ANSWERED' WHERE id = ?", request);
+        var edit = diverted(IngressKind.MESSAGE_EDITED, "e2", message, EDITED);
+
+        assertThat(inTransaction(() -> intake.admit(edit, Producer.MENTOR))).isEqualTo(admitted("e2", null));
+
+        assertThat(event("e2")).containsEntry("reason", "DIVERTED");
+        assertThat(column(request, "state")).isEqualTo("ANSWERED");
+        assertThat(column(request, "version")).isEqualTo(1);
+        assertThat(column(request, "delivery_generation")).isEqualTo(1L);
+        assertThat(column(request, "delivery_fence")).isEqualTo("SOURCE_EDITED");
+    }
+
+    /** A diverted question that reaches intake anyway opens no request. */
+    @Test
+    void shouldOpenNoRequestForADivertedQuestion() {
+        String message = message();
+        var question = diverted(IngressKind.MESSAGE, "e1", message, FIRST);
+
+        assertThat(inTransaction(() -> intake.admit(question, Producer.MENTOR))).isEqualTo(admitted("e1", null));
+        assertThat(event("e1")).containsEntry("reason", "DIVERTED");
+        assertThat(requests(message)).isEmpty();
+    }
+
     @Test
     void shouldWriteNoRowForADeleteOnALegacyRoute() {
         String message = message();
@@ -929,6 +987,22 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                 "provider-event:" + event.substring(1),
                 now,
                 now);
+    }
+
+    /** The event as the transport hands it over when its input guard kept the text from the mentor. */
+    private IngressEnvelope diverted(IngressKind kind, String event, String message, String revision) {
+        var plain = envelope(kind, event, message, revision, actor());
+        return new IngressEnvelope(
+                plain.kind(),
+                plain.eventKey(),
+                plain.actor(),
+                plain.binding(),
+                plain.audience(),
+                plain.message(),
+                plain.sourceRef(),
+                plain.occurredAt(),
+                plain.receivedAt(),
+                true);
     }
 
     private VerifiedActor actor() {

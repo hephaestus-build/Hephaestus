@@ -71,7 +71,12 @@ final class TeamPacketFixtures {
                 problems.stream().map(AdmittedProblemSnapshot::candidate).toList());
         var identities = seeded.stream().collect(Collectors.toMap(Problem::id, Problem::identity));
         return new SealedTeamResult(
-                new AdmittedResultSnapshot(id, candidate, problems), TEAM_ITEM, versionId, recordedAt, identities);
+                new AdmittedResultSnapshot(id, candidate, problems),
+                TEAM_ITEM,
+                versionId,
+                recordedAt,
+                identities,
+                List.of());
     }
 
     /**
@@ -113,7 +118,8 @@ final class TeamPacketFixtures {
                 TEAM_ITEM,
                 versionId,
                 recordedAt,
-                Map.of(problems.getFirst().id(), "key:route-fallback-" + practiceId));
+                Map.of(problems.getFirst().id(), "key:route-fallback-" + practiceId),
+                List.of());
     }
 
     static ProblemCandidate problem(String summary, @Nullable String nextStep) {

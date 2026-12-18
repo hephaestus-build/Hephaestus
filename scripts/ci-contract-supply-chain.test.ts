@@ -31,6 +31,7 @@ void describe("ci-contract: supply-chain", () => {
 			["build-config", ".github/workflows/ci-build.yml"],
 			["test-config", ".github/workflows/ci-tests.yml"],
 			["security-config", ".github/workflows/ci-security-scan.yml"],
+			["visual-review-config", ".github/workflows/ci-visual-review.yml"],
 		]);
 		for (const [filter, workflow] of expected) {
 			const patterns = pathFilter(detection, filter);
@@ -487,28 +488,6 @@ void test("every Semgrep rule ships a positive and a negative fixture", async ()
 			assert.match(fixtures, new RegExp(`ruleid: ${id}$`, "mu"), `${id} has no violating example`);
 			assert.match(fixtures, new RegExp(`ok: ${id}$`, "mu"), `${id} has no compliant example`);
 		}
-	}
-});
-
-void test("global styles and assets retain full-snapshot invalidation", async () => {
-	const config: unknown = JSON.parse(await readFile("webapp/chromatic.config.json", "utf8"));
-	assert.ok(
-		config !== null &&
-			typeof config === "object" &&
-			"externals" in config &&
-			Array.isArray(config.externals),
-	);
-	for (const pattern of [
-		"webapp/public/**",
-		"webapp/src/assets/**",
-		"webapp/**/*.css",
-		"webapp/**/*.scss",
-		"webapp/**/*.sass",
-		"webapp/tailwind.config.*",
-		"webapp/vite.*",
-		"webapp/components.json",
-	]) {
-		assert.ok(config.externals.includes(pattern), `${pattern} must invalidate snapshots`);
 	}
 });
 

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agent.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionRepository;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -39,6 +41,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -76,7 +79,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             "{\"type\":\"object\"}",
             "digest",
             "[]",
-            null);
+            null,
+            List.of(),
+            Instant.parse("2026-12-06T10:00:00Z"));
 
     /** A tool call of {@code check_package}, with the usage that the ledger row records. */
     private static final String ANSWER = """
@@ -110,6 +115,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorAttemptRepository attemptRows;
+
+    @Autowired
+    private MentorReviewSignals signals;
 
     @Autowired
     private MentorReviewRepository reviewRows;
@@ -156,6 +164,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private MentorReviewRunner runner;
     private @Nullable ProxyRefusal policyRefusal;
     private LongConsumer callEnded;
+    private MentorReviewRouteAdapter routes;
+    private MentorReviewRouteAdapter.Routed routed;
     private Runnable afterPrepare = () -> {};
 
     @BeforeEach
@@ -185,7 +195,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 "UPDATE workspace_llm_model SET pricing_mode = 'PRICED', per_1m_input_usd = 2, per_1m_output_usd = 8"
                         + " WHERE id = ?",
                 modelId);
-        var route = FrozenRoute.workspace(seeds.workspace(), modelId, connectionId);
+        var route = FrozenRoute.workspace(seeds.workspace(), ModelCatalog.WORKSPACE, modelId, connectionId);
 
         attempts = transactional(new ReviewKindRules(
                 reviewRows,
@@ -205,20 +215,20 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 onWork,
                 (workspaceId, reviewId) -> true,
                 mock(TeamSealCommit.class)));
-        var routes = mock(MentorReviewRouteAdapter.class);
-        when(routes.current(any(), any(), any()))
-                .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
-                        new LlmModelResolver.ConnectionRef(
-                                UsageFundingSource.WORKSPACE, connectionId, modelId, seeds.workspace()),
-                        new ResolvedLlmModel(
-                                upstream.url("/").toString(),
-                                LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
-                                "scripted-model",
-                                32_000,
-                                2_048,
-                                null,
-                                true))));
-        when(workPlaces.prompt(any())).thenReturn(Optional.of(PROMPT));
+        routes = mock(MentorReviewRouteAdapter.class);
+        routed = new MentorReviewRouteAdapter.Routed(
+                new LlmModelResolver.ConnectionRef(
+                        UsageFundingSource.WORKSPACE, connectionId, modelId, seeds.workspace()),
+                new ResolvedLlmModel(
+                        upstream.url("/").toString(),
+                        LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
+                        "scripted-model",
+                        32_000,
+                        2_048,
+                        null,
+                        true));
+        when(routes.current(any(), any(), any())).thenReturn(Optional.of(routed));
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
         when(workPlaces.vouches(any())).thenReturn(true);
@@ -249,7 +259,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 new MentorReviewProperties(true),
                 meters,
                 mock(MentorTeamAttempts.class),
-                mock(TeamReviewWork.class));
+                mock(TeamReviewWork.class),
+                mock(TeamQuestionWork.class));
 
         review = seeds.sealed("MENTOR");
         seeds.event(review, "now()");
@@ -274,7 +285,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(request())
                 .containsEntry("state", "ANSWERED")
                 .containsEntry("end_reason", "REVIEWED")
-                .containsEntry("work_outcome", "NOTHING_TO_SAY");
+                .containsEntry("work_outcome", "NOTHING_TO_SAY")
+                .containsEntry("work_refusal", null);
         var calls = calls(id(attempt));
         assertThat(calls).hasSize(1);
         var call = calls.getFirst();
@@ -283,6 +295,26 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(number(call, "input_tokens")).isEqualTo(120L);
         assertThat(number(call, "output_tokens")).isEqualTo(30L);
         assertThat(refusals()).isEmpty();
+    }
+
+    /**
+     * An answer that the work place refuses settles the request as {@code CHECK_REFUSED}, and the request stores the
+     * step that refused it beside that outcome: a stop must keep its own reason.
+     */
+    @Test
+    void shouldStoreTheStepThatRefusedTheAnswer() throws Exception {
+        upstream.enqueue(answer());
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED, List.of("PUBLIC_HISTORY_CHANGED")));
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("work_outcome", "CHECK_REFUSED")
+                .containsEntry("work_refusal", "PUBLIC_HISTORY_CHANGED");
     }
 
     /**
@@ -393,13 +425,13 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
         assertThat(upstream.getRequestCount()).isOne();
         var attempt = attempt();
-        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
+        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "PROVIDER_REFUSED");
         assertThat(number(attempt, "claims")).isOne();
         assertThat(request())
                 .containsEntry("state", "FAILED")
-                .containsEntry("end_reason", "PROVIDER_UNAVAILABLE")
+                .containsEntry("end_reason", "PROVIDER_REFUSED")
                 .containsEntry("work_outcome", "NOT_RUN");
-        assertThat(refusals()).containsExactly(Map.entry("provider_unavailable", 1.0));
+        assertThat(refusals()).containsExactly(Map.entry("provider_refused", 1.0));
     }
 
     /** The reason of a refusal comes from Hephaestus's own checks: a provider's server error passes. */
@@ -476,6 +508,46 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * An answer that the output limit cut is asked once more in the same claim, with the effort {@code none} when an admin
+     * set one: both calls bill the attempt's lease epoch, and the lean answer decides the review.
+     */
+    @Test
+    void shouldAskLeanInTheSameClaimAfterTheOutputLimitCutTheAnswer() throws Exception {
+        var model = routed.model();
+        when(routes.current(any(), any(), any()))
+                .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
+                        routed.ref(),
+                        new ResolvedLlmModel(
+                                model.baseUrl(),
+                                model.apiProtocol(),
+                                model.upstreamModelId(),
+                                model.contextWindow(),
+                                model.maxOutputTokens(),
+                                ReasoningEffort.HIGH,
+                                model.forcedToolChoice()))));
+        upstream.enqueue(cut());
+        upstream.enqueue(answer());
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(upstream.getRequestCount()).isEqualTo(2);
+        assertThat(Objects.requireNonNull(upstream.takeRequest().getBody()).utf8())
+                .containsPattern("\"reasoning_effort\"\\s*:\\s*\"high\"");
+        assertThat(Objects.requireNonNull(upstream.takeRequest().getBody()).utf8())
+                .containsPattern("\"reasoning_effort\"\\s*:\\s*\"none\"");
+        var attempt = attempt();
+        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("work_outcome", "NOTHING_TO_SAY");
+        var epochs = new ArrayList<Long>();
+        for (Map<String, @Nullable Object> row : calls(id(attempt))) epochs.add(number(row, "source_attempt"));
+        assertThat(epochs).containsExactly(number(attempt, "lease_epoch"), number(attempt, "lease_epoch"));
+        assertThat(refusals()).isEmpty();
+    }
+
+    /**
      * A provider that fails each claim's call is bounded by the claims: after the last lapsed lease, the control pass
      * ends the request with its reason, and no later run claims or calls again.
      */
@@ -524,6 +596,16 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         return new TransactionTemplate(transactions);
     }
 
+    /** An answer that the provider stopped at the call's output limit. */
+    private static MockResponse cut() {
+        return new MockResponse.Builder()
+                .addHeader("Content-Type", "application/json")
+                .body("""
+                        {"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}],
+                        "usage":{"prompt_tokens":120,"completion_tokens":2048}}""")
+                .build();
+    }
+
     private static MockResponse answer() {
         return new MockResponse.Builder()
                 .addHeader("Content-Type", "application/json")
@@ -541,7 +623,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
-                List.of(rules)) {
+                List.of(rules),
+                signals) {
             @Override
             public List<AttemptLease> claim(
                     long account, MentorRequest.Kind kind, WorkClass workClass, int limit, Duration lease) {

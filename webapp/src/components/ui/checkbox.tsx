@@ -4,8 +4,19 @@ import type { ComponentProps } from "react";
 
 import { cn } from "cn";
 
-/**
+/*
  * Checked or not: no caller shows a mixed state, so `"indeterminate"` stays out of the props.
+ */
+/**
+ * **Use it** for one independent choice or several choices that can apply together.
+ * **Not for** mutually exclusive options. Use RadioGroup for those.
+ *
+ * Do: name the choice with a visible label that also toggles the box.
+ * Don't: use a mixed state. This control accepts only checked and unchecked.
+ *
+ * A form supplies any error message. A read-only box stays focusable, while a disabled box leaves the tab order.
+ *
+ * [APG checkbox](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/) · [UI SDK](https://ui-sdk.dev/docs/components/checkbox)
  */
 function Checkbox({
 	className,
@@ -18,11 +29,19 @@ function Checkbox({
 	className?: string;
 	checked?: boolean;
 	defaultChecked?: boolean;
-	onCheckedChange?: (checked: boolean) => void;
+	/** `details` is UI SDK's: its `source` says how the change came, and `cancel()` refuses it. */
+	onCheckedChange?: (
+		checked: boolean,
+		details: Parameters<
+			NonNullable<ComponentProps<typeof CheckboxPrimitive>["onCheckedChange"]>
+		>[1],
+	) => void;
 }) {
 	return (
 		<CheckboxPrimitive
-			onCheckedChange={onCheckedChange && ((checked) => onCheckedChange(checked === true))}
+			onCheckedChange={
+				onCheckedChange && ((checked, details) => onCheckedChange(checked === true, details))
+			}
 			// `data-disabled:`, not `disabled:`: a group or a disabled `<fieldset>` disables the box too,
 			// and only `data-disabled` follows all three.
 			// In a choice card the card takes the focus ring, so a valid box drops its own. Not upstream's

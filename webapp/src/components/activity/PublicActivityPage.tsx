@@ -97,7 +97,10 @@ export function PublicActivityPage({
 						) : (
 							<>
 								On this page? Hide yourself in{" "}
-								<InlineLink render={<Link to="/settings" />} className="underline">
+								<InlineLink
+									render={<Link to="/settings" hash="public-activity" />}
+									className="underline"
+								>
 									User settings
 								</InlineLink>
 								.
@@ -113,7 +116,7 @@ export function PublicActivityPage({
 							title="Repository"
 							options={repositoryKeys.map((key) => ({ value: key, label: key }))}
 							selected={repo}
-							onChange={onRepoChange}
+							onChange={(repos) => onRepoChange(repos)}
 						/>
 					)}
 				</FilterToolbar>

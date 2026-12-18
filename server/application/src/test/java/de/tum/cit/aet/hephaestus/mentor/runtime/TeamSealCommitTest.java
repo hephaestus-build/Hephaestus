@@ -184,10 +184,18 @@ class TeamSealCommitTest {
         verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
     }
 
-    /** Changes that all failed their check write nothing, so the seal takes no redaction lock for them. */
+    /**
+     * Changes that all failed their check write nothing, so the seal takes no redaction lock for them. One of them may
+     * name no practice, and one may name a practice whose guidance stands: the writer is never called.
+     */
     @Test
     void shouldTakeNoRedactionLockWhenNoChangeCanWrite() {
-        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Invalid(PRACTICE))))
+        when(guidance.currentForTeam(WORKSPACE, team)).thenReturn(List.of(guidance(UUID.randomUUID())));
+
+        assertThat(commit.writeGuidance(changing(
+                        new TeamGuidanceChange.Invalid(PRACTICE, TeamGuidanceChange.Invalid.Reason.SHAPE),
+                        new TeamGuidanceChange.Invalid(null, TeamGuidanceChange.Invalid.Reason.SHAPE),
+                        new TeamGuidanceChange.Invalid(PRACTICE, TeamGuidanceChange.Invalid.Reason.UNEARNED))))
                 .isEqualTo(ReviewOutcome.TEXT_INVALID);
         verifyNoInteractions(redaction, writer);
     }
@@ -250,10 +258,12 @@ class TeamSealCommitTest {
         when(writer.retire(WORKSPACE, team, 3, retire, 1))
                 .thenReturn(new Receipt.Refused(TeamGuidanceWrites.Reason.TEAM_GONE));
 
-        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Invalid(4))))
-                .isEqualTo(ReviewOutcome.TEXT_INVALID);
         assertThat(commit.writeGuidance(
-                        changing(new TeamGuidanceChange.Invalid(4), new TeamGuidanceChange.Retire(1, seen, retire))))
+                        changing(new TeamGuidanceChange.Invalid(4L, TeamGuidanceChange.Invalid.Reason.TEXT))))
+                .isEqualTo(ReviewOutcome.TEXT_INVALID);
+        assertThat(commit.writeGuidance(changing(
+                        new TeamGuidanceChange.Invalid(4L, TeamGuidanceChange.Invalid.Reason.TEXT),
+                        new TeamGuidanceChange.Retire(1, seen, retire))))
                 .isEqualTo(ReviewOutcome.VERSION_MOVED);
         assertThat(commit.writeGuidance(changing(
                         new TeamGuidanceChange.Retire(1, seen, retire),
@@ -473,6 +483,6 @@ class TeamSealCommitTest {
         var candidate = mock(ResultCandidate.class);
         when(candidate.practiceId()).thenReturn(PRACTICE);
         when(snapshot.candidate()).thenReturn(candidate);
-        return new SealedTeamResult(snapshot, 70, UUID.randomUUID(), SEALED, Map.of());
+        return new SealedTeamResult(snapshot, 70, UUID.randomUUID(), SEALED, Map.of(), List.of());
     }
 }

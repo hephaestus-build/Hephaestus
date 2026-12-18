@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route.
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route. [Amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) (accepted, coordinator decisions): every route goes through the mentor, and `LEGACY` is removed.
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md): its compose stage, decisions 11 to 14 and the private destinations of decision 16. [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md): the cutover steps.
 
@@ -11,7 +11,7 @@
 
 **Relates to:** [ADR 0139](0139-the-contact-policy-decides-whether-hephaestus-may-interrupt-a-person-now.md) (contact)
 
-**Amended by:** [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) (proposed) adds a `TEAM` producer for team items and guidance for the `TEAM` audience. [ADR 0167](0167-a-project-has-one-reviews-workflow.md) proposes that the seal chooses the producer by audience.
+**Amended by:** [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) (proposed) adds a `TEAM` producer for team items and guidance for the `TEAM` audience. [ADR 0167](0167-a-project-has-one-reviews-workflow.md) decides that the seal chooses the producer by audience.
 
 ## Context
 
@@ -336,3 +336,129 @@ The reason of the first update of 2026-11-27 still holds.
 - `MentorReviewIntakeIntegrationTest`: an author who turned off comments on the work still gets a review request.
 - `ReviewToDeliveryContractIntegrationTest`: the seal pins such an author's review to `MENTOR`.
 - `FeedbackGateIntegrationTest`: with the setting off, the gate withholds the copy on the work as `DELIVERY_OFF` and admits the private pieces.
+
+## Amendment of 2026-12-14: the mentor is the only producer
+
+**Status of this amendment:** Accepted (coordinator decisions of 2026-12-14).
+**Basis:** On 2026-12-14, Felix stated that a review through the old architecture is no proof.
+Every practice review and every private conversation must go through the mentor, with the legacy path removed.
+
+The basis decides that the mentor is the only producer and that `LEGACY` is removed.
+How to get there is our own decision:
+
+- the rules in item 1 that keep the fix on the work independent of the person's private side, with their exceptions
+- the split in item 2 and the routes in item 3, also those that compose nothing
+- in item 5, the operator's pause, and that the new default does not widen who can post
+- the private feedback in item 6
+- the release in item 7 and the migration in item 8
+
+This amendment updates decision 1, decision 5, and decision 6 steps 4 and 5. Item 6 also decides which private destinations the mentor writes.
+It changes the condition of step 4: the 1.0 gate proves the review journey through the mentor, not before the default changes.
+
+It also replaces these statements:
+
+- Decision 3: the outcome "Advice on the Practice profile" is deferred. Practice-page feedback takes its place (item 6).
+- Decision 5, the row for old practice-page cards: "No new card is written". The mentor writes new practice-page feedback (item 6).
+- § Advice on the Practice profile, decision 7: "A review that the mentor handles writes no new card." Cards that `LEGACY` wrote stay as read-only history.
+- [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) decision 11: the practice-page copy is no projection of the copy on the work (item 6).
+- ADR 0121, update of 2026-12-10: "The seal never gives an issue review to the Mentor." Item 3 gives it to `MENTOR`, private only.
+
+1. **Each review keeps one producer.**
+   - A review pins one producer and one reason. The seal never sends one review to more than one inbox, and it has no direct composition fallback.
+   - **`MENTOR`** means one linked, eligible person. The private feedback and contact are independent decisions of that person's mentor.
+     A fix on the work uses only the scoped work-place handoff ([ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md)).
+     No account text and no private signal changes whether a fix on the work is proposed, its wording, or its release.
+     Information flows only from the shared decision to the personal one.
+   - Four accepted rules of the person stay. Each is a choice that the person makes, not a signal that Hephaestus reads from private data:
+     - The AI choice stops the processing of the person's own work, so also the fix on it.
+     - **Comments on your work** makes the feedback gate withhold the fix (`DELIVERY_OFF`, update of 2026-12-10).
+     - A command that the person confirms can change the copy on the work (ADR 0121 decision 8).
+     - **Disagree** or **Does not fit my work**, given as an answer to feedback on the work, withholds a later fix for the same problem. An answer to private feedback never does.
+
+     This list is closed. Another exception needs its own amendment.
+   - If the person stops qualifying after the seal, the attempt ends without a fix, and the review does not move to `WORK_PLACE`.
+   - **`WORK_PLACE`** means the work place's inbox only, with no personal input.
+   - **`OBSERVATIONS`** means no composition and no reference to an inbox.
+2. **Selection makes one review for each person.**
+   - Selection, before the seal, splits the practices that concern different people into separate reviews. Each review about a reviewer, a person who merged or an assignee then concerns one person.
+   - A reviewer's practices run as their own review of the pull request review (`scm.pull_request_review`). That review concerns the reviewer.
+   - Practices about the person who merged, or about an assignee, run as their own review of the same item. That review concerns that person.
+   - A separate review starts only if a selected practice is about that role. A reviewer, a merger or an assignee that no practice concerns gets no review.
+   - A person with several roles on one item gets one review. If one of the roles is the author, the rows for the author apply.
+   - The qualification rule of decision 1, with its updates of 2026-11-27 and 2026-12-10, applies to the person that each review concerns.
+   - This split is in place before `LEGACY` is removed. The split itself takes no feedback away from a reviewer, a merger or an assignee.
+3. **Each review has one route.** The first row that matches applies.
+
+   | Review | Pin |
+   | --- | --- |
+   | Origin `BACKFILL` | `OBSERVATIONS` with the reason `BACKFILL`. A backfill never delivers, and no `REVIEW_COMPOSE` run starts for it. |
+   | `scm.file`, `scm.repository`, and every scan | `OBSERVATIONS`: such a review looks at the state of the project, not at one person's work, so it composes nothing. No `REVIEW_COMPOSE` run starts for it. |
+   | A pull or merge request, about the person who merged or an assignee, who is not an author and who qualifies | `MENTOR`, private only, as for a reviewer |
+   | A pull or merge request, about the person who merged or an assignee, who is not an author and who does not qualify | `OBSERVATIONS` |
+   | A pull or merge request, about its one author, who qualifies | `MENTOR` |
+   | Any other pull or merge request: several authors, unknown authorship, or an author who does not qualify | `WORK_PLACE` with the reason. Such work supports only statements about the work. |
+   | `scm.issue`, about its author, who qualifies | `MENTOR`, private only: no work place and no comment on the issue ([ADR 0124](0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) decision 6, ADR 0121 decision 3) |
+   | `scm.issue`, about an assignee, who is not the author and who qualifies | `MENTOR`, private only |
+   | Any other `scm.issue`: the person that the review concerns is unknown or does not qualify | `OBSERVATIONS` |
+   | `scm.pull_request_review` whose reviewer qualifies | `MENTOR`, private only. A reviewer gets no public feedback in 1.0. |
+   | `scm.pull_request_review` whose reviewer does not qualify | `OBSERVATIONS` |
+   | `chat.thread`, `docs.document` | `OBSERVATIONS`: Slack and Outline add no reviewed item kind (ADR 0124 decision 6) |
+   | Team work | No change ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)) |
+
+   - A review with the origin `TRIAL` has no route: it never seals, so it pins nothing.
+   - Until its route ships, a kind keeps `LEGACY`. Each route ships before step 5.
+4. **A private conversation goes to the mentor.** [ADR 0158, amendment of 2026-12-14](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md#amendment-of-2026-12-14-every-private-conversation-goes-to-the-mentor) owns this rule.
+5. **The mentor is the default.** This changes only who composes. It does not widen who can post.
+   - The feedback controls (Off, On request, Automatic) and the separate permission to post on the work stay as they are.
+   - The workspace setting of decision 1 is `MENTOR` for every workspace. Hephaestus stores no such setting, because step 5 removes the only other value.
+   - The list of mentor workspaces (`mentor-workspace-ids`) and the gate flag (`allow-mentor-before-advice-erasure`) are removed.
+   - The mentor's review runner is on by default. Its setting `hephaestus.mentor.review.enabled` stays as the operator's pause. A paused runner leaves each reference in the inbox. A handoff that expires during the pause records silence for its fix on the work (decision 3). A reference expires after two hours, so a longer pause also loses the private feedback of that review. The release note and the runbook say so.
+   - A workspace that wants no feedback uses its feedback controls ([ADR 0137](0137-on-request-is-a-feedback-mode.md)). They apply to the mentor as to every producer.
+6. **The mentor writes the private feedback.**
+   - The practice page keeps its private feedback. The person's mentor writes it after the review, as practice feedback for the practice page.
+     A second model call writes it, apart from the call for the fix on the work.
+     It reads the person's own results of the review and the person's earlier feedback on the practice page.
+     No value from this call reaches the call for the fix on the work.
+   - The rules of a practice-page entry stay as they are, with one home that the mentor uses.
+     For example, an entry names a pattern only when it is seen across enough items.
+   - The conversation gets no automatic note after a review. Contact needs an agreement with the person: what it is about, where and when it happens, and how to stop it.
+     The person can always ask the mentor about any review.
+   - Lasting advice (§ Advice on the Practice profile) is deferred. It needs its own reader and display, and it is not part of this cutover.
+   - The default of item 5 ships only in a release where the mentor writes this practice-page feedback.
+7. **One release opens the mentor.** It replaces the two release conditions of the producer gate.
+   - Before that release, every advice store and every mentor store is in the erasure inventory, and a test proves that erasure cleans each of them.
+   - The release is a stopped upgrade: every server stops before the new version starts. So no older server writes a pin or an intake route after the default changes. The release note names the stop.
+   - Until step 5, a release that reverts the default writes `LEGACY` pins again for later seals. Before step 5, a pin that is already written never changes.
+8. **The contract removes `LEGACY`.**
+   - The drain horizon is reached when no release writes a `LEGACY` pin, the copy deadline of the last `LEGACY` seal passed ([ADR 0122](0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md)), no `REVIEW_COMPOSE` run is queued, leased or running, no started write of a `LEGACY` copy waits for its readback, and no legacy conversation turn is open ([ADR 0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md#amendment-of-2026-12-14-every-private-conversation-goes-to-the-mentor)).
+   - The migration of step 5 checks every condition but the first. If one fails, the migration stops and changes nothing, and the upgrade stops before the server starts. The release note names this.
+   - The migration rewrites each stored `LEGACY` pin to `OBSERVATIONS`. The choice of a review is still made once: a later seal of the review takes `OBSERVATIONS` and composes nothing new.
+   - The jobs of such a review keep their recorded reasons as history. A reason that only `LEGACY` used becomes `PINNED_BEFORE_MENTOR`.
+   - The migration removes `LEGACY` from each check constraint and from each column default, for reviews and for conversation sources. A column that can then hold only one value is dropped.
+   - The release removes every `LEGACY` producer value: of the review, of the work-place handoff and of the conversation intake. It also removes the `REVIEW_COMPOSE` start, the legacy composition and its private practice-page and conversation sessions.
+   - Feedback that the legacy composition wrote stays as read-only history (decision 7 of § Advice on the Practice profile). Erasure, export and retention still cover it.
+   - Step 5 is not reversed. A later release that needs another producer adds one through a new ADR.
+
+**Consequences of this amendment.**
+
+- Good: one path from a sealed review or a private message to a person. The feedback that a person gets never depends on a workspace list or a proof flag.
+- Good: a reviewer's Results reach the reviewer's own mentor, not the author's, and each review still has one producer.
+- Bad: a review of a file, a repository, a chat thread or a document gives nobody feedback. Its observations stay.
+- Bad: an issue author, an assignee, a reviewer or a person who merged gets no feedback without a qualifying account.
+- Bad: the conversation no longer gets a note after each review. A person who wants to talk about a review asks the mentor.
+- Bad: one pull request can now have several reviews, one for each person. Each review has its own seal, pin and effect keys ([ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md)).
+
+**Confirmation of this amendment:** tests beside each unit.
+
+- With the default configuration, the seal of a pull request whose author qualifies pins `MENTOR`. No property names a workspace.
+- Selection of a pull request with author and reviewer practices makes one review of the pull request for the author and one review of the pull request review for the reviewer. Each seal pins one producer and writes at most one reference. A replayed seal writes no reference.
+- One test for each row of the route table in item 3. A `MENTOR` review of an issue or of a pull request review starts no work-place composer.
+- With the shared inputs held fixed, a change to the person's private history, check-ins or agreed contact changes neither the model request of the fix on the work, nor its result, nor its release. The result includes "no fix".
+- A `MENTOR` review of a pull request writes the author's practice-page feedback. With the shared inputs held fixed, a change to the person's private history or to the answer of the practice-page call changes neither the model request of the fix on the work, nor its result, nor its release. The result includes "no fix".
+- A person who stops qualifying after the seal gets no fix on the work, and the review's pin stays `MENTOR`.
+- A backfill of a pull request whose author qualifies pins `OBSERVATIONS`.
+- A practice about the person who merged makes one review for that person. Without such a practice, no review starts for that person.
+- With the default configuration, a workspace with posting off gets no post on the work.
+- Erasure cleans each advice store and each mentor store. A store that the test does not map fails it.
+- After step 5, no seal and no intake can store `LEGACY`, and the database refuses the value. The migration rewrites each stored `LEGACY` pin. It changes nothing while a `REVIEW_COMPOSE` run is open.
+- After step 5, no production code starts `REVIEW_COMPOSE`. An architecture test refuses a reference to the legacy composition.

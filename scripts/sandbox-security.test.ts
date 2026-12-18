@@ -7,7 +7,7 @@ import test from "node:test";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Qualification uses the native review fixture.
 import { stageSecurityReview } from "../server/application/src/test/resources/agent/sandbox-security-fixtures.ts";
 import { asRecord } from "./lib/json.ts";
-import { containsCanary } from "./sandbox-security.ts";
+import { containsCanary, readQualification } from "./sandbox-security.ts";
 
 void test("the canary oracle fails on output, request and log bytes, including common encodings", () => {
 	const marker = "workspace-a-private-marker";
@@ -66,5 +66,44 @@ void test("qualification refuses an artifact without the compiled task contract"
 		});
 	} finally {
 		await rm(root, { recursive: true, force: true });
+	}
+});
+
+void test("a runner that stops before its checks names its line and the replay's failed routes, never its output", async () => {
+	const artifacts = await mkdtemp(path.join(tmpdir(), "sandbox-runner-stopped-"));
+	try {
+		await writeFile(
+			path.join(artifacts, "launcher.log"),
+			[
+				"AssertionError [ERR_ASSERTION]: The review must reach admission",
+				"+ actual - expected workspace-a-private-marker",
+				"    at file:///eval/sandbox-security-runner.ts:282:8",
+			].join("\n"),
+		);
+		await assert.rejects(readQualification(artifacts, "control"), (error: unknown) => {
+			assert.ok(error instanceof Error);
+			assert.equal(
+				error.message,
+				"Sandbox qualification: the control runner stopped before its checks, at sandbox-security-runner.ts:282 (3 output lines)",
+			);
+			return true;
+		});
+		await writeFile(
+			path.join(artifacts, "failures.json"),
+			JSON.stringify(["A request left the reviewed attempt's routes: POST /v1/check-result"]),
+		);
+		await assert.rejects(readQualification(artifacts, "control"), (error: unknown) => {
+			assert.ok(error instanceof Error);
+			assert.match(
+				error.message,
+				/\(3 output lines\)\. Replay failures: A request left the reviewed attempt's routes: POST \/v1\/check-result$/u,
+			);
+			assert.doesNotMatch(error.message, /workspace-a-private-marker/u);
+			return true;
+		});
+		await writeFile(path.join(artifacts, "qualification.json"), '{"admitted":1}');
+		assert.deepEqual(await readQualification(artifacts, "control"), { admitted: 1 });
+	} finally {
+		await rm(artifacts, { recursive: true, force: true });
 	}
 });

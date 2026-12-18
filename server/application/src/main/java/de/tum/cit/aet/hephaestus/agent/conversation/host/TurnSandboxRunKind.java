@@ -123,11 +123,9 @@ public class TurnSandboxRunKind implements SandboxRunKind {
     /** The turn's system prompt, path, situation and model, as {@code GET …/context} answers it. */
     @Override
     public JsonNode context(SandboxRun run) {
-        return mapper.valueToTree(turns.read(
-                        run,
-                        contexts::context,
-                        contexts::bindSources,
-                        ConversationTurnContexts.Prepared::carriesRepository)
+        // A later turn can have a smaller audience. Bash can leave copies outside the folder, including in /tmp.
+        // Mark the sandbox before releasing any context so the next attempt starts with fresh volumes.
+        return mapper.valueToTree(turns.read(run, contexts::context, contexts::bindSources, prepared -> true)
                 .context());
     }
 

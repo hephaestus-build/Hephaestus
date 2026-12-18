@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationReadinessQuery;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,7 @@ class DefaultConversationReadinessQuery implements ConversationReadinessQuery {
                     && modelAssignmentRepository.findByWorkspaceIdWithModels(workspaceId).stream()
                             .filter(binding -> binding.getPurpose() == ModelPurpose.CONVERSATION)
                             .filter(WorkspaceModelAssignment::isEnabled)
+                            .filter(binding -> binding.getDataHandlingTier().isWithin(DataHandlingTier.CLOUD))
                             .anyMatch(llmModelResolver::isAvailable);
         } catch (RuntimeException exception) {
             log.debug(

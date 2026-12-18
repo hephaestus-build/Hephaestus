@@ -5,7 +5,7 @@ import type {
 	PracticeReviewSettings,
 } from "@/api/types.gen";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
-import type { FeedbackMode, FeedbackModeLevel } from "@/lib/practice-feedback-mode";
+import type { CountedFeedbackMode, FeedbackModeLevel } from "@/lib/practice-feedback-mode";
 
 export const UNASSIGNED_GROUP_KEY = "__unassigned__";
 
@@ -14,7 +14,7 @@ export interface FeedbackModeGroup {
 	/** Null for the practices that sit in no group; that bucket holds no feedback mode of its own. */
 	group: PracticeGroup | null;
 	name: string;
-	counts: Record<FeedbackMode, number>;
+	counts: Record<CountedFeedbackMode, number>;
 	overriddenCount: number;
 	practices: Practice[];
 	totalPractices: number;
@@ -100,15 +100,16 @@ function bucketOf(
 	};
 }
 
-function countByFeedbackMode(practices: readonly Practice[]): Record<FeedbackMode, number> {
-	const counts: Record<FeedbackMode, number> = {
+function countByFeedbackMode(practices: readonly Practice[]): Record<CountedFeedbackMode, number> {
+	const counts: Record<CountedFeedbackMode, number> = {
 		OFF: 0,
 		ON_REQUEST: 0,
-		APPROVE_FIRST: 0,
 		AUTOMATIC: 0,
 	};
 	for (const practice of practices) {
-		counts[practice.feedbackMode.effective] += 1;
+		const { effective } = practice.feedbackMode;
+		// Approve first ended: a stored practice in it counts as Automatic, as the server counts it.
+		counts[effective === "APPROVE_FIRST" ? "AUTOMATIC" : effective] += 1;
 	}
 	return counts;
 }

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandKind;
 import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -18,7 +19,6 @@ import org.jspecify.annotations.Nullable;
         oneOf = {
             FeedbackCardDTO.NoCopy.class,
             FeedbackCardDTO.Staged.class,
-            FeedbackCardDTO.ApprovalRequired.class,
             FeedbackCardDTO.WriteStarted.class,
             FeedbackCardDTO.Posted.class,
             FeedbackCardDTO.Withdrawn.class,
@@ -29,7 +29,6 @@ import org.jspecify.annotations.Nullable;
         discriminatorMapping = {
             @DiscriminatorMapping(value = "NONE", schema = FeedbackCardDTO.NoCopy.class),
             @DiscriminatorMapping(value = "STAGED", schema = FeedbackCardDTO.Staged.class),
-            @DiscriminatorMapping(value = "APPROVAL_REQUIRED", schema = FeedbackCardDTO.ApprovalRequired.class),
             @DiscriminatorMapping(value = "POSTING", schema = FeedbackCardDTO.WriteStarted.class),
             @DiscriminatorMapping(value = "READBACK_FAILED", schema = FeedbackCardDTO.WriteStarted.class),
             @DiscriminatorMapping(value = "POSTED", schema = FeedbackCardDTO.Posted.class),
@@ -42,17 +41,45 @@ public sealed interface FeedbackCardDTO {
 
     ItemRefDTO item();
 
+    String revision();
+
+    List<CardCommandKind> allowedCommands();
+
+    @Nullable
+    CardCommandDTO pendingCommand();
+
+    /** The same card with what the person can command on it now. */
+    FeedbackCardDTO withCommands(
+            String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand);
+
     /** The review put no copy on the work. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(name = "NoCopyCardDTO")
     record NoCopy(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "NONE")
             String copyState,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            ItemRefDTO item)
+            ItemRefDTO item,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Digest of every row the card read. A command names it.")
+            String revision,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            List<CardCommandKind> allowedCommands,
+
+            @Nullable CardCommandDTO pendingCommand)
             implements FeedbackCardDTO {
+        @Override
+        public NoCopy withCommands(
+                String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand) {
+            return new NoCopy(copyState, item, revision, List.copyOf(allowedCommands), pendingCommand);
+        }
+
         public NoCopy(ItemRefDTO item) {
-            this("NONE", item);
+            this("NONE", item, "", List.of(), null);
         }
     }
 
@@ -72,32 +99,40 @@ public sealed interface FeedbackCardDTO {
             CopyWordsDTO words,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            List<CardProblemDTO> problems)
-            implements FeedbackCardDTO {
-        public Staged(
-                ItemRefDTO item, @Nullable Instant deadlineAt, CopyWordsDTO words, List<CardProblemDTO> problems) {
-            this("STAGED", item, deadlineAt, words, List.copyOf(problems));
-        }
-    }
+            List<CardProblemDTO> problems,
 
-    /**
-     * A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
-     * admin has not yet decided, or decided, stays with the admins ({@code FeedbackState.VISIBLE_TO_DEVELOPER}).
-     */
-    @Schema(name = "ApprovalRequiredCardDTO")
-    record ApprovalRequired(
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "APPROVAL_REQUIRED")
-            String copyState,
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Digest of every row the card read. A command names it.")
+            String revision,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            ItemRefDTO item)
+            List<CardCommandKind> allowedCommands,
+
+            @Nullable CardCommandDTO pendingCommand)
             implements FeedbackCardDTO {
-        public ApprovalRequired(ItemRefDTO item) {
-            this("APPROVAL_REQUIRED", item);
+        @Override
+        public Staged withCommands(
+                String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand) {
+            return new Staged(
+                    copyState,
+                    item,
+                    deadlineAt,
+                    words,
+                    problems,
+                    revision,
+                    List.copyOf(allowedCommands),
+                    pendingCommand);
+        }
+
+        public Staged(
+                ItemRefDTO item, @Nullable Instant deadlineAt, CopyWordsDTO words, List<CardProblemDTO> problems) {
+            this("STAGED", item, deadlineAt, words, List.copyOf(problems), "", List.of(), null);
         }
     }
 
     /** A write started: it is still posting, or its send ended without proof that the copy is on the work. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(name = "WriteStartedCardDTO")
     record WriteStarted(
             @Schema(
@@ -109,10 +144,31 @@ public sealed interface FeedbackCardDTO {
             ItemRefDTO item,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            Instant startedAt)
-            implements FeedbackCardDTO {}
+            Instant startedAt,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Digest of every row the card read. A command names it.")
+            String revision,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            List<CardCommandKind> allowedCommands,
+
+            @Nullable CardCommandDTO pendingCommand)
+            implements FeedbackCardDTO {
+        @Override
+        public WriteStarted withCommands(
+                String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand) {
+            return new WriteStarted(copyState, item, startedAt, revision, List.copyOf(allowedCommands), pendingCommand);
+        }
+
+        public WriteStarted(String copyState, ItemRefDTO item, Instant startedAt) {
+            this(copyState, item, startedAt, "", List.of(), null);
+        }
+    }
 
     /** The copy is on the work. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(name = "PostedCardDTO")
     record Posted(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "POSTED")
@@ -128,15 +184,40 @@ public sealed interface FeedbackCardDTO {
             List<OwnFeedbackCopyRefDTO> copies,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            List<CardProblemDTO> problems)
+            List<CardProblemDTO> problems,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Digest of every row the card read. A command names it.")
+            String revision,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            List<CardCommandKind> allowedCommands,
+
+            @Nullable CardCommandDTO pendingCommand)
             implements FeedbackCardDTO {
+        @Override
+        public Posted withCommands(
+                String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand) {
+            return new Posted(
+                    copyState,
+                    item,
+                    postedAt,
+                    copies,
+                    problems,
+                    revision,
+                    List.copyOf(allowedCommands),
+                    pendingCommand);
+        }
+
         public Posted(
                 ItemRefDTO item, Instant postedAt, List<OwnFeedbackCopyRefDTO> copies, List<CardProblemDTO> problems) {
-            this("POSTED", item, postedAt, List.copyOf(copies), List.copyOf(problems));
+            this("POSTED", item, postedAt, List.copyOf(copies), List.copyOf(problems), "", List.of(), null);
         }
     }
 
     /** The person took the copy off the work, or withdrew it before it posted. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(name = "WithdrawnCardDTO")
     record Withdrawn(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "WITHDRAWN")
@@ -155,14 +236,39 @@ public sealed interface FeedbackCardDTO {
                     requiredMode = Schema.RequiredMode.REQUIRED,
                     description = "An open code",
                     allowableValues = "PERSON")
-            String withdrawnBy)
+            String withdrawnBy,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Digest of every row the card read. A command names it.")
+            String revision,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            List<CardCommandKind> allowedCommands,
+
+            @Nullable CardCommandDTO pendingCommand)
             implements FeedbackCardDTO {
+        @Override
+        public Withdrawn withCommands(
+                String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand) {
+            return new Withdrawn(
+                    copyState,
+                    item,
+                    words,
+                    withdrawnAt,
+                    withdrawnBy,
+                    revision,
+                    List.copyOf(allowedCommands),
+                    pendingCommand);
+        }
+
         public Withdrawn(ItemRefDTO item, CopyWordsDTO words, Instant withdrawnAt, String withdrawnBy) {
-            this("WITHDRAWN", item, words, withdrawnAt, withdrawnBy);
+            this("WITHDRAWN", item, words, withdrawnAt, withdrawnBy, "", List.of(), null);
         }
     }
 
     /** A composed copy whose first write did not start by its deadline; its words are kept. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(name = "DeadlinePassedCardDTO")
     record DeadlinePassed(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "DEADLINE_PASSED")
@@ -172,14 +278,31 @@ public sealed interface FeedbackCardDTO {
             ItemRefDTO item,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            CopyWordsDTO words)
+            CopyWordsDTO words,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Digest of every row the card read. A command names it.")
+            String revision,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            List<CardCommandKind> allowedCommands,
+
+            @Nullable CardCommandDTO pendingCommand)
             implements FeedbackCardDTO {
+        @Override
+        public DeadlinePassed withCommands(
+                String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand) {
+            return new DeadlinePassed(copyState, item, words, revision, List.copyOf(allowedCommands), pendingCommand);
+        }
+
         public DeadlinePassed(ItemRefDTO item, CopyWordsDTO words) {
-            this("DEADLINE_PASSED", item, words);
+            this("DEADLINE_PASSED", item, words, "", List.of(), null);
         }
     }
 
     /** The copy was not posted on the work. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(name = "WithheldCardDTO")
     record Withheld(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "WITHHELD")
@@ -191,10 +314,26 @@ public sealed interface FeedbackCardDTO {
             @Schema(
                     requiredMode = Schema.RequiredMode.REQUIRED,
                     description = "An open code: a stop reason that the person can act on, or DELIVERY_FAILED")
-            String reason)
+            String reason,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Digest of every row the card read. A command names it.")
+            String revision,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            List<CardCommandKind> allowedCommands,
+
+            @Nullable CardCommandDTO pendingCommand)
             implements FeedbackCardDTO {
+        @Override
+        public Withheld withCommands(
+                String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand) {
+            return new Withheld(copyState, item, reason, revision, List.copyOf(allowedCommands), pendingCommand);
+        }
+
         public Withheld(ItemRefDTO item, String reason) {
-            this("WITHHELD", item, reason);
+            this("WITHHELD", item, reason, "", List.of(), null);
         }
     }
 

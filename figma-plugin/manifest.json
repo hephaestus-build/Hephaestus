@@ -10,6 +10,6 @@
 	"networkAccess": {
 		"allowedDomains": ["https://hephaestus.build"],
 		"devAllowedDomains": ["https://staging.hephaestus.build"],
-		"reasoning": "The plugin connects to your Hephaestus account and checks which teams you can use."
+		"reasoning": "The plugin connects to your Hephaestus account. When you choose Get feedback, it sends the selection you previewed to your team and reads the team's feedback."
 	}
 }

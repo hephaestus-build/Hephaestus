@@ -33,10 +33,15 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 @Entity
+// An UPDATE names only the changed columns. Thus it names no unchanged key column, so the link trigger's BEFORE UPDATE
+// takes no FOR UPDATE lock that blocks foreign-key writes to this row (database-migration.mdx). A save also never
+// writes back a link that the erasure cleared after this row was read (#6188).
+@DynamicUpdate
 @Table(
         name = "issue",
         uniqueConstraints = {
@@ -86,6 +91,27 @@ public class Issue extends BaseGitServiceEntity {
     private @Nullable Instant closedAt;
 
     private @Nullable Integer commentsCount;
+
+    /** Null until GitLab reports a missing note or a whole read accounts for every note. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "discussion_unstored_notes", length = 16, insertable = false, updatable = false)
+    private @Nullable UnstoredNotes discussionUnstoredNotes;
+
+    public boolean hasUnstoredNotes() {
+        return discussionUnstoredNotes != null && discussionUnstoredNotes != UnstoredNotes.NONE;
+    }
+
+    public enum UnstoredNotes {
+        NONE,
+        INTERNAL,
+        REFUSED;
+
+        /** Failure to store a visible note takes precedence over a note hidden from feedback readers. */
+        public static UnstoredNotes observed(boolean internal, boolean refused) {
+            if (refused) return REFUSED;
+            return internal ? INTERNAL : NONE;
+        }
+    }
 
     /**
      * Timestamp of the last successful sync for this issue/PR and its associated data.

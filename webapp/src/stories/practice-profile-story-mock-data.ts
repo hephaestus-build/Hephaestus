@@ -444,7 +444,6 @@ const REVIEWING_CHANGES: ProfileChange[] = [
 export const READY_REVIEW_READINESS: MemberReviewReadiness = {
 	blocker: null,
 	events: ["scm.pull_request.opened", "scm.pull_request.ready"],
-	approvalBeforePosting: false,
 };
 
 export const SHARED_TRANSITION_OVERVIEW: PracticeProfileOverview = {

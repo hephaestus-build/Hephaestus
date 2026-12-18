@@ -98,7 +98,6 @@
           "couldNotDetermine": 1
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -226,7 +225,6 @@
           "couldNotDetermine": 1
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -384,7 +382,6 @@
           "couldNotDetermine": 1
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -517,7 +514,6 @@
           "couldNotDetermine": 1
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -656,7 +652,6 @@
           "couldNotDetermine": 0
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -755,7 +750,6 @@
           "couldNotDetermine": 0
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -868,7 +862,6 @@
           "couldNotDetermine": 0
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -972,7 +965,6 @@
           "couldNotDetermine": 0
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -1091,7 +1083,6 @@
           "couldNotDetermine": 0
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -1184,7 +1175,6 @@
           "couldNotDetermine": 0
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -1259,7 +1249,6 @@
         "practices": [],
         "results": null,
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -1323,7 +1312,6 @@
         "practices": [],
         "results": null,
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -1401,7 +1389,6 @@
         "practices": [],
         "results": null,
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -1454,7 +1441,6 @@
         "practices": [],
         "results": null,
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -1552,7 +1538,6 @@
           "couldNotDetermine": 0
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -1656,7 +1641,6 @@
           "couldNotDetermine": 0
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -1774,7 +1758,6 @@
           "couldNotDetermine": 0
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -1873,7 +1856,6 @@
           "couldNotDetermine": 0
         },
         "feedback": {
-          "awaitingApproval": 0,
           "ready": 0,
           "delivered": 0,
           "unconfirmed": 0,
@@ -1967,7 +1949,6 @@
             "capturedAt": "2026-12-01T09:00:00Z",
             "markedIncorrectAt": null,
             "acceptedAt": null,
-            "disagreedAt": null,
             "recordedAt": "2026-12-01T09:10:00Z"
           },
           "priorProblemId": "9a0b0000-0000-4000-8000-000000000053"

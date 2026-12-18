@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewCallRefusals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamReviewWork;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
@@ -25,7 +27,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -37,6 +43,8 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnAgentRuntime
 public class TeamSealHandler implements TeamReviewWork {
+    private static final Logger log = LoggerFactory.getLogger(TeamSealHandler.class);
+
     /** A reply that fails its check gets one more call; after the second the post stays silent (V25). */
     static final int CALLS = 2;
 
@@ -108,16 +116,25 @@ public class TeamSealHandler implements TeamReviewWork {
      * Calls the model at most {@link #CALLS} times. A reply that fails its check, or no reply, gets one more call
      * (V25). So does an accepted reply whose due revisits were missing or failed their own check (V53): the reply with
      * fewer refused revisits is posted, and a revisit refused in it stays silent, counted by its reason. A second call
-     * that fails without ending the attempt leaves the accepted reply to post: only its revisits are left out.
+     * that fails without ending the attempt leaves the accepted reply to post: only its revisits are left out. A reply
+     * that the output limit cut makes the next call lean: a reasoning model that spent the limit on its reasoning would
+     * spend it again on the same prompt. When the last call is cut too, the post stays silent as {@code OUTPUT_LIMIT}.
+     * A guidance entry that the check left out gets no other call: the post goes without it, counted by its reason.
      */
     private CommitResult post(TeamAttemptLease lease, FrozenRoute route, TeamSealRead.Packet packet) {
         var prompt = new TeamReviewPrompt(SYSTEM, packet.ready().payload(), TOOL, TOOL_DESCRIPTION, TOOL_PARAMETERS);
         Instant deadline = lease.leasedUntil();
         TeamSealReply.@Nullable Accepted best = null;
+        boolean cut = false;
+        // Why each reply was refused, in call order. A reply without the tool call has no reason: it is null here.
+        List<TeamSealReply.@Nullable Reason> refusedReplies = new ArrayList<>();
+        ReviewModelCalls.@Nullable Call last = null;
         for (int asked = 0; asked < CALLS; asked++) {
             var call = new ReviewModelCalls.Call(
-                    lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt);
+                    lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt, cut);
+            last = call;
             var answer = calls.ask(call);
+            cut = answer instanceof ReviewModelCalls.Answer.Cut;
             if (answer instanceof ReviewModelCalls.Answer.Refused refused) {
                 // The commit can wait past the lease for a member's row, so a final refusal renews it first.
                 // The refusal is counted before that, because a lease that already ended cannot be renewed.
@@ -134,31 +151,44 @@ public class TeamSealHandler implements TeamReviewWork {
             }
             if (!attempts.renew(lease, RENEWAL)) return new CommitResult.Lost();
             deadline = clock.instant().plus(RENEWAL);
-            if (answer instanceof ReviewModelCalls.Answer.Called(String arguments, String _)
-                    && TeamSealReply.check(
-                                    mapper, arguments, packet.packet(), packet.candidates(), packet.memberNames())
-                            instanceof TeamSealReply.Accepted accepted
-                    && (best == null || missed(accepted) < missed(best))) {
-                best = accepted;
+            var checked = answer instanceof ReviewModelCalls.Answer.Called(String arguments, String _)
+                    ? TeamSealReply.check(mapper, arguments, packet.packet(), packet.candidates(), packet.memberNames())
+                    : null;
+            if (checked instanceof TeamSealReply.Accepted accepted) {
+                if (best == null || missed(accepted) < missed(best)) best = accepted;
+            } else if (!cut) {
+                // A cut answer is no reply that the check refused: the output limit stopped it (OUTPUT_LIMIT).
+                var reason = checked instanceof TeamSealReply.Refused refused ? refused.reason() : null;
+                refusedReplies.add(reason);
+                counts.increment(refusedReply(reason));
             }
             if (best != null && missed(best) == 0) break;
         }
         if (best == null) {
-            return counted(
-                    ReviewOutcome.ANSWER_INVALID,
-                    attempts.commit(
-                            lease,
-                            new Outcome.Reviewed(new ReviewDecision(
-                                    null, ReviewOutcome.ANSWER_INVALID, null, ReviewOutcome.ANSWER_INVALID))));
+            var silent = cut ? ReviewOutcome.OUTPUT_LIMIT : ReviewOutcome.ANSWER_INVALID;
+            var committed = counted(
+                    silent,
+                    attempts.commit(lease, new Outcome.Reviewed(new ReviewDecision(null, silent, null, silent))));
+            if (silent == ReviewOutcome.ANSWER_INVALID && last != null && answered(committed)) {
+                refusedAll(last, refusedReplies);
+            }
+            return committed;
         }
         var post = TeamSealPost.of(lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), best);
         var committed = counted(
                 ReviewOutcome.WRITTEN,
-                attempts.commit(
-                        lease, new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post, best.guidance())));
+                commitStanding(
+                        attempts,
+                        lease,
+                        new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post, best.guidance())));
         if (answered(committed)) {
             for (var refused : best.refusedRevisits()) {
                 counts.increment(refusedRevisit(refused.reason()));
+            }
+            for (var change : best.guidance()) {
+                if (change instanceof TeamGuidanceChange.Invalid invalid) {
+                    counts.increment(invalidGuidance(invalid.reason()));
+                }
             }
         }
         return committed;
@@ -190,7 +220,44 @@ public class TeamSealHandler implements TeamReviewWork {
             case NOTHING_TO_SAY -> MentorCount.TEAM_POST_NOTHING_TO_SAY;
             case NOT_ENABLED -> MentorCount.TEAM_POST_NOT_ENABLED;
             case TOO_LARGE -> MentorCount.TEAM_POST_TOO_LARGE;
+            case OUTPUT_LIMIT -> MentorCount.TEAM_POST_OUTPUT_LIMIT;
             default -> throw new IllegalArgumentException("A team post has no outcome " + outcome.name());
+        };
+    }
+
+    /**
+     * Says why the committed post stays silent: the reason of each refused reply, and never its text, which no row keeps.
+     * A team that waits for its post then sees only that the mentor is not mentoring this review.
+     */
+    private static void refusedAll(ReviewModelCalls.Call call, List<TeamSealReply.@Nullable Reason> reasons) {
+        log.atWarn()
+                .addKeyValue("event.name", "mentor.review.team_reply_refused")
+                .addKeyValue("workspace.id", call.review().workspaceId())
+                .addKeyValue("review.id", call.review().reviewId())
+                .addKeyValue("mentor.attempt.id", call.attemptId())
+                .addKeyValue("mentor.attempt.epoch", call.leaseEpoch())
+                .addKeyValue(
+                        "mentor.reply.reasons",
+                        String.join(
+                                ",", reasons.stream().map(TeamSealHandler::name).toList()))
+                .log("The check refused every reply of the team mentor, so its post stays silent");
+    }
+
+    private static String name(TeamSealReply.@Nullable Reason reason) {
+        return reason == null ? "NO_CALL" : reason.name();
+    }
+
+    /** The series of a reply that the check refused, or of one that did not call the tool ({@code null}). */
+    private static MentorCount refusedReply(TeamSealReply.@Nullable Reason reason) {
+        if (reason == null) return MentorCount.TEAM_REPLY_REFUSED_NO_CALL;
+        return switch (reason) {
+            case MALFORMED -> MentorCount.TEAM_REPLY_REFUSED_MALFORMED;
+            case NO_CITATION -> MentorCount.TEAM_REPLY_REFUSED_NO_CITATION;
+            case UNKNOWN_CITATION -> MentorCount.TEAM_REPLY_REFUSED_UNKNOWN_CITATION;
+            case MEMBER_NAME -> MentorCount.TEAM_REPLY_REFUSED_MEMBER_NAME;
+            case GRADE_WORD -> MentorCount.TEAM_REPLY_REFUSED_GRADE_WORD;
+            case MISSING, LEFT_OUT, UNEARNED_CONCLUSION ->
+                throw new IllegalArgumentException("The check refuses no whole reply for " + reason.name());
         };
     }
 
@@ -207,8 +274,40 @@ public class TeamSealHandler implements TeamReviewWork {
         };
     }
 
+    private static MentorCount invalidGuidance(TeamGuidanceChange.Invalid.Reason reason) {
+        return switch (reason) {
+            case SHAPE -> MentorCount.TEAM_GUIDANCE_INVALID_SHAPE;
+            case UNKNOWN_VALUE -> MentorCount.TEAM_GUIDANCE_INVALID_UNKNOWN_VALUE;
+            case NOT_ASSESSED -> MentorCount.TEAM_GUIDANCE_INVALID_NOT_ASSESSED;
+            case DUPLICATE -> MentorCount.TEAM_GUIDANCE_INVALID_DUPLICATE;
+            case TEXT -> MentorCount.TEAM_GUIDANCE_INVALID_TEXT;
+            case SOURCES -> MentorCount.TEAM_GUIDANCE_INVALID_SOURCES;
+            case UNEARNED -> MentorCount.TEAM_GUIDANCE_INVALID_UNEARNED;
+            case NOTHING_TO_RETIRE -> MentorCount.TEAM_GUIDANCE_INVALID_NOTHING_TO_RETIRE;
+        };
+    }
+
     private static boolean answered(CommitResult committed) {
         return committed instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED;
+    }
+
+    /**
+     * Commits a post. A source of it that stopped standing after the commit's basis check rolls that commit back, the
+     * guidance that it wrote included. The attempt then ends with a changed basis, so a review's team gets the fixed
+     * line, and no later claim meets the same refusal.
+     */
+    static CommitResult commitStanding(MentorTeamAttempts attempts, TeamAttemptLease lease, Outcome outcome) {
+        try {
+            return attempts.commit(lease, outcome);
+        } catch (TeamPlacePosts.SourceNotStanding gone) {
+            log.atInfo()
+                    .addKeyValue("event.name", "mentor.review.team_source_gone")
+                    .addKeyValue("workspace.id", lease.team().workspaceId())
+                    .addKeyValue("mentor.attempt.id", lease.attemptId())
+                    .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
+                    .log("A source of the team's post stopped standing before its commit; the attempt ends");
+            return attempts.commit(lease, new Outcome.Failed(Refusal.BASIS_CHANGED));
+        }
     }
 
     /** The runner's refusal for a reason that the read's authority check found. */
@@ -224,7 +323,7 @@ public class TeamSealHandler implements TeamReviewWork {
      * A team review records its advice and its post; it has no work comment and no contact. The advice is {@code
      * NOT_RUN} here: a silent read made no model call, and the commit of a written post replaces it with what became of
      * the reply's guidance changes. Calls whose replies all failed their check record {@code ANSWER_INVALID} for both,
-     * since no guidance change could be read.
+     * since no guidance change could be read, or {@code OUTPUT_LIMIT} when the output limit cut the last one.
      */
     private static ReviewDecision decision(ReviewOutcome post) {
         return new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, post);

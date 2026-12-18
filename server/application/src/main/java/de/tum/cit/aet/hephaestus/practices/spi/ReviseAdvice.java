@@ -7,7 +7,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * A new advice revision from one sealed review. {@code citations} are what the text relies on, at least one of this
  * practice; {@code otherObservations} are the rest of what the model saw. {@code seenVersion} is the version that
- * {@link PracticeAdviceReads#prior} returned, null when there was no entry.
+ * {@link PracticeAdviceReads#prior} returned, null when there was no entry. The text quotes only the observations of
+ * these two lists: a person's erasure removes the advice text together with the results that are its sources.
  */
 public record ReviseAdvice(
         long workspaceId,

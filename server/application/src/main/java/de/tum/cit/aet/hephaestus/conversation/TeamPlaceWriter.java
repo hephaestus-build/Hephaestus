@@ -25,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +35,9 @@ import tools.jackson.databind.ObjectMapper;
  * The one writer of Hephaestus's messages in team threads. The order of its locks: the team, the versions and then the
  * results among the sources, and the thread; with a message among the sources, the team redaction lock in shared mode
  * after the thread. It writes nothing that the database would refuse from a plain statement, and it hides no refusal.
+ * A source that does not stand ends the post with {@link TeamPlacePosts.SourceNotStanding}: the writer checks every
+ * source by the database's own rule before the message, and a change that commits after that check meets the same rule
+ * at the source's insert.
  */
 @Component
 @ConditionalOnServerRole
@@ -42,6 +46,9 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
 
     /** How long {@code tryPost} waits where the database can skip no row, such as at a thread that another creates. */
     private static final String TRY_LOCK_TIMEOUT = "200ms";
+
+    /** The message of {@code admit_team_message_source()} for a target that does not stand. */
+    private static final String NOT_STANDING = "a source names a standing target of the team of its message";
 
     private final TeamPlaceRepository store;
     private final ProjectTeams teams;
@@ -158,6 +165,13 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         if (!ids(post, TeamMessageSourceKind.MESSAGE).isEmpty()) {
             redaction.share(TeamRedactionLock.Taker.TEAM_MESSAGE_WRITER);
         }
+        String sources = mapper.writeValueAsString(rows(post.sources()));
+        if (!post.sources().isEmpty()) {
+            var gone = store.findNotStanding(post.workspaceId(), post.teamId(), sources);
+            if (!gone.isEmpty()) {
+                throw new TeamPlacePosts.SourceNotStanding("Sources of kinds " + gone + " do not stand", null);
+            }
+        }
         UUID id = UUID.randomUUID();
         long seq = take(post.workspaceId(), thread);
         var composed = post.content() instanceof TeamPost.Composed content ? content : null;
@@ -184,7 +198,14 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
                         ? null
                         : mapper.writeValueAsString(composed.revisits())));
         if (!post.sources().isEmpty()) {
-            store.insertSources(post.workspaceId(), post.teamId(), id, mapper.writeValueAsString(rows(post.sources())));
+            try {
+                store.insertSources(post.workspaceId(), post.teamId(), id, sources);
+            } catch (DataIntegrityViolationException refused) {
+                if (isNotStanding(refused)) {
+                    throw new TeamPlacePosts.SourceNotStanding("A source stopped standing before its insert", refused);
+                }
+                throw refused;
+            }
         }
         return new TeamPostResult.Written(id, thread, seq);
     }
@@ -251,6 +272,13 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         if (!"read committed".equals(store.findIsolation())) {
             throw new IllegalStateException("A post to a team thread requires READ COMMITTED");
         }
+    }
+
+    /** Only the admission trigger's refusal of a target that does not stand, not any other check of the insert. */
+    private static boolean isNotStanding(DataIntegrityViolationException failure) {
+        if (!(NestedExceptionUtils.getMostSpecificCause(failure) instanceof SQLException cause)) return false;
+        @Nullable String message = cause.getMessage();
+        return "23514".equals(cause.getSQLState()) && message != null && message.contains(NOT_STANDING);
     }
 
     private static boolean isLockTimeout(DataAccessException failure) {

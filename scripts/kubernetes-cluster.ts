@@ -286,6 +286,11 @@ async function kubectl(args: string[], input?: string, signal?: AbortSignal): Pr
 	});
 }
 
+async function kubectlSucceeds(args: string[]): Promise<boolean> {
+	const [command, ...prefix] = kubectlCommand;
+	return succeeds(command, [...prefix, ...args]);
+}
+
 /** Applies a manifest from standard input, so that no generated value appears in an argument list. */
 async function apply(manifest: unknown): Promise<void> {
 	await kubectl(
@@ -476,16 +481,39 @@ export async function lostCa(work: string): Promise<boolean> {
 	return !hasCa && Object.keys(await secretData(`${RELEASE}-postgresql-tls`, NAMESPACE)).length > 0;
 }
 
-/** Installs the pinned Gateway API definitions on a cluster that has none; a cluster's own stay as they are. */
-async function gatewayApi(work: string): Promise<void> {
-	const installed = await output("kubectl", ["get", "crd", "-o", "name"]);
-	if (
-		installed
-			.split("\n")
-			.includes(
-				"customresourcedefinition.apiextensions.k8s.io/httproutes.gateway.networking.k8s.io",
-			)
-	) {
+const HTTPROUTES =
+	"customresourcedefinition.apiextensions.k8s.io/httproutes.gateway.networking.k8s.io";
+
+/**
+ * Installs the pinned Gateway API definitions on a cluster that has none; a cluster's own stay as they are.
+ *
+ * k3s installs them through its bundled HelmChart `kube-system/gateway-api-crd`. Its Job can finish
+ * between a check for the definitions and an apply of ours. Helm's field manager then owns them, and
+ * the server-side apply fails with a conflict. So on k3s this waits for them and applies nothing.
+ * The server version tells k3s apart from the moment the API answers; the HelmChart object comes later,
+ * so a check for it can still race.
+ */
+export async function gatewayApi(work: string, pause = 10_000): Promise<void> {
+	const { gitVersion } = asRecord(
+		parseJson(await kubectl(["get", "--raw", "/version"])),
+		"Kubernetes server version",
+	);
+	if (asString(gitVersion, "Kubernetes server version").includes("+k3s")) {
+		// `kubectl wait` fails at once while the definition does not exist yet, so a loop waits for it.
+		for (let attempt = 1; attempt <= 30; attempt += 1) {
+			if (
+				await kubectlSucceeds(["wait", "--for=condition=Established", HTTPROUTES, "--timeout=1s"])
+			) {
+				return;
+			}
+			await sleep(pause);
+		}
+		throw new Error(
+			"k3s installed no Gateway API definitions in 5 minutes. See kubectl -n kube-system get helmchart gateway-api-crd and the Job it names",
+		);
+	}
+	const installed = await kubectl(["get", "crd", "-o", "name"]);
+	if (installed.split("\n").includes(HTTPROUTES)) {
 		return;
 	}
 	const { bytes: body } = await resolveCiTool(await ciToolPin("gateway-api"));
@@ -788,8 +816,7 @@ const GATEWAY_TLS = "gateway-tls";
 export async function prepare(options: PrepareOptions): Promise<{ rotated: boolean }> {
 	await mkdir(options.work, { recursive: true, mode: 0o700 });
 	await chmod(options.work, 0o700);
-	// k3s installs the Gateway API definitions with Traefik, through a Helm chart that cannot adopt
-	// definitions that someone else installed first. `gateway` waits for them.
+	// With a Gateway of its own, the cluster brings the definitions, and `gateway` waits for them.
 	if (options.gateway === undefined) {
 		await gatewayApi(options.work);
 	}
@@ -2151,6 +2178,14 @@ async function sandboxClaimIdentity(name: string, sandboxId: string): Promise<st
 		"sandbox Pod",
 	);
 	const podMetadata = asRecord(pod.metadata, "sandbox Pod metadata");
+	const owner = asArray(podMetadata.ownerReferences, "sandbox Pod owners")
+		.map((reference) => asRecord(reference, "Pod owner"))
+		.find((reference) => reference.kind === "Sandbox" && reference.controller === true);
+	assert.equal(
+		asRecord(podMetadata.labels, "sandbox Pod labels")["agents.x-k8s.io/sandbox-uid"],
+		asString(owner?.uid, "owning Sandbox UID"),
+		"the controller must label the Pod with the UID used for Service routing",
+	);
 	return `${asString(metadata.uid, "claim uid")}/${asString(podMetadata.uid, "sandbox Pod uid")}`;
 }
 
@@ -3447,24 +3482,29 @@ export async function turnRoll(
 				),
 			);
 			report(outcomeChecks(outcome));
-			// The conversation sandbox stays warm for the next TURN; its idle rule, not turn completion, reaps it.
-			const ended = await state();
-			report([
-				{
-					claim: "the completed turn kept its conversation sandbox",
-					failure:
-						ended.sandboxId === sandboxId && ended.claim === claim
-							? undefined
-							: "the sandbox row is gone or was replaced",
-				},
-				{
-					claim: "the completed turn kept its physical claim",
-					failure:
-						(await sandboxClaimIdentity(claim, sandboxId)) === claimUid
-							? undefined
-							: "the claim is gone or was replaced",
-				},
-			]);
+			// A conversation can switch surfaces. Even a turn that only ran bash can leave files outside its folder.
+			await until(
+				"the app turn's sandbox was not retired before the Slack turn",
+				5,
+				state,
+				(ended) => ended.sandboxId !== sandboxId && ended.claim !== claim,
+			);
+			await until(
+				"the app turn's physical sandbox claim was not deleted",
+				5,
+				async () =>
+					kubectl([
+						"-n",
+						SANDBOXES,
+						"get",
+						"sandboxclaim",
+						claim,
+						"--ignore-not-found",
+						"-o",
+						"name",
+					]),
+				(name) => name.trim() === "",
+			);
 			await slackTurn(base, token, slackSigningSecret);
 		},
 	);

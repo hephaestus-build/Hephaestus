@@ -167,7 +167,7 @@ The CSRF filter refused the request before the endpoint ran. The web app does no
 
 ### feedback-withheld
 
-The publication context does not permit approval. `withholdingReason` names the reason and `state` the feedback state.
+The publication context does not permit approval. `withholdingReason` names the reason as staff read it and `state` the feedback state.
 
 ### grant-invalid
 
@@ -244,6 +244,16 @@ The check-in's state refused the change, and nothing changed. The `label` code n
 
 The account has not completed the current transparency notice, so the route is closed. The answer is 428.
 Show the notice, then send the request again. Pairing, refresh and logout of an editor host are not gated.
+
+### card-command-rejected
+
+The card of a practice-page feedback refused a command, and nothing changed. The `label` code names the reason:
+
+- `card-command.rejected.stale-revision`: the request names an earlier revision of the card.
+- `card-command.rejected.not-allowed-now`: the card does not allow the command now. This includes a second command while one is pending.
+- `card-command.rejected.not-yet-available`: the command is not available yet.
+- `card-command.rejected.operation-id-reused`: another command already has this operation ID.
+- `card-command.person-erased`: the person's data was erased.
 
 ### oauth-callback-failed
 

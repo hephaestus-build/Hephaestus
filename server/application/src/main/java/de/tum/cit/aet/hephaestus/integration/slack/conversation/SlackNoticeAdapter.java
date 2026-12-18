@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 import com.slack.api.model.block.LayoutBlock;
 import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.core.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.slack.onboarding.SlackOnboardingService;
@@ -44,6 +46,19 @@ class SlackNoticeAdapter implements ActionAdapter {
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body) {
         posts.requireWriteAllowed();
         return true;
+    }
+
+    @Override
+    public CheckResult check(ActionCheck check) {
+        var recipient = check.nativeRecipient();
+        String team = recipient == null ? null : recipient.teamId();
+        if (team == null) return new CheckResult.Unknown();
+        var notice = mapper.treeToValue(check.payload(), SlackNotice.class);
+        return posts.checkHistory(
+                check,
+                team,
+                new SlackPostAdapter.Destination(notice.channelId(), notice.threadTs(), notice.messageTs(), null),
+                message -> SlackConversationPosts.isNoticeOf(message, check.deliveryKey()));
     }
 
     @Override

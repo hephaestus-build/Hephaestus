@@ -235,7 +235,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThat(completed.keySet()).containsExactlyInAnyOrderElementsOf(exportedStores);
         assertThat(receipt.getScopeJson()).isNull();
         assertThat(receipt.getSelectionsJson()).isNull();
-        assertThat(users.findById(user.getId()).orElseThrow().getLogin()).startsWith("erased-");
+        assertThat(users.findById(user.getId()).orElseThrow().getLogin()).startsWith("erased:");
         personData.requestErasure(snapshot.request().getId(), administratorId, true, false);
         personData.run(snapshot.request().getId());
         assertThat(personData.get(snapshot.request().getId()).request().getCompletedJson())
@@ -465,7 +465,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         personData.run(request.request().getId());
         assertThat(personData.get(request.request().getId()).request().getState())
                 .isEqualTo(State.COMPLETE);
-        assertThat(users.findById(other.getId()).orElseThrow().getLogin()).doesNotStartWith("erased-");
+        assertThat(users.findById(other.getId()).orElseThrow().getLogin()).doesNotStartWith("erased:");
         jdbc.update("DELETE FROM commit_pull_request WHERE commit_id=?", 995206L);
         jdbc.update("DELETE FROM git_commit WHERE id=?", 995206L);
         jdbc.update("DELETE FROM issue_assignee WHERE issue_id=?", 995202L);

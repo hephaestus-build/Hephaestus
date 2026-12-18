@@ -54,6 +54,10 @@ public class SlackCredentialProvider implements ApiCredentialProvider {
         return credentialReader.findActiveSlackBot(workspaceId, connectionId, teamId);
     }
 
+    public Optional<CredentialReader.BoundBot> resolveRestoreTeam(long workspaceId, String teamId) {
+        return credentialReader.findActiveSlackBot(workspaceId, teamId);
+    }
+
     /** Resolve the active installation and its reply eligibility in one snapshot before any Slack call. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<BearerToken> resolveActiveTeam(long workspaceId, String teamId, BooleanSupplier eligible) {

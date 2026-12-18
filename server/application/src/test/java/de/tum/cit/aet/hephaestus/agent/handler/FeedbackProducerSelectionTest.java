@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.agent.handler;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -50,6 +52,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 
 /** The selector's decision table (RV1-DESIGN.md S1, S2, S7, S8, S8c, S9 to S12) with the pin and the intake mocked. */
@@ -72,6 +75,7 @@ class FeedbackProducerSelectionTest {
     private final TeamFeedbackPort teamFeedback = mock(TeamFeedbackPort.class);
     private final TeamAiPermission teamAi = mock(TeamAiPermission.class);
     private final TeamResults teamResults = mock(TeamResults.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
 
     @BeforeEach
@@ -236,6 +240,44 @@ class FeedbackProducerSelectionTest {
                         && review.jobId().equals(job.getId())
                         && review.admissionDigest().equals("d")));
         verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.MENTOR);
+    }
+
+    @Test
+    void shouldAnnounceEachSealOnceWithItsProducerAndReasonAndTheIdsOfItsReviewOnly() {
+        assigned(assignment(AUTHOR, AboutRole.AUTHOR));
+
+        choose(review(PULL_REQUEST, ReviewOrigin.REQUEST));
+
+        assertThat(announced())
+                .singleElement()
+                .isEqualTo(new ReviewProducerChosen(
+                        job.getId(),
+                        job.getReviewId(),
+                        job.getWorkspaceId(),
+                        FeedbackProducer.MENTOR,
+                        FeedbackProducerReason.OWNER_BOUND));
+    }
+
+    @Test
+    void shouldAnnounceALaterSealOfAPinnedReviewAndAnEndedVersionByTheProducerThatTheyTake() {
+        when(pins.pinned(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(FeedbackProducer.MENTOR));
+
+        choose(review(PULL_REQUEST, ReviewOrigin.REQUEST));
+        selection(properties).observationsOnly(job, TeamHold.NONE);
+
+        assertThat(announced())
+                .extracting(ReviewProducerChosen::producer, ReviewProducerChosen::reason)
+                .containsExactly(
+                        tuple(FeedbackProducer.MENTOR, FeedbackProducerReason.INHERITED),
+                        tuple(FeedbackProducer.MENTOR, FeedbackProducerReason.INHERITED));
+
+        when(pins.pinned(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.empty());
+        selection(properties).observationsOnly(job, TeamHold.NONE);
+
+        assertThat(announced())
+                .last()
+                .extracting(ReviewProducerChosen::producer, ReviewProducerChosen::reason)
+                .containsExactly(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.TEAM_MENTORING_OFF);
     }
 
     @Test
@@ -488,6 +530,15 @@ class FeedbackProducerSelectionTest {
         when(workspaces.holdActive(job.getWorkspaceId())).thenReturn(activeWorkspace);
     }
 
+    private List<ReviewProducerChosen> announced() {
+        var captor = ArgumentCaptor.forClass(Object.class);
+        verify(events, atLeast(0)).publishEvent(captor.capture());
+        return captor.getAllValues().stream()
+                .filter(ReviewProducerChosen.class::isInstance)
+                .map(ReviewProducerChosen.class::cast)
+                .toList();
+    }
+
     private FeedbackProducerSelection.Choice choose(ReviewSnapshot review) {
         return selection(properties).choose(job, review, "d", TeamHold.NONE);
     }
@@ -498,7 +549,7 @@ class FeedbackProducerSelectionTest {
                 pins,
                 assignments,
                 intake,
-                mock(ApplicationEventPublisher.class),
+                events,
                 reviews,
                 workspaces,
                 teamItems,

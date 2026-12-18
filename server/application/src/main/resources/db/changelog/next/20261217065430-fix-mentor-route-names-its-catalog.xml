@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797418730000-1" author="hephaestus">
+        <comment>A mentor attempt's frozen route names the catalog that numbers its model and connection: the instance's or the workspace's own. The two catalogs number their rows apart, so model and connection ids alone can match a model of the other catalog. The column is added without a default and without a check, so the table is neither rewritten nor read under the lock.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_attempt
+    ADD COLUMN route_model_catalog VARCHAR(16);
+        ]]></sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.mentor_attempt DROP COLUMN route_model_catalog</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797418730000-2" author="hephaestus">
+        <comment>Missing values: every attempt that froze a route gets its catalog. The personal purse pays only for an instance model. A workspace route names a workspace model when the workspace has a model with these ids on this connection; otherwise it names an instance model. If both catalogs hold a match, the rows cannot tell them apart, and the workspace's wins. Only an attempt that froze its route before this change can get a wrong catalog; its route then matches the other catalog's model with these ids, which the ids alone also matched before.</comment>
+        <sql splitStatements="false"><![CDATA[
+UPDATE public.mentor_attempt SET route_model_catalog = 'INSTANCE'
+ WHERE route_payer = 'PERSONAL_PURSE' AND route_model_catalog IS NULL;
+UPDATE public.mentor_attempt a
+   SET route_model_catalog = CASE WHEN EXISTS (
+           SELECT 1 FROM public.workspace_llm_model m
+            WHERE m.id = a.route_model_id AND m.workspace_id = a.route_workspace_id
+              AND m.connection_id = a.route_connection_id) THEN 'WORKSPACE' ELSE 'INSTANCE' END
+ WHERE a.route_payer = 'WORKSPACE' AND a.route_model_catalog IS NULL;
+        ]]></sql>
+        <rollback>
+            <sql>UPDATE public.mentor_attempt SET route_model_catalog = NULL WHERE route_model_catalog IS NOT NULL</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797418730000-3" author="hephaestus">
+        <comment>A catalog is the instance's or the workspace's, a frozen route always names its catalog, and the personal purse names the instance's. NOT VALID adds the checks without a table scan, so the table is locked only for a moment.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_attempt
+    ADD CONSTRAINT ck_mentor_attempt_route_model_catalog
+        CHECK (route_model_catalog IN ('INSTANCE', 'WORKSPACE')) NOT VALID,
+    ADD CONSTRAINT ck_mentor_attempt_route_model_catalog_set
+        CHECK ((route_payer IS NULL) = (route_model_catalog IS NULL)) NOT VALID,
+    ADD CONSTRAINT ck_mentor_attempt_route_purse_catalog
+        CHECK (route_payer IS DISTINCT FROM 'PERSONAL_PURSE' OR route_model_catalog = 'INSTANCE') NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.mentor_attempt DROP CONSTRAINT ck_mentor_attempt_route_purse_catalog, DROP CONSTRAINT ck_mentor_attempt_route_model_catalog_set, DROP CONSTRAINT ck_mentor_attempt_route_model_catalog</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797418730000-4" author="hephaestus">
+        <comment>Validating a check reads every row without blocking reads or writes, and validating a valid check again does nothing.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.mentor_attempt VALIDATE CONSTRAINT ck_mentor_attempt_route_model_catalog</sql>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.mentor_attempt VALIDATE CONSTRAINT ck_mentor_attempt_route_model_catalog_set</sql>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.mentor_attempt VALIDATE CONSTRAINT ck_mentor_attempt_route_purse_catalog</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not drop. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

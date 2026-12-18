@@ -7,9 +7,12 @@
  *
  * Each story loads in a new document, with reduced motion as in the story tests, at its own viewport
  * (the `viewport` global, or the `defaultViewport` parameter), else at 1440 × 900, the width
- * Chromatic captures. A story that fails once fails the check: an intermittent failure is a defect
- * this check exists to catch. Each failure opens once more on its own, only to label it intermittent
- * or consistent in the report.
+ * Chromatic captures. Each story that fails opens once more after the others, alone, in a new
+ * browser context. A play or render that throws fails the check even if it then passes: an
+ * intermittent play is a defect this check exists to catch. A load failure fails the check only when
+ * it fails again: a timeout, a module the page could not fetch, or a frame Storybook reports missing
+ * with no other error in the console. These can come from a loaded host. The report shows both
+ * attempts.
  *
  * Run it in the pinned browser image: `node scripts/ci-browser.ts node scripts/check-story-plays.ts …`.
  */
@@ -23,6 +26,7 @@ import {
 	type Browser,
 	type BrowserContext,
 	chromium,
+	type ConsoleMessage,
 	type Page,
 	type Request,
 	type Response,
@@ -50,6 +54,8 @@ export interface Result {
 	size: Size;
 	outcome: Outcome;
 	detail: string;
+	/** Whether the story failed to load, which a second attempt may clear. */
+	loadFailure: boolean;
 }
 
 /** What the page reports about the story it rendered, to choose its viewport. */
@@ -84,20 +90,64 @@ export function viewportSize({ key, options }: ViewportRequest): Size | undefine
 	return { width, height };
 }
 
+/**
+ * A browser's whole message for a module that the page could not fetch, as an error's message or as
+ * the console logs it: Chromium's and Firefox's end in the module's URL, WebKit's is one sentence.
+ * Anchored at both ends, so a render error that only contains such a message does not match.
+ */
+const MODULE_FETCH =
+	/^(?:TypeError: )?(?:(?:Failed to fetch|error loading) dynamically imported module: https?:\/\/\S+|Importing a module script failed\.)$/u;
+
+/** The console's line for a request that failed, which a failed module fetch also logs. */
+const resourceFailed = (text: string) => text.startsWith("Failed to load resource: ");
+
+/**
+ * Whether a story failed to load, from the whole message and not from the shortened report. Storybook
+ * also reports a story missing when its module throws while it loads, so a missing frame counts only
+ * when the console showed no other error.
+ */
+export const isLoadFailure = (outcome: Outcome, message: string) =>
+	outcome === "timeout" ||
+	((outcome === "missing" || outcome === "render-failed") && MODULE_FETCH.test(message)) ||
+	(outcome === "missing" && message === "");
+
+/**
+ * Why Storybook reported a story missing. Its event carries no error, but it logs the error it caught
+ * first. Any error other than a failed fetch is the reason, so a fetch error cannot hide an exception.
+ */
+export function missingReason(consoleErrors: readonly string[]): string {
+	const errors = consoleErrors.filter((text) => text.trim() !== "");
+	const other = errors.find((text) => !MODULE_FETCH.test(text) && !resourceFailed(text));
+	return other ?? errors.find((text) => MODULE_FETCH.test(text)) ?? "";
+}
+
 export interface Failure extends Result {
 	/** Whether it failed again when it opened on its own. */
 	repeat: "consistent" | "intermittent";
+	/** The second attempt, when the story opened again. */
+	again: Result | undefined;
+	/** Whether the failure fails the check. */
+	blocking: boolean;
 }
 
-/** Every story that failed. The rerun only labels a failure intermittent or consistent. */
+/**
+ * Every story that failed. A load failure that passes when it opens again does not fail the check;
+ * every other failure does.
+ */
 export function failures(firstPass: readonly Result[], rerun: readonly Result[]): Failure[] {
-	const again = new Map(rerun.map((result) => [result.id, result.outcome]));
+	const again = new Map(rerun.map((result) => [result.id, result]));
 	return firstPass
 		.filter((result) => result.outcome !== "passed")
-		.map((result): Failure => ({
-			...result,
-			repeat: again.get(result.id) === "passed" ? "intermittent" : "consistent",
-		}));
+		.map((result): Failure => {
+			const second = again.get(result.id);
+			const passedAgain = second?.outcome === "passed";
+			return {
+				...result,
+				repeat: passedAgain ? "intermittent" : "consistent",
+				again: second,
+				blocking: !(passedAgain && result.loadFailure),
+			};
+		});
 }
 
 /** The stories of shard `i/n` (1-based), so that n jobs check the catalog between them. */
@@ -223,6 +273,19 @@ export interface Resolution {
 	detail: string;
 }
 
+/** The most telling failure event, with the outcome it means. */
+function failureOf(
+	events: readonly LifecycleEvent[],
+): { event: LifecycleEvent; outcome: FailureOutcome } | undefined {
+	for (const [type, outcome] of FAILURE_EVENTS) {
+		const event = events.find((each) => each.type === type);
+		if (event !== undefined) {
+			return { event, outcome };
+		}
+	}
+	return undefined;
+}
+
 /**
  * What the events decide about story `id`, or `undefined` while they decide nothing yet. Any failure
  * event outranks a pass. A story passes once Storybook has announced both its render and its finish,
@@ -233,14 +296,13 @@ export function resolveOutcome(
 	events: readonly LifecycleEvent[],
 	id: string,
 ): Resolution | undefined {
-	for (const [type, outcome] of FAILURE_EVENTS) {
-		const failure = events.find((event) => event.type === type);
-		if (failure !== undefined) {
-			return {
-				outcome,
-				detail: failure.message === undefined ? type : `${type}: ${failure.message}`,
-			};
-		}
+	const failure = failureOf(events);
+	if (failure !== undefined) {
+		const { type, message } = failure.event;
+		return {
+			outcome: failure.outcome,
+			detail: message === undefined ? type : `${type}: ${message}`,
+		};
 	}
 	const announced = (type: string) =>
 		events.some((event) => event.type === type && event.storyId === id);
@@ -394,7 +456,7 @@ export function listenToStorybook(names: readonly string[]) {
 }
 
 /** Reads the viewport the rendered story asks for. Runs in the page. */
-function requestedViewport(): ViewportRequest {
+export function requestedViewport(): ViewportRequest {
 	// The page runs this function on its own, without the module around it.
 	// oxlint-disable-next-line unicorn/consistent-function-scoping
 	const read = (value: unknown, key: string): unknown =>
@@ -420,6 +482,8 @@ export interface FramePage {
 	clearStorage: () => Promise<void>;
 	/** Reports the first failed request of the page, as text, until the returned function stops it. */
 	watchRequests: (onFailure: (request: string) => void) => () => void;
+	/** Reports each error the page logs, until the returned function stops it. */
+	watchConsole: (onError: (text: string) => void) => () => void;
 }
 
 /** A browser context with one page per viewport size. */
@@ -462,6 +526,17 @@ function pageOf(page: Page): FramePage {
 			return () => {
 				page.off("response", onResponse);
 				page.off("requestfailed", onRequestFailed);
+			};
+		},
+		watchConsole: (onError) => {
+			const onMessage = (message: ConsoleMessage) => {
+				if (message.type() === "error") {
+					onError(message.text());
+				}
+			};
+			page.on("console", onMessage);
+			return () => {
+				page.off("console", onMessage);
 			};
 		},
 	};
@@ -570,35 +645,82 @@ export async function settleStory(
 	return { ...waited, request };
 }
 
+/**
+ * Loads the story's document and settles the story. A document that does not load fails only this
+ * story. A failure that its frame already recorded outranks the load error, so that a slow document
+ * cannot hide a play that threw. The page may hold a half-loaded document or a crash, so the caller
+ * retires its context.
+ */
+async function loadStory(
+	page: FramePage,
+	url: string,
+	id: string,
+	budgets: Budgets,
+): Promise<Settled> {
+	try {
+		await page.open(url);
+	} catch (error) {
+		const recorded = await within(
+			page.events().catch(() => []),
+			budgets.callMs,
+		);
+		const events = recorded === TIMED_OUT ? [] : recorded;
+		const resolution = resolveOutcome(events, id);
+		const loadError: Resolution = {
+			outcome:
+				error instanceof Error && error.name === "TimeoutError" ? "timeout" : "render-failed",
+			detail: error instanceof Error ? error.message : String(error),
+		};
+		return {
+			...(resolution === undefined || resolution.outcome === "passed" ? loadError : resolution),
+			events,
+			request: { key: undefined, options: undefined },
+			responsive: false,
+		};
+	}
+	return settleStory(page, id, budgets);
+}
+
 async function openStory(
 	frames: Frames,
 	origin: string,
 	id: string,
 	size: Size,
 	budgets: Budgets,
-): Promise<Result & { request: ViewportRequest }> {
+): Promise<{ result: Result; request: ViewportRequest }> {
 	const page = await frames.page(size);
 	// The first request that failed, to tell a story whose files did not load from one that threw.
 	let failedRequest: string | undefined;
 	const stopWatching = page.watchRequests((request) => {
 		failedRequest ??= request;
 	});
+	const consoleErrors: string[] = [];
+	const stopListening = page.watchConsole((text) => {
+		consoleErrors.push(text);
+	});
 	try {
-		await page.open(`${origin}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`);
-		const { outcome, detail, events, request, responsive } = await settleStory(page, id, budgets);
+		const url = `${origin}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`;
+		const settled = await loadStory(page, url, id, budgets);
+		const { outcome, events, request, responsive } = settled;
+		const reason = outcome === "missing" ? missingReason(consoleErrors) : "";
+		const detail = reason === "" ? settled.detail : `${settled.detail}: ${reason}`;
 		if (!responsive) {
 			await frames.close();
 		}
 		return {
-			id,
-			size,
-			outcome,
-			detail:
-				outcome === "passed" ? "" : describeFailure(detail, lastPhase(events, id), failedRequest),
+			result: {
+				id,
+				size,
+				outcome,
+				detail:
+					outcome === "passed" ? "" : describeFailure(detail, lastPhase(events, id), failedRequest),
+				loadFailure: isLoadFailure(outcome, failureOf(events)?.event.message ?? reason),
+			},
 			request,
 		};
 	} finally {
 		stopWatching();
+		stopListening();
 	}
 }
 
@@ -609,23 +731,23 @@ async function check(
 	id: string,
 	budgets: Budgets,
 ): Promise<Result> {
-	const first = await openStory(frames, origin, id, DEFAULT_SIZE, budgets);
+	const { result, request } = await openStory(frames, origin, id, DEFAULT_SIZE, budgets);
 	let size: Size | undefined;
 	try {
-		size = viewportSize(first.request);
+		size = viewportSize(request);
 	} catch (error) {
 		// The story tests render such a story at another width than it claims, so it fails here.
 		const detail = error instanceof Error ? error.message : String(error);
-		return { id, size: first.size, outcome: "unknown-viewport", detail };
+		return { id, size: DEFAULT_SIZE, outcome: "unknown-viewport", detail, loadFailure: false };
 	}
 	if (
 		size === undefined ||
 		(size.width === DEFAULT_SIZE.width && size.height === DEFAULT_SIZE.height)
 	) {
-		return { id, size: first.size, outcome: first.outcome, detail: first.detail };
+		return result;
 	}
 	const own = await openStory(frames, origin, id, size, budgets);
-	return { id, size, outcome: own.outcome, detail: own.detail };
+	return own.result;
 }
 
 export async function checkAll(
@@ -651,8 +773,36 @@ export async function checkAll(
 	return results.toSorted((a, b) => a.id.localeCompare(b.id));
 }
 
+/** Opens each story once more, one at a time, each in a new browser context. */
+export async function checkAgain(
+	openContext: OpenContext,
+	origin: string,
+	ids: readonly string[],
+	budgets: Budgets = BUDGETS,
+): Promise<Result[]> {
+	const results: Result[] = [];
+	for (const id of ids) {
+		results.push(...(await checkAll(openContext, origin, [id], 1, budgets)));
+	}
+	return results;
+}
+
+const attempt = ({ outcome, detail }: Result) => `${outcome}${detail === "" ? "" : ` — ${detail}`}`;
+
 export const describeResult = (result: Failure) =>
-	`  ${result.id} (${result.size.width} × ${result.size.height}): ${result.outcome}, ${result.repeat}${result.detail === "" ? "" : ` — ${result.detail.split("\n")[0] ?? ""}`}`;
+	`  ${result.id} (${result.size.width} × ${result.size.height}): ${result.repeat}; first: ${attempt(result)}; again: ${result.again === undefined ? "not opened" : attempt(result.again)}`;
+
+/** Affected stories use the same viewport and retry rules as the full catalog. */
+export async function checkStoryFailures(
+	openContext: OpenContext,
+	origin: string,
+	ids: readonly string[],
+	concurrency: number,
+): Promise<Failure[]> {
+	const first = await checkAll(openContext, origin, ids, concurrency);
+	const failed = first.filter((result) => result.outcome !== "passed").map(({ id }) => id);
+	return failures(first, await checkAgain(openContext, origin, failed));
+}
 
 async function main(args: readonly string[]): Promise<number> {
 	const [staticDir] = args;
@@ -680,20 +830,23 @@ async function main(args: readonly string[]): Promise<number> {
 	const browser = await chromium.launch();
 	try {
 		const started = Date.now();
-		const openContext = playwrightContexts(browser);
-		const firstPass = await checkAll(openContext, origin, ids, concurrency);
-		const failedFirst = firstPass.filter((r) => r.outcome !== "passed").map((r) => r.id);
-		const rerun = await checkAll(openContext, origin, failedFirst, 1);
-		const failed = failures(firstPass, rerun);
+		const failed = await checkStoryFailures(playwrightContexts(browser), origin, ids, concurrency);
+		const blocking = failed.filter((failure) => failure.blocking);
+		const cleared = failed.filter((failure) => !failure.blocking);
 		console.log(
-			`Opened ${ids.length} stories in ${Math.round((Date.now() - started) / 1000)} s: ${failedFirst.length} failed.`,
+			`Opened ${ids.length} stories in ${Math.round((Date.now() - started) / 1000)} s: ${failed.length} failed the first attempt, ${blocking.length} fail the check.`,
 		);
-		if (failed.length > 0) {
-			console.error(
-				`These stories fail in a plain Storybook frame:\n${failed.map(describeResult).join("\n")}`,
+		if (cleared.length > 0) {
+			console.log(
+				`These stories failed to load once and passed when opened again:\n${cleared.map(describeResult).join("\n")}`,
 			);
 		}
-		return failed.length > 0 ? 1 : 0;
+		if (blocking.length > 0) {
+			console.error(
+				`These stories fail in a plain Storybook frame:\n${blocking.map(describeResult).join("\n")}`,
+			);
+		}
+		return blocking.length > 0 ? 1 : 0;
 	} finally {
 		await browser.close();
 		server.close();

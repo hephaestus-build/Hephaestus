@@ -9,6 +9,15 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.Code;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.DispatchHoldEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.Problem;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.QueueBudgetEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO.Severity;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueDTO;
@@ -26,6 +35,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.workspace.settings.PracticeDeliveryStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -90,6 +100,40 @@ class McpListToolSizeTest {
     }
 
     @Test
+    void shouldFitAllFiveHealthProblemsInTheBudget() {
+        long count = Long.MAX_VALUE;
+        var dispatch = new DispatchHoldEvidenceDTO(count, count, count, count, count);
+        var result = new GetReviewHealthTool.Result(List.of(
+                new Problem(
+                        Code.QUEUE_STALLED,
+                        Severity.CRITICAL,
+                        new QueueStallEvidenceDTO(count, Double.MAX_VALUE, 0, Double.MAX_VALUE, dispatch),
+                        "get_review_queue"),
+                new Problem(
+                        Code.QUEUE_HELD_FOR_BUDGET,
+                        Severity.WARNING,
+                        new QueueBudgetEvidenceDTO(count),
+                        "get_review_queue"),
+                new Problem(
+                        Code.DELIVERY_PAUSED,
+                        Severity.WARNING,
+                        new DeliveryEvidenceDTO(PracticeDeliveryStatus.PAUSED),
+                        "get_review_settings"),
+                new Problem(
+                        Code.FEEDBACK_OFF,
+                        Severity.WARNING,
+                        new FeedbackModeEvidenceDTO(count, count),
+                        "list_practices"),
+                new Problem(
+                        Code.NOTHING_IN_SCOPE,
+                        Severity.WARNING,
+                        new ScopeEvidenceDTO(0, Integer.MAX_VALUE),
+                        "get_review_settings")));
+
+        assertThat(McpResultSize.bytes(result)).isLessThan(McpResultSize.BUDGET_BYTES);
+    }
+
+    @Test
     void shouldFitTimingInTheBudgetWithEveryStageAndSharePresent() {
         var stage = new ReviewTimingStageDTO(Long.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE);
         var shares = new ReviewTimeSharesDTO(1.0 / 6, 1.0 / 6, 1.0 / 6, 1.0 / 6, 1.0 / 6, 1.0 / 6);
@@ -103,8 +147,10 @@ class McpListToolSizeTest {
                 stage,
                 stage,
                 shares,
+                null,
                 stage,
                 shares,
+                null,
                 stage,
                 Long.MAX_VALUE,
                 Long.MAX_VALUE,
@@ -193,6 +239,30 @@ class McpListToolSizeTest {
         assertThat(last.drafts()).hasSize(3);
         assertThat(last.hasMore()).isFalse();
         assertThat(ListPracticeDraftsTool.page(rows, 7).drafts()).isEmpty();
+    }
+
+    @Test
+    void shouldFitAPageOfProposalsInTheBudgetAndPageThem() {
+        var rows = IntStream.range(0, ListPracticeProposalsTool.PAGE_SIZE + 3)
+                .mapToObj(index -> new ListPracticeProposalsTool.Proposal(
+                        SLUG + index,
+                        "ACTIVE",
+                        Integer.MAX_VALUE,
+                        Long.toString(Long.MAX_VALUE),
+                        Long.toString(Long.MAX_VALUE),
+                        true,
+                        UUID.randomUUID().toString()))
+                .toList();
+
+        var first = ListPracticeProposalsTool.page(rows, 0);
+        var last = ListPracticeProposalsTool.page(rows, 1);
+
+        assertThat(first.proposals()).hasSize(ListPracticeProposalsTool.PAGE_SIZE);
+        assertThat(first.hasMore()).isTrue();
+        assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
+        assertThat(last.proposals()).hasSize(3);
+        assertThat(last.hasMore()).isFalse();
+        assertThat(ListPracticeProposalsTool.page(rows, 7).proposals()).isEmpty();
     }
 
     private static List<ListPracticesTool.Practice> practiceRows(int count) {

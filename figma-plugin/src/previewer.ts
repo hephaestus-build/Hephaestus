@@ -30,9 +30,21 @@ export function createPreviewer() {
 		const headers = new Map(
 			request.headers.map(({ table, row, column }) => [table, { row, column }]),
 		);
+		const offered = captureSelection(selection, { headers });
+		// Headers are detected on the whole table, as the panel shows them. Leaving a cell or a note out must not
+		// change them, or the member would send other headers than the ticked ones.
+		const ticked = new Map(headers);
+		for (const element of offered.elements) {
+			if (element.kind === "table" && !ticked.has(element.id)) {
+				ticked.set(element.id, { row: element.headerRow, column: element.headerColumn });
+			}
+		}
 		return {
-			document: captureSelection(selection, { excluded: new Set(request.excluded), headers }),
-			offered: captureSelection(selection, { headers }),
+			document: captureSelection(selection, {
+				excluded: new Set(request.excluded),
+				headers: ticked,
+			}),
+			offered,
 			changed: false,
 		};
 	};

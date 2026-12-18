@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
+import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange.Invalid;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
@@ -10,6 +11,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -18,22 +20,30 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The check of the guidance changes in a seal post's reply (TEAM-GUIDANCE § 3.2). Only a practice that the review
- * assessed gets a change, at most one: guidance rests on the review that writes it. A reply whose guidance has the
- * wrong shape is refused as a whole, as any other malformed field is. A change whose text or sources fail their own
- * check is left out as {@link TeamGuidanceChange.Invalid}, and the post goes on without it.
+ * assessed gets a change, at most one: guidance rests on the review that writes it. Each entry stands alone: an entry
+ * that fails any check is left out as {@link Invalid} with its reason, and the post goes on without
+ * it. Only a {@code guidance} field that is no array refuses the reply as a whole, as any other malformed field does.
+ *
+ * <p>The shape checks come first, so an entry that the tool's schema refuses is {@link Invalid.Reason#SHAPE} or
+ * {@link Invalid.Reason#UNKNOWN_VALUE}, whatever its practice.
  */
 final class TeamSealGuidance {
 
     /** At most this many code points of one guidance text. */
     static final int MAX_TEXT = 2_000;
 
-    private static final Set<String> REVISE = Set.of("practice", "change", "text", "observations", "decisions");
+    /** The fields of a revise entry, each required. */
+    static final Set<String> REVISE = Set.of("practice", "change", "text", "observations", "decisions");
 
-    private static final Set<String> RETIRE = Set.of("practice", "change", "reason");
+    /** The fields of a retire entry, each required. */
+    static final Set<String> RETIRE = Set.of("practice", "change", "reason");
 
     private TeamSealGuidance() {}
 
-    /** The read changes, or null when the guidance has the wrong shape. An absent or null field is no change. */
+    /**
+     * The read changes, one for each entry in the reply's order, or null when the field is no array. An absent or null
+     * field is no change.
+     */
     static @Nullable List<TeamGuidanceChange> of(
             @Nullable JsonNode entries, TeamSealPacket packet, TeamSealReply.MemberNames memberNames) {
         if (entries == null || entries.isNull()) return List.of();
@@ -45,58 +55,91 @@ final class TeamSealGuidance {
         var changes = new ArrayList<TeamGuidanceChange>();
         var practices = new HashSet<Long>();
         for (var entry : entries) {
-            if (!entry.isObject() || !entry.path("practice").canConvertToExactIntegral()) return null;
-            long practiceId = entry.get("practice").asLong();
-            var row = assessed.get(practiceId);
-            if (row == null || !practices.add(practiceId)) return null;
-            var names = Set.copyOf(entry.propertyNames());
-            @Nullable
-            TeamGuidanceChange change = switch (entry.path("change").asString("")) {
-                case "REVISE" -> REVISE.equals(names) ? revise(entry, practiceId, packet, memberNames) : null;
-                case "RETIRE" -> RETIRE.equals(names) ? retire(entry, practiceId, row, packet) : null;
-                default -> null;
-            };
-            if (change == null) return null;
-            changes.add(change);
+            changes.add(check(entry, assessed, practices, packet, memberNames));
         }
         return changes;
     }
 
-    /** Null when the entry has the wrong shape. */
-    private static @Nullable TeamGuidanceChange revise(
-            JsonNode entry, long practiceId, TeamSealPacket packet, TeamSealReply.MemberNames memberNames) {
-        var text = entry.get("text");
-        var observations = TeamSealReply.ids(entry.get("observations"));
-        var decisions = TeamSealReply.ids(entry.get("decisions"));
-        if (!text.isString() || observations == null || decisions == null) return null;
-        var invalid = new TeamGuidanceChange.Invalid(practiceId);
-        if (!TeamSealReply.storable(text.asString(), MAX_TEXT)
-                || TeamSealReply.wording(text.asString(), memberNames) != null
-                || observations.isEmpty()) return invalid;
-        var sources = sources(packet, practiceId, observations, decisions);
-        if (sources == null) return invalid;
-        return new TeamGuidanceChange.Revise(practiceId, packet.guidance().get(practiceId), text.asString(), sources);
+    /** @param practices the practices that an earlier entry of the reply already changes; this one is added */
+    private static TeamGuidanceChange check(
+            JsonNode entry,
+            Map<Long, SealedTeamResult> assessed,
+            Set<Long> practices,
+            TeamSealPacket packet,
+            TeamSealReply.MemberNames memberNames) {
+        // The schema's integer has no range, so a practice past a long is the one shape that only the check refuses.
+        var practice = entry.path("practice");
+        if (!entry.isObject() || !practice.canConvertToExactIntegral() || !practice.canConvertToLong()) {
+            return new Invalid(null, Invalid.Reason.SHAPE);
+        }
+        long practiceId = entry.get("practice").asLong();
+        var names = Set.copyOf(entry.propertyNames());
+        boolean revise;
+        switch (entry.path("change").asString("")) {
+            case "REVISE" -> {
+                if (!REVISE.equals(names) || !typed(entry)) return new Invalid(practiceId, Invalid.Reason.SHAPE);
+                revise = true;
+            }
+            case "RETIRE" -> {
+                if (!RETIRE.equals(names)) return new Invalid(practiceId, Invalid.Reason.SHAPE);
+                if (reason(entry) == null) return new Invalid(practiceId, Invalid.Reason.UNKNOWN_VALUE);
+                revise = false;
+            }
+            default -> {
+                return new Invalid(practiceId, Invalid.Reason.UNKNOWN_VALUE);
+            }
+        }
+        var row = assessed.get(practiceId);
+        if (row == null) return new Invalid(practiceId, Invalid.Reason.NOT_ASSESSED);
+        if (!practices.add(practiceId)) return new Invalid(practiceId, Invalid.Reason.DUPLICATE);
+        return revise ? revise(entry, practiceId, packet, memberNames) : retire(entry, practiceId, row, packet);
     }
 
-    /**
-     * A retire is earned by the review: {@code RESOLVED} only when it met the practice, {@code NO_LONGER_APPLIES} only
-     * when the practice does not apply to the work. It retires only guidance that the call read. Null when the entry
-     * has the wrong shape.
-     */
-    private static @Nullable TeamGuidanceChange retire(
-            JsonNode entry, long practiceId, SealedTeamResult row, TeamSealPacket packet) {
-        var reason = switch (entry.path("reason").asString("")) {
+    /** Whether the text of a revise entry is a string and its observations and decisions are ids. */
+    private static boolean typed(JsonNode entry) {
+        return entry.get("text").isString()
+                && TeamSealReply.ids(entry.get("observations")) != null
+                && TeamSealReply.ids(entry.get("decisions")) != null;
+    }
+
+    /** The retire's reason, or null when it is not one that the check knows. */
+    private static TeamGuidanceWrites.@Nullable RetireReason reason(JsonNode entry) {
+        return switch (entry.path("reason").asString("")) {
             case "RESOLVED" -> TeamGuidanceWrites.RetireReason.RESOLVED;
             case "NO_LONGER_APPLIES" -> TeamGuidanceWrites.RetireReason.NO_LONGER_APPLIES;
             default -> null;
         };
-        if (reason == null) return null;
+    }
+
+    /** A revise entry of the right shape for a practice that the review assessed. */
+    private static TeamGuidanceChange revise(
+            JsonNode entry, long practiceId, TeamSealPacket packet, TeamSealReply.MemberNames memberNames) {
+        String text = entry.get("text").asString();
+        var observations = Objects.requireNonNull(TeamSealReply.ids(entry.get("observations")));
+        var decisions = Objects.requireNonNull(TeamSealReply.ids(entry.get("decisions")));
+        if (!TeamSealReply.storable(text, MAX_TEXT) || TeamSealReply.wording(text, memberNames) != null) {
+            return new Invalid(practiceId, Invalid.Reason.TEXT);
+        }
+        var sources = observations.isEmpty() ? null : sources(packet, practiceId, observations, decisions);
+        if (sources == null) return new Invalid(practiceId, Invalid.Reason.SOURCES);
+        return new TeamGuidanceChange.Revise(practiceId, packet.guidance().get(practiceId), text, sources);
+    }
+
+    /**
+     * A retire entry of the right shape for a practice that the review assessed. A retire is earned by the review:
+     * {@code RESOLVED} only when it met the practice, {@code NO_LONGER_APPLIES} only when the practice does not apply
+     * to the work. It retires only guidance that the call read.
+     */
+    private static TeamGuidanceChange retire(
+            JsonNode entry, long practiceId, SealedTeamResult row, TeamSealPacket packet) {
+        var reason = Objects.requireNonNull(reason(entry));
         var outcome = row.result().candidate().outcome();
         boolean earned = reason == TeamGuidanceWrites.RetireReason.RESOLVED
                 ? outcome == ResultOutcome.MET
                 : outcome == ResultOutcome.DOES_NOT_APPLY;
+        if (!earned) return new Invalid(practiceId, Invalid.Reason.UNEARNED);
         @Nullable UUID seen = packet.guidance().get(practiceId);
-        if (!earned || seen == null) return new TeamGuidanceChange.Invalid(practiceId);
+        if (seen == null) return new Invalid(practiceId, Invalid.Reason.NOTHING_TO_RETIRE);
         return new TeamGuidanceChange.Retire(practiceId, seen, reason);
     }
 

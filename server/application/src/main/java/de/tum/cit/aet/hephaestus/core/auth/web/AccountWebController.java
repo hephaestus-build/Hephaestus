@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.core.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.webauthn.PasskeyAssurancePolicy;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
@@ -18,11 +19,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -102,7 +106,9 @@ public class AccountWebController {
             @Nullable String username,
             @Nullable String displayName,
             @Nullable String avatarUrl,
-            @Nullable Instant lastLoginAt) {}
+            @Nullable Instant lastLoginAt,
+            @Nullable Instant linkedAt,
+            @Nullable String linkConfirmation) {}
 
     @GetMapping
     @Operation(summary = "Get the current user", operationId = "getCurrentUser")
@@ -139,14 +145,16 @@ public class AccountWebController {
 
     @GetMapping("/identities")
     @Operation(summary = "List linked identity providers", operationId = "listLinkedIdentities")
-    public ResponseEntity<List<IdentityViewDTO>> identities() {
-        var identities = accountService.activeIdentities(CurrentAccount.requireId());
+    public ResponseEntity<List<IdentityViewDTO>> identities(HttpServletRequest request, HttpServletResponse response) {
+        long accountId = CurrentAccount.requireId();
+        var identities = accountService.activeIdentities(accountId);
         var profiles = gitProviderRegistry.profiles(
                 identities.stream().map(AccountWebController::key).toList());
+        var confirmation = accountService.takeLinkConfirmation(request, response, accountId);
         List<IdentityViewDTO> views = identities.stream()
-                .map(identity -> toView(identity, profiles.get(key(identity))))
+                .map(identity -> toView(identity, profiles.get(key(identity)), confirmation))
                 .toList();
-        return ResponseEntity.ok(views);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(views);
     }
 
     // A stolen session alone must not remove a way to sign in: that is a lockout, or the first step of a takeover.
@@ -207,7 +215,10 @@ public class AccountWebController {
                 identity.getProviderId(), identity.getProviderUserKey(), identity.getTeamKey());
     }
 
-    private IdentityViewDTO toView(Identity il, GitProviderRegistry.@Nullable IdentityProfile profile) {
+    private IdentityViewDTO toView(
+            Identity il,
+            GitProviderRegistry.@Nullable IdentityProfile profile,
+            AuthIntentCookie.@Nullable Confirmation confirmation) {
         String providerType = gitProviderRegistry.providerTypeName(il.getProviderId());
         String displayName = profile != null ? profile.displayName() : accountService.oidcProviderName(il);
         return new IdentityViewDTO(
@@ -217,6 +228,8 @@ public class AccountWebController {
                 profile == null ? null : profile.login(),
                 displayName,
                 profile == null ? null : profile.avatarUrl(),
-                il.getLastLoginAt());
+                il.getLastLoginAt(),
+                il.getLinkedAt(),
+                confirmation == null ? null : confirmation.forIdentity(il.getId()));
     }
 }

@@ -116,8 +116,10 @@ final class PrivacyJournalReferences {
             return value.booleanValue();
         }
         return switch (name) {
-            case "rowKeys", "replyDigests" ->
+            case "rowKeys", "replyDigests", "slackUserIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
+            case "entryIds" ->
+                elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
             case "identities" ->
                 elements(value).stream()
                         .map(identity -> strict.forType(PersonDataRecovery.NativeIdentity.class)
@@ -157,6 +159,8 @@ final class PrivacyJournalReferences {
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
                 || (kind == PrivacyJournalKind.TEAM_WORK_END_CHANGED && !validWorkEndChange(refs))
+                || (kind == PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN
+                        && refs.containsKey("slackUserIds") == refs.containsKey("slackUserId"))
                 || refs.entrySet().stream()
                         .anyMatch(field -> (!required.contains(field.getKey()) && !optional.contains(field.getKey()))
                                 || !valid(field.getKey(), field.getValue()))
@@ -186,6 +190,10 @@ final class PrivacyJournalReferences {
         return switch (kind) {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
+            // A team member's taken-back question names its author; a deleted conversation message names nobody.
+            case ENTRY_DELETED -> Set.of("accountId");
+            // An operator who writes the fact from the log events has no ids.
+            case CONVERSATION_DELETED -> Set.of("entryIds");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
@@ -194,7 +202,9 @@ final class PrivacyJournalReferences {
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId");
             // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
             case MEMBERSHIP_ENDED -> Set.of("endedBy");
-            case TEAM_WORK_END_CHANGED -> Set.of("endsOnDay", "keepUntilDay");
+            // One decision withdraws the Slack users that it lists. A fact that an earlier release recorded names one.
+            case SLACK_PARTICIPANT_WITHDRAWN -> Set.of("slackUserIds", "slackUserId");
+            case TEAM_WORK_END_CHANGED -> Set.of("teamId", "endsOnDay", "keepUntilDay");
             default -> Set.of();
         };
     }
@@ -212,6 +222,8 @@ final class PrivacyJournalReferences {
      * (3660 days) plus a day. So two swapped days, which would end the work months early, refuse the fact.
      */
     private static boolean validWorkEndChange(Map<String, Object> refs) {
+        // A team project's end names its team, and the workspace's end names none: nothing infers the scope.
+        if ("TEAM_PROJECT".equals(refs.get("endScope")) != refs.containsKey("teamId")) return false;
         if (Boolean.TRUE.equals(refs.get("cleared")))
             return !refs.containsKey("endsOnDay") && !refs.containsKey("keepUntilDay");
         if (!(refs.get("endsOnDay") instanceof Number endsOn)
@@ -252,6 +264,8 @@ final class PrivacyJournalReferences {
             case "target" -> value instanceof String;
             case "receiptDigest" ->
                 value instanceof String digest && SHA256.matcher(digest).matches();
+            // Empty when the delete only hid what was erased before it.
+            case "entryIds" -> value instanceof List<?> ids && ids.stream().allMatch(UUID.class::isInstance);
             // A settled fact names at least one reply, by digest only.
             case "replyDigests" ->
                 value instanceof List<?> digests
@@ -259,7 +273,7 @@ final class PrivacyJournalReferences {
                         && digests.stream()
                                 .allMatch(digest -> digest instanceof String text
                                         && SHA256.matcher(text).matches());
-            case "rowKeys" ->
+            case "rowKeys", "slackUserIds" ->
                 value instanceof List<?> keys
                         && !keys.isEmpty()
                         && keys.stream()
@@ -278,9 +292,8 @@ final class PrivacyJournalReferences {
             case "closure" -> "DESTROYED".equals(value) || "ANONYMIZED".equals(value);
             case "change" -> "EDITED".equals(value) || "DELETED".equals(value);
             case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
-            // This release applies a workspace's end only. A team project's end comes with its storage and stops
-            // recovery here rather than apply as a change of the whole workspace.
-            case "endScope" -> "WORKSPACE".equals(value);
+            // The workspace's end, or one team project's end inside it; validWorkEndChange ties the team to the scope.
+            case "endScope" -> "WORKSPACE".equals(value) || "TEAM_PROJECT".equals(value);
             case "policy" -> "export".equals(value) || "inbound".equals(value);
             case "collectionId", "channelId", "rowKey", "value", "slackTeamId", "slackUserId" ->
                 value instanceof String id && NATIVE_ID.matcher(id).matches();

@@ -148,6 +148,64 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         long getCompleted();
     }
 
+    // A mirror id alone does not grant access. Check the path, native id and connected provider again at the write.
+    String MONITORED_DISCUSSION = """
+        i.deletedAt IS NULL AND EXISTS (
+            SELECT 1 FROM Repository r, RepositoryToMonitor m
+            WHERE r.id = i.repository.id AND m.workspace.id = :workspaceId AND m.nameWithOwner = r.nameWithOwner
+                AND monitor_covers_repository(m.workspace.id, m.nativeId, r.nativeId, r.provider.id) = true
+        )
+        """;
+
+    @Query("""
+        SELECT i FROM Issue i LEFT JOIN FETCH i.author JOIN FETCH i.repository repo JOIN FETCH repo.provider
+        WHERE i.id = :id AND
+        """ + MONITORED_DISCUSSION)
+    Optional<Issue> findDiscussionTarget(@Param("workspaceId") long workspaceId, @Param("id") long id);
+
+    /** A webhook can omit the count. Keep any count that a concurrent sync supplied. */
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE Issue i SET i.commentsCount = :count
+        WHERE TYPE(i) = Issue AND i.id = :id AND i.commentsCount IS NULL AND
+        """ + MONITORED_DISCUSSION)
+    int supplyCommentCount(@Param("workspaceId") long workspaceId, @Param("id") long id, @Param("count") int count);
+
+    /**
+     * Store the provider total, including notes that are absent from the mirror, only after the last page. The count and
+     * the gap must still be the ones the read saw before it began, so a concurrent webhook is not overwritten.
+     */
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE Issue i SET i.commentsCount = :count, i.discussionUnstoredNotes = :unstored
+        WHERE TYPE(i) = Issue AND i.id = :id AND i.commentsCount IS NOT DISTINCT FROM :previous
+            AND i.discussionUnstoredNotes IS NOT DISTINCT FROM :seen AND
+        """ + MONITORED_DISCUSSION)
+    int recordIssueDiscussion(
+            @Param("workspaceId") long workspaceId,
+            @Param("id") long id,
+            @Param("previous") @Nullable Integer previous,
+            @Param("count") int count,
+            @Param("unstored") Issue.UnstoredNotes unstored,
+            @Param("seen") Issue.@Nullable UnstoredNotes seen);
+
+    /** A webhook or partial read can report a gap. Only a whole read can clear it or downgrade a refusal. */
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE Issue i SET i.discussionUnstoredNotes = :unstored
+        WHERE (i.discussionUnstoredNotes IS NULL OR i.discussionUnstoredNotes <> REFUSED)
+            AND i.repository.id = :repositoryId AND i.number = :number AND TYPE(i) = :workType AND
+        """ + MONITORED_DISCUSSION)
+    int recordUnstoredNote(
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryId") long repositoryId,
+            @Param("number") int number,
+            @Param("workType") Class<? extends Issue> workType,
+            @Param("unstored") Issue.UnstoredNotes unstored);
+
     /** The manual backfill repairs counts only within the workspace's monitored provider scope. */
     @Query("""
         SELECT (COUNT(i) > 0) FROM Issue i
@@ -264,6 +322,28 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("deletedAt") Instant deletedAt);
 
     /**
+     * Tombstones the issue at {@code number} only while it is the item {@code nativeId}: a hook about one item never
+     * removes another item that GitLab created at the same number.
+     *
+     * @return the number of rows newly tombstoned
+     */
+    @WorkspaceAgnostic("A confidential issue hook marks the shared mirror row of its own issue as deleted")
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Transactional
+    @Query("""
+        UPDATE Issue i SET i.deletedAt = :deletedAt
+        WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId AND i.number = :number
+            AND i.provider.id = :providerId AND i.nativeId = :nativeId
+            AND i.deletedAt IS NULL
+        """)
+    int tombstoneIssueOfNativeId(
+            @Param("repositoryId") long repositoryId,
+            @Param("number") int number,
+            @Param("providerId") long providerId,
+            @Param("nativeId") long nativeId,
+            @Param("deletedAt") Instant deletedAt);
+
+    /**
      * Tombstones the given <em>pull-request / merge-request</em> numbers of one repository in a single
      * statement. Counterpart to {@link #tombstoneIssuesByRepositoryIdAndNumbers}; {@code TYPE(i) =
      * PullRequest} keeps the pure-issue rows out of the write for the same separate-namespace reason.
@@ -346,7 +426,11 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * <b>Note:</b> This only handles scalar fields and FK references. ManyToMany relationships
      * (labels, assignees) must be handled separately after calling this method.
      *
-     * @return 1 if inserted or updated, 0 when a newer stored version prevents the write
+     * @param sameItemOnly whether the write leaves a row alone that holds another native ID. GitLab sets it: an admin
+     *     can create an issue at the number of a deleted one, whose row the mirror still holds. GitHub never reuses a
+     *     number, and it promotes an issue row to a pull request row under another native ID, so it does not.
+     * @return 1 if inserted or updated, 0 when a newer stored version or, with {@code sameItemOnly}, another item
+     *     prevents the write
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Transactional
@@ -391,7 +475,9 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             -- a quoted range it never finds the end of, and the whole ApplicationContext fails to
             -- start. NativeQueryCommentArchTest enforces this.
             deleted_at = NULL
-        WHERE issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at
+        WHERE (issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at)
+            -- A GitLab number can name another item later, so a GitLab write updates only the row of its own item.
+            AND (NOT CAST(:sameItemOnly AS boolean) OR (issue.provider_id = EXCLUDED.provider_id AND issue.native_id = EXCLUDED.native_id))
         """, nativeQuery = true)
     int upsertCore(
             @Param("nativeId") Long nativeId,
@@ -415,5 +501,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("parentIssueId") @Nullable Long parentIssueId,
             @Param("subIssuesTotal") @Nullable Integer subIssuesTotal,
             @Param("subIssuesCompleted") @Nullable Integer subIssuesCompleted,
-            @Param("subIssuesPercentCompleted") @Nullable Integer subIssuesPercentCompleted);
+            @Param("subIssuesPercentCompleted") @Nullable Integer subIssuesPercentCompleted,
+            @Param("sameItemOnly") boolean sameItemOnly);
 }

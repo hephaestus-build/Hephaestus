@@ -46,7 +46,7 @@ class SavePracticeDraftTool implements McpTool {
                          "additionalProperties": {"type": "string", "maxLength": 262144}}}}
             """;
 
-    private static final String OUTPUT_SCHEMA = """
+    static final String OUTPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
              "required": ["slug", "name", "kind", "groupSlug", "state", "versionId", "versionNumber", "current", "warnings"],
              "properties": {
@@ -80,12 +80,12 @@ class SavePracticeDraftTool implements McpTool {
                                 + " that try_practice can run it. A slug that the workspace lacks becomes a draft"
                                 + " practice, which no review selects. A draft takes the folder as its next version."
                                 + " For a practice in use, the folder becomes a version beside the current one: the"
-                                + " current version and its history do not change. Saving the same folder again changes"
-                                + " nothing. Nobody is reviewed and no model is called. Check the folder first with"
+                                + " current version and its history do not change. Nobody is reviewed and no model is called. Check the folder first with"
                                 + " check_practice_files. Then try it with try_practice. Only a new draft practice is put in use"
-                                + " with put_practice_in_use: a version saved beside a practice in use is for trials"
-                                + " only, and put_practice_in_use refuses it. When its trial shows the result that you"
-                                + " want, apply the changed fields to the practice in use with update_practice. A"
+                                + " with put_practice_in_use after a finished trial. For a practice in use, the saved"
+                                + " version applies only when an admin approves it in Practice setup in the web app;"
+                                + " this client cannot approve it. export_practice shows the folder of an existing"
+                                + " practice, such as one of the same kind. A"
                                 + " practice that the practice repository edits refuses update_practice: commit the"
                                 + " folder to the repository instead. Undo a"
                                 + " new draft with remove_practice_draft. The name and warnings are configuration"

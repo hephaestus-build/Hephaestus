@@ -1,5 +1,6 @@
 import { ExternalLinkIcon } from "lucide-react";
 import { useState } from "react";
+import type { PanelState } from "@/components/common/panel-state";
 
 import { DocLink } from "@/components/common/DocLink";
 import { SlackIcon } from "@/components/icons/brand";
@@ -33,10 +34,7 @@ import { WorkspaceIntegrationNotEnabled } from "./WorkspaceIntegrationNotEnabled
 const SLACK_HEADING_ID = "slack-connection-heading";
 
 /** What Slack said about the scopes the token holds; only a reconnect grants a missing one. */
-export type SlackScopeCheck =
-	| { state: "checking" }
-	| { state: "failed"; onRetry: () => void; isRetrying: boolean }
-	| { state: "checked"; missingScopes: readonly string[] };
+type SlackScopeCheck = PanelState<{ missingScopes: readonly string[] }>;
 
 export type WorkspaceSlackConnectionSettingsProps =
 	/** This instance has not enabled Slack, so the card offers no connect action. */
@@ -45,7 +43,7 @@ export type WorkspaceSlackConnectionSettingsProps =
 			state: "disconnected";
 			/** Starts Slack's OAuth; the page leaves for Slack when it succeeds. */
 			onConnect: () => void;
-			isConnecting: boolean;
+			pending: boolean;
 	  }
 	| {
 			state: "connected";
@@ -56,13 +54,13 @@ export type WorkspaceSlackConnectionSettingsProps =
 			 * keeps the connection, its channels and their data; the page leaves for Slack when it succeeds.
 			 */
 			onReconnect: () => void;
-			isReconnecting: boolean;
+			reconnectPending: boolean;
 			/**
 			 * Present when the server names the active connection, which is what a disconnect acts on.
 			 * The confirm dialog closes when it resolves and stays open when it rejects.
 			 */
 			onDisconnect?: () => Promise<void>;
-			isDisconnecting: boolean;
+			disconnectPending: boolean;
 	  };
 
 export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnectionSettingsProps) {
@@ -92,8 +90,8 @@ export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnection
 			)}
 			{props.state === "disconnected" && (
 				<CardFooter>
-					<Button pending={props.isConnecting} onClick={props.onConnect} className="w-full">
-						{props.isConnecting ? (
+					<Button pending={props.pending} onClick={props.onConnect} className="w-full">
+						{props.pending ? (
 							"Redirecting to Slack…"
 						) : (
 							<>
@@ -118,10 +116,10 @@ function tokenStatusOf(
 	if (credentialsUnreadableSince != null) {
 		return "unreadable";
 	}
-	if (scopeCheck.state === "checked") {
+	if (scopeCheck.status === "ready") {
 		return scopeCheck.missingScopes.length > 0 ? "scopes-missing" : "connected";
 	}
-	return scopeCheck.state === "failed" ? "check-failed" : "checking";
+	return scopeCheck.status === "error" ? "check-failed" : "checking";
 }
 
 const TOKEN_BADGE = {
@@ -165,13 +163,13 @@ function SlackConnected({
 	credentialsUnreadableSince,
 	scopeCheck,
 	onReconnect,
-	isReconnecting,
+	reconnectPending,
 	onDisconnect,
-	isDisconnecting,
+	disconnectPending,
 }: Extract<WorkspaceSlackConnectionSettingsProps, { state: "connected" }>) {
 	const status = tokenStatusOf(credentialsUnreadableSince, scopeCheck);
 	const needsReconnect = status === "unreadable" || status === "scopes-missing";
-	const missingScopes = scopeCheck.state === "checked" ? scopeCheck.missingScopes : [];
+	const missingScopes = scopeCheck.status === "ready" ? scopeCheck.missingScopes : [];
 	const [disconnectOpen, setDisconnectOpen] = useState(false);
 	const keepFocusOnPage = useFocusOnLeave(SLACK_HEADING_ID);
 
@@ -211,18 +209,18 @@ function SlackConnected({
 			</CardContent>
 
 			<CardFooter className="justify-end gap-2">
-				{scopeCheck.state === "failed" && status === "check-failed" && (
-					<Button pending={scopeCheck.isRetrying} variant="outline" onClick={scopeCheck.onRetry}>
-						{scopeCheck.isRetrying ? "Checking…" : "Check again"}
+				{scopeCheck.status === "error" && status === "check-failed" && (
+					<Button pending={scopeCheck.pending} variant="outline" onClick={scopeCheck.onRetry}>
+						{scopeCheck.pending ? "Checking…" : "Check again"}
 					</Button>
 				)}
 				<Button
-					pending={isReconnecting}
+					pending={reconnectPending}
 					variant={needsReconnect ? "default" : "outline"}
 					onClick={onReconnect}
-					disabled={isReconnecting || isDisconnecting}
+					disabled={reconnectPending || disconnectPending}
 				>
-					{isReconnecting ? (
+					{reconnectPending ? (
 						"Redirecting to Slack…"
 					) : (
 						<>
@@ -235,10 +233,10 @@ function SlackConnected({
 					<Button
 						variant="destructive-outline"
 						onClick={() => setDisconnectOpen(true)}
-						disabled={isReconnecting}
-						pending={isDisconnecting}
+						disabled={reconnectPending}
+						pending={disconnectPending}
 					>
-						{isDisconnecting ? "Disconnecting…" : "Disconnect Slack…"}
+						{disconnectPending ? "Disconnecting…" : "Disconnect Slack…"}
 					</Button>
 				)}
 			</CardFooter>
@@ -256,17 +254,17 @@ function SlackConnected({
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
-						<AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
+						<AlertDialogCancel disabled={disconnectPending}>Cancel</AlertDialogCancel>
 						{/* Once Slack is disconnected, the connected controls and this dialog leave together. */}
 						<AlertDialogAction
 							ref={keepFocusOnPage}
 							variant="destructive"
-							pending={isDisconnecting}
+							pending={disconnectPending}
 							onClick={() => {
 								void confirmDisconnect();
 							}}
 						>
-							{isDisconnecting ? "Disconnecting…" : "Disconnect Slack"}
+							{disconnectPending ? "Disconnecting…" : "Disconnect Slack"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

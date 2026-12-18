@@ -107,16 +107,6 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
             """, nativeQuery = true)
     Optional<Receipt> receiptOf(@Param("account") long account, @Param("request") UUID request);
 
-    /** The person's answer with this key, whatever its outcome; the caller holds its request. */
-    @Query(value = """
-            SELECT e.id AS id, e.workspace_id AS workspaceId, e.effect_key AS effectKey, e.kind AS kind,
-                   e.outcome AS outcome, e.action_id AS actionId
-              FROM mentor_effect e
-             WHERE e.account_id = :account AND e.owner_kind = 'PERSONAL' AND e.effect_key = :key
-               AND e.kind = 'ANSWER'
-            """, nativeQuery = true)
-    Optional<Candidate> answerOf(@Param("account") long account, @Param("key") String key);
-
     /**
      * A person's Slack effects that a retract may remove, under the person's binding: posted, possibly posted, or not
      * yet ended. A refused or expired effect was never posted, and a retract is not removed in turn. A notice is taken

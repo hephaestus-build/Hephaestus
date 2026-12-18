@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.project.TeamProjectJoinController;
 import de.tum.cit.aet.hephaestus.project.UserHostPairingController;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceOwner;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -292,6 +293,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
     private static final List<Class<? extends Annotation>> WORKSPACE_SCOPE_ANNOTATIONS = List.of(
             WorkspaceScopedController.class,
             RequireAtLeastWorkspaceAdmin.class,
+            RequireWorkspaceAdminMembership.class,
             RequireWorkspaceOwner.class,
             WorkspaceAgnostic.class);
 

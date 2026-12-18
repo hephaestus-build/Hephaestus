@@ -89,21 +89,21 @@ public sealed interface RenderProjection {
     }
 
     /**
-     * The removal of the original effect's post, by ids only. The transport deletes the post that the original's marker
-     * confirms, at {@code originalProviderRef} when the original was delivered with a receipt, else at the post that
-     * readback by {@code originalMarker} finds. The transport owns the age limit of a deleted question's reply, and ends
+     * The removal of the original effect's post, by ids only. The transport deletes the post that carries the original's
+     * delivery key, at {@code originalProviderRef} when the original was delivered with a receipt, else at the post that
+     * readback by {@code originalKey} finds. The transport owns the age limit of a deleted question's reply, and ends
      * one too old to delete without a provider call. An erasure has no age limit.
      */
     record Retract(
             EffectRef original,
-            String originalMarker,
+            String originalKey,
             @Nullable String originalProviderRef,
             RetractReason reason) implements RenderProjection {
         public Retract {
             Objects.requireNonNull(original, "original");
-            Objects.requireNonNull(originalMarker, "originalMarker");
+            Objects.requireNonNull(originalKey, "originalKey");
             Objects.requireNonNull(reason, "reason");
-            if (originalMarker.isBlank()) throw new IllegalArgumentException("A retract finds its post by the marker");
+            if (originalKey.isBlank()) throw new IllegalArgumentException("A retract finds its post by the key");
             if (originalProviderRef != null && originalProviderRef.isBlank()) {
                 throw new IllegalArgumentException("A receipt is absent or names the post");
             }

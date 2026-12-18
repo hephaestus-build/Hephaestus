@@ -26,10 +26,9 @@ function ToggleGroup<Value extends string>({
 	size,
 	spacing = 0,
 	orientation = "horizontal",
-	role,
 	children,
 	...props
-}: Omit<ComponentProps<typeof ToggleGroupPrimitive<Value>>, "className" | "children"> &
+}: Omit<ComponentProps<typeof ToggleGroupPrimitive<Value>>, "className" | "children" | "role"> &
 	VariantProps<typeof toggleVariants> & {
 		className?: string;
 		children?: ReactNode;
@@ -38,9 +37,6 @@ function ToggleGroup<Value extends string>({
 	}) {
 	return (
 		<ToggleGroupPrimitive
-			// UI SDK keeps its own `role="group"` over a prop. A caller's role, such as `toolbar`, reaches the
-			// element only through `render`.
-			render={role === undefined ? undefined : <div role={role} />}
 			data-variant={variant}
 			data-size={size}
 			data-spacing={spacing}

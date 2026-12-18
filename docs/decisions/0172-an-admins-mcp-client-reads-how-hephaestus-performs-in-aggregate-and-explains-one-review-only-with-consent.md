@@ -1,12 +1,13 @@
 # ADR 0172: An admin's MCP client reads how Hephaestus performs in aggregate, and explains one review only with consent
 
-**Status:** Proposed
+**Status:** Accepted
+**Accepted by:** a coordinator decision of 2026-12-09.
 **Date:** 2026-11-30
 **Authors:** Felix T.J. Dietrich
 
 **Amends:** [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (§ Data contract: "No tool returns … any count of results, outcomes or feedback"; its revisit trigger "Admins ask to read outcomes or feedback from a client")
 
-**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-the-insights-keep-adr-0125s-limits) (accepted, Felix 2026-12-07, voice): the insights keep ADR 0125's limits. The rest of this ADR stays proposed.
+**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-the-insights-keep-adr-0125s-limits) (accepted, Felix 2026-12-07, voice): the insights keep ADR 0125's limits.
 
 **Builds on:** [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) (one scope for each tool, and a consent page that narrows the scopes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output follows each person's AI choice)
 
@@ -179,11 +180,17 @@ Once a separate seeded eval exists, it gates tool-description changes: [ADR 0110
 
 ## Confirmation
 
-- `PracticeInsightServiceTest` fails when it counts the current week, when a cell whose attributed results come from one person other than the reader goes out (also beside work attributed to nobody), when a cell of one review goes out, when a cell of the reader's own work is suppressed, or when a practice, week or workspace total adds a suppressed cell. It also fails when two calls, one before and one after a review finishes, differ, or when a result or a feedback of a team review counts.
-- `McpInsightToolsIntegrationTest` fails when an insight tool returns an account id, accepts a review or item filter, returns `progress` in the queue head, or answers for another workspace. It also fails when a description of `doesNotApply`, `couldNotDetermine`, `withheld` or `suppressedWeeks` does not say what it is not.
-- `ReviewHealthServiceTest` fails when a rule fires below its threshold or stays silent above it, one test for each row of decision 4.
-- `McpExplainReviewIntegrationTest` fails when `explain_review` answers a grant without `reviews:explain`, returns text, a person or an account id, or returns a practice or a feedback of a hidden review.
-- `McpListToolSizeTest` (added by #5762) holds every insight tool's largest result under 16 KiB.
+- `McpInsightToolsIntegrationTest` checks workspace isolation, admin access and the absence of person fields. It rejects review, item and person filters and checks that the queue head omits `progress`.
+- `ReviewHealthServiceTest` checks the thresholds in decision 4. A hidden review can contribute to a stall without revealing when its wait began.
+- `McpListToolSizeTest` checks that the queue, timing and health results fit the 16 KiB limit.
+
+Not enforced. The changes that add practice insights and `explain_review` must add the checks below before either tool ships.
+
+## Planned checks
+
+- `PracticeInsightServiceTest` must reject the current week, cells with fewer than five people, unanimous cells and totals that include suppressed cells. It must check that a released week stays fixed and that team reviews do not count.
+- `McpInsightToolsIntegrationTest` must check that the descriptions of `doesNotApply`, `couldNotDetermine`, `withheld` and `suppressedWeeks` distinguish these states.
+- `McpExplainReviewIntegrationTest` must reject grants without `reviews:explain` and exclude text, people, account ids and hidden reviews. It must check the limits in the amendment of 2026-12-07.
 
 ## Revisit trigger
 
@@ -201,7 +208,7 @@ Once a separate seeded eval exists, it gates tool-description changes: [ADR 0110
 
 ## Amendment of 2026-12-07: the insights keep ADR 0125's limits
 
-**Status of this amendment:** Accepted (Felix, 2026-12-07, voice). The rest of this ADR stays proposed.
+**Status of this amendment:** Accepted (Felix, 2026-12-07, voice).
 
 The insights follow the accepted protections of [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md). No exception for the reader's own work, and no small-group exception, exists.
 
@@ -220,9 +227,9 @@ The insights follow the accepted protections of [ADR 0125](0125-hephaestus-is-ne
   - Decision 2: the sentence that the console counts a team's results and feedback for staff.
   - Decision 6: the result of each practice outside the cases above.
   - § Consequences: the line on cells of two people. § Revisit trigger: the two-person trade-off.
-  - § Confirmation: "when a cell of the reader's own work is suppressed" now reads "when a cell of fewer than 5 people goes out, the reader's own work included".
+  - The planned checks apply the same floor to the reader's own work.
 
-**Confirmation of this amendment:**
+**Planned checks for this amendment:**
 
-- `PracticeInsightServiceTest` fails when a cell of fewer than 5 people goes out, the reader's own work included, when a unanimous cell goes out, or when a released week changes.
-- `McpExplainReviewIntegrationTest` fails when `explain_review` returns a result outside a required validation or a correction, the reader's own review included.
+- `PracticeInsightServiceTest` must fail when a cell of fewer than 5 people goes out, the reader's own work included, when a unanimous cell goes out, or when a released week changes.
+- `McpExplainReviewIntegrationTest` must fail when `explain_review` returns a result outside a required validation or a correction, the reader's own review included.

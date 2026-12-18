@@ -8,13 +8,17 @@ import com.slack.api.model.block.composition.PlainTextObject;
 import com.slack.api.model.block.element.ButtonElement;
 import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.core.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.core.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
@@ -42,6 +46,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
@@ -61,6 +67,10 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     private static final String CONTINUATION = "Continue this in Hephaestus.";
     private static final String ANSWERED = "Hephaestus replied.";
     private static final String OPEN_IN_APP = "mentor_open_in_app";
+    private static final String EFFECT_GONE = "EFFECT_GONE";
+    private static final String NO_CONNECTION = "NO_CONNECTION";
+    private static final String CREDENTIAL_UNREADABLE = "CREDENTIAL_UNREADABLE";
+    private static final Logger log = LoggerFactory.getLogger(MentorSlackEffectAdapter.class);
 
     private final ObjectProvider<SlackMessageService> messages;
     private final ObjectProvider<SlackHephaestusUiLinks> links;
@@ -149,6 +159,68 @@ class MentorSlackEffectAdapter implements ActionAdapter {
                 allowed -> post(attempt, proof, bound, observed, allowed));
     }
 
+    /**
+     * Reads Slack back for an action that a restore left live, by the delivery key of the post that the effect makes or
+     * that a retract removes. It writes nothing. A read that can pass with time keeps the barrier and reads again
+     * later.
+     */
+    @Override
+    public CheckResult check(ActionCheck check) {
+        var proof = runtime.getIfAvailable();
+        if (proof == null) return new CheckResult.Unknown();
+        var payload = mapper.treeToValue(check.payload(), Payload.class);
+        var target = proof.restoreReadback(new EffectRef(payload.effectId())).orElse(null);
+        if (target == null) return new CheckResult.Unprovable(EFFECT_GONE);
+        var route = target.route();
+        if (!Objects.equals(check.workspaceId(), route.workspaceId())) {
+            return new CheckResult.Unprovable(ProofRefusal.OBSERVATION_MISMATCH.name());
+        }
+        // A blank key matches no post, so its absence would prove nothing.
+        if (target.key().isBlank()) return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
+        boolean retract = target.kind() == EffectKind.RETRACT;
+        // With a receipt, the live retract deletes without a read, and records its own refusal if the delete fails.
+        boolean deletesAtReceipt = retract && target.providerRef() != null;
+        SlackMessageService.BoundRoute bound;
+        try {
+            bound = bind(route).orElse(null);
+        } catch (CredentialUnreadableException unreadable) {
+            return unread(check, unreadable, CREDENTIAL_UNREADABLE, false, deletesAtReceipt);
+        }
+        // The route's connection is gone or replaced, so no credential can read this DM again. A retract runs, so
+        // that it records its own refusal; a post that may exist is never reported as refused.
+        if (bound == null) return retract ? new CheckResult.Located() : new CheckResult.Unprovable(NO_CONNECTION);
+        SlackMessageService.Matches found;
+        try {
+            found = bound.readPost(target.key(), MentorSlackWire.READBACK_PAGES);
+        } catch (SlackSendException failure) {
+            return unread(check, failure, failure.slackError(), MentorSlackWire.passes(failure), deletesAtReceipt);
+        }
+        if (retract) return retraction.check(target, found);
+        if (found.more() || found.ts().size() > 1) {
+            return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
+        }
+        return found.ts().isEmpty()
+                ? new CheckResult.Absent()
+                : new CheckResult.Found(found.ts().getFirst());
+    }
+
+    /**
+     * A read that failed: unknown while it can pass with time, else unprovable for this reason, or left to a retract
+     * that deletes at its receipt. The log names Slack's error code, never the token or the message text.
+     */
+    private static CheckResult unread(
+            ActionCheck check, RuntimeException failure, String reason, boolean passes, boolean deletesAtReceipt) {
+        log.atWarn()
+                .addKeyValue("event.name", "restore.check.failed")
+                .addKeyValue("action.id", check.id())
+                .addKeyValue("action.kind", check.kind().name())
+                .addKeyValue("error.type", failure.getClass().getName())
+                .addKeyValue("slack.error", reason)
+                .log("Restore check could not read Slack");
+        if (passes) return new CheckResult.Unknown();
+        return deletesAtReceipt ? new CheckResult.Located() : new CheckResult.Unprovable(reason);
+    }
+
     /** The route's own Slack connection; empty without Slack or once that connection is gone or replaced. */
     private Optional<SlackMessageService.BoundRoute> bind(Route route) {
         var slack = messages.getIfAvailable();
@@ -162,10 +234,10 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             ProviderObservation observed,
             Proof.Allowed allowed) {
         var intent = allowed.intent();
-        if (intent.marker().isBlank()) return MentorSlackWire.unconfirmed();
+        if (intent.key().isBlank()) return MentorSlackWire.unconfirmed();
 
         try {
-            var found = bound.readPost(intent.marker(), MentorSlackWire.READBACK_PAGES);
+            var found = bound.readPost(intent.key(), MentorSlackWire.READBACK_PAGES);
             if (found.more()) return MentorSlackWire.unconfirmed();
             if (found.ts().size() == 1) return new ActionResult.Done(found.ts().getFirst());
             if (!found.ts().isEmpty()) return MentorSlackWire.unconfirmed();
@@ -186,8 +258,25 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         return write(
                 attempt,
                 wire.fence(attempt, proof, observed, allowed),
-                admit -> bound.post(rendered.blocks(), rendered.fallback(), intent.marker(), admit)
+                admit -> bound.post(rendered.blocks(), rendered.fallback(), delivery(intent), admit)
                         .ts());
+    }
+
+    /**
+     * What the post tells a restore. Only an answer covers a message: the one question of its request, until the
+     * conversation core freezes a larger batch. A failure line answers nothing, so a restore answers the question again.
+     */
+    private static DeliveryKeys.SlackPayload delivery(EffectIntent intent) {
+        var kind = switch (intent.kind()) {
+            case ANSWER -> DeliveryKeys.SlackKind.ANSWER;
+            case RECEIPT -> DeliveryKeys.SlackKind.RECEIPT;
+            case CONTINUATION -> DeliveryKeys.SlackKind.CONTINUATION;
+            case TERMINAL_FAILURE -> DeliveryKeys.SlackKind.FAILURE;
+            case RETENTION_NOTICE, UNPROMPTED_NOTICE -> DeliveryKeys.SlackKind.NOTIFY;
+            case RETRACT -> throw new IllegalStateException("A retraction posts nothing");
+        };
+        return new DeliveryKeys.SlackPayload(
+                kind, intent.key(), kind.covers() ? List.of(intent.route().sourceTs()) : List.of(), null);
     }
 
     /**

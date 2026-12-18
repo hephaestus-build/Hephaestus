@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.slack.adapter;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsen
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationFeedbackErasure;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -33,6 +35,7 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
     private final AccountIdentityQuery accounts;
     private final GitProviderRegistry providers;
     private final AgentActions actions;
+    private final ConversationContextFence contextFence;
 
     @Override
     @Transactional
@@ -43,8 +46,10 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
         consents.decide(workspaceId, slackUserId, true, decidedAt);
         Optional<Long> provider = providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
         provider.ifPresent(id -> actions.eraseRecipient(workspaceId, new PersonIdentity(id, slackUserId, slackTeamId)));
+        // As the live opt-out: the outbox actions, then the context fence, then the messages and the derived results.
+        contextFence.exclude(List.of(workspaceId));
         messages.deleteByWorkspaceIdAndAuthorSlackUserId(workspaceId, slackUserId);
-        Optional<Long> account = provider.flatMap(id -> accounts.resolveAccountId(id, slackUserId, slackTeamId));
+        Optional<Long> account = provider.flatMap(id -> accounts.resolveHolderAccountId(id, slackUserId, slackTeamId));
         if (account.isEmpty()) return;
         long accountId = account.get();
         messages.deleteByWorkspaceIdAndAuthorAccountId(workspaceId, accountId);

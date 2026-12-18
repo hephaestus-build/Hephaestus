@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796752800000-1" author="hephaestus">
+        <comment>A review job reports no producer before its seal chooses one: the column no longer defaults to LEGACY, which read as a decided choice. Existing rows keep their values. A row from before this change that holds LEGACY with no reason is a job that never sealed, or one that sealed on a server that did not know the pin. Every reader treats an absent producer as LEGACY.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.review_job ALTER COLUMN feedback_producer DROP DEFAULT;
+            ALTER TABLE public.review_job ALTER COLUMN feedback_producer DROP NOT NULL;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                UPDATE public.review_job SET feedback_producer = 'LEGACY' WHERE feedback_producer IS NULL;
+                ALTER TABLE public.review_job ALTER COLUMN feedback_producer SET DEFAULT 'LEGACY';
+                ALTER TABLE public.review_job ALTER COLUMN feedback_producer SET NOT NULL;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796752800000-2" author="hephaestus">
+        <comment>The age of the oldest mentor review work that waits, by stage: a sealed review whose event is not opened, and a queued review attempt that no runner claimed. Row-level security hides the mentor rows from the application role, so only a definer function can sample it. It returns two ages, never a row or an id, and changes no table.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.mentor_review_oldest_waiting() RETURNS TABLE(stage text, seconds double precision)
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT 'event'::text,
+               COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - min(e.occurred_at)), 0)::double precision
+            FROM public.mentor_event e
+            WHERE e.owner_kind = 'PERSONAL' AND e.kind = 'REVIEW_SEALED' AND e.disposition = 'PENDING'
+        UNION ALL
+        SELECT 'attempt'::text,
+               COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - min(a.due_at)), 0)::double precision
+            FROM public.mentor_attempt a
+            JOIN public.mentor_request r ON r.id = a.request_id
+            WHERE a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL' AND r.kind = 'REVIEW'
+                AND r.state IN ('OPEN', 'RUNNING') AND a.state = 'QUEUED' AND a.due_at <= clock_timestamp()
+    $$;
+ALTER FUNCTION public.mentor_review_oldest_waiting() OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_review_oldest_waiting() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_review_oldest_waiting() TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql>DROP FUNCTION public.mentor_review_oldest_waiting()</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

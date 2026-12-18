@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
@@ -29,6 +31,9 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     SyncTargetProvider syncTargets;
+
+    @Autowired
+    AccountRepository accounts;
 
     Scenario scenario;
 
@@ -114,12 +119,40 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(item.kind().value());
     }
 
+    /**
+     * The review details are staff reads of personal records. The owner may open them. An instance admin who entered by
+     * elevation may not, so the extension offers no link to them.
+     */
+    @Test
+    void shouldOfferTheReviewDetailsOnlyToAWorkspaceAdminByMembership() {
+        var address = url(lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true));
+        var elevated = "mock-jwt-admin-"
+                + accounts.save(new Account("Elevated instance admin")).getId();
+
+        context(address, ReviewIntegrationData.memberToken(scenario))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.canInspectReviewDetails")
+                .isEqualTo(true);
+        context(address, elevated)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.canInspectReviewDetails")
+                .isEqualTo(false);
+    }
+
     private WebTestClient.ResponseSpec context(String url) {
+        return context(url, ReviewIntegrationData.memberToken(scenario));
+    }
+
+    private WebTestClient.ResponseSpec context(String url, String token) {
         return http.get()
                 .uri(b -> b.path(root() + "/practices/review-context")
                         .queryParam("url", url)
                         .build())
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .headers(h -> h.setBearerAuth(token))
                 .exchange();
     }
 

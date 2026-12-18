@@ -389,7 +389,6 @@ export const FeedbackCountsOpenTheirFeedback = meta.story({
 		review: ready({
 			...reviewDetailCompleted,
 			feedback: {
-				awaitingApproval: 0,
 				ready: 0,
 				delivered: 2,
 				unconfirmed: 0,
@@ -1277,7 +1276,7 @@ export const BotAuthoredWorkRefused = meta.story({
 		const list = within(panel.getByRole("list", { name: "Every practice in this review" }));
 		await expect(list.getByText("Hephaestus does not review work by bots.")).toBeVisible();
 		await expect(list.queryByText("BOT_AUTHOR")).toBeNull();
-		await expect(list.queryByText(/No eligible person holds the role/u)).toBeNull();
+		await expect(list.queryByText(/does not show the reason here/u)).toBeNull();
 	},
 });
 

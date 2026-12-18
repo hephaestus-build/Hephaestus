@@ -12,12 +12,12 @@ import {
 	workCopyOffSentence,
 } from "./practice-feedback-mode";
 
-const rollup = { off: 1, onRequest: 1, approveFirst: 2, automatic: 1, automaticWorkCopyOff: 0 };
+const rollup = { off: 1, onRequest: 1, automatic: 1, automaticWorkCopyOff: 0 };
 
 describe("the workspace summary", () => {
 	it("drops the feedback modes the rollup sends at zero, and keeps ladder order", () => {
 		expect(
-			feedbackModeDistribution({ OFF: 3, ON_REQUEST: 0, APPROVE_FIRST: 0, AUTOMATIC: 1 }).map(
+			feedbackModeDistribution({ OFF: 3, ON_REQUEST: 0, AUTOMATIC: 1 }).map(
 				({ feedbackMode }) => feedbackMode,
 			),
 		).toStrictEqual(["OFF", "AUTOMATIC"]);
@@ -25,7 +25,7 @@ describe("the workspace summary", () => {
 
 	it("reads as a sentence for the live region, not as middot-separated fragments", () => {
 		expect(feedbackModeDistributionSentence(feedbackModeCounts(rollup))).toBe(
-			"5 practices: 1 set to off, 1 set to on request, 2 set to approve first and 1 set to automatic.",
+			"3 practices: 1 set to off, 1 set to on request and 1 set to automatic.",
 		);
 	});
 
@@ -41,7 +41,6 @@ describe("the workspace summary", () => {
 		const none = feedbackModeCounts({
 			off: 0,
 			onRequest: 0,
-			approveFirst: 0,
 			automatic: 0,
 			automaticWorkCopyOff: 0,
 		});

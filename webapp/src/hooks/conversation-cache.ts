@@ -2,6 +2,8 @@ import {
 	hashKey,
 	type InfiniteData,
 	infiniteQueryOptions,
+	type Mutation,
+	type MutationCache,
 	type QueryClient,
 	type QueryKey,
 } from "@tanstack/react-query";
@@ -25,7 +27,7 @@ import type {
 	ConversationTurn,
 	ProblemDetail,
 } from "@/api/types.gen";
-import { isRemovedEntry } from "@/lib/conversation-entry";
+import { isRemovedEntry, turnRequestOf } from "@/lib/conversation-entry";
 import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
 import {
@@ -170,6 +172,51 @@ async function scopedRead<Data>(
 		void rereadScope(queryClient, workspaceSlug, queryHash);
 	}
 	return data;
+}
+
+export const submitKey = (workspaceSlug: string) =>
+	["submitConversationTurn", workspaceSlug] as const;
+
+/** Sends the page no longer shows that are still on their way, until their requests end. */
+const hiddenSends = new WeakSet();
+const watchedSends = new WeakSet<MutationCache>();
+
+export function isHiddenSend(send: Mutation): boolean {
+	return hiddenSends.has(send);
+}
+
+/**
+ * Forgets the workspace's sends that `matches` names, every attempt of each: the page stops showing
+ * them. A send that ended leaves the mutation cache. One still on its way stays there, hidden, until its
+ * request ends and then leaves: removing it earlier would let the page read as idle while its request
+ * is open, and its end would then bring its words back.
+ */
+export function forgetSends(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	matches: (requestId: string | undefined) => boolean,
+) {
+	const sends = queryClient.getMutationCache();
+	for (const mutation of sends.findAll({ mutationKey: submitKey(workspaceSlug) })) {
+		const { variables, status } = mutation.state;
+		if (!matches(turnRequestOf(variables)?.requestId)) {
+			continue;
+		}
+		if (status !== "pending") {
+			sends.remove(mutation);
+			continue;
+		}
+		hiddenSends.add(mutation);
+		if (!watchedSends.has(sends)) {
+			watchedSends.add(sends);
+			sends.subscribe(({ mutation: changed }) => {
+				if (changed && hiddenSends.has(changed) && changed.state.status !== "pending") {
+					hiddenSends.delete(changed);
+					sends.remove(changed);
+				}
+			});
+		}
+	}
 }
 
 /** The loaded entries in the order they were written: the oldest page first. */
@@ -762,6 +809,11 @@ export function observeScopeEpoch(
 	}
 	const seen = seenEpochs.get(queryClient) ?? new Map<string, number>();
 	seenEpochs.set(queryClient, seen.set(workspaceSlug, epoch));
+	// Erasure wins over Retry. Any history removal moves the scope: the whole conversation, one message, a
+	// retention sweep. A send made before it may have been stored and then erased, and the client cannot tell
+	// which, so every send of this workspace goes, with its words and its Retry. A send made after this scope
+	// is observed is not in the cache yet.
+	forgetSends(queryClient, workspaceSlug, () => true);
 	const isPage = isPageOf(workspaceSlug);
 	// A read in flight, such as a loader's before its screen mounts, is checked when it lands.
 	queryClient.removeQueries({

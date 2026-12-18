@@ -1,4 +1,5 @@
-import type { GroupRef, PracticePageFeedback } from "@/api/types.gen";
+import type { GroupRef, PracticePageCopyOnly, PracticePageFeedback } from "@/api/types.gen";
+import { toCopySummary } from "@/components/practice-profile/own-copy-on-the-work";
 import {
 	count,
 	type FeedbackTextSegment,
@@ -7,6 +8,7 @@ import {
 } from "@/components/practice-vocabulary/feedback-text";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import type {
+	CopyOnlyFeedbackCardEntry,
 	PracticeFeedbackCardEntry,
 	ReviewedWorkOutcome,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
@@ -124,5 +126,17 @@ export function toFeedbackCard(
 		// The wire does not say when feedback was withdrawn, so a withdrawn card keeps its own day.
 		timestamp: closure?.at ?? feedback.preparedAt,
 		preparedAt: feedback.preparedAt,
+		copySummary: feedback.copy ? toCopySummary(feedback.copy) : undefined,
+	};
+}
+
+/** A card whose words the page cannot show: the work and the copy on it. */
+export function toCopyOnlyCard(card: PracticePageCopyOnly): CopyOnlyFeedbackCardEntry {
+	return {
+		kind: "copy-only",
+		feedbackId: card.id,
+		work: card.item,
+		preparedAt: card.preparedAt,
+		copySummary: toCopySummary(card.copy),
 	};
 }

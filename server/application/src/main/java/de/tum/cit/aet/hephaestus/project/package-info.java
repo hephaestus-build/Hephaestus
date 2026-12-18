@@ -14,6 +14,7 @@
             "core::current-account",
             "core::exception",
             "core::installed-client-kinds",
+            "core::mcp-spi",
             "core::person-data",
             "core::runtime",
             "core::web",

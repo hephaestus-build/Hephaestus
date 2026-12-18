@@ -30,7 +30,7 @@ const readyBinding = {
 	purpose: "PRACTICE_REVIEW",
 	enabled: true,
 	ready: true,
-	servedTiers: ["IN_HOUSE", "CLOUD"],
+	servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 } satisfies ModelAssignment;
 
 const meta = preview.meta({

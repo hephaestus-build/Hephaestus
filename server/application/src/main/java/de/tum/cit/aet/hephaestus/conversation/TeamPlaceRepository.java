@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -11,7 +12,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/** The statements of a post to a team thread. {@link TeamPlaceWriter} owns their order. */
+/**
+ * The statements of a post to a team thread. {@link TeamPlaceWriter} owns their order for Hephaestus's messages and
+ * {@link TeamQuestionService} for a member's.
+ */
 interface TeamPlaceRepository extends Repository<TeamThread, UUID> {
 
     String POSTED = "SELECT m.id, m.thread_id, m.team_id, t.review_id, m.kind, m.status, m.body_digest, m.seq"
@@ -84,6 +88,73 @@ interface TeamPlaceRepository extends Repository<TeamThread, UUID> {
             """, nativeQuery = true)
     void insertMessage(@Param("m") NewMessage message);
 
+    @NativeQuery("SELECT m.id, m.seq, m.author_account_id, m.body, m.created_at FROM team_message m"
+            + " WHERE m.workspace_id = :workspaceId AND m.id = :messageId AND m.kind = 'MEMBER'")
+    Optional<MemberMessage> findMemberMessage(
+            @Param("workspaceId") long workspaceId, @Param("messageId") UUID messageId);
+
+    /** As {@link #insertMessage}, for a member's words. The database admits only a current member of the team. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO team_message(id, workspace_id, team_id, thread_id, seq, kind, author_account_id, body, created_at)
+            VALUES (:#{#m.id()}, :#{#m.workspaceId()}, :#{#m.teamId()}, :#{#m.threadId()}, :#{#m.seq()}, 'MEMBER',
+                :#{#m.authorAccountId()}, :#{#m.body()}, clock_timestamp())
+            """, nativeQuery = true)
+    void insertMemberMessage(@Param("m") NewMemberMessage message);
+
+    /**
+     * Takes the words and the name from the asker's own question, as their erasure does. A trigger then redacts what
+     * rests on it, so the caller holds the team redaction lock.
+     */
+    @Modifying
+    @Query(
+            value = "UPDATE team_message SET author_account_id = NULL, body = NULL, redacted_at = clock_timestamp()"
+                    + " WHERE workspace_id = :workspaceId AND team_id = :teamId AND id = :messageId AND kind = 'MEMBER'"
+                    + " AND author_account_id = :author",
+            nativeQuery = true)
+    int emptyMemberMessage(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("messageId") UUID messageId,
+            @Param("author") long author);
+
+    /** The team and the author of the workspace's question with this id, unless it is empty. */
+    @NativeQuery("SELECT m.team_id, m.author_account_id FROM team_message m WHERE m.workspace_id = :workspaceId"
+            + " AND m.id = :messageId AND m.kind = 'MEMBER' AND m.author_account_id IS NOT NULL")
+    Optional<AuthoredQuestion> findAuthoredQuestion(
+            @Param("workspaceId") long workspaceId, @Param("messageId") UUID messageId);
+
+    record AuthoredQuestion(UUID teamId, long authorAccountId) {}
+
+    /** Whether the thread holds a member's message with this id that a withdrawal or an erasure emptied. */
+    @NativeQuery(
+            "SELECT EXISTS (SELECT 1 FROM team_message m WHERE m.workspace_id = :workspaceId"
+                    + " AND m.thread_id = :threadId AND m.id = :messageId AND m.kind = 'MEMBER' AND m.author_account_id IS NULL)")
+    boolean existsEmptyMemberMessage(
+            @Param("workspaceId") long workspaceId,
+            @Param("threadId") UUID threadId,
+            @Param("messageId") UUID messageId);
+
+    @NativeQuery("SELECT EXISTS (SELECT 1 FROM team_message m WHERE m.workspace_id = :workspaceId"
+            + " AND m.thread_id = :threadId AND m.id = :messageId AND m.kind = 'MEMBER'"
+            + " AND m.author_account_id = :author)")
+    boolean existsMemberMessage(
+            @Param("workspaceId") long workspaceId,
+            @Param("threadId") UUID threadId,
+            @Param("messageId") UUID messageId,
+            @Param("author") long author);
+
+    /**
+     * The kinds of the sources that do not name a standing target of the team, by the rule that admits a source at its
+     * insert. It takes no lock. A kind without a rule is not listed, so its insert fails loudly as the defect it is.
+     * {@code sources} is as for {@link #insertSources}.
+     */
+    @NativeQuery("SELECT DISTINCT s.kind FROM jsonb_to_recordset(CAST(:sources AS jsonb))"
+            + " AS s(kind text, \"refId\" uuid)"
+            + " WHERE public.team_message_source_stands(:workspaceId, :teamId, s.kind, s.\"refId\") IS FALSE")
+    List<String> findNotStanding(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("sources") String sources);
+
     /** Inserts the sources in the order of the array. {@code sources} is a JSON array of {@link NewSource}. */
     @Modifying
     @Query(value = """
@@ -111,6 +182,17 @@ interface TeamPlaceRepository extends Repository<TeamThread, UUID> {
             String status,
             @Nullable String bodyDigest,
             long seq) {}
+
+    /** A member's stored message. An erased one has no author and no body. */
+    record MemberMessage(
+            UUID id,
+            long seq,
+            @Nullable Long authorAccountId,
+            @Nullable String body,
+            Instant createdAt) {}
+
+    record NewMemberMessage(
+            UUID id, long workspaceId, UUID teamId, UUID threadId, long seq, long authorAccountId, String body) {}
 
     record NewMessage(
             UUID id,

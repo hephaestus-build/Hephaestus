@@ -46,7 +46,7 @@ export const Default = meta.story({
 			"href",
 			detailReviews[0]?.review.item.url ?? "",
 		);
-		await expect(canvas.getByText(/Workspace admins read your reason/u)).toBeVisible();
+		await expect(canvas.getByText(/Only you see your answers and notes/u)).toBeVisible();
 		// An answer to private feedback holds back only private feedback, so the promise names both places.
 		await expect(
 			canvas.getByText(
@@ -121,7 +121,7 @@ export const ReadOnly = meta.story({
 		await expect(canvas.queryByRole("group")).toBeNull();
 		// No responses here, so the page does not tell the reader how to give one.
 		await expect(canvas.queryByText(/Mark feedback addressed/u)).toBeNull();
-		await expect(canvas.queryByText(/Workspace admins read your reason/u)).toBeNull();
+		await expect(canvas.queryByText(/Only you see your answers and notes/u)).toBeNull();
 	},
 });
 

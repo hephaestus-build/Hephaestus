@@ -27,12 +27,14 @@ import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlClient
 import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlInterceptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
@@ -47,6 +49,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -157,7 +160,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         when(mergeRequestProcessor.processFromSync(any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(new PullRequest());
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.abortedError(0));
         assertThat(scriptedResponses).hasSize(1);
@@ -177,7 +180,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         when(mergeRequestProcessor.processFromSync(any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(new PullRequest());
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
 
         assertThat(service.backfillMergeRequests(SCOPE_ID, repository, null, 1))
                 .isEqualTo(BackfillBatchResult.abortedWithError());
@@ -196,11 +199,12 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         assertVendorCouldReturn(GITLAB, LISTING, "project.mergeRequests.nodes", nodes);
         scriptedResponses.add(response(nodes, List.of(), true));
         scriptedResponses.add(response(nodes));
-        when(mergeRequestProcessor.processFromSync(any(), any())).thenReturn(new PullRequest());
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(1);
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.abortedError(0));
         assertThat(scriptedResponses).hasSize(1);
@@ -217,11 +221,12 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         assertVendorCouldReturn(GITLAB, "GetProjectMergeRequestsHistorical", "project.mergeRequests.nodes", nodes);
         scriptedResponses.add(response(nodes, List.of(), true));
         scriptedResponses.add(response(nodes));
-        when(mergeRequestProcessor.processFromSync(any(), any())).thenReturn(new PullRequest());
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(1);
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
 
         assertThat(service.backfillMergeRequests(SCOPE_ID, repository, null, 1))
                 .isEqualTo(BackfillBatchResult.abortedWithError());
@@ -240,10 +245,11 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         assertVendorCouldReturn(GITLAB, LISTING, "project.mergeRequests.nodes", nodes);
         scriptedResponses.add(response(nodes, List.of(), true));
         scriptedResponses.add(response(nodes));
-        when(mergeRequestProcessor.processFromSync(any(), any())).thenReturn(new PullRequest());
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new IllegalStateException("ordinary failure"))
-                .thenReturn(1);
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.completed(2));
         assertThat(scriptedResponses).isEmpty();
@@ -686,7 +692,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         repository.setNameWithOwner(FULL_PATH);
         var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         scriptCappedListing();
-        when(mergeRequestProcessor.processFromSync(any(), any())).thenReturn(new PullRequest());
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
 
         RecentSyncResult capped = service.syncMergeRequests(SCOPE_ID, repository, null, null, read);
 
@@ -701,7 +708,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         repository.setNameWithOwner(FULL_PATH);
         var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         scriptCappedListing();
-        when(mergeRequestProcessor.processFromSync(any(), any())).thenReturn(new PullRequest());
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
         when(discussionSyncService.hasUnfinishedReadSince(eq(SCOPE_ID), eq(repository), any()))
                 .thenReturn(true);
 
@@ -839,7 +847,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         var config = new GitLabGraphQlConfig(
                 new GitLabRateLimitTracker(new SimpleMeterRegistry()),
                 new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())));
+                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
+                Clock.systemUTC());
         // The application's builder carries the credential health filter through its customizer.
         var health = new GitLabCredentialHealthFilter(
                 new StaticListableBeanFactory().getBeanProvider(GitLabCredentialHealth.class));

@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.core.tenancy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -23,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -159,12 +163,17 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == byte[].class) return new byte[0];
         if (type == JsonNode.class) return JsonNodeFactory.instance.objectNode();
         if (type == ItemKind.class) return new ItemKind("source.kind");
+        // A `TYPE(x) = :type` parameter needs a mapped class, so the placeholder is the declared bound.
+        if (type == Class.class)
+            return Objects.requireNonNull(declared.getGeneric(0).resolve(), declared::toString);
         if (type.isEnum()) return type.getEnumConstants()[0];
         if (type.isArray()) return Array.newInstance(type.getComponentType(), 0);
         if (type == Review.class) return review();
         // A route names its payer's terms only for its own payer, so a component-wise placeholder breaks its rule.
-        if (type == FrozenRoute.class) return FrozenRoute.workspace(0L, 0L, 0L);
+        if (type == FrozenRoute.class) return FrozenRoute.workspace(0L, ModelCatalog.WORKSPACE, 0L, 0L);
         if (type == TeamContent.class) return TeamContent.NONE;
+        // Only a refused check names its refusal step, so a component-wise placeholder breaks the decision's rule.
+        if (type == ReviewDecision.class) return new ReviewDecision(ReviewOutcome.NOT_RUN, null, null, null);
         if (type.isAnnotationPresent(Entity.class)) return reference(type);
         if (type.isRecord()) return record(type);
         Class<?>[] permitted = type.getPermittedSubclasses();

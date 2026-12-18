@@ -43,7 +43,10 @@ import org.jspecify.annotations.Nullable;
                     name = "uk_mentor_source_team",
                     columnNames = {"team_id", "workspace_id", "id"})
         },
-        indexes = @Index(name = "idx_mentor_source_workspace", columnList = "workspace_id"))
+        indexes = {
+            @Index(name = "idx_mentor_source_workspace", columnList = "workspace_id"),
+            @Index(name = "idx_mentor_source_review", columnList = "review_id, workspace_id")
+        })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MentorSource {
@@ -65,6 +68,9 @@ public class MentorSource {
 
     /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
     private @Nullable UUID teamId;
+
+    /** The review that a team's thread discusses, set only for a {@link OwnerKind#TEAM} row, which goes with it. */
+    private @Nullable UUID reviewId;
 
     /** The Slack binding. An app question has none. */
     private @Nullable Long bindingId;

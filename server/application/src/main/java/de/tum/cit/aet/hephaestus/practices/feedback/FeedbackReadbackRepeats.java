@@ -63,7 +63,7 @@ class FeedbackReadbackRepeats {
         long workspaceId = row.getWorkspaceId();
         Long itemId = row.getItemId();
         var standing = readback.stream()
-                .filter(copy -> copy.status() == CopyReadback.Status.FOUND && !copy.resolved())
+                .filter(copy -> copy.status().confirmed() && !copy.resolved())
                 .map(CopyReadback::copyId)
                 .collect(Collectors.toSet());
         if (itemId == null || standing.isEmpty()) return List.of();

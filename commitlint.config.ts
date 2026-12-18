@@ -23,6 +23,8 @@ const SCOPES = [
 	"webapp",
 	"extension",
 	"figma-plugin",
+	"ios",
+	"android",
 	"server",
 	"docs",
 

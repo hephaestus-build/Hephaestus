@@ -25,11 +25,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * The store of agreed check-ins and their occurrences: one occurrence per check-in and due key, the owner policy, the
- * occurrence's key, a goal Forget and the person erasure. Nothing in production writes the rows yet, so the test writes
- * them as the bound owner.
- */
+/** The owner policy, request key, goal Forget and erasure for agreed check-ins. */
 class MentorCheckInStoreIntegrationTest extends RealAuthIntegrationTest {
     private static final String GOAL = "/user/personal-goal";
 
@@ -55,20 +51,6 @@ class MentorCheckInStoreIntegrationTest extends RealAuthIntegrationTest {
     private AccountPurger purger;
 
     @Test
-    void shouldRefuseASecondOccurrenceWithTheSameCheckInAndDueKey() {
-        long owner = signup();
-        UUID checkIn = checkIn(owner, null);
-        occurrence(owner, checkIn, "2026-12-07");
-
-        assertThatThrownBy(() -> occurrence(owner, checkIn, "2026-12-07"))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("uk_mentor_check_in_occurrence_due");
-
-        occurrence(owner, checkIn, "2026-12-14");
-        assertThat(as(owner, () -> dueKeys(checkIn))).containsExactlyInAnyOrder("2026-12-07", "2026-12-14");
-    }
-
-    @Test
     void shouldRefuseASecondCheckInForTheSameCreateRequestOfOneAccount() {
         long owner = signup();
         long other = signup();
@@ -82,19 +64,15 @@ class MentorCheckInStoreIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldShowAForeignOwnerNoCheckInAndNoOccurrence() {
+    void shouldShowAForeignOwnerNoCheckIn() {
         long owner = signup();
         long other = signup();
         UUID checkIn = checkIn(owner, null);
-        occurrence(owner, checkIn, "2026-12-07");
 
         as(other, () -> {
             assertThat(jdbc.queryForList("SELECT id FROM mentor_check_in WHERE id = ?", UUID.class, checkIn))
                     .isEmpty();
-            assertThat(dueKeys(checkIn)).isEmpty();
             assertThat(jdbc.update("UPDATE mentor_check_in SET state = 'STOPPED' WHERE id = ?", checkIn))
-                    .isZero();
-            assertThat(jdbc.update("DELETE FROM mentor_check_in_occurrence WHERE check_in_id = ?", checkIn))
                     .isZero();
             return true;
         });
@@ -102,39 +80,20 @@ class MentorCheckInStoreIntegrationTest extends RealAuthIntegrationTest {
                 .as("an unbound transaction reads nothing")
                 .isEmpty();
         assertThat(as(owner, () -> state(checkIn))).containsExactly("ACTIVE");
-        assertThat(as(owner, () -> dueKeys(checkIn))).containsExactly("2026-12-07");
         // PostgreSQL reports a policy refusal as SQLState 42501; its message is on the cause, not on Spring's wrapper.
         assertThatThrownBy(() -> checkInAs(other, owner, UUID.randomUUID(), null))
                 .as("the owner policy refuses a check-in of another account")
                 .rootCause()
                 .hasMessageContaining("row-level security");
-        assertThatThrownBy(() -> occurrenceAs(other, owner, checkIn, "2026-12-14"))
-                .as("the owner policy refuses an occurrence of another account")
-                .rootCause()
-                .hasMessageContaining("row-level security");
-    }
-
-    /** A foreign key ignores row-level security, so the occurrence's key names the account. */
-    @Test
-    void shouldRefuseAnOccurrenceOfAnotherAccountsCheckIn() {
-        long owner = signup();
-        long other = signup();
-        UUID checkIn = checkIn(owner, null);
-
-        assertThatThrownBy(() -> occurrence(other, checkIn, "2026-12-07"))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("sfk_mentor_check_in_occurrence_check_in");
     }
 
     @Test
-    void shouldDeleteTheCheckInsAboutAGoalAndTheirOccurrencesWhenThePersonForgetsIt() {
+    void shouldDeleteTheCheckInsAboutAGoalWhenThePersonForgetsIt() {
         long owner = signup();
         long other = signup();
         UUID goal = saveGoal(owner, 0);
         UUID about = checkIn(owner, goal);
-        occurrence(owner, about, "2026-12-07");
         UUID plain = checkIn(owner, null);
-        occurrence(owner, plain, "2026-12-07");
         UUID othersGoal = saveGoal(other, 0);
         UUID othersAbout = checkIn(other, othersGoal);
 
@@ -148,11 +107,9 @@ class MentorCheckInStoreIntegrationTest extends RealAuthIntegrationTest {
         forget(token(owner), 2).expectStatus().isOk().expectBody(Void.class);
 
         assertThat(as(owner, () -> state(about))).isEmpty();
-        assertThat(as(owner, () -> dueKeys(about))).isEmpty();
         assertThat(as(owner, () -> state(plain)))
                 .as("a check-in about no goal stays")
                 .containsExactly("ACTIVE");
-        assertThat(as(owner, () -> dueKeys(plain))).containsExactly("2026-12-07");
         assertThat(as(other, () -> state(othersAbout)))
                 .as("another account's check-in stays")
                 .containsExactly("ACTIVE");
@@ -165,16 +122,13 @@ class MentorCheckInStoreIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldLeaveNoCheckInAndNoOccurrenceAfterThePersonErasure() {
+    void shouldLeaveNoCheckInAfterThePersonErasure() {
         long owner = signup();
         long other = signup();
         UUID goal = saveGoal(owner, 0);
-        UUID about = checkIn(owner, goal);
-        occurrence(owner, about, "2026-12-07");
-        UUID plain = checkIn(owner, null);
-        occurrence(owner, plain, "2026-12-07");
+        checkIn(owner, goal);
+        checkIn(owner, null);
         UUID kept = checkIn(other, null);
-        occurrence(other, kept, "2026-12-07");
 
         purger.purge(owner);
 
@@ -183,13 +137,7 @@ class MentorCheckInStoreIntegrationTest extends RealAuthIntegrationTest {
                         () -> jdbc.queryForList(
                                 "SELECT id FROM mentor_check_in WHERE account_id = ?", UUID.class, owner)))
                 .isEmpty();
-        assertThat(as(
-                        owner,
-                        () -> jdbc.queryForList(
-                                "SELECT id FROM mentor_check_in_occurrence WHERE account_id = ?", UUID.class, owner)))
-                .isEmpty();
         assertThat(as(other, () -> state(kept))).containsExactly("ACTIVE");
-        assertThat(as(other, () -> dueKeys(kept))).containsExactly("2026-12-07");
     }
 
     private UUID checkIn(long account, @Nullable UUID goal) {
@@ -211,25 +159,8 @@ class MentorCheckInStoreIntegrationTest extends RealAuthIntegrationTest {
         return id;
     }
 
-    private void occurrence(long account, UUID checkIn, String dueKey) {
-        occurrenceAs(account, account, checkIn, dueKey);
-    }
-
-    /** Writes an occurrence of {@code account} in a transaction bound to {@code bound}. */
-    private void occurrenceAs(long bound, long account, UUID checkIn, String dueKey) {
-        as(bound, () -> jdbc.update("""
-                INSERT INTO mentor_check_in_occurrence(id, account_id, check_in_id, due_key, due_at, outcome, created_at)
-                VALUES (gen_random_uuid(), ?, ?, ?, now(), 'NOTICE', now())
-                """, account, checkIn, dueKey));
-    }
-
     private List<@Nullable String> state(UUID checkIn) {
         return jdbc.queryForList("SELECT state FROM mentor_check_in WHERE id = ?", String.class, checkIn);
-    }
-
-    private List<@Nullable String> dueKeys(UUID checkIn) {
-        return jdbc.queryForList(
-                "SELECT due_key FROM mentor_check_in_occurrence WHERE check_in_id = ?", String.class, checkIn);
     }
 
     private <T> T as(long account, Supplier<T> work) {
