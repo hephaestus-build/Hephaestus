@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.core.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.event.AccountDeletionRequestedEvent;
@@ -54,6 +55,7 @@ class AccountServiceTest extends BaseUnitTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
 
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
+    private final LoginProviderRepository loginProviders = mock(LoginProviderRepository.class);
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private AccountService service;
 
@@ -69,7 +71,8 @@ class AccountServiceTest extends BaseUnitTest {
                 clock,
                 providers,
                 journal,
-                mock(LoginProviderRepository.class));
+                loginProviders,
+                mock(AuthIntentCookie.class));
     }
 
     private static Identity link(long id, long gitProviderId) {
@@ -135,6 +138,62 @@ class AccountServiceTest extends BaseUnitTest {
         when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(github, slack));
         assertThatThrownBy(() -> service.unlinkIdentity(1L, 10L)).isInstanceOf(ResponseStatusException.class);
         assertThat(github.getDisabledAt()).isNull();
+    }
+
+    /** The guard counts an identity by its provider type, as it always has for GitHub and GitLab. */
+    @ParameterizedTest
+    @CsvSource({"GITHUB", "FIGMA"})
+    void shouldCountASignInIdentityWithoutAskingWhetherItsProviderIsEnabled(String type) {
+        var github = link(10L, 100L);
+        var other = link(11L, 101L);
+        when(providers.providerTypeName(101L)).thenReturn(type);
+        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(github, other));
+
+        service.unlinkIdentity(1L, 10L);
+
+        assertThat(github.getDisabledAt()).isEqualTo(clock.instant());
+        verifyNoInteractions(loginProviders);
+    }
+
+    @Test
+    void shouldNameTheLastSignInMethodWhenAnotherAccountRemainsConnected() {
+        var github = link(10L, 100L);
+        var slack = link(11L, 101L);
+        when(providers.providerTypeName(101L)).thenReturn("SLACK");
+        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(github, slack));
+
+        assertThatThrownBy(() -> service.unlinkIdentity(1L, 10L))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getReason()).contains("only sign-in method"));
+    }
+
+    @Test
+    void shouldDisconnectSlackWhileASignInIdentityRemains() {
+        var github = link(10L, 100L);
+        var slack = link(11L, 101L);
+        when(providers.providerTypeName(101L)).thenReturn("SLACK");
+        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(github, slack));
+
+        service.unlinkIdentity(1L, 11L);
+
+        assertThat(slack.getDisabledAt()).isEqualTo(clock.instant());
+        assertThat(github.getDisabledAt()).isNull();
+    }
+
+    @Test
+    void shouldRefuseToDisconnectTheOnlyFigmaIdentity() {
+        var figma = link(10L, 100L);
+        var slack = link(11L, 101L);
+        when(providers.providerTypeName(100L)).thenReturn("FIGMA");
+        when(providers.providerTypeName(101L)).thenReturn("SLACK");
+        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(figma, slack));
+
+        assertThatThrownBy(() -> service.unlinkIdentity(1L, 10L))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(figma.getDisabledAt()).isNull();
     }
 
     private Account accountWithRole(long id, Account.AppRole role) {

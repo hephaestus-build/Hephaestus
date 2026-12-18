@@ -2,6 +2,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 
 import { cn } from "cn";
 import { DotSeparator } from "@/components/common/DotSeparator";
+import { FOCUS_RING } from "@/components/common/focus";
 import { OutboundMark } from "@/components/common/outbound-link";
 
 /** The `auth` surface renders no site footer, so sign-in and onboarding carry these themselves. */
@@ -28,7 +29,7 @@ export function LegalLink({ to, children }: { to: LinkProps["to"]; children: str
 			to={to}
 			target="_blank"
 			rel="noopener noreferrer"
-			className="underline underline-offset-4 hover:text-foreground"
+			className={cn("rounded-xs underline underline-offset-4 hover:text-foreground", FOCUS_RING)}
 		>
 			{children}
 			<OutboundMark />

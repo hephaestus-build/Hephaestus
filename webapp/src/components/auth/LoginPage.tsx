@@ -1,9 +1,11 @@
 import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
 import type { AccountDeletionNotice } from "@/runtime/auth/account-deleted-notice";
 
 import { SignInButtons, type SignInButtonsProps } from "@/components/auth/SignInButtons";
 import { SignInNotice } from "@/components/auth/SignInNotice";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { FOCUS_RING } from "@/components/common/focus";
 import { FeedbackTrustNote } from "@/components/site/FeedbackTrustNote";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
@@ -78,7 +80,10 @@ export function LoginPage({
 			<Link
 				to="/"
 				aria-label="Hephaestus home"
-				className="flex items-center gap-2 font-medium hover:opacity-80"
+				className={cn(
+					"flex items-center gap-2 rounded-sm font-medium hover:opacity-80",
+					FOCUS_RING,
+				)}
 			>
 				<HephaestusLogo markClassName="size-7" wordmarkClassName="text-lg" />
 			</Link>

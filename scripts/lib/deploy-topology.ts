@@ -32,6 +32,8 @@ export function renderDeployTopology(root = REPO_ROOT, sandboxEnabled = true): s
 		host: "hephaestus.example.com",
 		trustedProxies: String.raw`10\.42\..*`,
 		secret: { name: "hephaestus-secrets" },
+		// Render the optional Figma variables so the configuration reference includes both bindings.
+		config: { figma: { oauthClientId: "example-figma-app" } },
 		route: { parentRefs: [{ name: "edge", namespace: "gateway-system", sectionName: "https" }] },
 		networkPolicy: {
 			gateway: {

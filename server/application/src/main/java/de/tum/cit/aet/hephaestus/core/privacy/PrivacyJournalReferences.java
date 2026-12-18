@@ -116,8 +116,10 @@ final class PrivacyJournalReferences {
             return value.booleanValue();
         }
         return switch (name) {
-            case "rowKeys", "replyDigests" ->
+            case "rowKeys", "replyDigests", "slackUserIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
+            case "entryIds" ->
+                elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
             case "identities" ->
                 elements(value).stream()
                         .map(identity -> strict.forType(PersonDataRecovery.NativeIdentity.class)
@@ -157,6 +159,8 @@ final class PrivacyJournalReferences {
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
                 || (kind == PrivacyJournalKind.TEAM_WORK_END_CHANGED && !validWorkEndChange(refs))
+                || (kind == PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN
+                        && refs.containsKey("slackUserIds") == refs.containsKey("slackUserId"))
                 || refs.entrySet().stream()
                         .anyMatch(field -> (!required.contains(field.getKey()) && !optional.contains(field.getKey()))
                                 || !valid(field.getKey(), field.getValue()))
@@ -188,6 +192,8 @@ final class PrivacyJournalReferences {
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
             // A team member's taken-back question names its author; a deleted conversation message names nobody.
             case ENTRY_DELETED -> Set.of("accountId");
+            // An operator who writes the fact from the log events has no ids.
+            case CONVERSATION_DELETED -> Set.of("entryIds");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
@@ -196,6 +202,8 @@ final class PrivacyJournalReferences {
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId");
             // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
             case MEMBERSHIP_ENDED -> Set.of("endedBy");
+            // One decision withdraws the Slack users that it lists. A fact that an earlier release recorded names one.
+            case SLACK_PARTICIPANT_WITHDRAWN -> Set.of("slackUserIds", "slackUserId");
             case TEAM_WORK_END_CHANGED -> Set.of("teamId", "endsOnDay", "keepUntilDay");
             default -> Set.of();
         };
@@ -256,6 +264,8 @@ final class PrivacyJournalReferences {
             case "target" -> value instanceof String;
             case "receiptDigest" ->
                 value instanceof String digest && SHA256.matcher(digest).matches();
+            // Empty when the delete only hid what was erased before it.
+            case "entryIds" -> value instanceof List<?> ids && ids.stream().allMatch(UUID.class::isInstance);
             // A settled fact names at least one reply, by digest only.
             case "replyDigests" ->
                 value instanceof List<?> digests
@@ -263,7 +273,7 @@ final class PrivacyJournalReferences {
                         && digests.stream()
                                 .allMatch(digest -> digest instanceof String text
                                         && SHA256.matcher(text).matches());
-            case "rowKeys" ->
+            case "rowKeys", "slackUserIds" ->
                 value instanceof List<?> keys
                         && !keys.isEmpty()
                         && keys.stream()

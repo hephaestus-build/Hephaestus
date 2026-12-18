@@ -497,6 +497,23 @@ await test("lets a reviewed code-absence claim follow byte-identical Go binaries
 	assert.deepEqual(componentRejected(), []);
 });
 
+await test("lets a reviewed unreached-code claim follow only byte-identical Go binaries", () => {
+	const exception = { justificationCategory: "vulnerable_code_not_in_execute_path" };
+	assert.deepEqual(componentRejected({ exception }), []);
+	const changed = {
+		...goEvidence,
+		sha256: new Map(goEvidence.sha256).set(LAUNCHER, "3".repeat(64)),
+	};
+	assert.notDeepEqual(componentRejected({ exception, evidence: changed }), []);
+	// Without the inventory the claim binds to its reviewed manifest, which a rebuild never matches.
+	assert.notDeepEqual(
+		componentRejected({
+			exception: { ...exception, componentInventory: undefined, goAdvisory: undefined },
+		}),
+		[],
+	);
+});
+
 await test("withholds component reuse unless every Go binary is the reviewed one", () => {
 	const blocked = ["server|CVE-9|stdlib|1.25.0"];
 	const withHash = (path: string, hash: string | null) => ({
@@ -666,15 +683,29 @@ await test("holds component inventories and their exceptions to one reviewed sha
 		errorsWith([absence], [{ ...inventory, captureDigest: "sha256:short" }]),
 		/malformed capture digest/u,
 	);
-	for (const narrower of [
-		{ justificationCategory: "vulnerable_code_not_in_execute_path" },
-		{ justificationCategory: "component_not_present" },
+	const unreached = { ...absence, justificationCategory: "vulnerable_code_not_in_execute_path" };
+	assert.equal(errorsWith([unreached]), "");
+	for (const justificationCategory of [
+		"component_not_present",
+		"vulnerable_code_cannot_be_controlled_by_adversary",
+		"inline_mitigations_already_exist",
 	]) {
 		assert.match(
-			errorsWith([{ ...absence, ...narrower }]),
-			/only for not_affected vulnerable_code_not_present/u,
+			errorsWith([{ ...absence, justificationCategory }]),
+			/only for not_affected vulnerable_code_not_present or vulnerable_code_not_in_execute_path/u,
+			justificationCategory,
 		);
 	}
+	// A reachability claim needs the same binding as an absence claim: it is refused without either half.
+	const { componentInventory: _unbound, ...unreachedNoInventory } = unreached;
+	const { goAdvisory: _unadvised, ...unreachedNoAdvisory } = unreached;
+	for (const partial of [unreachedNoInventory, unreachedNoAdvisory]) {
+		assert.match(errorsWith([partial]), /componentInventory and goAdvisory are named together/u);
+	}
+	assert.match(
+		errorsWith([{ ...unreached, digest: rebuilt }]),
+		/was not reviewed on the manifest/u,
+	);
 	const { justificationCategory: _category, ...accepted } = absence;
 	assert.match(
 		errorsWith([{ ...accepted, status: "affected" }]),

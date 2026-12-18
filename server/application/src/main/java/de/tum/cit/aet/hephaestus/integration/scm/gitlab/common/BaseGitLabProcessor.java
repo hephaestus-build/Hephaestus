@@ -97,6 +97,11 @@ public abstract class BaseGitLabProcessor {
         return gitLabUserService.findOrCreateUser(lookup, providerId);
     }
 
+    /** Whether a listed user is an erased person, whom an item refresh links to nothing again (#6188). */
+    public boolean isErased(GitLabUserLookup lookup, Long providerId) {
+        return gitLabUserService.isErased(lookup, providerId);
+    }
+
     // Label Resolution
 
     /**
@@ -169,6 +174,8 @@ public abstract class BaseGitLabProcessor {
             List<GitLabWebhookUser> assigneeDtos, Set<User> currentAssignees, Long providerId) {
         Set<User> newAssignees = new HashSet<>();
         for (GitLabWebhookUser dto : assigneeDtos) {
+            // A null entry names nobody; an erased person is assigned to nothing again (#6188).
+            if (dto == null || gitLabUserService.erased(providerId, dto.id())) continue;
             User assignee = findOrCreateUser(dto, providerId);
             if (assignee != null) {
                 newAssignees.add(assignee);

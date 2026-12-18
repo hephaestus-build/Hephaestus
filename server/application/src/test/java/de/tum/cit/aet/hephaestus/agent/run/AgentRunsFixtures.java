@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.run;
 
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.conversation.ErasedDigestTurns;
 import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.context.ApplicationContext;
@@ -28,7 +27,6 @@ public final class AgentRunsFixtures {
                         capacity.modelOutageWindow()),
                 new SimpleMeterRegistry(),
                 beans.getBean(AuthorityGenerations.class),
-                beans.getBean(AgentRunTiming.class),
-                beans.getBean(ErasedDigestTurns.class));
+                beans.getBean(AgentRunTiming.class));
     }
 }

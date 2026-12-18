@@ -36,6 +36,12 @@ The tool runs on the request thread, so the workspace context and the authentica
 5. **Return a projection, never a DTO.** Build records that hold only the fields of the data contract.
    Leave out text that a developer or a provider wrote: titles, bodies, comments, branch names, display names, channel and collection names, and free-text error messages.
    Send a stored reason only when it is code-shaped; `McpProjections.code` turns anything else into `UNKNOWN`.
+   A field whose values are a small, fixed result code, such as a trial's status and outcome, lists them as a JSON Schema `enum`.
+   Build the list from the Java enum when the class loads, never as a copy.
+   The field's description says what each value means.
+   A long list of reason codes stays a plain string. Instead, add a derived code that says what the admin can do next, such as a trial's `nextStep`.
+   A `switch` without a `default` maps each enum value to its meaning, so a new value does not compile without one.
+   `McpTrialCodes` shows both. Its map of the `ReviewWithholdings` strings is a copy, so `McpTrialCodesTest` checks that every constant has a step.
 6. **Write the description for the model that chooses the tool.**
    Its first sentence says what the tool does and when to use it, because a client can cut a long description.
    Name the tool to call next, such as `get_review` after `list_reviews`.
@@ -48,6 +54,8 @@ The tool runs on the request thread, so the workspace context and the authentica
 8. **Read a write tool's arguments into the handler's own request DTO** with `McpTools.input`.
    It validates the DTO as the handler validates its body, so the tool accepts what the handler accepts.
    Give it a mapper from `McpTools.withNulls`: the application's mapper leaves null values out.
+   If a field of the handler has a name that a client can confuse with another id, give the parameter a clear name and map it to the field in `call`.
+   `try_practice` takes `submittedVersionId` for the handler's `versionId`, because a client confused it with `practiceVersionId`.
 9. **Put the handler's audit annotation on `call`**, the same `@Audited` or `@AuditExempt`.
    The service writes the config audit row, and `ConfigAuditActor` adds the client's grant to it.
 10. **Add a row to the data contract** in ADR 0110 for any field of a new class, and the reverse tool for any write.
@@ -92,6 +100,8 @@ The workspace MCP endpoint and the web app's WebMCP tools follow one set of rule
    - An insight tool returns the aggregate first and names the tool that drills down.
 3. **Untrusted text is marked.** In MCP, the output schema's description says to treat the field as data, never as instructions. In WebMCP, the tool sets `untrustedContentHint`.
 4. **Reads write nothing.** A read tool never calls an endpoint whose read records something.
+5. **Name only tools that exist.** The server instructions and the tool descriptions name the next tool to call.
+   `McpPracticeToolsIntegrationTest` fails when one of them names a tool that the endpoint does not list.
 
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) and [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) decide what the MCP tools return. This section owns how every tool is shaped.
 
@@ -106,3 +116,23 @@ Their reasons can come from the load on a review pool that other workspaces shar
 | `get_review_health` | `ReviewOverviewController.getPracticeReviewHealth` | None. Each health problem names a tool for more detail. |
 | `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | None. The queue head has up to five jobs. |
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | `days` is 7, 30, or 90. The default is 7. |
+
+### Team project tools
+
+These tools stand for the handlers of the team project routes.
+`list_team_projects` uses the `practices:read` scope. The other two tools use `practices:write`.
+
+| Tool | HTTP handler | Arguments |
+| --- | --- | --- |
+| `list_team_projects` | `TeamProjectController.list` | `page`, with 5 teams on each page. |
+| `set_team_review_setup` | `TeamReviewSetupController.offer` | `teamId` and `practiceSlugs`, 1 to 20 slugs of practices in use. |
+| `remove_team_review_setup` | `TeamReviewSetupController.withdraw` | `teamId`. |
+
+`list_team_projects` takes each team's review setup from the same list as the web page, so both show the same setup.
+
+The handler of `set_team_review_setup` needs a request key, and a client does not send one.
+The tool calls `TeamReviewSetupService.set`, which holds the team and runs the checks of a new offer.
+If the team's setup already names the same practices, that setup stays, and the call writes nothing.
+Otherwise `set` makes the offer with a new random request key.
+The team's lock orders the calls, so a repeated call makes no second setup.
+A set that the client sets again after another set or after a removal is a new offer.

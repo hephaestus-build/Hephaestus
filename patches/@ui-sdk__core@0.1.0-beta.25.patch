@@ -1,0 +1,48 @@
+diff --git a/dist/components/drawer/drawer.js b/dist/components/drawer/drawer.js
+index a0c2aec568d06737907858db4026e451dab95016..5b27bd574ff1c224bbd4adaa2e2a40609f900b67 100644
+--- a/dist/components/drawer/drawer.js
++++ b/dist/components/drawer/drawer.js
+@@ -254,17 +254,30 @@ var drawerPrimitive = /* @__PURE__ */ definePrimitive({
+             }
+           };
+           let waiting;
++          let stopWaiting = () => {
++          };
+           if (sheetLoaded()) {
+             begin();
+           } else {
+             const hide = () => el.hidden || (el.hidden = true);
+             waiting = new MutationObserver(hide);
+-            if (store.get().open && api.internal.popup.opener() !== "initial") {
+-              hide();
+-            }
++            // A framework binds the content before its open prop reaches the store, so the store
++            // can open after this check: hide the content then too, or it shows in the page,
++            // outside the top layer, until the sheet code loads.
++            const hideOpened = () => {
++              if (store.get().open && api.internal.popup.opener() !== "initial") {
++                hide();
++              }
++            };
++            hideOpened();
++            const stopHiding = store.subscribe(hideOpened);
+             waiting.observe(el, { attributeFilter: ["hidden"] });
+-            loadSheet().then(() => {
++            stopWaiting = () => {
++              stopHiding();
+               waiting?.disconnect();
++            };
++            loadSheet().then(() => {
++              stopWaiting();
+               if (!cancelled) {
+                 el.hidden = !store.get().mounted;
+                 begin();
+@@ -273,7 +286,7 @@ var drawerPrimitive = /* @__PURE__ */ definePrimitive({
+           }
+           return () => {
+             cancelled = true;
+-            waiting?.disconnect();
++            stopWaiting();
+             detach?.();
+             contents.delete(el);
+           };

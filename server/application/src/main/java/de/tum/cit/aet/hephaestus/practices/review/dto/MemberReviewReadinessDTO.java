@@ -22,13 +22,7 @@ public record MemberReviewReadinessDTO(
                         + " review of the member's work, from the practices that Hephaestus reviews about the person"
                         + " who did the work. A review also needs the work's repository and the practice's own"
                         + " conditions to match, and a null blocker.")
-        List<String> events,
-
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Whether a workspace admin approves feedback from at least one of those practices"
-                        + " before it is posted on the work")
-        boolean approvalBeforePosting) {
+        List<String> events) {
     public MemberReviewReadinessDTO {
         events = List.copyOf(events);
     }

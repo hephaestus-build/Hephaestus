@@ -307,7 +307,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
     @Modifying
     @Query(value = """
             UPDATE mentor_attempt SET route_payer = :#{#r.payer().name()},
-                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint), route_model_id = :#{#r.modelId()},
+                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint),
+                route_model_catalog = :#{#r.catalog().name()}, route_model_id = :#{#r.modelId()},
                 route_connection_id = :#{#r.connectionId()}
             WHERE workspace_id = :#{#l.place().workspaceId()} AND work_place_id = :#{#l.place().workPlaceId()}
                 AND owner_kind = 'WORK_PLACE' AND id = :#{#l.attemptId()}
@@ -446,7 +447,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
                     AND a.deadline > CAST(:now AS timestamptz)
                     AND r.version = a.request_version AND r.state IN ('OPEN', 'RUNNING')
                     AND r.deadline > CAST(:now AS timestamptz)
-                    AND a.route_model_id = :model AND a.route_connection_id = :connection
+                    AND a.route_model_catalog = :catalog AND a.route_model_id = :model
+                    AND a.route_connection_id = :connection
                     AND a.route_payer = 'WORKSPACE' AND a.route_workspace_id = :ws)
             """, nativeQuery = true)
     boolean leaseLive(
@@ -454,6 +456,7 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("wp") long place,
             @Param("attempt") UUID attempt,
             @Param("epoch") long epoch,
+            @Param("catalog") String catalog,
             @Param("model") long model,
             @Param("connection") long connection,
             @Param("now") Instant now);

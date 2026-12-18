@@ -63,12 +63,15 @@ jobs:
       pull-request-base: ${{ steps.opt_in.outputs.base }}
       tooling: ${{ steps.filter.outputs.tooling }}
       windows: ${{ steps.filter.outputs.windows }}
+      evals: ${{ steps.filter.outputs.evals }}
       # The seeded upgrade installs the merge group's candidate image, even for a drill-only change.
       server-image: ${{ steps.filter.outputs.server-image == 'true' || steps.filter.outputs.docker-config == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.image-scan == 'true' || (github.event_name == 'merge_group' && steps.filter.outputs.database-upgrade == 'true') }}
       e2e: ${{ steps.filter.outputs.e2e }}
       extension-e2e: ${{ steps.filter.outputs.extension-e2e }}
       api-clients: ${{ steps.filter.outputs.api-clients }}
       client-generators: ${{ steps.filter.outputs.client-generators }}
+      android: ${{ steps.filter.outputs.android }}
+      ios: ${{ steps.filter.outputs.ios }}
       agent-images: ${{ steps.filter.outputs.agent-images }}
       postgres-image: ${{ steps.filter.outputs.postgres-image }}
       postgres-drill: ${{ steps.filter.outputs.postgres-drill }}
@@ -86,6 +89,7 @@ jobs:
       sandbox-qualification: ${{ github.event_name != 'push' && steps.filter.outputs.sandbox-qualification == 'true' }}
       ci-config: ${{ steps.filter.outputs.ci-config }}
       quality-config: ${{ steps.filter.outputs.quality-config }}
+      visual-review-config: ${{ steps.filter.outputs.visual-review-config }}
       build-config: ${{ steps.filter.outputs.build-config }}
       test-config: ${{ steps.filter.outputs.test-config }}
       security-config: ${{ steps.filter.outputs.security-config }}
@@ -137,13 +141,18 @@ jobs:
       queue-tier: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && steps.opt_in.outputs.full != 'false') }}
       # The numbered integration shards, which the `Full integration` status reports on. A pull request
       # runs them as the merge group does, so a failing class shows on the pull request first. A layer
-      # of a stack runs the light tier, and a draft waits until it is ready, which starts a run, unless
-      # it carries `ci:full`. A failed label read selects them. ci-cd.mdx § Server suites on pull requests.
-      full-integration: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && (github.event.pull_request.draft != true || steps.opt_in.outputs.full != 'false')) }}
-      # A draft runs the fast tier and builds no image: no cluster jobs, no image scan, unless it
-      # carries `ci:images`. A release candidate always builds its evidence. Marking it
-      # ready starts the ordinary run. ci-cd.mdx § Two verification tiers.
+      # of a stack runs the light tier, and a draft runs the draft tier: its clause here is the
+      # negation of `draft-tier`. A failed label read selects them. ci-cd.mdx § Server suites on pull requests.
+      full-integration: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.draft != 'true' || steps.opt_in.outputs.full != 'false' || steps.release_candidate.outputs.release-candidate == 'true')) }}
+      # A draft builds no image: no cluster jobs, no image scan, unless it carries `ci:images`.
+      # A release candidate always builds its evidence. Marking it ready starts the ordinary run.
+      # ci-cd.mdx § Draft tier.
       draft: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && steps.opt_in.outputs.images != 'true' && steps.release_candidate.outputs.release-candidate != 'true' }}
+      # A draft runs the draft tier until it is ready for review: the fast tier without the server
+      # integration and database suites, the drills, Windows and the story browser checks. Its unit
+      # tests still run. The draft state is the live one, so a re-run after `ready_for_review` leaves
+      # the tier. `ci:full`, a failed read or a release candidate leaves it. ci-cd.mdx § Draft tier.
+      draft-tier: ${{ github.event_name == 'pull_request' && steps.opt_in.outputs.draft == 'true' && steps.opt_in.outputs.full == 'false' && steps.release_candidate.outputs.release-candidate != 'true' }}
       publishable: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
       # A same-repository pull request needs every image at its head tag for the `ci:images` label, the
       # Kubernetes cluster jobs. An unreadable `ci:images` label counts as present,
@@ -216,7 +225,9 @@ jobs:
 
       # Read from the pull request rather than the event payload, so a re-run after a label was
       # added sees it. A `labeled` trigger would let any label cancel the running CI.
-      # The base too is read from the pull request, so a re-run after a retarget sees the new base.
+      # The base too is read from the pull request, so a re-run after a retarget sees the new base, and
+      # so is the draft state, so a re-run after `ready_for_review` leaves the draft tier. The draft
+      # state is written last: a read that fails before it leaves the run outside the draft tier.
       # A layer of a stack, whose base is another pull request's branch, runs the light tier unless
       # it carries `ci:full` or is a release candidate: ci-cd.mdx § Light tier for stacked layers.
       # An unreadable pull request runs the full tier.
@@ -239,6 +250,7 @@ jobs:
           light=false
           if [ "$base" != "$DEFAULT_BRANCH" ] && [ "$full" != true ] && [ "$RELEASE_CANDIDATE" != true ]; then light=true; fi
           echo "light=$light" >> "$GITHUB_OUTPUT"
+          echo "draft=$(jq -r '.draft == true' <<< "$pull_request")" >> "$GITHUB_OUTPUT"
 
       # A pull request's run records that it verifies the queue tier, with the condition of the
       # `queue-tier` output: `ci:full`, or a label read that failed. A report then reads the tier this
@@ -246,6 +258,12 @@ jobs:
       - name: Record that this run verifies the queue tier
         if: github.event_name == 'pull_request' && steps.opt_in.outputs.light != 'true' && steps.opt_in.outputs.full != 'false'
         run: echo "This pull request run verifies the queue tier."
+
+      # The same record for the draft tier, with the condition of the `draft-tier` output, so the report
+      # never counts a draft run as the fast tier.
+      - name: Record that this run uses the draft tier
+        if: github.event_name == 'pull_request' && steps.opt_in.outputs.draft == 'true' && steps.opt_in.outputs.full == 'false' && steps.release_candidate.outputs.release-candidate != 'true'
+        run: echo "This pull request run uses the draft tier."
 
       # A queue merge can push the version commit with later commits on top, so the version is read
       # at the tip this push replaced. Without that tip the push is validated as a bump.
@@ -338,6 +356,9 @@ jobs:
           filters: |
             webapp:
               - 'webapp/**'
+              # The panel stories and badge test import these plugin files.
+              - 'figma-plugin/src/review-view.ts'
+              - 'figma-plugin/src/ui.html'
               - 'docs/images/readme/**'
               # The shared brand exporter also owns the extension's generated icons.
               - 'extension/public/icon/**'
@@ -355,6 +376,8 @@ jobs:
               - 'scripts/check-theme-tokens.test.ts'
               - 'scripts/check-primitive-stories.ts'
               - 'scripts/check-primitive-stories.test.ts'
+              - 'scripts/visual-review.ts'
+              - 'scripts/visual-review.test.ts'
               - 'scripts/ci-browser.ts'
               - '.github/playwright-image.json'
               # The fixture tests compare the webapp's catalog fixtures with these server resources,
@@ -447,6 +470,8 @@ jobs:
               - 'scripts/**'
               # The Figma plugin's gates and tests run with the tooling.
               - 'figma-plugin/**'
+              # The repository gates judge the evals manifest and prose.
+              - 'evals/**'
               - 'security/semgrep/**'
               - 'security/dependency-baseline.json'
               - 'security/retired-dependencies.json'
@@ -500,6 +525,8 @@ jobs:
               - 'security/scorecard-baseline.json'
               - 'project.code-workspace'
               - '.vscode/settings.json'
+            evals:
+              - 'evals/**'
             # Select Windows early for paths outside the excluded trees and instruction files.
             # The merge queue retains the full tooling leg.
             windows:
@@ -637,8 +664,10 @@ jobs:
               - '.github/workflows/ci-browser-tests.yml'
               - '.github/actions/setup-toolchain/**'
               - '.github/actions/setup-browsers/**'
-            # The generated clients and their generator configuration: a hand edit or a generator bump
-            # must meet the same drift check a server change does.
+            android:
+              - 'android/**'
+            ios:
+              - 'ios/**'
             # gate:client-generators judges the spec with these templates and this script.
             client-generators:
               - 'server/openapi.yaml'
@@ -649,6 +678,8 @@ jobs:
               - 'scripts/lib/api-operation-classification.ts'
               - '.github/ci-tools/openapi-generator-cli.json'
               - '.github/workflows/ci-quality-gates.yml'
+            # The generated clients and their generator configuration: a hand edit or a generator bump
+            # must meet the same drift check a server change does.
             api-clients:
               - 'webapp/src/api/**'
               - 'extension/src/api/**'
@@ -757,6 +788,8 @@ jobs:
               - '.github/workflows/ci-kubernetes.yml'
               - '.github/workflows/kubernetes-nightly.yml'
               - '.github/actions/setup-kubernetes-tools/**'
+              # The cluster's runner sets up Docker through this action.
+              - '.github/actions/docker-hub-mirror/**'
               - '.github/ci-tools/{helm,k3d,kind,kubeconform,gateway-api}.json'
             # The upgrade from the latest release's chart to this one (chart-upgrade.yml).
             chart-upgrade:
@@ -765,6 +798,7 @@ jobs:
               - 'scripts/lib/chart-*.ts'
               - 'scripts/kubernetes-cluster.ts'
               - '.github/workflows/chart-upgrade.yml'
+              - '.github/actions/docker-hub-mirror/**'
             # What the release evidence reads: the images as built, their SBOMs, and the scripts that
             # generate and verify the bundle.
             release-evidence:
@@ -828,6 +862,18 @@ jobs:
               - '.github/actions/setup-caches/**'
               - '.github/actions/setup-browsers/**'
               - '.github/actions/setup-helm/**'
+            visual-review-config:
+              - '.github/workflows/cicd.yml'
+              - '.github/workflows/ci-visual-review.yml'
+              - '.github/actions/setup-toolchain/**'
+              - '.github/actions/setup-browsers/**'
+              - 'scripts/lib/preview-comment.ts'
+              - 'scripts/visual-review.ts'
+              - 'scripts/visual-review.test.ts'
+              - 'scripts/render-preview-comment.ts'
+              - 'scripts/render-preview-comment.test.ts'
+              - 'scripts/publish-preview-comments.ts'
+              - 'scripts/publish-preview-comments.test.ts'
             build-config:
               - 'tsconfig.agent-runtime.json'
               - 'scripts/compile-agent-runtime.ts'
@@ -1216,16 +1262,14 @@ jobs:
       (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') &&
       needs.detect-changes.outputs.should_skip != 'true' && (
         needs.detect-changes.outputs.any-code == 'true' ||
+        needs.detect-changes.outputs.android == 'true' ||
+        needs.detect-changes.outputs.ios == 'true' ||
         needs.detect-changes.outputs.quality-config == 'true' ||
         needs.detect-changes.outputs.unfiltered == 'true'
       )
-    secrets:
-      CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
     permissions:
       checks: write
       contents: read
-      pull-requests: write
-      statuses: write
       packages: read
     with:
       merge_group_base: ${{ needs.detect-changes.outputs.merge-group-base }}
@@ -1234,12 +1278,40 @@ jobs:
       extension_changed: ${{ (needs.detect-changes.outputs.extension == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       application_server_changed: ${{ (needs.detect-changes.outputs.server == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       tooling_changed: ${{ (needs.detect-changes.outputs.tooling == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
-      windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
+      evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
       client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      android_changed: ${{ (needs.detect-changes.outputs.android == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      # Neither Swift job uses the shared toolchain. Reserve macOS for changes to the iOS app.
+      ios_changed: ${{ needs.detect-changes.outputs.ios }}
       light_tier: ${{ needs.detect-changes.outputs.light-tier }}
+      draft_tier: ${{ needs.detect-changes.outputs.draft-tier }}
       story_plays: ${{ needs.detect-changes.outputs.story-plays }}
       pmd_canary: ${{ (needs.detect-changes.outputs.pmd-canary == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       gradle_dependencies: ${{ needs.detect-changes.outputs.gradle-dependencies }}
+
+  # Reviewer evidence, not a gate: CI Status Gate does not need this job, so it neither delays nor
+  # blocks a merge. A fork's pull request has no secrets, and a bot's branch gets no credentialed
+  # upload, so neither gets a preview. docs/contributor/ci-cd.mdx § Visual review.
+  Visual-review:
+    uses: ./.github/workflows/ci-visual-review.yml
+    needs: [detect-changes, Security]
+    if: |
+      !cancelled() && github.event_name == 'pull_request' && needs.detect-changes.result == 'success' &&
+      (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
+      needs.detect-changes.outputs.should_skip != 'true' && (
+        needs.detect-changes.outputs.webapp == 'true' ||
+        needs.detect-changes.outputs.visual-review-config == 'true' ||
+        needs.detect-changes.outputs.unfiltered == 'true'
+      ) &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'renovate/')
+    secrets:
+      CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
 
   # Package once; artifact checks, the image and the PostgreSQL drills independently consume the
   # same JAR. A run that publishes every image packages even when its diff holds no code, such as a
@@ -1351,10 +1423,10 @@ jobs:
       contracts_changed: ${{ (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') && (needs.detect-changes.outputs.server == 'true' || needs.detect-changes.outputs.api-clients == 'true' || needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.postgres-drill == 'true' || needs.detect-changes.outputs.build-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       queue_tier: ${{ needs.detect-changes.outputs.queue-tier }}
-      # A rename-only head leaves database tests and drills to the merge group.
-      migrations_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}
+      # A rename-only head and a draft leave database tests and drills to a later run.
+      migrations_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}
       # A pull request that changes what the drills read runs them, so their failure shows before the merge group.
-      drill_inputs_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && github.event.pull_request.draft != true && needs.detect-changes.outputs.postgres-drill == 'true' && 'true' || 'false' }}
+      drill_inputs_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.postgres-drill == 'true' && 'true' || 'false' }}
       # Every server pull request that runs the shards runs the database tier, as the merge group does.
       database_tier: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.server-tests == 'true' && needs.detect-changes.outputs.full-integration == 'true' && 'true' || 'false' }}
 
@@ -1379,6 +1451,7 @@ jobs:
       postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       full_integration: ${{ needs.detect-changes.outputs.full-integration }}
       migration_only: ${{ needs.detect-changes.outputs.migration-only }}
+      draft_tier: ${{ needs.detect-changes.outputs.draft-tier }}
 
   Browser-tests:
     name: Browser tests

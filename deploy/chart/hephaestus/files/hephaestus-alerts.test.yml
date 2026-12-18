@@ -161,6 +161,47 @@ tests:
               summary: A request for the person data copy fence has waited more than ten minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a sweep that repairs an erased person's data fires, a sweep that repairs nothing stays silent
+    interval: 5m
+    input_series:
+      - series: 'person_data_reerased_total{job="hephaestus"}'
+        values: "0x6 1x12"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: HephaestusPersonDataReerased
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: HephaestusPersonDataReerased
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The restricted-identity sweep removed SCM data that a sync stored again for an erased person
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 90m
+        alertname: HephaestusPersonDataReerased
+        exp_alerts: []
+
+  - name: a sweep that misses two passes fires, while another server keeps sweeping it stays silent
+    interval: 5m
+    input_series:
+      - series: 'person_data_restricted_sweep_last_success_seconds{job="hephaestus",instance="a"}'
+        values: "0+300x12"
+      - series: 'person_data_restricted_sweep_last_success_seconds{job="hephaestus",instance="b"}'
+        values: "0 300 600 0 300 600 0 300 _x5"
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: HephaestusPersonDataSweepStale
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: HephaestusPersonDataSweepStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The restricted-identity sweep has not finished a pass for more than 30 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: a reply delete blocked by a missing credential key for an hour fires
     interval: 5m
     input_series:
@@ -860,6 +901,29 @@ tests:
               summary: More than 10 % of a provider's events kept waiting over 5 minutes for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a context fence held past 60 seconds fires, shorter holds do not
+    interval: 1m
+    input_series:
+      - series: 'conversation_context_fence_hold_seconds_count{job="hephaestus",instance="server:9090"}'
+        values: "0 2 4 6 6 6 6 6 6 6 6 6 6 6 6 6 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7"
+      - series: 'conversation_context_fence_hold_seconds_bucket{job="hephaestus",instance="server:9090",le="60.0"}'
+        values: "0 2 4 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusConversationContextHeldLong
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: HephaestusConversationContextHeldLong
+        exp_alerts:
+          - exp_annotations:
+              summary: An erasure held a workspace's conversation context for over 60 seconds, so its answers may fail
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+            exp_labels:
+              severity: warning
+      - eval_time: 34m
+        alertname: HephaestusConversationContextHeldLong
+        exp_alerts: []
+
   - name: a catch-up after a restart does not fire
     interval: 1m
     input_series:
@@ -1508,6 +1572,33 @@ tests:
               instance: server-b:9090
             exp_annotations:
               summary: A server's evidence cleanup has not succeeded for ten minutes, so erased evidence can remain in a folder, archive or sandbox
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: three discussion failures on one provider fire, internal notes and page limits do not
+    interval: 1m
+    input_series:
+      - series: 'evidence_discussion_reads_total{job="hephaestus",provider="gitlab",outcome="internal_note"}'
+        values: "0+2x40"
+      - series: 'evidence_discussion_reads_total{job="hephaestus",provider="github",outcome="partial_more_pages"}'
+        values: "0+1x40"
+      - series: 'evidence_discussion_reads_total{job="hephaestus",provider="github",outcome="count_mismatch"}'
+        values: "0x10 1x30"
+      - series: 'evidence_discussion_reads_total{job="hephaestus",provider="gitlab",outcome="note_not_stored"}'
+        values: "0x10 2x30"
+      - series: 'evidence_discussion_reads_total{job="hephaestus",provider="gitlab",outcome="provider_error"}'
+        values: "0x20 1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HephaestusDiscussionReadsFailing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HephaestusDiscussionReadsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: gitlab
+            exp_annotations:
+              summary: At least three discussion reads for one provider failed in an hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: a checkout that a server cannot build again fires, cache hits and rebuilds do not
@@ -3358,7 +3449,7 @@ tests:
         values: "0 1 2 2 3x30"
       - series: 'practice_feedback_settled_total{job="hephaestus",instance="server-b:9090",destination="conversation",state="failed",reason="none"}'
         values: "0 1 2x30"
-      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="on_work",state="withheld",reason="composer_withheld"}'
+      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="on_work",state="withheld",reason="not_sent_again"}'
         values: "0+1x30"
     alert_rule_test:
       - eval_time: 3m
@@ -3480,10 +3571,69 @@ tests:
               summary: One step of the mentor's review pass failed at least ten times in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: mentor review work that waits more than 30 minutes at one stage fires, a younger wait does not
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_waiting_seconds{job="hephaestus",instance="server-a:9090",stage="attempt"}'
+        values: "1700 1900+60x30"
+      - series: 'mentor_review_waiting_seconds{job="hephaestus",instance="server-a:9090",stage="event"}'
+        values: "0x31"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusMentorReviewStalled
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HephaestusMentorReviewStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              stage: attempt
+            exp_annotations:
+              summary: Mentor review work has waited more than 30 minutes at one stage
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a read of the mentor review waiting age that keeps failing for 10 minutes fires, a single failure does not
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_waiting_read_failed_total{job="hephaestus",instance="server-a:9090"}'
+        values: "0 0 0 0 0 0+2x30"
+      - series: 'mentor_review_waiting_read_failed_total{job="hephaestus",instance="server-b:9090"}'
+        values: "0 0 1x40"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HephaestusMentorReviewWaitingReadFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusMentorReviewWaitingReadFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The read of the age of waiting mentor review work failed for 10 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a mentor review waiting read that never failed does not fire
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_waiting_read_failed_total{job="hephaestus",instance="server:9090"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HephaestusMentorReviewWaitingReadFailing
+
+  - name: a short mentor review wait above 30 minutes that ends does not fire
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_waiting_seconds{job="hephaestus",instance="server:9090",stage="event"}'
+        values: "1900 1960 2020 0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusMentorReviewStalled
+
   - name: five refused mentor review calls of one reason in 15 minutes fire, a changed consent or authorization and passing ones do not
     interval: 1m
     input_series:
-      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="provider_unavailable"}'
+      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="provider_refused"}'
         values: "0 0 0 0 0 0+1x30"
       - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="limits_changed"}'
         values: "0+0.2x30"
@@ -3504,7 +3654,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              refusal: provider_unavailable
+              refusal: provider_refused
             exp_annotations:
               summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
@@ -3531,6 +3681,26 @@ tests:
               severity: warning
             exp_annotations:
               summary: The mentor refused an answer post because its committed answer text was missing
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: two silent team posts in one hour fire, one does not
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_team_post_total{job="hephaestus",instance="server:9090",outcome="ANSWER_INVALID"}'
+        values: "0x10 1x10 3x40"
+      - series: 'mentor_review_team_post_total{job="hephaestus",instance="server:9090",outcome="WRITTEN"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HephaestusMentorTeamPostsSilent
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: HephaestusMentorTeamPostsSilent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The mentor's check refused every reply of at least two team posts in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: reviews whose first feedback mostly came after 30 minutes fire
@@ -5345,3 +5515,29 @@ tests:
             exp_annotations:
               summary: A node has less than 10 % of its memory available
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a repository proof that keeps waiting past a missed daily sync fires, and clears once proven
+    interval: 1m
+    input_series:
+      - series: 'monitored_repository_readers_waiting_seconds{job="hephaestus",instance="server-a:9090"}'
+        values: "93000x10 93700x30 0x20"
+      - series: 'monitored_repository_readers_waiting_seconds{job="hephaestus",instance="server-b:9090"}'
+        values: "93000x10 93660x30 0x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusRepositoryReadersWaiting
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HephaestusRepositoryReadersWaiting
+        exp_alerts: []
+      - eval_time: 27m
+        alertname: HephaestusRepositoryReadersWaiting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A monitored repository has waited more than 26 hours for proof, or renewed proof, of who can see it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 45m
+        alertname: HephaestusRepositoryReadersWaiting
+        exp_alerts: []

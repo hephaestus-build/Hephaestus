@@ -14,7 +14,7 @@ Week-over-week activity summary with insights and suggested reflection topics.
 
 ## inputs/context/workspace.json
 
-Open issues assigned to them, each with the `resource` of its detail, and the review requests they still owe
+Workspace name and slug. In the app, also open issues assigned to them, each with the `resource` of its detail, and the review requests they still owe
 others. `prOpenDays` is how long that pull request is open, not when the review was requested.
 
 ## inputs/context/activity.json

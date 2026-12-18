@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.conversation.host;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
@@ -97,6 +98,22 @@ class TurnSituationTest extends BaseUnitTest {
                 .contains("today is Thu 2026-10-08, yesterday was Wed 2026-10-07")
                 .contains("This week runs Mon 2026-10-05 to Sun 2026-10-11")
                 .contains("last week ran Mon 2026-09-28 to Sun 2026-10-04");
+    }
+
+    @Test
+    void shouldDescribeTheSlackFolderWithoutReadingTheDevelopersIdentityOrAttachments() {
+        Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routing);
+        TurnAttempt turn = turn();
+        when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
+
+        assertThat(situation.restricted(turn, BERLIN))
+                .contains("In Slack, the folder holds only the workspace's practice catalog and name.")
+                .contains("today is Mon 2026-10-12")
+                .doesNotContain("Personal context is")
+                .endsWith("</situation>");
+        verifyNoInteractions(accounts, identities, profiles, providers, manifests, attachments, routing);
     }
 
     @Test

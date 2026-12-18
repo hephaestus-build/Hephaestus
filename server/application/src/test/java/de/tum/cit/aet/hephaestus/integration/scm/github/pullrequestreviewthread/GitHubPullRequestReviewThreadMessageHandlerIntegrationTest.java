@@ -28,11 +28,13 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseIntegrationTest {
@@ -66,6 +68,9 @@ class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseInt
 
     @Autowired
     private ItemRepository items;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private IdentityProvider gitProvider;
     private Workspace workspace;
@@ -180,6 +185,52 @@ class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseInt
             assertThat(t.getState()).isEqualTo(PullRequestReviewThread.State.RESOLVED);
             assertThat(t.getResolvedAt()).isEqualTo(Instant.parse("2025-11-05T12:15:24Z"));
         });
+    }
+
+    /**
+     * An erased sender resolves the thread as nobody, and the change names no actor (#6188). The person still has a
+     * mirror row, which a user lookup would find.
+     */
+    @Test
+    void shouldResolveTheThreadAsNobodyWhenTheSenderIsErased() throws Exception {
+        GitHubPullRequestReviewThreadEventDTO event = loadPayload("pull_request_review_thread.resolved");
+        createTestPullRequest(
+                required(event.pullRequest().getDatabaseId()),
+                event.pullRequest().number());
+        PullRequestReviewThread thread = new PullRequestReviewThread();
+        thread.setNativeId(required(event.thread().getFirstCommentId()));
+        thread.setNodeId(event.thread().nodeId());
+        thread.setPullRequest(testPullRequest);
+        thread.setState(PullRequestReviewThread.State.UNRESOLVED);
+        thread.setProvider(gitProvider);
+        thread = threadRepository.save(thread);
+        long sender = required(event.sender().getDatabaseId());
+        jdbc.update(
+                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER')",
+                sender,
+                gitProvider.getId(),
+                "erased:" + sender);
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                        + " VALUES (?,?,?,'','ERASED')",
+                UUID.randomUUID(),
+                gitProvider.getId(),
+                Long.toString(sender));
+
+        handler.handleEvent(event);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, resolved_by_id FROM pull_request_review_thread WHERE id = ?", thread.getId()))
+                .containsEntry("state", "RESOLVED")
+                .containsEntry("resolved_by_id", null);
+        assertThat(publications.stream(
+                        ScmDomainEvent.ReviewThreadResolved.class,
+                        change -> change.thread().id(),
+                        thread.getId()))
+                .singleElement()
+                .satisfies(resolved -> assertThat(resolved.context().actorUserId())
+                        .as("the change names no actor")
+                        .isNull());
     }
 
     @Test

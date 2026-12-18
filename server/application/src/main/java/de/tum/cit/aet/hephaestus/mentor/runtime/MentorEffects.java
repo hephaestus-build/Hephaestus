@@ -103,9 +103,6 @@ class MentorEffects {
     /** The withdrawal reason of an erasure's unsent effect. */
     static final String WITHDRAWN = "WITHDRAWN";
 
-    /** The withdrawal reason of an unsent answer whose source another post answers. */
-    static final String ALREADY_ANSWERED = "ALREADY_ANSWERED";
-
     private final MentorEffectRepository effects;
     private final AgentActions actions;
     private final SystemSecrets secrets;
@@ -295,7 +292,7 @@ class MentorEffects {
         if (kind == EffectKind.ANSWER
                 && coverage.cover(route.workspaceId(), key, List.of(source(request, route)))
                         instanceof ReplyCoverage.AlreadyAnswered) {
-            countAlreadyAnswered("answer");
+            countAlreadyAnswered();
             return;
         }
         NewEffect terminal = Draft.settled(request, route).effect(key, kind, basis, request.getDeadline(), marker(key));
@@ -322,54 +319,6 @@ class MentorEffects {
                 .isPresent();
     }
 
-    /**
-     * A request that a restore found answered by a post: its unsent receipt is suppressed, and it gets no terminal
-     * effect. The caller holds the request.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void restoredAnswered(long account, UUID request) {
-        effects.receiptOf(account, request).ifPresent(receipt -> suppressUnsent(receipt, account));
-        countAlreadyAnswered("restore");
-    }
-
-    /** How {@link #withdrawAnswer} left the answer with a key. */
-    enum Withdrawal {
-        /** No answer of the person has the key, or it ended without a post. */
-        NONE,
-        /** The answer was unsent; it now ends {@code Refused(ALREADY_ANSWERED)}. */
-        WITHDRAWN,
-        /** The answer's post is in Slack or may be: its write began, or it ended delivered or unconfirmed. */
-        SENT
-    }
-
-    /**
-     * Withdraws the person's answer with {@code key} while it is unsent, so a restore that found another post for its
-     * source sends no second answer. It writes the withdrawal's outcome in the same statement, so the effect ends at once,
-     * and it never locks the answer's outbox action: that action's wire proof refuses the ended effect and settles it
-     * withdrawn. The caller holds the answer's request.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Withdrawal withdrawAnswer(long account, String key) {
-        @Nullable Candidate answer = effects.answerOf(account, key).orElse(null);
-        if (answer == null) return Withdrawal.NONE;
-        @Nullable String outcome = answer.getOutcome();
-        if (outcome != null) {
-            return MentorEffect.Outcome.DELIVERED.name().equals(outcome)
-                            || MentorEffect.Outcome.UNCONFIRMED.name().equals(outcome)
-                    ? Withdrawal.SENT
-                    : Withdrawal.NONE;
-        }
-        // As for an erasure's withdrawal: the update waits for a wire proof that holds the effect until its write
-        // began.
-        // An action that ran meanwhile may have posted, so the answer stays.
-        if (!unsent(answer)) return Withdrawal.SENT;
-        if (effects.withdraw(answer.getId(), OwnerKind.PERSONAL.name(), ALREADY_ANSWERED) == 1 && unsent(answer)) {
-            return Withdrawal.WITHDRAWN;
-        }
-        var _ = effects.unwithdraw(answer.getId(), OwnerKind.PERSONAL.name(), ALREADY_ANSWERED);
-        return Withdrawal.SENT;
-    }
-
     private void suppressUnsent(Receipt receipt, long account) {
         if (receipt.getOutcome() == null
                 && unsent(receipt.getActionId(), receipt.getWorkspaceId(), receipt.getEffectKey())) {
@@ -378,11 +327,11 @@ class MentorEffects {
     }
 
     /** Counts a request that ended {@code ALREADY_ANSWERED}, once its transaction commits. */
-    private void countAlreadyAnswered(String stage) {
+    private void countAlreadyAnswered() {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                meters.counter(MentorMetrics.ALREADY_ANSWERED, "stage", stage).increment();
+                meters.counter(MentorMetrics.ALREADY_ANSWERED).increment();
             }
         });
     }
@@ -471,12 +420,12 @@ class MentorEffects {
     private void retract(List<Candidate> candidates, OwnerKind owner, long account) {
         Instant deadline = clock.instant().plus(ERASURE_DEADLINE);
         // A retract is dated when it is written, on the clock that a restore barrier is compared with. So one written
-        // after a lifted barrier runs, and a restore that repeats it repeats a delete, which is harmless. A future
-        // check() of a RETRACT must invert FOUND: the post being absent means the retract is done.
+        // after a lifted barrier runs, and a restore that repeats it repeats a delete, which is harmless. The restore
+        // check of a RETRACT inverts FOUND: the post being absent means the retract is done.
         Instant writtenAt = effects.databaseClock();
         for (Candidate original : candidates) {
             // A notice is never withdrawn: its key repeats, and a re-armed notice can stand for an earlier one that may
-            // be in Slack under the same marker. Its retract waits until the notice settles, then removes the post.
+            // be in Slack under the same key. Its retract waits until the notice settles, then removes the post.
             boolean notice = EffectKind.RETENTION_NOTICE.name().equals(original.getKind());
             if (original.getOutcome() == null && !notice && unsent(original)) {
                 // The withdrawal waits for a wire proof that holds the original until its write began. An action that

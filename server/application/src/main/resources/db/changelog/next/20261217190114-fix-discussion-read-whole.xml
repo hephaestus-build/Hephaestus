@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797526719243-1" author="hephaestus">
+        <addColumn tableName="issue">
+            <column name="discussion_unstored_notes" type="VARCHAR(16)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1797526719243-2" author="hephaestus">
+    <preConditions onFail="MARK_RAN">
+      <sqlCheck expectedResult="0">SELECT count(*) FROM pg_constraint WHERE conname = 'ck_issue_discussion_unstored_notes'</sqlCheck>
+    </preConditions>
+    <comment>discussion_unstored_notes accepts only the values that the server writes, or NULL for a discussion that no read has checked. NOT VALID adds the check without a table scan, so the table is locked only for a moment. The lock timeout fails the step fast behind a long transaction, so that it can run again. Liquibase can commit this change set before it records it, so a rerun finds the check and marks it ran.</comment>
+    <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE issue ADD CONSTRAINT ck_issue_discussion_unstored_notes CHECK (discussion_unstored_notes IN ('NONE', 'INTERNAL', 'REFUSED')) NOT VALID</sql>
+    <rollback>
+      <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE issue DROP CONSTRAINT IF EXISTS ck_issue_discussion_unstored_notes</sql>
+    </rollback>
+  </changeSet>
+    <changeSet id="1797526719243-3" author="hephaestus">
+    <comment>The column is new, so every stored row holds NULL and passes the check. Validation reads every row without blocking reads or writes, and validating a valid check again does nothing.</comment>
+    <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE issue VALIDATE CONSTRAINT ck_issue_discussion_unstored_notes</sql>
+    <rollback>
+      <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE issue DROP CONSTRAINT ck_issue_discussion_unstored_notes, ADD CONSTRAINT ck_issue_discussion_unstored_notes CHECK (discussion_unstored_notes IN ('NONE', 'INTERNAL', 'REFUSED')) NOT VALID</sql>
+    </rollback>
+  </changeSet>
+</databaseChangeLog>

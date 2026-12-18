@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -42,6 +43,9 @@ class GitHubUserContentionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ErasedScmPeople erased;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -110,7 +114,7 @@ class GitHubUserContentionIntegrationTest extends BaseIntegrationTest {
     }
 
     private GitHubUserProcessor processor(UserRepository repository) {
-        var processor = new GitHubUserProcessor(repository, new TransactionTemplate(transactions));
+        var processor = new GitHubUserProcessor(repository, erased, new TransactionTemplate(transactions));
         ReflectionTestUtils.setField(processor, "entityManager", entityManager);
         return processor;
     }

@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewReadinessBlocker;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
@@ -54,7 +53,6 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     private final PracticeReviewCoverageService coverage = mock(PracticeReviewCoverageService.class);
     private final MembershipReviewSelection selection = mock(MembershipReviewSelection.class);
     private final MemberAiReadiness ai = mock(MemberAiReadiness.class);
-    private final WorkspaceReviewDefaultsProvider defaults = mock(WorkspaceReviewDefaultsProvider.class);
     // The registered descriptors: readiness reads the same offered events and roles as the gate.
     private final PracticeItemOptions items = new PracticeItemOptions(new ItemDescriptorRegistry(List.of(
             new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor())));
@@ -69,8 +67,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
             selection,
             ai,
             practices,
-            items,
-            defaults);
+            items);
     private final Workspace workspace = new Workspace();
     private final List<Practice> stored = new ArrayList<>();
 
@@ -86,7 +83,6 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
         lenient().when(coverage.scope(any())).thenReturn(WorkspaceReviewScope.ALL);
         lenient().when(selection.eligibleAccountIds(anyLong(), anyCollection())).thenReturn(Set.of(ACCOUNT));
         lenient().when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT)).thenReturn(Optional.empty());
-        lenient().when(defaults.rawDefaultFeedbackMode(WORKSPACE)).thenReturn(FeedbackMode.AUTOMATIC);
         stored.add(practice(1, DefinitionTestFixtures.definition()));
     }
 
@@ -196,7 +192,6 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
 
         assertThat(readiness.blocker()).isEqualTo(ReviewReadinessBlocker.NO_PRACTICE);
         assertThat(readiness.events()).isEmpty();
-        assertThat(readiness.approvalBeforePosting()).isFalse();
     }
 
     @Test
@@ -222,27 +217,6 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
 
         assertThat(service.readiness(WORKSPACE, ACCOUNT).events())
                 .containsExactly("scm.pull_request.opened", "scm.pull_request.ready", "scm.pull_request.synchronized");
-    }
-
-    @Test
-    void shouldReportApprovalOnlyWhenAPracticeThatReviewsTheMemberWaitsForApproval() {
-        var unrelated = practice(2, DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), null));
-        unrelated.setFeedbackMode(FeedbackMode.APPROVE_FIRST);
-        stored.add(unrelated);
-        assertThat(service.readiness(WORKSPACE, ACCOUNT).approvalBeforePosting())
-                .isFalse();
-
-        stored.getFirst().setFeedbackMode(FeedbackMode.APPROVE_FIRST);
-        assertThat(service.readiness(WORKSPACE, ACCOUNT).approvalBeforePosting())
-                .isTrue();
-    }
-
-    @Test
-    void shouldReportNoApprovalWhenTheWorkspaceNeverChoseAFeedbackMode() {
-        lenient().when(defaults.rawDefaultFeedbackMode(WORKSPACE)).thenReturn(null);
-
-        assertThat(service.readiness(WORKSPACE, ACCOUNT).approvalBeforePosting())
-                .isFalse();
     }
 
     private @Nullable ReviewReadinessBlocker blocker() {

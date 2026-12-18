@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -97,6 +98,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     private ConversationFeedbackErasure conversationFeedbackErasure;
+
+    @Autowired
+    private ConversationContextFence contextFence;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -182,7 +186,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         conversationFeedbackErasure,
                         messages,
                         mock(ConversationEntryService.class),
-                        mock(ConversationContextFence.class),
+                        contextFence,
                         event -> {},
                         (kind, refs) -> {}),
                 /* conversationIngestEnabled */ true,
@@ -234,7 +238,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 () -> ingestService.ingestChannelMessage(
                         TEAM, CHANNEL, "100.1", null, ALLOWED_USER, "in-flight message"));
         var subjects = mock(SlackConversationIdentityResolver.class);
-        when(subjects.resolveAccountId(workspaceId, TEAM, ALLOWED_USER)).thenReturn(Optional.of(humanAccountId));
+        when(subjects.resolveLinkHolderAccountId(TEAM, ALLOWED_USER)).thenReturn(Optional.of(humanAccountId));
         when(subjects.nativeSubject(TEAM, ALLOWED_USER))
                 .thenReturn(new PersonIdentity(slackProviderId, ALLOWED_USER, TEAM));
         var consent = new SlackParticipantConsentService(
@@ -246,11 +250,14 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         conversationFeedbackErasure,
                         mock(AgentActions.class),
                         mock(ConnectionService.class),
-                        mock(GitProviderRegistry.class)),
+                        mock(GitProviderRegistry.class),
+                        contextFence,
+                        event -> {},
+                        subjects),
                 personWriteFence,
                 subjects);
-        var withdrawal = CompletableFuture.runAsync(() -> tx.executeWithoutResult(
-                status -> consent.recordChannelMessageOptOut(workspaceId, TEAM, ALLOWED_USER, null, Instant.now())));
+        var withdrawal = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status ->
+                consent.recordChannelMessageOptOut(workspaceId, TEAM, List.of(ALLOWED_USER), null, Instant.now())));
         ingest.commitAfter(withdrawal, () -> assertThat(withdrawal).isNotDone());
         withdrawal.get(10, TimeUnit.SECONDS);
 

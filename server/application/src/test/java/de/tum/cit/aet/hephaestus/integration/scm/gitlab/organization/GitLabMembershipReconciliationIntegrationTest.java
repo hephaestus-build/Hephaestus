@@ -4,6 +4,8 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +37,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organizatio
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -42,6 +45,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -61,6 +65,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspac
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -104,6 +109,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -136,6 +143,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private static final long TA = 1004L;
     private static final long ANCESTOR = 1005L;
     private static final long GUEST = 1006L;
+    private static final long LATE = 1007L;
 
     /** An e-mail invitation nobody has accepted: GraphQL lists it with no user. */
     private static final String PENDING_INVITATION = """
@@ -188,6 +196,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private RepositoryRepository repositories;
 
     @Autowired
+    private RepositoryObservationStore observations;
+
+    @Autowired
     private RepositoryCollaboratorRepository collaborators;
 
     @Autowired
@@ -198,6 +209,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private GitLabUserService gitLabUserService;
+
+    @Autowired
+    private ErasedScmPeople erased;
 
     @Autowired
     private GitLabWorkspaceLinkService workspaceLinkService;
@@ -255,10 +269,12 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     /** The {@code relations} each request asked GitLab for, by operation and group path. */
     private final Map<String, Object> relationsAsked = new HashMap<>();
 
+    private GitLabGraphQlClientProvider clients;
     private GitLabGroupMemberSyncService memberSync;
     private GitLabTeamSyncService teamSync;
     private GitLabCollaboratorSyncService collaboratorSync;
     private GitLabSelectedMembershipProjection projection;
+    private GitLabSelectionSnapshots snapshots;
 
     @Autowired
     private GitLabRepositorySelectionService selectionService;
@@ -297,19 +313,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         owner = users.save(TestUserFactory.createUser(OWNER_ID, "owner", gitLab));
         membershipService.createMembership(workspace, ensureAccount(owner), WorkspaceRole.OWNER);
 
-        GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
+        clients = mock(GitLabGraphQlClientProvider.class);
         when(clients.forScope(anyLong())).thenReturn(gitLabClient());
-        memberSync = new GitLabGroupMemberSyncService(
-                clients,
-                responseHandler,
-                organizations,
-                roster,
-                users,
-                workspaceLinkService,
-                actorSelector,
-                gitLabProperties,
-                organizationMembershipListener,
-                transactionTemplate);
+        memberSync = memberSync(erased);
         teamSync = new GitLabTeamSyncService(
                 teams,
                 teamMemberships,
@@ -325,6 +331,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 teamMembershipListener);
         collaboratorSync = new GitLabCollaboratorSyncService(
                 collaborators,
+                observations,
                 clients,
                 responseHandler,
                 gitLabUserService,
@@ -332,7 +339,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 transactionTemplate,
                 workspaceLinkService,
                 projectAdmission);
-        var snapshots = new GitLabSelectionSnapshots(
+        snapshots = new GitLabSelectionSnapshots(
                 workspaceLookup, providerAccounts, monitorPort, connectionCommands, connectionQueries, actorSelector);
         // Its persistence context, as the container injects it.
         beanFactory.autowireBean(snapshots);
@@ -574,7 +581,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setWorkspace(workspace);
         monitors.save(monitor);
         answer("GetProjectMembers " + path, """
-            {"data":{"project":{"projectMembers":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+            {"data":{"project":{"id":"gid://gitlab/Project/7001","projectMembers":{"pageInfo":{"hasNextPage":false,
+             "endCursor":null},"nodes":[
              {"user":null,"accessLevel":{"stringValue":"DEVELOPER","integerValue":30}},%s]}}}}
             """.formatted(member(STUDENT, "student", 30)));
 
@@ -587,6 +595,83 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         .findByRepositoryIdAndUserId(project.getId(), userId(STUDENT))
                         .map(RepositoryCollaborator::getPermission))
                 .contains(RepositoryCollaborator.Permission.WRITE);
+    }
+
+    /**
+     * A stale collaborator that another transaction deletes first, as the erasure sweep can, does not roll back the
+     * collaborator sync: the sync still stores the people that GitLab lists.
+     */
+    @Test
+    void shouldStoreTheListedCollaboratorsWhenAnotherTransactionDeletesAStaleOneFirst() throws Exception {
+        String path = COURSE + "/team-1/demo";
+        Repository saved = new Repository();
+        saved.setNativeId(7001L);
+        saved.setProvider(gitLab);
+        saved.setName("demo");
+        saved.setNameWithOwner(path);
+        saved.setHtmlUrl(GITLAB_URL + "/" + path);
+        saved.setDefaultBranch("main");
+        Repository project = repositories.save(saved);
+        RepositoryToMonitor monitor = new RepositoryToMonitor();
+        monitor.setNameWithOwner(path);
+        monitor.setNativeId(7001L);
+        monitor.setWorkspace(workspace);
+        monitors.save(monitor);
+        User tutor = users.save(TestUserFactory.createUser(TUTOR, "tutor", gitLab));
+        collaborators.save(new RepositoryCollaborator(project, tutor, RepositoryCollaborator.Permission.READ));
+        answer("GetProjectMembers " + path, projectPage(7001L, false, member(STUDENT, "student", 30)));
+
+        var deletion = HeldTransaction.holdIn(
+                transactionTemplate,
+                jdbc,
+                () -> jdbc.update(
+                        "DELETE FROM repository_collaborator WHERE repository_id = ? AND user_id = ?",
+                        project.getId(),
+                        tutor.getId()));
+        var sync = CompletableFuture.supplyAsync(
+                () -> collaboratorSync.syncCollaboratorsForRepository(workspace.getId(), project));
+        deletion.commitAfter(
+                sync,
+                () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
+
+        assertThat(sync.get(30, SECONDS).isCompleted()).isTrue();
+        assertThat(collaborators
+                        .findByRepositoryIdAndUserId(project.getId(), userId(STUDENT))
+                        .map(RepositoryCollaborator::getPermission))
+                .contains(RepositoryCollaborator.Permission.WRITE);
+        assertThat(collaborators.findByRepositoryIdAndUserId(project.getId(), tutor.getId()))
+                .isEmpty();
+    }
+
+    /**
+     * A stale team membership that another transaction deletes first, as the erasure sweep can, does not roll back the
+     * team sync: the sync still stores the members that GitLab lists.
+     */
+    @Test
+    void shouldStoreTheListedTeamMembersWhenAnotherTransactionDeletesAStaleOneFirst() throws Exception {
+        User tutor = users.save(TestUserFactory.createUser(TUTOR, "tutor", gitLab));
+        Team root = teams.save(team(COURSE_ID, "intro", null));
+        Team teamOne = teams.save(team(TEAM_1, "team-1", root.getId()));
+        teamMemberships.save(new TeamMembership(teamOne, tutor, TeamMembership.Role.MAINTAINER));
+        answerTeamSync(page(false), page(false, member(STUDENT, "student", 30)));
+
+        var deletion = HeldTransaction.holdIn(
+                transactionTemplate,
+                jdbc,
+                () -> jdbc.update(
+                        "DELETE FROM team_membership WHERE team_id = ? AND user_id = ?",
+                        teamOne.getId(),
+                        tutor.getId()));
+        var sync = CompletableFuture.supplyAsync(() -> teamSync.syncTeamsForGroup(workspace.getId(), COURSE));
+        deletion.commitAfter(
+                sync,
+                () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
+
+        assertThat(sync.get(30, SECONDS).complete()).isTrue();
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamOne.getId(), userId(STUDENT)))
+                .isTrue();
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamOne.getId(), tutor.getId()))
+                .isFalse();
     }
 
     @Test
@@ -664,6 +749,308 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(userId(STUDENT)))
                         .map(Membership::isHidden))
                 .contains(true);
+    }
+
+    @Test
+    void shouldEndAnErasedStudentsGrantFromALateTeamEdgeAndStillApplyEveryoneElse() {
+        answer(
+                "GetGroupMembers " + COURSE,
+                page(false, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 40)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
+        // A team edge that a sync racing the erasure committed after the erasure froze its rows.
+        Team root = teams.save(team(COURSE_ID, "intro", null));
+        teamMemberships.save(new TeamMembership(
+                teams.save(team(TEAM_1, "team-1", root.getId())),
+                users.findById(userId(STUDENT)).orElseThrow(),
+                TeamMembership.Role.MEMBER));
+        erase(STUDENT);
+
+        answer(
+                "GetGroupMembers " + COURSE,
+                page(false, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 40), member(TA, "ta", 30)));
+        assertThat(memberSync.syncGroupMemberships(workspace.getId(), COURSE, course))
+                .as("the erased student is resolved and excluded, so the listing stays complete")
+                .isEqualTo(2);
+
+        assertThat(groupRoleOf(STUDENT)).isEmpty();
+        assertThat(workspaceRoleOf(STUDENT)).as("the late edge grants nothing").isEmpty();
+        assertThat(workspaceRoleOf(TA)).as("the others still apply").contains(WorkspaceRole.MEMBER);
+        assertThat(workspaceRoleOf(ASSISTANT)).contains(WorkspaceRole.ADMIN);
+        assertThat(workspaceRoleOf(owner)).contains(WorkspaceRole.OWNER);
+    }
+
+    @Test
+    void shouldEndAnErasedPersonsGrantAndAddEveryoneElseWhenAnIncompleteTeamSyncOnlyAdds() {
+        answer(
+                "GetGroupMembers " + COURSE,
+                page(false, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 40)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        long studentAccount = accountId(userId(STUDENT));
+        long assistantAccount = accountId(userId(ASSISTANT));
+        User tutor = users.save(TestUserFactory.createUser(TUTOR, "tutor", gitLab));
+        Team root = teams.save(team(COURSE_ID, "intro", null));
+        Team teamOne = teams.save(team(TEAM_1, "team-1", root.getId()));
+        User student = users.findById(userId(STUDENT)).orElseThrow();
+        User assistant = users.findById(userId(ASSISTANT)).orElseThrow();
+        for (User member : List.of(student, assistant, tutor)) {
+            teamMemberships.save(new TeamMembership(teamOne, member, TeamMembership.Role.MEMBER));
+        }
+        erase(STUDENT);
+        disable(ASSISTANT);
+
+        // The team listing cannot be read, so the team graph only adds.
+        answerTeamSync(page(false), "{\"data\":{\"group\":null}}");
+        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE).complete())
+                .isFalse();
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
+                .as("the erased person's grant ends")
+                .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
+        assertThat(workspaceRoleOf(tutor)).as("everyone else is added").contains(WorkspaceRole.MEMBER);
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), assistantAccount))
+                .as("a disabled identity keeps its grant unchanged")
+                .hasValueSatisfying(member -> {
+                    assertThat(member.getLeftAt()).isNull();
+                    assertThat(member.getRole()).isEqualTo(WorkspaceRole.ADMIN);
+                });
+    }
+
+    @Test
+    void shouldKeepADisabledIdentitysGrantUnchangedWhileTheRosterAppliesEveryoneElse() {
+        answer(
+                "GetGroupMembers " + COURSE,
+                page(false, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 40)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        long assistantAccount = accountId(userId(ASSISTANT));
+        disable(ASSISTANT);
+
+        // GitLab lowers the assistant and lists a new member.
+        answer(
+                "GetGroupMembers " + COURSE,
+                page(false, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 30), member(TA, "ta", 30)));
+        assertThat(memberSync.syncGroupMemberships(workspace.getId(), COURSE, course))
+                .isEqualTo(3);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), assistantAccount))
+                .hasValueSatisfying(member -> {
+                    assertThat(member.getLeftAt()).isNull();
+                    assertThat(member.getRole()).as("unchanged").isEqualTo(WorkspaceRole.ADMIN);
+                });
+        assertThat(workspaceRoleOf(TA)).contains(WorkspaceRole.MEMBER);
+        assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
+    }
+
+    @Test
+    void shouldEndAnErasedPersonsGrantForAProviderDepartureWithoutCreatingAnAccount() {
+        answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        long studentAccount = accountId(userId(STUDENT));
+        erase(STUDENT);
+
+        membershipService.applyProviderGrant(workspace, userId(STUDENT), null);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
+                .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
+        assertThat(identityRows(STUDENT)).as("no second account").isEqualTo(1L);
+    }
+
+    @Test
+    void shouldEndTheGrantOfAPersonWithADisconnectedLinkWhenTheProviderRemovesThem() {
+        answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        long studentAccount = accountId(userId(STUDENT));
+        disable(STUDENT);
+
+        reportNoAccess(STUDENT, COURSE_ID);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
+                .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
+        assertThat(identityRows(STUDENT)).as("no second account").isEqualTo(1L);
+
+        // A role for the disconnected link changes nothing: the membership stays ended.
+        membershipService.applyProviderGrant(workspace, userId(STUDENT), WorkspaceRole.MEMBER);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
+                .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
+    }
+
+    @ParameterizedTest(name = "second link disconnected: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheMembershipWhileAnotherLinkOfThePersonIsListedAndEndItWithTheLastOne(boolean secondDisconnected) {
+        answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30), member(TA, "ta", 30)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        long personAccount = accountId(userId(STUDENT));
+        disable(STUDENT);
+        // The person signs in with a second GitLab account, which the group also lists.
+        assertThat(jdbc.update(
+                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND team_key=''",
+                        personAccount,
+                        gitLab.getId(),
+                        Long.toString(TA)))
+                .isEqualTo(1);
+        if (secondDisconnected) disable(TA);
+
+        reportNoAccess(STUDENT, COURSE_ID);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), personAccount))
+                .as("the second link is still listed")
+                .hasValueSatisfying(member -> {
+                    assertThat(member.getLeftAt()).isNull();
+                    assertThat(member.getRole()).isEqualTo(WorkspaceRole.MEMBER);
+                });
+
+        reportNoAccess(TA, COURSE_ID);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), personAccount))
+                .as("the last grant is gone")
+                .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
+    }
+
+    @Test
+    void shouldEndTheMembershipWhenTheOnlyOtherListedLinkIsNoLongerAPerson() {
+        answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30), member(TA, "ta", 30)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        long personAccount = accountId(userId(TA));
+        // The person's other GitLab account is disconnected, and GitLab now reports it as a bot. It stays listed.
+        disable(STUDENT);
+        assertThat(jdbc.update(
+                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND team_key=''",
+                        personAccount,
+                        gitLab.getId(),
+                        Long.toString(STUDENT)))
+                .isEqualTo(1);
+        assertThat(jdbc.update("UPDATE \"user\" SET type='BOT' WHERE id=?", userId(STUDENT)))
+                .isEqualTo(1);
+
+        reportNoAccess(TA, COURSE_ID);
+
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), personAccount))
+                .as("a listed bot holds no grant for the person")
+                .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
+    }
+
+    @Test
+    void shouldCreateNoAccountForAProviderDepartureOfAPersonWithoutOne() {
+        User tutor = users.save(TestUserFactory.createUser(TUTOR, "tutor", gitLab));
+
+        membershipService.applyProviderGrant(workspace, Objects.requireNonNull(tutor.getId()), null);
+
+        assertThat(identityRows(TUTOR)).isZero();
+        assertThat(accountId(tutor)).isEmpty();
+    }
+
+    @Test
+    void shouldRemoveAnErasedMemberGitLabStillReportsAndStoreNoGroupOrTeamRow() {
+        answer(
+                "GetGroupMembers " + COURSE,
+                page(false, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 40)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        long studentId = userId(STUDENT);
+        long studentAccount = accountId(studentId);
+        Team root = teams.save(team(COURSE_ID, "intro", null));
+        Team teamOne = teams.save(team(TEAM_1, "team-1", root.getId()));
+        teamMemberships.save(
+                new TeamMembership(teamOne, users.findById(studentId).orElseThrow(), TeamMembership.Role.MEMBER));
+        erase(STUDENT);
+
+        // GitLab still reports the erased person's access to the group and to a subgroup.
+        reportAccess(STUDENT, COURSE_ID, "MAINTAINER", 40);
+        reportAccess(STUDENT, TEAM_1, "DEVELOPER", 30);
+
+        assertThat(groupRoleOf(STUDENT))
+                .as("the group membership is deleted, not stored")
+                .isEmpty();
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamOne.getId(), studentId))
+                .as("the team membership is deleted, not stored")
+                .isFalse();
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
+                .as("the removal listener ended the grant")
+                .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
+        assertThat(groupRoleOf(ASSISTANT)).contains(OrganizationMemberRole.ADMIN);
+        assertThat(workspaceRoleOf(ASSISTANT)).contains(WorkspaceRole.ADMIN);
+    }
+
+    @Test
+    void shouldNeitherCountNorKeepAGroupMembershipTheDatabaseRefusedForAnErasure() {
+        answer(
+                "GetGroupMembers " + COURSE,
+                page(false, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 40)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        long studentId = userId(STUDENT);
+        erase(STUDENT);
+        Integer stored = transactionTemplate.execute(
+                status -> roster.upsertMembership(course.getId(), studentId, OrganizationMemberRole.ADMIN));
+        assertThat(stored)
+                .as("the trigger skips the row, and the upsert says so")
+                .isZero();
+
+        // A sync whose erasure check ran before the erasure committed reaches the database's refusal.
+        answer(
+                "GetGroupMembers " + COURSE,
+                page(false, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 40)));
+        assertThat(memberSync(mock(ErasedScmPeople.class)).syncGroupMemberships(workspace.getId(), COURSE, course))
+                .as("the refused row is not counted")
+                .isEqualTo(1);
+
+        assertThat(groupRoleOf(STUDENT))
+                .as("nor kept: stale removal deletes the stored row")
+                .isEmpty();
+        assertThat(groupRoleOf(ASSISTANT)).contains(OrganizationMemberRole.ADMIN);
+    }
+
+    private GitLabGroupMemberSyncService memberSync(ErasedScmPeople erasure) {
+        return new GitLabGroupMemberSyncService(
+                clients,
+                responseHandler,
+                organizations,
+                roster,
+                users,
+                erasure,
+                workspaceLinkService,
+                actorSelector,
+                gitLabProperties,
+                organizationMembershipListener,
+                transactionTemplate);
+    }
+
+    /** A provider-verified membership lookup that lists the user with {@code accessLevel} in {@code groupId}. */
+    private void reportAccess(long nativeUserId, long groupId, String level, int accessLevel) {
+        var route = new GitLabRouteAdmission.AdmittedRoute(
+                0L, workspace.getId(), Objects.requireNonNull(gitLab.getId()), COURSE_ID, COURSE);
+        var reported = new GitLabGroupMemberResponse(
+                new GitLabGroupMemberResponse.GitLabMemberUser(
+                        "gid://gitlab/User/" + nativeUserId,
+                        "back-" + nativeUserId,
+                        "Erased Person",
+                        null,
+                        GITLAB_URL + "/back-" + nativeUserId,
+                        null),
+                new GitLabGroupMemberResponse.GitLabAccessLevel(level, accessLevel));
+        transactionTemplate.executeWithoutResult(status -> memberHandler.applyReportedMembership(
+                nativeUserId, route, new GitLabRouteAdmission.ReportedMembership(groupId, List.of(reported))));
+    }
+
+    /** The permanent control an admitted erasure installs, without the erasure's own steps. */
+    private void erase(long nativeUserId) {
+        databaseTestUtils.erase(Objects.requireNonNull(gitLab.getId()), Long.toString(nativeUserId), null);
+    }
+
+    /** The person's identity link is disabled; their account and its grants stay. */
+    private void disable(long nativeUserId) {
+        assertThat(jdbc.update(
+                        "UPDATE identity SET disabled_at=now() WHERE provider_id=? AND provider_user_key=? AND team_key=''",
+                        gitLab.getId(),
+                        Long.toString(nativeUserId)))
+                .isEqualTo(1);
+    }
+
+    private long identityRows(long nativeUserId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM identity WHERE provider_id=? AND provider_user_key=? AND team_key=''",
+                Long.class,
+                gitLab.getId(),
+                Long.toString(nativeUserId)));
     }
 
     @Test
@@ -805,6 +1192,44 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         .map(member -> member.getLeftAt() == null))
                 .as("another workspace's members")
                 .contains(true);
+    }
+
+    /** A first-time member erased between the two checks has no row to store; everyone else is still applied. */
+    @Test
+    void shouldApplyEveryoneElseWhenAFirstTimeMemberIsErasedBetweenTheChecks() {
+        selectProjectsOnly();
+        String project = COURSE + "/team-1/p";
+        select(project, 7101L);
+        answer(
+                "GetProjectMembers " + project,
+                projectPage(7101L, false, member(STUDENT, "student", 30), member(LATE, "late", 30)));
+        answer("GetGroupMembers " + COURSE + "/team-1", page(false));
+        erase(LATE);
+        GitLabUserService lookups = mock(GitLabUserService.class, AdditionalAnswers.delegatesTo(gitLabUserService));
+        // The first check ran before the erasure committed; the lookup and the check after it see the erasure.
+        doReturn(false)
+                .doAnswer(
+                        invocation -> gitLabUserService.isErased(invocation.getArgument(0), invocation.getArgument(1)))
+                .when(lookups)
+                .isErased(argThat(lookup -> lookup != null && "late".equals(lookup.username())), anyLong());
+        var racing = new GitLabSelectedMembershipProjection(
+                workspaceLocks,
+                connectionCommands,
+                roster,
+                collaboratorSync,
+                teamSync,
+                lookups,
+                membershipService,
+                transactionTemplate,
+                snapshots);
+
+        assertThat(racing.project(workspace.getId()))
+                .as("the listing stays complete without the erased member")
+                .isEqualTo(GitLabSelectedMembershipProjection.Outcome.APPLIED);
+        assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
+        assertThat(users.findByNativeIdAndProviderId(LATE, Objects.requireNonNull(gitLab.getId())))
+                .as("no mirror row for the erased member")
+                .isEmpty();
     }
 
     @Test
@@ -1477,9 +1902,12 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     private long ensureAccount(User user) {
         return people.ensureHuman(
-                new PersonIdentity(
-                        Objects.requireNonNull(user.getProvider().getId()), Long.toString(user.getNativeId()), null),
-                user.getLogin());
+                        new PersonIdentity(
+                                Objects.requireNonNull(user.getProvider().getId()),
+                                Long.toString(user.getNativeId()),
+                                null),
+                        user.getLogin())
+                .requireAccountId();
     }
 
     private long accountId(long mirrorId) {

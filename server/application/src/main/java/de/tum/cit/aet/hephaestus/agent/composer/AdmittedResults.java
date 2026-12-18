@@ -2,8 +2,11 @@ package de.tum.cit.aet.hephaestus.agent.composer;
 
 import static de.tum.cit.aet.hephaestus.agent.composer.Js.listOf;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -48,6 +51,36 @@ final class AdmittedResults {
             problems.add(problem);
         }
         return result;
+    }
+
+    /**
+     * The results without the problems that the developer answered: the legacy plan and the work place both narrow
+     * their input with this. A Not met result keeps only its unanswered problems and loses its own summary and
+     * explanation, which may describe an answered one. A Not met result whose problems are all answered leaves. Other
+     * results stay as they are.
+     */
+    static List<ObjectNode> withoutAnswered(List<ObjectNode> results, Set<UUID> answered) {
+        if (answered.isEmpty()) return results;
+        var excluded = answered.stream().map(UUID::toString).collect(Collectors.toSet());
+        var available = new ArrayList<ObjectNode>();
+        for (var result : results) {
+            if (!"NOT_MET".equals(Js.string(result.path("outcome")))) {
+                available.add(result);
+                continue;
+            }
+            var problems = listOf(result.path("problems"));
+            var remaining = problems.stream()
+                    .filter(problem -> !excluded.contains(Evidence.text(problem.path("problemId"))))
+                    .toList();
+            if (remaining.size() == problems.size()) available.add(result);
+            else if (!remaining.isEmpty()) {
+                var filtered = result.deepCopy();
+                filtered.remove(List.of("summary", "explanation"));
+                filtered.putArray("problems").addAll(remaining);
+                available.add(filtered);
+            }
+        }
+        return List.copyOf(available);
     }
 
     private static ArrayNode indexed(JsonNode citations) {

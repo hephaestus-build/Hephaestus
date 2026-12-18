@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.review.team.TeamQuestionRead;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
@@ -798,7 +799,13 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
         @Override
         public Answer ask(Call call) {
             beforeSend.run();
-            var admission = fence.send(call.attemptId(), call.leaseEpoch(), MODEL, CONNECTION, sent::incrementAndGet);
+            var admission = fence.send(
+                    call.attemptId(),
+                    call.leaseEpoch(),
+                    ModelCatalog.WORKSPACE,
+                    MODEL,
+                    CONNECTION,
+                    sent::incrementAndGet);
             if (admission != MentorDispatchFence.Admission.SENT) {
                 return new Answer.Refused(ReviewCallRefusals.GUARD_REFUSAL, true);
             }
@@ -847,7 +854,8 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
             return new ReviewRouteAdmission() {
                 @Override
                 public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef sealed) {
-                    return new RouteAdmission.Admitted(FrozenRoute.workspace(sealed.workspaceId(), MODEL, CONNECTION));
+                    return new RouteAdmission.Admitted(
+                            FrozenRoute.workspace(sealed.workspaceId(), ModelCatalog.WORKSPACE, MODEL, CONNECTION));
                 }
 
                 @Override

@@ -42,6 +42,7 @@ const ALPHA: SlackUserWorkspacePreferences = {
 	activeMonitoredChannelCount: 2,
 	personalContext: { granted: false, termsVersion: 1 },
 	paused: false,
+	slackAccountConnected: true,
 };
 
 const BETA: SlackUserWorkspacePreferences = {
@@ -53,6 +54,7 @@ const BETA: SlackUserWorkspacePreferences = {
 	activeMonitoredChannelCount: 1,
 	personalContext: { granted: false, termsVersion: 1 },
 	paused: false,
+	slackAccountConnected: true,
 };
 
 const ALPHA_OFF = { workspaceSlug: ALPHA.workspaceSlug, body: { channelMessagesAllowed: false } };
@@ -108,9 +110,12 @@ function answer(slack: SlackServer, write: SlackWrite, verdict: Verdict) {
  * A linked Slack account with two workspaces, Alpha on and Beta off. The server holds every
  * preference write until the test settles it.
  */
-function serveSlack(): SlackServer {
+function serveSlack(
+	workspaces: SlackUserWorkspacePreferences[] = [ALPHA, BETA],
+	identities: Wire<IdentityView>[] = [...linkedIdentities, slackIdentity],
+): SlackServer {
 	const slack: SlackServer = {
-		workspaces: [{ ...ALPHA }, { ...BETA }],
+		workspaces: workspaces.map((workspace) => ({ ...workspace })),
 		writes: [],
 		released: false,
 	};
@@ -118,7 +123,7 @@ function serveSlack(): SlackServer {
 		http.get("*/identity-providers", () =>
 			HttpResponse.json([...identityProviders, slackProvider]),
 		),
-		http.get("*/user/identities", () => HttpResponse.json([...linkedIdentities, slackIdentity])),
+		http.get("*/user/identities", () => HttpResponse.json(identities)),
 		http.get("*/user/slack/preferences", () => HttpResponse.json({ workspaces: slack.workspaces })),
 		http.patch<{ workspaceSlug: string }>(
 			"*/workspaces/:workspaceSlug/slack/me/preferences",
@@ -241,6 +246,36 @@ describe("Slack channel-message choices on the settings page", () => {
 			expect(authorization.searchParams.get("returnTo")).toBe(returnTo);
 		},
 	);
+
+	it("lets a person who disconnected Slack turn message use off, and not on again", async () => {
+		const user = userEvent.setup();
+		const slack = serveSlack([{ ...ALPHA, slackAccountConnected: false }], linkedIdentities);
+		const queryClient = renderRouteAt("/settings");
+		try {
+			await screen.findByRole(
+				"group",
+				{ name: `${ALPHA.workspaceName} Slack preferences` },
+				ROUTE_RENDER_WAIT,
+			);
+			screen.getByText("Slack is not connected");
+
+			await user.click(channelMessagesSwitch(ALPHA));
+			await confirmStop(user);
+			await waitFor(() => expect(sent(slack)).toStrictEqual([ALPHA_OFF]));
+			settle(slack, ALPHA, "accept");
+			await screen.findByText("Slack channel-message use is off.");
+			await waitFor(() =>
+				expect(channelMessagesSwitch(ALPHA).getAttribute("aria-checked")).toBe("false"),
+			);
+			expect(channelMessagesSwitch(ALPHA).getAttribute("aria-readonly")).toBe("true");
+			screen.getByText("Connect Slack again to allow your channel messages.");
+
+			await user.click(channelMessagesSwitch(ALPHA));
+			expect(sent(slack)).toStrictEqual([ALPHA_OFF]);
+		} finally {
+			await releaseEveryWrite(slack, queryClient);
+		}
+	});
 
 	it("keeps a workspace's write pending after a later write to another workspace finishes first", async () => {
 		const user = userEvent.setup();

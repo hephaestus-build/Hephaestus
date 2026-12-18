@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -32,6 +34,23 @@ public record ScmCaptureContext(
 
     public UUID jobId() {
         return request.jobId();
+    }
+
+    @Nullable
+    String discussionLimitation(PullRequest pull) {
+        var integration = pinned.integration();
+        return ScmDiscussionSource.limitation(
+                integration == null ? null : integration.kind(),
+                pull.getDiscussionReadWhole(),
+                pull.getDiscussionUnstoredNotes());
+    }
+
+    @Nullable
+    String discussionLimitation(Issue issue, @Nullable String gap) {
+        var integration = pinned.integration();
+        var reason = ScmDiscussionSource.limitation(
+                integration == null ? null : integration.kind(), gap == null, issue.getDiscussionUnstoredNotes());
+        return gap != null && ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE.equals(reason) ? gap : reason;
     }
 
     public boolean pullRequest() {

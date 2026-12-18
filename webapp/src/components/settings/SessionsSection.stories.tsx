@@ -46,9 +46,7 @@ export const Default = meta.story({
 		await expect(
 			within(editor).getByRole("button", { name: "Sign out Figma plugin" }),
 		).toBeEnabled();
-		await expect(
-			within(editor).getByText("Can submit work, read feedback, talk with the mentor"),
-		).toBeVisible();
+		await expect(within(editor).getByText("Can submit work, read feedback")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Sign out 5 other sessions" })).toBeEnabled();
 		// A session is a grant to act as the person, so page tools never see its controls (ADR 0170
 		// decision 4).
@@ -70,12 +68,23 @@ export const Revoking = meta.story({
 	play: async ({ canvas }) => {
 		const revoking = canvas.getByRole("listitem", { name: "Firefox on Linux" });
 		await expect(
-			within(revoking).getByRole("button", { name: "Sign out Firefox on Linux" }),
+			within(revoking).getByRole("button", { name: "Signing out Firefox on Linux" }),
 		).toHaveAttribute("aria-disabled", "true");
 		const other = canvas.getByRole("listitem", { name: "Safari on iOS" });
 		await expect(
 			within(other).getByRole("button", { name: "Sign out Safari on iOS" }),
 		).toBeEnabled();
+	},
+});
+
+/** The other sessions are signing out: the button says so at once and takes no second press. */
+export const RevokingOthers = meta.story({
+	args: { state: { ...ready, revokingOthers: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Signing out…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

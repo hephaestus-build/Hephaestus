@@ -1,0 +1,116 @@
+# Capture makes one request. A larger discussion needs the paginated sync.
+query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $first: Int!) {
+    rateLimit {
+        cost
+        limit
+        remaining
+        resetAt
+    }
+    repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+            comments(first: $first) {
+                totalCount
+                pageInfo {
+                    hasNextPage
+                }
+                nodes {
+                    id
+                    fullDatabaseId
+                    body
+                    url
+                    createdAt
+                    updatedAt
+                    author {
+                        ...ActorFields
+                    }
+                    authorAssociation
+                }
+            }
+            reviews(first: $first) {
+                totalCount
+                pageInfo {
+                    hasNextPage
+                }
+                nodes {
+                    id
+                    fullDatabaseId
+                    body
+                    state
+                    url
+                    submittedAt
+                    createdAt
+                    updatedAt
+                    authorCanPushToRepository
+                    commit {
+                        oid
+                    }
+                    author {
+                        ...ActorFields
+                    }
+                }
+            }
+            reviewThreads(first: $first) {
+                totalCount
+                pageInfo {
+                    hasNextPage
+                }
+                nodes {
+                    id
+                    path
+                    line
+                    startLine
+                    originalLine
+                    originalStartLine
+                    diffSide
+                    startDiffSide
+                    isResolved
+                    isOutdated
+                    isCollapsed
+                    resolvedBy {
+                        ...UserFields
+                    }
+                    comments(first: 10) {
+                        totalCount
+                        pageInfo {
+                            hasNextPage
+                        }
+                        nodes {
+                            id
+                            fullDatabaseId
+                            body
+                            path
+                            line
+                            originalLine
+                            startLine
+                            originalStartLine
+                            diffHunk
+                            outdated
+                            createdAt
+                            updatedAt
+                            state
+                            url
+                            authorAssociation
+                            author {
+                                ...ActorFields
+                            }
+                            replyTo {
+                                id
+                                fullDatabaseId
+                            }
+                            commit {
+                                oid
+                            }
+                            originalCommit {
+                                oid
+                            }
+                            pullRequestReview {
+                                id
+                                fullDatabaseId
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

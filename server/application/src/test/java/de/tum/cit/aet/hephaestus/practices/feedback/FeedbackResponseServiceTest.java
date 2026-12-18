@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,17 +28,15 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -49,19 +51,30 @@ class FeedbackResponseServiceTest {
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     final FeedbackResponseService service = new FeedbackResponseService(
-            responses,
-            feedback,
-            visibility,
-            current,
-            Clock.fixed(now, ZoneOffset.UTC),
-            privacy,
-            new PracticeTrustMeters(meters));
+            responses, feedback, visibility, current, privacy, new PracticeTrustMeters(meters));
     final UUID id = UUID.randomUUID();
 
     @BeforeEach
     void setup() {
         when(privacy.holdForAccountWrite(anyLong())).thenReturn(true);
-        when(responses.save(any())).thenAnswer(a -> a.getArgument(0));
+        var stored = new AtomicReference<@Nullable FeedbackResponse>();
+        doAnswer(call -> {
+                    String resolution = call.getArgument(3);
+                    String usefulness = call.getArgument(4);
+                    stored.set(FeedbackResponse.builder()
+                            .id(call.getArgument(0))
+                            .workspaceId(call.getArgument(1))
+                            .feedbackId(call.getArgument(2))
+                            .resolution(resolution == null ? null : FeedbackResolution.valueOf(resolution))
+                            .usefulness(usefulness == null ? null : FeedbackUsefulness.valueOf(usefulness))
+                            .comment(call.getArgument(5))
+                            .createdAt(now)
+                            .build());
+                    return null;
+                })
+                .when(responses)
+                .append(any(), eq(1L), any(), nullable(String.class), nullable(String.class), nullable(String.class));
+        when(responses.findByIdAndWorkspaceId(any(), eq(1L))).thenAnswer(call -> Optional.ofNullable(stored.get()));
         when(current.currentDeveloperIdElseThrow()).thenReturn(2L);
     }
 
@@ -89,7 +102,7 @@ class FeedbackResponseServiceTest {
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
         assertThat(response.createdAt()).isEqualTo(now);
         assertThat(meters.get(PracticeMetrics.FEEDBACK_RESPONSE)
-                        .tag("resolution", "disagree")
+                        .tag("resolution", "other")
                         .counter()
                         .count())
                 .isEqualTo(1);
@@ -103,7 +116,6 @@ class FeedbackResponseServiceTest {
                         .resolution(FeedbackResolution.ADDRESSED)
                         .comment("first")
                         .build()));
-
         service.respond(1, id, 2, FeedbackResolution.ADDRESSED, null, "second");
         service.respond(1, id, 2, null, FeedbackUsefulness.HELPFUL, null);
 
@@ -128,13 +140,16 @@ class FeedbackResponseServiceTest {
         when(privacy.holdForAccountWrite(2)).thenReturn(false);
         assertThatThrownBy(() -> service.respond(1, id, 2, null, FeedbackUsefulness.HELPFUL, null))
                 .isInstanceOf(ResponseStatusException.class);
-        verify(responses, never()).save(any());
+        verify(responses, never()).findByIdAndWorkspaceId(any(), anyLong());
     }
 
     @Test
-    void shouldRequireAnExplanationForDisagreement() {
-        assertThatThrownBy(() -> service.respond(1, id, 2, FeedbackResolution.DISAGREE, null, " "))
-                .isInstanceOf(ResponseStatusException.class);
+    void shouldSaveADisagreementWithoutAnExplanation() {
+        shown(now);
+        var response = service.respond(1, id, 2, FeedbackResolution.DISAGREE, null, null);
+        assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
+        assertThat(response.comment()).isNull();
+        verify(responses).append(any(), eq(1L), eq(id), eq("DISAGREE"), isNull(), isNull());
     }
 
     @Test
@@ -145,9 +160,7 @@ class FeedbackResponseServiceTest {
         assertThat(cleared.resolution()).isNull();
         assertThat(cleared.usefulness()).isNull();
         assertThat(cleared.createdAt()).isEqualTo(now);
-        var capture = ArgumentCaptor.forClass(FeedbackResponse.class);
-        verify(responses).save(capture.capture());
-        assertThat(capture.getValue().getFeedbackId()).isEqualTo(id);
+        verify(responses).append(any(), eq(1L), eq(id), isNull(), isNull(), isNull());
     }
 
     @Test

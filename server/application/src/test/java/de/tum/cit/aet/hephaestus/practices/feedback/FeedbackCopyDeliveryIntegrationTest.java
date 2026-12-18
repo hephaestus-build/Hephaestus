@@ -181,7 +181,7 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 workspace.getId(),
                 feedbackId,
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore this guidance.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore this guidance."));
         due();
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.POSTED);

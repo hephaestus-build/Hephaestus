@@ -120,7 +120,6 @@ class PullRequestContentSourceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(pullRequestRepository.isDiscussionReadWhole(456L)).thenReturn(true);
         mirroredPullRequest = pullRequest();
         lenient()
                 .when(deliveredCommentLookup.findForPullRequest(anyLong(), anyLong(), eq(ScmItemEvents.PULL_REQUEST)))
@@ -177,6 +176,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         provider.setId(1L);
         var pr = new PullRequest();
         pr.setId(456L);
+        pr.setDiscussionReadWhole(true);
         pr.setProvider(provider);
         return pr;
     }

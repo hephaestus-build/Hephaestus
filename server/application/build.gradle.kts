@@ -321,21 +321,66 @@ class IntegrationShards(val count: Int, private val assignment: Map<String, Int>
         assignment[className] ?: (Math.floorMod(className.hashCode(), count) + 1)
 }
 
+/**
+ * The classes of one test context share it in a JVM, so a unit of the fit is one context's classes:
+ * their seconds plus one boot. A context larger than half a shard's fair share is split by class
+ * into pieces below that size, and a shard that holds pieces of it pays its boot once. A class
+ * without a context, or one that closes its context, is a unit of its own.
+ */
 fun integrationShards(durations: String): IntegrationShards {
     val document = groovy.json.JsonSlurper().parseText(durations) as Map<*, *>
     val count = (document["shards"] as Number).toInt()
     require(count > 0) { "The integration test durations need at least one shard" }
+    fun <T> entries(field: String, value: (Any?) -> T): Map<String, T> =
+        (document[field] as Map<*, *>? ?: emptyMap<String, Any>()).entries.associate {
+            it.key as String to value(it.value)
+        }
+    val seconds = entries("seconds") { (it as Number).toDouble() }.filterKeys { !inReviewShard(it) }
+    val contexts = entries("contexts") { it as String }
+    val boots = entries("boots") { (it as Number).toDouble() }
+    val dirties = (document["dirties"] as List<*>? ?: emptyList<String>()).map { it as String }
+    fun boot(className: String) = contexts[className]?.let { boots[it] } ?: 0.0
+
+    class Piece(
+        val classes: List<String>,
+        val context: String?,
+        val seconds: Double,
+        val boot: Double,
+    )
+
+    val (shared, own) = seconds.keys.sorted().partition { contexts[it] != null && it !in dirties }
+    val groups: List<Pair<String?, List<String>>> =
+        shared.groupBy { contexts.getValue(it) }.toList() + own.map { null to listOf(it) }
+    val fairShare =
+        (seconds.values.sum() + groups.sumOf { (_, classes) -> boot(classes.first()) }) / count
+    val pieces = groups.flatMap { (context, classes) ->
+        val parts =
+            Math.ceil(classes.sumOf { seconds.getValue(it) } / (fairShare / 2))
+                .toInt()
+                .coerceIn(1, classes.size)
+        val partSeconds = DoubleArray(parts)
+        val partClasses = List(parts) { mutableListOf<String>() }
+        for (name in classes.sortedByDescending { seconds.getValue(it) }) {
+            val part = partSeconds.indices.minBy { partSeconds[it] }
+            partSeconds[part] += seconds.getValue(name)
+            partClasses[part] += name
+        }
+        partClasses.mapIndexed { part, names ->
+            Piece(names, context, partSeconds[part], boot(names.first()))
+        }
+    }
     val load = DoubleArray(count)
-    val assignment =
-        (document["seconds"] as Map<*, *>)
-            .map { (name, seconds) -> name as String to (seconds as Number).toDouble() }
-            .filterNot { (name, _) -> inReviewShard(name) }
-            .sortedWith(compareByDescending<Pair<String, Double>> { it.second }.thenBy { it.first })
-            .associate { (name, seconds) ->
-                val shard = load.indices.minBy { load[it] }
-                load[shard] += seconds
-                name to shard + 1
-            }
+    val booted = List(count) { mutableSetOf<String>() }
+    val assignment = mutableMapOf<String, Int>()
+    val longestFirst =
+        compareByDescending<Piece> { it.seconds + it.boot }.thenBy { it.classes.first() }
+    for (piece in pieces.sortedWith(longestFirst)) {
+        val shard = load.indices.minBy { load[it] }
+        val context = piece.context
+        val paysBoot = context == null || booted[shard].add(context)
+        load[shard] += piece.seconds + if (paysBoot) piece.boot else 0.0
+        piece.classes.forEach { assignment[it] = shard + 1 }
+    }
     return IntegrationShards(count, assignment)
 }
 

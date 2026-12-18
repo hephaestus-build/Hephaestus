@@ -107,9 +107,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         var hiddenId = feedback(denied, FeedbackDestination.ON_WORK, "Hidden feedback");
         var copyOnlyId = feedback(denied, FeedbackDestination.ON_WORK, null);
         copy(copyOnlyId, scenario.workspace().getId(), FeedbackCopyState.PLANNED, 0, "Kept copy");
-        var privateIds = List.of(
-                feedback(permitted, FeedbackDestination.PRACTICE_PAGE, "Private page text"),
-                feedback(permitted, FeedbackDestination.CONVERSATION, "Private conversation text"));
+        var pageId = feedback(permitted, FeedbackDestination.PRACTICE_PAGE, "Private page text");
+        var conversationId = feedback(permitted, FeedbackDestination.CONVERSATION, "Private conversation text");
         var mixedId = feedback(permitted, FeedbackDestination.ON_WORK, "Mixed evidence");
         basis(mixedId, denied, 1);
         int position = 0;
@@ -147,7 +146,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         assertThat(visible.bodyTruncated()).isTrue();
         assertThat(visible.textHidden()).isFalse();
         assertThat(visible.copyCounts()).isEqualTo(new FeedbackCopyCountsDTO(1, 2, 3, 4, 5, 6));
-        for (var id : List.of(hiddenId, copyOnlyId, mixedId, privateIds.getFirst(), privateIds.getLast())) {
+        assertThat(byId).doesNotContainKey(conversationId);
+        for (var id : List.of(hiddenId, copyOnlyId, mixedId, pageId)) {
             var hidden = Objects.requireNonNull(byId.get(id));
             assertThat(hidden.bodyPreview()).isNull();
             assertThat(hidden.textHidden()).isTrue();
@@ -180,7 +180,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                 .as("approving feedback on the work authorizes a comment to that person")
                 .isNotNull();
         assertThat(Objects.requireNonNull(byId.get(page)).person()).isNull();
-        assertThat(Objects.requireNonNull(byId.get(conversation)).person()).isNull();
+        assertThat(byId).doesNotContainKey(conversation);
     }
 
     @Test

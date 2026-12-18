@@ -1,0 +1,70 @@
+import { expect, fn, screen, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { ConversationMenu } from "./ConversationMenu";
+
+const meta = preview.meta({
+	component: ConversationMenu,
+	parameters: { layout: "padded" },
+	tags: ["autodocs"],
+	args: { status: "idle", onDelete: fn() },
+});
+
+/** Delete asks first, and says what goes: the messages, the answers that used them, and that Slack keeps its own. */
+export const Default = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Conversation options" }));
+		await userEvent.click(
+			await screen.findByRole("menuitem", { name: "Delete this conversation" }),
+		);
+		const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+		await expect(dialog).toHaveTextContent(
+			"Messages in Slack stay in Slack. You cannot undo this.",
+		);
+		await expect(args.onDelete).not.toHaveBeenCalled();
+		await userEvent.click(screen.getByRole("button", { name: "Delete conversation" }));
+		await expect(args.onDelete).toHaveBeenCalledOnce();
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+	},
+});
+
+/** Cancel keeps the conversation: nothing is sent. */
+export const Cancelled = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Conversation options" }));
+		await userEvent.click(
+			await screen.findByRole("menuitem", { name: "Delete this conversation" }),
+		);
+		await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+		await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await expect(args.onDelete).not.toHaveBeenCalled();
+	},
+});
+
+/** The server is deleting: the action cannot start a second delete, and a screen reader hears why. */
+export const Pending = meta.story({
+	args: { status: "pending" },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("Deleting the conversation…");
+		await userEvent.click(canvas.getByRole("button", { name: "Conversation options" }));
+		await expect(
+			await screen.findByRole("menuitem", { name: "Delete this conversation" }),
+		).toHaveAttribute("aria-disabled", "true");
+	},
+});
+
+/** The delete failed: the conversation is still there, and the developer can try again. */
+export const ErrorState = meta.story({
+	name: "Error",
+	args: { status: "error" },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"The conversation was not deleted. Try again.",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Conversation options" }));
+		await expect(
+			await screen.findByRole("menuitem", { name: "Delete this conversation" }),
+		).not.toHaveAttribute("aria-disabled", "true");
+	},
+});

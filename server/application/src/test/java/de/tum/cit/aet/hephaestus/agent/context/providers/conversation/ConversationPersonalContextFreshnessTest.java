@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationUserCounts;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.scm.context.ConversationContextQueryRepository;
@@ -68,7 +69,8 @@ class ConversationPersonalContextFreshnessTest extends BaseUnitTest {
         };
         when(accounts.findAllByIds(List.of(2L)))
                 .thenReturn(Map.of(2L, new AccountSummaryQuery.AccountSummary(2, "PROFILE-BEFORE-ERASURE", null)));
-        var request = new ConversationContextRequest(1L, 2L, UUID.randomUUID(), null);
+        var request = new ConversationContextRequest(
+                1L, 2L, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE);
         var first = new HashMap<String, byte[]>();
         source.contribute(request, first);
         assertThat(first).hasSize(1);

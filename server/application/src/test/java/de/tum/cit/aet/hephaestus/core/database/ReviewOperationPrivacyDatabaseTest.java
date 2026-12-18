@@ -3,11 +3,15 @@ package de.tum.cit.aet.hephaestus.core.database;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipWorkspaces;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.practices.adapter.PersonBindings;
 import de.tum.cit.aet.hephaestus.practices.adapter.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.practices.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
@@ -49,11 +53,16 @@ class ReviewOperationPrivacyDatabaseTest {
                 mock(FeedbackCopyCleanupCustody.class),
                 mock(PersonFeedbackAnswerRedaction.class),
                 mock(PersonConversationReplies.class),
-                mock(PersonIdentityResolver.class),
+                new PersonBindings(
+                        mock(PersonIdentityResolver.class),
+                        mock(AccountMembershipWorkspaces.class),
+                        mock(ItemIndexService.class),
+                        List.of()),
                 mock(ScanReportService.class),
                 mock(AdviceRedaction.class),
                 mock(FeedbackResultErasure.class),
-                new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+                new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
+                mock(ConversationContextLocks.class));
         var stores = catalog.contributors().stream()
                 .filter(store ->
                         Set.of("review", "review_batch", "review_schedule").contains(store.store()))

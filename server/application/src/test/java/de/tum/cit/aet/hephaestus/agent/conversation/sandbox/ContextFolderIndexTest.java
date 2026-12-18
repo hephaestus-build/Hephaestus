@@ -37,7 +37,8 @@ class ContextFolderIndexTest extends BaseUnitTest {
         String index = ContextFolderIndex.render(
                 List.of("inputs/context/activity.json"),
                 "Tue 2026-10-20 12:00",
-                List.of("## repos/\n\n- `repos/github.com/acme/api`\n", " "));
+                List.of("## repos/\n\n- `repos/github.com/acme/api`\n", " "),
+                true);
 
         assertThat(index)
                 .contains("built Tue 2026-10-20 12:00")

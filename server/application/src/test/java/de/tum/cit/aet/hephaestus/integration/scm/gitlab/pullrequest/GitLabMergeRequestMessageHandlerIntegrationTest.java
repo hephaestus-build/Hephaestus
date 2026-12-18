@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -573,6 +574,128 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
             expected.put("synced-waiting", RequestedReviewer.ReviewState.UNREVIEWED);
             expected.put("stateless-reviewer", null);
             assertThat(reviewerStates()).containsExactlyInAnyOrderEntriesOf(expected);
+        }
+
+        /**
+         * After a person's erasure, a webhook and a sync refresh ask them for no review and assign them nothing
+         * (#6188). The erasure's own steps are the restriction and the deleted links; the person's mirror row stays.
+         */
+        @Test
+        void shouldAskAnErasedPersonForNoReviewAndAssignThemNothingOnARefresh() throws Exception {
+            receive(loadPayload("merge_request.update.reviewers.derived"));
+            long reviewer = mirrorUser(6L);
+            long assignee = mirrorUser(NATIVE_AUTHOR_ID);
+            assertThat(links("pull_request_requested_reviewers", reviewer))
+                    .as("the hook asks user1 for a review")
+                    .isEqualTo(1L);
+            assertThat(links("issue_assignee", assignee))
+                    .as("the hook assigns the author")
+                    .isEqualTo(1L);
+            erase(6L, reviewer);
+            erase(NATIVE_AUTHOR_ID, assignee);
+
+            // A later version of the same hook, which the stored one cannot shadow as a redelivery.
+            receive(at("merge_request.update.reviewers.derived", "2026-01-31 19:06:00 +0100"));
+
+            assertThat(links("pull_request_requested_reviewers", reviewer))
+                    .as("the webhook asks the erased person for no review")
+                    .isZero();
+            assertThat(links("issue_assignee", assignee))
+                    .as("the webhook assigns the erased person nothing")
+                    .isZero();
+            assertThat(reviewerStates()).containsOnlyKeys("sjones", "user2", "user3");
+
+            sync(
+                    Instant.now(),
+                    syncedReviewer(6L, "user1", "APPROVED"),
+                    syncedReviewer(900003L, "synced-approver", "APPROVED"));
+
+            assertThat(links("pull_request_requested_reviewers", reviewer))
+                    .as("the sync asks the erased person for no review")
+                    .isZero();
+            assertThat(reviewerStates()).containsOnlyKeys("synced-approver");
+        }
+
+        /** A sync read that names an erased merger records no merger, and no merge fact changes (#6188). */
+        @Test
+        void shouldRecordNoErasedMergerFromASyncRead() throws Exception {
+            receive(loadPayload("merge_request.update.reviewers.derived"));
+            erase(NATIVE_AUTHOR_ID, mirrorUser(NATIVE_AUTHOR_ID));
+
+            Boolean changed = transactionTemplate.execute(status -> mergeRequestReadiness.fillUnknownMerge(
+                    pullRequestRepository
+                            .findByRepositoryIdAndNumber(savedRepo.getId(), MR2_IID)
+                            .orElseThrow(),
+                    syncedUser(NATIVE_AUTHOR_ID, "ab12cde"),
+                    null,
+                    null,
+                    persistedId(savedProvider)));
+
+            assertThat(changed).as("an erased merger is no merge fact").isFalse();
+            assertThat(merger()).isNull();
+        }
+
+        /**
+         * The merge hook has no merger check of its own: the merger trigger clears the erased merger in its upsert's
+         * proposed row (#6188). The row is read before the commit, which wakes the restricted-identity sweep, so the
+         * sweep cannot have cleared it.
+         */
+        @Test
+        void shouldNameNoErasedMergerOnAMergeHook() throws Exception {
+            receive(loadPayload("merge_request.update.reviewers.derived"));
+            erase(NATIVE_AUTHOR_ID, mirrorUser(NATIVE_AUTHOR_ID));
+            String json =
+                    new ClassPathResource("gitlab/merge_request.merge.json").getContentAsString(StandardCharsets.UTF_8);
+            ObjectNode payload = (ObjectNode) objectMapper.readTree(json);
+            ((ObjectNode) payload.get("object_attributes"))
+                    .put("merge_user_id", NATIVE_AUTHOR_ID)
+                    .put("updated_at", "2026-01-31 19:10:00 +0100");
+            GitLabMergeRequestEventDTO merge = objectMapper.treeToValue(payload, GitLabMergeRequestEventDTO.class);
+
+            transactionTemplate.executeWithoutResult(status -> {
+                handleOnRoute(merge, Instant.now());
+                assertThat(jdbcTemplate.queryForObject(
+                                "SELECT updated_at = CAST(? AS timestamptz) FROM issue"
+                                        + " WHERE repository_id = ? AND number = ?",
+                                Boolean.class,
+                                "2026-01-31T18:10:00Z",
+                                savedRepo.getId(),
+                                MR2_IID))
+                        .as("the hook was applied")
+                        .isTrue();
+                assertThat(merger()).as("the hook names no merger").isNull();
+            });
+        }
+
+        private @Nullable Long merger() {
+            return jdbcTemplate.queryForObject(
+                    "SELECT merged_by_id FROM issue WHERE repository_id = ? AND number = ?",
+                    Long.class,
+                    savedRepo.getId(),
+                    MR2_IID);
+        }
+
+        private long mirrorUser(long nativeId) {
+            return userRepository
+                    .findByNativeIdAndProviderId(nativeId, persistedId(savedProvider))
+                    .map(User::getId)
+                    .orElseThrow();
+        }
+
+        /** The restriction that an admitted erasure writes, and its steps that delete the person's item links. */
+        private void erase(long nativeId, long userId) {
+            jdbcTemplate.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                            + " VALUES (gen_random_uuid(),?,?,'','ERASED')",
+                    persistedId(savedProvider),
+                    Long.toString(nativeId));
+            jdbcTemplate.update("DELETE FROM pull_request_requested_reviewers WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM issue_assignee WHERE user_id = ?", userId);
+        }
+
+        private long links(String table, long userId) {
+            return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM " + table + " WHERE user_id = ?", Long.class, userId));
         }
 
         @ParameterizedTest

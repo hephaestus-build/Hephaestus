@@ -102,6 +102,10 @@
 		]
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/conversation",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/conversation/entries/{entryId}",
 		"access": "internal"
 	},
@@ -571,6 +575,10 @@
 		"callers": [
 			"webapp"
 		]
+	},
+	{
+		"operation": "GET /user/restore-notice",
+		"access": "internal"
 	},
 	{
 		"operation": "GET /user/sessions",
@@ -1981,6 +1989,10 @@
 	},
 	{
 		"operation": "PUT /user/public-activity/workspaces/{slug}/onboarding",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /user/restore-notice",
 		"access": "internal"
 	},
 	{

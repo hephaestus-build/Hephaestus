@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -20,6 +22,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organizatio
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
@@ -39,6 +42,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
@@ -68,6 +72,15 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     @Mock
     private ConnectionCommands connections;
 
+    @Mock
+    private GitProviderRegistry providers;
+
+    @Mock
+    private UserRepository users;
+
+    @Mock
+    private ObjectProvider<PeopleRegistry> people;
+
     private WorkspaceOrganizationMembershipAdapter adapter;
 
     @BeforeEach
@@ -86,7 +99,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 organizationRepository,
                 teamMembershipRepository,
                 actorSelector,
-                connections);
+                connections,
+                providers,
+                users,
+                people);
         // The persistence context the container injects; refreshing a workspace the test built changes nothing.
         ReflectionTestUtils.setField(adapter, "entityManager", mock(EntityManager.class));
         Organization group = new Organization();

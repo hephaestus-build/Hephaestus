@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -68,11 +69,20 @@ class MentorReviewRunnerTest {
     private static final long WORKSPACE = 3L;
     private static final UUID REVIEW = UUID.fromString("8a3f0f4c-7d0e-4c55-9d43-1b2d9f2f4a10");
     private static final UUID JOB = UUID.fromString("0f8b5d0e-4b9e-4a43-8f60-6c1f2b0e9a21");
-    private static final FrozenRoute ROUTE = FrozenRoute.workspace(WORKSPACE, 11L, 12L);
+    private static final FrozenRoute ROUTE = FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L);
     private static final List<PersonCopyIdentity> COPIED =
             List.of(new PersonCopyIdentity("GITHUB", "https://github.com", "42", null));
     private static final WorkPlaceCompositions.Prompt PROMPT = new WorkPlaceCompositions.Prompt(
-            "system", "input", "check_package", "Check the draft", "{}", "digest", "[]", null, null);
+            "system",
+            "input",
+            "check_package",
+            "Check the draft",
+            "{}",
+            "digest",
+            "[]",
+            null,
+            null,
+            Instant.parse("2026-12-06T10:00:00Z"));
 
     private final MentorAttempts attempts = mock(MentorAttempts.class);
     private final MentorWorkPlaceAttempts places = mock(MentorWorkPlaceAttempts.class);
@@ -119,7 +129,7 @@ class MentorReviewRunnerTest {
                 .thenReturn(List.of(lease));
         when(attempts.prepare(lease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         when(intake.sealed(lease)).thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
-        when(workPlaces.prompt(any())).thenReturn(Optional.of(PROMPT));
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(attempts.commit(any(), any()))
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
@@ -274,6 +284,85 @@ class MentorReviewRunnerTest {
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
     }
 
+    /** An answer that the output limit cut is asked once more, lean, and the lean answer is checked as the first. */
+    @Test
+    void shouldAskLeanOnceMoreAfterTheOutputLimitCutTheAnswer() {
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Cut())
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft("sealed-job-model"))));
+
+        runner.run(ACCOUNT);
+
+        var call = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls, times(2)).ask(call.capture());
+        assertThat(call.getAllValues()).extracting(ReviewModelCalls.Call::lean).containsExactly(false, true);
+        assertThat(call.getAllValues())
+                .extracting(ReviewModelCalls.Call::leaseEpoch)
+                .containsOnly(2L);
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+    }
+
+    /** When the lean call is cut too, the review ends with {@code OUTPUT_LIMIT} and makes no third call. */
+    @Test
+    void shouldEndWithTheOutputLimitWhenTheLeanCallIsCutToo() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Cut());
+
+        runner.run(ACCOUNT);
+
+        verify(calls, times(2)).ask(any());
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
+        verify(workPlaces, never()).call(any(), any(), any(), any(), any());
+    }
+
+    /**
+     * A lean call that the gateway refuses takes the path of a first call's refusal: a final refusal ends the attempt,
+     * and a passing one commits nothing, so a later claim starts again with a full call.
+     */
+    @ParameterizedTest
+    @CsvSource({"WORK_SPENT, true, LIMITS_CHANGED", "STATUS_502, false, "})
+    void shouldEndOrKeepTheAttemptAsTheLeanCallsRefusalSays(String reason, boolean ended, @Nullable Refusal refusal) {
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Cut())
+                .thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended));
+
+        runner.run(ACCOUNT);
+
+        verify(calls, times(2)).ask(any());
+        if (refusal == null) verify(attempts, never()).commit(any(), any());
+        else verify(attempts).commit(lease, new Outcome.Failed(refusal));
+    }
+
+    /** A work place's review takes the same lean call after a cut answer. */
+    @Test
+    void shouldAskLeanOnceMoreForAWorkPlaceAfterTheOutputLimitCutTheAnswer() {
+        var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
+        var placeLease = new WorkPlaceAttemptLease(
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+        when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
+        when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
+        when(places.sealed(placeLease))
+                .thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
+        when(places.commit(any(), any()))
+                .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Cut())
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft("sealed-job-model"))));
+
+        runner.run(place);
+
+        var call = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls, times(2)).ask(call.capture());
+        assertThat(call.getAllValues()).extracting(ReviewModelCalls.Call::lean).containsExactly(false, true);
+        assertThat(call.getAllValues()).extracting(ReviewModelCalls.Call::scope).containsOnly(place);
+        var outcome = ArgumentCaptor.forClass(Outcome.class);
+        verify(places).commit(eq(placeLease), outcome.capture());
+        assertThat(((Outcome.Reviewed) outcome.getValue()).decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+    }
+
     /**
      * A refused answer whose commit records nothing, as when a newer claim holds the attempt, is not counted, and its line
      * says that the commit did not record it.
@@ -330,7 +419,8 @@ class MentorReviewRunnerTest {
     /**
      * A review with no public Not met result has no handoff, so the seal wrote none, and no model is called. Each such
      * silence records its own reason, never that the handoff expired: an obvious pass has nothing to say. A Not met
-     * result that names no linked author is withheld feedback, even in a partial review. A partial review with nothing
+     * result that names no linked author, or that a feedback setting keeps off the work, is withheld feedback, even in
+     * a partial review. A partial review with nothing
      * public is no pass, as a capture or evidence failure is never a claim about the work.
      */
     @ParameterizedTest
@@ -338,7 +428,9 @@ class MentorReviewRunnerTest {
         "NOTHING_TO_SAY, COMPLETE, NOTHING_TO_SAY",
         "NOTHING_TO_SAY, PARTIAL, REVIEW_PARTIAL",
         "NO_LINKED_AUTHOR, COMPLETE, NO_LINKED_AUTHOR",
-        "NO_LINKED_AUTHOR, PARTIAL, NO_LINKED_AUTHOR"
+        "NO_LINKED_AUTHOR, PARTIAL, NO_LINKED_AUTHOR",
+        "NOT_ENABLED, COMPLETE, NOT_ENABLED",
+        "NOT_ENABLED, PARTIAL, NOT_ENABLED"
     })
     void shouldRecordWhyAReviewHasNoHandoffWithoutCallingTheModel(
             WorkPlaceCompositions.Silence silence, ReviewStatus status, ReviewOutcome work) {
@@ -455,6 +547,53 @@ class MentorReviewRunnerTest {
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.SUPERSEDED);
     }
 
+    /**
+     * C11: the developer answered every point the work place could raise, so its session is quiet. The commit records
+     * NOTHING_TO_SAY and submits the quiet drafts as they are, and no model is called.
+     */
+    @Test
+    void shouldCommitAQuietSessionAsNothingToSayWithoutCallingTheModel() {
+        var quiet = new FeedbackDraft(
+                UUID.randomUUID(),
+                WORKSPACE,
+                REVIEW,
+                5L,
+                ACCOUNT,
+                FeedbackDestination.ON_WORK,
+                FeedbackState.WITHHELD,
+                FeedbackStopReason.COMPOSER_WITHHELD,
+                null,
+                List.of(),
+                List.of(),
+                Map.of(),
+                null,
+                null,
+                "sealed-job-model",
+                COPIED);
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Quiet(List.of(quiet))));
+
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        verifyNoInteractions(calls);
+        verify(workPlaces, never()).call(any(), any(), any(), any(), any());
+        var outcome = committed();
+        assertThat(outcome.decision())
+                .isEqualTo(new ReviewDecision(ReviewOutcome.NOTHING_TO_SAY, null, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(outcome.work()).containsExactly(quiet);
+    }
+
+    /** V6 holds for a quiet session as well: a newer review of the same work speaks for it, so nothing is submitted. */
+    @Test
+    void shouldCommitASupersededReviewEvenWhenItsSessionIsQuiet() {
+        when(onWork.superseded(WORKSPACE, REVIEW)).thenReturn(true);
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Quiet(List.of())));
+
+        runner.run(ACCOUNT);
+
+        verifyNoInteractions(calls);
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.SUPERSEDED);
+    }
+
     /** A refused or lost prepare reads no work place and calls no model. */
     @Test
     void shouldCallNoModelWhenThePrepareDidNotAdmitTheAttempt() {
@@ -483,7 +622,7 @@ class MentorReviewRunnerTest {
         "BUDGET, true, LIMITS_CHANGED, limits_changed",
         "REVIEW_UNAVAILABLE, true, AUTHORIZATION_CHANGED, review_unavailable",
         "WORK_SPENT, true, LIMITS_CHANGED, limits_changed",
-        "STATUS_400, true, PROVIDER_UNAVAILABLE, provider_unavailable",
+        "STATUS_400, true, PROVIDER_REFUSED, provider_refused",
         "ATTEMPT_ENDED, true, STALE_ATTEMPT, stale_attempt",
         "WORK_TIME, true, STALE_ATTEMPT, stale_attempt",
         "CAPACITY, false, , passing",
@@ -521,7 +660,7 @@ class MentorReviewRunnerTest {
                         "not_admitted",
                         "limits_changed",
                         "stale_attempt",
-                        "provider_unavailable",
+                        "provider_refused",
                         "review_unavailable");
     }
 

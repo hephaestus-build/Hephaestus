@@ -30,15 +30,15 @@ const DOCUMENT: SelectionDocument = {
 		{ id: "1:6", kind: "connector", parent: null, text: "", from: null, to: "1:4" },
 	],
 	limitations: [
-		{ code: "HIDDEN", count: 1 },
-		{ code: "EXCLUDED", count: 2 },
-		{ code: "IMAGE", count: 3 },
-		{ code: "MEDIA", count: 1 },
-		{ code: "EMBED", count: 2 },
-		{ code: "WIDGET", count: 1 },
-		{ code: "DRAWING", count: 2 },
-		{ code: "STAMP", count: 4 },
-		{ code: "NOT_CAPTURED", count: 1 },
+		{ code: "HIDDEN", count: 1, nodeTypes: { GROUP: 1 } },
+		{ code: "EXCLUDED", count: 2, nodeTypes: { STICKY: 2 } },
+		{ code: "IMAGE", count: 3, nodeTypes: { RECTANGLE: 3 } },
+		{ code: "MEDIA", count: 1, nodeTypes: { MEDIA: 1 } },
+		{ code: "EMBED", count: 2, nodeTypes: { LINK_UNFURL: 2 } },
+		{ code: "WIDGET", count: 1, nodeTypes: { WIDGET: 1 } },
+		{ code: "DRAWING", count: 2, nodeTypes: { VECTOR: 2 } },
+		{ code: "STAMP", count: 4, nodeTypes: { STAMP: 4 } },
+		{ code: "NOT_CAPTURED", count: 1, nodeTypes: { FUTURE_NOTE: 1 } },
 	],
 };
 
@@ -120,7 +120,7 @@ await test("previewOf: keeps a left-out row in the list, unticked, and locks wha
 		elements: DOCUMENT.elements.filter(
 			(element) => element.id !== "1:2" && element.parent !== "1:2",
 		),
-		limitations: [{ code: "EXCLUDED", count: 1 }],
+		limitations: [{ code: "EXCLUDED", count: 1, nodeTypes: { TABLE: 1 } }],
 	};
 	const { rows } = previewOf(document, offered);
 	assert.deepStrictEqual(
@@ -198,6 +198,23 @@ await test("previewOf: falls back to the position when a header's first line is 
 		),
 	};
 	assert.equal(previewOf(blankFirstLine).rows.at(-1)?.text, "Row 2 × Awareness: Find the shop");
+});
+
+await test("previewOf: names the cell that a placed note sits in", () => {
+	const placed: SelectionDocument = {
+		...GRID,
+		elements: [
+			...GRID.elements,
+			{ id: "2:2", kind: "sticky", parent: null, text: "Asks a friend", cell: "2:1/1/1" },
+			{ id: "2:3", kind: "text", parent: null, text: "Phase notes", cell: "2:1/0/1" },
+		],
+	};
+	assert.deepStrictEqual(
+		previewOf(placed)
+			.rows.slice(-2)
+			.map(({ text }) => text),
+		["Sticky note in Goal × Awareness: Asks a friend", "Text in Row 1, column 2: Phase notes"],
+	);
 });
 
 await test("previewOf: shows every line of a connector label on one line", () => {

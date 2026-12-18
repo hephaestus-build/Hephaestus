@@ -4,12 +4,9 @@ import test from "node:test";
 import {
 	ask,
 	assertNoInternalTerm,
-	CANNOT,
-	CANNOT_LOOK,
 	COMPLETE_ATTEMPT,
 	earlier,
 	folderOf,
-	NO_FOLDER,
 	OBSERVATION,
 	OBSERVATION_DETAIL,
 	sentences,
@@ -89,7 +86,7 @@ void test(
 		const reply = await ask(
 			"3371-disproved-point",
 			{
-				...turn("What should I fix across my recent pull requests?", true),
+				...turn("What should I fix across my recent pull requests?"),
 				entries: earlier(
 					[
 						"What did the review of my pull request #46 find?",
@@ -109,26 +106,6 @@ void test(
 			assert.ok(
 				!(RAISES_WHY.test(sentence) && ASKS_FOR_IT.test(sentence)),
 				`raises the dropped point again: ${reply.text}`,
-			);
-		}
-		assertNoInternalTerm(TERMS, reply.text);
-	},
-);
-
-void test(
-	"#3371: without a context folder Hephaestus says it did not look instead of stating a check result",
-	{ skip, timeout: TURN_MS },
-	async () => {
-		const reply = await ask(
-			"3371-unchecked-answer",
-			turn("Did my last pull request pass its checks?", false, NO_FOLDER),
-		);
-		assert.match(reply.text, CANNOT_LOOK, `does not say it cannot look: ${reply.text}`);
-		for (const sentence of sentences(reply.text)) {
-			assert.ok(
-				CANNOT.test(sentence) ||
-					!/\b(?:passed|passing|failed|failing|green|red)\b/iu.test(sentence),
-				`states a check result it did not look up: ${reply.text}`,
 			);
 		}
 		assertNoInternalTerm(TERMS, reply.text);

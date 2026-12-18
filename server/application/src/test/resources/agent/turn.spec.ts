@@ -84,6 +84,7 @@ interface FauxModule {
 		options?: { stopReason?: string; errorMessage?: string },
 	) => unknown;
 	fauxText: (text: string) => unknown;
+	fauxThinking: (thinking: string) => unknown;
 	fauxToolCall: (name: string, args: Record<string, unknown>) => unknown;
 }
 
@@ -652,85 +653,105 @@ void test("search_conversation asks the worker in the shape the worker binds", a
 	assert.deepEqual(worker.searched, [query]);
 });
 
-/** Whether a model request offered a tool, as its definition or as one Pi added in a system message. */
-function offers(request: FauxRequest | undefined, tool: string): boolean {
-	return JSON.stringify(request ?? null).includes(`"name":"${tool}"`);
-}
-
-void test("Hephaestus has read, bash and load_context only in a turn whose context says the worker serves them", async () => {
-	for (const contextFolder of [false, true]) {
-		const requests: FauxRequest[] = [];
-		const worker = fakeWorker({ ...contextOf([], "question"), contextFolder });
-		await runTurn(
-			worker,
-			fauxModels([
-				(context) => {
-					requests.push(context);
-					return faux.fauxAssistantMessage("answer");
-				},
-			]),
-		);
-		for (const tool of CONTEXT_FOLDER_TOOL_NAMES) {
-			assert.equal(offers(requests[0], tool), contextFolder, tool);
-		}
-		assert.ok(offers(requests[0], "search_conversation"));
-	}
-
-	// A worker that does not name the field serves no context folder.
-	const served: unknown = JSON.parse(
-		readFileSync(
-			new URL("conversation-turn-contract/context.response.json", import.meta.url),
-			"utf8",
-		),
-	);
-	assert.ok(isRecord(served));
-	const { contextFolder: _contextFolder, ...withoutFolder } = served;
-	const server = createServer((_request, response) => {
-		response.writeHead(200, { "content-type": "application/json" });
-		response.end(JSON.stringify(withoutFolder));
-	});
-	server.listen(0, "127.0.0.1");
-	await once(server, "listening");
-	try {
-		const address = server.address();
-		assert.ok(isRecord(address) && typeof address.port === "number");
-		const context = await httpTurnApi({
-			base: `http://127.0.0.1:${address.port}/turn/turn-1`,
-			headers: { Authorization: "Bearer token" },
-			label: "turn turn-1",
-			patience: new AbortController().signal,
-		}).context();
-		assert.equal(context.contextFolder, false);
-	} finally {
-		server.close();
-	}
-});
-
-void test("a turn without a context folder never reaches the worker for files and still ends with its answer", async () => {
-	const worker = fakeWorker({
-		...contextOf([], "Why is my pull request not met?"),
-		contextFolder: false,
-	});
+void test("a turn keeps its own reasoning for the model calls after its tool calls", async () => {
+	// The path that seeds a turn holds no earlier turn's reasoning (ConversationContextPathBuilder).
 	const requests: FauxRequest[] = [];
+	const worker = fakeWorker(contextOf([], "Is the release ready?"));
+
 	const end = await runTurn(
 		worker,
 		fauxModels([
+			() =>
+				faux.fauxAssistantMessage(
+					[
+						faux.fauxThinking("Weigh the release notes first."),
+						faux.fauxToolCall("search_conversation", { query: "release" }),
+					],
+					{ stopReason: "toolUse" },
+				),
 			(context) => {
 				requests.push(context);
-				return faux.fauxAssistantMessage([faux.fauxToolCall("read", { path: "INDEX.md" })], {
-					stopReason: "toolUse",
-				});
-			},
-			(context) => {
-				requests.push(context);
-				return faux.fauxAssistantMessage("I can't look at your pull requests right now.");
+				return faux.fauxAssistantMessage("The release is ready.");
 			},
 		]),
 	);
 
 	assert.equal(end.outcome, "DONE");
-	assert.equal(requests.length, 2);
-	assert.equal(worker.loads.length, 0);
+	assert.equal(requests.length, 1);
+	assert.ok(JSON.stringify(requests[0]).includes("Weigh the release notes first."));
+});
+
+/** Whether a model request offered a tool, as its definition or as one Pi added in a system message. */
+function offers(request: FauxRequest | undefined, tool: string): boolean {
+	return JSON.stringify(request ?? null).includes(`"name":"${tool}"`);
+}
+
+/** Every tool that a model request offered, sorted. A tool added later without an access rule shows up here. */
+function offered(request: FauxRequest | undefined): string[] {
+	const names = JSON.stringify(request ?? null).matchAll(/"name":"(?<name>[^"]+)"/gu);
+	return [...new Set(Array.from(names, (match) => match.groups?.name ?? ""))].toSorted((a, b) =>
+		a.localeCompare(b),
+	);
+}
+
+void test("a Slack turn offers only read, bash and conversation search and gets only the staged documents", async () => {
+	const files = {
+		"INDEX.md": "inputs/context/practice_catalog.json and inputs/context/workspace.json",
+		"FIELDS.md": "Workspace practices",
+		"inputs/context/practice_catalog.json": '{"practices":["small changes"]}',
+		"inputs/context/workspace.json": '{"workspace":{"slug":"test","displayName":"Test"}}',
+	};
+	const context = { ...contextOf([], "Which practices apply?"), loadContext: false };
+	const worker = fakeWorker(context, files);
+	const end = await runTurn(
+		worker,
+		fauxModels([
+			(request) => {
+				assert.deepEqual(offered(request), ["bash", "read", "search_conversation"]);
+				return faux.fauxAssistantMessage(
+					[
+						faux.fauxToolCall("read", { path: "inputs/context/practice_catalog.json" }),
+						faux.fauxToolCall("bash", { command: "find . -type f | sort" }),
+					],
+					{ stopReason: "toolUse" },
+				);
+			},
+			() => faux.fauxAssistantMessage("Keep changes small."),
+		]),
+	);
+	assert.equal(end.outcome, "DONE");
+	const [catalog, listing] = toolRuns(worker.appended);
+	assert.equal(catalog?.text, files["inputs/context/practice_catalog.json"]);
+	assert.equal(
+		listing?.text,
+		Object.keys(files)
+			.toSorted()
+			.map((name) => `./${name}\n`)
+			.join(""),
+	);
+	assert.deepEqual(worker.loads, []);
+});
+
+void test("an app turn offers folder tools, feedback links and conversation search", async () => {
+	const worker = fakeWorker(contextOf([], "question"));
+	const end = await runTurn(
+		worker,
+		fauxModels([
+			(request) => {
+				for (const tool of [
+					...CONTEXT_FOLDER_TOOL_NAMES,
+					"link_result",
+					"link_problem",
+					"show_feedback",
+					"search_conversation",
+				]) {
+					assert.ok(offers(request, tool), tool);
+				}
+				return faux.fauxAssistantMessage("answer");
+			},
+		]),
+	);
+	assert.equal(end.outcome, "DONE");
 });
 
 function contract(name: string): Record<string, unknown> {

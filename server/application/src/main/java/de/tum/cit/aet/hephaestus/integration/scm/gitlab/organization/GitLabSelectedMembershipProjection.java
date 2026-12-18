@@ -33,7 +33,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -132,7 +131,7 @@ public class GitLabSelectedMembershipProjection {
         }
         Collection<GitLabUserLookup> people = granted.get();
         return Objects.requireNonNullElse(
-                transactionTemplate.execute(status -> apply(snapshot, people, status)), Outcome.UNKNOWN);
+                transactionTemplate.execute(status -> apply(snapshot, people)), Outcome.UNKNOWN);
     }
 
     /**
@@ -177,7 +176,7 @@ public class GitLabSelectedMembershipProjection {
         return groups;
     }
 
-    private Outcome apply(Snapshot snapshot, Collection<GitLabUserLookup> granted, TransactionStatus status) {
+    private Outcome apply(Snapshot snapshot, Collection<GitLabUserLookup> granted) {
         long workspaceId = snapshot.workspaceId();
         Workspace workspace = workspaceLocks.lock(workspaceId).orElse(null);
         if (workspace == null) {
@@ -197,9 +196,14 @@ public class GitLabSelectedMembershipProjection {
         }
         Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
         for (GitLabUserLookup person : granted) {
+            // An erased person is left out before anyone is granted: everyone else still applies, and a grant the
+            // person still holds departs (#6185).
+            if (userService.isErased(person, snapshot.providerId())) continue;
             User user = userService.findOrCreateUser(person, snapshot.providerId());
+            // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
+            if (user == null && userService.isErased(person, snapshot.providerId())) continue;
             if (user == null) {
-                status.setRollbackOnly();
+                // The listing is incomplete without this person. The other mirror rows stored so far stay.
                 log.warn("Skipped selected membership changes: reason=userNotResolved, workspaceId={}", workspaceId);
                 return Outcome.UNKNOWN;
             }

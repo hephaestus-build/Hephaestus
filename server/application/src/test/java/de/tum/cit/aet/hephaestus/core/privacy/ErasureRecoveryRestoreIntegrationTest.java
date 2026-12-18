@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
@@ -36,6 +38,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredWorkspacePurges;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
@@ -104,6 +107,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
@@ -1021,6 +1025,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long linked = slackAccount("U-opted-out");
         slackMessageBy("1700000201.000100", "U-opted-out", "Words of a participant who opted out");
         slackMessageBy("1700000202.000100", "U-staying", "Words of a participant who stays");
+        slackMessageBy("1700000204.000100", "U-also-opted-out", "Words of a second participant who opted out");
         long thread = slackThread("1700000203." + System.nanoTime() % 1_000_000, linked);
         var conversation = SlackThreadTestSupport.seedBoundConversation(
                 reviews,
@@ -1037,7 +1042,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
-                  "slackUserId":"U-opted-out","scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
+                  "slackUserIds":["U-opted-out","U-also-opted-out"],"scope":"MONITORED_CHANNELS",
+                  "decidedAt":"2026-01-02T00:00:00Z"}}]}
                 """.formatted(workspace.getId());
         assertThat(slackMessagesOf("U-opted-out"))
                 .as("the restore brought the words back")
@@ -1049,14 +1055,17 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest);
 
         assertThat(slackMessagesOf("U-opted-out")).isZero();
+        assertThat(slackMessagesOf("U-also-opted-out"))
+                .as("recovery withdraws every Slack user that the fact lists")
+                .isZero();
         assertThat(slackMessagesOf("U-staying")).isOne();
         assertThat(jdbc.queryForList(
-                        "SELECT ingestion_opted_out FROM slack_participant_consent"
-                                + " WHERE workspace_id = ? AND slack_user_id = 'U-opted-out'",
-                        Boolean.class,
+                        "SELECT slack_user_id FROM slack_participant_consent"
+                                + " WHERE workspace_id = ? AND ingestion_opted_out",
+                        String.class,
                         workspace.getId()))
-                .as("the opt-out is stored again, so ingestion skips the participant")
-                .containsExactly(true);
+                .as("the opt-outs are stored again, so ingestion skips the participants")
+                .containsExactlyInAnyOrder("U-opted-out", "U-also-opted-out");
         assertThat(feedbacks.findById(conversation.feedbackId()))
                 .as("the feedback about the linked account is erased, as the live opt-out erases it")
                 .isEmpty();
@@ -1090,10 +1099,46 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(monitors.findById(monitorId)).isEmpty();
     }
 
+    /**
+     * Row 30 after a disconnect: the person disconnected Slack before the opt-out, so the link is disabled. The replayed
+     * opt-out still erases the conversation results about the account that holds the link. The fact has the shape that
+     * an earlier release recorded, with one {@code slackUserId}.
+     */
+    @Test
+    void shouldWithdrawAgainASlackParticipantWhoDisconnectedSlackBeforeTheOptOut() throws Exception {
+        long linked = slackAccount("U-disconnected");
+        jdbc.update("UPDATE identity SET disabled_at = now() WHERE provider_user_key = 'U-disconnected'"
+                + " AND team_key = 'T-restore'");
+        long thread = slackThread("1700000303." + System.nanoTime() % 1_000_000, linked);
+        var conversation = SlackThreadTestSupport.seedBoundConversation(
+                reviews,
+                assignments,
+                reviewItems,
+                items,
+                results,
+                feedbacks,
+                feedbackBases,
+                workspace.getId(),
+                SlackThreadTestSupport.newPractice(practiceVersions, workspace, "restore-off"),
+                thread,
+                linked);
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
+                  "slackUserId":"U-disconnected","scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
+                """.formatted(workspace.getId());
+
+        recover(manifest);
+
+        assertThat(feedbacks.findById(conversation.feedbackId())).isEmpty();
+        assertThat(results.findById(conversation.resultId())).isEmpty();
+        assertThat(threadParticipants(thread)).doesNotContain(linked);
+    }
+
     /** Row 29, the kept work of a repository that the workspace's scope excludes. */
     @Test
     void shouldRemoveAgainTheKeptWorkOfAnExcludedRepository() throws Exception {
-        long repositoryId = Math.abs(System.nanoTime());
+        long repositoryId = above(JournalIdSequence.REPOSITORY);
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"repositoryId":%d}}]}
@@ -1168,7 +1213,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldStopAGitLabProjectFromTheFactWhenTheBackupHoldsNoRepositoryRow() throws Exception {
         var gitLabWorkspace = gitLabWorkspace();
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        long absentRepository = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        long absentRepository = above(JournalIdSequence.REPOSITORY);
         String manifest = stoppedProjectRemoved(UUID.randomUUID(), gitLabWorkspace, absentRepository, nativeId);
         assertThat(repositories.findById(absentRepository)).isEmpty();
         assertThat(gitLabExclusions(gitLabWorkspace).excludes(nativeId)).isFalse();
@@ -1188,13 +1233,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldCountAStopThatAFactWithoutANativeIdAndNoRepositoryRowCannotWrite() throws Exception {
         var gitLabWorkspace = gitLabWorkspace();
-        long absentRepository = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        long absentRepository = above(JournalIdSequence.REPOSITORY);
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d}}]}
                 """.formatted(
-                        UUID.randomUUID(), gitLabWorkspace.getId(), absentRepository, Math.abs(System.nanoTime()));
+                        UUID.randomUUID(), gitLabWorkspace.getId(), absentRepository, above(JournalIdSequence.ITEM));
 
         var events = recovering(manifest);
 
@@ -1252,11 +1297,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** After a restore, new accounts never reuse an ID that the privacy journal names. */
     @Test
     void shouldGiveANewAccountAnIdAboveEveryAccountThatTheManifestNames() throws Exception {
-        long named = member() + 1000;
+        long named = above(JournalIdSequence.ACCOUNT);
 
         recover(membershipEnded(named, ""));
         // A later manifest that names a lower account does not move the sequence back.
-        recover(membershipEnded(named - 500, ""));
+        recover(membershipEnded(named - 5 * RecoveryJournal.ID_MARGIN, ""));
 
         assertThat(member()).isGreaterThan(named);
     }
@@ -1264,7 +1309,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** A research release names the accounts of its subjects, and a new account takes none of their IDs. */
     @Test
     void shouldGiveANewAccountAnIdAboveEveryAccountThatAReleaseNames() throws Exception {
-        long named = member() + 1000;
+        long named = above(JournalIdSequence.ACCOUNT);
 
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
@@ -1274,6 +1319,60 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """.formatted(UUID.randomUUID(), workspace.getId(), "a".repeat(64), named));
 
         assertThat(member()).isGreaterThan(named);
+    }
+
+    /** Each sequence that a fact can name moves past the highest ID that the journal recorded with the fact. */
+    @Test
+    void shouldGiveEachNewRowAnIdAboveTheMarkThatTheJournalRecorded() throws Exception {
+        Map<String, Long> marks = new TreeMap<>();
+        for (var sequence : JournalIdSequence.values()) marks.put(sequence.table(), above(sequence));
+
+        recover(markedFact(member(), marks));
+
+        for (var sequence : JournalIdSequence.values()) {
+            assertThat(nextId(sequence))
+                    .as(sequence.table())
+                    .isGreaterThan(Objects.requireNonNull(marks.get(sequence.table())));
+        }
+        assertThat(member()).isGreaterThan(Objects.requireNonNull(marks.get("account")));
+
+        // A later manifest with lower marks moves no sequence back.
+        Map<String, Long> moved = new TreeMap<>();
+        for (var sequence : JournalIdSequence.values()) moved.put(sequence.table(), lastValue(sequence));
+        Map<String, Long> lower = new TreeMap<>();
+        for (var sequence : JournalIdSequence.values()) lower.put(sequence.table(), 1L);
+        recover(markedFact(member(), lower));
+        for (var sequence : JournalIdSequence.values()) {
+            assertThat(lastValue(sequence))
+                    .as(sequence.table())
+                    .isGreaterThanOrEqualTo(Objects.requireNonNull(moved.get(sequence.table())));
+        }
+    }
+
+    /**
+     * Accounts that were created after the backup, with no fact after them: the restore lost them, and no fact names
+     * them. A new account takes none of the IDs that the margin keeps free above the restored sequence.
+     */
+    @Test
+    void shouldGiveANewAccountNoIdThatAnAccountAfterTheBackupCanHold() throws Exception {
+        long restored = highest(JournalIdSequence.ACCOUNT);
+
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
+                """);
+
+        assertThat(member()).isGreaterThan(restored + RecoveryJournal.ID_MARGIN);
+    }
+
+    /** A manifest whose fact names a sequence that this release does not know stops before the first fact. */
+    @Test
+    void shouldReplayNothingWhenAFactMarksAnUnknownSequence() throws Exception {
+        long member = member();
+
+        assertThatThrownBy(() -> recover(markedFact(member, Map.of("unknown_table", 1L))))
+                .hasStackTraceContaining("MANIFEST_INVALID");
+
+        assertThat(membership(member)).extractingByKey("left_at").isNull();
     }
 
     /** Row 31, the removal that the research steward owed and recorded after the recovery point. */
@@ -1599,13 +1698,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /** The journal's fact for a stopped project's removal, as the writer records it: the receipt is the entry ID. */
-    private static String stoppedProjectRemoved(
-            UUID receipt, Workspace gitLabWorkspace, long repositoryId, long nativeId) {
+    private String stoppedProjectRemoved(UUID receipt, Workspace gitLabWorkspace, long repositoryId, long nativeId) {
         return """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"nativeId":%d}}]}
-                """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, Math.abs(System.nanoTime()), nativeId);
+                """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, above(JournalIdSequence.ITEM), nativeId);
     }
 
     /** Monitors the repository in the workspace and indexes it, as the live monitor list does. */
@@ -1694,6 +1792,43 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """.formatted(Instant.now().truncatedTo(ChronoUnit.MICROS), endedBy, workspace.getId(), account);
     }
 
+    /** A membership end with the marks that the journal recorded with it. */
+    private String markedFact(long account, Map<String, Long> marks) {
+        return """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{"workspaceId":%d,"accountId":%d},"idMarks":%s}]}
+                """.formatted(
+                        Instant.now().truncatedTo(ChronoUnit.MICROS),
+                        workspace.getId(),
+                        account,
+                        mapper.writeValueAsString(marks));
+    }
+
+    private long lastValue(JournalIdSequence sequence) {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT last_value FROM " + sequence.sequence(), Long.class));
+    }
+
+    /**
+     * An ID that recovery reaches only through the fact under test: above the margin that recovery adds to the
+     * sequence's highest ID.
+     */
+    private long above(JournalIdSequence sequence) {
+        return highest(sequence) + 10 * RecoveryJournal.ID_MARGIN;
+    }
+
+    /** The higher of the sequence and its table's highest ID: other tests leave rows with fixed IDs above it. */
+    private long highest(JournalIdSequence sequence) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT GREATEST((SELECT last_value FROM %s), (SELECT COALESCE(max(id), 0) FROM public.%s))"
+                        .formatted(sequence.sequence(), sequence.table()),
+                Long.class));
+    }
+
+    /** The ID that the next new row of the sequence's table takes. */
+    private long nextId(JournalIdSequence sequence) {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT nextval('" + sequence.sequence() + "')", Long.class));
+    }
+
     /** A released dataset's disclosure, as the restore holds it. */
     private UUID disclosure() {
         UUID id = UUID.randomUUID();
@@ -1778,6 +1913,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     new RestoredOwnerContent(
                                             jdbc,
                                             beans.getBean(RestoredMessageDeletions.class),
+                                            beans.getBean(RestoredConversationDeletions.class),
                                             new PersonalGoalRecoveryAdapter(
                                                     jdbc,
                                                     beans.getBean(OwnerScope.class),
@@ -1809,6 +1945,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     jdbc,
                                     beans.getBean(IssuedJwtRepository.class),
                                     new TransactionTemplate(transactions)),
+                            beans.getBeanProvider(RestrictedRowRepair.class)
+                                    .orderedStream()
+                                    .toList(),
                             new PersonDataRecoveryProperties(manifest.toString())));
             context.refresh();
             assertThat(context.getBean(PersonDataRecovery.class).isRunning()).isTrue();

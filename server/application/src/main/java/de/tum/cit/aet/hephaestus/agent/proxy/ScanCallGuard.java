@@ -48,8 +48,11 @@ public class ScanCallGuard {
     private final ScanCallLeases leases;
     private final MentorCallSources mentorCalls;
 
-    /** How many model calls a mentor attempt makes in one lease epoch: its runner asks once per claim. */
-    static final int MENTOR_CALLS_PER_EPOCH = 1;
+    /**
+     * How many model calls a person's mentor attempt makes in one lease epoch: its runner asks once, and once more with a
+     * lean call when the output limit cut the first answer.
+     */
+    static final int MENTOR_CALLS_PER_EPOCH = 2;
 
     /** A team's runner asks once, and once more when a reply fails its check. */
     static final int TEAM_MENTOR_CALLS_PER_EPOCH = 2;

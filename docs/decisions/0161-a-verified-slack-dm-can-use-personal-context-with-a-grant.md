@@ -23,6 +23,14 @@ Already priced and declined are mirrored conversations and bidirectional sync. [
 
 ## Decision
 
+The coordinator accepted decisions 1 and 2 on 2026-12-16.
+The [one-toggle amendment](#amendment-of-2026-12-09-one-toggle) remains accepted.
+Decisions 3–7 remain Proposed except for the changes in that amendment.
+
+On 2026-12-16, the coordinator added the workspace's practice catalog and name to the closed list in decision 2.
+Slack turns use only part of that list today.
+They omit posted feedback, the person's language and the preferred answer length.
+
 1. Keep one mentor relationship and separate places. A Slack ask belongs to its verified team, channel and optional native thread root. Fix that route at intake. Verify the reader set, including applicable export readers. A requested answer stays in the original place unless the person explicitly chooses a permitted handoff. App entries and legacy mixed transcripts stay in the app. Edits and deletes update the exact source message and its basis.
 2. Reply to an explicit question with the default closed list. The provider can use the ask, eligible history from the exact place, the person's language and answer length, and feedback already posted on work that all the destination's readers may read. A fixed **Open in app** pointer can accompany a useful answer or help when the allowed sources are insufficient. Its text, presence and timing depend on the ask and allowed state. Opening it authenticates the person and checks access again.
 3. Confirm delivery of the fixed retention and export notice before the first substantive reply for a person and binding. The notice links to that binding's app settings. Ordinary replies require no grant or acknowledgement action. Retire Notice and Full. A past Full setting, a Slack message, a link and a reaction grant nothing. Keep proactive contact under its own policy.
@@ -36,6 +44,24 @@ Already priced and declined are mirrored conversations and bidirectional sync. [
 The mentor can answer a goal-related question in a DM the person chose. Export readers may see the authorized conclusion in a posted answer. A person can revoke future use from the app. The app has to show a clear reason when more context is unavailable. Both default and granted answers need a delivery receipt or an explicit unconfirmed state.
 
 ## Confirmation
+
+**Decision 1.** These tests cover separate app and Slack histories, edits and deletions.
+
+- `SlackTurnReadsNoAppEntryIntegrationTest` checks the Slack prompt, entries, situation, documents and search results for app content.
+- `ConversationContextPathBuilderIntegrationTest#shouldStartAnAppTurnFromTheAppSummaryAndNotFromASlackOne` checks that an app turn uses the app summary.
+- `ConversationContextPathBuilderIntegrationTest#shouldStartASlackTurnFromTheSlackSummaryAndLeaveEveryAppEntryOut` checks that a Slack turn uses the Slack summary and excludes app entries.
+- `ConversationEntryServiceIntegrationTest#shouldKeepNoCopyOfTheEarlierWordsWhenTheDeveloperEditsASlackMessageAfterItsTurnRan` checks that an edit replaces the old words in the stored message.
+- `SlackEventMessageHandlerTest#shouldRouteADeletionOfTheDevelopersDmWhenSlackReportsMessageDeleted` checks that the deletion identifies the original Slack message.
+
+The 1.0 release walk-through checks the route fixed at intake and the reader set, including export readers.
+
+**Decision 2.** These tests cover what the turn can read.
+
+- `SlackTurnDocumentsIntegrationTest` checks the whole model input, the exact files, fresh sandbox, refused loads, links and feedback claims, and revocation. It also checks that app turns keep full access.
+- `WorkspaceContextBuilderTest#shouldDenyUnlistedSourcesWithOrWithoutAGrant` checks both the archive and detail reads.
+- `SlackTurnGrantAdapterTest` checks a different account, a missing active link and a connection to another team. `SlackSeamDefaultsConfigurationTest` checks the default when Slack is disabled.
+- `TurnContextLoadsTest#shouldNotAskLoadersForARestrictedIndex` checks that loaders supply no index entries.
+- `turn.spec.ts` checks that the model can read the catalog and list the folder with `bash` without `load_context`. `kubernetes-chart-render-sandboxes.test.ts` checks the exact mounts of the conversation template.
 
 The 1.0 release walk-through checks these cases before the grant is enabled.
 

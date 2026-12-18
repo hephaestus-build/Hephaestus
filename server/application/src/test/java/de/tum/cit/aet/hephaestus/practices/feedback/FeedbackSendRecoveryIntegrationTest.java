@@ -564,7 +564,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 Objects.requireNonNull(ensureGitLabProvider().getId()),
                 UUID.randomUUID().toString(),
                 null);
-        long unclaimed = people.ensureHuman(identity, "Unclaimed author");
+        long unclaimed = people.ensureHuman(identity, "Unclaimed author").requireAccountId();
         jdbc.update(
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')", workspaceId, unclaimed);
         developerId = unclaimed;
@@ -693,7 +693,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 workspace.getId(),
                 feedbackId,
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
         assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.POST);
         due();
         newSender().send(workspace.getId(), feedbackId);

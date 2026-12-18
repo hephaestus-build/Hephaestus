@@ -845,4 +845,13 @@ The driver itself does not refuse a lower scope, because local k3d clusters on D
 
 ## Update — 2026-12-09: the weekly digest is retired
 
-The weekly digest no longer runs. No code enqueues a `DIGEST` run. The kind stays in `AgentRunKind` for finished runs and for the erasure of a queued run that an earlier server left. Every other run kind and rule here stands.
+The weekly digest no longer runs. No code enqueues a `DIGEST` run. The kind stays in `AgentRunKind` for finished runs. The retirement migration ends every queued or leased `DIGEST` run and stops its turn, so no later step stops one. Every other run kind and rule here stands.
+
+## Update — 2026-12-16: a conversation sandbox serves one context
+
+The retirement rule of 2026-12-03 now applies to every handoff of a turn context.
+An app question and a Slack question can use the same conversation with different access to its sources ([ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md)).
+Even without a repository load, a tool can leave a copy outside the folder or in a process.
+The handoff marks the sandbox before it releases the context.
+The run end and the next claim use the existing retirement rule, including for a retry.
+A follow-up can wait for a new sandbox even when the previous turn loaded no repository.

@@ -7,6 +7,7 @@ Write for the whole team:
 - Say what matters most in this review and why, in plain words. Start with the most important point.
 - Where the previous review found the same problem, say whether this version changed it.
 - Name a next step only where an observation gives one.
+- An observation with the outcome `COULD_NOT_DETERMINE` is one that the review could not settle. Say what it could not settle and what the team can add so that the next review can settle it. Never say that the work met or missed that practice.
 - Write about the work, never about a person. Do not name or address any team member.
 - Do not grade, score, rate or rank the team or its work.
 - Keep it short: at most 4000 characters of Markdown.
@@ -28,7 +29,9 @@ Answer by calling the tool `post_team_feedback` once, with:
 - When the guidance in `COMMITMENTS` no longer matches what this review found, rewrite it or retire it.
 - Leave the guidance on every other practice as it is. Send `[]` when no practice needs a change.
 
-Each change has one of these forms:
+Each change has exactly one of these forms, with all of its fields and no other field:
 
-- To write or rewrite the guidance on a practice: `{"practice": <practice id>, "change": "REVISE", "text": "<at most 2000 characters>", "observations": ["<id of an observation of that practice>", ...], "decisions": ["<id of a decision on that practice>", ...]}`. Name at least one observation of this review. The rules for the body apply to the text too.
-- To retire the guidance shown in `COMMITMENTS`: `{"practice": <practice id>, "change": "RETIRE", "reason": "RESOLVED"}` only when this review met the practice, or `"reason": "NO_LONGER_APPLIES"` only when the practice does not apply to the work.
+- To write or rewrite the guidance on a practice: `{"practice": <practice id>, "change": "REVISE", "text": "<at most 2000 characters>", "observations": ["<id of an observation of that practice>", ...], "decisions": ["<id of a decision on that practice>", ...]}`. Name at least one observation of this review, and at most eight ids in each list. Send `"decisions": []` when no decision applies. The rules for the body apply to the text too.
+- To retire the guidance shown in `COMMITMENTS`: `{"practice": <practice id>, "change": "RETIRE", "reason": "RESOLVED"}` only when this review met the practice, or `"reason": "NO_LONGER_APPLIES"` only when the practice does not apply to the work. A retire has no `text`, `observations` or `decisions`.
+
+A change of a practice that no observation of this review assessed is left out, and so is a second change of the same practice.

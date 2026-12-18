@@ -415,6 +415,7 @@ export const accountHandlers = [
 					activeMonitoredChannelCount: 2,
 					personalContext: { granted: false, termsVersion: 1 },
 					paused: false,
+					slackAccountConnected: true,
 				},
 			],
 		} satisfies SlackUserPreferences),
@@ -459,7 +460,6 @@ const teamReview = {
 	coverage: [],
 	createdAt: CREATED,
 	feedback: {
-		awaitingApproval: 0,
 		delivered: 0,
 		failed: 0,
 		ready: 0,

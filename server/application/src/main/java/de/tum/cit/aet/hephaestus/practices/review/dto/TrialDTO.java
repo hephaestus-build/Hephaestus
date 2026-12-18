@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * A trial of one practice version on one item (ADR 0118 decision 8).
  *
  * @param currentVersion whether the tried version is the practice's current one; a tried version beside it is not
- * @param withheldReason why the practice ended without an outcome, when it did
+ * @param withheldReason why the outcome is unavailable
  * @param outcome what the practice found, once admission accepted it
  * @param outcomeRemoved whether the trial's report was cleared, after its retention or by person erasure
  */

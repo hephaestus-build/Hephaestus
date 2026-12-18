@@ -177,6 +177,14 @@ So a decision or a mark that commits while the send runs is never lost.
 
 The copies keep their own write fences.
 A send calls `beginWrite` before it fences a copy.
+Before it restores each copy, the send holds the developer’s data and locks the feedback row.
+It then checks the delivery policy again.
+If access narrowed while the send waited, the send cannot add content.
+It can still remove a posted copy.
+A policy refusal stops automatic restores of that copy.
+A new restore decision or the removal of an incorrect mark lets the send check access again.
+The refusal leaves the provider's last response intact.
+If a previous restore still lacks confirmation, the send still needs to check it.
 While a copy's write may have reached the provider, the send returns `Reread`, and the next attempt reads the copy back by its marker.
 The `ended` hook also projects the copies of a send that ended without its own settlement.
 
@@ -279,6 +287,24 @@ A row that its caller enqueued while the lift ran can commit `PENDING` after it.
 Checks therefore run after the lift too, and claims skip a `PENDING` row until its check ends.
 After the lift, the usual outbox rules apply to every row: an action at its last attempt ends as the reaper ends it.
 If the reaper expires an action with a restore outcome, it records `RESTORE_HELD`.
+
+### Slack restore checks
+
+For each live Slack reply, notice, or consent announcement, the restore barrier reads the action's
+channel or thread for its delivery key.
+A reply check uses the route stored on the action, even if the developer moved to a different DM.
+The check reads at most 20 pages from the action's source timestamp.
+
+- A matching message from the installed bot ends the action as `FOUND`. It keeps the Slack receipt.
+  A found reply also records its DM on the question, so that an erasure can find the reply later.
+- A complete read with no match records `ABSENT`. The action can send after the lift.
+- If the read fails or stops before it can prove presence or absence, the action stays `PENDING`.
+- A consent announcement whose text differs from the current one ends as `UNPROVEN` with `NOTICE_OUTDATED`.
+  The channel shows **Activation failed**, and Hephaestus does not read it.
+  **Retry activation** puts the current text in the channel.
+
+The existing channel join check reads the app's Slack membership.
+The restore checks for mentor posts are in [PR #6304](https://github.com/hephaestus-build/Hephaestus/pull/6304).
 
 ## Observe it
 

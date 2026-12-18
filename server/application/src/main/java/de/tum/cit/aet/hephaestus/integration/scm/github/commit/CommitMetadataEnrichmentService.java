@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributorRepository;
@@ -282,18 +283,18 @@ public class CommitMetadataEnrichmentService {
                 pendingPermit = true;
 
                 var client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = Mono.defer(
-                                () -> client.document(queryString).execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying commit metadata enrichment after transport error: repo={}, attempt={}, error={}",
-                                        nameWithOwner,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(GRAPHQL_BATCH_TIMEOUT);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.document(queryString).execute())
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying commit metadata enrichment after transport error: repo={}, attempt={}, error={}",
+                                                nameWithOwner,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        GRAPHQL_BATCH_TIMEOUT);
 
                 if (response == null || !response.isValid()) {
                     pendingPermit = false;
@@ -850,19 +851,19 @@ public class CommitMetadataEnrichmentService {
                 pendingPermit = true;
 
                 var client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = Mono.defer(
-                                () -> client.document(queryString).execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying {}: repo={}, attempt={}, error={}",
-                                        description,
-                                        nameWithOwner,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(GRAPHQL_TIMEOUT);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.document(queryString).execute())
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying {}: repo={}, attempt={}, error={}",
+                                                description,
+                                                nameWithOwner,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        GRAPHQL_TIMEOUT);
 
                 if (response == null || !response.isValid()) {
                     pendingPermit = false;

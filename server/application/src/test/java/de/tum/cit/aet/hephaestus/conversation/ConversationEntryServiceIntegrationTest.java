@@ -3,11 +3,6 @@ package de.tum.cit.aet.hephaestus.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.agent.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -19,14 +14,15 @@ import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
 import java.sql.Types;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +40,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final Set<ConversationEntry.Surface> EVERY_SURFACE = ConversationTurn.Surface.APP.readable();
 
     @Autowired
     private ConversationTurnClaims claims;
@@ -71,9 +68,6 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ConversationTurnRepository turnRepository;
-
-    @Autowired
-    private AgentRuns agentRuns;
 
     @Autowired
     private ConversationContextPathBuilder paths;
@@ -120,47 +114,6 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldStopAQueuedDigestTurnAndItsRunWhenItsDigestIsErased() {
-        // A digest that an earlier release queued and never ran: no code creates one now, so the rows are built here.
-        AgentRunRef run = new TransactionTemplate(transactionManager)
-                .execute(status -> agentRuns.enqueue(
-                        workspace.getId(),
-                        AgentRunKind.DIGEST,
-                        AgentRunBand.BACKGROUND,
-                        "conversation:" + main.getId(),
-                        Duration.ofHours(1)));
-        // The deferred turn-run trigger needs the digest entry of a digest turn at commit, so both commit together.
-        ConversationEntry digest = new TransactionTemplate(transactionManager).execute(status -> {
-            ConversationTurn queued = turnRepository.saveAndFlush(new ConversationTurn(
-                    main,
-                    "weekly-digest:queued",
-                    ConversationTurn.Surface.SYSTEM,
-                    null,
-                    JsonNodeFactory.instance.arrayNode(),
-                    run.id(),
-                    Instant.now()));
-            return entries.append(
-                    workspace.getId(),
-                    main.getId(),
-                    new ConversationEntryDraft(
-                            ConversationEntry.Kind.DIGEST,
-                            ConversationEntry.Surface.SYSTEM,
-                            "Weekly digest",
-                            JsonNodeFactory.instance.objectNode(),
-                            queued.getId(),
-                            "weekly-digest:queued",
-                            null));
-        });
-        UUID turnId = Objects.requireNonNull(digest.getTurnId());
-
-        redaction.redact(List.of(digest.getId()));
-
-        assertThat(turnRepository.findById(turnId).orElseThrow().getStatus())
-                .isEqualTo(ConversationTurn.Status.STOPPED);
-        assertThat(agentRuns.find(run).orElseThrow().getStopReason()).isEqualTo(AgentRunStopReason.CANCELLED);
-    }
-
-    @Test
     void shouldRejectARequestIdWhenAnotherConversationAlreadyUsedIt() {
         ConversationEntry answer =
                 entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Answer"));
@@ -173,6 +126,34 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         ConversationRejectedException.class,
                         rejected -> assertThat(rejected.reason())
                                 .isEqualTo(ConversationRejectedException.Reason.REQUEST_ID_REUSED));
+    }
+
+    @Test
+    void shouldOrderThreadsBySlackRepliesWhenTheAppRepliedLastInTheOlderThread() {
+        long workspaceId = workspace.getId();
+        Conversation a = conversations.openThread(
+                workspaceId, slackQuestion("First topic", "1.0").question().getId());
+        Conversation b = conversations.openThread(
+                workspaceId, slackQuestion("Second topic", "2.0").question().getId());
+        Conversation appOnly = conversations.openThread(
+                workspaceId, slackQuestion("Third topic", "3.0").question().getId());
+
+        ask(appOnly, "Only an app reply");
+        slackQuestion(a, "Older Slack reply", "4.0");
+        slackQuestion(b, "Newer Slack reply", "5.0");
+        ask(a, "Latest app reply");
+
+        assertThat(entryRepository.findThreadSummariesOfMain(workspaceId, main.getId(), Set.of("SLACK"), false, 10))
+                .extracting(ConversationEntryRepository.ThreadSummary::getConversationId)
+                .containsExactly(b.getId(), a.getId());
+        assertThat(entryRepository.findThreadSummariesOfMain(
+                        workspaceId,
+                        main.getId(),
+                        EVERY_SURFACE.stream().map(Enum::name).toList(),
+                        true,
+                        10))
+                .extracting(ConversationEntryRepository.ThreadSummary::getConversationId)
+                .containsExactly(a.getId(), b.getId(), appOnly.getId());
     }
 
     @Test
@@ -247,6 +228,44 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .hasSize(2)
                 .allSatisfy(copy -> assertThat(copy.isRedacted()).isTrue());
         assertThat(stored(asked.question()).getText()).isEqualTo("Deploy on Monday");
+    }
+
+    @Test
+    void shouldEraseTheReasoningOfARunningTurnWhenTheDeveloperEditsAMessageOfItsPathMeanwhile() {
+        ConversationTurnService.Submission asked = slackQuestion("Deploy on Friday", "2.3");
+        ConversationTurn running = claim(asked);
+        ObjectNode answer = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fine");
+        ((ArrayNode) answer.path("message").path("content"))
+                .insert(
+                        0,
+                        JsonNodeFactory.instance
+                                .objectNode()
+                                .put("type", "thinking")
+                                .put("thinking", "Friday works."));
+
+        entries.editSlackMessage(workspace.getId(), main.getId(), "2.3", "Deploy on Monday");
+        ConversationEntry stored = ended(running, answer);
+
+        assertThat(payload(stored).toString()).doesNotContain("Friday").doesNotContain("\"thinking\"");
+        assertThat(stored.isRedacted()).isFalse();
+        assertThat(stored.getText()).isEqualTo("Fine");
+    }
+
+    @Test
+    void shouldKeepTheReasoningOfATurnWhenNoMessageOfItsPathWasEdited() {
+        ConversationTurnService.Submission asked = slackQuestion("Deploy on Friday", "2.4");
+        ObjectNode answer = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fine");
+        ((ArrayNode) answer.path("message").path("content"))
+                .insert(
+                        0,
+                        JsonNodeFactory.instance
+                                .objectNode()
+                                .put("type", "thinking")
+                                .put("thinking", "Friday works."));
+
+        ConversationEntry stored = ended(claim(asked), answer);
+
+        assertThat(payload(stored).toString()).contains("Friday works.");
     }
 
     @Test
@@ -474,6 +493,107 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isTrue();
     }
 
+    /**
+     * A tool result that can copy anyone's data takes with it the answers that still hold words after it in its
+     * conversation and its threads, and the answers of its own turn. It takes no answer before it, no answer that
+     * another tool result outside the erasure copied, no question, and nothing in another workspace.
+     */
+    @Test
+    void shouldEraseExactlyTheAnswersThatACopyingToolResultReaches() {
+        ConversationTurn turn = claim(ask(main, "Read the notes"));
+        long seq = entryRepository.findMaxSeqByWorkspaceIdAndConversationId(workspace.getId(), main.getId());
+        UUID before = entry(main, seq + 1, "ANSWER", null, 30, false, null);
+        UUID ownTurnBefore = entry(main, seq + 2, "ANSWER", null, 30, false, turn.getId());
+        UUID copying = entry(main, seq + 3, "TOOL_RESULT", "fetch_context", 20, false, turn.getId());
+        UUID after = entry(main, seq + 4, "ANSWER", null, 10, false, null);
+        UUID digestAfter = entry(main, seq + 5, "DIGEST", null, 10, false, null);
+        UUID redactedAfter = entry(main, seq + 6, "ANSWER", null, 10, true, null);
+        UUID questionAfter = entry(main, seq + 7, "USER", null, 10, false, null);
+        Conversation thread = conversations.openThread(workspace.getId(), before);
+        UUID threadBefore = entry(thread, 1, "ANSWER", null, 30, false, null);
+        UUID threadAfter = entry(thread, 2, "ANSWER", null, 10, false, null);
+        Conversation colleague =
+                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("ask-entries-copy-colleague")));
+        UUID otherCopying = entry(colleague, 1, "TOOL_RESULT", "fetch_context", 20, false, null);
+        UUID otherAfter = entry(colleague, 2, "ANSWER", null, 10, false, null);
+        Conversation searched =
+                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("ask-entries-copy-searched")));
+        UUID searching = entry(searched, 1, "TOOL_RESULT", "search_conversation", 20, false, null);
+        UUID searchedAfter = entry(searched, 2, "ANSWER", null, 10, false, null);
+        User stranger = persistUser("ask-entries-copy-stranger");
+        Workspace elsewhere =
+                createWorkspace("ask-entries-else", "Hephaestus", "ask-else-org", AccountType.ORG, stranger);
+        Conversation elsewhereMain = conversations.findOrCreateMain(elsewhere.getId(), accountId(stranger));
+        UUID elsewhereAfter = entry(elsewhereMain, 1, "ANSWER", null, 10, false, null);
+        List<UUID> all = List.of(
+                before,
+                ownTurnBefore,
+                copying,
+                after,
+                digestAfter,
+                redactedAfter,
+                questionAfter,
+                threadBefore,
+                threadAfter,
+                otherCopying,
+                otherAfter,
+                searching,
+                searchedAfter,
+                elsewhereAfter);
+        Timestamp redactedBefore = redactedAt(redactedAfter);
+
+        redaction.redactWithDerived(List.of(copying, searching));
+
+        assertThat(all.stream().filter(id -> redactedAt(id) != null))
+                .containsExactlyInAnyOrder(
+                        ownTurnBefore, copying, after, digestAfter, redactedAfter, threadAfter, searching);
+        assertThat(redactedAt(redactedAfter)).isEqualTo(redactedBefore);
+    }
+
+    /** An entry written as the ledger stores it, {@code minutesAgo} before now, redacted then if {@code redacted}. */
+    private UUID entry(
+            Conversation conversation,
+            long seq,
+            String kind,
+            @Nullable String toolName,
+            int minutesAgo,
+            boolean redacted,
+            @Nullable UUID turnId) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
+                                                payload, created_at, redacted_at, turn_id)
+                SELECT ?, ?, ?, ?, ?, ?, 'APP', CASE WHEN ? THEN '' ELSE 'secret' END,
+                       CASE WHEN CAST(? AS text) IS NULL THEN NULL ELSE jsonb_build_object('type', 'message', 'id',
+                           'pi-' || ?, 'message', jsonb_build_object('role', 'toolResult', 'toolName', CAST(? AS text),
+                               'toolCallId', 'c' || ?, 'content',
+                               jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'secret')))) END,
+                       created, CASE WHEN ? THEN created END, ?
+                FROM (SELECT now() - make_interval(mins => ?) AS created) written
+                """,
+                id,
+                conversation.getWorkspaceId(),
+                conversation.getId(),
+                conversation.getAccountId(),
+                seq,
+                kind,
+                redacted,
+                toolName,
+                seq,
+                toolName,
+                seq,
+                redacted,
+                turnId,
+                minutesAgo);
+        return id;
+    }
+
+    private @Nullable Timestamp redactedAt(UUID id) {
+        return jdbcTemplate.queryForObject(
+                "SELECT redacted_at FROM conversation_entry WHERE id = ?", Timestamp.class, id);
+    }
+
     /** Unredacted answers in another person's conversation: they fill a redaction batch and change nothing else. */
     private List<UUID> fillers(int count) {
         Conversation other = conversations.findOrCreateMain(
@@ -694,17 +814,20 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 thread.getId(),
                 new ConversationEntryService.SearchQuery(
-                        "rebase", ConversationEntryService.SearchScope.ALL, null, null, 20));
+                        "rebase", ConversationEntryService.SearchScope.ALL, null, null, 20),
+                EVERY_SURFACE);
         List<ConversationEntryService.SearchHit> mainOnly = entries.search(
                 workspace.getId(),
                 thread.getId(),
                 new ConversationEntryService.SearchQuery(
-                        "rebase", ConversationEntryService.SearchScope.MAIN, null, null, 20));
+                        "rebase", ConversationEntryService.SearchScope.MAIN, null, null, 20),
+                EVERY_SURFACE);
         List<ConversationEntryService.SearchHit> recent = entries.search(
                 workspace.getId(),
                 thread.getId(),
                 new ConversationEntryService.SearchQuery(
-                        null, ConversationEntryService.SearchScope.THIS, null, null, 20));
+                        null, ConversationEntryService.SearchScope.THIS, null, null, 20),
+                EVERY_SURFACE);
 
         assertThat(all)
                 .extracting(ConversationEntryService.SearchHit::entryId)
@@ -779,10 +902,10 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         "searchByWorkspaceId",
                         Long.class,
                         Collection.class,
+                        Collection.class,
                         String.class,
                         Instant.class,
-                        Instant.class,
-                        int.class)
+                        Instant.class)
                 .getAnnotation(Query.class)
                 .value();
 
@@ -791,10 +914,10 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new MapSqlParameterSource()
                         .addValue("workspaceId", workspace.getId())
                         .addValue("conversationIds", List.of(main.getId()))
+                        .addValue("surfaces", List.of("APP", "SLACK", "SYSTEM"))
                         .addValue("query", "fixup", Types.VARCHAR)
                         .addValue("before", null, Types.TIMESTAMP_WITH_TIMEZONE)
-                        .addValue("after", null, Types.TIMESTAMP_WITH_TIMEZONE)
-                        .addValue("limit", 20),
+                        .addValue("after", null, Types.TIMESTAMP_WITH_TIMEZONE),
                 String.class);
 
         assertThat(String.join("\n", plan)).contains("ix_conversation_entry_text_search");
@@ -864,7 +987,8 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 main.getId(),
                 new ConversationEntryService.SearchQuery(
-                        query, ConversationEntryService.SearchScope.ALL, null, null, 20));
+                        query, ConversationEntryService.SearchScope.ALL, null, null, 20),
+                EVERY_SURFACE);
     }
 
     /** The developer's own Hephaestus messages as the person-data export writes them. */
@@ -878,9 +1002,13 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private ConversationTurnService.Submission slackQuestion(String text, String ts) {
+        return slackQuestion(main, text, ts);
+    }
+
+    private ConversationTurnService.Submission slackQuestion(Conversation conversation, String text, String ts) {
         return turns.submit(
                 workspace.getId(),
-                main.getId(),
+                conversation.getId(),
                 new ConversationTurnService.Question(
                         ConversationTurn.Surface.SLACK, text, "slack:T:D:" + ts, ts, null));
     }

@@ -403,9 +403,11 @@ Practice Review requires a separate item source and citation verifier before it 
 
 ## Sign-in
 
-The server federates sign-in to GitHub or GitLab with Spring Security `oauth2Login`, then issues its own cookie-session JWT.
+The server uses Spring Security `oauth2Login` with GitHub, GitLab or an OpenID Connect provider.
+It then issues its own session JWT in a cookie.
 Slack and Outline are link-only identity providers.
-[ADR 0088](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) records the sign-in model, and [Auth architecture](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/auth-architecture.md) shows the request flow.
+[ADR 0187](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md) records the sign-in rules, including the decision to permit Figma sign-in.
+[Auth architecture](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/auth-architecture.md) shows the request flow.
 [Instance administration](./instance-admin) describes the recent-sign-in gate and support shares.
 
 ## Practice reviews
@@ -503,10 +505,13 @@ These are the parts of the turn that the arrows alone do not explain:
 - **Out of scope.** This success path leaves out a stopped turn and a retry. [Conversation runtime](./unified-pi-runtime) owns them.
 
 Each turn is a `TURN` run in band `INTERACTIVE`, keyed to its conversation.
-A conversation keeps one sandbox while it is in use, so a follow-up turn starts at once.
-The reaper deletes the sandbox when it leased no run for `conversation-sandbox-idle` (15 minutes). The next question starts a new one from PostgreSQL.
+A sandbox that receives a turn context serves no later run.
+The next turn can have different permissions, and a process can keep data outside the context folder.
+When the run ends below the sandbox cap, the server requests a new sandbox at once.
+If it still deletes an earlier sandbox of the conversation, the dispatch of the next turn requests the new one.
+At the cap, the next turn waits for a slot ([ADR 0079, update of 2026-12-16](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md#update--2026-12-16-a-conversation-sandbox-serves-one-context)).
 
-After a turn that fetched an issue or loaded a repository, its sandbox serves no later run. Below the sandbox cap, a new one is requested at once, unless an earlier sandbox of the conversation is still being deleted. Then the dispatch of the next turn requests it. At the cap, the next turn waits for a slot ([ADR 0079, update of 2026-12-03](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md#update--2026-12-03-a-sandbox-that-received-a-repository-serves-no-later-run)).
+The reaper deletes an idle sandbox after `conversation-sandbox-idle` (15 minutes).
 
 PostgreSQL holds the whole conversation in three workspace-scoped tables.
 The server role owns the HTTP API, the live stream, Slack ingress and posts, and submission.

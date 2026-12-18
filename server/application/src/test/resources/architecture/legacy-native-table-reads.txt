@@ -115,7 +115,7 @@ core de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedC
 core de.tum.cit.aet.hephaestus.core.database.SystemSecretSealingChange reads llm_connection of agent x1
 core de.tum.cit.aet.hephaestus.core.database.SystemSecretSealingChange reads workspace_llm_connection of agent x1
 core de.tum.cit.aet.hephaestus.core.database.SystemSecretSealingChange reads workspace_slug_reservation of workspace x1
-core de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionService reads identity_provider of integration.core x6
+core de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionService reads identity_provider of integration.core x4
 core de.tum.cit.aet.hephaestus.core.privacy.NativePersonDataWriteFence reads identity_provider of integration.core x1
 core de.tum.cit.aet.hephaestus.core.privacy.ScmConnectionServerUrlBackfillChange reads connection of integration.core x1
 core de.tum.cit.aet.hephaestus.core.privacy.ScmConnectionServerUrlBackfillChange reads identity_provider of integration.core x2

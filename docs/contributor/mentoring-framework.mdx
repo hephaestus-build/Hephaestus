@@ -114,7 +114,7 @@ The **copy on the work** is the copy that Hephaestus posts on the pull request o
 | Who writes the copy on my pull request? | The composer. It works on the shared thread of that pull request, and it cannot read your private data. |
 | Does a review result interrupt my conversation? | No. A result shows on its item card at once. A question gets its own answer, and background work does not hold it back. |
 | Can my conversation change the copy on my work? | Only through a command that you confirm on a card, after a preview. The command never carries your reasons. |
-| What if the model is down? | Two hours after the seal, a copy that is not posting or waiting for approval is withheld. Nothing is posted in its place. |
+| What if the model is down? | Two hours after the seal, a copy that is not posting is withheld. Nothing is posted in its place. |
 | Can my manager see this? | No. Hephaestus has no view of one person for admins or managers. The operator of the servers can read what they hold, and Hephaestus says so. A Slack owner can export direct messages. So Slack answers use your goals and notes only if you choose the **Full** detail level. That level is not built. |
 
 ### From the seal to the person
@@ -403,7 +403,6 @@ Needs you stays as it is: the review requests and pull requests that wait for th
 | Delivery of the copy on the work | Card text |
 | --- | --- |
 | Ready | "Ready · being posted to PR #42" |
-| Awaiting approval | "Waiting for approval" |
 | Delivered | "Posted on PR #42 · View · Withdraw" |
 | Unconfirmed | "Not confirmed yet" |
 | Withheld at the deadline | "Not posted: no copy in time" · **Request a new copy** |
@@ -535,14 +534,12 @@ The copy holds every Critical and Major problem first, and its Markdown is sanit
 In 1.0, only the author of an item gets a copy on the work. With **Fixed wording**, a fixed renderer writes every copy, with no model.
 ADR 0121 owns the guardrails. ADR 0149 decides how Fixed wording and a delivery experiment exclude each other.
 
-The seal sets a deadline 2 hours later. At the deadline, every copy that is still pending and not staged is withheld, in both feedback modes.
-An Automatic copy that is ready but whose first write has not started is withheld too. A staged Approve first copy expires after main's one day.
+The seal sets a deadline 2 hours later. At the deadline, every copy that is still pending and not staged is withheld.
+An Automatic copy that is ready but whose first write has not started is withheld too.
 A merge or a close withholds the copy, and a newer version replaces it.
 Nothing is posted in its place, the review stays complete, and the card offers **Request a new copy**.
 
-Approve first ended at the cutover (C8), so no new copy is staged.
-
-A missed deadline, a refusal or an expired approval can withhold a copy with a Critical or Major problem. Then the author gets one private message, unless the author paused contact.
+A missed deadline or a refusal can withhold a copy with a Critical or Major problem. Then the author gets one private message, unless the author paused contact.
 ADR 0122 owns the deadline, and [Conversation core](./conversation-core.mdx#lifecycles) shows the states of a copy.
 
 ### Runs and retries
@@ -564,7 +561,7 @@ Hephaestus has no path from one person to the employer, so that it stays outside
 | --- | --- | --- |
 | The person | Everything about themselves: conversation, memory, goals, check-ins, private checks and feedback | Planned |
 | Workspace admins | Each month, one practice outcome for each practice, from observations on the work only | Planned |
-| Workspace admins | Items inside an approval or a correction, with exact fields and an expiry | The reason of a disagreement shows for 30 days ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)). The observation lists, without names, stay until the monthly practice outcome replaces them. |
+| Workspace admins | Items inside an approval or a correction, with exact fields and an expiry | A disagreement is the person's alone: staff see neither its reason nor that it exists ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)). The observation lists, without names, stay until the monthly practice outcome replaces them. |
 | Instance admins | No person's pages, conversation or data download. The read-only user view and the names in the results of workspace admins are removed. | Exists ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)) |
 | Support | Only a support share: one conversation turn that the person shares with one instance admin for 7 days and can revoke | Exists |
 | Readers of the work | The copy on the work, which names the work and its author | Exists |
@@ -860,7 +857,7 @@ The research on Hephaestus stays in software engineering. It measures later work
 | Practice identity and comparability class | Exists | `PracticeVersion` and `PracticeIdentityDTO` |
 | Growth points | Built, off. Nothing writes them. | `practices/growth/GrowthPoint` |
 | Team decisions | Built. Current members read and record them through the team decision routes while the workspace turns on its team mentor. No screen calls the routes yet. The team mentor's seal post reads them. | `TeamDecisionController`, `TeamDecisionsAdapter` |
-| Team threads and team guidance | Built, off. The team mentor's seal post reads the team's current guidance. It writes its post in the review's team thread. From the same checked reply, it can revise or retire guidance entries. It runs only while `hephaestus.mentor.review.enabled=true` and the workspace turns on its team mentor. | `TeamPlaceWriter`, `TeamGuidanceReader`, `TeamGuidanceWriter` |
+| Team threads and team guidance | Built, off. The team mentor's seal post reads the team's current guidance. It writes its post in the review's team thread. From the same checked reply, it can revise or retire guidance entries. The check reads each guidance change alone. A change that fails it is left out with its reason, and the post goes out without it. It runs only while `hephaestus.mentor.review.enabled=true` and the workspace turns on its team mentor. | `TeamPlaceWriter`, `TeamGuidanceReader`, `TeamGuidanceWriter` |
 | Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |
 | Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3 |
 | Ask privately: a private answer about team evidence | Built in part. The control does not ship in 1.0. | ADR 0165, `AskPrivatelyIntegrationTest` |

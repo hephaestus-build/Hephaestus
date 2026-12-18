@@ -6,13 +6,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClie
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -68,30 +70,14 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     private RepositoryCollaboratorRepository collaboratorRepository;
 
     private GitLabTeamSyncService service;
+    private ClientResponseField nodes;
     private GraphQlClient.RequestSpec request;
     private HttpGraphQlClient client;
     private Team team;
 
     @BeforeEach
     void setUp() {
-        service = new GitLabTeamSyncService(
-                teamRepository,
-                mock(TeamMembershipRepository.class),
-                mock(RepositoryRepository.class),
-                graphQlClientProvider,
-                responseHandler,
-                mock(GitLabTeamProcessor.class),
-                mock(GitLabUserService.class),
-                workspaceLinkService,
-                new GitLabProperties(
-                        "https://gitlab.com",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ofMillis(1),
-                        Duration.ofMinutes(5)),
-                collaboratorRepository,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)),
-                null);
+        service = service(mock(GitLabUserService.class));
         when(responseHandler.handle(any(), anyString(), any()))
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
         when(responseHandler.isWholePage(any(), anyString())).thenReturn(true);
@@ -104,7 +90,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
 
         // The team's direct listing is complete and empty.
         ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-        ClientResponseField nodes = mock(ClientResponseField.class);
+        nodes = mock(ClientResponseField.class);
         when(nodes.toEntityList(GitLabGroupMemberResponse.class)).thenReturn(List.of());
         when(response.field("group.groupMembers.nodes")).thenReturn(nodes);
         ClientResponseField pageInfo = mock(ClientResponseField.class);
@@ -130,12 +116,11 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         User formerMember = user(2L);
         team.addMembership(new TeamMembership(team, student, TeamMembership.Role.MEMBER));
         team.addMembership(new TeamMembership(team, formerMember, TeamMembership.Role.MEMBER));
-        when(collaboratorRepository.findByOrgLoginAndPermissions(
+        when(collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(
                         TEAM_PATH,
                         PROVIDER_ID,
                         List.of(RepositoryCollaborator.Permission.WRITE, RepositoryCollaborator.Permission.TRIAGE)))
-                .thenReturn(List.of(new RepositoryCollaborator(
-                        new Repository(), student, RepositoryCollaborator.Permission.WRITE)));
+                .thenReturn(List.of(student));
 
         var result = service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
 
@@ -149,7 +134,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     void shouldRemoveNobodyWhenTheCollaboratorSourceCannotBeRead() {
         User student = user(1L);
         team.addMembership(new TeamMembership(team, student, TeamMembership.Role.MEMBER));
-        when(collaboratorRepository.findByOrgLoginAndPermissions(anyString(), anyLong(), anyList()))
+        when(collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(anyString(), anyLong(), anyList()))
                 .thenThrow(new DataAccessResourceFailureException("collaborators unavailable"));
 
         assertThatThrownBy(() -> service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID))
@@ -168,6 +153,50 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
 
         assertThat(result.complete()).isFalse();
         assertThat(team.getMemberships()).hasSize(1);
+    }
+
+    /** An erasure admitted between the first check and the mirror lookup leaves no row: the listing stays complete. */
+    @Test
+    void shouldKeepTheListingCompleteWhenAMemberIsErasedBetweenTheCheckAndTheLookup() {
+        GitLabUserService users = mock(GitLabUserService.class);
+        var checks = new AtomicInteger();
+        // Not erased at the first check, and erased by the time the lookup finds no row to store.
+        when(users.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenAnswer(invocation -> checks.incrementAndGet() > 1);
+        when(nodes.toEntityList(GitLabGroupMemberResponse.class))
+                .thenReturn(List.of(new GitLabGroupMemberResponse(
+                        new GitLabGroupMemberResponse.GitLabMemberUser(
+                                "gid://gitlab/User/24", "late", null, null, null, false),
+                        new GitLabGroupMemberResponse.GitLabAccessLevel("DEVELOPER", 30))));
+        when(collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(anyString(), anyLong(), anyList()))
+                .thenReturn(List.of());
+
+        var result = service(users).syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
+
+        assertThat(result.complete())
+                .as("the erased member is left out and the listing stays complete")
+                .isTrue();
+    }
+
+    private GitLabTeamSyncService service(GitLabUserService users) {
+        return new GitLabTeamSyncService(
+                teamRepository,
+                mock(TeamMembershipRepository.class),
+                mock(RepositoryRepository.class),
+                graphQlClientProvider,
+                responseHandler,
+                mock(GitLabTeamProcessor.class),
+                users,
+                workspaceLinkService,
+                new GitLabProperties(
+                        "https://gitlab.com",
+                        Duration.ofSeconds(30),
+                        Duration.ofSeconds(60),
+                        Duration.ofMillis(1),
+                        Duration.ofMinutes(5)),
+                collaboratorRepository,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                null);
     }
 
     private static User user(long id) {

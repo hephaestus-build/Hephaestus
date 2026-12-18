@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts.End;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -289,7 +290,12 @@ public class MentorWorkPlaceAttempts {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<SealedReviewRef> current(
-            ReviewScope.WorkPlace place, UUID attemptId, long leaseEpoch, long modelId, long connectionId) {
+            ReviewScope.WorkPlace place,
+            UUID attemptId,
+            long leaseEpoch,
+            ModelCatalog catalog,
+            long modelId,
+            long connectionId) {
         long workspace = place.workspaceId();
         long item = place.workPlaceId();
         if (!workspaces.holdActive(workspace)) return Optional.empty();
@@ -303,7 +309,8 @@ public class MentorWorkPlaceAttempts {
         if (request == null
                 || attempt == null
                 || rules.authorityRefusal(request, attempt).isPresent()
-                || !rows.leaseLive(workspace, item, attemptId, leaseEpoch, modelId, connectionId, clock.instant()))
+                || !rows.leaseLive(
+                        workspace, item, attemptId, leaseEpoch, catalog.name(), modelId, connectionId, clock.instant()))
             return Optional.empty();
         return Optional.ofNullable(rules.sealed(request));
     }

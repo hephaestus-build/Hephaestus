@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797369451813-1" author="hephaestus">
+        <comment>The reviewer reads the name and why the practice matters. Refresh the stored generated column in the same transaction. Each version keeps its definition, identity and historical comparability class.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.practice_version DROP CONSTRAINT IF EXISTS ck_practice_version_digest,
+                ADD CONSTRAINT ck_practice_version_digest CHECK (review_digest ~ '^v7:[0-9a-f]{64}$') NOT VALID</sql>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.practice_review_digest(d jsonb) RETURNS character varying
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    AS $$
+ SELECT ('v7:' || encode(sha256(convert_to(jsonb_build_object(
+  'name',d->'name','whyItMatters',d#>'{guidance,whyItMatters}',
+  'knownFields',jsonb_build_object('name',d ? 'name','whyItMatters',coalesce((d->'guidance') ? 'whyItMatters',false),
+    'appliesWhen',d ? 'appliesWhen','about',d ? 'about',
+    'reads',d ? 'reads','reviewedBy',d ? 'reviewedBy','criteria',d ? 'criteria','script',d ? 'script','scan',d ? 'scan'),
+  'appliesWhen',d->'appliesWhen','about',d->'about','reads',d->'reads',
+  'reviewedBy',d->'reviewedBy','criteria',d->'criteria','script',d->'script','scan',d->'scan'
+ )::text,'UTF8')),'hex'))::varchar(96)
+$$;
+        ]]></sql>
+        <sql>UPDATE public.practice_version SET definition = definition WHERE review_digest LIKE 'v6:%'</sql>
+        <rollback>
+        <sql>SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.practice_version DROP CONSTRAINT IF EXISTS ck_practice_version_digest,
+                ADD CONSTRAINT ck_practice_version_digest CHECK (review_digest ~ '^v6:[0-9a-f]{64}$') NOT VALID</sql>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.practice_review_digest(d jsonb) RETURNS character varying
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    AS $$
+ SELECT ('v6:' || encode(sha256(convert_to(jsonb_build_object(
+  'knownFields',jsonb_build_object('appliesWhen',d ? 'appliesWhen','about',d ? 'about',
+    'reads',d ? 'reads','reviewedBy',d ? 'reviewedBy','criteria',d ? 'criteria','script',d ? 'script','scan',d ? 'scan'),
+  'appliesWhen',d->'appliesWhen','about',d->'about','reads',d->'reads',
+  'reviewedBy',d->'reviewedBy','criteria',d->'criteria','script',d->'script','scan',d->'scan'
+ )::text,'UTF8')),'hex'))::varchar(96)
+$$;
+        ]]></sql>
+        <sql>UPDATE public.practice_version SET definition = definition WHERE review_digest LIKE 'v7:%'</sql>
+            <sql>ALTER TABLE public.practice_version VALIDATE CONSTRAINT ck_practice_version_digest</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797369451813-2" author="hephaestus">
+        <sql>ALTER TABLE public.practice_version VALIDATE CONSTRAINT ck_practice_version_digest</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+                ALTER TABLE public.practice_version DROP CONSTRAINT IF EXISTS ck_practice_version_digest,
+                    ADD CONSTRAINT ck_practice_version_digest CHECK (review_digest ~ '^v7:[0-9a-f]{64}$') NOT VALID</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

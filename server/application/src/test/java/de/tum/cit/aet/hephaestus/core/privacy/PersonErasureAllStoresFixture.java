@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.activity.ActivityFact;
+import de.tum.cit.aet.hephaestus.testconfig.LoginProviderRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -28,7 +29,8 @@ final class PersonErasureAllStoresFixture {
     static final String CANARY = "person-all-stores-canary";
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
-    private static final Set<String> OWNER_READ = Set.of("account_export", "reply_coverage", "card_command");
+    private static final Set<String> OWNER_READ =
+            Set.of("account_export", "reply_coverage", "card_command", "resource_reader");
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final SchemaRowSeeder rows;
@@ -529,6 +531,7 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("review", Map.of("id", priorReview)));
         seeded.add(new SeededRow("result", Map.of("id", priorResult)));
         seeded.add(new SeededRow("problem", Map.of("id", priorProblem)));
+        seedMigratedResult(person);
         row(
                 "problem_lineage",
                 "workspace_id",
@@ -955,11 +958,7 @@ final class PersonErasureAllStoresFixture {
                 "joined_at",
                 now);
         String registrationId = "team-erasure-" + UUID.randomUUID();
-        jdbc.update("""
-            INSERT INTO login_provider(registration_id, type, display_name, base_url, client_id,
-                                       client_secret, scopes, enabled, seeded_from_env)
-            VALUES (?, 'OIDC', 'Test provider', ?, 'test-client', 'unused', 'openid', false, false)
-            """, registrationId, "https://example.invalid/" + registrationId);
+        LoginProviderRows.insertDisabled(jdbc, registrationId);
         row(
                 "project_team_placement",
                 "workspace_id",
@@ -1242,11 +1241,11 @@ final class PersonErasureAllStoresFixture {
         replyCoverage(account, workspace, mentorRequest(account, source, "PERSONAL", null, null, null), sourceKey);
     }
 
-    /** The Slack post that answers a mentor question. Row-level security hides it from an unbound application role. */
+    /** The delivery that answers a mentor question. Row-level security hides it from an unbound application role. */
     private void replyCoverage(long account, long workspace, UUID request, String sourceKey) {
         owner.update("""
-                INSERT INTO reply_coverage(workspace_id, source_key, account_id, request_id, delivery_key, post_ts)
-                VALUES (?, ?, ?, ?, ?, '1700000000.000200')
+                INSERT INTO reply_coverage(workspace_id, source_key, account_id, request_id, delivery_key)
+                VALUES (?, ?, ?, ?, ?)
                 """, workspace, sourceKey, account, request, sourceKey + "-delivery");
         seeded.add(new SeededRow("reply_coverage", Map.of("workspace_id", workspace, "source_key", sourceKey)));
     }
@@ -1610,6 +1609,32 @@ final class PersonErasureAllStoresFixture {
         row("commit_file_change", "commit_id", base + 9, "filename", CANARY, "change_type", "MODIFIED");
     }
 
+    /** A monitored repository of the workspace whose last listing names the person as a reader. */
+    void seedResourceReader(long workspace, long provider, long readerNativeId, long base) {
+        row(
+                "repository_to_monitor",
+                "id",
+                base,
+                "workspace_id",
+                workspace,
+                "name_with_owner",
+                "readers/repository-" + base,
+                "native_id",
+                base,
+                "generated_paths",
+                "[]");
+        row(
+                "resource_reader",
+                "workspace_id",
+                workspace,
+                "repository_to_monitor_id",
+                base,
+                "provider_id",
+                provider,
+                "reader_native_id",
+                readerNativeId);
+    }
+
     /** A dead GitHub delivery whose sender is the person with {@code githubUserId}. */
     void seedProviderEvent(long workspace, long githubUserId, String login) {
         row(
@@ -1747,7 +1772,7 @@ final class PersonErasureAllStoresFixture {
                         owner.queryForList(ReadyExportFence.LOCK, values.get("account_id"));
                         new SchemaRowSeeder(owner).insert(table, values);
                     });
-        } else if ("card_command".equals(table)) {
+        } else if ("card_command".equals(table) || "resource_reader".equals(table)) {
             new SchemaRowSeeder(owner).insert(table, values);
         } else {
             rows.insert(table, values);
@@ -1755,6 +1780,37 @@ final class PersonErasureAllStoresFixture {
         Map<String, Object> keys = new HashMap<>();
         for (String key : keyNames) keys.put(key, Objects.requireNonNull(values.get(key)));
         seeded.add(new SeededRow(table, Map.copyOf(keys)));
+    }
+
+    /**
+     * A result of migrated history, of no developer, in the person's workspace, with a mark. It has no copy record,
+     * so the erasure clears its text and its mark's text and keeps the rows.
+     */
+    private void seedMigratedResult(Subject person) {
+        UUID migrated = UUID.randomUUID();
+        UUID mark = UUID.randomUUID();
+        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())))
+                .executeWithoutResult(status -> {
+                    // Only the 1.0 upgrade wrote migrated results, past the guard that refuses a new one.
+                    jdbc.execute("SET LOCAL session_replication_role=replica");
+                    jdbc.update("""
+                            INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
+                              || jsonb_build_object('id', ?::text, 'person_account_id', NULL, 'outcome', 'MET',
+                                'severity', NULL, 'summary', ?::text, 'explanation', ?::text,
+                                'evidence', jsonb_build_object('quote', ?::text), 'example', NULL,
+                                'evidence_version', 0, 'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
+                            FROM result r WHERE r.id=? AND r.workspace_id=?
+                            """, migrated.toString(), CANARY, CANARY, CANARY, person.result(), person.workspace());
+                    jdbc.update(
+                            "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_at)"
+                                    + " VALUES (?,?,?,'INCORRECT',?,now())",
+                            mark,
+                            person.workspace(),
+                            migrated,
+                            CANARY);
+                });
+        seeded.add(new SeededRow("result", Map.of("id", migrated)));
+        seeded.add(new SeededRow("result_mark", Map.of("id", mark)));
     }
 
     private List<String> strings(String sql, Object... arguments) {

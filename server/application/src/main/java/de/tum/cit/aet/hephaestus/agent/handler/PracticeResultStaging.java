@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.practices.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore.StagedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
@@ -260,7 +259,7 @@ public class PracticeResultStaging {
             bases.deleteForJob(job.getWorkspaceId(), job.getId());
             return;
         }
-        if (job.getFeedbackProducer() != FeedbackProducer.LEGACY) dropHistory(basis);
+        if (!job.isLegacyProducer()) dropHistory(basis);
         StagedEvidence.merge(
                 mapper,
                 basis,
@@ -282,7 +281,7 @@ public class PracticeResultStaging {
         }
         var copy = receipts.completeReceipt(identity).orElse(null);
         if (copy == null || !receipts.holdVouchingReceipt(identity, copy)) return;
-        var original = (job.getFeedbackProducer() == FeedbackProducer.LEGACY
+        var original = (job.isLegacyProducer()
                         ? reads.originalCompositionInputs(identity)
                         : reads.publicCompositionInputs(identity))
                 .orElse(null);

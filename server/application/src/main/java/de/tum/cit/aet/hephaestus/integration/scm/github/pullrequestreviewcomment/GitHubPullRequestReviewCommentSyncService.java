@@ -12,6 +12,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
@@ -38,7 +39,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequ
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequestReviewThreadConnection;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.dto.GitHubReviewThreadDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
@@ -278,25 +278,27 @@ public class GitHubPullRequestReviewCommentSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = fetchedPages;
 
-                ClientGraphQlResponse response = Mono.defer(() -> client.documentName(GET_THREAD_COMMENTS_DOCUMENT)
-                                .variable("threadId", threadNodeId)
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", currentCursor)
-                                .execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying thread comments fetch after transport error: threadId={}, page={}, attempt={}, error={}",
-                                        threadNodeId,
-                                        currentPage,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(syncProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(GET_THREAD_COMMENTS_DOCUMENT)
+                                        .variable("threadId", threadNodeId)
+                                        .variable(
+                                                "first",
+                                                adaptPageSize(
+                                                        LARGE_PAGE_SIZE,
+                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                        .variable("after", currentCursor)
+                                        .execute())
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying thread comments fetch after transport error: threadId={}, page={}, attempt={}, error={}",
+                                                threadNodeId,
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        syncProperties.graphqlTimeout());
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
@@ -437,17 +439,8 @@ public class GitHubPullRequestReviewCommentSyncService {
                     // Map resolved state and resolvedBy user
                     if (threadDto.isResolved()) {
                         thread.setState(PullRequestReviewThread.State.RESOLVED);
-                        // Set resolvedBy user if available (already converted to DTO)
-                        GitHubUserDTO resolvedByDto = threadDto.resolvedBy();
-                        if (resolvedByDto != null) {
-                            User resolvedBy = userProcessor.ensureExists(
-                                    resolvedByDto,
-                                    Objects.requireNonNull(pullRequest
-                                            .requireRepository()
-                                            .getProvider()
-                                            .getId()));
-                            thread.setResolvedBy(resolvedBy);
-                        }
+                        User resolvedBy = resolver(threadDto.resolvedBy(), providerId);
+                        if (resolvedBy != null) thread.setResolvedBy(resolvedBy);
                     } else {
                         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
                     }
@@ -605,25 +598,20 @@ public class GitHubPullRequestReviewCommentSyncService {
                     // Map resolved state and resolvedBy user
                     if (graphQlThread.getIsResolved()) {
                         thread.setState(PullRequestReviewThread.State.RESOLVED);
-                        GHUser graphQlResolvedBy = graphQlThread.getResolvedBy();
-                        if (graphQlResolvedBy != null) {
-                            GitHubUserDTO resolvedByDto = GitHubUserDTO.fromUser(graphQlResolvedBy);
-                            if (resolvedByDto != null) {
-                                User resolvedBy = userProcessor.ensureExists(
-                                        resolvedByDto,
-                                        Objects.requireNonNull(pullRequest
-                                                .requireRepository()
-                                                .getProvider()
-                                                .getId()));
-                                thread.setResolvedBy(resolvedBy);
-                            }
-                        }
+                        User resolvedBy = resolver(GitHubUserDTO.fromUser(graphQlThread.getResolvedBy()), providerId);
+                        if (resolvedBy != null) thread.setResolvedBy(resolvedBy);
                     } else {
                         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
                     }
 
                     return threadRepository.save(thread);
                 });
+    }
+
+    /** The resolver of a new thread. An erased person resolves it as nobody (#6188). */
+    private @Nullable User resolver(@Nullable GitHubUserDTO dto, Long providerId) {
+        if (dto == null || userProcessor.erased(providerId, dto.getDatabaseId())) return null;
+        return userProcessor.ensureExists(dto, providerId);
     }
 
     /** The documents select only {@code fullDatabaseId}; GitHub deprecated the 32-bit {@code databaseId}. */
@@ -831,8 +819,8 @@ public class GitHubPullRequestReviewCommentSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = pageCount;
 
-                ClientGraphQlResponse graphQlResponse = Mono.defer(
-                                () -> client.documentName(GET_PR_REVIEW_COMMENTS_DOCUMENT)
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(GET_PR_REVIEW_COMMENTS_DOCUMENT)
                                         .variable("owner", owner)
                                         .variable("name", name)
                                         .variable("number", pullRequest.getNumber())
@@ -843,17 +831,17 @@ public class GitHubPullRequestReviewCommentSyncService {
                                                         graphQlClientProvider.getRateLimitRemaining(scopeId)))
                                         .variable("after", currentCursor)
                                         .execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying remaining thread sync after transport error: prNumber={}, page={}, attempt={}, error={}",
-                                        pullRequest.getNumber(),
-                                        currentPage,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(syncProperties.extendedGraphqlTimeout());
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying remaining thread sync after transport error: prNumber={}, page={}, attempt={}, error={}",
+                                                pullRequest.getNumber(),
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        syncProperties.extendedGraphqlTimeout());
 
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     log.warn(

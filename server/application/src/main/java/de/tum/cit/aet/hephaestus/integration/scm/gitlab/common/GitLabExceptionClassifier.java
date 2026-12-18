@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.common;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.metrics.GitLabMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -10,32 +11,20 @@ import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
  * Classifies GitLab API exceptions into actionable categories for retry decisions.
- * <p>
- * Mirrors {@link de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier}
- * with GitLab-specific adaptations:
- * <ul>
- *   <li>GitLab uses {@code RateLimit-Remaining} / {@code RateLimit-Reset} headers</li>
- *   <li>GitLab GraphQL errors use different type strings</li>
- *   <li>GitLab returns 429 with {@code Retry-After} header</li>
- * </ul>
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -133,63 +122,30 @@ public class GitLabExceptionClassifier {
 
     @Nullable
     public ClassificationResult classifyGraphQlResponse(@Nullable ClientGraphQlResponse response) {
-        if (response == null) {
-            return null;
-        }
+        if (response == null || response.getErrors().isEmpty()) return null;
+        var signal = ProviderReply.graphQlSignal(response, null, error -> false);
+        var result = classifyReply(signal);
+        incrementCounter(result.category());
+        return result;
+    }
 
-        var errors = Objects.requireNonNull(response).getErrors();
-        if (errors == null || errors.isEmpty()) {
-            return null;
-        }
-
-        for (ResponseError error : errors) {
-            Map<String, Object> extensions = error.getExtensions();
-            if (extensions == null) continue;
-
-            Object errorType = extensions.get("type");
-            if (errorType == null) {
-                // GitLab may use "code" instead of "type"
-                errorType = extensions.get("code");
-            }
-            if (errorType == null) continue;
-
-            String type = errorType.toString().toUpperCase(Locale.ROOT);
-            switch (type) {
-                case "NOT_FOUND" -> {
-                    notFoundCounter.increment();
-                    return ClassificationResult.of(Category.NOT_FOUND, "GraphQL NOT_FOUND");
-                }
-                case "RATE_LIMITED", "RATE_LIMIT", "TOO_MANY_REQUESTS" -> {
-                    rateLimitedCounter.increment();
-                    return ClassificationResult.rateLimited(Duration.ofMinutes(1), "GraphQL rate limit");
-                }
-                case "FORBIDDEN" -> {
-                    String message = error.getMessage();
-                    if (message != null && message.toLowerCase(Locale.ROOT).contains("rate limit")) {
-                        rateLimitedCounter.increment();
-                        return ClassificationResult.rateLimited(Duration.ofMinutes(1), "GraphQL rate limit");
-                    }
-                    authErrorCounter.increment();
-                    return ClassificationResult.of(Category.AUTH_ERROR, "GraphQL FORBIDDEN");
-                }
-                case "UNAUTHORIZED" -> {
-                    authErrorCounter.increment();
-                    return ClassificationResult.of(Category.AUTH_ERROR, "GraphQL UNAUTHORIZED");
-                }
-                case "RESOURCE_LIMITS_EXCEEDED", "MAX_COMPLEXITY_EXCEEDED" -> {
-                    clientErrorCounter.increment();
-                    return ClassificationResult.of(Category.CLIENT_ERROR, "GraphQL resource limit: " + type);
-                }
-                default -> {
-                    /* continue */
-                }
-            }
-        }
-
-        unknownCounter.increment();
-        return ClassificationResult.of(
-                Category.UNKNOWN,
-                "Unclassified GraphQL error: type=" + errorType(firstErrorType(errors)) + ", errors=" + errors.size());
+    private static ClassificationResult classifyReply(ProviderReply.Signal signal) {
+        ProviderReply reply = ProviderReply.classify(signal, Instant.now());
+        String summary = signal.summary(reply);
+        return switch (reply) {
+            case ProviderReply.Throttled throttle -> ClassificationResult.rateLimited(throttle.until(), summary);
+            case ProviderReply.NotFound ignored -> ClassificationResult.of(Category.NOT_FOUND, summary);
+            case ProviderReply.AuthLost ignored -> ClassificationResult.of(Category.AUTH_ERROR, summary);
+            case ProviderReply.Failed failed ->
+                ClassificationResult.of(
+                        switch (failed.kind()) {
+                            case SERVER, TIMEOUT -> Category.RETRYABLE;
+                            case CLIENT, RESOURCE_LIMIT -> Category.CLIENT_ERROR;
+                            case UNKNOWN -> Category.UNKNOWN;
+                        },
+                        summary);
+            case ProviderReply.Ok ignored -> ClassificationResult.of(Category.UNKNOWN, summary);
+        };
     }
 
     private ClassificationResult doClassify(Throwable e) {
@@ -222,10 +178,12 @@ public class GitLabExceptionClassifier {
                     Category.RETRYABLE, "Transaction rollback detected - will retry: " + type(cause));
         }
 
-        // HTTP response errors
-        if (cause instanceof WebClientResponseException responseException) {
-            return classifyHttpStatus(responseException);
+        var throttle = ProviderReply.causeOf(e, ProviderReply.ThrottleException.class);
+        if (throttle != null) {
+            return ClassificationResult.rateLimited(throttle.until(), "Provider rate limit");
         }
+        var refusal = ProviderReply.refusalOf(e);
+        if (refusal != null) return classifyReply(ProviderReply.signalOf(refusal));
 
         // Network errors before response
         if (cause instanceof WebClientRequestException) {
@@ -244,59 +202,10 @@ public class GitLabExceptionClassifier {
             return ClassificationResult.of(Category.RETRYABLE, "IO error: " + type(cause));
         }
 
-        // FieldAccessException from Spring GraphQL
-        if (cause.getClass().getSimpleName().equals("FieldAccessException")) {
-            String message = cause.getMessage();
-            if (message != null) {
-                if (message.contains("NOT_FOUND") || message.contains("Could not resolve")) {
-                    return ClassificationResult.of(Category.NOT_FOUND, "GraphQL resource not found");
-                }
-                if (message.contains("FORBIDDEN") || message.contains("forbidden")) {
-                    return ClassificationResult.of(Category.AUTH_ERROR, "GraphQL forbidden");
-                }
-            }
-        }
+        var fieldFailure = ProviderReply.causeOf(e, FieldAccessException.class);
+        if (fieldFailure != null) return classifyReply(ProviderReply.signalOf(fieldFailure));
 
         return ClassificationResult.of(Category.UNKNOWN, "Unclassified: " + type(cause));
-    }
-
-    private ClassificationResult classifyHttpStatus(WebClientResponseException e) {
-        int status = e.getStatusCode().value();
-        String message = "HTTP " + status;
-
-        if (status == 400) return ClassificationResult.of(Category.CLIENT_ERROR, message);
-        if (status == 401) return ClassificationResult.of(Category.AUTH_ERROR, message);
-
-        if (status == 403) {
-            if (isRateLimitResponse(e)) {
-                Instant resetAt = extractRateLimitReset(e);
-                if (resetAt != null) return ClassificationResult.rateLimited(resetAt, message);
-                return ClassificationResult.rateLimited(Duration.ofMinutes(1), message);
-            }
-            return ClassificationResult.of(Category.AUTH_ERROR, message);
-        }
-
-        if (status == 404) return ClassificationResult.of(Category.NOT_FOUND, message);
-        if (status == 422) return ClassificationResult.of(Category.CLIENT_ERROR, message);
-
-        if (status == 429) {
-            Instant resetAt = extractRateLimitReset(e);
-            if (resetAt != null) return ClassificationResult.rateLimited(resetAt, message);
-            // GitLab also uses Retry-After header
-            Duration retryAfter = extractRetryAfter(e);
-            if (retryAfter != null) return ClassificationResult.rateLimited(retryAfter, message);
-            return ClassificationResult.rateLimited(Duration.ofMinutes(1), message);
-        }
-
-        if (status >= 500 && status < 600) {
-            return ClassificationResult.of(Category.RETRYABLE, message);
-        }
-
-        if (status >= 400 && status < 500) {
-            return ClassificationResult.of(Category.CLIENT_ERROR, message);
-        }
-
-        return ClassificationResult.of(Category.UNKNOWN, message);
     }
 
     private ClassificationResult classifyNetworkException(Throwable e) {
@@ -310,19 +219,6 @@ public class GitLabExceptionClassifier {
      */
     private static String type(Throwable e) {
         return e.getClass().getSimpleName();
-    }
-
-    /** A provider-reported GraphQL error type, echoed only when it is a plain identifier. */
-    private static String errorType(@Nullable Object value) {
-        String text = value == null ? "" : value.toString();
-        return text.matches("[A-Za-z][A-Za-z0-9_]{0,63}") ? text : "other";
-    }
-
-    private static @Nullable Object firstErrorType(List<ResponseError> errors) {
-        Map<String, Object> extensions = errors.get(0).getExtensions();
-        if (extensions == null) return null;
-        Object type = extensions.get("type");
-        return type != null ? type : extensions.get("code");
     }
 
     private boolean isDeadlockException(Throwable e) {
@@ -368,59 +264,6 @@ public class GitLabExceptionClassifier {
                 || className.contains("ConnectionException")
                 || className.contains("ConnectionReset")
                 || className.contains("GraphQlTransportException"));
-    }
-
-    private boolean isRateLimitResponse(WebClientResponseException e) {
-        // GitLab uses RateLimit-Remaining (no X- prefix)
-        List<String> remaining = e.getHeaders().get("RateLimit-Remaining");
-        if (remaining == null || remaining.isEmpty()) {
-            // Also check X- prefixed variant (some versions)
-            remaining = e.getHeaders().get("X-RateLimit-Remaining");
-        }
-        if (remaining != null && !remaining.isEmpty()) {
-            try {
-                if (Integer.parseInt(remaining.get(0)) == 0) return true;
-            } catch (NumberFormatException ignored) {
-                /* continue */
-            }
-        }
-
-        String body = e.getResponseBodyAsString();
-        if (body != null) {
-            String lower = body.toLowerCase(Locale.ROOT);
-            return lower.contains("rate limit") || lower.contains("ratelimit") || lower.contains("throttled");
-        }
-        return false;
-    }
-
-    @Nullable
-    private Instant extractRateLimitReset(WebClientResponseException e) {
-        // GitLab uses RateLimit-Reset (Unix timestamp)
-        List<String> resetHeader = e.getHeaders().get("RateLimit-Reset");
-        if (resetHeader == null || resetHeader.isEmpty()) {
-            resetHeader = e.getHeaders().get("X-RateLimit-Reset");
-        }
-        if (resetHeader != null && !resetHeader.isEmpty()) {
-            try {
-                return Instant.ofEpochSecond(Long.parseLong(resetHeader.get(0)));
-            } catch (NumberFormatException ignored) {
-                /* fall through */
-            }
-        }
-        return null;
-    }
-
-    @Nullable
-    private Duration extractRetryAfter(WebClientResponseException e) {
-        List<String> retryAfter = e.getHeaders().get("Retry-After");
-        if (retryAfter != null && !retryAfter.isEmpty()) {
-            try {
-                return Duration.ofSeconds(Long.parseLong(retryAfter.get(0)));
-            } catch (NumberFormatException ignored) {
-                /* fall through */
-            }
-        }
-        return null;
     }
 
     private void incrementCounter(Category category) {

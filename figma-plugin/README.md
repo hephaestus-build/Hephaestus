@@ -42,7 +42,10 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 5. The panel shows the review in the words that Hephaestus writes: status, audience, practice, outcome, summary, problems and the elements they cite.
    It shows the newest observations. The review page of the team in Hephaestus shows all of them.
    It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. **Check again** reads it again.
-6. **Back to selection** stops checking for updates. After a restart, choose the team and the item.
+6. Choose **Show in file** under a finding to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
+   This action is available for the latest version you sent from this panel for the current team. After you close the plugin or switch teams, it cannot verify which file the citations belong to.
+   The plugin adds nothing to the board.
+7. **Back to selection** shows the new selection and stops checking for updates. After a restart, choose the team and the item.
    **Show latest feedback** opens the newest review of that item.
 
 If the work is stored but the review request fails, **Try again** repeats only the review request.
@@ -63,8 +66,9 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
 - Before you connect, the panel reads only counts of the selection.
 - The local preview captures a FigJam selection as a `figma-selection/1` document with sections, tables and their cells, sticky notes, shapes, text and connectors.
   The member sees that document, and Hephaestus stores exactly those bytes.
-  Hidden layers, the contents of a hidden section, and images, media, embeds, stamps, widgets and drawings, are counted and left out.
-  Colour, authors, comments and plugin data are never read, and a note gets no table position from where it sits.
+  The panel shows how many items it leaves out for each reason. The stored copy also counts them by Figma node type. These counts include no names, text or IDs.
+  For a hidden section, the plugin counts the types of its direct children and reads nothing below them.
+  The plugin reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
 - The only thing the plugin writes into a file is the **Review with Hephaestus** relaunch button, on an instructor's act.
 

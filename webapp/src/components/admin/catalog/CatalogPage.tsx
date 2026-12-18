@@ -102,7 +102,6 @@ export function CatalogPage({
 	onPlacePractice,
 	onResetOrder,
 }: CatalogPageProps) {
-	const [excludingPractice, setExcludingPractice] = useState<CatalogPractice | null>(null);
 	const [excludingGroup, setExcludingGroup] = useState<CatalogGroup | null>(null);
 	const [resettingOrder, setResettingOrder] = useState(false);
 	const query = search.q ?? "";
@@ -208,7 +207,6 @@ export function CatalogPage({
 				onGroupStatusChange={onGroupStatusChange}
 				onPracticeStatusChange={onPracticeStatusChange}
 				onExcludeGroup={setExcludingGroup}
-				onExcludePractice={setExcludingPractice}
 				onReorderGroups={onReorderGroups}
 				onPlacePractice={onPlacePractice}
 			/>
@@ -268,41 +266,6 @@ export function CatalogPage({
 							}}
 						>
 							Use Hephaestus order
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-
-			<AlertDialog
-				open={excludingPractice !== null}
-				onOpenChange={(open) => {
-					if (!open) {
-						setExcludingPractice(null);
-					}
-				}}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>
-							Exclude practice “{excludingPractice?.definition.name}”?
-						</AlertDialogTitle>
-						<AlertDialogDescription>
-							{excludingPractice?.offered === false
-								? "Its group is already excluded. This keeps the practice excluded if the group is included again. Existing workspace copies will not change."
-								: "Workspace admins will no longer be able to add this practice. Existing workspace copies will not change. You can include it again later."}
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							onClick={() => {
-								if (excludingPractice) {
-									onPracticeStatusChange(excludingPractice, false);
-								}
-								setExcludingPractice(null);
-							}}
-						>
-							Exclude practice
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

@@ -1,15 +1,129 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
+import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /** Each reverse pair of the card's commands (CARD-COMMANDS § 4.3, § 12). */
 class CardCommandReverseIntegrationTest extends AbstractCardCommandIntegrationTest {
+
+    // The mocks of CardOfReplacedFeedbackIntegrationTest, so that both share one reviewed context.
+    @MockitoBean
+    CurrentDeveloperLookup currentDeveloper;
+
+    @MockitoBean
+    RegisteredItemLabels itemLabels;
+
+    @MockitoBean
+    ResultVisibilityPolicy resultVisibility;
+
+    @MockitoBean
+    PracticePageFeedbackRouter pageRouter;
+
+    @MockitoSpyBean
+    Clock clock;
+
+    /**
+     * Evidence authorization has its own tests. The fixture's result has no capture custody, so the real policy admits
+     * none of it: here the page shows the evidence of each card, which is then a full card. A card that shows only its
+     * copy posts no missed words; {@code CardOfReplacedFeedbackIntegrationTest} proves it.
+     */
+    @BeforeEach
+    void readAsThePerson() {
+        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(developerId));
+        when(currentDeveloper.currentDeveloperIdElseThrow()).thenReturn(developerId);
+        when(resultVisibility.asOneRead(anyLong(), any()))
+                .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
+        when(resultVisibility.permitsShown(anyLong(), anyCollection(), any(SourceUsePurpose.class)))
+                .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
+                        .map(ResultFacts::id)
+                        .collect(Collectors.toSet()));
+    }
+
+    /** Each card of this class rests on the review's result, so the page shows its words. */
+    @Override
+    UUID page(UUID review) {
+        UUID page = super.page(review);
+        bind(feedback.findById(page).orElseThrow(), supportingResult);
+        return page;
+    }
+
+    @Test
+    void shouldRestoreAfterThePersonAsksAgainWhenDeliveryResumes() {
+        var page = withdrawn();
+        accepted(send(page, UUID.randomUUID(), card(page).path("revision").asString(), "POST_EXACT"));
+        allowDelivery(false);
+        run();
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.INSTANCE_SILENCED);
+        });
+
+        allowDelivery(true);
+        var retry = card(page);
+        assertThat(retry.path("allowedCommands").get(0).asString()).isEqualTo("POST_EXACT");
+        accepted(send(page, UUID.randomUUID(), retry.path("revision").asString(), "POST_EXACT"));
+        run();
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
+    }
+
+    @Test
+    void shouldKeepAnUnconfirmedRestoreWhenDeliveryPauses() {
+        var page = withdrawn();
+        accepted(send(page, UUID.randomUUID(), card(page).path("revision").asString(), "POST_EXACT"));
+        jdbc.update(
+                "UPDATE feedback_copy SET readback='TRANSIENT', last_error='No answer' "
+                        + "WHERE workspace_id=? AND feedback_id=? AND state='RETRACTED'",
+                workspace.getId(),
+                feedbackId);
+        allowDelivery(false);
+        run();
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.INSTANCE_SILENCED);
+            assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.TRANSIENT);
+            assertThat(copy.getLastError()).isEqualTo("No answer");
+        });
+    }
+
+    private void allowDelivery(boolean allowed) {
+        doReturn(new FeedbackCheck(
+                        FeedbackCheckStage.EGRESS,
+                        allowed,
+                        allowed ? null : FeedbackStopReason.INSTANCE_SILENCED,
+                        Instant.now(),
+                        new FeedbackCheckFacts(0, 0, true, true, true, allowed, false, true, true, false)))
+                .when(gate)
+                .evaluate(any(), eq(FeedbackCheckStage.EGRESS));
+    }
 
     /** The person's own withdrawal takes main's restore path, so the same copies come back in place (G15). */
     @Test

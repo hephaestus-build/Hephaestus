@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.core.auth.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.core.security.SecurityHeaders;
@@ -15,11 +18,14 @@ import java.net.URI;
 import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
@@ -43,6 +49,10 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
     }
 
     private static AuthSecurityConfig config() {
+        return config(mock(PinnedOAuthApp.class));
+    }
+
+    private static AuthSecurityConfig config(PinnedOAuthApp figma) {
         return new AuthSecurityConfig(
                 mock(LoginProviderRepository.class),
                 RestClient.builder(),
@@ -50,7 +60,34 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
                 WebClient.builder(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                new SecurityHeaders(URI.create("https://hephaestus.build")));
+                new SecurityHeaders(URI.create("https://hephaestus.build")),
+                figma);
+    }
+
+    @Test
+    void figmaUsesTheStableIdEvenWhenTheHandleIsAbsent() {
+        var figma = mock(PinnedOAuthApp.class);
+        when(figma.profile("test-token"))
+                .thenReturn(Optional.of(new PinnedOAuthApp.Profile("stable-id", "Figma account")));
+        var registration = ClientRegistration.withClientRegistration(registration())
+                .providerConfigurationMetadata(Map.of("hephaestus.pinned-provider", true))
+                .build();
+        var token = new OAuth2AccessToken(
+                OAuth2AccessToken.TokenType.BEARER,
+                "test-token",
+                Instant.now(),
+                Instant.now().plusSeconds(60));
+        var user = config(figma).oauthUserService().loadUser(new OAuth2UserRequest(registration, token));
+        assertNotNull(user);
+        assertThat(user.getName()).isEqualTo("stable-id");
+        assertThat(user.getAttributes()).containsOnlyKeys("id");
+        var clients = AuthSecurityConfig.loginClients(id -> registration);
+        var client = new OAuth2AuthorizedClient(registration, user.getName(), token);
+        clients.saveAuthorizedClient(
+                client, new OAuth2AuthenticationToken(user, user.getAuthorities(), registration.getRegistrationId()));
+        assertThat(clients.<OAuth2AuthorizedClient>loadAuthorizedClient(
+                        registration.getRegistrationId(), user.getName()))
+                .isNull();
     }
 
     private static ClientRegistration registration() {
@@ -111,7 +148,8 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
                 WebClient.builder(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                new SecurityHeaders(URI.create("https://hephaestus.build")));
+                new SecurityHeaders(URI.create("https://hephaestus.build")),
+                mock(PinnedOAuthApp.class));
         var registration = ClientRegistration.withClientRegistration(registration())
                 .registrationId("github")
                 .userInfoUri("https://api.github.com/user")
@@ -138,7 +176,8 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
                 WebClient.builder(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                new SecurityHeaders(URI.create("https://hephaestus.build")));
+                new SecurityHeaders(URI.create("https://hephaestus.build")),
+                mock(PinnedOAuthApp.class));
         var registration = ClientRegistration.withClientRegistration(registration())
                 .userInfoUri("https://api.github.com.signin-rebound.corp.example/user")
                 .build();

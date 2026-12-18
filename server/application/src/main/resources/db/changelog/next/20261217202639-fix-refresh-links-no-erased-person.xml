@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797532264103-1" author="hephaestus">
+        <comment>A provider refresh can never assign an erased person to an issue or pull request, or ask them for a review, again (#6188): an inserted row, or an update that names the person, is skipped. The roster trigger function reads only user_id. CREATE OR REPLACE TRIGGER lets a retry after a partial commit run again, and it takes the lock that CREATE TRIGGER takes, not the ACCESS EXCLUSIVE lock of a DROP TRIGGER.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE TRIGGER trg_issue_assignee_skips_erased_user
+    BEFORE INSERT OR UPDATE OF user_id ON public.issue_assignee
+    FOR EACH ROW EXECUTE FUNCTION public.roster_skips_erased_user();
+ALTER TABLE public.issue_assignee ENABLE ALWAYS TRIGGER trg_issue_assignee_skips_erased_user;
+CREATE OR REPLACE TRIGGER trg_pull_request_requested_reviewers_skips_erased_user
+    BEFORE INSERT OR UPDATE OF user_id ON public.pull_request_requested_reviewers
+    FOR EACH ROW EXECUTE FUNCTION public.roster_skips_erased_user();
+ALTER TABLE public.pull_request_requested_reviewers ENABLE ALWAYS TRIGGER trg_pull_request_requested_reviewers_skips_erased_user;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER trg_issue_assignee_skips_erased_user ON public.issue_assignee;
+DROP TRIGGER trg_pull_request_requested_reviewers_skips_erased_user ON public.pull_request_requested_reviewers;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797532264103-2" author="hephaestus">
+        <comment>A provider refresh can never store an erased person as a pull request's merger, a review thread's resolver or an item event's actor again (#6188): a row that is inserted, or updated to name the person, names nobody in that role. Each trigger clears only its own column, and fires only on an INSERT or on an UPDATE that names that column. No writer names an unchanged key column of these tables, so the triggers add no stronger row lock. CREATE OR REPLACE lets a retry after a partial commit run again, and it takes the lock that CREATE TRIGGER takes, not the ACCESS EXCLUSIVE lock of a DROP TRIGGER.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.scm_user_erased(target_id bigint) RETURNS boolean
+    LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
+AS $$
+    SELECT EXISTS (SELECT 1 FROM public."user" u WHERE u.id = target_id
+                   AND public.person_identity_erased(u.provider_id, u.native_id::text, ''))
+$$;
+CREATE OR REPLACE FUNCTION public.issue_merger_skips_erased_user() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF NEW.merged_by_id IS NOT NULL AND public.scm_user_erased(NEW.merged_by_id) THEN
+        NEW.merged_by_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.review_thread_resolver_skips_erased_user() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF NEW.resolved_by_id IS NOT NULL AND public.scm_user_erased(NEW.resolved_by_id) THEN
+        NEW.resolved_by_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.item_event_actor_skips_erased_user() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF NEW.actor_user_id IS NOT NULL AND public.scm_user_erased(NEW.actor_user_id) THEN
+        NEW.actor_user_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER trg_issue_merger_skips_erased_user
+    BEFORE INSERT OR UPDATE OF merged_by_id ON public.issue
+    FOR EACH ROW EXECUTE FUNCTION public.issue_merger_skips_erased_user();
+ALTER TABLE public.issue ENABLE ALWAYS TRIGGER trg_issue_merger_skips_erased_user;
+CREATE OR REPLACE TRIGGER trg_review_thread_resolver_skips_erased_user
+    BEFORE INSERT OR UPDATE OF resolved_by_id ON public.pull_request_review_thread
+    FOR EACH ROW EXECUTE FUNCTION public.review_thread_resolver_skips_erased_user();
+ALTER TABLE public.pull_request_review_thread ENABLE ALWAYS TRIGGER trg_review_thread_resolver_skips_erased_user;
+CREATE OR REPLACE TRIGGER trg_item_event_actor_skips_erased_user
+    BEFORE INSERT OR UPDATE OF actor_user_id ON public.item_event
+    FOR EACH ROW EXECUTE FUNCTION public.item_event_actor_skips_erased_user();
+ALTER TABLE public.item_event ENABLE ALWAYS TRIGGER trg_item_event_actor_skips_erased_user;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER trg_issue_merger_skips_erased_user ON public.issue;
+DROP TRIGGER trg_review_thread_resolver_skips_erased_user ON public.pull_request_review_thread;
+DROP TRIGGER trg_item_event_actor_skips_erased_user ON public.item_event;
+DROP FUNCTION public.issue_merger_skips_erased_user();
+DROP FUNCTION public.review_thread_resolver_skips_erased_user();
+DROP FUNCTION public.item_event_actor_skips_erased_user();
+DROP FUNCTION public.scm_user_erased(bigint);
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

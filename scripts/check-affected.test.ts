@@ -283,6 +283,31 @@ await test("selects the tooling scope for the Figma plugin, whose gates and test
 	]);
 	const globs = await filterGlobs("tooling");
 	assert.ok(globs.includes("figma-plugin/**"), "the CI tooling filter must run the plugin's gates");
+	const webapp = await filterGlobs("webapp");
+	for (const file of ["figma-plugin/src/review-view.ts", "figma-plugin/src/ui.html"]) {
+		assert.deepEqual(scopesFor([file]), ["agents", "webapp"], file);
+		assert.ok(webapp.includes(file), file);
+	}
+});
+
+await test("selects the tooling scope for the evals, whose tests run with the tooling", async () => {
+	assert.deepEqual(scopesFor(["evals/README.md", "evals/package.json"]), ["agents"]);
+	const globs = await filterGlobs("tooling");
+	assert.ok(globs.includes("evals/**"), "the CI tooling filter must run the evals tests");
+});
+
+await test("native changes select the app gates locally and in CI", async () => {
+	const ios = "ios/Hephaestus/Hephaestus/ContentView.swift";
+	const android = "android/app/build.gradle.kts";
+	for (const [platform, file] of Object.entries({ ios, android })) {
+		assert.deepEqual(scopesFor([file]), ["apps"]);
+		assert.ok(pushTasks([file]).includes("gate:toolchain"), file);
+		assert.deepEqual(await filterGlobs(platform), [`${platform}/**`]);
+	}
+	assert.deepEqual(scopesFor([ios, android]), ["apps"]);
+	assert.deepEqual(scopesFor([android, "docs/index.mdx"]), ["apps", "docs"]);
+	assert.deepEqual(scopesFor([ios, "package.json"]), ["full"]);
+	assert.deepEqual(commandsFor(["apps"]), [["run", "affected:apps"]]);
 });
 
 await test("selects the tooling tests for the bundled catalog and guidance they judge", async () => {
@@ -383,7 +408,11 @@ await test("fails closed for shared, tooling, and unknown inputs", () => {
 await test("a full-gate input overrides scoped inputs", () => {
 	assert.deepEqual(scopesFor(["webapp/src/a.tsx", "package.json"]), ["full"]);
 	assert.deepEqual(scopesFor(["extension/src/a.tsx", "pnpm-lock.yaml"]), ["full"]);
-	assert.deepEqual(commandsFor(["full"]), [["run", "quality"]]);
+	// The evals tests are not a gate, so the complete gate does not reach them.
+	assert.deepEqual(commandsFor(["full"]), [
+		["run", "quality"],
+		["run", "test:evals"],
+	]);
 });
 
 await test("discovers committed, staged, unstaged, untracked, deleted, and renamed paths", async (t) => {

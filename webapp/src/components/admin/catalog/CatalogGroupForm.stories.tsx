@@ -142,7 +142,8 @@ export const StaleEdit = meta.story({
 export const Submitting = meta.story({
 	args: { mode: "edit", group, pending: true },
 	play: async () => {
-		await expect(screen.getByRole("textbox", { name: /Name/u })).toBeDisabled();
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("textbox", { name: /Name/u })).toBeDisabled();
 	},
 });
 

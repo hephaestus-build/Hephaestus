@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
@@ -53,6 +54,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Autowired
@@ -152,7 +154,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         bind(page, resultWithStateFilter("state", "open"));
 
-        assertThat(gate.evaluate(page, FeedbackCheckStage.EGRESS, false).reason())
+        assertThat(gate.evaluate(page, FeedbackCheckStage.EGRESS).reason())
                 .isNotEqualTo(FeedbackStopReason.WORK_COPY_OFF);
     }
 
@@ -162,7 +164,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private FeedbackCheck check() {
-        return gate.evaluate(Objects.requireNonNull(supportedFeedback), FeedbackCheckStage.EGRESS, false);
+        return gate.evaluate(Objects.requireNonNull(supportedFeedback), FeedbackCheckStage.EGRESS);
     }
 
     private static ItemSnapshot snapshot(ItemRef item, String state, String version) {
@@ -193,7 +195,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var inWorkspace = Pattern.compile("from review \\w+ where \\w+\\.workspace_id=\\? and \\w+\\.id in");
 
         var measured = statements.measure(
-                () -> gate.evaluateAll(workspace.getId(), List.of(piece), FeedbackCheckStage.EGRESS, false));
+                () -> gate.evaluateAll(workspace.getId(), List.of(piece), FeedbackCheckStage.EGRESS));
 
         assertThat(measured.value()).containsKey(piece.getId());
         assertThat(measured.sql()).noneMatch(sql -> byIdOnly.matcher(sql).find());
@@ -244,13 +246,13 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         .map(Result::getId)
                         .collect(Collectors.toSet()));
 
-        var together = gate.evaluateAll(workspace.getId(), List.of(first, second), FeedbackCheckStage.EGRESS, false);
+        var together = gate.evaluateAll(workspace.getId(), List.of(first, second), FeedbackCheckStage.EGRESS);
 
         for (var each : List.of(first, second))
             assertThat(together.get(each.getId()))
                     .usingRecursiveComparison()
                     .ignoringFields("checkedAt")
-                    .isEqualTo(gate.evaluate(each, FeedbackCheckStage.EGRESS, false));
+                    .isEqualTo(gate.evaluate(each, FeedbackCheckStage.EGRESS));
         assertThat(checkOf(together, first).allowed()).isTrue();
         assertThat(checkOf(together, second).reason()).isEqualTo(FeedbackStopReason.UNCORROBORATED);
         assertThat(results.findById(unavailable.getId()).orElseThrow().getEndedAt())
@@ -476,6 +478,46 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
+    void shouldApplyTheSameLivePermissionLossToBothCardBases() {
+        supportOnWorkFeedback();
+        var kept = resultWithStateFilter("state", "open");
+        var revoked = resultWithStateFilter("state", "open");
+        long ws = workspace.getId();
+        var unanswered = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        var answered = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        var mask = JsonNodeFactory.instance.objectNode();
+        mask.putArray(FeedbackDisplayEvidence.OMITTED).add("1");
+        answered.setComposition(mask);
+        feedback.saveAndFlush(answered);
+        var pair = List.of(unanswered, answered);
+        for (var card : pair) {
+            bind(card, kept);
+            basis.saveAndFlush(FeedbackBasis.builder()
+                    .id(FeedbackIds.basis(card.getId(), revoked.getId(), null))
+                    .workspaceId(ws)
+                    .feedbackId(card.getId())
+                    .resultId(revoked.getId())
+                    .developerId(developerId)
+                    .ordinal(1)
+                    .build());
+        }
+        when(authorization.permitsForNewDelivery(eq(ws), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(kept.getId(), revoked.getId()));
+        assertThat(gate.evaluateAll(ws, pair, FeedbackCheckStage.EGRESS).values())
+                .allSatisfy(check -> assertThat(check.allowed()).isTrue());
+        when(authorization.permitsForNewDelivery(eq(ws), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(kept.getId()));
+        var denied = delivery.checkAll(ws, pair, FeedbackCheckStage.EGRESS);
+        assertThat(denied.values()).hasSize(2).allSatisfy(check -> {
+            assertThat(check.allowed()).isFalse();
+            assertThat(check.reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED);
+        });
+        assertThat(Objects.requireNonNull(denied.get(answered.getId())).facts())
+                .isEqualTo(
+                        Objects.requireNonNull(denied.get(unanswered.getId())).facts());
+    }
+
+    @Test
     void shouldDecideEveryPieceInOneReadExactlyAsItIsDecidedOnItsOwn() {
         supportOnWorkFeedback();
         var admitted = Objects.requireNonNull(supportedFeedback);
@@ -546,14 +588,13 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var together = gate.evaluateAll(
                 workspace.getId(),
                 Stream.concat(pieces.stream(), Stream.of(foreign)).toList(),
-                FeedbackCheckStage.EGRESS,
-                false);
+                FeedbackCheckStage.EGRESS);
 
         // A piece of another workspace in the batch gets no answer; every other piece gets the one it gets alone.
         assertThat(together.keySet())
                 .containsExactlyElementsOf(pieces.stream().map(Feedback::getId).toList());
         for (var each : pieces) {
-            var alone = gate.evaluate(each, FeedbackCheckStage.EGRESS, false);
+            var alone = gate.evaluate(each, FeedbackCheckStage.EGRESS);
             assertThat(together.get(each.getId()))
                     .usingRecursiveComparison()
                     .ignoringFields("checkedAt")
@@ -608,7 +649,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldRefuseChangedRolloutWhenNativePolicyNoLongerMatchesAdmission() {
         jdbc.update("UPDATE workspace SET practice_rollout_revision=5 WHERE id=?", workspace.getId());
-        var check = gate.evaluate(piece, FeedbackCheckStage.EGRESS, false);
+        var check = gate.evaluate(piece, FeedbackCheckStage.EGRESS);
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.STALE_ROLLOUT_REVISION);
         assertThat(check.facts().admittedRolloutRevision()).isEqualTo(4);
         assertThat(check.facts().evaluatedRolloutRevision()).isEqualTo(5);
@@ -617,8 +658,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldRefuseOptedOutDeveloperWhenTheNativeAccountChoiceChanges() {
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", developerId);
-        assertThat(gate.evaluate(piece, FeedbackCheckStage.EGRESS, false).reason())
-                .isEqualTo(FeedbackStopReason.NO_AI);
+        assertThat(gate.evaluate(piece, FeedbackCheckStage.EGRESS).reason()).isEqualTo(FeedbackStopReason.NO_AI);
     }
 
     @Test
@@ -628,7 +668,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 "UPDATE membership SET review_selected=false WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
                 developerId);
-        assertThat(gate.evaluate(piece, FeedbackCheckStage.EGRESS, false).reason())
+        assertThat(gate.evaluate(piece, FeedbackCheckStage.EGRESS).reason())
                 .isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
     }
 

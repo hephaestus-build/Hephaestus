@@ -55,6 +55,16 @@ public class TurnSituation {
     private final ConversationAnchors attachments;
     private final MemberAiRoutingAdapter routing;
 
+    /** Neither workspace documents nor the grant categories require account identities or attachments. */
+    String restricted(TurnAttempt turn, ZoneId zone) {
+        String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
+        int close = situation.lastIndexOf(CLOSE);
+        return situation.substring(0, close)
+                + "In Slack, the folder holds only the workspace's practice catalog and name.\n"
+                + calendar(zone)
+                + situation.substring(close);
+    }
+
     /** The situation of an attempt that runs on {@code model}, the model that its admission routed it to. */
     @Transactional
     public String render(TurnAttempt turn, ZoneId zone, ConversationTurnAdmission.Route model) {

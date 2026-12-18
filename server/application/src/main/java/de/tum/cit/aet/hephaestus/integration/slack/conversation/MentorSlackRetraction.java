@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ObservationTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
+import de.tum.cit.aet.hephaestus.mentor.spi.RestoreReadback;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import java.time.Clock;
@@ -46,7 +48,7 @@ final class MentorSlackRetraction {
 
     /**
      * Deletes the post that the original effect made on this route: at its receipt, or else where readback finds its
-     * marker. It reads neither the asker nor the question, which may both be gone, and shows nobody anything, so it
+     * delivery key. It reads neither the asker nor the question, which may both be gone, and shows nobody anything, so it
      * proves no readers.
      */
     ActionResult retract(ActionAttempt attempt, MentorEffectProof proof, ObservationTarget target) {
@@ -85,7 +87,7 @@ final class MentorSlackRetraction {
             if (attempt.writeStarted() || ts == null) {
                 SlackMessageService.Matches found;
                 try {
-                    found = bound.readPost(retract.originalMarker(), MentorSlackWire.READBACK_PAGES);
+                    found = bound.readPost(retract.originalKey(), MentorSlackWire.READBACK_PAGES);
                 } catch (SlackSendException unavailable) {
                     return wire.unreadable(attempt, deadline, unavailable);
                 }
@@ -99,6 +101,29 @@ final class MentorSlackRetraction {
             }
             return delete(retract.reason(), wire.fence(attempt, proof, observed, allowed), bound, ts);
         });
+    }
+
+    /**
+     * A restore check of a retract, with the meaning of a post check inverted: an absent post is a done removal, and a
+     * post that is still there makes the retract run. Without the original's receipt, a done removal would settle as
+     * unconfirmed, so the retract runs instead, reads the same absence and ends {@code ABSENT}. With a receipt, a read
+     * that proves nothing lets the retract run too: it deletes at the receipt and applies its own age rules.
+     */
+    CheckResult check(RestoreReadback target, SlackMessageService.Matches found) {
+        var ts = target.providerRef();
+        if (ts == null) {
+            return found.more() || found.ts().size() > 1 ? unprovable() : new CheckResult.Absent();
+        }
+        // A receipt that names no time names no message; the retract ends unconfirmed on it too.
+        var posted = SlackTs.toInstant(ts);
+        if (posted == null || found.ts().size() > 1) return unprovable();
+        if (found.ts().size() == 1) return ts.equals(found.ts().getFirst()) ? new CheckResult.Absent() : unprovable();
+        if (found.more() || posted.plus(ABSENCE_PROVABLE).isBefore(clock.instant())) return new CheckResult.Located();
+        return new CheckResult.Found(ts);
+    }
+
+    private static CheckResult unprovable() {
+        return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
     }
 
     /**

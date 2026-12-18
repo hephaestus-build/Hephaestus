@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncProgress;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -40,6 +42,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
 
 /**
  * Per-parent deletion proof. REST lists every MR note, including DiffNote, without the nested
@@ -343,14 +347,20 @@ public class GitLabNoteReconciliationService {
                     || nativeId <= 0
                     || cancellation.stopsHere()
                     || Thread.currentThread().isInterrupted()) return false;
-            Integer status = client.get()
+            Boolean missing = client.get()
                     .uri(url, projectPath, iid, nativeId)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, workspaceId)
-                    .exchangeToMono(response -> response.releaseBody()
-                            .thenReturn(response.statusCode().value()))
+                    .retrieve()
+                    .toBodilessEntity()
+                    .map(response -> false)
+                    .onErrorResume(
+                            WebClientResponseException.class,
+                            failure -> Mono.just(
+                                    ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
+                                            instanceof ProviderReply.NotFound))
                     .block(properties.graphqlTimeout());
-            if (status == null || status != 404) return false;
+            if (!Boolean.TRUE.equals(missing)) return false;
             if (handle != null)
                 handle.progress(
                         null,

@@ -21,21 +21,29 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
+import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAttemptGuard;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.State;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -194,9 +202,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/practice-catalog/adoption/groups/{slug}", "A catalog group's definition; no review content."),
             Map.entry(W + "/practice-catalog/adoption/{slug}", "A catalog practice's definition; no review content."),
             Map.entry(
-                    W + "/practice-trials/{trialId}",
-                    "A trial is never a team review: it records no observation (ADR 0167 decision 1)."),
-            Map.entry(
                     W + "/practices/feedback/on-work",
                     "The team's board has no provider address. The route returns no bodies, and it drops"
                             + " team feedback (TeamAudience.FEEDBACK in DeliveredWorkFeedbackRepository)."),
@@ -270,6 +275,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry("/user/personal-goal", "PersonalGoalDTO: the person's own goal, in their words."),
             Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
             Map.entry("/user/public-activity", "PublicActivityChoiceDTO: one flag."),
+            Map.entry("/user/restore-notice", "RestoreNoticeDTO: two restore times and one flag."),
             Map.entry("/user/sessions", "SessionViewDTO: the account's sessions."),
             Map.entry("/user/settings", "UserSettingsDTO: a delivery flag and a time zone."),
             Map.entry("/user/slack/preferences", "SlackUserPreferencesDTO: Slack workspace names and flags."),
@@ -330,7 +336,10 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                             W + "/host/teams/{teamProjectId}/reviews/{reviewId}",
                             W + "/host/teams/{teamId}"),
             Reader.ADMIN_MEMBER,
-                    Set.of(W + "/practices/reviews/results/{resultId}", W + "/practices/reviews/problems/{problemId}"));
+                    Set.of(
+                            W + "/practices/reviews/results/{resultId}",
+                            W + "/practices/reviews/problems/{problemId}",
+                            W + "/practice-trials/{trialId}"));
 
     private enum Reader {
         PLAIN,
@@ -445,6 +454,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ResultStore store;
+
+    @Autowired
+    private ItemRepository items;
 
     /** Real for every review but the standing's, whose one running job the seed admits a result from. */
     @MockitoSpyBean
@@ -926,6 +938,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map<String, String> shared,
             Map<Reader, String> exports,
             Map<Reader, String> deliveries,
+            Map<Reader, String> trials,
             Map<String, String> twin,
             Map<String, String> twinPage,
             Map<String, String> own,
@@ -951,6 +964,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "feedbackId",
                     "teamProjectId",
                     "teamId",
+                    "trialId",
                     "pairingId")) sample.put(name, uuid);
             sample.put("itemId", "1");
             sample.put("url", "https://github.com/owner/standing/pull/1");
@@ -968,6 +982,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             var values = new LinkedHashMap<>(shared);
             values.put("id", Objects.requireNonNull(exports.get(reader)));
             values.put("id:UUID", Objects.requireNonNull(deliveries.get(reader)));
+            values.put("trialId", Objects.requireNonNull(trials.get(reader)));
             return values;
         }
 
@@ -1127,6 +1142,16 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         // Removed from the team after the review: the guard refuses them now.
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, removed);
 
+        // A trial of the team's board holds what it quoted. Each of two admins reads only their own trial, and only
+        // the one still in the team reads what it found. The other readers ask for that admin's trial.
+        var onBoard = new ReviewIntegrationData.Scenario(
+                course,
+                accounts.findById(adminMember).orElseThrow(),
+                scenario.practice(),
+                items.findByIdAndWorkspaceId(item, ws).orElseThrow());
+        String memberTrial = trial(onBoard, team, version, adminMember).toString();
+        String outsideTrial = trial(onBoard, team, version, adminOutside).toString();
+
         String group = "canary-group";
         Long groupId = jdbc.queryForObject(
                 "INSERT INTO practice_group(workspace_id, slug, name) VALUES (?, ?, 'Canary group') RETURNING id",
@@ -1145,6 +1170,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 Reader.ADMIN_MEMBER, adminMember,
                 Reader.ADMIN_OUTSIDE, adminOutside,
                 Reader.REMOVED, removed));
+        Map<Reader, String> trials = new EnumMap<>(Reader.class);
+        for (Reader reader : Reader.values())
+            trials.put(reader, reader == Reader.ADMIN_OUTSIDE ? outsideTrial : memberTrial);
         Map<Reader, String> readyExports = new EnumMap<>(Reader.class);
         readers.forEach((reader, account) -> readyExports.put(reader, Long.toString(readyExport(account))));
         Map<Reader, String> deliveries = new EnumMap<>(Reader.class);
@@ -1186,6 +1214,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 shared,
                 readyExports,
                 deliveries,
+                trials,
                 twinIds,
                 Map.of("feedbackId", twinPage.toString()),
                 Map.of("feedbackId", ownFeedback.toString()),
@@ -1193,6 +1222,41 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 List.of(version, baseVersion),
                 ws,
                 revision);
+    }
+
+    /** A finished trial of the team's {@code version} that {@code requester} started, its report marked for the team. */
+    private UUID trial(ReviewIntegrationData.Scenario board, UUID team, UUID version, long requester) {
+        UUID review = admissions
+                .pending(
+                        board,
+                        version.toString(),
+                        ReviewOrigin.TRIAL,
+                        ReviewVersionKind.SUBMITTED_VERSION,
+                        ReviewAudience.TEAM,
+                        team)
+                .review()
+                .getId();
+        var candidate = new ResultCandidate(
+                Objects.requireNonNull(board.practice().getId()),
+                Objects.requireNonNull(board.practice().getCurrentVersion().getId()),
+                Objects.requireNonNull(board.item().getId()),
+                version.toString(),
+                null,
+                ResultOutcome.MET,
+                TEAM,
+                TEAM,
+                new ResultEvidence(List.of(), null, null, List.of()),
+                null,
+                new HostCoverage(true, null, 1, 0, 0, List.of()),
+                List.of());
+        jdbc.update("UPDATE review_item SET state = 'TRIED' WHERE review_id = ?", review);
+        replica(
+                "UPDATE review SET requested_by_id = ?, status = 'COMPLETE', completed_at = now(),"
+                        + " report = CAST(? AS jsonb) WHERE id = ?",
+                requester,
+                json.writeValueAsString(new TrialReport(TrialReport.VERSION, List.of(candidate))),
+                review);
+        return review;
     }
 
     /** Puts {@code marker} in every text column of the result and its problem. */

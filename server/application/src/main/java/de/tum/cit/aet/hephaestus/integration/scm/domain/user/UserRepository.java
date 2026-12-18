@@ -87,6 +87,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
+    /** The human users of the provider with these native ids. */
+    @Query("""
+        SELECT u.id FROM User u
+        WHERE u.provider.id = :providerId AND u.nativeId IN :nativeIds
+            AND u.type = de.tum.cit.aet.hephaestus.integration.scm.domain.user.User$Type.USER
+        """)
+    List<Long> findHumanIdsByProviderIdAndNativeIds(
+            @Param("providerId") long providerId, @Param("nativeIds") Collection<Long> nativeIds);
+
     /**
      * The human actors behind an account's enabled links to a git provider, oldest link first. A link with a team key or
      * a non-numeric subject, or one whose actor has not synced yet, has no row. The guarded cast keeps a non-numeric
@@ -128,7 +137,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /**
      * Releases a login reassigned by current provider evidence. Requires {@link #acquireLoginLock};
-     * saved signup metadata is not sufficient evidence to rename another actor.
+     * saved signup metadata is not sufficient evidence to rename another actor. An erased claimant is no evidence: the
+     * statement checks the claimant again, so an erasure that commits after the caller's check renames nobody (#6185).
      */
     @Modifying
     @Query(value = """
@@ -136,6 +146,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
         WHERE LOWER("user".login) = LOWER(:login)
           AND "user".native_id != :nativeId
           AND "user".provider_id = :providerId
+          AND NOT public.person_identity_erased(:providerId, CAST(:nativeId AS text), '')
         """, nativeQuery = true)
     void freeLoginConflicts(
             @Param("login") String login, @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
@@ -175,7 +186,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * {@link #upsertUser(Long, Long, String, String, String, String, String, String, Instant, Instant)} for a caller
      * that has a better guess than {@code USER} for an account it does not know the type of: {@code insertType} applies
      * only to a row this statement creates, so a guess never overwrites a stored type. A {@code null} {@code type}
-     * keeps a stored row's type in the same statement.
+     * keeps a stored row's type in the same statement. The update names the values the caller sent, not
+     * {@code EXCLUDED}: the erasure trigger has already given an erased person's proposed row its tombstone, and the
+     * update must judge the caller's values against the stored row (#6185).
      */
     @Modifying
     @Query(value = """
@@ -183,12 +196,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
         VALUES (:nativeId, :providerId, :login, :name, :avatarUrl, :htmlUrl, COALESCE(CAST(:type AS VARCHAR), :insertType),
                 :email, :createdAt, :updatedAt)
         ON CONFLICT (provider_id, native_id) DO UPDATE SET
-            login = EXCLUDED.login,
-            name = COALESCE(EXCLUDED.name, "user".name),
-            avatar_url = EXCLUDED.avatar_url,
-            html_url = EXCLUDED.html_url,
+            login = :login,
+            name = COALESCE(CAST(:name AS VARCHAR), "user".name),
+            avatar_url = :avatarUrl,
+            html_url = :htmlUrl,
             type = COALESCE(CAST(:type AS VARCHAR), "user".type),
-            email = COALESCE(EXCLUDED.email, "user".email),
+            email = COALESCE(CAST(:email AS VARCHAR), "user".email),
             created_at = COALESCE(EXCLUDED.created_at, "user".created_at),
             updated_at = COALESCE(EXCLUDED.updated_at, "user".updated_at)
         """, nativeQuery = true)
@@ -206,17 +219,23 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("updatedAt") @Nullable Instant updatedAt);
 
     /**
-     * Backfills the email for a single user only when the current value is NULL.
+     * Backfills the email of the user with this provider and native ID, only when the current value is NULL. The
+     * native ID names the row: a login can belong to another person by now (#6185).
      * <p>
      * Used by the GitLab commit→MR linker to enrich identities whose primary
      * email was not populated during the user sync (e.g. TUM accounts whose
      * {@code publicEmail} is hidden but whose commit identity reveals an
      * institutional address). Never overwrites an existing email.
      *
-     * @return number of rows updated (0 when the user already has an email)
+     * @return whether the row now holds the email: empty when the user already has one, and {@code false} when the
+     *     erasure trigger kept a restricted person's email empty, also if the erasure committed after the caller's check
      */
-    @Modifying
     @Transactional
-    @Query(value = "UPDATE \"user\" SET email = :email WHERE id = :userId AND email IS NULL", nativeQuery = true)
-    int backfillEmailIfNull(@Param("userId") Long userId, @Param("email") String email);
+    @Query(value = """
+            UPDATE "user" SET email = :email
+             WHERE native_id = :nativeId AND provider_id = :providerId AND email IS NULL
+            RETURNING email IS NOT NULL
+            """, nativeQuery = true)
+    Optional<Boolean> backfillEmailIfNull(
+            @Param("nativeId") long nativeId, @Param("providerId") long providerId, @Param("email") String email);
 }

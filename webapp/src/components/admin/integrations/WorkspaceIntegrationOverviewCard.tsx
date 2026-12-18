@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon, PlugZapIcon } from "lucide-react";
+import { ArrowRightIcon, PaletteIcon, PlugZapIcon } from "lucide-react";
 import type { ConnectionSyncStatus, IntegrationCatalogEntry } from "@/api/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import type { LoadState } from "@/components/common/panel-state";
@@ -24,15 +24,17 @@ export const DETAIL_ROUTE = {
 	GITLAB: "/w/$workspaceSlug/admin/integrations/scm",
 	SLACK: "/w/$workspaceSlug/admin/integrations/slack",
 	OUTLINE: "/w/$workspaceSlug/admin/integrations/outline",
-} as const satisfies Record<string, string>;
+	FIGMA: undefined,
+} as const satisfies Record<string, string | undefined>;
 
-type DetailRoute = (typeof DETAIL_ROUTE)[keyof typeof DETAIL_ROUTE];
+type DetailRoute = NonNullable<(typeof DETAIL_ROUTE)[keyof typeof DETAIL_ROUTE]>;
 
 export const KIND_ICON = {
 	GITHUB: <GitHubIcon className="size-5" />,
 	GITLAB: <GitLabIcon className="size-5" />,
 	SLACK: <SlackIcon className="size-5" />,
 	OUTLINE: <OutlineIcon className="size-5" />,
+	FIGMA: <PaletteIcon className="size-5" />,
 } satisfies Record<string, React.ReactNode>;
 
 /** An integration kind that this build does not know has no page here and a neutral mark. */
