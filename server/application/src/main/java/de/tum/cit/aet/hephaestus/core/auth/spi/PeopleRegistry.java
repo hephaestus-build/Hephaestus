@@ -1,10 +1,19 @@
 package de.tum.cit.aet.hephaestus.core.auth.spi;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface PeopleRegistry {
+    /**
+     * Holds the identities' person-data fences and ownership keys until the caller's transaction ends, and decides
+     * nothing: a later {@link #ensureHuman} of one of them still decides its admission, and does not wait for a key.
+     * Each {@code ensureHuman} locks an account row, and an erasure locks account rows after it holds a person's key. A
+     * caller that ensures several people holds all their keys first.
+     */
+    void holdBeforeEnsuring(Collection<PersonIdentity> identities);
+
     /** The identity's account, created unclaimed if it has none, or the reason it takes none now. */
     HumanAccount ensureHuman(PersonIdentity identity, String displayName);
 

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -32,6 +33,7 @@ public class GitHubInstallationRequests {
     private final WorkspaceProperties workspaceProperties;
     private final GitProviderRegistry providers;
     private final PersonDataWriteFence fence;
+    private final PersonDataCopyFence copies;
     private final WorkspaceSummaryQuery workspaces;
 
     public GitHubInstallationRequests(
@@ -39,11 +41,13 @@ public class GitHubInstallationRequests {
             WorkspaceProperties workspaceProperties,
             GitProviderRegistry providers,
             PersonDataWriteFence fence,
+            PersonDataCopyFence copies,
             WorkspaceSummaryQuery workspaces) {
         this.requests = requests;
         this.workspaceProperties = workspaceProperties;
         this.providers = providers;
         this.fence = fence;
+        this.copies = copies;
         this.workspaces = workspaces;
     }
 
@@ -74,7 +78,7 @@ public class GitHubInstallationRequests {
 
     private boolean record(
             long installationId, @Nullable Long accountId, String accountLogin, GitHubInstallationAccountKind kind) {
-        if (!admit(accountId, kind)) {
+        if (!admitAccount(accountId, kind)) {
             log.info("Skipped installation record: reason=accountNotAdmitted, installationId={}", installationId);
             return false;
         }
@@ -83,10 +87,18 @@ public class GitHubInstallationRequests {
     }
 
     /**
-     * Holds the person-data write fence for a personal account until the caller's transaction ends. Hold it before
-     * the record is written or locked, in the order that erasure takes the same locks.
+     * Admits an adoption: holds the copy fence, and for a personal account its person-data write fence, until the
+     * caller's transaction ends. An erasure takes the copy fence and then the account's fence, and provisioning takes
+     * the copy fence later in the adoption, so the adoption takes it first (#6190). A record without an adoption takes
+     * no copy fence, so it does not wait for an erasure's whole pass.
      */
     boolean admit(@Nullable Long accountId, GitHubInstallationAccountKind kind) {
+        copies.holdForCapture();
+        return admitAccount(accountId, kind);
+    }
+
+    /** Holds a personal account's person-data write fence until the caller's transaction ends. */
+    private boolean admitAccount(@Nullable Long accountId, GitHubInstallationAccountKind kind) {
         if (kind == GitHubInstallationAccountKind.ORGANIZATION) {
             return true;
         }

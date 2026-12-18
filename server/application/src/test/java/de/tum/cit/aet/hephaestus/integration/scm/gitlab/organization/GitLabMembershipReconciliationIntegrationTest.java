@@ -66,6 +66,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabReposito
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -73,6 +74,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspace.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
@@ -85,7 +87,6 @@ import de.tum.cit.aet.hephaestus.workspace.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspace.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspace.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceRepositoryMonitors;
@@ -128,6 +129,9 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ProviderSyncLocks providerSyncLocks;
+
     @Autowired
     private GitLabProjectAdmission projectAdmission;
 
@@ -233,9 +237,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
-
-    @Autowired
-    private WorkspaceLocks workspaceLocks;
 
     @Autowired
     private WorkspaceLookup workspaceLookup;
@@ -344,13 +345,13 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         // Its persistence context, as the container injects it.
         beanFactory.autowireBean(snapshots);
         projection = new GitLabSelectedMembershipProjection(
-                workspaceLocks,
                 connectionCommands,
                 roster,
                 collaboratorSync,
                 teamSync,
                 gitLabUserService,
                 membershipService,
+                providerSyncLocks,
                 transactionTemplate,
                 snapshots);
     }
@@ -848,7 +849,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         long studentAccount = accountId(userId(STUDENT));
         erase(STUDENT);
 
-        membershipService.applyProviderGrant(workspace, userId(STUDENT), null);
+        ProviderSyncs.grant(
+                transactionTemplate, providerSyncLocks, membershipService, workspace, userId(STUDENT), null);
 
         assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
                 .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
@@ -869,7 +871,13 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(identityRows(STUDENT)).as("no second account").isEqualTo(1L);
 
         // A role for the disconnected link changes nothing: the membership stays ended.
-        membershipService.applyProviderGrant(workspace, userId(STUDENT), WorkspaceRole.MEMBER);
+        ProviderSyncs.grant(
+                transactionTemplate,
+                providerSyncLocks,
+                membershipService,
+                workspace,
+                userId(STUDENT),
+                WorkspaceRole.MEMBER);
 
         assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
                 .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
@@ -934,7 +942,13 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     void shouldCreateNoAccountForAProviderDepartureOfAPersonWithoutOne() {
         User tutor = users.save(TestUserFactory.createUser(TUTOR, "tutor", gitLab));
 
-        membershipService.applyProviderGrant(workspace, Objects.requireNonNull(tutor.getId()), null);
+        ProviderSyncs.grant(
+                transactionTemplate,
+                providerSyncLocks,
+                membershipService,
+                workspace,
+                Objects.requireNonNull(tutor.getId()),
+                null);
 
         assertThat(identityRows(TUTOR)).isZero();
         assertThat(accountId(tutor)).isEmpty();
@@ -1213,13 +1227,13 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .when(lookups)
                 .isErased(argThat(lookup -> lookup != null && "late".equals(lookup.username())), anyLong());
         var racing = new GitLabSelectedMembershipProjection(
-                workspaceLocks,
                 connectionCommands,
                 roster,
                 collaboratorSync,
                 teamSync,
                 lookups,
                 membershipService,
+                providerSyncLocks,
                 transactionTemplate,
                 snapshots);
 

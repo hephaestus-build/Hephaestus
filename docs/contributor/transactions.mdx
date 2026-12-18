@@ -174,6 +174,13 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   A retire takes no redaction lock of its own, so without this a later revise or the post would take it after an entry row.
   Then the guidance writer takes each entry row.
   The team feedback row and the discussion thread come last.
+- A provider sync (`ProviderSyncLocks`) first holds the native keys and then the ownership keys of the people that it lists.
+  Then it locks the workspace row `FOR UPDATE`.
+  It admits only the people whose keys it holds. A departure takes no key.
+  An erasure waits for a person's keys before it locks the accounts of the person and the administrator.
+  A sync that holds an account row while it waits for a key can deadlock with that erasure.
+  A sync that holds the workspace row while it waits makes every other writer of the workspace wait too.
+  `ProviderSyncLockOrderArchitectureTest` stops a caller of `ProviderSyncLocks` from locking a workspace or account row through `WorkspaceLocks` or a repository lock method.
 - An erasure, a feedback writer and a conversation turn's writes lock in this order:
   1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).
   2. The owner's history scope (`ConversationScopeFence`).

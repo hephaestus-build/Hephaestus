@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.workspace;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
@@ -10,6 +13,7 @@ import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspace.exception.WorkspaceLifecycleViolationException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -21,6 +25,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,7 +61,16 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     @Autowired
     private JdbcTemplate jdbc;
 
-    private final ExecutorService threads = Executors.newFixedThreadPool(2);
+    @Autowired
+    private PersonDataWriteFence personFence;
+
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private ProviderSyncLocks providerSyncLocks;
+
+    private final ExecutorService threads = Executors.newFixedThreadPool(3);
 
     @AfterEach
     void stopThreads() {
@@ -129,7 +143,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     void shouldKeepAPersonsRoleWhenAProviderGrantWaitsForTheManualChange(boolean fullRoster, boolean rejoining)
             throws Exception {
         var fixture = memberFixture();
-        if (rejoining) workspaceMembershipService.applyProviderGrant(fixture.workspace(), fixture.userId(), null);
+        if (rejoining) grant(fixture, null, false);
 
         Future<Throwable> provider = whileFirstWriterHoldsItsTransaction(
                 () -> assignRole(fixture, Membership.WorkspaceRole.ADMIN),
@@ -168,6 +182,184 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         assertRoleChanges(fixture, 1);
     }
 
+    /**
+     * An administrator's erasure of a person holds the person's key and then locks both their account rows. A provider
+     * sync that lists the administrator and then the person must not lock the administrator's account while it waits
+     * for the person's key, or the two deadlock (#6190). A writer that holds the person's key queues the erasure and
+     * then the sync behind it, so the sync asks for the key while the erasure waits for it.
+     */
+    @Test
+    void shouldLetAnAdministratorsErasureFinishWhileAProviderSyncListsTheAdministratorAndThePerson() throws Exception {
+        var fixture = memberFixture();
+        var administratorUser =
+                persistUser("erasing-admin-" + UUID.randomUUID().toString().substring(0, 8));
+        long administratorUserId = Objects.requireNonNull(administratorUser.getId());
+        long administratorId = accountId(administratorUser);
+        jdbc.update("UPDATE account SET status='ACTIVE',app_role='APP_ADMIN' WHERE id=?", administratorId);
+        var actor = actor(userRepository.findById(fixture.userId()).orElseThrow());
+        var person = new PersonIdentity(actor.providerId(), actor.providerUserKey(), null);
+        UUID request = Objects.requireNonNull(personData
+                .preview(administratorId, fixture.accountId(), List.of())
+                .request()
+                .getId());
+
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger writerBackend = new AtomicInteger();
+        Future<?> writer = threads.submit(() -> transactions.executeWithoutResult(status -> {
+            assertThat(personFence.holdForWrite(List.of(person))).isTrue();
+            writerBackend.set(backend());
+            writing.countDown();
+            await(release);
+        }));
+        try {
+            assertThat(writing.await(30, SECONDS)).isTrue();
+            AtomicInteger erasureBackend = new AtomicInteger();
+            Future<Throwable> erasure = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+                erasureBackend.set(backend());
+                personData.requestErasure(request, administratorId, true, false);
+            })));
+            awaitBlockedBy(erasureBackend, writerBackend.get(), erasure);
+            AtomicInteger syncBackend = new AtomicInteger();
+            Future<Throwable> sync = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+                syncBackend.set(backend());
+                var held = providerSyncLocks
+                        .lockUsers(fixture.workspace().getId(), List.of(administratorUserId, fixture.userId()))
+                        .orElseThrow();
+                workspaceMembershipService.applyProviderGrant(
+                        held, administratorUserId, Membership.WorkspaceRole.MEMBER);
+                workspaceMembershipService.applyProviderGrant(held, fixture.userId(), Membership.WorkspaceRole.MEMBER);
+            })));
+            awaitBlockedBy(syncBackend, erasureBackend.get(), sync);
+            release.countDown();
+            writer.get(30, SECONDS);
+
+            assertThat(erasure.get(30, SECONDS)).isNull();
+            assertThat(sync.get(30, SECONDS)).isNull();
+        } finally {
+            release.countDown();
+        }
+        assertThat(jdbc.queryForObject("SELECT state FROM person_data_request WHERE id=?", String.class, request))
+                .isEqualTo("ERASING");
+        var administratorMember = workspaceMembershipRepository
+                .findByWorkspace_IdAndId_AccountId(fixture.workspace().getId(), administratorId)
+                .orElseThrow();
+        assertThat(administratorMember.getRoleSource()).isEqualTo(Membership.RoleSource.PROVIDER);
+        assertThat(administratorMember.getLeftAt()).isNull();
+        assertThat(workspaceMembershipRepository
+                        .findByWorkspace_IdAndId_AccountId(fixture.workspace().getId(), fixture.accountId())
+                        .orElseThrow()
+                        .getLeftAt())
+                .as("the sync that waited for the erasure lets the erased person depart")
+                .isNotNull();
+    }
+
+    /**
+     * A provider sync takes its people's keys before it locks the workspace, so it holds no workspace row while it
+     * waits for a key. Here it waits behind a queued erasure, and the workspace stays free for its other writers. With
+     * the opposite order, every workspace writer would wait for that key too (#6190).
+     */
+    @Test
+    void shouldHoldNoWorkspaceRowWhileAProviderSyncWaitsForAKey() throws Exception {
+        var fixture = memberFixture();
+        var administratorUser =
+                persistUser("erasing-admin-" + UUID.randomUUID().toString().substring(0, 8));
+        long administratorId = accountId(administratorUser);
+        jdbc.update("UPDATE account SET status='ACTIVE',app_role='APP_ADMIN' WHERE id=?", administratorId);
+        var actor = actor(userRepository.findById(fixture.userId()).orElseThrow());
+        var person = new PersonIdentity(actor.providerId(), actor.providerUserKey(), null);
+        UUID request = Objects.requireNonNull(personData
+                .preview(administratorId, fixture.accountId(), List.of())
+                .request()
+                .getId());
+        long workspaceId = fixture.workspace().getId();
+
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger writerBackend = new AtomicInteger();
+        Future<Throwable> writer = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+            assertThat(personFence.holdForWrite(List.of(person))).isTrue();
+            writerBackend.set(backend());
+            writing.countDown();
+            await(release);
+        })));
+        try {
+            assertThat(writing.await(30, SECONDS)).isTrue();
+            AtomicInteger erasureBackend = new AtomicInteger();
+            Future<Throwable> erasure = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+                erasureBackend.set(backend());
+                personData.requestErasure(request, administratorId, true, false);
+            })));
+            awaitBlockedBy(erasureBackend, writerBackend.get(), erasure);
+            AtomicInteger syncBackend = new AtomicInteger();
+            Future<Throwable> sync = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+                syncBackend.set(backend());
+                var held = providerSyncLocks
+                        .lockUsers(workspaceId, List.of(fixture.userId()))
+                        .orElseThrow();
+                workspaceMembershipService.applyProviderGrant(held, fixture.userId(), Membership.WorkspaceRole.MEMBER);
+            })));
+            awaitBlockedBy(syncBackend, erasureBackend.get(), sync);
+            assertThat(jdbc.queryForObject(
+                            "SELECT 1 FROM workspace WHERE id = ? FOR SHARE NOWAIT", Integer.class, workspaceId))
+                    .as("the waiting sync holds no lock on the workspace row")
+                    .isEqualTo(1);
+            release.countDown();
+
+            assertThat(writer.get(30, SECONDS)).as("the writer").isNull();
+            assertThat(erasure.get(30, SECONDS)).as("the erasure").isNull();
+            assertThat(sync.get(30, SECONDS)).as("the sync").isNull();
+        } finally {
+            release.countDown();
+        }
+        assertThat(jdbc.queryForObject("SELECT state FROM person_data_request WHERE id=?", String.class, request))
+                .isEqualTo("ERASING");
+    }
+
+    /**
+     * A sync writes only the people whose keys it holds. A member listed after the sync chose whom to hold keeps their
+     * grant, and a new person listed then is not added: the next sync decides both.
+     */
+    @Test
+    void shouldLeaveThePeopleThatAProviderSyncDidNotHold() {
+        var fixture = memberFixture();
+        long newcomer = Objects.requireNonNull(
+                persistUser("unheld-" + UUID.randomUUID().toString().substring(0, 8))
+                        .getId());
+        Integer before = memberCount(fixture);
+
+        int added = Objects.requireNonNull(transactions.execute(status -> {
+            var sync = new ProviderSync(
+                    workspaceRepository
+                            .findByIdForUpdate(fixture.workspace().getId())
+                            .orElseThrow(),
+                    Set.of());
+            workspaceMembershipService.syncWorkspaceMembers(
+                    sync,
+                    Map.of(
+                            fixture.userId(),
+                            Membership.WorkspaceRole.ADMIN,
+                            newcomer,
+                            Membership.WorkspaceRole.MEMBER));
+            return workspaceMembershipService.ensureMemberships(sync, Set.of(newcomer));
+        }));
+
+        assertThat(added).isZero();
+        var member = workspaceMembershipRepository
+                .findByWorkspace_IdAndId_AccountId(fixture.workspace().getId(), fixture.accountId())
+                .orElseThrow();
+        assertThat(member.getRole()).isEqualTo(Membership.WorkspaceRole.MEMBER);
+        assertThat(member.getLeftAt()).isNull();
+        assertThat(memberCount(fixture)).as("no newcomer").isEqualTo(before);
+    }
+
+    private @Nullable Integer memberCount(MemberFixture fixture) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM membership WHERE workspace_id = ?",
+                Integer.class,
+                fixture.workspace().getId());
+    }
+
     private record MemberFixture(Workspace workspace, long userId, long accountId) {}
 
     private MemberFixture memberFixture() {
@@ -179,10 +371,16 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         return new MemberFixture(workspace, Objects.requireNonNull(user.getId()), accountId(user));
     }
 
-    private void grant(MemberFixture fixture, Membership.WorkspaceRole role, boolean fullRoster) {
-        if (fullRoster)
-            workspaceMembershipService.syncWorkspaceMembers(fixture.workspace(), Map.of(fixture.userId(), role));
-        else workspaceMembershipService.applyProviderGrant(fixture.workspace(), fixture.userId(), role);
+    private void grant(MemberFixture fixture, Membership.@Nullable WorkspaceRole role, boolean fullRoster) {
+        transactions.executeWithoutResult(status -> {
+            var sync = providerSyncLocks
+                    .lockUsers(fixture.workspace().getId(), List.of(fixture.userId()))
+                    .orElseThrow();
+            if (fullRoster)
+                workspaceMembershipService.syncWorkspaceMembers(
+                        sync, Map.of(fixture.userId(), Objects.requireNonNull(role)));
+            else workspaceMembershipService.applyProviderGrant(sync, fixture.userId(), role);
+        });
     }
 
     private void assignRole(MemberFixture fixture, Membership.WorkspaceRole role) {
@@ -258,6 +456,37 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
             Thread.sleep(20); // NOPMD - poll interval of a bounded wait
         }
         throw new AssertionError("The second writer never waited on the first writer's lock");
+    }
+
+    /** Waits until the session that {@code waiter} names waits for the session {@code blocker}. */
+    private void awaitBlockedBy(AtomicInteger waiter, int blocker, Future<Throwable> contender)
+            throws InterruptedException {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(30));
+        while (Instant.now().isBefore(deadline)) {
+            assertThat(contender.isDone())
+                    .as("the contender must wait for the lock")
+                    .isFalse();
+            if (waiter.get() != 0
+                    && Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, blocker, waiter.get()))) return;
+            Thread.sleep(20); // NOPMD - poll interval of a bounded wait
+        }
+        throw new AssertionError("The contender never waited for the expected session");
+    }
+
+    private int backend() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+    }
+
+    private static Callable<Throwable> failureOf(Runnable work) {
+        return () -> {
+            try {
+                work.run();
+                return null;
+            } catch (RuntimeException failure) {
+                return failure;
+            }
+        };
     }
 
     private static void await(CountDownLatch latch) {

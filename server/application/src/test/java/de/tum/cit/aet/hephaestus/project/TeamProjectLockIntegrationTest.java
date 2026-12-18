@@ -21,8 +21,10 @@ import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
@@ -54,6 +56,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * passes it, and neither deadlocks. Writers that no route has yet write their rows with SQL.
  */
 class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private ProviderSyncLocks providerSyncLocks;
 
     @Autowired
     private TeamProjectService teamProjects;
@@ -543,7 +548,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldJoinAfterAProviderRosterSyncThatRanBeside() throws Exception {
         long classmate = classmate();
         String token = link();
-        var held = hold(() -> memberships.syncWorkspaceMembers(course, Map.of()));
+        var held = hold(() -> ProviderSyncs.sync(transactions, providerSyncLocks, memberships, course, Map.of()));
 
         var joining =
                 CompletableFuture.supplyAsync(() -> teamProjects.join(course.getWorkspaceSlug(), classmate, token));
@@ -561,7 +566,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         long newcomer = newAccount("Newcomer");
         var held = hold(() -> teamProjects.join(course.getWorkspaceSlug(), newcomer, token));
 
-        var syncing = CompletableFuture.runAsync(() -> memberships.syncWorkspaceMembers(course, Map.of()));
+        var syncing = CompletableFuture.runAsync(
+                () -> ProviderSyncs.sync(transactions, providerSyncLocks, memberships, course, Map.of()));
         held.commitAfter(syncing, () -> assertThat(syncing).isNotDone());
         syncing.get(20, TimeUnit.SECONDS);
 

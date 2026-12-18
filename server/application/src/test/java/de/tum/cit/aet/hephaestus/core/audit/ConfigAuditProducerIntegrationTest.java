@@ -6,10 +6,12 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditFilter;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspace.PublicActivityChoice;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceSettingsService;
@@ -25,8 +27,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @Autowired
+    private ProviderSyncLocks providerSyncLocks;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @Autowired
     private MembershipService membershipService;
@@ -97,7 +106,12 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
         // A role the provider set: sync may change it, unlike one that a person set.
         membershipService.createMembership(workspace, accountId(member), Membership.WorkspaceRole.MEMBER);
 
-        membershipService.syncWorkspaceMembers(workspace, Map.of(member.getId(), Membership.WorkspaceRole.ADMIN));
+        ProviderSyncs.sync(
+                transactionTemplate,
+                providerSyncLocks,
+                membershipService,
+                workspace,
+                Map.of(member.getId(), Membership.WorkspaceRole.ADMIN));
 
         assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE)).contains(ConfigAuditAction.UPDATED);
     }

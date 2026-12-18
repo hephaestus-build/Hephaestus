@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
@@ -68,6 +70,9 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     @Mock
     private IdentityProviderLookup identityProviders;
 
+    @Mock
+    private PersonDataCopyFence copies;
+
     private GitHubInstallationLifecycle listener;
 
     private GitHubInstallationProvisioning provisioning;
@@ -99,7 +104,8 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 gitHubAppTokenService,
                 organizationService,
                 connectionService,
-                mock());
+                mock(),
+                copies);
     }
 
     @ParameterizedTest
@@ -164,6 +170,25 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         assertThat(result).isNull();
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
         verify(workspaceRepository, never()).save(workspace);
+    }
+
+    /**
+     * An erasure takes the copy fence and then the person's identity. Provisioning takes the copy fence for the
+     * connection, and the identity of a personal account's owner, so it takes the copy fence before it locks anything
+     * (#6190).
+     */
+    @Test
+    void provisioningTakesTheCopyFenceBeforeItLocksTheWorkspace() {
+        Workspace workspace = workspace(11L, "acme");
+        WorkspaceStatusFixture.markPurged(workspace);
+        locked(workspace);
+
+        provisioning.createOrUpdateFromInstallation(
+                INSTALLATION_ID, 99L, "acme", GitHubInstallationAccountKind.USER, null, RepositorySelection.ALL);
+
+        var order = inOrder(copies, workspaceRepository);
+        order.verify(copies).holdForCapture();
+        order.verify(workspaceRepository).findByInstallationIdForUpdate(INSTALLATION_ID);
     }
 
     @Test
