@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -177,6 +178,9 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
 
     @MockitoSpyBean
     private ReviewRepository reviewRows;
+
+    @Autowired
+    private ReviewClosure closure;
 
     // The scenarios' pull requests have no rows behind them; McpWriteToolsIntegrationTest reads trials of monitored
     // work through the real source check.
@@ -950,16 +954,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?",
                 ReviewWithholdings.unmeasured(stop).name(),
                 running.id());
-        jdbc.update(
-                "UPDATE review SET status = ?, stop_reason = ?, completed_at = now() WHERE id = ?",
-                status.name(),
-                stop.name(),
-                running.id());
-        // Closure withholds the practice of a run that measured nothing.
-        jdbc.update(
-                "UPDATE review_practice SET status = 'WITHHELD', reason = ? WHERE review_id = ?",
-                ReviewWithholdings.unmeasured(stop).name(),
-                running.id());
+        close(running.id(), status, stop);
         return running.id();
     }
 
@@ -1027,15 +1022,17 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A run that measured nothing keeps why once an erasure removed its membership: the review's own stop says that it
-     * found nothing, so no outcome reads as removed, for a member and for an admin outside the team.
+     * A run that measured nothing keeps its stop once an erasure removed its membership, and loses only the withheld
+     * reason that the membership held: closure withheld its practice, so no outcome reads as removed, for a member and
+     * for an admin outside the team.
      */
     @Test
-    void shouldKeepWhyARunMeasuredNothingOnceItsMembershipIsErased() {
+    void shouldKeepTheStopAndDropTheWithheldReasonOfARunThatMeasuredNothingOnceItsMembershipIsErased() {
         var bodies = new HashMap<UUID, List<JsonNode>>();
         for (var stop : List.of(ReviewStopReason.READINESS_REFUSED, ReviewStopReason.EXECUTION_INCOMPLETE)) {
             UUID unmeasured = unmeasured(ReviewStatus.PARTIAL, stop);
             var before = web(unmeasured);
+            assertThat(before.path("withheldReason").asString()).isNotEmpty();
             assertThat(owner.update("DELETE FROM review_item WHERE review_id = ?", unmeasured))
                     .isOne();
 
@@ -1046,6 +1043,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo(before.path("status").asString())
                         .isEqualTo("PARTIAL");
                 assertThat(shown.path("stopReason").asString()).isEqualTo(stop.name());
+                assertThat(shown.path("withheldReason").isNull()).isTrue();
                 assertThat(shown.path("outcomeRemoved").asBoolean(true))
                         .as("%s", stop)
                         .isFalse();
@@ -1068,7 +1066,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldReadAsARemovedOutcomeOnceAnErasureRemovesTheMembershipOfATrialThatFoundOne() {
-        UUID complete = completed(started(trialOf(board(submit(student, team, null)), null)));
+        UUID complete = sealed(started(trialOf(board(submit(student, team, null)), null)), null);
+        close(complete, ReviewStatus.COMPLETE, null);
         var sealedThenFailed = new HashMap<ReviewStopReason, UUID>();
         for (var stop : List.of(
                 ReviewStopReason.PREPARATION_FAILED,
@@ -1076,8 +1075,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 ReviewStopReason.EVIDENCE_TOO_LARGE,
                 ReviewStopReason.AUTHORITY_CHANGED,
                 ReviewStopReason.TIMED_OUT)) {
-            UUID id = completed(started(trialOf(board(submit(student, team, null)), null)));
-            owner.update("UPDATE review SET status = 'PARTIAL', stop_reason = ? WHERE id = ?", stop.name(), id);
+            UUID id = sealed(started(trialOf(board(submit(student, team, null)), null)), null);
+            close(id, ReviewStatus.PARTIAL, stop);
             sealedThenFailed.put(stop, id);
         }
         var trials = new ArrayList<UUID>(sealedThenFailed.values());
@@ -1176,6 +1175,47 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertThat(trialOverMcp(pullRequest, trial).toString()).contains(QUOTE);
     }
 
+    /**
+     * A report that an erasure clears after the read read it, and before the read confirms it, shows nothing: the read
+     * confirms that the report is still stored before it shows it.
+     */
+    @Test
+    void shouldShowNothingOfAReportClearedAfterTheReadReadIt() {
+        var pullRequest = data.scenario();
+        long workspaceId = pullRequest.workspace().getId();
+        long account = Objects.requireNonNull(pullRequest.account().getId());
+        jdbc.update("UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?", account);
+        UUID trial = admissions.completedTrial(pullRequest, QUOTE);
+        String report =
+                owner.queryForObject("SELECT CAST(report AS text) FROM review WHERE id = ?", String.class, trial);
+        var clearOnRead = new AtomicBoolean();
+        doAnswer(call -> {
+                    var read = storedReport(trial);
+                    // The owner's connection commits the clear on its own, after the read read the report.
+                    if (clearOnRead.compareAndSet(true, false))
+                        assertThat(owner.update("UPDATE review SET report = NULL WHERE id = ?", trial))
+                                .isOne();
+                    return read;
+                })
+                .when(reviewRows)
+                .findStoredReport(eq(workspaceId), eq(trial));
+
+        clearOnRead.set(true);
+        var withheld = trials.get(workspaceId, trial, account);
+        assertThat(clearOnRead).isFalse();
+        assertThat(withheld.outcome()).isNull();
+        assertThat(withheld.outcomeRemoved()).isTrue();
+        owner.update("UPDATE review SET report = CAST(? AS jsonb) WHERE id = ?", report, trial);
+        assertThat(trials.get(workspaceId, trial, account).outcome()).isNotNull();
+
+        clearOnRead.set(true);
+        var overMcp = trialOverMcp(pullRequest, trial);
+        assertThat(clearOnRead).isFalse();
+        assertThat(overMcp.path("outcome").isNull()).isTrue();
+        assertThat(overMcp.path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(overMcp.toString()).doesNotContain(QUOTE);
+    }
+
     /** Ends the erasure requests as an erasure completes, which ends their freezes. */
     private void end(List<UUID> requests) {
         for (UUID request : requests)
@@ -1261,12 +1301,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private UUID refused(long board, @Nullable UUID version) {
         var running = started(trialOf(board, version));
         jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running.id());
-        jdbc.update(
-                "UPDATE review SET status = 'PARTIAL', stop_reason = ?, completed_at = now() WHERE id = ?",
-                ReviewTermination.unmeasuredReason(Set.of(REFUSAL)).name(),
-                running.id());
-        // Closure finishes the practice of a run that produced a candidate, also one that admission refused.
-        jdbc.update("UPDATE review_practice SET status = 'DONE' WHERE review_id = ?", running.id());
+        close(running.id(), ReviewStatus.PARTIAL, ReviewTermination.unmeasuredReason(Set.of(REFUSAL)));
         return running.id();
     }
 
@@ -1646,6 +1681,13 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID completed(TrialDTO trial, @Nullable List<QuestionAnswer> answers) {
+        sealed(trial, answers);
+        jdbc.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", trial.id());
+        return trial.id();
+    }
+
+    /** Stores the trial's outcome as admission stores it: the membership is tried, and the report holds the outcome. */
+    private UUID sealed(TrialDTO trial, @Nullable List<QuestionAnswer> answers) {
         var citation = new EvidenceCitation(
                 new SourceKind("team.board.document"),
                 "inputs/sources/team/board.json",
@@ -1671,10 +1713,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 new HostCoverage(true, null, 1, 0, 0, List.of()),
                 List.of());
         jdbc.update("UPDATE review_item SET state = 'TRIED' WHERE review_id = ?", trial.id());
-        jdbc.update("UPDATE review_practice SET status = 'DONE' WHERE review_id = ?", trial.id());
         jdbc.update(
-                "UPDATE review SET status = 'COMPLETE', completed_at = now(), admitted_at = now(),"
-                        + " report = CAST(? AS jsonb) WHERE id = ?",
+                "UPDATE review SET admitted_at = now(), report = CAST(? AS jsonb) WHERE id = ?",
                 mapper.writeValueAsString(new TrialReport(
                         TrialReport.VERSION,
                         List.of(candidate),
@@ -1684,6 +1724,19 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                                         course.practice().getId(), Long.parseLong(trial.itemId()), answers)))),
                 trial.id());
         return trial.id();
+    }
+
+    /**
+     * Ends the trial through the closure that ends every review, which decides its practice from the membership. The run
+     * started the practice before it ended.
+     */
+    private void close(UUID trial, ReviewStatus status, @Nullable ReviewStopReason stop) {
+        jdbc.update(
+                "UPDATE review_practice SET status = 'RUNNING' WHERE review_id = ? AND status IN ('QUEUED', 'READY')",
+                trial);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(
+                        tx -> closure.close(reviewRows.findById(trial).orElseThrow(), status, stop, Instant.now()));
     }
 
     /** Withdraws the version as a member of its team does, which clears its title and content. */

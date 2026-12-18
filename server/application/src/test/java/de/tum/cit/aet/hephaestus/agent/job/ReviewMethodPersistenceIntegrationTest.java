@@ -214,13 +214,14 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                             .isEqualTo(pinned.practice().practiceVersionId());
                     assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.WITHHELD);
                 });
+        // The membership is withheld, and its practice is done: the run produced a candidate, which admission refused.
         assertThat(jdbc.queryForObject(
                         "SELECT status FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
                         String.class,
                         workspaceId,
                         job.getReviewId(),
                         id.practiceId()))
-                .isEqualTo("WITHHELD");
+                .isEqualTo("DONE");
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM review_item WHERE workspace_id=? AND review_id=? AND practice_id=? AND"
                                 + " item_id=?",

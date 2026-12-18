@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
+import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -158,8 +158,10 @@ class ReviewClosure {
     }
 
     /**
-     * Ends what the closed review still holds open. A practice that nothing measured ends withheld for the reason the
-     * review stopped, however far its capture got, and never done. A scan keeps its listed files: its report counts them
+     * Ends what the closed review still holds open. A practice of an item review ends done exactly when its run produced
+     * a candidate ({@link ReviewItem#producedCandidate}), kept or refused. Any other practice ends withheld: for the
+     * reason of its withheld membership, or for the reason the review stopped, however far its capture got. A trial
+     * read relies on this once an erasure removed the membership. A scan keeps its listed files: its report counts them
      * as not reached.
      */
     private void closeMembers(Review review, Instant at) {
@@ -167,27 +169,41 @@ class ReviewClosure {
         var reason = ReviewWithholdings.unmeasured(
                         Objects.requireNonNullElse(review.getStopReason(), ReviewStopReason.EXECUTION_INCOMPLETE))
                 .name();
-        var unmeasured = new HashSet<Long>();
-        if (review.getKind() == ReviewKind.ITEM)
-            for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
-                    workspaceId, review.getId())) {
-                if (member.getState() != ReviewItemState.LISTED) continue;
-                unmeasured.add(member.getPracticeId());
-                member.withhold(
-                        reason,
-                        review.getStopReason() == ReviewStopReason.REPLACED
-                                ? "A newer update of the work replaced this review before it started."
-                                : "The review ended before this practice was measured.",
-                        at);
-            }
+        var members = review.getKind() == ReviewKind.ITEM
+                ? memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, review.getId())
+                : List.<ReviewItem>of();
+        for (var member : members) {
+            if (member.getState() != ReviewItemState.LISTED) continue;
+            member.withhold(
+                    reason,
+                    review.getStopReason() == ReviewStopReason.REPLACED
+                            ? "A newer update of the work replaced this review before it started."
+                            : "The review ended before this practice was measured.",
+                    at);
+        }
         for (var assignment : assignments.lockAssignments(workspaceId, review.getId())) {
-            if (assignment.getStatus() == ReviewPracticeStatus.QUEUED
-                    || unmeasured.contains(assignment.getPracticeId())) {
+            var status = assignment.getStatus();
+            if (status == ReviewPracticeStatus.DONE
+                    || status == ReviewPracticeStatus.WITHHELD
+                    || status == ReviewPracticeStatus.FAILED) continue;
+            if (status == ReviewPracticeStatus.QUEUED) {
                 assignment.withhold(reason);
-            } else if (assignment.getStatus() != ReviewPracticeStatus.WITHHELD
-                    && assignment.getStatus() != ReviewPracticeStatus.FAILED) {
-                assignment.finish();
+                continue;
             }
+            if (review.getKind() != ReviewKind.ITEM) {
+                assignment.finish();
+                continue;
+            }
+            var own = members.stream()
+                    .filter(member -> member.getPracticeId() == assignment.getPracticeId())
+                    .toList();
+            if (own.stream().anyMatch(ReviewItem::producedCandidate)) assignment.finish();
+            else
+                assignment.withhold(own.stream()
+                        .map(ReviewItem::getReason)
+                        .filter(Objects::nonNull)
+                        .findFirst()
+                        .orElse(reason));
         }
     }
 }

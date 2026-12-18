@@ -30,12 +30,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -51,11 +48,6 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeTrialService {
-    /** The stored reasons of an admission refusal: the only withheld reasons that a team trial treats as a result. */
-    private static final Set<String> CANDIDATE_REFUSALS = Arrays.stream(CandidateRefusal.values())
-            .map(CandidateRefusal::wireValue)
-            .collect(Collectors.toUnmodifiableSet());
-
     private final ProductItemQuery items;
     private final PracticeDrafts drafts;
     private final PracticeVersionRepository versions;
@@ -137,10 +129,9 @@ public class PracticeTrialService {
         var version = versions.findByIdAndWorkspaceId(
                         Objects.requireNonNull(assignment.getPracticeVersionId()), workspaceId)
                 .orElseThrow();
-        // Person erasure can remove the membership, never the assignment. Closure finishes the assignment of a trial
-        // that
-        // produced a candidate, kept or refused, and withholds one that measured nothing (ReviewClosure.closeMembers),
-        // so a finished assignment without its membership reads as a trial whose report was cleared.
+        // Person erasure can remove the membership, never the assignment. An assignment is done exactly when its run
+        // produced a candidate, kept or refused (ReviewClosure.closeMembers), so a done assignment without its
+        // membership reads as a trial whose report was cleared.
         var members = memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, trialId);
         var member = members.stream().findFirst().orElse(null);
         boolean teamWork = review.getAudience() == ReviewAudience.TEAM;
@@ -149,7 +140,7 @@ public class PracticeTrialService {
         var shownReason = member == null ? null : ReviewWithholdings.shownToStaff(member.getReason());
         // A candidate refusal judged the work's content, so it leaves with that content and reads as a removed outcome.
         // A run that measured nothing keeps its own reason: it makes no claim about the work.
-        boolean refusalWithheld = shown.withheld() && shownReason != null && CANDIDATE_REFUSALS.contains(shownReason);
+        boolean refusalWithheld = shown.withheld() && CandidateRefusal.isWireValue(shownReason);
         var reason = refusalWithheld ? null : shownReason;
         var report = shown.report() == null ? null : json.readValue(shown.report(), TrialReport.class);
         var candidate = report == null || report.candidates().isEmpty()
@@ -204,7 +195,8 @@ public class PracticeTrialService {
      * refused answer, or one that a refused result rests on, must never read as a claim about the work.
      */
     private static TrialDTO withTeamRule(TrialDTO trial, boolean teamWork, boolean mayRead) {
-        boolean refused = trial.withheldReason() != null && CANDIDATE_REFUSALS.contains(trial.withheldReason());
+        // A candidate refusal is the only withheld reason that a team trial treats as a result.
+        boolean refused = CandidateRefusal.isWireValue(trial.withheldReason());
         boolean hasResult = trial.outcome() != null || refused || trial.outcomeRemoved();
         boolean answered = trial.outcome() != null && !refused;
         if (mayRead || !teamWork || !hasResult) return answered ? trial : withoutAnswers(trial);

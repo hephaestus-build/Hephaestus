@@ -286,6 +286,10 @@ public class ReviewAssignmentStoreService
             member.setStagedAttempt(null);
             payloads.write(workspaceId, id.reviewId(), id.practiceId(), id.itemId(), null);
         }
-        if (review.getKind() == ReviewKind.ITEM) assignment.withhold(reason);
+        // The rule of ReviewClosure.closeMembers: a refused candidate was still produced, so its practice is done.
+        if (review.getKind() == ReviewKind.ITEM) {
+            if (member.producedCandidate()) assignment.finish();
+            else assignment.withhold(reason);
+        }
     }
 }
