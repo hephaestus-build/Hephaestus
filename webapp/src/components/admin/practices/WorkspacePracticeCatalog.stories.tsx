@@ -218,6 +218,24 @@ export const Populated = meta.story({
 	},
 });
 
+/** A group's icon and color save as chosen: the arrows move through the grid and save nothing. */
+export const ArrowsInTheColorGridSaveNothing = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: `Edit the icon and color for ${longNamedGroup.name}` }),
+		);
+		const colors = within(await screen.findByRole("group", { name: "Color" }));
+		colors.getByRole("button", { name: "Red" }).focus();
+		await userEvent.keyboard("{ArrowRight}{ArrowDown}{ArrowRight}");
+		await expect(colors.getByRole("button", { name: "Sky" })).toHaveFocus();
+		await expect(args.onSetGroupVisual).not.toHaveBeenCalled();
+
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onSetGroupVisual).toHaveBeenCalledOnce();
+		await expect(args.onSetGroupVisual).toHaveBeenCalledWith(longNamedGroup.slug, { color: "sky" });
+	},
+});
+
 /** Each group header is one button, so its provenance badge has to be plain text inside it. */
 export const WithCatalogProvenance = meta.story({
 	args: {

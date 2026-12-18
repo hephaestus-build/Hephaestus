@@ -3,7 +3,6 @@
 	"src/components/admin/instance-llm/AdminLlmConnectionsTable.tsx": { "aria": 1 },
 	"src/components/admin/integrations/outline/AddCollectionDialog.tsx": { "aria": 1 },
 	"src/components/admin/onboarding/WorkspaceOnboardingSettingsPage.tsx": { "focus": 1 },
-	"src/components/admin/practice-editor/GroupVisualPicker.tsx": { "keydown": 1 },
 	"src/components/admin/practice-editor/PracticeDefinitionForm.tsx": { "focus": 1 },
 	"src/components/admin/practice-editor/PracticeReviewedByEditor.tsx": { "focus": 2 },
 	"src/components/admin/practice-editor/SortableCatalogTree.tsx": { "focus": 1 },

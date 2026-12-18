@@ -217,10 +217,6 @@ export function iconLabel(name: string): string {
 	return humanizeToken(name);
 }
 
-export function iconSearchText(name: string): string {
-	return iconLabel(name).toLowerCase();
-}
-
 function resolveIcon(name?: string | null): LucideIcon | undefined {
 	return hasText(name) ? ICON_COMPONENTS[name] : undefined;
 }
