@@ -21,9 +21,9 @@ import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceReviewRepositories;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiReadiness;
+import de.tum.cit.aet.hephaestus.workspace.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceAiAvailability;
 import java.time.Instant;
 import java.util.HashMap;
@@ -71,7 +71,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     private ConnectionService connections;
 
     @Mock
-    private WorkspaceReviewRepositories reviewRepositories;
+    private ReviewRepositoryScope reviewRepositories;
 
     private static final Instant NOW = Instant.parse("2026-09-01T12:00:00Z");
     private final Map<Long, Account> savedChoices = new HashMap<>();
