@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceElevationAudit;
 import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
+import de.tum.cit.aet.hephaestus.core.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
@@ -157,21 +158,34 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
 
     private MockHttpServletResponse refused(String path) throws Exception {
         var response = new MockHttpServletResponse();
+        String requestId = "0123456789abcdef0123456789abcdef";
+        response.setHeader("X-Request-Id", requestId);
 
         filter.doFilter(get(path), response, chain);
 
-        var unknownTeam =
-                new TeamSubmissionRefusedException(TeamSubmissionRefusedException.Reason.UNAVAILABLE).getBody();
-        var body = JsonMapper.builder().build().readTree(response.getContentAsString());
+        var mapper = JsonMapper.builder().build();
+        var body = mapper.readTree(response.getContentAsString());
         assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(body.path("title").asString()).isEqualTo(unknownTeam.getTitle());
-        assertThat(body.path("detail").asString()).isEqualTo(unknownTeam.getDetail());
-        // A type that the body does not carry reads back as an empty string.
-        assertThat(body.path("type").asString())
-                .isEqualTo(
-                        unknownTeam.getType() == null
-                                ? ""
-                                : unknownTeam.getType().toString());
+        assertThat(response.getContentType()).isEqualTo("application/problem+json");
+        assertThat(response.getHeader("X-Request-Id")).isEqualTo(requestId);
+        // A filter names the request but supplies no instance URI.
+        assertThat(body).isEqualTo(mapper.readTree("""
+            {
+              "type": "https://docs.hephaestus.build/contributor/api-error-handling#unknown-team",
+              "title": "Not Found",
+              "status": 404,
+              "detail": "This team project does not exist.",
+              "reason": "UNAVAILABLE",
+              "requestId": "0123456789abcdef0123456789abcdef"
+            }
+            """));
+
+        var submission = new MockHttpServletResponse();
+        submission.setHeader("X-Request-Id", requestId);
+        ProblemResponse.write(
+                submission,
+                new TeamSubmissionRefusedException(TeamSubmissionRefusedException.Reason.UNAVAILABLE).getBody());
+        assertThat(body).isEqualTo(mapper.readTree(submission.getContentAsString()));
         return response;
     }
 

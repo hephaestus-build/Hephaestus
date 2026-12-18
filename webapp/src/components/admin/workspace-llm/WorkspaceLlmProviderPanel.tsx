@@ -336,6 +336,7 @@ function ProviderSection({
 			)}
 			<WorkspaceLlmModelsTable
 				providerName={connection.displayName}
+				apiProtocol={connection.apiProtocol}
 				models={models}
 				mutatingIds={writingModelIds}
 				onEdit={onEditModel}

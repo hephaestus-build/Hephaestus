@@ -342,6 +342,17 @@ An error line can still quote a value in its `DETAIL`, for example the key of a 
 The chart does not expose values for these logging settings.
 The log collector of the chart does not read the PostgreSQL container.
 
+## Model tool choice events
+
+These records come from the [tool-choice tests](./ai-providers.mdx#test-model-tool-choice) that run after a key change or at start, and from the gauge of the review models.
+A record never holds the provider's answer or a key.
+
+| `event.name` | Emitted when | Fields |
+| --- | --- | --- |
+| `llm.model.tool_choice_test.not_finished` | A test did not finish, so the model keeps its earlier result. It is a warning | `error.type` (`PROBE_UNAVAILABLE`, `BUDGET`, `AUTH`, `TIMEOUT`, `PROVIDER_ERROR`, `NO_CALL`, or the class of an unexpected exception), `trigger` (`start` or `connection_key`) |
+| `llm.model.tool_choice_test.skipped` | At start, the server sends no test for a model. Its workspace is paused or reached its budget, or the model or its connection can no longer be used. It is information | `reason` (`workspace_paused`, `budget`, `ai_choice` for a model or connection that can no longer be used, or another refusal of the model proxy in lower case) |
+| `llm.review_models.tool_choice_gauge_failed` | A read of `llm_review_models_unforced_tool_choice` failed. The gauge keeps its last values. It is a warning | `error.type` |
+
 ## Review drain deadline
 
 `agent.review.drain.expired` means the server reached its configured shutdown bound with leased reviews.
