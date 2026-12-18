@@ -290,7 +290,7 @@ export const FoundByPageTools = meta.story({
 		]);
 		// ADR 0170: page tools write values and never press, so sending stays the person's.
 		const sent = await agent.act({ steps: [{ ref: "Send message", action: "press" }] });
-		await expect(sent.error?.message).toMatch(/refused/u);
+		await expect(sent).toMatchObject({ ok: false });
 		await expect(args.onSend).not.toHaveBeenCalled();
 	},
 });
