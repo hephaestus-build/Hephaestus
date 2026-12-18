@@ -62,6 +62,16 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 7. **Back to selection** shows the new selection and stops checking for updates. After a restart, choose the team and the item.
    **Show latest feedback** opens the newest review of that item.
 
+### Come back to the feedback
+
+After Hephaestus starts a review of a section, a frame or a table, that item carries the **Hephaestus feedback** button.
+Everyone who selects it sees the button in Figma's relaunch bar, which is the same for every person.
+Choose it to open the plugin on that selection.
+On the device that asked for the review, the panel also opens the latest feedback of that work.
+On any other device, choose your team and the work, and then **Show latest feedback**.
+The button holds only a command name, so the file holds no team, review or feedback.
+Figma lets a person remove a relaunch button from the item. The plugin has no control of its own for that.
+
 If the work is stored but the review request fails, **Try again** repeats only the review request.
 After a lost reply, choose **Get feedback** again. The plugin keeps one request key for the same selection, team and item, so Hephaestus stores one version. The key also stays when you have to reconnect in between.
 A new key starts after a success, and after any change of selection, team or item.
@@ -86,7 +96,10 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
 - The manifest asks for `dynamic-page` document access, under which Figma refuses its synchronous document APIs.
   Oxlint refuses the deprecated methods, and `src/dynamic-page.test.ts` refuses the properties that become read-only or write-only.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
-- The only thing the plugin writes into a file is the **Review with Hephaestus** relaunch button, on an instructor's act.
+- The only thing the plugin writes into a file is the **Hephaestus feedback** relaunch button, on the item that a review was for.
+  It holds the command name and an empty description: no team, token, review or feedback text, which everyone on the board can read.
+  Figma's client storage on the device that asked for the review keeps which work the item belongs to.
+  A node that cannot hold the button, or a refusal by Figma, leaves the review as it is.
 
 ## Generated client
 

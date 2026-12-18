@@ -28,24 +28,22 @@ export function inspectNode(node: CapabilityNode): NodeInspection {
 	};
 }
 
-/**
- * `WRITTEN`: the node now holds the command, or no longer holds it. `UNSUPPORTED`: the node has no such method.
- * `REFUSED`: Figma refused the write. The last two tell the member to use Actions instead.
- */
-export type RelaunchWrite = "WRITTEN" | "UNSUPPORTED" | "REFUSED";
+/** The one relaunch command that the plugin gives a node. Its button is named in `manifest.json`. */
+export const RELAUNCH_COMMAND = "review";
 
 /**
- * Adds or removes the one relaunch command, **Review with Hephaestus**, on an instructor's act. The node holds only
- * the command name: no description, team, token or review.
+ * Gives the node the relaunch button of the plugin. The node holds only the command name: no description, team, token
+ * or review, because everyone who can see the board can read it. It answers whether the node now holds the button. A
+ * node without the method, or a refusal by Figma, leaves the review as it is.
  */
-export function setReviewRelaunch(node: CapabilityNode, enabled: boolean): RelaunchWrite {
+export function addReviewRelaunch(node: CapabilityNode): boolean {
 	if (typeof node.setRelaunchData !== "function") {
-		return "UNSUPPORTED";
+		return false;
 	}
 	try {
-		node.setRelaunchData(enabled ? { review: "" } : {});
-		return "WRITTEN";
+		node.setRelaunchData({ [RELAUNCH_COMMAND]: "" });
+		return true;
 	} catch {
-		return "REFUSED";
+		return false;
 	}
 }

@@ -1,6 +1,12 @@
-import type { RelaunchWrite } from "./node-capabilities.ts";
 import type { PreviewDocuments } from "./previewer.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
+
+/** Where the feedback of a reviewed node lives. It stays on the device of the member who asked for the review. */
+export interface FeedbackLink {
+	workspaceSlug: string;
+	teamId: string;
+	itemId: number;
+}
 
 export type ShowResult = "shown" | "partial" | "missing" | "failed" | "cancelled";
 
@@ -8,10 +14,10 @@ export type ShowResult = "shown" | "partial" | "missing" | "failed" | "cancelled
 export type MainMessage =
 	| { type: "shown"; id: number; result: ShowResult }
 	| { type: "selection"; summary: SelectionSummary }
-	| { type: "relaunch"; result: RelaunchWrite | "NOT_ONE_TAGGABLE_NODE" }
+	| { type: "feedback"; link: FeedbackLink }
 	| {
 			type: "preview";
-			result: ({ kind: "DOCUMENT" } & PreviewDocuments) | { kind: "NOT_FIGJAM" };
+			result: ({ kind: "DOCUMENT"; root?: string } & PreviewDocuments) | { kind: "NOT_FIGJAM" };
 	  };
 
 export const DEFAULT_SIZE = { width: 400, height: 520 };
@@ -37,7 +43,7 @@ export function panelSize(value: unknown) {
 
 export type UiMessage =
 	| { type: "show"; id: number; nodes: string[] }
-	| { type: "relaunch"; enabled: boolean }
+	| ({ type: "reviewed"; node: string } & FeedbackLink)
 	| PreviewRequest
 	| ({ type: "resize"; save: boolean } & typeof DEFAULT_SIZE);
 
@@ -97,6 +103,25 @@ function parsePreview(value: object): PreviewRequest | undefined {
 		: { type: "preview", excluded: ids, headers };
 }
 
+/** The link is read back from client storage too, so the same check guards both. */
+export function parseLink(value: unknown): FeedbackLink | undefined {
+	if (
+		typeof value !== "object" ||
+		value === null ||
+		!("workspaceSlug" in value && "teamId" in value && "itemId" in value)
+	) {
+		return undefined;
+	}
+	const { workspaceSlug, teamId, itemId } = value;
+	return isId(workspaceSlug) &&
+		isId(teamId) &&
+		typeof itemId === "number" &&
+		Number.isSafeInteger(itemId) &&
+		itemId > 0
+		? { workspaceSlug, teamId, itemId }
+		: undefined;
+}
+
 function parseShow(id: unknown, nodes: unknown): UiMessage | undefined {
 	if (
 		typeof id !== "number" ||
@@ -130,13 +155,9 @@ export function parseUiMessage(value: unknown): UiMessage | undefined {
 		const size = panelSize(value);
 		return size && { type: "resize", ...size, save: value.save };
 	}
-	if (
-		value.type === "relaunch" &&
-		"enabled" in value &&
-		typeof value.enabled === "boolean" &&
-		keys === 2
-	) {
-		return { type: "relaunch", enabled: value.enabled };
+	if (value.type === "reviewed" && keys === 5 && "node" in value && isId(value.node)) {
+		const link = parseLink(value);
+		return link && { type: "reviewed", node: value.node, ...link };
 	}
 	return undefined;
 }

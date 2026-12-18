@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { panelSize, parseUiMessage } from "./messages.ts";
+import { panelSize, parseLink, parseUiMessage } from "./messages.ts";
 
 await test("show in file accepts only a bounded, nonempty list of node ids", () => {
 	const request = { type: "show", id: 1, nodes: ["1:2", "1:3"] };
@@ -33,11 +33,35 @@ await test("panel size is bounded for both drag requests and stored sizes", () =
 	assert.equal(parseUiMessage({ ...resize, team: "extra" }), undefined);
 });
 
-await test("parseUiMessage: accepts exactly a relaunch request", () => {
-	assert.deepStrictEqual(parseUiMessage({ type: "relaunch", enabled: true }), {
-		type: "relaunch",
-		enabled: true,
-	});
+await test("parseUiMessage: accepts exactly a reviewed report with the team and the item", () => {
+	const reviewed = {
+		type: "reviewed",
+		node: "1:2",
+		workspaceSlug: "demo",
+		teamId: "t1",
+		itemId: 7,
+	};
+	assert.deepStrictEqual(parseUiMessage(reviewed), reviewed);
+	for (const bad of [
+		{ ...reviewed, itemId: 0 },
+		{ ...reviewed, itemId: 1.5 },
+		{ ...reviewed, itemId: "7" },
+		{ ...reviewed, teamId: "" },
+		{ ...reviewed, workspaceSlug: "x".repeat(129) },
+		{ ...reviewed, node: "" },
+		{ ...reviewed, extra: true },
+		{ type: "reviewed", node: "1:2", workspaceSlug: "demo", teamId: "t1" },
+	]) {
+		assert.equal(parseUiMessage(bad), undefined);
+	}
+});
+
+await test("parseLink: reads back what the panel stored, and nothing else", () => {
+	const link = { workspaceSlug: "demo", teamId: "t1", itemId: 7 };
+	assert.deepStrictEqual(parseLink(link), link);
+	assert.equal(parseLink({ ...link, itemId: -1 }), undefined);
+	assert.equal(parseLink("demo"), undefined);
+	assert.equal(parseLink(null), undefined);
 });
 
 await test("parseUiMessage: accepts exactly a preview request with the member's choices", () => {
@@ -58,10 +82,8 @@ await test("parseUiMessage: ignores anything else, including an extra field", ()
 	for (const value of [
 		undefined,
 		null,
-		"relaunch",
-		{ type: "relaunch" },
-		{ type: "relaunch", enabled: "yes" },
-		{ type: "relaunch", enabled: true, teamId: "t1" },
+		"reviewed",
+		{ type: "relaunch", enabled: true },
 		{ type: "capture" },
 		{ type: "preview" },
 		{ type: "preview", excluded: ["1:1"] },

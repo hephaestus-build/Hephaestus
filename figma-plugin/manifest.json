@@ -6,7 +6,7 @@
 	"main": "code.js",
 	"ui": "ui.html",
 	"documentAccess": "dynamic-page",
-	"relaunchButtons": [{ "command": "review", "name": "Review with Hephaestus" }],
+	"relaunchButtons": [{ "command": "review", "name": "Hephaestus feedback" }],
 	"networkAccess": {
 		"allowedDomains": ["https://hephaestus.build"],
 		"reasoning": "The plugin connects to your Hephaestus account. When you choose Get feedback, it sends the selection you previewed to your team and reads the team's feedback."
