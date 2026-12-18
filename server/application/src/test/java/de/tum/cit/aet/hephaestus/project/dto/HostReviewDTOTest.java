@@ -137,14 +137,13 @@ class HostReviewDTOTest {
     @CsvSource(
             delimiter = '|',
             value = {
-                "QUEUED|false|Hephaestus has not started this review yet."
+                "QUEUED|false|Hephaestus is waiting to review this version."
                         + " Its observations appear here once it records them.",
                 "RUNNING|false|Hephaestus is still reviewing this version."
                         + " Its observations appear here once it records them.",
-                "COMPLETE|true|This review checked no practice, so it has no observations."
+                "COMPLETE|true|This review has no observations to show. That says nothing about your work.",
+                "PARTIAL|true|Hephaestus did not finish this review, or it held back what it found."
                         + " That says nothing about your work.",
-                "PARTIAL|true|Hephaestus held back what it found or did not finish checking,"
-                        + " so this review shows no observations. That says nothing about your work.",
                 "FAILED|true|This review failed before it recorded an observation. That says nothing about your work.",
                 "CANCELLED|true|This review was cancelled before it recorded an observation."
                         + " That says nothing about your work."

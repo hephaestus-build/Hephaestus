@@ -676,7 +676,7 @@ await test("a review without observations shows the server's reason for each sta
 	// The server's texts for a review that is running, checked no practice, failed and was cancelled.
 	const reasons = [
 		RUNNING,
-		"Hephaestus held back what it found or did not finish checking, so this review shows no observations. That says nothing about your work.",
+		"Hephaestus did not finish this review, or it held back what it found. That says nothing about your work.",
 		"This review failed before it recorded an observation. That says nothing about your work.",
 		"This review was cancelled before it recorded an observation. That says nothing about your work.",
 	];
@@ -700,6 +700,7 @@ await test("a review without observations shows the server's reason for each sta
 	await h.flow.submit();
 	assert.deepEqual(h.flow.view().result.slice(3), []);
 });
+
 await test("badge tones use the host codes and keep the server's words for unknown codes", () => {
 	const badges = textElements(
 		[

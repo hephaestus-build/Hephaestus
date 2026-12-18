@@ -33,7 +33,7 @@ const unobserved = {
 	],
 	heldBack: [
 		"Review partly complete",
-		"Hephaestus held back what it found or did not finish checking, so this review shows no observations. That says nothing about your work.",
+		"Hephaestus did not finish this review, or it held back what it found. That says nothing about your work.",
 	],
 	failed: [
 		"Review failed",
@@ -277,7 +277,9 @@ export const ReviewHeldBack = meta.story({
 			return element;
 		});
 		await expect(result).toBeVisible();
-		await expect(result).toHaveTextContent("held back what it found");
+		await expect(result).toHaveTextContent(
+			"did not finish this review, or it held back what it found",
+		);
 		await expect(result).not.toHaveTextContent("no observations yet");
 		await expect(result.ownerDocument.getElementById("review-check")).not.toBeVisible();
 	},

@@ -26763,6 +26763,10 @@ components:
       properties:
         audienceText:
           type: string
+        closed:
+          type: boolean
+          description: "True once the review has closed. A closed review does not\
+            \ reopen, so a host stops reading it again."
         evidenceAvailable:
           type: boolean
           description: "False once the reviewed version has ended: the review shows\
@@ -26799,6 +26803,7 @@ components:
           format: uuid
       required:
       - audienceText
+      - closed
       - evidenceAvailable
       - itemId
       - observations

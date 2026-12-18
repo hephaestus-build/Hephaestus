@@ -1832,6 +1832,7 @@ await test("a review request and a review read check what the server answers", a
 		itemId: 7,
 		sequence: 2,
 		statusText: "Ready",
+		closed: true,
 		audienceText: "Your team",
 		evidenceAvailable: true,
 		observations: [observation],
@@ -1842,22 +1843,23 @@ await test("a review request and a review read check what the server answers", a
 		review,
 		{ ...review, observations: [{ ...observation, outcome: 1 }] },
 		{ ...review, observations: [{ ...observation, problems: [{ ...issue, severity: false }] }] },
+		{ ...review, closed: undefined },
+		{ ...review, observationsText: 7 },
 	];
 	const { session, pair, requests } = harness(() => Response.json(answers.shift()));
 	await pair();
 	assert.deepEqual(await session.requestReview(team, versionId), { ok: true, value: { reviewId } });
 	await assert.rejects(session.requestReview(team, versionId), /expected response/u);
 	assert.deepEqual(await session.readReview(team, reviewId), { ok: true, value: review });
-	await assert.rejects(session.readReview(team, reviewId), /expected response/u);
-	await assert.rejects(session.readReview(team, reviewId), /expected response/u);
+	for (let rejected = 0; rejected < 4; rejected += 1) {
+		await assert.rejects(session.readReview(team, reviewId), /expected response/u);
+	}
 	assert.deepEqual(
 		requests.map(({ path }) => path),
 		[
 			`${teamPath}/reviews`,
 			`${teamPath}/reviews`,
-			`${teamPath}/reviews/${reviewId}`,
-			`${teamPath}/reviews/${reviewId}`,
-			`${teamPath}/reviews/${reviewId}`,
+			...Array.from({ length: 5 }, () => `${teamPath}/reviews/${reviewId}`),
 		],
 	);
 });

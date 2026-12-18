@@ -66,6 +66,10 @@ export type HostPairing = {
 export type HostReview = {
 	audienceText: string;
 	/**
+	 * True once the review has closed. A closed review does not reopen, so a host stops reading it again.
+	 */
+	closed: boolean;
+	/**
 	 * False once the reviewed version has ended: the review shows no observation.
 	 */
 	evidenceAvailable: boolean;

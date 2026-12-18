@@ -326,7 +326,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         "Only current members of your team can see this review’s observations.",
                         true,
                         null,
-                        "Hephaestus has not started this review yet."
+                        "Hephaestus is waiting to review this version."
                                 + " Its observations appear here once it records them.",
                         List.of()));
     }

@@ -6146,6 +6146,11 @@ export const HostReviewSchema = {
 		audienceText: {
 			type: "string",
 		},
+		closed: {
+			type: "boolean",
+			description:
+				"True once the review has closed. A closed review does not reopen, so a host stops reading it again.",
+		},
 		evidenceAvailable: {
 			type: "boolean",
 			description: "False once the reviewed version has ended: the review shows no observation.",
@@ -6190,6 +6195,7 @@ export const HostReviewSchema = {
 	},
 	required: [
 		"audienceText",
+		"closed",
 		"evidenceAvailable",
 		"itemId",
 		"observations",
