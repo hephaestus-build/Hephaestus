@@ -1,73 +1,63 @@
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useShortcut } from "@ui-sdk/react/shortcuts";
+import { useRef } from "react";
 
 import { useCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 import type { Command } from "@/lib/commands/command-list";
-import {
-	isComposing,
-	isInModalDialog,
-	isKeyForFocusedControl,
-	isPlainKeyShortcut,
-	matchesPress,
-} from "@/lib/keyboard-shortcuts";
+import { isPlainKeyShortcut, matchesPress } from "@/lib/keyboard-shortcuts";
 
 /** How long the second key of a sequence such as G then P may wait for the first. */
 const SEQUENCE_WINDOW_MS = 1500;
 
 /**
- * Runs the commands whose shortcut has no modifier: `?`, and G then a page's letter. A key that a
- * field, a combobox, a menu or an open dialog takes is theirs, and so is a key that an input method
- * composes. A modal dialog also holds a key pressed on the body, as after a press outside it.
- * Any other key between G and the letter cancels the sequence. None of them runs while the person has
- * turned the character key shortcuts off.
+ * Runs the commands whose shortcut has no modifier, `?` and G then a page's letter, unless the person
+ * has turned the character key shortcuts off.
  */
 export function usePlainKeyShortcuts(
 	commands: readonly Command[],
 	run: (command: Command) => void,
 ) {
-	const pending = useRef<{ keys: string; at: number } | undefined>(undefined);
 	const on = useCharacterKeyShortcutsOn();
-
-	const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-		const first = pending.current;
-		pending.current = undefined;
-		if (
-			!on ||
-			event.defaultPrevented ||
-			event.repeat ||
-			isComposing(event) ||
-			isKeyForFocusedControl(event) ||
-			isInModalDialog(event)
-		) {
-			return;
-		}
-		const plain = commands.flatMap((command) =>
-			command.shortcut && isPlainKeyShortcut(command.shortcut)
-				? [{ command, keys: command.shortcut.keys }]
-				: [],
-		);
-		const found =
-			(first !== undefined && event.timeStamp - first.at < SEQUENCE_WINDOW_MS
-				? plain.find(
-						({ keys: [start, then] }) =>
-							start === first.keys && then !== undefined && matchesPress(event, then),
-					)
-				: undefined) ??
-			plain.find(({ keys: [only, then] }) => then === undefined && matchesPress(event, only));
+	const started = useRef<{ key: string; at: number } | undefined>(undefined);
+	const plain = commands.flatMap((command) =>
+		command.shortcut && isPlainKeyShortcut(command.shortcut)
+			? [{ command, keys: command.shortcut.keys }]
+			: [],
+	);
+	const presses = plain.flatMap(({ command, keys: [key, second] }) =>
+		second === undefined ? [{ command, key }] : [],
+	);
+	const sequences = plain.flatMap(({ command, keys: [first, second] }) =>
+		second === undefined ? [] : [{ command, first, second }],
+	);
+	// The registry has no sequences, so the second keys register on their own and wait for the first.
+	const registered = (keys: readonly string[]) =>
+		on && keys.length > 0 ? [...new Set(keys)].join(" ") : null;
+	const finish = (found: { command: Command } | undefined) => {
+		started.current = undefined;
 		if (found) {
-			event.preventDefault();
 			run(found.command);
-			return;
 		}
-		const start = plain.find(
-			({ keys: [key, then] }) => then !== undefined && matchesPress(event, key),
-		);
-		if (start) {
-			pending.current = { keys: start.keys[0], at: event.timeStamp };
-		}
-	});
+	};
 
-	useEffect(() => {
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	}, []);
+	useShortcut(registered(presses.map(({ key }) => key)), (event) =>
+		finish(presses.find(({ key }) => matchesPress(event, key))),
+	);
+	useShortcut(registered(sequences.map(({ first }) => first)), (event) => {
+		const sequence = sequences.find(({ first }) => matchesPress(event, first));
+		started.current = sequence && { key: sequence.first, at: performance.now() };
+	});
+	useShortcut(
+		registered(sequences.map(({ second }) => second)),
+		(event) =>
+			finish(
+				sequences.find(
+					({ first, second }) => first === started.current?.key && matchesPress(event, second),
+				),
+			),
+		{
+			when: () =>
+				started.current !== undefined &&
+				performance.now() - started.current.at < SEQUENCE_WINDOW_MS,
+		},
+	);
 }

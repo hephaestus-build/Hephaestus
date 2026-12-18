@@ -7,10 +7,6 @@ export const APPLE = /Mac|iPhone|iPad|iPod/u.test(navigator.userAgent);
  * A keyboard shortcut, declared once. Its key caps, its `aria-keyshortcuts` value and its match all
  * derive from `keys`, so no key is spelled twice. The keys use UI SDK's notation: `mod` is Command on
  * Apple platforms and Control elsewhere.
- *
- * The app listens with its own `keydown` listeners, not UI SDK's `shortcuts` registry: the registry's
- * typing check lets a plain letter, such as G then a letter or `?`, through in a combobox or an open
- * menu. Using the registry only for the keys with a modifier would give one job two mechanisms.
  */
 export interface KeyboardShortcut {
 	/** One press, such as `["mod+k"]`, or two presses in a row, such as `["g", "p"]`. */
@@ -104,19 +100,6 @@ export function isShortcut(
 		second === undefined &&
 		!isComposing(event) &&
 		matchesPress(event, keys, { eitherCommandKey: shortcut.eitherCommandKey, apple })
-	);
-}
-
-/**
- * Whether a key without Command, Control or Option belongs to the focused control, so a shortcut must
- * leave it alone: typing, a combobox, an open menu or list, or a dialog that is open over the page.
- */
-export function isKeyForFocusedControl(event: KeyboardEvent): boolean {
-	return (
-		event.target instanceof Element &&
-		event.target.closest(
-			'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="menubar"], [role="dialog"], [role="alertdialog"]',
-		) !== null
 	);
 }
 
