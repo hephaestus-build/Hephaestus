@@ -37,6 +37,8 @@ mentor.agent.conversation.host.TurnSandboxRunKind -> aimodels.agent.usage.ModelC
 mentor.agent.conversation.host.TurnSituation -> aimodels.agent.catalog.LlmModelResolver$ConnectionRef
 mentor.agent.conversation.host.TurnSituation -> aimodels.agent.config.MemberAiRoutingAdapter
 mentor.agent.conversation.host.TurnSituation -> aimodels.agent.usage.UsageFundingSource
+mentor.agent.conversation.host.TurnSituation -> connections.integration.core.spi.IdentityProviderLookup
+mentor.agent.conversation.host.TurnSituation -> connections.integration.core.spi.IdentityProviderLookup$Provider
 mentor.agent.conversation.turn.ConversationAdmission -> aimodels.agent.catalog.ModelBindingSource
 mentor.agent.conversation.turn.ConversationAdmission -> aimodels.agent.config.MemberAiRoutingAdapter
 mentor.agent.conversation.turn.ConversationAdmission -> aimodels.agent.config.ModelPurpose
