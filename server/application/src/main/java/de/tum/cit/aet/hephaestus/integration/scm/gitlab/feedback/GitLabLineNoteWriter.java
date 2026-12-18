@@ -298,8 +298,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 return publication.attempted();
             egressGuard.requireDeliveryAllowed("gitlab.submit-feedback-package");
             if (!fence.beforeNotify()) {
-                // A top-level summary alone has no draft for the provider to discard.
-                if (staging.markers().isEmpty())
+                // A top-level summary alone has no draft for the provider to discard. Staging keeps the summary's
+                // marker for a command even without its thread, so readback can delete a stranded reply draft.
+                if (expected.isEmpty())
                     return notSent(target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
                 return discarded(target, staging, publication, Level.INFO);
             }

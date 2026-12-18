@@ -455,6 +455,14 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     }
 
     @Test
+    void shouldReportTheFenceRefusalWhenTheSummaryOfAMissingCommandHasNoDraftToDiscard() {
+        var summaryOnly = new OnWorkPackage(publication().summary(), List.of());
+        assertThat(writer.postPackage(COMMAND, summaryOnly, (ids, done) -> !ids.isEmpty()))
+                .isEqualTo(summaryOnly.notSent(CopyNotSentReason.FENCE_REFUSED));
+        assertThat(provider.posts()).isEmpty();
+    }
+
+    @Test
     void shouldDeleteItsDraftsSoTheNextPackageDeliversWhenTheFenceIsRevokedAfterCreatingThem() {
         var refused = writer.postPackage(TARGET, publication(), (ids, done) -> provider.pendingDrafts() < 2);
         assertThat(refused.receipts()).hasSize(3).noneMatch(CopyReceipt::unconfirmed);
