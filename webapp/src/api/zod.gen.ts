@@ -1738,6 +1738,7 @@ export const zHostReview = z.object({
 	evidenceText: z.string().optional(),
 	itemId: z.int(),
 	observations: z.array(zHostReviewObservation),
+	observationsText: z.string().optional(),
 	reviewId: z.uuid(),
 	sequence: z
 		.int()

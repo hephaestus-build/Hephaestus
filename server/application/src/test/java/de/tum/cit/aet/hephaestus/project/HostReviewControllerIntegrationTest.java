@@ -302,7 +302,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldReadTheQueuedReviewOfTheTeamWithNoObservationAndNoEvidenceText() {
+    void shouldReadTheQueuedReviewOfTheTeamAndSayWhyItHasNoObservationYet() {
         offer();
         var version = submit();
         var started = started(version.versionId());
@@ -325,6 +325,8 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         "Only current members of your team can see this review’s observations.",
                         true,
                         null,
+                        "Hephaestus has not started this review yet."
+                                + " Its observations appear here once it records them.",
                         List.of()));
     }
 
@@ -348,6 +350,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         "Only current members of your team can see this review’s observations.",
                         false,
                         "Evidence no longer available",
+                        null,
                         List.of()));
     }
 
@@ -470,6 +473,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         "Review complete",
                         "Only current members of your team can see this review’s observations.",
                         true,
+                        null,
                         null,
                         List.of(new HostReviewObservationDTO(
                                 result,

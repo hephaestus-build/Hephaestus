@@ -170,8 +170,9 @@ function resultLines(
 		}
 		return lines;
 	}
-	if (review.observations.length === 0) {
-		lines.push({ tag: "p", text: "This review has no observations yet." });
+	// Only the server knows why a review shows no observation: still running, withheld, failed or cancelled.
+	if (review.observations.length === 0 && review.observationsText !== undefined) {
+		lines.push({ tag: "p", text: review.observationsText });
 	}
 	for (const observation of review.observations) {
 		lines.push(

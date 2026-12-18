@@ -574,8 +574,14 @@ await test("show in file selects a cited table once and ignores other versions a
 	);
 });
 
+const RUNNING =
+	"Hephaestus is still reviewing this version. Its observations appear here once it records them.";
+
 await test("the result shows the server's texts and says when there is nothing to show", async () => {
 	const h = setup();
+	h.session.readReview.mock.mockImplementation(async () =>
+		ok({ ...review, observationsText: RUNNING }),
+	);
 	await ready(h);
 	await h.flow.submit();
 	let lines = h.flow.view().result.map(({ text }) => text);
@@ -583,7 +589,7 @@ await test("the result shows the server's texts and says when there is nothing t
 		"Review of Retro board, version 4",
 		"Review is running",
 		"Only the current members of Studio can read this.",
-		"This review has no observations yet.",
+		RUNNING,
 	]);
 	assert.ok(!lines.some((line) => /no problems/iu.test(line)));
 
@@ -665,6 +671,34 @@ await test("the result shows the server's texts and says when there is nothing t
 	assert.deepEqual(lines.slice(3), ["The work ended and its evidence is gone."]);
 });
 
+await test("a review without observations shows the server's reason for each status, and no claim of its own", async () => {
+	// The server's texts for a review that is running, checked no practice, failed and was cancelled.
+	const reasons = [
+		RUNNING,
+		"Hephaestus held back what it found or did not finish checking, so this review shows no observations. That says nothing about your work.",
+		"This review failed before it recorded an observation. That says nothing about your work.",
+		"This review was cancelled before it recorded an observation. That says nothing about your work.",
+	];
+	for (const observationsText of reasons) {
+		const h = setup();
+		h.session.readReview.mock.mockImplementation(async () => ok({ ...review, observationsText }));
+		await ready(h);
+		await h.flow.submit();
+		assert.deepEqual(
+			h.flow
+				.view()
+				.result.slice(3)
+				.map(({ text }) => text),
+			[observationsText],
+		);
+	}
+
+	// A server that sends no reason gets no sentence: the panel never says on its own that the review found nothing.
+	const h = setup();
+	await ready(h);
+	await h.flow.submit();
+	assert.deepEqual(h.flow.view().result.slice(3), []);
+});
 await test("badge tones use the host codes and keep the server's words for unknown codes", () => {
 	const badges = textElements(
 		[

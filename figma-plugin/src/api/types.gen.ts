@@ -78,6 +78,10 @@ export type HostReview = {
 	 */
 	itemId: number;
 	observations: Array<HostReviewObservation>;
+	/**
+	 * What a host shows in place of the observations when the review shows none while its evidence is available: why it has none, by its status. It never says that the work was checked and nothing was found. Absent when the review shows observations, or when evidenceText applies.
+	 */
+	observationsText?: string;
 	reviewId: string;
 	/**
 	 * The number of the reviewed version in its item

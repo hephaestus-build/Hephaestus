@@ -15,7 +15,53 @@ import template from "../../../../figma-plugin/src/ui.html?raw";
 
 const meta = preview.meta({ parameters: { layout: "centered" } });
 
-type State = "connect" | "ready" | "empty" | "waiting" | "error" | "feedback" | "badges";
+type State =
+	| "connect"
+	| "ready"
+	| "empty"
+	| "waiting"
+	| "error"
+	| "feedback"
+	| "badges"
+	| keyof typeof unobserved;
+
+/** A review that shows no observation, with the status and the reason that the server sends for it. */
+const unobserved = {
+	running: [
+		"Review running",
+		"Hephaestus is still reviewing this version. Its observations appear here once it records them.",
+	],
+	heldBack: [
+		"Review partly complete",
+		"Hephaestus held back what it found or did not finish checking, so this review shows no observations. That says nothing about your work.",
+	],
+	failed: [
+		"Review failed",
+		"This review failed before it recorded an observation. That says nothing about your work.",
+	],
+} as const;
+
+function isUnobserved(state: State): state is keyof typeof unobserved {
+	return state in unobserved;
+}
+
+/** The sample lines of a state other than feedback: the badges, or a review without observations. */
+function sampleLines(state: State) {
+	if (state === "badges") {
+		return [...badges];
+	}
+	return isUnobserved(state) ? [...unobservedLines(state)] : [];
+}
+
+function unobservedLines(state: keyof typeof unobserved) {
+	const [status, reason] = unobserved[state];
+	return [
+		{ tag: "h2", text: "Review of Bike share, version 2" },
+		{ tag: "p", text: status },
+		{ tag: "p", text: "Only current members of your team can see this review’s observations." },
+		{ tag: "p", text: reason },
+	] as const;
+}
 
 const badges = [
 	{ tag: "h3", text: "Outcome" },
@@ -80,13 +126,15 @@ function drawReview(
 	state: State,
 	show: Parameters<typeof reviewRenderer>[1] = (_nodes, report) => report("shown"),
 ) {
-	const badgeSamples = state === "badges" ? [...badges] : [];
 	const messages = {
 		connect: "",
 		empty: "",
 		ready: "",
 		feedback: "",
 		badges: "",
+		running: "",
+		heldBack: "",
+		failed: "",
 		waiting: "Reading the review…",
 		error: "We could not read the review just now. We will try again.",
 	};
@@ -105,7 +153,7 @@ function drawReview(
 		message: messages[state],
 		retry: false,
 		latest: false,
-		checkAgain: ["feedback", "waiting", "error", "badges"].includes(state),
+		checkAgain: !["connect", "ready", "empty"].includes(state),
 		announcement: "",
 		result:
 			state === "feedback"
@@ -130,7 +178,7 @@ function drawReview(
 						{ tag: "span", kind: "outcome", code: "MET", text: "Met" },
 						{ tag: "p", text: "You follow the rider from pickup to return." },
 					]
-				: badgeSamples,
+				: sampleLines(state),
 	});
 }
 
@@ -212,6 +260,27 @@ export const ShowInFile = meta.story({
 		}
 	},
 });
+export const ReviewRunning = meta.story({ render: () => panel("running") });
+export const ReviewHeldBack = meta.story({
+	render: () => panel("heldBack"),
+	play: async ({ canvas }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		const result = await waitFor(() => {
+			const element =
+				frame instanceof HTMLIFrameElement
+					? frame.contentDocument?.getElementById("review-result")
+					: null;
+			if (!element) {
+				throw new Error("Waiting for the review");
+			}
+			return element;
+		});
+		await expect(result).toBeVisible();
+		await expect(result).toHaveTextContent("held back what it found");
+		await expect(result).not.toHaveTextContent("no observations yet");
+	},
+});
+export const ReviewFailed = meta.story({ render: () => panel("failed") });
 export const DarkFeedback = meta.story({ render: () => panel("feedback", true) });
 export const BadgeTones = meta.story({
 	render: () => (

@@ -6166,6 +6166,11 @@ export const HostReviewSchema = {
 				$ref: "#/components/schemas/HostReviewObservation",
 			},
 		},
+		observationsText: {
+			type: "string",
+			description:
+				"What a host shows in place of the observations when the review shows none while its evidence is available: why it has none, by its status. It never says that the work was checked and nothing was found. Absent when the review shows observations, or when evidenceText applies.",
+		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
