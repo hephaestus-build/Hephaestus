@@ -50,7 +50,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Slack channel" }));
 
 		await userEvent.type(await screen.findByPlaceholderText(/search channels/iu), "general");
 		await userEvent.click(await screen.findByRole("option", { name: /#general/iu }));
@@ -63,7 +63,7 @@ export const Default = meta.story({
 
 export const Searching = meta.story({
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Slack channel" }));
 		const search = await screen.findByPlaceholderText(/search channels/iu);
 
 		await userEvent.type(search, "team");
@@ -81,13 +81,13 @@ export const Searching = meta.story({
 
 export const KeyboardNavigation = meta.story({
 	play: async ({ args, canvas }) => {
-		const trigger = canvas.getByRole("button", { name: /^Slack channel/u });
+		const trigger = canvas.getByRole("combobox", { name: "Slack channel" });
 		await userEvent.click(trigger);
 
 		const search = await screen.findByPlaceholderText(/search channels/iu);
 		await waitFor(async () => expect(search).toHaveFocus());
 
-		await userEvent.keyboard("{ArrowDown}");
+		// Opening highlights the first channel, so a reader can press Enter at once.
 		const first = await screen.findByRole("option", { name: /#general/iu });
 		await waitFor(async () => expect(search).toHaveAttribute("aria-activedescendant", first.id));
 
@@ -109,7 +109,7 @@ export const KeyboardNavigation = meta.story({
 export const AccessibleStructure = meta.story({
 	args: { selectedChannelId: "C05GENERAL5" },
 	play: async ({ canvas }) => {
-		const trigger = canvas.getByRole("button", { name: /^Slack channel/u });
+		const trigger = canvas.getByRole("combobox", { name: "Slack channel" });
 		await expect(trigger).toHaveAttribute("aria-expanded", "false");
 
 		await userEvent.click(trigger);
@@ -133,7 +133,7 @@ export const AccessibleStructure = meta.story({
 export const Selected = meta.story({
 	args: { selectedChannelId: "C05GENERAL5" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: /^Slack channel/u })).toHaveTextContent(
+		await expect(canvas.getByRole("combobox", { name: "Slack channel" })).toHaveTextContent(
 			"#general",
 		);
 	},
@@ -142,7 +142,7 @@ export const Selected = meta.story({
 export const PastedIdNoName = meta.story({
 	args: { selectedChannelId: "C0974LJBPBK" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: /^Slack channel/u })).toHaveTextContent(
+		await expect(canvas.getByRole("combobox", { name: "Slack channel" })).toHaveTextContent(
 			"C0974LJBPBK",
 		);
 	},
@@ -155,7 +155,7 @@ export const WithDisabledReasons = meta.story({
 			candidate.consentState === "ACTIVE" ? <Badge variant="success">Monitoring</Badge> : null,
 	},
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Slack channel" }));
 		const search = await screen.findByPlaceholderText(/search channels/iu);
 		await waitFor(async () => expect(search).toHaveFocus());
 
@@ -176,7 +176,7 @@ export const WithDisabledReasons = meta.story({
 export const PrivateChannel = meta.story({
 	args: { selectedChannelId: "C06STANDUP6" },
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Slack channel" }));
 		await expectSettledVisible(await screen.findByRole("img", { name: /private/iu }));
 	},
 });
@@ -184,14 +184,14 @@ export const PrivateChannel = meta.story({
 export const Empty = meta.story({
 	args: { candidates: [] },
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Slack channel" }));
 		await expectSettledVisible(await screen.findByText(/no channels found/iu));
 	},
 });
 
 export const EmptySearchResult = meta.story({
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Slack channel" }));
 		await userEvent.type(
 			await screen.findByPlaceholderText(/search channels/iu),
 			"nothing-matches-this",

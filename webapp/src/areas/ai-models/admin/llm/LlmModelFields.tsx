@@ -36,17 +36,6 @@ import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
-	Combobox,
-	ComboboxContent,
-	ComboboxEmpty,
-	ComboboxIcon,
-	ComboboxItem,
-	ComboboxItemIndicator,
-	ComboboxList,
-	ComboboxSearchInput,
-	ComboboxTrigger,
-} from "@/components/ui/combobox";
-import {
 	Field,
 	FieldContent,
 	FieldDescription,
@@ -67,6 +56,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { Switch } from "@/components/ui/switch";
 import { hasText } from "@/lib/text";
 
@@ -374,42 +364,40 @@ export function LlmModelFields({
 				<FieldLabel id={`${idPrefix}-brand-label`} htmlFor={`${idPrefix}-brand`}>
 					Model maker <span className="font-normal text-muted-foreground">(optional)</span>
 				</FieldLabel>
-				<Combobox
-					items={BRAND_OPTIONS}
+				<Select
+					id={`${idPrefix}-brand`}
+					items={BRAND_OPTIONS.map((brand) => ({ value: brand, label: brandLabel(brand) }))}
 					value={value.brand ?? "NONE"}
-					onValueChange={(brand) => {
-						if (brand !== null) {
-							update({ brand: brand === "NONE" ? undefined : brand });
-						}
-					}}
-					itemToStringLabel={brandLabel}
+					onValueChange={(brand) => update({ brand: brand === "NONE" ? undefined : brand })}
 				>
-					<ComboboxTrigger id={`${idPrefix}-brand`} className="w-full justify-between">
+					<SelectTrigger
+						icon={
+							<ChevronsUpDownIcon aria-hidden className="size-4 text-muted-foreground opacity-50" />
+						}
+						className="w-full justify-between"
+					>
 						<span className="flex min-w-0 items-center gap-2">
 							{value.brand && <AiMark brand={value.brand} size="sm" />}
 							<span className="truncate">{brandLabel(value.brand ?? "NONE")}</span>
 						</span>
-						<ComboboxIcon>
-							<ChevronsUpDownIcon className="size-4 opacity-50" />
-						</ComboboxIcon>
-					</ComboboxTrigger>
-					<ComboboxContent align="start">
-						<ComboboxSearchInput
-							placeholder="Search model makers…"
-							aria-label="Search model makers"
-						/>
-						<ComboboxEmpty>No matching maker. Leave this blank if it is not listed.</ComboboxEmpty>
-						<ComboboxList aria-labelledby={`${idPrefix}-brand-label`}>
-							{(brand: (typeof BRAND_OPTIONS)[number]) => (
-								<ComboboxItem key={brand} value={brand}>
+					</SelectTrigger>
+					<SelectContent
+						align="start"
+						alignItemWithTrigger={false}
+						aria-labelledby={`${idPrefix}-brand-label`}
+					>
+						<SelectInput placeholder="Search model makers…" aria-label="Search model makers" />
+						<SelectEmpty>No matching maker. Leave this blank if it is not listed.</SelectEmpty>
+						<SelectList aria-labelledby={`${idPrefix}-brand-label`}>
+							{BRAND_OPTIONS.map((brand) => (
+								<SelectItem key={brand} value={brand}>
 									{brand !== "NONE" && <AiMark brand={brand} size="sm" />}
 									<span className="truncate">{brandLabel(brand)}</span>
-									<ComboboxItemIndicator />
-								</ComboboxItem>
-							)}
-						</ComboboxList>
-					</ComboboxContent>
-				</Combobox>
+								</SelectItem>
+							))}
+						</SelectList>
+					</SelectContent>
+				</Select>
 				<FieldDescription>
 					Shown beside this model in workspace AI choices. It does not identify the service that
 					receives requests or who operates the model.

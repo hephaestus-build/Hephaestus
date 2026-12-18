@@ -38,7 +38,7 @@ describe("time zone in User settings", () => {
 		});
 		renderRouteAt("/settings");
 
-		const trigger = await screen.findByRole("button", { name: "Time zone" }, ROUTE_RENDER_WAIT);
+		const trigger = await screen.findByRole("combobox", { name: "Time zone" }, ROUTE_RENDER_WAIT);
 		expect(trigger.textContent).toContain("Europe/Berlin");
 		await user.click(trigger);
 		await user.type(await screen.findByRole("combobox", { name: "Search time zones" }), "Tokyo");
@@ -55,7 +55,7 @@ describe("time zone in User settings", () => {
 		const writes = recordWrites({ practiceFeedbackDeliveryEnabled: true });
 		renderRouteAt("/settings");
 
-		const trigger = await screen.findByRole("button", { name: "Time zone" }, ROUTE_RENDER_WAIT);
+		const trigger = await screen.findByRole("combobox", { name: "Time zone" }, ROUTE_RENDER_WAIT);
 		expect(trigger.textContent).toContain("UTC");
 		expect(writes).toStrictEqual([]);
 	});
