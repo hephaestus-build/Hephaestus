@@ -13,7 +13,7 @@ const ICHNAEA_STATISTICS =
 type Identifier = Extract<ESTree.Node, { type: "Identifier" }>;
 
 /** The variable that `identifier` reads, if this file declares it. */
-function variableOf(context: Context, identifier: Identifier): Variable | undefined {
+export function variableOf(context: Context, identifier: Identifier): Variable | undefined {
 	for (let scope: Scope | null = context.sourceCode.getScope(identifier); scope !== null;) {
 		const variable = scope.set.get(identifier.name);
 		if (variable !== undefined) {
@@ -61,7 +61,7 @@ function statedName(node: ESTree.Node): string | undefined {
 }
 
 /** What an import binds `identifier` to: the module and the export, `*` for a namespace. */
-function importedBinding(
+export function importedBinding(
 	context: Context,
 	identifier: Identifier,
 ): { module: string; name: string } | undefined {

@@ -110,6 +110,8 @@ Three rules keep the layers apart:
   Product code keeps the geometry, the words, the permissions and the business rules.
   When no UI SDK component fits, compose `@ui-sdk/core` behaviors with `definePrimitive`.
   Do not write the handlers by hand.
+  In `definePrimitive`, the rule allows two forms: ARIA state that a slot's `attrs` returns, and `roving.focus(key)`.
+  An interactive `role` on a slot still counts.
 
   Check: `hephaestus/owned-interaction` counts the keyboard handlers, focus moves, ARIA state, interactive roles and attributes on UI SDK parts in each file of `src/`.
   `tools/owned-interaction-baseline.json` records the count that each file can keep.
