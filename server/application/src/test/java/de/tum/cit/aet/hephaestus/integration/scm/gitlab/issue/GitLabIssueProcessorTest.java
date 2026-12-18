@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderTyp
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.Label;
@@ -107,6 +108,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         processor = new GitLabIssueProcessor(
                 gitLabUserService,
                 issueRepository,
+                new IssueWriter(issueRepository),
                 milestoneRepository,
                 issueTypeRepository,
                 userRepository,
