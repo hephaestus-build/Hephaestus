@@ -2427,11 +2427,11 @@ No workflow runs on `pull_request_target` ([Pull request policy](#pull-request-p
 The tool pins are in `.github/ci-tools/*.json` and `.vale/toolchain.json`.
 Renovate-managed GitHub pins name the repository in `githubRelease`.
 Each asset pairs its full release tag with its SHA-256.
-The resolver derives the URL and replaces `{version}` in the asset name with the tag's version.
+The resolver derives the URL and replaces `{version}` in the asset and member names with the tag's version.
 All assets of a tool must use the same release tag.
 
 Renovate's [release-attachment datasource](https://docs.renovatebot.com/modules/datasource/github-release-attachments/) updates each tag and digest together.
-Keep the `v` prefix: the datasource looks up the exact upstream release tag.
+Keep the tag as upstream writes it, with or without the `v` prefix: the datasource looks up the exact release tag.
 The manager keeps each asset separate, including checksum files and Cosign signature bundles.
 The Cosign public key comes from the release attachment with the existing pinned SHA-256.
 
@@ -2441,8 +2441,12 @@ Before merge, independently verify every changed asset checksum and Cosign trust
 The Renovate PR notes state this requirement for automated updates too.
 Cosign's existing bootstrap and signature checks remain required.
 
-The other pins are manual: Helm, Kind, k3d, Kubeconform, oasdiff, ShellCheck, jscpd, Gateway API, Vale, ripgrep,
-bootstrap tools and buildpack dependencies.
+Helm and OpenAPI Generator attach no archive to a GitHub release.
+Renovate opens a pull request that changes only their version, and the download fails.
+Replace each SHA-256 in that pull request after you verify it independently.
+
+The other pins are manual: Vale, the bootstrap Cosign and the buildpack dependencies.
+The bootstrap Cosign verifies a new Cosign, so it does not move in the same pull request.
 For a newer JRE, **Security / Java runtime watch** proposes the builder digest and the buildpack dependency pins together
 ([JRE updates](./vulnerability-remediation.mdx#jre-updates)).
 For a manual update, change the version, source URL and checksum together.
