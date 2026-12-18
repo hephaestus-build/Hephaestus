@@ -42,9 +42,17 @@ function moduleOf(declarations: Set<string>, file: string) {
 export const TABLE =
 	/@(?:Table|JoinTable|CollectionTable)\(\s*name\s*=\s*"(?:\\")?(?<table>\w+)(?:\\")?"/gu;
 
+function javaCode(source: string) {
+	return source.replaceAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"""[\s\S]*?"""/gu, "");
+}
+
+type MovedDescriptor = (file: string) => string;
+
+const moduleAnnotation = /@(?:org\.springframework\.modulith\.)?ApplicationModule\b/u;
+
 // TableOwnershipArchTest and ForeignKeyDirectionDatabaseTest name the module
 // owning each table. A split can change that label without moving the reader.
-function ownership(files: Sources, paths: Sources) {
+function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor) {
 	const before = new Set<string>();
 	const after = new Set<string>();
 	const tables = new Map<string, Set<string>>();
@@ -52,13 +60,18 @@ function ownership(files: Sources, paths: Sources) {
 		if (!file.startsWith(main)) {
 			continue;
 		}
-		const code = source.replaceAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"""[\s\S]*?"""/gu, "");
-		if (
-			file.endsWith("/package-info.java") &&
-			/@(?:org\.springframework\.modulith\.)?ApplicationModule\b/u.test(code)
-		) {
+		const code = javaCode(source);
+		if (file.endsWith("/package-info.java") && moduleAnnotation.test(code)) {
 			before.add(packageName(file).slice(root.length + 1));
-			after.add(packageName(paths.get(file) ?? file).slice(root.length + 1));
+			// A former root can become an ordinary package of the destination module.
+			const destination = paths.get(file);
+			if (
+				destination === undefined ||
+				descriptor === undefined ||
+				moduleAnnotation.test(javaCode(descriptor(destination)))
+			) {
+				after.add(packageName(destination ?? file).slice(root.length + 1));
+			}
 		}
 		for (const match of code.matchAll(TABLE)) {
 			const name = match.groups?.table ?? "";
@@ -87,12 +100,12 @@ function ownership(files: Sources, paths: Sources) {
 const qualified =
 	/(?:(?<![\w$.])|(?<=\[L))de\.tum\.cit\.aet\.hephaestus\.(?:[a-z]\w*\.)*[A-Z]\w*/gu;
 
-export function projectStores(files: Sources, paths: Sources) {
+export function projectStores(files: Sources, paths: Sources, descriptor?: MovedDescriptor) {
 	const changed = new Map<string, string>();
 	if (paths.size === 0) {
 		return changed;
 	}
-	const { owner, table } = ownership(files, paths);
+	const { owner, table } = ownership(files, paths, descriptor);
 	function source(name: string) {
 		const file = javaRoot + (name.endsWith(".java") ? name : `${name.replaceAll(".", "/")}.java`);
 		if (!files.has(file)) {
@@ -137,7 +150,7 @@ export function projectStores(files: Sources, paths: Sources) {
 				(_, relation: string, old: string) => `${relation} (${table(relation, old)})`,
 			);
 		}
-		if (name === "legacy-native-table-reads.txt") {
+		if (name === "legacy-native-table-reads.txt" || name === "split-native-table-reads.txt") {
 			const match =
 				/^(?<caller>[\w.]+) (?<type>[\w.]+) reads (?<relation>\w+) of (?<old>[\w.]+)$/u.exec(key);
 			if (!match) {

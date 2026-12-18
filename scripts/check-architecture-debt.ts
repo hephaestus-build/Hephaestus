@@ -131,7 +131,7 @@ export function projectedBaselines(cwd: string, revision: string) {
 			throw new Error(`Existing source cannot receive a rename: ${target}`);
 		}
 	}
-	return projectStores(files, moved);
+	return projectStores(files, moved, (file) => readFileSync(path.join(cwd, file), "utf8"));
 }
 
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {

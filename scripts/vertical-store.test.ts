@@ -187,3 +187,31 @@ void test("the gate requires the source to disappear and its mapped destination 
 	writeFileSync(path.join(cwd, main, "accounts/Reader.java"), "package wrong;\nclass Reader {}\n");
 	assert.equal(projectedBaselines(cwd, base).has(schedules), false);
 });
+
+void test("a former root loses its table label only when the moved descriptor drops the module", () => {
+	const descriptor = `${main}productfeedback/package-info.java`;
+	const product = `${main}productfeedback/ProductFeedback.java`;
+	const split = `${directory}split-native-table-reads.txt`;
+	const stored = `${DEBT_MARKER}\naccount ${old} reads product_feedback of productfeedback x2\n`;
+	const files = new Map(before)
+		.set(descriptor, "@ApplicationModule package productfeedback;")
+		.set(product, '@Table(name = "product_feedback") class ProductFeedback {}')
+		.set(reads, stored)
+		.set(split, stored);
+	const paths = new Map([
+		[descriptor, `${main}operations/productfeedback/package-info.java`],
+		[product, `${main}operations/productfeedback/ProductFeedback.java`],
+	]);
+	const planned = projectStores(files, paths);
+	const closed = projectStores(files, paths, (file) => {
+		assert.equal(file, paths.get(descriptor));
+		return "/** @ApplicationModule */ package operations.productfeedback;";
+	});
+	for (const file of [reads, split]) {
+		assert.equal(
+			planned.get(file),
+			stored.replace("of productfeedback", "of operations.productfeedback"),
+		);
+		assert.equal(closed.get(file), stored.replace("of productfeedback", "of operations"));
+	}
+});
