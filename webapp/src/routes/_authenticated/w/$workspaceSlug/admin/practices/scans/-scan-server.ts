@@ -126,6 +126,7 @@ function definition(
 			whyItMatters: null,
 		},
 		lineNotes: false,
+		questions: null,
 		reads: { contract: "scm.file@1", sources: [] },
 		reviewOn: { events: [], state: {} },
 		reviewedBy: { by, humanReason: null, limits: [] },

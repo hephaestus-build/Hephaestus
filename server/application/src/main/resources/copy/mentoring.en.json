@@ -290,6 +290,7 @@
   "work.reason.turn-open": "The answer is still in progress.",
   "work.reason.unauthorized": "This action needs permission.",
   "work.reason.unavailable": "The script was unavailable.",
+  "work.reason.unchecked-answer": "An answer to a practice question failed its check after one correction.",
   "work.reason.uncorroborated": "Hephaestus could not verify the feedback against its sources.",
   "work.reason.undeclared-source-cited": "The result cites a source outside the practice.",
   "work.reason.unfinished-run-cited": "The result cites an unfinished run.",

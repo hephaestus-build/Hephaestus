@@ -66,6 +66,7 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
                 List.of(),
                 Set.of(),
                 Set.of(),
-                Set.of(ScmItemEvents.FILE));
+                Set.of(ScmItemEvents.FILE),
+                Set.of(RepositoryTreeContentSource.KIND));
     }
 }

@@ -14,7 +14,9 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.DutyBasis;
@@ -31,11 +33,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
 public class CandidateEvidenceVerifier {
+    private static final Pattern WORD = Pattern.compile("\\P{IsWhite_Space}+");
+    private static final Pattern EDGE_SPACE = Pattern.compile("\\A\\p{IsWhite_Space}+|\\p{IsWhite_Space}+\\z");
+    private static final Pattern WORD_CHARACTER = Pattern.compile("[\\p{L}\\p{N}]");
+
     private final ClasspathSourceCatalogRegistry catalogs;
     private final Map<ItemKind, CitationVerifier> verifiers;
 
@@ -182,7 +189,17 @@ public class CandidateEvidenceVerifier {
         var search = candidate.search();
         if (search != null) requireConsulted(search.consulted(), captured);
         var inapplicability = candidate.inapplicability();
-        if (inapplicability != null) requireConsulted(inapplicability.consulted(), captured);
+        if (inapplicability != null) {
+            requireConsulted(inapplicability.consulted(), captured);
+            // A practice that asks questions decides Does not apply from an answer that quotes its criteria.
+            var definition = assignment.practice().definition();
+            if (definition.questions() != null
+                    && !prerequisiteQuoted(inapplicability.prerequisite(), definition.criteria()))
+                throw new Unverified(
+                        CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
+                        "The prerequisite is no quote of whole words from the pinned criteria",
+                        null);
+        }
         List<BasisToCheck> bases = new ArrayList<>();
         int citationOffset = candidate.citations().size();
         for (int i = 0; i < candidate.problems().size(); i++) {
@@ -214,12 +231,11 @@ public class CandidateEvidenceVerifier {
                     }
                 }
                 case DutyBasis duty -> {
-                    String quote = duty.criterionQuote();
-                    if (quote.isBlank()
-                            || !assignment.practice().definition().criteria().contains(quote)) {
+                    if (!dutyQuoteVerified(
+                            duty.criterionQuote(), assignment.practice().definition())) {
                         throw new Unverified(
                                 CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
-                                "The duty quote is absent from the pinned criteria",
+                                "The duty quote is absent from the pinned criteria and questions",
                                 null);
                     }
                 }
@@ -292,6 +308,18 @@ public class CandidateEvidenceVerifier {
         }
     }
 
+    /**
+     * A duty quote holds verbatim in the pinned criteria, or it is the exact text of one of the pinned questions: a
+     * guarded review names the question that was not answered yes as the duty.
+     */
+    static boolean dutyQuoteVerified(String quote, PracticeDefinition definition) {
+        if (quote.isBlank()) return false;
+        if (definition.criteria().contains(quote)) return true;
+        var questions = definition.questions();
+        return questions != null
+                && questions.stream().anyMatch(question -> question.text().equals(quote));
+    }
+
     private static void requireChangeVerifier(@Nullable CitationVerifier verifier) {
         if (verifier == null)
             throw new Unverified(
@@ -308,6 +336,28 @@ public class CandidateEvidenceVerifier {
                     "The source catalog does not permit this " + field + " shape",
                     null);
         }
+    }
+
+    /**
+     * A prerequisite holds as a quote of the criteria when the criteria hold it verbatim, as whole words, and it has at
+     * least {@link CandidateLimits#PREREQUISITE_WORDS} words: a single word such as "the" names no subject. The runtime
+     * applies the same rule before it derives Does not apply ({@code prerequisiteQuoted} in
+     * {@code pi-question-review.ts}). Both read a space as Unicode White_Space and a word character as a letter or a
+     * number, so that {@code prerequisite-quote-cases.json} holds on both sides.
+     */
+    static boolean prerequisiteQuoted(String quote, String criteria) {
+        var text = EDGE_SPACE.matcher(quote).replaceAll("");
+        if (WORD.matcher(text).results().count() < CandidateLimits.PREREQUISITE_WORDS) return false;
+        for (int at = criteria.indexOf(text); at >= 0; at = criteria.indexOf(text, at + 1)) {
+            if (!wordCharacter(criteria, at - 1) && !wordCharacter(criteria, at + text.length())) return true;
+        }
+        return false;
+    }
+
+    private static boolean wordCharacter(String text, int index) {
+        return index >= 0
+                && index < text.length()
+                && WORD_CHARACTER.matcher(String.valueOf(text.charAt(index))).matches();
     }
 
     private static void requireConsulted(List<SourceKind> consulted, CapturedEvidence captured) {

@@ -867,7 +867,7 @@ The session's read, grep and find tools refuse a captured file that the practice
 A result may cite only its declared sources, the change and the checkout. The runner refuses other citations, and the session gets a repair turn.
 Every session can also read the change and the checkout through Git.
 
-The runner gives each submission one deadline for verification. If a check exceeds its time limit, the runner returns a [verification timeout](./practice-review-glossary.mdx#runtime-terms) to the session. The session can continue.
+The runner gives each submission one deadline for verification. If a check exceeds its time limit, the runner returns a [verification timeout](./practice-review-glossary.mdx#runtime-terms) to the session. If the host cannot read its own files for a check, the runner returns `host_check_failed`. Neither counts as a refusal of the result, and the session can continue.
 
 Thus, a session that uses only these tools reads and cites only its declared sources.
 `bash` and code in the session can still read every captured file. So these tools keep a session on its sources, but they are not a boundary.
@@ -889,6 +889,8 @@ A result that names a source as consulted for an absence needs that source captu
 A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
 
 In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
+Its `criterionQuote` holds verbatim in the pinned criteria, or it is the exact text of one of the pinned version's questions.
+A practice that asks questions names the question that was not answered yes this way ([Practice script runner](./practice-script-runner.mdx#ask-a-practices-questions)).
 It speaks for each source it cites.
 It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
 It always speaks for the record, which is part of every item.
@@ -2148,7 +2150,15 @@ A practice script sees a trial as origin `REQUEST`, so the script runs as it wou
 
 Capture, the runner and admission run unchanged.
 Admission keeps an accepted candidate in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
-It writes no result, so no feedback, standing, practice page or conversation can read a trial.
+
+For a practice that asks questions, staging also keeps the answers in the report, but only beside a result that it stages.
+A result that staging withholds, by the team rule or by a refusal, keeps no answer, and nor does a run that stopped.
+`TrialDTO.questions` and the MCP trial tools show them only with an outcome that admission accepted and that the requester may read.
+A run that stopped, or a result that admission refused, shows its reason and no answer.
+A refused answer must never read as a claim about the work.
+The MCP trial tools send the answers only with the rest of the detail.
+
+A trial writes no result, so no feedback, standing, practice page or conversation can read a trial.
 `guard_result_insert` refuses a result for a trial review.
 A trial retains no composition inputs, is never handed on to a composition run and publishes no `ReviewCompleted`.
 The developer's practice page never shows a trial.

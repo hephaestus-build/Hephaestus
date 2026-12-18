@@ -84,7 +84,8 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
                 definition.script(),
                 definition.scan(),
                 false,
-                new PracticeGuidance(definition.guidance().whyItMatters(), "Updated guidance.", null, null, null));
+                new PracticeGuidance(definition.guidance().whyItMatters(), "Updated guidance.", null, null, null),
+                null);
         var appended = versions.append(practice, edited, null);
         assertThat(appended.getReviewDigest()).isEqualTo(original.getReviewDigest());
         assertThat(appended.getId()).isNotEqualTo(original.getId());

@@ -140,6 +140,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -812,8 +813,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             identity.jobId(),
                             identity.attempt(),
                             List.of(),
-                            List.of(new RuntimeNonResultDTO(
-                                    review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED))));
+                            List.of(new RuntimeNonResultDTO(review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED)),
+                            null));
             admission.stage(
                     identity,
                     new AdmissionRequestDTO(
@@ -827,7 +828,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemVersion(),
                                     sent.candidate(),
                                     sent.readReceipts())),
-                            List.of()));
+                            List.of(),
+                            null));
             var sealed = admission.admit(
                     identity,
                     new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
@@ -886,7 +888,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemVersion(),
                                     sent.candidate(),
                                     sent.readReceipts())),
-                            List.of()));
+                            List.of(),
+                            null));
             assertThat(compositionBases
                             .findByWorkspaceIdAndJobId(
                                     review.workspaceId(), review.identity().jobId())
@@ -1760,7 +1763,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemVersion(),
                                     sent.candidate(),
                                     sent.readReceipts())),
-                            List.of()));
+                            List.of(),
+                            null));
             admission.admit(
                     review.identity(),
                     new SealResultsRequestDTO(
@@ -3483,11 +3487,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var request = request(review);
             var otherReview = new AdmissionRequestDTO(
-                    3, UUID.randomUUID(), review.identity().jobId(), 0, request.results(), List.of());
-            var otherJob =
-                    new AdmissionRequestDTO(3, review.reviewId(), UUID.randomUUID(), 0, request.results(), List.of());
+                    3, UUID.randomUUID(), review.identity().jobId(), 0, request.results(), List.of(), null);
+            var otherJob = new AdmissionRequestDTO(
+                    3, review.reviewId(), UUID.randomUUID(), 0, request.results(), List.of(), null);
             var otherAttempt = new AdmissionRequestDTO(
-                    3, review.reviewId(), review.identity().jobId(), 1, request.results(), List.of());
+                    3, review.reviewId(), review.identity().jobId(), 1, request.results(), List.of(), null);
 
             for (var mismatched : List.of(otherReview, otherJob, otherAttempt))
                 assertThatThrownBy(() -> admitStaged(review.identity(), mismatched))
@@ -3527,6 +3531,58 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             "The export handler drops the failure cause, and nothing else in the code base"
                                     + " handles it"));
 
+            assertThat(response.admitted()).isEmpty();
+            assertThat(response.withheld()).singleElement().satisfies(withheld -> {
+                assertThat(withheld.practiceSlug()).isEqualTo(review.practiceSlug());
+                assertThat(withheld.reason()).isEqualTo("source_unavailable");
+            });
+            assertThat(resultIds(review)).isEmpty();
+            assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
+                            review.workspaceId(),
+                            review.reviewId(),
+                            review.practiceId(),
+                            review.item().itemId()))
+                    .hasValueSatisfying(member -> {
+                        assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD);
+                        assertThat(member.getReason()).isEqualTo("source_unavailable");
+                        assertThat(member.getResultId()).isNull();
+                    });
+        }
+    }
+
+    /**
+     * A Not met that names a practice's question says that the work lacks what the question asks for. It holds only on a
+     * capture that read the whole source: content the capture left out could hold the answer (AGENTS.md § 1).
+     */
+    @ParameterizedTest(name = "capture left part of the source out: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldAdmitTheNotMetOfAQuestionOnlyWhenItsCaptureReadTheWholeSource(boolean leftPartOut) {
+        var question = "Does the pull request say what the export does with the failure cause?";
+        var definition = DefinitionTestFixtures.withQuestions(
+                DefinitionTestFixtures.definition(), List.of(new PracticeQuestion("keeps-cause", question)));
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, definition)) {
+            if (leftPartOut) {
+                var job = jobs.findById(review.identity().jobId()).orElseThrow();
+                var capture = (ObjectNode) Objects.requireNonNull(job.getCapture());
+                // The capture of the pull request left out content that it names, which could hold the answer.
+                var core = (ObjectNode)
+                        capture.withObject("manifest").withArray("sources").get(0);
+                var state = core.withObject("state").put("completeness", "PARTIAL");
+                state.putArray("limitations").add("NOT_CAPTURED");
+                job.setCapture(capture);
+                jobs.saveAndFlush(job);
+            }
+
+            var response = admitStaged(review.identity(), questionRequest(review, question));
+
+            if (!leftPartOut) {
+                assertThat(response.withheld()).isEmpty();
+                assertThat(response.admitted())
+                        .singleElement()
+                        .satisfies(row -> assertThat(row.practiceSlug()).isEqualTo(review.practiceSlug()));
+                assertThat(resultIds(review)).hasSize(1);
+                return;
+            }
             assertThat(response.admitted()).isEmpty();
             assertThat(response.withheld()).singleElement().satisfies(withheld -> {
                 assertThat(withheld.practiceSlug()).isEqualTo(review.practiceSlug());
@@ -3598,7 +3654,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance());
+                d.guidance(),
+                null);
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, definition)) {
             var scenario = review.pending().scenario();
             var sibling = versions.create(new PracticeVersionService.NewPractice(
@@ -3630,7 +3687,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemVersion(),
                                     sent.candidate(),
                                     sent.readReceipts())),
-                    List.of());
+                    List.of(),
+                    null);
 
             var response = admitStaged(review.identity(), request);
 
@@ -4911,7 +4969,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     submitted.itemVersion(),
                                     candidate,
                                     submitted.readReceipts())),
-                            List.of()));
+                            List.of(),
+                            null));
             var result = response.admitted().getFirst();
             UUID answered = result.problems().getFirst().id();
             UUID unanswered = result.problems().get(1).id();
@@ -5011,7 +5070,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                         submitted.itemVersion(),
                                         submitted.candidate(),
                                         submitted.readReceipts())),
-                        List.of());
+                        List.of(),
+                        null);
             }
             var admitted = admitStaged(review.identity(), request).admitted();
             var first = admitted.getFirst();
@@ -6604,12 +6664,24 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             admission.stage(
                     identity,
                     new AdmissionRequestDTO(
-                            3, request.reviewId(), request.jobId(), request.attempt(), List.of(result), List.of()));
+                            3,
+                            request.reviewId(),
+                            request.jobId(),
+                            request.attempt(),
+                            List.of(result),
+                            List.of(),
+                            null));
         for (var nonResult : request.nonResults())
             admission.stage(
                     identity,
                     new AdmissionRequestDTO(
-                            3, request.reviewId(), request.jobId(), request.attempt(), List.of(), List.of(nonResult)));
+                            3,
+                            request.reviewId(),
+                            request.jobId(),
+                            request.attempt(),
+                            List.of(),
+                            List.of(nonResult),
+                            null));
         return admission.admit(
                 identity,
                 new SealResultsRequestDTO(3, request.reviewId(), request.jobId(), request.attempt()),
@@ -6645,7 +6717,40 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         review.itemVersion(),
                         candidate,
                         List.of())),
-                List.of());
+                List.of(),
+                null);
+    }
+
+    /** The Not met that the runtime derives from a no to {@code question}: the question is the duty it names. */
+    private AdmissionRequestDTO questionRequest(ClaimedReview review, String question) {
+        var candidate = mapper.readTree("""
+            {"outcome":"NOT_MET","summary":"The pull request says the handler returns without the failure cause",
+             "explanation":"%1$s no: The pull request says the handler returns without the failure cause",
+             "citations":[],
+             "problems":[{"key":"keeps-cause","severity":"MINOR",
+               "summary":"The pull request says the handler returns without the failure cause",
+               "explanation":"The pull request says the handler returns without the failure cause",
+               "citations":[{"sourceKind":"scm.pull-request.core","sourcePath":"%2$s","path":"%2$s",
+                 "startLine":3,"endLine":3,"quote":"%3$s"}],
+               "basis":{"type":"duty","criterionQuote":"%1$s","event":0,
+                 "explanation":"The pull request says the handler returns without the failure cause"},
+               "nextStep":"Say that the export keeps the failure cause, or what it records instead."}],
+             "evidence":{},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """.formatted(question, RECORD, QUOTE));
+        return new AdmissionRequestDTO(
+                3,
+                review.reviewId(),
+                review.identity().jobId(),
+                review.identity().attempt(),
+                List.of(new SubmittedResultDTO(
+                        review.practiceSlug(),
+                        Long.toString(review.item().itemId()),
+                        review.itemVersion(),
+                        candidate,
+                        List.of())),
+                List.of(),
+                null);
     }
 
     /** A result that is met: an obvious pass, with nothing for the work place to say. */
@@ -6669,7 +6774,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         review.itemVersion(),
                         candidate,
                         List.of())),
-                List.of());
+                List.of(),
+                null);
     }
 
     /* One summary on the work, composed from the public history named by publicationContext. */

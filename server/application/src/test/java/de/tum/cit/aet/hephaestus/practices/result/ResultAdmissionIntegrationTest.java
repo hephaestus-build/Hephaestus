@@ -54,6 +54,8 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswer;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswersDTO;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.review.report.ProblemComparison;
@@ -838,6 +840,91 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isZero();
     }
 
+    private static final List<QuestionAnswer> ANSWERS = List.of(
+            new QuestionAnswer(
+                    "names-goal",
+                    QuestionAnswer.Answer.YES,
+                    "The description names the goal.",
+                    null,
+                    List.of(new QuestionAnswer.Location("work/context/description.md", null, 1, 1)),
+                    false,
+                    null),
+            new QuestionAnswer(
+                    "names-risk",
+                    QuestionAnswer.Answer.NO,
+                    "The description names no risk.",
+                    "Name what can break.",
+                    List.of(new QuestionAnswer.Location("work/context/description.md", null, 2, 3)),
+                    true,
+                    null));
+
+    @Test
+    void shouldKeepTheAnswersOfAStagedTrialBesideTheCandidateThatItsSealAdmits() {
+        var pending = admissions.pending(
+                scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        running(pending, 1);
+        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
+
+        stageWithAnswers(pending, candidate);
+        store.admit(
+                pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 1, List.of(candidate));
+
+        var report = json.treeToValue(
+                Objects.requireNonNull(
+                        reviews.findById(pending.review().getId()).orElseThrow().getReport()),
+                TrialReport.class);
+        assertThat(report.candidates())
+                .singleElement()
+                .satisfies(kept -> assertThat(kept.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+        assertThat(report.answersOf(candidate.practiceId(), candidate.itemId())).isEqualTo(ANSWERS);
+    }
+
+    /** The answers say what the run found about the person's work, so a candidate that staging withholds keeps none. */
+    @Test
+    void shouldKeepNoAnswerOfATrialWhoseCandidateTheTeamAiRuleWithholds() {
+        var pending = admissions.pending(
+                scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        teamAudience(pending);
+        running(pending, 1);
+        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
+
+        stageWithAnswers(pending, candidate);
+
+        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
+        var report = reviews.findById(pending.review().getId()).orElseThrow().getReport();
+        assertThat(
+                        report == null
+                                ? List.of()
+                                : json.treeToValue(report, TrialReport.class)
+                                        .answersOf(candidate.practiceId(), candidate.itemId()))
+                .isEmpty();
+        var stagedEvidence = json.readTree(jdbc.sql("SELECT staged_payload->>'evidence' FROM review_item"
+                        + " WHERE workspace_id=:ws AND review_id=:review")
+                .param("ws", pending.review().getWorkspaceId())
+                .param("review", pending.review().getId())
+                .query(String.class)
+                .single());
+        assertThat(stagedEvidence.isObject()).isTrue();
+        assertThat(stagedEvidence.has("questions")).isFalse();
+    }
+
+    private void stageWithAnswers(ReviewAdmissionData.Pending pending, ResultCandidate candidate) {
+        var evidence = json.createObjectNode();
+        evidence.set(
+                "questions",
+                json.valueToTree(new QuestionAnswersDTO(scenario.practice().getSlug(), ANSWERS)));
+        staging.stage(
+                pending.review().getWorkspaceId(),
+                pending.jobId(),
+                new PracticeStagingStore.StagedPractice(
+                        new ReviewAssignmentId(pending.review().getId(), candidate.practiceId(), candidate.itemId()),
+                        1,
+                        "a".repeat(64),
+                        candidate,
+                        evidence,
+                        null));
+    }
+
     @Test
     void shouldAdmitTheCandidateOfATrialOfADraftPractice() {
         // Every query hides a draft; admission must still find the practice that the trial pinned.
@@ -1299,7 +1386,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance()));
+                definition.guidance(),
+                null));
         when(models.models(eq(scenario.workspace().getId()), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",
@@ -1365,7 +1453,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance()));
+                original.guidance(),
+                null));
         var pending = admissions.pending(scenario, Instant.now(), null);
         var id = admit(pending, ResultOutcome.MET).resultIds().getFirst();
         assertThat(results.findById(id).orElseThrow().getDeveloperId()).isNull();
@@ -1538,7 +1627,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance()));
+                definition.guidance(),
+                null));
         long workspace = scenario.workspace().getId();
         var ref = productItems.require(workspace, scenario.item().getId());
         var version = new ItemVersion("event-version", null);
