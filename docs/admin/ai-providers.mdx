@@ -263,7 +263,7 @@ The result has one of three states. The model form shows all three. The model ta
 A test that does not finish does not change the result.
 The save still succeeds, and the form or a warning names the cause: key, budget, timeout, provider error, or an answer without the call.
 At start, Hephaestus does not test a model of a paused workspace.
-It also does not test a model when the budget or AI choice of its workspace refuses its calls.
+It also does not test a model when its workspace has reached its budget, or when the model or its connection can no longer be used.
 A workspace model is tested with the workspace's own connection and key, and the workspace pays for it.
 
 The test is not offered for **Messages API (Anthropic)** models, which always let the model decide.

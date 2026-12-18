@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -20,13 +21,18 @@ import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspace.spi.AiModelBrand;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +54,9 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private LlmModelCapabilityProbe capabilityProbe;
+
+    @Autowired
+    private LlmModelToolChoiceTests toolChoiceTests;
 
     @Autowired
     private LlmConnectionRepository llmConnectionRepository;
@@ -304,6 +313,66 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
         assertThat(storedToolChoice(owner, ownModel.id())).isNull();
         assertThat(storedToolChoice(other, otherModel.id())).isTrue();
+    }
+
+    /** Answers only a test of the model sent with the key, and records the workspace of the thread's context. */
+    private AtomicReference<@Nullable Long> answerWithKey(Long modelId, String key) {
+        AtomicReference<@Nullable Long> contextWorkspace = new AtomicReference<>();
+        when(capabilityProbe.probe(
+                        argThat(ref -> ref != null && modelId.equals(ref.modelId())),
+                        argThat(target -> target != null && key.equals(target.apiKey())),
+                        anyString()))
+                .thenAnswer(call -> {
+                    var context = WorkspaceContextHolder.getContext();
+                    contextWorkspace.set(context == null ? null : context.id());
+                    return LlmModelCapabilitiesDTO.finished(false);
+                });
+        return contextWorkspace;
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTestTheConnectionsModelsAgainWithTheNewKeyUnderItsWorkspaceAfterItsKeyChanges() {
+        Workspace owner = setupWorkspace("retest-owner");
+        var connection = createWorkspaceConnection(owner, "retest-connection");
+        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
+        var model = createWorkspaceModel(owner, connection.id(), "retest-model");
+        assertThat(storedToolChoice(owner, model.id())).isTrue();
+        reset(capabilityProbe);
+        var contextWorkspace = answerWithKey(model.id(), "sk-retest-key");
+
+        webTestClient
+                .patch()
+                .uri("/workspaces/{slug}/llm/connections/{id}", owner.getWorkspaceSlug(), connection.id())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new UpdateWorkspaceLlmConnectionRequestDTO(null, "sk-retest-key", null, null, null, null))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(storedToolChoice(owner, model.id())).isFalse());
+        assertThat(contextWorkspace.get()).isEqualTo(owner.getId());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRetestUnderTheGivenWorkspaceWhenTheCallingThreadHoldsNoContext() {
+        Workspace owner = setupWorkspace("retest-context");
+        var connection = createWorkspaceConnection(owner, "retest-context-connection");
+        var model = createWorkspaceModel(owner, connection.id(), "retest-context-model");
+        var contextWorkspace = answerWithKey(model.id(), "sk-workspace-secret");
+        // The test thread holds no workspace context, so only the context that the re-test sets itself shows.
+        assertThat(WorkspaceContextHolder.getContext()).isNull();
+
+        toolChoiceTests.retestWorkspaceConnection(WorkspaceContext.fromWorkspace(owner, Set.of(), null), connection.id());
+
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(contextWorkspace.get()).isEqualTo(owner.getId()));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(storedToolChoice(owner, model.id())).isFalse());
     }
 
     @Test

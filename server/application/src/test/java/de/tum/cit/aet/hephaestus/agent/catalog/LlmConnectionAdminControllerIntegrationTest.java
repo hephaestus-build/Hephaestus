@@ -1,15 +1,22 @@
 package de.tum.cit.aet.hephaestus.agent.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.spi.LlmConnectionPlatform;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +30,12 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         persistUser("admin");
     }
 
+    @BeforeEach
+    @AfterEach
+    void resetCapabilityProbe() {
+        reset(capabilityProbe);
+    }
+
     private static final String ADMIN_TOKEN = "mock-jwt-token-for-admin-user";
     private static final String MENTOR_TOKEN = "mock-jwt-token-for-mentor-user";
 
@@ -34,6 +47,9 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private LlmConnectionRepository llmConnectionRepository;
+
+    @Autowired
+    private LlmModelCapabilityProbe capabilityProbe;
 
     private Optional<LlmConnectionDTO> listedConnection(Long id) {
         List<LlmConnectionDTO> listed = webTestClient
@@ -114,6 +130,23 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         // Cleared with the key, before any new test: a test that does not finish leaves no stale result.
         assertThat(forcedToolChoice(swappedModel)).isNull();
         assertThat(forcedToolChoice(otherModel)).isTrue();
+    }
+
+    @Test
+    void shouldTestTheConnectionsModelsAgainWithTheNewKeyAfterItsKeyChanges() {
+        LlmConnectionDTO connection = createConnection("key-retested");
+        LlmModel model = testedModel(connection.id(), "key-retested-model");
+        // Only a test sent with the new key answers; one sent before the key committed would carry the old key.
+        when(capabilityProbe.probe(
+                        argThat(ref -> ref != null && model.getId().equals(ref.modelId())),
+                        argThat(target -> target != null && "sk-retest-key-9012".equals(target.apiKey())),
+                        anyString()))
+                .thenReturn(LlmModelCapabilitiesDTO.finished(false));
+
+        update(connection.id(), new UpdateLlmConnectionRequestDTO(null, "sk-retest-key-9012", null, null, null, null));
+
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(forcedToolChoice(model)).isFalse());
     }
 
     @Test

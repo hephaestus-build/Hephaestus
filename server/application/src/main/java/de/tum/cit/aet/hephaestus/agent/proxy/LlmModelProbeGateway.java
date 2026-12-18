@@ -49,8 +49,9 @@ public class LlmModelProbeGateway {
     }
 
     /**
-     * The proxy rule that would refuse a probe of the model now, or {@code null} when it may be sent: the AI-choice rule
-     * of a synthetic call and the budget of its workspace. The proxy applies both again to each call.
+     * The proxy rule that would refuse a probe of the model now, or {@code null} when it may be sent: the request rule of
+     * a synthetic call, which refuses a probe only when the model's credential no longer resolves, and the budget of its
+     * workspace. The proxy applies both again to each call.
      */
     public @Nullable String refusal(LlmModelResolver.ConnectionRef model) {
         var route = route(UUID.randomUUID(), model, "");
