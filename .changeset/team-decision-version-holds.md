@@ -1,4 +1,4 @@
 ---
 ---
 
-Only the internal contracts between the server modules change. Team decisions and the list of team projects keep the same behavior.
+Only the internal contracts between the server modules change. Team decisions, the list of team projects, workspace setup and repository sync keep the same behavior.

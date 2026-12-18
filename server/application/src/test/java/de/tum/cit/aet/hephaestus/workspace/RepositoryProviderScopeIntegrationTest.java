@@ -69,7 +69,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabReposito
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
-import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceSyncTargetProvider;
+import de.tum.cit.aet.hephaestus.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
 import java.nio.charset.StandardCharsets;
@@ -126,7 +126,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private ConnectionService connectionService;
 
     @Autowired
-    private WorkspaceSyncTargetProvider syncTargets;
+    private RepositorySyncTargets syncTargets;
 
     @Autowired
     private ItemIndexService itemWriter;

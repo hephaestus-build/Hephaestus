@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspacePersonDataCatalog;
-import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceSyncTargetProvider;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -54,7 +54,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private ConnectionRepository connections;
 
     @Autowired
-    private WorkspaceSyncTargetProvider provider;
+    private RepositorySyncTargets provider;
 
     @Autowired
     private JdbcTemplate jdbc;
