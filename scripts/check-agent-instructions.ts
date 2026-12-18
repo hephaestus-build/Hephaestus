@@ -76,10 +76,10 @@ const isContributorDoc = (path: string): boolean =>
 const CODEX_SKILLS_ROOT = ".agents/skills";
 
 /**
- * The skills Codex is meant to have: the six that drive a contribution, and Storybook's official
- * skills. Codex has no repo-level slash commands — `~/.codex/prompts/` is personal and uncommitted —
- * so a shared workflow reaches it as a skill or not at all
- * (https://developers.openai.com/codex/custom-prompts).
+ * The skills Codex is meant to have: the six that drive a contribution, UI SDK's three workflow
+ * skills, and Storybook's official skills. Codex has no repo-level slash commands —
+ * `~/.codex/prompts/` is personal and uncommitted — so a shared workflow reaches it as a skill or
+ * not at all (https://developers.openai.com/codex/custom-prompts).
  *
  * The knowledge packs are deliberately absent. `react-best-practices` alone is 50 files, and a Codex
  * session that needs them is working in `webapp/`, whose `AGENTS.md` names them by path.
@@ -95,6 +95,11 @@ export const CODEX_SKILLS = [
 	"modernize-pr",
 	"resolve-review",
 	"watch-pr",
+	// UI SDK's workflow skills, adapted for the webapp. Their reference files stay in `.claude/skills/`
+	// only, and each skill names them by repository path, so the expert's decisions have one home.
+	"ui-sdk-expert-review",
+	"ui-sdk-unslop",
+	"ui-sdk-write-code",
 	// Storybook's official skills. `storybook automigrate skills` writes each to both directories and
 	// records it in `skills-lock.json`; the root AGENTS.md section names when to use them.
 	"component-docs",
