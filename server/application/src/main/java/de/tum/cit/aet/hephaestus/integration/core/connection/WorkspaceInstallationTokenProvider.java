@@ -1,11 +1,8 @@
-package de.tum.cit.aet.hephaestus.workspace.adapter;
+package de.tum.cit.aet.hephaestus.integration.core.connection;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AuthMode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -16,11 +13,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class WorkspaceInstallationTokenProvider implements InstallationTokenProvider {
 
-    private final WorkspaceRepository workspaceRepository;
+    private final ActiveWorkspaceIds workspaces;
     private final ActiveScmConnections activeScm;
 
-    public WorkspaceInstallationTokenProvider(WorkspaceRepository workspaceRepository, ActiveScmConnections activeScm) {
-        this.workspaceRepository = workspaceRepository;
+    public WorkspaceInstallationTokenProvider(ActiveWorkspaceIds workspaces, ActiveScmConnections activeScm) {
+        this.workspaces = workspaces;
         this.activeScm = activeScm;
     }
 
@@ -34,11 +31,7 @@ public class WorkspaceInstallationTokenProvider implements InstallationTokenProv
 
     @Override
     public ScmAccess access(Long scopeId) {
-        boolean active = workspaceRepository
-                .findById(scopeId)
-                .map(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
-                .orElse(false);
-        if (!active) {
+        if (!workspaces.isActive(scopeId)) {
             // An inactive scope must not call the provider, so its connection is not read.
             return new ScmAccess(false, ScmConnection.NONE, null);
         }
