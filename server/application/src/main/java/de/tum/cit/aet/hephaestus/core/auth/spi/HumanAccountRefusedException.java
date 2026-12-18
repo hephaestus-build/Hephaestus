@@ -8,7 +8,7 @@ import org.springframework.web.ErrorResponseException;
  * A caller that acts for one person only cannot go on, because {@link PeopleRegistry#ensureHuman} refused that person.
  * The web edge answers 409 with the refusal's message.
  */
-public class HumanAccountRefusedException extends ErrorResponseException {
+public final class HumanAccountRefusedException extends ErrorResponseException {
     @Serial
     private static final long serialVersionUID = 1L;
 

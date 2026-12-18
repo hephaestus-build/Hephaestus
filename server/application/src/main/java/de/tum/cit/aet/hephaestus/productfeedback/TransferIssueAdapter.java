@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.productfeedback.notification.ProductFeedbackUpdatedEvent;
+import de.tum.cit.aet.hephaestus.notification.reports.ProductFeedbackUpdatedEvent;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;

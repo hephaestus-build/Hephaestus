@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.productfeedback.notification;
+package de.tum.cit.aet.hephaestus.notification.reports;
 
 import java.util.List;
 import java.util.UUID;

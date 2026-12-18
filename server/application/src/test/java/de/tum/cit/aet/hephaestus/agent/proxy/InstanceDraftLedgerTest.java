@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.agent.proxy.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.agent.proxy.drafting.ProductFeedbackDraftCalls.Admission;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
@@ -22,8 +24,6 @@ import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
-import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
-import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls.Admission;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;

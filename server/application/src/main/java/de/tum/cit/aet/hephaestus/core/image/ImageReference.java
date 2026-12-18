@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.core.release;
+package de.tum.cit.aet.hephaestus.core.image;
 
 import java.util.regex.Pattern;
 

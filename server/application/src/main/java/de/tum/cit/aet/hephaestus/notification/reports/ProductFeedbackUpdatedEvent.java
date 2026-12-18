@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.productfeedback.notification;
+package de.tum.cit.aet.hephaestus.notification.reports;
 
 import de.tum.cit.aet.hephaestus.core.event.ContentFree;
 import java.time.Instant;

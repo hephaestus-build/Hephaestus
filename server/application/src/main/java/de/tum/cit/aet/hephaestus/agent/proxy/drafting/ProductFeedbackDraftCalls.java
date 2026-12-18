@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.productfeedback.drafting;
+package de.tum.cit.aet.hephaestus.agent.proxy.drafting;
 
 import java.util.Optional;
 import java.util.UUID;

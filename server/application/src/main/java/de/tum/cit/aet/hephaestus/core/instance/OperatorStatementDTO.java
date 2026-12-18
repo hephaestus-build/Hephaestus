@@ -1,7 +1,8 @@
-package de.tum.cit.aet.hephaestus.core.settings.spi;
+package de.tum.cit.aet.hephaestus.core.instance;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * What the operator of this server says about itself, for every person who uses it (ADR 0125 decision 10). A null value
@@ -11,6 +12,7 @@ import org.jspecify.annotations.Nullable;
  *     privacy promise about the employer may appear only when it is true.
  * @param supportResources where a person finds human help: plain text, shown verbatim, whose links the client follows
  */
+@NamedInterface("operator-statement")
 public record OperatorStatementDTO(
         @Nullable String name,
         @Nullable String statementUrl,

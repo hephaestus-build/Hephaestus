@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.productfeedback.drafting;
+package de.tum.cit.aet.hephaestus.agent.productfeedback.drafting;
 
 import java.time.Duration;
 import java.util.UUID;

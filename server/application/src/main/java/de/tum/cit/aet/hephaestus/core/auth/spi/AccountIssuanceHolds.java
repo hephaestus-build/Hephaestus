@@ -16,6 +16,9 @@ public interface AccountIssuanceHolds {
         SESSION_ENDED
     }
 
+    /** Waits for earlier account writes. Use only before locking settings in the caller's transaction. */
+    boolean holdActiveAccount(long accountId);
+
     /** As for session issuance, but a host has no session to recheck: the account only. */
     IssuanceHold tryHoldForIssuance(long accountId);
 

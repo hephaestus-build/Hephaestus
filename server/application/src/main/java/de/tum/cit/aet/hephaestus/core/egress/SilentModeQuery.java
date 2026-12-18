@@ -1,4 +1,6 @@
-package de.tum.cit.aet.hephaestus.core.settings.spi;
+package de.tum.cit.aet.hephaestus.core.egress;
+
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Read port for the instance-wide emergency silent mode, consulted before Hephaestus posts content
@@ -8,6 +10,7 @@ package de.tum.cit.aet.hephaestus.core.settings.spi;
  * <p>Suppresses outbound delivery only. Reviews still run and record their results while engaged,
  * and held-back feedback is never posted retroactively on release.
  */
+@NamedInterface("silent-mode")
 public interface SilentModeQuery {
     boolean isSilentModeEngaged();
 }
