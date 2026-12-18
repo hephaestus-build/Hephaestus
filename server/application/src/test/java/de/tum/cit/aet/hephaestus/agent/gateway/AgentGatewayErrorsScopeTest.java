@@ -55,7 +55,8 @@ class AgentGatewayErrorsScopeTest extends BaseUnitTest {
         return scanner.findCandidateComponents(ROOT).stream()
                 .map(BeanDefinition::getBeanClassName)
                 .filter(Objects::nonNull)
-                .<Class<?>>map(name -> ClassUtils.resolveClassName(name, AgentGatewayErrorsScopeTest.class.getClassLoader()))
+                .<Class<?>>map(
+                        name -> ClassUtils.resolveClassName(name, AgentGatewayErrorsScopeTest.class.getClassLoader()))
                 .toList();
     }
 
