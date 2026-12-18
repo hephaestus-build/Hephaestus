@@ -345,7 +345,7 @@
   "review.refused.personal-repository-review": "A review of a repository is for the workspace admins, not one person.",
   "review.refused.setup-without-budget": "This review setup has no budget, which a review of a repository needs.",
   "problem.review-refused": "Hephaestus cannot start this review.",
-  "work-unreadable.item-removed": "Hephaestus cannot read this work, because its source says that it was removed.",
+  "work-unreadable.item-removed": "Hephaestus cannot read this work, because the work or the version to read is not available.",
   "work-unreadable.item-not-visible": "Hephaestus cannot read this work now, because it does not have permission to read it here.",
   "work-unreadable.version-unavailable": "Hephaestus cannot read this work now, because the version to read is not available.",
   "work-unreadable.source-too-large": "Hephaestus cannot read this work, because its source is larger than the capture limit.",
