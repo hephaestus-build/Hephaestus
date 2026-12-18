@@ -81,7 +81,7 @@ export const CountNotInYet = meta.story({
 
 export const ChoosingStatuses = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		const trigger = canvas.getByRole("button", { name: /^Status/u });
+		const trigger = canvas.getByRole("combobox", { name: "Status" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Status options" });
 		await userEvent.click(within(listbox).getByRole("option", { name: /Failed/u }));

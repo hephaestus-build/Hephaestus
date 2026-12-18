@@ -65,7 +65,7 @@ describe("AdminLlmModelAccessDialog", () => {
 		);
 
 		await act(settle);
-		fireEvent.click(screen.getByRole("button", { name: /^Workspaces/u }));
+		fireEvent.click(screen.getByRole("combobox", { name: "Workspaces" }));
 		fireEvent.click(await screen.findByRole("option", { name: /beta/iu }));
 
 		expect(screen.getByRole("option", { name: /alpha/iu }).getAttribute("aria-selected")).toBe(
@@ -74,7 +74,7 @@ describe("AdminLlmModelAccessDialog", () => {
 		expect(screen.getByRole("option", { name: /beta/iu }).getAttribute("aria-selected")).toBe(
 			"true",
 		);
-		expect(screen.getByRole("button", { name: /^Workspaces/u }).textContent).toContain(
+		expect(screen.getByRole("combobox", { name: "Workspaces" }).textContent).toContain(
 			"2 selected",
 		);
 
@@ -97,7 +97,7 @@ describe("AdminLlmModelAccessDialog", () => {
 		);
 
 		await act(settle);
-		fireEvent.click(screen.getByRole("button", { name: /^Workspaces/u }));
+		fireEvent.click(screen.getByRole("combobox", { name: "Workspaces" }));
 		fireEvent.click(await screen.findByRole("option", { name: /beta/iu }));
 		expect(screen.getByRole("option", { name: /beta/iu }).getAttribute("aria-selected")).toBe(
 			"false",
@@ -114,7 +114,7 @@ describe("AdminLlmModelAccessDialog", () => {
 		expect(screen.getByRole("option", { name: /beta/iu }).getAttribute("aria-selected")).toBe(
 			"false",
 		);
-		expect(screen.getByRole("button", { name: /^Workspaces/u }).textContent).toContain("Alpha");
+		expect(screen.getByRole("combobox", { name: "Workspaces" }).textContent).toContain("Alpha");
 	});
 
 	it("distinguishes future restrictions from removing current workspace access", async () => {
@@ -132,7 +132,7 @@ describe("AdminLlmModelAccessDialog", () => {
 
 		fireEvent.click(screen.getByRole("radio", { name: /^Selected workspaces/iu }));
 		await act(settle);
-		fireEvent.click(screen.getByRole("button", { name: /^Workspaces/u }));
+		fireEvent.click(screen.getByRole("combobox", { name: "Workspaces" }));
 		fireEvent.click(await screen.findByRole("option", { name: /alpha/iu }));
 		fireEvent.click(await screen.findByRole("option", { name: /beta/iu }));
 

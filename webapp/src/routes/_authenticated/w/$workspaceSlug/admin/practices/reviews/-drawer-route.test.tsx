@@ -654,7 +654,7 @@ describe("practices turned off today", () => {
 	it("leaves a turned-off practice out of the Practice facet until it is asked for", async () => {
 		renderRouteAtWithRouter(`${REVIEWS}/results`);
 		await userEvent.click(
-			await screen.findByRole("button", { name: "Practice" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("combobox", { name: "Practice" }, ROUTE_RENDER_WAIT),
 		);
 		const options = await screen.findByRole("listbox", { name: "Practice options" });
 		await within(options).findByRole("option", { name: /Errors carry their context/u });

@@ -5,19 +5,17 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 import type { BrandIcon } from "@/components/icons/brand";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
-	Combobox,
-	ComboboxContent,
-	ComboboxEmpty,
-	ComboboxIcon,
-	ComboboxItem,
-	ComboboxItemIndicator,
-	ComboboxList,
-	ComboboxSearchInput,
-	ComboboxSeparator,
-	ComboboxTrigger,
-} from "@/components/ui/combobox";
+	Select,
+	SelectClear,
+	SelectContent,
+	SelectEmpty,
+	SelectInput,
+	SelectItem,
+	SelectList,
+	SelectSeparator,
+	SelectTrigger,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { hasText } from "@/lib/text";
 
@@ -56,11 +54,8 @@ export interface FacetMultiSelectProps<TValue extends string | number> {
 	title: string;
 	options: FacetOption<TValue>[];
 	selected: readonly TValue[];
-	/**
-	 * `details` is UI SDK's: its `source` says how the change came, and `cancel()` refuses it. The
-	 * Clear button is no UI SDK change, so it sends none.
-	 */
-	onChange: (values: TValue[], details?: ChangeDetails) => void;
+	/** `details` is UI SDK's: its `reason` and `source` say how the change came, and `cancel()` refuses it. */
+	onChange: (values: TValue[], details: ChangeDetails) => void;
 	variant?: "toolbar" | "field";
 	id?: string;
 	disabled?: boolean;
@@ -98,27 +93,28 @@ export function FacetMultiSelect<TValue extends string | number>({
 }: FacetMultiSelectProps<TValue>) {
 	const selectedOptions = options.filter((option) => selected.includes(option.value));
 	return (
-		<Combobox
+		<Select
 			multiple
-			items={options}
-			value={selectedOptions}
-			isItemEqualToValue={(option, value) => option.value === value.value}
-			onValueChange={(next: FacetOption<TValue>[], details) =>
-				onChange(
-					next.map((option) => option.value),
-					details,
-				)
-			}
-			itemToSearchText={(option) =>
-				hasText(option.description) ? `${option.label} ${option.description}` : option.label
-			}
-			itemToStringLabel={(option) => option.label}
+			id={id}
+			items={options.map((option) => ({
+				value: option.value,
+				label: option.label,
+				keywords: hasText(option.description) ? [option.description] : undefined,
+			}))}
+			value={[...selected]}
+			onValueChange={onChange}
 			disabled={disabled}
 		>
-			<ComboboxTrigger
-				id={id}
-				type="button"
-				disabled={disabled}
+			<SelectTrigger
+				aria-label={title}
+				icon={
+					variant === "toolbar" ? null : (
+						<ChevronsUpDownIcon
+							aria-hidden
+							className="size-4 shrink-0 text-muted-foreground opacity-50"
+						/>
+					)
+				}
 				className={cn(
 					variant === "toolbar"
 						? "h-8 max-w-full border-dashed font-normal"
@@ -165,40 +161,33 @@ export function FacetMultiSelect<TValue extends string | number>({
 						)}
 					</>
 				) : (
-					<>
-						<span className="min-w-0 truncate text-left">
-							<span>{title}</span>
-							{selectedOptions.length > 0 && (
-								<span className="text-muted-foreground">
-									:{" "}
-									{selectedOptions.length === 1 && selectedOptions[0]
-										? selectedOptions[0].label
-										: `${selectedOptions.length} selected`}
-								</span>
-							)}
-						</span>
-						<ComboboxIcon>
-							<ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" aria-hidden />
-						</ComboboxIcon>
-					</>
+					<span className="min-w-0 truncate text-left">
+						<span>{title}</span>
+						{selectedOptions.length > 0 && (
+							<span className="text-muted-foreground">
+								:{" "}
+								{selectedOptions.length === 1 && selectedOptions[0]
+									? selectedOptions[0].label
+									: `${selectedOptions.length} selected`}
+							</span>
+						)}
+					</span>
 				)}
-			</ComboboxTrigger>
+			</SelectTrigger>
 
-			<ComboboxContent align="start" className="min-w-56" aria-label={`${title} filters`}>
-				<ComboboxSearchInput
-					placeholder="Search…"
-					aria-label={`Search ${title.toLowerCase()} options`}
-				/>
-				<ComboboxEmpty>
+			<SelectContent
+				align="start"
+				alignItemWithTrigger={false}
+				className="min-w-56"
+				aria-label={`${title} filters`}
+			>
+				<SelectInput placeholder="Search…" aria-label={`Search ${title.toLowerCase()} options`} />
+				<SelectEmpty>
 					{options.length === 0 ? emptyLabel : "No matches. Try a different search."}
-				</ComboboxEmpty>
-				{/* The list is its own `role="listbox"`, so labelling the popup around it does not name
-				    it: a screen reader arriving on the options hears "listbox" and nothing else. Every
-				    other combobox in the app already labels its list; this one did not. */}
-				<ComboboxList aria-label={`${title} options`}>
-					{(option: FacetOption<TValue>) => (
-						<ComboboxItem key={option.value} value={option}>
-							<ComboboxItemIndicator />
+				</SelectEmpty>
+				<SelectList aria-label={`${title} options`}>
+					{options.map((option) => (
+						<SelectItem key={option.value} value={option.value} label={option.label}>
 							{option.icon && (
 								<option.icon
 									aria-hidden
@@ -211,29 +200,18 @@ export function FacetMultiSelect<TValue extends string | number>({
 									<span className="ml-1.5 text-xs text-muted-foreground">{option.description}</span>
 								)}
 							</span>
-						</ComboboxItem>
-					)}
-				</ComboboxList>
+						</SelectItem>
+					))}
+				</SelectList>
 				{footer !== undefined && (
 					<>
-						<ComboboxSeparator />
+						<SelectSeparator />
 						<div className="px-2 py-1">{footer}</div>
 					</>
 				)}
-				{selectedOptions.length > 0 && (
-					<>
-						<ComboboxSeparator />
-						<Button
-							variant="ghost"
-							size="sm"
-							className="h-8 w-full font-normal"
-							onClick={() => onChange([])}
-						>
-							Clear selection
-						</Button>
-					</>
-				)}
-			</ComboboxContent>
-		</Combobox>
+				{selectedOptions.length > 0 && <SelectSeparator />}
+				<SelectClear>Clear selection</SelectClear>
+			</SelectContent>
+		</Select>
 	);
 }

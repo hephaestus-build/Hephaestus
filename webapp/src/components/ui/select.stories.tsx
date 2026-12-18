@@ -37,7 +37,10 @@ function ModeSelect({
 	onValueChange,
 }: {
 	pending?: boolean;
-	onValueChange?: ComponentProps<typeof Select<"propose" | "deliver">>["onValueChange"];
+	onValueChange?: Extract<
+		ComponentProps<typeof Select<"propose" | "deliver">>,
+		{ multiple?: false }
+	>["onValueChange"];
 }) {
 	return (
 		<Select items={ITEMS} defaultValue="propose" onValueChange={onValueChange}>
