@@ -46,6 +46,9 @@ Review the inventory on the **old** tree. It includes consumers outside the sele
   Keep stored values readable. Never edit a released migration to change a reference.
 - Check class-derived metrics, logger keys in application and Helm YAML, Spring scans, AOT and reflection hints,
   ArchUnit patterns, Modulith dependencies, query literals and GitHub source links in the docs.
+  The architecture checks also follow relative class names in Spring test assignments and sets,
+  and relative method names in the after-commit repair inventory.
+  Only the declaring type moves. Nested class names, method names and context keys stay fixed.
   A split package can have more than one destination. Resolve its consumers before retrying.
 - Check the source paths and dotted names in tracked text, including files without an extension.
   The plan projects code ownership, workflow filters, PMD types, service registrations and build selectors.

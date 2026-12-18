@@ -4,6 +4,26 @@ import { test } from "node:test";
 import { staleLiterals } from "./check-moved-literals.ts";
 import { main, root, testRoot } from "./verticals/plan.ts";
 
+void test("the architecture guard catches stale relative test classes and repair methods", () => {
+	const files = new Map([
+		[
+			`${testRoot}accounts/PersonalGoalIntegrationTest.java`,
+			"class PersonalGoalIntegrationTest {}",
+		],
+		[`${main}operations/productfeedback/DestinationService.java`, "class DestinationService {}"],
+		[
+			`${testRoot}architecture/SpringTestContextArchitectureTest.java`,
+			'assignment("account.PersonalGoalIntegrationTest", "goal")',
+		],
+		[
+			`${testRoot}architecture/AfterCommitRepairArchTest.java`,
+			'"productfeedback.DestinationService.repair"',
+		],
+		[`${testRoot}Fixture.java`, '"account.PersonalGoalIntegrationTest"'],
+	]);
+	assert.equal(staleLiterals(files).length, 2);
+});
+
 void test("a literal with no mapped destination does not break the evergreen check", () => {
 	assert.deepEqual(staleLiterals(new Map([[`${testRoot}Fixture.java`, `"${root}.zzz.Foo"`]])), []);
 });

@@ -396,33 +396,42 @@ function vendorPattern(source: string, move: Names) {
 
 type Reference = (surface: string, file: string, name: string, from?: string, to?: string) => void;
 
-function memberReference(
+// Spring context assignments and repair methods omit the base package.
+// Resolve only the outer type and preserve the nested class or method suffix.
+export function relativeArchitectureType(key: string) {
+	return /^(?<owner>(?:[a-z]\w*\.)+[A-Z]\w*)(?:\$\w+)*(?:\.\w+)?$/u.exec(key)?.groups?.owner;
+}
+
+function relativeReference(
 	file: string,
 	key: string,
 	text: string,
 	move: Names,
 	reference: Reference,
 ) {
-	// AfterCommitRepairArchTest removes BASE_PACKAGE from the declaring class
-	// before it appends the method name. Match only a complete member ID.
-	const owner = /^(?<owner>(?:[a-z]\w*\.)+[A-Z][\w$]*)\.\w+$/u.exec(key)?.groups?.owner;
-	if (owner !== undefined) {
-		const type = `${move.root}.${owner}`;
-		const target = move.types.get(type);
-		if (target !== undefined) {
-			reference(
-				"ArchUnit member",
-				file,
-				key,
-				text,
-				text.replace(owner, target.slice(move.root.length + 1)),
-			);
-			return true;
-		}
-		if (file.endsWith("/AfterCommitRepairArchTest.java") && !move.unchanged.has(type)) {
-			reference("unresolved ArchUnit member", file, key);
-			return true;
-		}
+	const owner = relativeArchitectureType(key);
+	if (owner === undefined || owner.startsWith(`${move.root}.`)) {
+		return false;
+	}
+	const type = `${move.root}.${owner}`;
+	const target = move.types.get(type);
+	if (target !== undefined) {
+		reference(
+			"ArchUnit type",
+			file,
+			key,
+			text,
+			text.replace(owner, target.slice(move.root.length + 1)),
+		);
+		return true;
+	}
+	if (
+		(file.endsWith("/AfterCommitRepairArchTest.java") ||
+			file.endsWith("/SpringTestContextArchitectureTest.java")) &&
+		!move.unchanged.has(type)
+	) {
+		reference("unresolved ArchUnit type", file, key);
+		return true;
 	}
 	return false;
 }
@@ -441,7 +450,7 @@ export function architectureLiteral(
 	const key = text.slice(1, -1);
 	const record = (from?: string, to?: string) => reference("ArchUnit package", file, key, from, to);
 	if (
-		memberReference(file, key, text, move, reference) ||
+		relativeReference(file, key, text, move, reference) ||
 		singlePattern(key, before, text, move, record) ||
 		pilotPattern(key, before, text, move, record)
 	) {

@@ -1,5 +1,6 @@
 import { globSync, readFileSync } from "node:fs";
 
+import { relativeArchitectureType } from "./verticals/architecture.ts";
 import {
 	mappedOwner,
 	destination,
@@ -48,7 +49,9 @@ export function staleLiterals(files: Sources) {
 	const failures: string[] = [];
 	const types = new Set([...files.keys()].map(typeName));
 	for (const [file, source] of files) {
-		if (!source.includes(`${root}.`)) {
+		const architecture =
+			file.includes("/architecture/") || /Arch(?:itecture)?Test\.java$/u.test(file);
+		if (!architecture && !source.includes(`${root}.`)) {
 			continue;
 		}
 		for (const literal of source.matchAll(
@@ -58,7 +61,10 @@ export function staleLiterals(files: Sources) {
 			if (!text.startsWith('"')) {
 				continue;
 			}
-			for (const match of text.matchAll(
+			const relative = architecture ? relativeArchitectureType(text.slice(1, -1)) : undefined;
+			const qualified =
+				relative !== undefined && !relative.startsWith(`${root}.`) ? `${root}.${relative}` : text;
+			for (const match of qualified.matchAll(
 				/\bde\.tum\.cit\.aet\.hephaestus(?:\.[a-z]\w*)+\.[A-Z]\w*/gu,
 			)) {
 				const old = match[0];
