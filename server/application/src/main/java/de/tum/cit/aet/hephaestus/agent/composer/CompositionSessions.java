@@ -319,7 +319,8 @@ public class CompositionSessions {
             @Nullable String publicationContext) {
         var frozen = runModels.read(job.getConfigSnapshot());
         var model = new Model(
-                LlmApiProtocol.parse(frozen.protocol()).orElseThrow(),
+                LlmApiProtocol.parse(frozen.protocol())
+                        .orElseThrow(() -> new IllegalStateException("Unknown model protocol: " + frozen.protocol())),
                 frozen.upstreamModelId(),
                 frozen.reasoningEffort(),
                 Objects.requireNonNullElse(frozen.maxOutputTokens(), DEFAULT_MAX_TOKENS),
