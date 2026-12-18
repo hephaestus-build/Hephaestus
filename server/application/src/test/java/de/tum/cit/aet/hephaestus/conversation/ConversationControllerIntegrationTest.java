@@ -1561,8 +1561,7 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                     new ConversationEntryDraft(
                             ConversationEntry.Kind.USER,
                             ConversationEntry.Surface.APP,
-                            "word ".repeat(1_200_000) + removed,
-                            "",
+                            " ".repeat(6_000_000) + removed,
                             null,
                             null,
                             null,

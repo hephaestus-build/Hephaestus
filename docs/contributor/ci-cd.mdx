@@ -1546,6 +1546,9 @@ Pushes, dispatches, and merge groups use `github.sha`.
 A push that reuses its merge group's image publishes the same digest under that tag.
 Pull requests use their head SHA because `github.sha` is a merge commit with no image tag.
 
+The image is still built from that merge commit, and the head SHA only tags it.
+Thus, a job that runs a pull request's images checks out `github.sha`, so that its chart, scripts and CI files are the tree of the images.
+
 Within a run, the vulnerability scan ignores tags.
 It reads the digest that its own build job exported.
 Re-running a failed build job builds and scans the platform again, and the manifest job reads that new digest.

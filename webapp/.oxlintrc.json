@@ -600,12 +600,7 @@
 		{
 			// The product parts that `ui/` cannot render yet, each named in DESIGN.md § Layers. Shrink-only:
 			// a file leaves this list when its part lands in `ui/`.
-			"files": [
-				"src/components/onboarding/AiChoiceCards.tsx",
-				"src/components/onboarding/WorkspaceOnboardingPage.tsx",
-				"src/components/settings/AiChoiceSection.tsx",
-				"src/components/product-feedback/ProductFeedbackDialog.tsx"
-			],
+			"files": ["src/components/product-feedback/ProductFeedbackDialog.tsx"],
 			"rules": {
 				"no-restricted-imports": [
 					"error",

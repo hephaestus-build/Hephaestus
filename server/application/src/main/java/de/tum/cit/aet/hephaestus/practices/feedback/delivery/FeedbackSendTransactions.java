@@ -255,9 +255,12 @@ public class FeedbackSendTransactions {
                         receipt.externalUrl(),
                         kind.name(),
                         receipt.threadRef());
-            } else if (Boolean.FALSE.equals(receipt.writeMayHaveStarted())) {
-                // The writer proved it within its attempt: every request it sent was answered.
-                absence.settle(copy.getId(), "Provider proved the copy was not created.");
+            } else if (receipt.notSentReason() != null) {
+                String error = receipt.notSentReason().error();
+                // Before the fence, failUnstarted settles the planned copy and keeps this detail.
+                if (copy.getState() == FeedbackCopyState.PLANNED)
+                    copies.recordPlannedError(workspaceId, feedbackId, List.of(copy.getId()), error);
+                else if (copy.getState() == FeedbackCopyState.WRITE_STARTED) absence.settle(copy.getId(), error);
             } else
                 copies.recordError(
                         workspaceId,
@@ -365,7 +368,7 @@ public class FeedbackSendTransactions {
     }
 
     /**
-     * Settles started copies that the provider proved were never created. The gate decides once, when the absence is
+     * Settles started copies that the writer or readback knows were not created. The gate decides when the absence is
      * known: a piece it refuses now ends withheld for that reason, such as a check before the final write that refused
      * after staging; any other copy failed and can be retried.
      */

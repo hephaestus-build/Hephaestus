@@ -1,0 +1,40 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
+			"gzipBytes": 91205,
+			"acceptedBy": "branch refactor/ui-number-input",
+			"reason": "Admin money and limit fields use UI SDK's number input (one shared 8 KB gzip chunk with its locale-aware parsing), so a scroll no longer changes a value and numbers read in the admin's language; admin routes only"
+		},
+		{
+			"load": "src/routes/_authenticated/admin.models.tsx?tsr-split=component",
+			"gzipBytes": 115373,
+			"acceptedBy": "branch refactor/ui-number-input",
+			"reason": "Admin money and limit fields use UI SDK's number input (one shared 8 KB gzip chunk with its locale-aware parsing), so a scroll no longer changes a value and numbers read in the admin's language; admin routes only"
+		},
+		{
+			"load": "src/routes/_authenticated/admin.usage.tsx?tsr-split=component",
+			"gzipBytes": 61642,
+			"acceptedBy": "branch refactor/ui-number-input",
+			"reason": "Admin money and limit fields use UI SDK's number input (one shared 8 KB gzip chunk with its locale-aware parsing), so a scroll no longer changes a value and numbers read in the admin's language; admin routes only"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/models.tsx?tsr-split=component",
+			"gzipBytes": 120297,
+			"acceptedBy": "branch refactor/ui-number-input",
+			"reason": "Admin money and limit fields use UI SDK's number input (one shared 8 KB gzip chunk with its locale-aware parsing), so a scroll no longer changes a value and numbers read in the admin's language; admin routes only"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
+			"gzipBytes": 155167,
+			"acceptedBy": "branch refactor/ui-number-input",
+			"reason": "Admin money and limit fields use UI SDK's number input (one shared 8 KB gzip chunk with its locale-aware parsing), so a scroll no longer changes a value and numbers read in the admin's language; admin routes only"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/usage.tsx?tsr-split=component",
+			"gzipBytes": 43547,
+			"acceptedBy": "branch refactor/ui-number-input",
+			"reason": "Admin money and limit fields use UI SDK's number input (one shared 8 KB gzip chunk with its locale-aware parsing), so a scroll no longer changes a value and numbers read in the admin's language; admin routes only"
+		}
+	]
+}

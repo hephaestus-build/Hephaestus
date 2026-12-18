@@ -1938,6 +1938,14 @@ Readback records found copies and proved absence without guessing.
 An admin can retry a proved absent copy after all current gates pass.
 Confirmed historical copies are never posted again.
 
+When a writer stops before it writes, each receipt carries the reason.
+The send records the code and its explanation in the copy's `last_error`.
+A planned copy keeps that detail when the send ends it as Failed.
+The writer logs one `feedback.package.not_sent` event for the package.
+A stop before a write proves nothing about an earlier attempt.
+
+When the writer confirms that it discarded the staged drafts, the receipt says `DRAFTS_DISCARDED`.
+Only that receipt says the provider proved that it did not create the copy.
 When the provider proves a started copy absent, the gate decides at that moment.
 If the gate refuses, the copy ends Withheld for that reason. Otherwise it ends Failed, and an admin can retry it.
 

@@ -336,7 +336,7 @@ export default defineConfig({
 				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
 			),
 			"gate:architecture-debt": run(
-				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts",
+				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
 			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
@@ -611,6 +611,10 @@ export default defineConfig({
 			"job:start": run("node scripts/job.ts start"),
 			"job:wait": run("node scripts/job.ts wait"),
 			"pr:rebase-generated": run("node scripts/rebase-generated.ts"),
+			"move:vertical": run("node scripts/move-vertical.ts apply"),
+			"move:plan": run("node scripts/move-vertical.ts plan"),
+			"move:proof": run("node scripts/move-vertical.ts proof"),
+			"move:rebase": run("node scripts/rebase-over-move.ts"),
 			"report:decisions": run("node scripts/decisions-index.ts"),
 			"release:version": run("changeset version && node scripts/sync-release-version.ts"),
 

@@ -940,6 +940,25 @@ jobs:
               - 'deploy/platform/k3s-agent-sandbox.yaml'
               - 'deploy/platform/k3s-containerd.toml.tmpl'
               - 'deploy/platform/k3s-config.yaml'
+              # The check of the policy against the supported release's archived reports.
+              - 'scripts/check-policy-against-release.ts'
+              - 'scripts/supported-release.ts'
+              - 'scripts/plan-release.ts'
+              - 'scripts/verify-release-evidence.ts'
+              - 'scripts/release-image-lock.ts'
+              - 'scripts/release-source-sbom.ts'
+              - 'scripts/commit-image-lock.ts'
+              - 'scripts/owned-code-sbom.ts'
+              - 'scripts/owned-source-sbom.ts'
+              - 'scripts/lib/previous-release.ts'
+              - 'scripts/lib/release-headings.ts'
+              - 'scripts/lib/release-identities.ts'
+              - 'scripts/lib/release-sbom-contract.ts'
+              - 'scripts/lib/release-signer.ts'
+              - 'scripts/lib/release-version.ts'
+              - 'scripts/lib/upgrade-floor.ts'
+              - 'scripts/lib/git-environment.ts'
+              - 'security/release-identities.json'
               - '.github/workflows/cicd.yml'
             docker-config:
               - '.github/workflows/reusable-docker-build.yml'
@@ -1245,6 +1264,14 @@ jobs:
       - name: Enforce the release vulnerability policy on the platform images
         if: ${{ !cancelled() }}
         run: node scripts/scan-platform-images.ts --policy
+
+      # Hosts still run the supported release, so the policy must accept its archived reports too.
+      # Without this step, only the nightly release rescan finds a dropped exception that it still needs.
+      - name: Check the policy against the supported release
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-policy-against-release.ts security/vulnerability-policy.json
 
       # The gate's exit status alone cannot say which digest carries which finding.
       - name: Upload the vulnerability policy results
@@ -1653,9 +1680,10 @@ jobs:
       contents: read
       packages: read
     steps:
+      # The tree that the images were built from: on a pull request, the merge commit `github.sha`.
+      # The head commit only tags its images.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
           persist-credentials: false
 
@@ -1724,18 +1752,9 @@ jobs:
         run: node scripts/check-previous-verifier.ts --preflight "$RELEASE" evidence/manifest.json security/release-images.json
 
       # An exit status cannot say which subject carries which finding.
-      # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
-      - name: Check out the upload action of this workflow
-        if: ${{ !cancelled() }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: workflow-actions
-          sparse-checkout: .github/actions/upload-artifact-retry
-          persist-credentials: false
       - name: Upload the evidence bundle
         if: ${{ !cancelled() }}
-        uses: ./workflow-actions/.github/actions/upload-artifact-retry
+        uses: ./.github/actions/upload-artifact-retry
         with:
           name: release-evidence-preflight
           path: evidence
@@ -1787,9 +1806,10 @@ jobs:
       contents: read
       packages: read
     steps:
+      # The tree that the images were built from: on a pull request, the merge commit `github.sha`.
+      # The head commit only tags its images.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
           persist-credentials: false
 
@@ -1817,18 +1837,9 @@ jobs:
           node scripts/pull-images.ts "$IMAGE" "$APPLICATION_IMAGE"
           node scripts/sandbox-security.ts --image "$IMAGE" --application-image "$APPLICATION_IMAGE" --report "$RUNNER_TEMP/sandbox-security.json"
 
-      # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
-      - name: Check out the upload action of this workflow
-        if: always()
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: workflow-actions
-          sparse-checkout: .github/actions/upload-artifact-retry
-          persist-credentials: false
       - name: Retain sandbox qualification summary
         if: always()
-        uses: ./workflow-actions/.github/actions/upload-artifact-retry
+        uses: ./.github/actions/upload-artifact-retry
         with:
           required: "false"
           name: sandbox-security-summary

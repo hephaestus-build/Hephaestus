@@ -7,13 +7,12 @@ import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionResourcesChangedEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobService;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncStateChangedEvent;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -54,7 +53,7 @@ public class ConnectionService {
     private final ConnectionAuditRepository auditRepository;
     private final CredentialBundleConverter credentialConverter;
     private final ApplicationEventPublisher eventPublisher;
-    private final SyncJobService syncJobService;
+    private final ActiveSyncJobFence activeSyncJobs;
 
     private final ConnectionLifecycleEffects lifecycleEffects;
     private final CredentialReader credentialReader;
@@ -71,7 +70,7 @@ public class ConnectionService {
             ConnectionAuditRepository auditRepository,
             CredentialBundleConverter credentialConverter,
             ApplicationEventPublisher eventPublisher,
-            SyncJobService syncJobService,
+            ActiveSyncJobFence activeSyncJobs,
             CredentialReader credentialReader,
             SourceProviderNamespaces sourceNamespaces,
             Clock clock,
@@ -90,7 +89,7 @@ public class ConnectionService {
         this.auditRepository = auditRepository;
         this.credentialConverter = credentialConverter;
         this.eventPublisher = eventPublisher;
-        this.syncJobService = syncJobService;
+        this.activeSyncJobs = activeSyncJobs;
         this.lifecycleEffects = new ConnectionLifecycleEffects(eventPublisher);
     }
 
@@ -357,8 +356,8 @@ public class ConnectionService {
                     var config = (ConnectionConfig.GitLabConfig) connection.getConfig();
                     connection.setConfig(config.withProjectExclusions(mutator.apply(config.projectExclusions())));
                     Connection saved = connectionRepository.save(connection);
-                    eventPublisher.publishEvent(new SyncStateChangedEvent(
-                            workspaceId, saved.getId(), IntegrationKind.GITLAB, SyncStateChangedEvent.Scope.RESOURCES));
+                    eventPublisher.publishEvent(
+                            new ConnectionResourcesChangedEvent(workspaceId, saved.getId(), IntegrationKind.GITLAB));
                     return saved;
                 });
     }
@@ -698,7 +697,7 @@ public class ConnectionService {
         if (fenceOnActiveSyncJob) {
             // The state guard passes before cancellation or erasure can write anything.
             long connectionId = connection.getId();
-            syncJobService.requestCancelForTeardown(connectionId).ifPresent(activeJobId -> {
+            activeSyncJobs.requestCancelForTeardown(connectionId).ifPresent(activeJobId -> {
                 throw new ConnectionBusyException(connectionId, activeJobId);
             });
         }

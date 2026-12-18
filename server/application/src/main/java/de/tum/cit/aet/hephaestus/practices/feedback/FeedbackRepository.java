@@ -171,6 +171,13 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         """, nativeQuery = true)
     Optional<Feedback> lockIfFree(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
+    /** Conflicts with the lock that a withdrawal takes before it records the decision. */
+    @Query(value = """
+        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (:ids)
+        ORDER BY f.id FOR SHARE
+        """, nativeQuery = true)
+    List<UUID> shareByIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
     /** Locks the rows in one id order, so two readers locking overlapping sets cannot deadlock. */
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (:ids)

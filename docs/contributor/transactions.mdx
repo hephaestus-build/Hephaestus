@@ -278,8 +278,13 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   A late writer waits on the row and then fails, and the erasure can delete the row.
   A Slack workspace erasure therefore locks all channel rows of the workspace before the fence, as a channel erasure locks its one row.
   A change that selects nothing, such as a paused channel, publishes its context change without the fence.
-  A Slack reply's admission shares the main conversation row of step 7 before it locks the question.
-  It then checks that no answer that the reply read is redacted since.
+
+  To admit a Slack reply, the outbox locks the action in step 5.
+  In step 6 it locks the feedback rows of successful calls in ID order with `FOR SHARE`.
+  A withdrawal takes a write lock on the same row before `FeedbackDecisionService.decide` records the decision.
+  The outbox then shares the main conversation row in step 7 and locks the question in step 8.
+  It checks for redacted messages and checks each quote against the reader's current access.
+  It holds the locks until the transaction commits the start of the write.
 - A live conversation frame takes the owner's history scope in share mode, then rechecks its authority stamp (`ConversationLiveHub`, `MentorAuthorization.recheck`).
   The recheck reads the account and workspace rows without a wait, and reads a held row again only after a few short pauses.
   If a writer still holds the row, the recheck answers busy, the frame rolls back, and it tries again after a longer pause.
