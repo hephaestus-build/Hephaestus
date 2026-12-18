@@ -50,22 +50,23 @@ void test("declaring a projected owner permits cuts and keeps exact identities",
 		() => checkStore("work", declared.replace("$Nested", "$Sibling"), initial),
 		/New work/u,
 	);
-	assert.throws(() => checkStore("work", declared + " | reason", initial));
+	assert.throws(() => checkStore("work", `${declared} | reason`, initial));
 	assert.throws(() => checkStore("work", initial, declared), /Restore/u);
 	assert.throws(
 		() => checkStore("work", declared.replace("work.A", "delivery.A"), initial),
 		/Wrong store/u,
 	);
 	assert.throws(
-		() => checkStore("work", declared + "\nwork.C -> reviews.D", initial),
+		() => checkStore("work", `${declared}\nwork.C -> reviews.D`, initial),
 		/deduplicate/u,
 	);
 });
 
+const git = (...args: string[]) =>
+	execFileSync("git", args, { encoding: "utf8", env: environmentWithoutGitRepository() });
+
 void test("every vertical store can only lose edges after the initial inventory", () => {
 	const revision = debtBase(directory, process.cwd());
-	const git = (...args: string[]) =>
-		execFileSync("git", args, { encoding: "utf8", env: environmentWithoutGitRepository() });
 	const previous = git("ls-tree", "-r", "--name-only", revision, "--", directory).trim();
 	const files = readdirSync(directory).toSorted();
 	assert.equal(files.length, 12);
