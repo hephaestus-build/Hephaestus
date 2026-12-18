@@ -63,6 +63,10 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 		at(
 			'import { shortcut } from "@ui-sdk/core/shortcuts";\nconst j = <shortcut.Hint aria-hidden />;',
 		),
+		// Usage that a UI SDK docs page writes itself (scroll-area.md), also under another local name.
+		at(
+			'import { ScrollAreaViewport as Viewport } from "@ui-sdk/react/scroll-area";\nconst m = <Viewport role="region" aria-label="Messages" />;',
+		),
 		// State through the part's props, not its attributes.
 		at('import { Toggle } from "@ui-sdk/react/toggle";\nconst k = <Toggle pressed={on} />;'),
 		// The baseline allows the part attributes the file has.
@@ -74,6 +78,17 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 		),
 	],
 	invalid: [
+		{
+			// The allowlist names one part and one value: another value, another part or a runtime role still counts.
+			...at(
+				'import { ScrollArea, ScrollAreaViewport } from "@ui-sdk/react/scroll-area";\nconst a = <><ScrollAreaViewport role="list" /><ScrollArea role="region" /><ScrollAreaViewport role={role} /></>;',
+			),
+			errors: [
+				{ messageId: "part", line: 2, column: 33 },
+				{ messageId: "part", line: 2, column: 59 },
+				{ messageId: "part", line: 2, column: 95 },
+			],
+		},
 		{
 			...at("const a = <div onKeyDown={handle} onKeyUpCapture={handle} />;"),
 			errors: [

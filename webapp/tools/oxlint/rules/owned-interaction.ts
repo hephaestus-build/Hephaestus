@@ -79,6 +79,30 @@ function writesPartAttribute(name: string): boolean {
 	);
 }
 
+/**
+ * Attributes that a UI SDK docs page itself writes on a part, so a caller that writes them owns nothing. Each entry
+ * names one part and one attribute value, and cites its page in `@ui-sdk/react/docs/components/`. Only documented
+ * usage belongs here; owned behavior stays in the baseline.
+ */
+const DOCUMENTED_PART_ATTRIBUTES = [
+	// scroll-area.md: `<ScrollAreaViewport role="region" aria-label="…">` makes a named scroller a landmark.
+	{ part: "ScrollAreaViewport", attribute: "role", value: "region" },
+] as const;
+
+/** `part` is the exported name of the element's import; `<Part.Slot>` never matches. */
+function isDocumentedPartAttribute(part: string | undefined, node: ESTree.JSXAttribute): boolean {
+	return DOCUMENTED_PART_ATTRIBUTES.some(
+		(entry) =>
+			entry.part === part &&
+			node.parent.type === "JSXOpeningElement" &&
+			node.parent.name.type === "JSXIdentifier" &&
+			node.name.type === "JSXIdentifier" &&
+			entry.attribute === node.name.name &&
+			node.value?.type === "Literal" &&
+			entry.value === node.value.value,
+	);
+}
+
 function isSdkModule(source: string): boolean {
 	return source === "@ui-sdk/react" || source.startsWith("@ui-sdk/react/");
 }
@@ -271,7 +295,8 @@ export const ownedInteraction = defineRule({
 			role: [],
 			part: [],
 		};
-		const sdkNames = new Set<string>();
+		// The local name of each UI SDK import, mapped to the name its module exports.
+		const sdkNames = new Map<string, string | undefined>();
 		// Whether an element is a UI SDK part is known once every import is read.
 		const onElements: { node: ESTree.JSXAttribute; root: string; kind: Kind | undefined }[] = [];
 
@@ -279,7 +304,10 @@ export const ownedInteraction = defineRule({
 			ImportDeclaration(node) {
 				if (isSdkModule(node.source.value)) {
 					for (const specifier of node.specifiers) {
-						sdkNames.add(specifier.local.name);
+						sdkNames.set(
+							specifier.local.name,
+							specifier.type === "ImportSpecifier" ? propertyName(specifier.imported) : undefined,
+						);
 					}
 				}
 			},
@@ -323,6 +351,9 @@ export const ownedInteraction = defineRule({
 			"Program:exit"() {
 				// On a UI SDK part, the attribute counts as `part` only.
 				for (const { node, root, kind } of onElements) {
+					if (sdkNames.has(root) && isDocumentedPartAttribute(sdkNames.get(root), node)) {
+						continue;
+					}
 					const counted = sdkNames.has(root) ? "part" : kind;
 					if (counted !== undefined) {
 						found[counted].push(node);

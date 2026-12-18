@@ -106,6 +106,7 @@ Three rules keep the layers apart:
   It writes no `role`, `aria-*` or `data-slot` on a UI SDK part: the part writes its own.
   Pass state through the part's props, and style the part from the `data-slot` that it renders.
   The exception is a name: `aria-label`, `aria-labelledby` and `aria-description` replace the name of a part, as UI SDK documents.
+  The rule also allows an attribute that a UI SDK docs page writes on a part itself, such as `role="region"` on `ScrollAreaViewport`. Each one is listed in the rule with its page.
   Product code keeps the geometry, the words, the permissions and the business rules.
   When no UI SDK component fits, compose `@ui-sdk/core` behaviors with `definePrimitive`.
   Do not write the handlers by hand.
