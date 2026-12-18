@@ -373,19 +373,27 @@ await test("a pass that arrives after the deadline is a timeout", async () => {
 	assert.equal(settled.responsive, false);
 });
 
-await test("a read that settles while the event loop is late still shows a responsive frame", async () => {
+/** A read that answers at once, but blocks the event loop past a 20 ms deadline first, as a loaded runner does. */
+const lateRead = (events: readonly LifecycleEvent[]) => async () => {
+	const resume = Date.now() + 30;
+	while (Date.now() < resume) {
+		// Busy wait: the wait resumes only after its deadline.
+	}
+	return events;
+};
+
+await test("a read that settled in time decides the story, even when the wait resumes late", async () => {
+	const settled = await awaitOutcome(lateRead([rendered, finished]), STORY, 20, 5);
+	assert.equal(settled.outcome, "passed");
+	assert.equal(settled.responsive, true);
+});
+
+await test("a read that settled in time without an outcome is a timeout of a responsive frame", async () => {
 	const stalled = [event("storyRenderPhaseChanged", { storyId: STORY, phase: "playing" })];
-	// The read answers at once, but a busy event loop resumes the wait only after the deadline.
-	const busy = async () => {
-		const resume = Date.now() + 30;
-		while (Date.now() < resume) {
-			// Blocks the event loop, as a loaded CI runner does.
-		}
-		return stalled;
-	};
-	const settled = await awaitOutcome(busy, STORY, 20, 5);
+	const settled = await awaitOutcome(lateRead(stalled), STORY, 20, 5);
 	assert.equal(settled.outcome, "timeout");
 	assert.equal(settled.responsive, true);
+	assert.equal(lastPhase(settled.events, STORY), "playing");
 });
 
 await test("a read that never settles ends the wait on time", async () => {

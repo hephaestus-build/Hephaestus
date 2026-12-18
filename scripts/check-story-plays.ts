@@ -333,10 +333,10 @@ async function within<T>(pending: Promise<T>, ms: number): Promise<T | typeof TI
 
 /**
  * Polls the frame's events until they decide the story, or `timeoutMs` pass. A read of the frame
- * that does not settle in time ends the wait, and one that settles after the deadline counts for
- * nothing, because Playwright's `evaluate` has no timeout of its own. `responsive` is `false` only
- * when a read was still pending at the end: do not send the frame more requests. A read that
- * settled, even if this loop resumes after the deadline, shows that the frame still answers.
+ * that does not settle in time ends the wait, and its later answer counts for nothing, because
+ * Playwright's `evaluate` has no timeout of its own. `responsive` is `false` only then: do not send
+ * the frame more requests. A read that settled in time counts, even when a busy event loop resumes
+ * this wait after the deadline.
  */
 export async function awaitOutcome(
 	read: () => Promise<readonly LifecycleEvent[]>,
@@ -354,9 +354,6 @@ export async function awaitOutcome(
 		const snapshot = await within(read(), remaining);
 		if (snapshot === TIMED_OUT) {
 			return { outcome: "timeout", detail: "the frame did not answer", events, responsive: false };
-		}
-		if (Date.now() > deadline) {
-			return { outcome: "timeout", detail: "", events, responsive: true };
 		}
 		events = snapshot;
 		const resolution = resolveOutcome(events, id);
