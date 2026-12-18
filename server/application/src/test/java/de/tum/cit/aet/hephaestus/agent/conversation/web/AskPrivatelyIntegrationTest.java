@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchorUseDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
@@ -64,6 +65,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -101,6 +103,9 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationSituation situations;
+
+    @Autowired
+    private ConversationContextPathBuilder contexts;
 
     @Autowired
     private ConversationTurnRepository turnRows;
@@ -582,6 +587,100 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** When the attached evidence is revoked, relative to the turn that reads it. */
+    enum Revoked {
+        BEFORE_THE_READ,
+        DURING_THE_TURN,
+        AFTER_THE_TURN,
+        BEFORE_REPLAY
+    }
+
+    /**
+     * #6000: no answer that repeats attached evidence is delivered once the evidence is revoked, whether before the
+     * attempt reads it, while the attempt runs or after the turn ended, and no later turn replays it. The evidence goes
+     * as in production: the version reaches its expiry date and the sweeps run. The scripted answer repeats what its
+     * situation gave it, as a model that quotes its input does. The developer's question stays.
+     */
+    @ParameterizedTest
+    @EnumSource(Revoked.class)
+    void shouldDeliverNoAnswerThatRepeatsRevokedEvidence(Revoked revoked) {
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var submitted = ask(member, evidence(), "CANARY-QUESTION what does our review say?");
+        UUID turnId = submitted.turn().getId();
+        if (revoked == Revoked.BEFORE_THE_READ) expire();
+        var read = read(member, submitted);
+        if (revoked == Revoked.BEFORE_THE_READ) {
+            assertThat(read.situation()).contains("\"available\":false").doesNotContain(SUMMARY);
+        } else {
+            assertThat(read.situation()).contains(SUMMARY);
+        }
+        if (revoked == Revoked.DURING_THE_TURN) expire();
+        String reply = quoting(read.situation());
+        finish(read.running(), reply);
+        if (revoked == Revoked.AFTER_THE_TURN || revoked == Revoked.BEFORE_REPLAY) {
+            assertThat(turns.require(id(course), turnId).getStatus()).isEqualTo(ConversationTurn.Status.DONE);
+            assertThat(storedAnswer(turnId)).contains(reply);
+            expire();
+        }
+
+        if (revoked == Revoked.BEFORE_REPLAY) {
+            var next = ask(member, List.of(), "And after that?");
+            assertThat(contexts.forTurn(id(course), next.turn().getId(), ZoneOffset.UTC)
+                            .entries()
+                            .toString())
+                    .as("the next turn's context before the app reloads")
+                    .contains("CANARY-QUESTION")
+                    .doesNotContain(SUMMARY);
+        }
+
+        var shown = timeline.entries(id(course), member, null, ConversationTimeline.DEFAULT_PAGE)
+                .content();
+        assertThat(shown)
+                .filteredOn(entry -> turnId.equals(entry.turnId()))
+                .extracting(ConversationEntryDTO::kind, ConversationEntryDTO::text)
+                .containsExactly(tuple(ConversationEntryDTO.Kind.USER, "CANARY-QUESTION what does our review say?"));
+        var failed = timeline.turn(id(course), member, turnId);
+        assertThat(failed.status()).isEqualTo(ConversationTurn.Status.FAILED);
+        assertThat(failed.failureReason()).isEqualTo(ConversationTurn.FailureReason.CONTEXT_ERASED);
+        assertThat(failed.error()).isEqualTo("Hephaestus could not finish this reply. Try again.");
+        assertThat(storedAnswer(turnId)).doesNotContain(reply, SUMMARY);
+        assertThat(turns.findAnswer(id(course), turnId).orElseThrow().answerEntryId())
+                .isNull();
+    }
+
+    private String storedAnswer(UUID turnId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT concat(text, search_text, payload) FROM conversation_entry"
+                        + " WHERE workspace_id = ? AND turn_id = ? AND kind = 'ANSWER'",
+                String.class,
+                id(course),
+                turnId));
+    }
+
+    /**
+     * The version passes its expiry date, and the production sweeps run: one ends the version and deletes its content,
+     * the other removes the content of its review's results (ADR 0165).
+     */
+    private void expire() {
+        end("EXPIRED");
+        for (String sweeper : List.of("teamVersionExpirySweeper", "endedVersionResultSweeper"))
+            ReflectionTestUtils.invokeMethod(beans.getBean(sweeper), "sweepNow");
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM team_item_version WHERE id = ? AND workspace_id = ?",
+                        String.class,
+                        version,
+                        id(course)))
+                .as("the sweep ended the version")
+                .isEqualTo("EXPIRED");
+    }
+
+    /** A model's answer that repeats the observation its situation gave it, or says that none was available. */
+    private static String quoting(String situation) {
+        return situation.contains(SUMMARY)
+                ? "Your team's review says: " + SUMMARY
+                : "That evidence is no longer available to you.";
+    }
+
     private void assertUnavailable(long reader, ConversationTurnService.Submission submitted) {
         var situation = situation(reader, submitted).orElseThrow();
         assertThat(situation)
@@ -621,6 +720,11 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     private void answer(ConversationTurnService.Submission submitted) {
         ConversationTurn running = claims.claimNext().orElseThrow();
         assertThat(running.getId()).isEqualTo(submitted.turn().getId());
+        finish(running, "Look at the fallback of the route.");
+    }
+
+    /** Ends the running attempt with one answer, as a finished run does. */
+    private void finish(ConversationTurn running, String text) {
         turns.end(
                 running.getWorkspaceId(),
                 running.getId(),
@@ -628,8 +732,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(running.getRunId()),
                 new ConversationTurnService.Ending(
                         ConversationTurn.Status.DONE,
-                        List.of(ConversationLedgerFixtures.answer(
-                                ConversationLedgerFixtures.piId(), "Look at the fallback of the route.")),
+                        List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), text)),
                         null,
                         null));
     }
@@ -648,6 +751,13 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
      * routes it on the person's choice now, and the build reads that admitted model.
      */
     private String build(long account, ConversationTurnService.Submission submitted) {
+        return read(account, submitted).situation();
+    }
+
+    /** The turn's first attempt, still running, and the situation that its build gave the model. */
+    private record Read(ConversationTurn running, String situation) {}
+
+    private Read read(long account, ConversationTurnService.Submission submitted) {
         ConversationTurn started = ConversationTurnStarts.start(
                         beans,
                         ConversationTurnStarts.routing(beans, metrics),
@@ -663,16 +773,18 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 .route();
         // Created through the factory, so its transaction proxy applies as on a worker.
         TurnSituation situation = beans.getAutowireCapableBeanFactory().createBean(TurnSituation.class);
-        return situation.render(
-                new TurnAttempt(
-                        running.getId(),
-                        id(course),
-                        account,
-                        running.getConversationId(),
-                        running.getAttempt(),
-                        Objects.requireNonNull(running.getRunId())),
-                ZoneOffset.UTC,
-                model);
+        return new Read(
+                running,
+                situation.render(
+                        new TurnAttempt(
+                                running.getId(),
+                                id(course),
+                                account,
+                                running.getConversationId(),
+                                running.getAttempt(),
+                                Objects.requireNonNull(running.getRunId())),
+                        ZoneOffset.UTC,
+                        model));
     }
 
     /** A conversation binding of the workspace to a new model of {@code tier}. */
