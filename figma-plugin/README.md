@@ -31,6 +31,19 @@ After a new build into the same folder, Figma runs the new files the next time y
 
 The plugin works in FigJam and Figma Design. It does not support Figma Slides or Figma Buzz: it cannot capture their content for a review.
 
+## Put the launcher card on a FigJam board
+
+The launcher is a FigJam widget: a card on the board that says **Get feedback from Hephaestus**.
+Click the card to open the Hephaestus panel for the section that holds the card.
+The card does not work in Figma Design.
+
+1. Build the folder as above. The build writes the widget to `widget/` in the same folder and prints the path of its manifest.
+   The production build makes no widget until `widget.manifest.json` has the widget ID from Figma ([PUBLISHING.md](PUBLISHING.md)).
+2. In a FigJam file, select **Widgets → Development → Import widget from manifest…** and choose `widget/manifest.json`.
+3. Put the card from **Widgets → Development** into a section.
+   When you click the card, the section is selected and the panel opens beside it.
+   If the card is not in a section, the panel opens for the current selection.
+
 ## Connect your account
 
 1. Select **Connect to Hephaestus** to open the pairing request in your browser.
@@ -109,6 +122,9 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
   Figma's docs do not say whether a copy of a file keeps plugin data. If a copy keeps the ID, the button in the copy opens the same feedback on this device.
   The panel's control removes the button.
   A node that cannot hold the button, or a refusal by Figma, leaves the review as it is.
+- The launcher card keeps no synced state: everyone who can open the board can read it.
+  The card reaches Figma's widget API only through `LauncherApi` in `src/launcher.ts`, which has no synced-state hook.
+  The plugin and the widget open the same panel through `openPanel` in `src/panel-host.ts`.
 
 ## Generated client
 
