@@ -9,6 +9,8 @@ import {
 	SESSION_COOLDOWN_MS,
 } from "@/runtime/auth/session-refresh";
 
+const WORKSPACE_SIGN_IN = /^\/w\/[^/]+\/login$/u;
+
 // Identity probes can return 401 anonymously; auth requests must not trigger recursive recovery.
 function isExemptFromSessionExpiry(pathname: string, url: string): boolean {
 	let requestPath = url;
@@ -31,7 +33,9 @@ function isExemptFromSessionExpiry(pathname: string, url: string): boolean {
 	if (requestPath.startsWith("/auth/")) {
 		return true;
 	}
-	if (pathname === "/login" || pathname.startsWith("/auth/")) {
+	// A sign-in page, the app's or a workspace's, is where a reader with no session belongs. Its
+	// anonymous requests may be refused, and a refusal there must not send the reader to /login.
+	if (pathname === "/login" || WORKSPACE_SIGN_IN.test(pathname) || pathname.startsWith("/auth/")) {
 		return true;
 	}
 	return false;
