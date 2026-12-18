@@ -52,6 +52,12 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           images: node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
+      - uses: ./.github/actions/pinned-images
+        if: ${{ !cancelled() }}
+        with:
+          images: |
+            bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:6dabb4a2088c9a79908de3bc05f4586c23ad2182c8908e7e3acbf61c1467fb20
+            axllent/mailpit:v1.31.1@sha256:98b916bd3c8d61f7633a52d3ea2f58d00620cb01ca57ab59edde68c347a95365
       # The k3d legs' node images, one entry per minor.
       - uses: ./.github/actions/pinned-images
         if: ${{ !cancelled() }}

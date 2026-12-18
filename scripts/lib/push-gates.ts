@@ -11,9 +11,16 @@ export const agentStaticGates = [
 export const docsStaticGates = ["gate:docs-format", "gate:docs-lint"];
 // Native builds need the Android SDK or Xcode. CI runs them on the platform runners.
 export const appStaticGates = ["gate:toolchain", "gate:instructions"];
-export const webappGates = ["gate:webapp", "gate:webapp-format", "gate:components", "gate:stories"];
+export const webappGates = [
+	"gate:webapp",
+	"gate:webapp-api-typecheck",
+	"gate:webapp-format",
+	"gate:components",
+	"gate:stories",
+];
 export const extensionGates = [
 	"gate:extension",
+	"gate:extension-api-typecheck",
 	"gate:extension-format",
 	"gate:components",
 	"gate:stories",
