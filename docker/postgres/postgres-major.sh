@@ -1,4 +1,4 @@
-# Sourced by size-from-memory.sh and upgrade-cluster.sh. The image carries the server binaries of two
+# Sourced by size-from-memory.sh, upgrade-cluster.sh and the restore Job of the chart. The image carries the server binaries of two
 # PostgreSQL majors (ADR 0189). It runs the major of the cluster on the volume, so a new image never moves
 # an existing cluster to another major. Only upgrade-cluster.sh does that, when the operator gives an upgrade
 # mode in a stopped window. An empty volume gets the newest major.
@@ -15,6 +15,7 @@ postgres_newest=19
 postgres_previous=18
 postgres_record=$postgres_root/hephaestus-major
 postgres_docs=https://docs.hephaestus.build/admin/upgrade#upgrade-the-bundled-postgresql-to-19
+postgres_volume_docs=https://docs.hephaestus.build/admin/upgrade#if-postgresql-refuses-the-volume
 
 postgres_fail() {
 	echo "postgresql: $1" >&2
@@ -43,6 +44,8 @@ postgres_checkpoint() { # major
 
 postgres_write_record() { # major
 	echo "$1" >"$postgres_record.tmp"
+	# Without this, a loss of power after the rename can leave an empty record on some file systems.
+	sync "$postgres_record.tmp"
 	mv "$postgres_record.tmp" "$postgres_record"
 }
 
@@ -73,10 +76,10 @@ postgres_active_major() {
 		return 0
 	fi
 	if [ -n "$active" ] && { postgres_has_cluster "$postgres_newest" || postgres_has_cluster "$postgres_previous"; }; then
-		postgres_fail "the volume records PostgreSQL $active as active, but holds no cluster of it. Follow $postgres_docs."
+		postgres_fail "the volume records PostgreSQL $active as active, but holds no cluster of it. Follow $postgres_volume_docs."
 	fi
 	if postgres_has_cluster "$postgres_newest" && postgres_has_cluster "$postgres_previous"; then
-		postgres_fail "the volume holds a PostgreSQL $postgres_previous and a $postgres_newest cluster, but no record of the active one. Follow $postgres_docs."
+		postgres_fail "the volume holds a PostgreSQL $postgres_previous and a $postgres_newest cluster, but no record of the active one. Follow $postgres_volume_docs."
 	fi
 	if postgres_has_cluster "$postgres_newest"; then
 		echo "$postgres_newest"
@@ -97,7 +100,7 @@ postgres_select_major() {
 	if [ -z "$active" ]; then
 		for data in "$(postgres_data "$postgres_previous")" "$(postgres_data "$postgres_newest")"; do
 			[ -z "$(ls -A "$data" 2>/dev/null)" ] ||
-				postgres_fail "$data holds files but no complete cluster, such as after an interrupted restore. A new cluster would hide them."
+				postgres_fail "$data holds files but no complete cluster, such as after an interrupted restore. A new cluster would hide them. Follow $postgres_volume_docs."
 		done
 	fi
 	# An empty volume gets the selected major, or the newest one, from the official entrypoint.
@@ -111,10 +114,11 @@ postgres_select_major() {
 		postgres_fail "a restore wrote a PostgreSQL $postgres_previous cluster into the files that it shares with the PostgreSQL $major cluster since a link upgrade. Neither starts. Move both aside, and restore again ($postgres_docs)."
 	fi
 	source_marker=$(postgres_data "$major")/hephaestus-upgraded-from
+	# A restore of the source that did not end leaves it without pg_control. It cannot have run, so the copy is current.
 	if [ "$major" = "$postgres_newest" ] && [ -f "$source_marker" ] && postgres_has_cluster "$postgres_previous" &&
-		! postgres_linked "$postgres_previous" &&
+		[ -e "$(postgres_data "$postgres_previous")/global/pg_control" ] &&
 		[ "$(postgres_checkpoint "$postgres_previous")" != "$(cat "$source_marker")" ]; then
-		postgres_fail "the PostgreSQL $major cluster is a copy of an older state of the PostgreSQL $postgres_previous cluster, which ran after the upgrade. Return to PostgreSQL $postgres_previous ($postgres_docs)."
+		postgres_fail "the PostgreSQL $major cluster is a copy of an older state of the PostgreSQL $postgres_previous cluster, which ran after the upgrade. Follow $postgres_volume_docs."
 	fi
 	[ "$(cat "$postgres_record" 2>/dev/null)" = "$major" ] || postgres_write_record "$major"
 	PG_MAJOR=$major

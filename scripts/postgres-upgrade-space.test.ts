@@ -17,7 +17,9 @@ interface Sizes {
 	total: number;
 	free: number;
 	cluster: number;
-	database: number;
+	/** The Hephaestus database without its indexes. */
+	tables: number;
+	/** The indexes of all databases. */
 	indexes: number;
 	largest: number;
 	wal: number;
@@ -28,7 +30,7 @@ const fits: Sizes = {
 	total: 100 * GIB,
 	free: 40 * GIB,
 	cluster: 10 * GIB,
-	database: 10 * GIB,
+	tables: 6 * GIB,
 	indexes: 4 * GIB,
 	largest: GIB,
 	wal: GIB,
@@ -44,17 +46,16 @@ function check(
 	closed = "",
 ) {
 	const directory = mkdtempSync(path.join(tmpdir(), "heph-space-"));
-	const { total, free, cluster, database, indexes, largest, wal, archived } = {
+	const { total, free, cluster, tables, indexes, largest, wal, archived } = {
 		...fits,
 		...sizes,
 	};
 	const answer =
-		output ??
-		`${total} ${free}\n${cluster}\n${database} ${indexes} ${largest} ${wal} ${archived}\n`;
+		output ?? `${total} ${free}\n${cluster}\n${tables} ${indexes} ${largest} ${wal} ${archived}\n`;
 	try {
 		writeFileSync(
 			path.join(directory, "kubectl"),
-			`#!/bin/sh\ncase " $* " in\n*" get pods "*) printf '%s\\n' "$FAKE_PODS" ;;\n*datallowconn*) printf '%s' "$CLOSED" ;;\n*" exec "*) printf '%s' "$ANSWER" ;;\n*) exit 9 ;;\nesac\n`,
+			`#!/bin/sh\ncase " $* " in\n*" get pods "*) printf '%s\\n' "$FAKE_PODS" ;;\n*"NOT datallowconn"*) printf '%s' "$CLOSED" ;;\n*" exec "*) printf '%s' "$ANSWER" ;;\n*) exit 9 ;;\nesac\n`,
 			{ mode: 0o755 },
 		);
 		const result = spawnSync("sh", [SCRIPT, "--pending-mib", "0", ...args], {
@@ -91,10 +92,10 @@ await test("the check refuses a window whose way back needs the old clusters del
 	assert.equal(full.status, 1, full.output);
 	assert.match(full.output, /NO-GO: the upgrade does not fit/u);
 	// The floor itself is enough, and one KiB less is not.
-	const { total, cluster, database, indexes, largest, wal } = fits;
+	const { total, cluster, tables, indexes, largest, wal } = fits;
 	const exact =
 		(total * 15) / 100 +
-		(database - indexes) +
+		tables +
 		GIB / 4 +
 		indexes +
 		wal +
@@ -138,8 +139,8 @@ await test("a database that pg_upgrade refuses stops the window before it starts
 });
 
 await test("sizes that the operator read give the same answer without a Pod", () => {
-	const { total, free, cluster, database, indexes, largest, wal, archived } = fits;
-	const sizes = [total, free, cluster, database, indexes, largest, wal, archived].join(" ");
+	const { total, free, cluster, tables, indexes, largest, wal, archived } = fits;
+	const sizes = [total, free, cluster, tables, indexes, largest, wal, archived].join(" ");
 	const read = check({}, ["--sizes", sizes], "");
 	assert.equal(read.status, 0, read.output);
 	assert.equal(read.output, check({}).output);
@@ -151,7 +152,7 @@ await test("sizes that the operator read give the same answer without a Pod", ()
 		`0${sizes}`,
 		"0 0 0 0 0 0 0 0",
 		// Free space and total exchanged, and bytes instead of KiB.
-		[free, total, cluster, database, indexes, largest, wal, archived].join(" "),
+		[free, total, cluster, tables, indexes, largest, wal, archived].join(" "),
 		`${total * 1024 * 1024} ${sizes.slice(sizes.indexOf(" ") + 1)}`,
 	]) {
 		assert.equal(check({}, ["--sizes", wrong]).status, 2, wrong);

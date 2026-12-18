@@ -480,8 +480,9 @@ The 1.0 cutover dropped every earlier pending contraction.
    The same workflow runs `scripts/postgres-major-upgrade-test.ts`.
    The latest release seeds a PostgreSQL 18 cluster.
    The candidate's image upgrades it to 19 as an operator does ([ADR 0189](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0189-postgresql-19-is-the-release-baseline-and-the-operator-upgrades-a-bundled-cluster.md)).
-   It checks each way back to 18, and that the candidate runs after each one.
-   It prints the space that a link upgrade takes on the volume.
+   It checks each way back to 18, and that the latest release runs after each one.
+   It measures the space that a link and a copy take on the volume.
+   It fails if one takes more than the upgrade reserved.
 
 The empty-database replay sets no context filter. It evaluates the full chain, but preconditions can
 skip changesets. A successful replay does not prove that every change ran. It also does not reproduce

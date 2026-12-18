@@ -469,13 +469,6 @@ await test("a restore stops PostgreSQL and the database roles, suspends the back
 		),
 		time,
 	);
-	const script = String(list(get(entry, "command")).at(-1));
-	assert.match(script, /--type=time/u);
-	// A link upgrade shares the files of the 18 cluster with the 19 one, so a restore must not write into them.
-	assert.match(
-		script,
-		/^if \[ -e \/var\/lib\/postgresql\/19\/docker\/global\/pg_control\.old \]; then .*exit 1; fi; echo 19 >\/var\/lib\/postgresql\/hephaestus-major; if /u,
-	);
 	// The restore Job alone mounts PostgreSQL's volume.
 	assert.deepEqual(
 		list(get(podSpec(restore), "volumes"))

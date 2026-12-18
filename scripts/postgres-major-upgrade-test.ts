@@ -22,7 +22,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -317,32 +317,23 @@ function failedUpgrade(mode: UpgradeMode): string {
 }
 
 /**
- * The command that upgrade-cluster.sh holds at: its first sync, after pg_upgrade and before the rename that commits
- * the new cluster, or that rename, before the volume records the new major.
+ * The command that upgrade-cluster.sh holds at: its first sync of the whole file system, after pg_upgrade and before the
+ * rename that commits the new cluster, or that rename, before the volume records the new major.
  */
 const HOLDS = {
-	"before the commit": ["sync", "#!/bin/sh\necho HELD; exec sleep 600"],
+	"before the commit": [
+		"sync",
+		'#!/bin/sh\n[ $# = 0 ] || exec /usr/bin/sync "$@"\necho HELD; exec sleep 600',
+	],
 	"after the commit": [
 		"mv",
 		`#!/bin/sh\n/usr/bin/mv "$@" || exit\ncase "$2" in */19/docker) echo HELD; exec sleep 600 ;; esac`,
 	],
 } as const;
 
-/** Kills the upgrade at one point, as a node that loses power does, so that no trap of the script runs. */
-async function killedUpgrade(mode: UpgradeMode, point: keyof typeof HOLDS): Promise<string> {
-	const [command, shim] = HOLDS[point];
+/** Kills the upgrade when it holds, as a node that loses power does, so that no trap of the script runs. */
+async function killHeld(point: string): Promise<string> {
 	const name = `${runId}-upgrade`;
-	docker(
-		// Docker mounts a tmpfs noexec by default.
-		...upgradeArguments(mode, ["--detach", "--tmpfs", "/shim:exec,mode=1777"]),
-		"--env",
-		`SHIM=${shim}`,
-		"--entrypoint",
-		"sh",
-		candidatePostgres,
-		"-c",
-		`printf '%s\\n' "$SHIM" >/shim/${command} && chmod +x /shim/${command} && PATH=/shim:$PATH exec upgrade-cluster.sh`,
-	);
 	const deadline = Date.now() + 300_000;
 	while (!/^HELD$/mu.test(logs(name))) {
 		if (docker("inspect", "--format", "{{.State.Status}}", name) !== "running") {
@@ -358,6 +349,63 @@ async function killedUpgrade(mode: UpgradeMode, point: keyof typeof HOLDS): Prom
 	docker("rm", "--force", name);
 	console.log(`${output}Killed ${point}.`);
 	return output;
+}
+
+/**
+ * Kills the upgrade while pg_upgrade runs the old server to dump its schema. pg_upgrade calls pg_dumpall by its path and
+ * checks its version, so the shim takes that path and passes the version on to the real program.
+ */
+async function killedInsidePgUpgrade(): Promise<void> {
+	const program = "/usr/lib/postgresql/19/bin/pg_dumpall";
+	const directory = mkdtempSync(path.join(tmpdir(), "heph-hold-"));
+	const source = `${runId}-refused`;
+	try {
+		mkdirSync(path.join(directory, "real"));
+		docker("create", "--name", source, candidatePostgres);
+		docker("cp", `${source}:${program}`, path.join(directory, "real/pg_dumpall"));
+		docker("rm", "--force", source);
+		writeFileSync(
+			path.join(directory, "pg_dumpall"),
+			'#!/bin/sh\ncase "$*" in --version | -V) exec /real/pg_dumpall --version ;; esac\necho HELD >/proc/1/fd/1\nexec sleep 600\n',
+		);
+		// The postgres user of the container is not the runner's.
+		chmodSync(directory, 0o755);
+		chmodSync(path.join(directory, "real"), 0o755);
+		chmodSync(path.join(directory, "pg_dumpall"), 0o755);
+		chmodSync(path.join(directory, "real/pg_dumpall"), 0o755);
+		docker(
+			...upgradeArguments("link", [
+				"--detach",
+				"--volume",
+				`${path.join(directory, "pg_dumpall")}:${program}:ro`,
+				"--volume",
+				`${path.join(directory, "real")}:/real:ro`,
+			]),
+			"--entrypoint",
+			"upgrade-cluster.sh",
+			candidatePostgres,
+		);
+		await killHeld("inside pg_upgrade");
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+}
+
+/** Kills the upgrade on one side of its commit. */
+async function killedUpgrade(mode: UpgradeMode, point: keyof typeof HOLDS): Promise<string> {
+	const [command, shim] = HOLDS[point];
+	docker(
+		// Docker mounts a tmpfs noexec by default.
+		...upgradeArguments(mode, ["--detach", "--tmpfs", "/shim:exec,mode=1777"]),
+		"--env",
+		`SHIM=${shim}`,
+		"--entrypoint",
+		"sh",
+		candidatePostgres,
+		"-c",
+		`printf '%s\\n' "$SHIM" >/shim/${command} && chmod +x /shim/${command} && PATH=/shim:$PATH exec upgrade-cluster.sh`,
+	);
+	return killHeld(point);
 }
 
 function databaseEnvironment(role: "owner" | "app"): string[] {
@@ -869,13 +917,30 @@ try {
 		onVolume(`echo 19 >${DATA}/hephaestus-major`);
 		assertRefuses(undefined, /is a copy of an older state of the PostgreSQL 18 cluster/u);
 		onVolume(`echo 18 >${DATA}/hephaestus-major`);
-		if (!/did not stop cleanly/u.test(failedUpgrade("link"))) {
-			throw new Error("The upgrade did not refuse an 18 cluster that did not stop cleanly");
+		if (!/did not stop cleanly .* starts once to recover/u.test(upgrade("link"))) {
+			throw new Error("The upgrade did not say that it recovered the 18 cluster");
 		}
 		await startPostgres(candidatePostgres);
-		assertContents(returned, "The recovered 18 cluster");
+		assertMajor("19", "the upgrade after a loss of power");
+		assertContents(returned, "The recovered and upgraded cluster");
 		stopPostgres();
 	});
+
+	await part(
+		"A link upgrade that was killed inside pg_upgrade continues at the next try",
+		async () => {
+			await killedInsidePgUpgrade();
+			onVolume(`test -e ${DATA}/18/docker/global/pg_control && test ! -e ${DATA}/19/docker`);
+			// Kubernetes runs the init container again.
+			if (!/did not stop cleanly .* starts once to recover/u.test(upgrade("link"))) {
+				throw new Error("The next try did not recover the 18 cluster that pg_upgrade had started");
+			}
+			await startPostgres(candidatePostgres);
+			assertMajor("19", "the second try of the upgrade");
+			assertContents(before, "The upgrade after a kill inside pg_upgrade");
+			stopPostgres();
+		},
+	);
 
 	await part("A link upgrade that was killed after its commit keeps PostgreSQL 19", async () => {
 		upgrade("copy");
@@ -904,6 +969,11 @@ try {
 			`cp ${DATA}/18/docker/global/pg_control.old ${DATA}/18/docker/global/pg_control && echo 19 >${DATA}/hephaestus-major`,
 		);
 		assertRefuses(undefined, /a restore wrote a PostgreSQL 18 cluster into the files/u);
+		if (
+			!/became part of the PostgreSQL 19 cluster in a link upgrade/u.test(failedUpgrade("return"))
+		) {
+			throw new Error("The return did not refuse an 18 cluster whose pg_control came back");
+		}
 	});
 
 	step("Results");

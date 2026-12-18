@@ -5552,11 +5552,18 @@ tests:
               summary: A server container restarted three or more times in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a failed PostgreSQL major upgrade fires while its init container restarts, and the main container does not
+  - name: a failed PostgreSQL major upgrade fires while its init container restarts, and one that then succeeded does not
     interval: 1m
     input_series:
       - series: 'kube_pod_init_container_status_restarts_total{namespace="hephaestus",pod="hephaestus-postgresql-0",container="postgresql-upgrade"}'
         values: "0x5 1x5 2x5 3x30"
+      - series: 'kube_pod_init_container_status_ready{namespace="hephaestus",pod="hephaestus-postgresql-0",container="postgresql-upgrade"}'
+        values: "0x45"
+      # Interrupted once, and then it succeeded.
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="staging",pod="hephaestus-postgresql-0",container="postgresql-upgrade"}'
+        values: "0x5 1x40"
+      - series: 'kube_pod_init_container_status_ready{namespace="staging",pod="hephaestus-postgresql-0",container="postgresql-upgrade"}'
+        values: "0x7 1x38"
       - series: 'kube_pod_container_status_restarts_total{namespace="hephaestus",pod="hephaestus-postgresql-0",container="postgresql"}'
         values: "0x5 1x40"
       - series: 'kube_pod_init_container_status_restarts_total{namespace="hephaestus",pod="hephaestus-migration-7-abcde",container="wait-for-postgresql"}'
