@@ -20,6 +20,7 @@ import { noSpinnerInButton } from "./rules/no-spinner-in-button.ts";
 import { noStoryA11yOverride } from "./rules/no-story-a11y-override.ts";
 import { noUnsafeDefinitionLookup } from "./rules/no-unsafe-definition-lookup.ts";
 import { noWithinCanvasElement } from "./rules/no-within-canvas-element.ts";
+import { ownedInteraction } from "./rules/owned-interaction.ts";
 import { playMustAssert } from "./rules/play-must-assert.ts";
 import { preferAutoStoryTitle } from "./rules/prefer-auto-story-title.ts";
 import { samePageSearchKeepsScroll } from "./rules/same-page-search-keeps-scroll.ts";
@@ -51,6 +52,7 @@ export default definePlugin({
 		"confirm-keeps-focus": confirmKeepsFocus,
 		"no-story-a11y-override": noStoryA11yOverride,
 		"no-within-canvas-element": noWithinCanvasElement,
+		"owned-interaction": ownedInteraction,
 		"play-must-assert": playMustAssert,
 		"prefer-auto-story-title": preferAutoStoryTitle,
 		"same-page-search-keeps-scroll": samePageSearchKeepsScroll,

@@ -259,6 +259,19 @@
 			"rules": { "hephaestus/no-raw-docs-url": "error" }
 		},
 		{
+			// Interaction behavior belongs to UI SDK parts (DESIGN.md § Layers). Tests and stories drive
+			// the page and are not product code; `src/api` and the route tree are ignored above.
+			"files": ["src/**/*.{ts,tsx}"],
+			"excludeFiles": [
+				"**/*.test.ts",
+				"**/*.test.tsx",
+				"**/*.stories.tsx",
+				"src/test/**",
+				"src/stories/**"
+			],
+			"rules": { "hephaestus/owned-interaction": "error" }
+		},
+		{
 			// A focus ring is a box-shadow, which forced colors drops; the outline is what it draws instead.
 			"files": ["src/**"],
 			"rules": { "hephaestus/focus-outline-in-forced-colors": "error" }
