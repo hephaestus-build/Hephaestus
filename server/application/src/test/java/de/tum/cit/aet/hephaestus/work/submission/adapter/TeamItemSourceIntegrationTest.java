@@ -372,7 +372,7 @@ class TeamItemSourceIntegrationTest extends BaseIntegrationTest {
         return submissions.submit(
                 new Sender(id(workspace), teamId, account),
                 CaptureRoute.PLUGIN_CAPTURE,
-                new Draft(null, BOARD, "figma-selection/1", document, "Cup return", null, null),
+                new Draft(null, BOARD, "figma-selection/1", document, "Cup return", null, null, null),
                 UUID.randomUUID());
     }
 

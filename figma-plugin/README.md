@@ -87,13 +87,13 @@ The plugin writes it for every member who asks for a review: there are no roles 
 The panel then says that the button is there. If Figma refuses the button, the panel says that instead.
 Everyone who selects it sees the button in Figma's relaunch bar, which is the same for every person.
 Choose it to open the plugin on that selection.
-On the device that asked for the review, in the same file, the panel also opens the latest feedback of that work.
-On any other device, choose your team and the work, and then **Show latest feedback**.
-In a file where the plugin cannot write its file ID, for example a file you can only view, the plugin keeps no link, and the button opens the panel on the selection.
+After you connect, the panel opens the latest feedback on that work, if you may read it.
+Every member of the team that sent the work gets the same feedback, on any device.
+If you may read no such feedback, the panel shows your selection. It does not tell whether other people have feedback on the work.
 The button holds only its command and the fixed text "Opens Hephaestus on the selected work".
 The file holds no team, review, status or feedback.
 When the selected section, frame or table carries the button, the panel shows **Remove the review button from the selected work** to every member.
-It removes the button and the link that this device kept for it.
+It removes the button and the source key that finds the feedback.
 
 If the work is stored but the review request fails, **Try again** repeats only the review request.
 After a lost reply, choose **Get feedback** again. The plugin keeps one request key for the same selection, team and item, so Hephaestus stores one version. The key also stays when you have to reconnect in between.
@@ -115,20 +115,27 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
   The member sees that document, and Hephaestus stores exactly those bytes.
   The panel shows how many items it leaves out for each reason. The stored copy also counts them by Figma node type. These counts include no names, text or IDs.
   For a hidden section, the plugin counts the types of its direct children and reads nothing below them.
-  The plugin reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
+  The capture reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
 - The manifest asks for `dynamic-page` document access, under which Figma refuses its synchronous document APIs.
   Figma's ESLint plugin (`eslint.config.ts`) refuses those APIs. Oxlint refuses a Figma method taken off its node: Figma throws when the method runs without its node.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
 - The build refuses a bundle that calls `cellAt` apart from its node, which Figma refuses at run time, and a widget bundle that registers no widget when it runs (`src/bundle-checks.ts`).
-- The plugin writes two things into a file: the **Review with Hephaestus** relaunch button, on the section, frame or table that a review was for, and a random file ID.
-  The button holds the command name and a fixed description: no team, token, review or feedback text, which everyone on the board can read.
-  Figma's client storage on the device that asked for the review keeps which work the node belongs to, under the file ID and the node ID.
-  Node IDs repeat across files, and Figma gives `figma.fileKey` only to private plugins.
-  So the first review in a file stores a random ID in the document's plugin data, which only this plugin reads.
-  Without a file ID the plugin stores no link and follows none.
-  Figma's docs do not say whether a copy of a file keeps plugin data. If a copy keeps the ID, the button in the copy opens the same feedback on this device.
-  The panel's control removes the button.
-  A node that cannot hold the button, or a refusal by Figma, leaves the review as it is.
+- After a review starts, the plugin writes two things on the section, frame or table that it was for: the **Review with Hephaestus** relaunch button and a source key.
+  The button holds the command name and a fixed description.
+  The source key is the key of the stored snapshot, in shared plugin data (`hephaestus`, `source`), because Figma scopes other plugin data to one plugin ID and the widget has its own.
+  The panel makes a random UUID for each submission. Hephaestus stores it with a new version and returns it.
+  For unchanged work, Hephaestus returns the version that already holds the document, with that version's own key.
+  The plugin writes the returned key, so the node always holds the key of a snapshot that exists.
+  Any plugin can read shared plugin data. The key names no team, token, person, review or feedback text.
+  A new version of the item writes its key over the old one. The panel's control removes the button and the key.
+  A node that cannot hold the button or the key, or a refusal by Figma, leaves the review as it is.
+- The button reads the key and asks `GET /api/workspaces/{slug}/host/teams/{teamId}/latest-review?source=…` for each of the member's teams in turn.
+  A team answers the latest review of its item that a submission with that key went to, and only one that the team's review read lets the member read.
+  The answer is the same for an unknown key, a key of another team or workspace, and a review that the member may not read.
+  The panel opens the first review that a team answers. A node without a key asks nothing, and the panel shows the selection as usual.
+- Figma's documentation does not say whether a duplicate, a paste or a copy of the file keeps a node's shared plugin data.
+  If a copy keeps the key, its button opens the original item's latest review, labelled with the item's title and date.
+  The next submission from either copy writes a new key, so from then on each finds only its own item.
 - The launcher card keeps no synced state: everyone who can open the board can read it.
   The card reaches Figma's widget API only through `LauncherApi` in `src/launcher.ts`, which has no synced-state hook.
   The plugin and the widget open the same panel through `openPanel` in `src/panel-host.ts`.

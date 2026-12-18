@@ -33,6 +33,8 @@ const opened: string[] = [];
 let shown = 0;
 /** The nodes that `getNodeByIdAsync` finds, by ID. */
 const nodes = new Map<string, unknown>();
+const page: { id: string; selection: unknown[] } = { id: "0:1", selection: [] };
+const sourceKey = "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88";
 
 Object.assign(globalThis, {
 	__html__: "<html></html>",
@@ -40,8 +42,7 @@ Object.assign(globalThis, {
 	figma: {
 		editorType: "figjam",
 		command: "",
-		fileKey: "file",
-		currentPage: { id: "0:1", selection: [] },
+		currentPage: page,
 		clientStorage: { getAsync: async () => undefined, setAsync: async () => undefined },
 		showUI: () => {
 			shown += 1;
@@ -105,8 +106,29 @@ await test("a second open keeps the open panel: one window, one set of handlers,
 	);
 });
 
-function section(id: string, setRelaunchData: (data: Record<string, string>) => void) {
-	return { id, type: "SECTION", setRelaunchData };
+/** A section that keeps its shared plugin data as Figma does: an empty value removes the key. */
+function section(
+	id: string,
+	setRelaunchData: (data: Record<string, string>) => void,
+	shared = new Map<string, string>(),
+) {
+	return {
+		id,
+		type: "SECTION",
+		name: id,
+		parent: null,
+		children: [],
+		setRelaunchData,
+		getSharedPluginData: (namespace: string, key: string) =>
+			shared.get(`${namespace}/${key}`) ?? "",
+		setSharedPluginData: (namespace: string, key: string, value: string) => {
+			if (value === "") {
+				shared.delete(`${namespace}/${key}`);
+			} else {
+				shared.set(`${namespace}/${key}`, value);
+			}
+		},
+	};
 }
 
 /** The `marked` messages that the main thread posted, by whether the item got its button. */
@@ -122,30 +144,99 @@ function marks() {
 	);
 }
 
-await test("after a review, the panel hears whether the reviewed item got its button", async () => {
+await test("after a review, the node gets the button and the source key, and the panel hears whether it has the button", async () => {
 	const written: Record<string, string>[] = [];
+	const shared = new Map<string, string>();
 	nodes.set(
 		"1:1",
-		section("1:1", (data) => {
-			written.push(data);
-		}),
+		section(
+			"1:1",
+			(data) => {
+				written.push(data);
+			},
+			shared,
+		),
 	);
 	nodes.set(
 		"2:2",
 		section("2:2", () => assert.fail("Figma refuses")),
 	);
 	const panel = openPanel({ relaunch: true });
-	const link = { workspaceSlug: "studio", teamId: "7", itemId: 3 };
 
 	posted.length = 0;
 	// One at a time: each answer waits for Figma's node lookup, so answers to messages sent together can cross.
 	for (const node of ["1:1", "2:2", "9:9"]) {
-		uiEvents.emit("message", { type: "reviewed", node, ...link });
+		uiEvents.emit("message", { type: "reviewed", node, source: sourceKey });
 		await setImmediate();
 	}
 	assert.deepEqual(marks(), [true, false, false]);
 	assert.deepEqual(written, [{ review: "Opens Hephaestus on the selected work" }]);
+	assert.deepEqual([...shared], [["hephaestus/source", sourceKey]]);
 
+	figmaEvents.emit("close");
+	await panel;
+});
+
+/** The source keys that the main thread sent the panel to look up. */
+function lookups() {
+	return posted.flatMap((message) =>
+		typeof message === "object" &&
+		message !== null &&
+		"type" in message &&
+		message.type === "relaunched" &&
+		"source" in message
+			? [message.source]
+			: [],
+	);
+}
+
+async function openFrom(command: string, selection: unknown[], relaunch = true) {
+	Object.assign(figma, { command });
+	page.selection = selection;
+	posted.length = 0;
+	const panel = openPanel({ relaunch });
+	const asked = lookups();
+	figmaEvents.emit("close");
+	await panel;
+	return asked;
+}
+
+await test("the button asks for the feedback of the one selected node's source key, and of nothing else", async () => {
+	const shared = new Map([["hephaestus/source", sourceKey]]);
+	const reviewed = section("1:1", () => undefined, shared);
+	const plain = section("3:3", () => undefined);
+	const foreign = section("4:4", () => undefined, new Map([["hephaestus/source", "not a key"]]));
+	assert.deepEqual(await openFrom("review", [reviewed]), [sourceKey]);
+	assert.deepEqual(await openFrom("review", [plain]), []);
+	assert.deepEqual(await openFrom("review", [foreign]), []);
+	assert.deepEqual(await openFrom("review", [reviewed, plain]), []);
+	assert.deepEqual(await openFrom("review", []), []);
+	assert.deepEqual(await openFrom("", [reviewed]), []);
+	Object.assign(figma, { command: "" });
+	page.selection = [];
+});
+
+await test("the remove control takes the button and the source key off the node, and a refused removal keeps both", async () => {
+	const shared = new Map([["hephaestus/source", sourceKey]]);
+	const written: Record<string, string>[] = [];
+	const refused = section("2:2", () => assert.fail("Figma refuses"), shared);
+	const panel = openPanel({ relaunch: true });
+	page.selection = [refused];
+	uiEvents.emit("message", { type: "remove-relaunch" });
+	assert.deepEqual([...shared], [["hephaestus/source", sourceKey]]);
+	page.selection = [
+		section(
+			"1:1",
+			(data) => {
+				written.push(data);
+			},
+			shared,
+		),
+	];
+	uiEvents.emit("message", { type: "remove-relaunch" });
+	assert.deepEqual(written, [{}]);
+	assert.deepEqual([...shared], []);
+	page.selection = [];
 	figmaEvents.emit("close");
 	await panel;
 });

@@ -179,6 +179,7 @@ export { getFirstAgreement } from "./sdk/getFirstAgreement.gen.js";
 export { getGitLabRepositorySelection } from "./sdk/getGitLabRepositorySelection.gen.js";
 export { getHostPairing } from "./sdk/getHostPairing.gen.js";
 export { getHostReview } from "./sdk/getHostReview.gen.js";
+export { getHostSourceReview } from "./sdk/getHostSourceReview.gen.js";
 export { getHostTeam } from "./sdk/getHostTeam.gen.js";
 export { getInstanceCatalog } from "./sdk/getInstanceCatalog.gen.js";
 export { getInstanceDefinitionOptions } from "./sdk/getInstanceDefinitionOptions.gen.js";

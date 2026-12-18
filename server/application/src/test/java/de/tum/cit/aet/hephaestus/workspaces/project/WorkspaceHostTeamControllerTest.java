@@ -15,9 +15,11 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal.HostTeamScope;
+import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSourceReviewDTO.HostLatestReviewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostTeamDetailDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -72,5 +74,39 @@ class WorkspaceHostTeamControllerTest extends BaseUnitTest {
                         items.subList(0, HostTeamDetailDTO.REVIEWED_ITEMS).stream()
                                 .map(TeamWorkReads.TeamItem::itemId)
                                 .toList());
+    }
+
+    // A key that no readable item carries, and a carried key without a readable review, get the same empty answer.
+    @Test
+    void shouldAnswerTheNewestItemWithAReviewForASourceKeyAndOtherwiseNothing() {
+        var work = mock(TeamWorkReads.class);
+        var controller = new WorkspaceHostTeamController(mock(ProjectTeamRepository.class), work);
+        UUID teamId = UUID.randomUUID();
+        UUID source = UUID.randomUUID();
+        UUID unreviewed = UUID.randomUUID();
+        UUID review = UUID.randomUUID();
+        var session = new HostSessionPrincipal(
+                UUID.randomUUID(), 1L, InstalledClientKind.FIGMA_PLUGIN, new HostTeamScope(2L, teamId));
+        var workspace = new WorkspaceContext(2L, "course", "Course", null, null, Set.of(WorkspaceRole.MEMBER));
+        var newest = new TeamWorkReads.TeamItem(9L, "team.board", null, UUID.randomUUID(), 2, Instant.EPOCH);
+        var older = new TeamWorkReads.TeamItem(7L, "team.board", null, UUID.randomUUID(), 1, Instant.EPOCH);
+        when(work.itemsWithSource(2L, teamId, 1L, source)).thenReturn(List.of(newest, older));
+        when(work.itemsWithSource(2L, teamId, 1L, unreviewed)).thenReturn(List.of(newest));
+        when(work.latestReviews(2L, teamId, 1L, List.of(9L, 7L)))
+                .thenReturn(Map.of(
+                        7L,
+                        new TeamWorkReads.LatestReview(
+                                review, older.newestVersionId(), 1, "COMPLETE", true, Instant.EPOCH)));
+
+        assertThat(controller.latestReview(session, workspace, teamId, source).latest())
+                .isEqualTo(new HostLatestReviewDTO(7L, review, Instant.EPOCH));
+        assertThat(controller
+                        .latestReview(session, workspace, teamId, unreviewed)
+                        .latest())
+                .isNull();
+        assertThat(controller
+                        .latestReview(session, workspace, teamId, UUID.randomUUID())
+                        .latest())
+                .isNull();
     }
 }

@@ -487,6 +487,9 @@ import type {
 	GetHostReviewData,
 	GetHostReviewErrors,
 	GetHostReviewResponses,
+	GetHostSourceReviewData,
+	GetHostSourceReviewErrors,
+	GetHostSourceReviewResponses,
 	GetHostTeamData,
 	GetHostTeamErrors,
 	GetHostTeamResponses,
@@ -7554,6 +7557,30 @@ export const getHostTeam = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/host/teams/{teamId}",
+		...options,
+	});
+
+/**
+ * Find the latest review of the item that a source key went to
+ *
+ * The editor made the key for one submission and keeps it on the captured node. Of this team's item with an available version that carried the key, the latest review that the team read names. The answer has no review for an unknown key, a key of another team or workspace, and a review that the account may not read. A plugin asks its teams in turn.
+ */
+export const getHostSourceReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostSourceReviewData, ThrowOnError>,
+): RequestResult<GetHostSourceReviewResponses, GetHostSourceReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetHostSourceReviewResponses,
+		GetHostSourceReviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamId}/latest-review",
 		...options,
 	});
 

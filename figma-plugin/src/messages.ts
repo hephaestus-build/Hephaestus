@@ -1,13 +1,6 @@
 import type { PreviewDocuments } from "./previewer.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 
-/** Where the feedback of a reviewed node lives. It stays on the device of the member who asked for the review. */
-export interface FeedbackLink {
-	workspaceSlug: string;
-	teamId: string;
-	itemId: number;
-}
-
 export type ShowResult = "shown" | "partial" | "missing" | "failed" | "cancelled";
 
 /** What the plugin's main thread tells the panel. A preview stays in the panel: nothing leaves the file. */
@@ -23,7 +16,11 @@ export type MainMessage =
 	| { type: "relaunch-refused"; by: "selection" | "figma" }
 	/** After a review: whether the reviewed section, frame or table now carries the relaunch button. */
 	| { type: "marked"; added: boolean }
-	| { type: "feedback"; link: FeedbackLink }
+	/**
+	 * The node's relaunch button opened the plugin on a node that holds the key of its last submission. The panel asks
+	 * Hephaestus for the latest feedback of the item that the key went to.
+	 */
+	| { type: "relaunched"; source: string }
 	| {
 			type: "preview";
 			result:
@@ -59,7 +56,7 @@ export function panelSize(value: unknown) {
 
 export type UiMessage =
 	| { type: "show"; id: number; nodes: string[] }
-	| ({ type: "reviewed"; node: string } & FeedbackLink)
+	| { type: "reviewed"; node: string; source: string }
 	| { type: "remove-relaunch" }
 	| PreviewRequest
 	| ({ type: "resize"; save: boolean } & typeof DEFAULT_SIZE);
@@ -82,6 +79,14 @@ function isList(value: unknown): value is readonly unknown[] {
 
 function isId(value: unknown): value is string {
 	return typeof value === "string" && value.length > 0 && value.length <= MAX_ID_LENGTH;
+}
+
+/** A source key as the panel makes it: a UUID. Any plugin can write a node's shared data, so each read checks it. */
+export function isSourceKey(value: unknown): value is string {
+	return (
+		typeof value === "string" &&
+		/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value)
+	);
 }
 
 function parseHeaders(value: unknown): PreviewRequest["headers"] | undefined {
@@ -118,25 +123,6 @@ function parsePreview(value: object): PreviewRequest | undefined {
 	return ids.length !== excluded.length || headers === undefined
 		? undefined
 		: { type: "preview", excluded: ids, headers };
-}
-
-/** The link is read back from client storage too, so the same check guards both. */
-export function parseLink(value: unknown): FeedbackLink | undefined {
-	if (
-		typeof value !== "object" ||
-		value === null ||
-		!("workspaceSlug" in value && "teamId" in value && "itemId" in value)
-	) {
-		return undefined;
-	}
-	const { workspaceSlug, teamId, itemId } = value;
-	return isId(workspaceSlug) &&
-		isId(teamId) &&
-		typeof itemId === "number" &&
-		Number.isSafeInteger(itemId) &&
-		itemId > 0
-		? { workspaceSlug, teamId, itemId }
-		: undefined;
 }
 
 function parseShow(id: unknown, nodes: unknown): UiMessage | undefined {
@@ -189,12 +175,13 @@ function parseRecord(value: object, keys: number): UiMessage | undefined {
 	if (
 		"type" in value &&
 		value.type === "reviewed" &&
-		keys === 5 &&
+		keys === 3 &&
 		"node" in value &&
-		isId(value.node)
+		isId(value.node) &&
+		"source" in value &&
+		isSourceKey(value.source)
 	) {
-		const link = parseLink(value);
-		return link && { type: "reviewed", node: value.node, ...link };
+		return { type: "reviewed", node: value.node, source: value.source };
 	}
 	return undefined;
 }
