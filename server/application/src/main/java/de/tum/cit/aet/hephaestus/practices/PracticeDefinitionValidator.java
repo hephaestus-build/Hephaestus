@@ -153,7 +153,7 @@ public class PracticeDefinitionValidator {
         if (scans) throw new InvalidInputException("A practice that scans files cannot have questions.");
         if (readsWithTools) {
             throw new InvalidInputException(
-                    "Questions cannot read the repository files. Use the free-form review for a practice that needs them.");
+                    "A practice that reads the repository files cannot have questions. Remove the questions or the repository files.");
         }
         if (scripted) {
             throw new InvalidInputException(

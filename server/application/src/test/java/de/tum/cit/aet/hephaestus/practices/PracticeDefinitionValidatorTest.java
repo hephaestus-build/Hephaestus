@@ -347,7 +347,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                         DefinitionTestFixtures.withQuestions(readsCheckout, question)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(
-                        "Questions cannot read the repository files. Use the free-form review for a practice that needs them.");
+                        "A practice that reads the repository files cannot have questions. Remove the questions or the repository files.");
     }
 
     @Test
