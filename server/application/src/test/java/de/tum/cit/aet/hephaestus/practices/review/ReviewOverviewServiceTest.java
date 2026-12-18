@@ -259,13 +259,13 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
                 outcome(13L, ResultOutcome.MET, 2),
                 outcome(14L, ResultOutcome.MET, 4));
         // The database returns them in no order: here neither busiest first nor by name.
-        when(practices.findByWorkspaceId(WORKSPACE))
-                .thenReturn(List.of(
-                        practice(14L, "regression-tests", "Regression tests"),
-                        practice(12L, "small-commits", "Small commits"),
-                        practice(13L, "describe-the-change", "Describe the change"),
-                        practice(10L, "naming", "naming"),
-                        practice(11L, "tests-first", "Tests first")));
+        var listed = List.of(
+                practice(14L, "regression-tests", "Regression tests"),
+                practice(12L, "small-commits", "Small commits"),
+                practice(13L, "describe-the-change", "Describe the change"),
+                practice(10L, "naming", "naming"),
+                practice(11L, "tests-first", "Tests first"));
+        when(practices.findByWorkspaceId(WORKSPACE)).thenReturn(listed);
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
