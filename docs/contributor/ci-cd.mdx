@@ -1521,6 +1521,10 @@ CI then reads Docker Hub images in three ways:
 | The Dockerfiles' base images | Images | BuildKit: mirror, then Docker Hub |
 | Any other Docker Hub image that dockerd pulls | Every job after `setup-toolchain` | Docker Hub |
 
+The integration jobs set `TESTCONTAINERS_RYUK_DISABLED`, so Testcontainers starts no Ryuk and pulls no `testcontainers/ryuk` image.
+Ryuk removes a JVM's containers after the JVM exits. The hosted runner is discarded after the job, so CI does not need it.
+Local runs keep Ryuk.
+
 The release evidence and the image scans read Docker Hub images anonymously through Syft, Trivy and `docker buildx imagetools`, with no mirror and no cache.
 The Syft SBOM is bound to the image's repository, and a mirror must never serve evidence.
 Changing `pinned-images` requires the same reference in the script that runs the image. `scripts/ci-contract-images.test.ts` checks both.

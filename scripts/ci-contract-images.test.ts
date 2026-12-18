@@ -725,3 +725,11 @@ await test("The warm job writes every image list that a job reads from the cache
 	const unread = [...lists].filter(([, files]) => files.size === 1 && files.has(warmer));
 	assert.deepEqual(unread, [], `${warmer} writes an entry that no job reads`);
 });
+
+// Ryuk is a Docker Hub image that each integration JVM would pull, and a discarded runner needs no reaper.
+await test("The integration jobs start no Ryuk", async () => {
+	const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
+	const run = namedStep(tests, ["jobs", "server-integration"], "Run integration tests");
+	assert.equal(run.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
+	assert.equal(tests.getIn(["jobs", "server-integration", "runs-on"]), "ubuntu-latest");
+});
