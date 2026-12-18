@@ -145,9 +145,33 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
     private static final String W = "/workspaces/{workspaceSlug}";
-    /** What stays the member's own while team mentoring is off: their copies of their data and their conversation. */
-    private static final Set<String> MEMBERS_OWN_WHILE_OFF =
-            Set.of(OWN_EXPORT, "/user/person-data-deliveries/{id}/download", W + "/conversation/entries");
+    /**
+     * What keeps the team's content for its owner while team mentoring is off: a team member's own copies of their data
+     * and, for the member whose answer holds the marker (seed), their own conversation. No other reader's copy may hold
+     * it. The sweep reads only GET routes, so this exception is read-only: it lets nobody write.
+     */
+    private static final Map<Reader, Set<String>> OWN_WHILE_OFF = Map.of(
+            Reader.MEMBER,
+            Set.of(OWN_EXPORT, "/user/person-data-deliveries/{id}/download", W + "/conversation/entries"),
+            Reader.ADMIN_MEMBER,
+            OWN_COPIES);
+
+    /** While team mentoring is off, a team member reads as a reader of the same role outside the team reads while on. */
+    private static final Map<Reader, Reader> OUTSIDER =
+            Map.of(Reader.MEMBER, Reader.REMOVED, Reader.ADMIN_MEMBER, Reader.ADMIN_OUTSIDE);
+
+    /**
+     * Reads that are gone for everyone while team mentoring is off: each answers 404 to a reader it answered while on,
+     * the same to every admin, in the team or not. They say that team projects are not available, which an empty
+     * answer could not: the team project lists, and the admin's reads of a project's work end and of the workspace's
+     * team work retention.
+     */
+    private static final Set<String> GONE_WHILE_OFF = Set.of(
+            W + "/team-projects/mine",
+            W + "/admin/team-projects",
+            W + "/admin/team-projects/{teamId}/join-link",
+            W + "/admin/team-projects/{teamProjectId}/work-end",
+            W + "/admin/team-work/retention");
 
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
@@ -341,6 +365,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                             W + "/host/teams/{teamId}"),
             Reader.ADMIN_MEMBER,
                     Set.of(
+                            W + "/practices/reviews/results",
                             W + "/practices/reviews/results/{resultId}",
                             W + "/practices/reviews/problems/{problemId}",
                             W + "/practice-trials/{trialId}"));
@@ -680,54 +705,171 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Team mentoring off: no probed route serves the team's content to any reader, the readers that the guard admits
-     * included: no review list, feedback list, scan, result or detail. Only the person's own copies of their data keep
-     * it. Nothing is gone: turned on again, the same routes serve it to the same readers, and each by-id read answers
-     * as before.
+     * included. Only a member's own data keeps it (OWN_WHILE_OFF). Each route answers a team member with the status it
+     * answers a reader of the same role outside the team while on, except a read that is gone for everyone while off
+     * (GONE_WHILE_OFF). Nothing is gone: turned on again, every route answers every reader as before, and each SHOWN
+     * route with the same body.
      */
     @Test
     void shouldServeTheTeamsContentOnNoRouteWhileTeamMentoringIsOffAndOnTheSameRoutesOnceItIsBackOn() {
         var seeded = seed();
-        var on = teamContent(seeded);
+        var on = reads(seeded);
         SHOWN.forEach(
-                (reader, routes) -> assertThat(on.getOrDefault(reader, Map.of()).keySet())
+                (reader, routes) -> assertThat(teamContent(seeded, on, reader).keySet())
                         .as("the control for %s", reader)
                         .containsAll(routes));
 
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", seeded.workspaceId());
-
-        // The member's own conversation holds the marker as their own answer (seed): it is theirs, not the team's.
-        teamContent(seeded)
-                .forEach((reader, served) -> assertThat(served.keySet())
+        var off = reads(seeded);
+        SoftAssertions.assertSoftly(softly -> {
+            for (Reader reader : Reader.values()) {
+                softly.assertThat(teamContent(seeded, off, reader).keySet())
                         .as("routes that serve the team's content to %s while team mentoring is off", reader)
-                        .isSubsetOf(reader == Reader.MEMBER ? MEMBERS_OWN_WHILE_OFF : OWN_COPIES));
+                        .isSubsetOf(OWN_WHILE_OFF.getOrDefault(reader, Set.of()));
+                Reader outsider = OUTSIDER.getOrDefault(reader, reader);
+                var was = of(on, reader);
+                var outside = of(on, outsider);
+                of(off, reader).forEach((route, response) -> {
+                    int before = status(was, route);
+                    int expected = GONE_WHILE_OFF.contains(route) && before / 100 == 2 ? 404 : status(outside, route);
+                    softly.assertThat(response.status())
+                            .as(
+                                    "%s on %s while off; on it answered %s, and %s answered %s",
+                                    reader, route, before, outsider, status(outside, route))
+                            .isEqualTo(expected);
+                });
+            }
+        });
 
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", seeded.workspaceId());
+        var again = reads(seeded);
+        SoftAssertions.assertSoftly(softly -> {
+            for (Reader reader : Reader.values()) {
+                var before = of(on, reader);
+                of(again, reader)
+                        .forEach((route, response) -> softly.assertThat(response.status())
+                                .as("%s on %s once team mentoring is back on", reader, route)
+                                .isEqualTo(status(before, route)));
+                softly.assertThat(teamContent(seeded, again, reader).keySet())
+                        .as(reader.name())
+                        .isEqualTo(teamContent(seeded, on, reader).keySet());
+                for (String route : SHOWN.getOrDefault(reader, Set.of()))
+                    softly.assertThat(teamContent(seeded, again, reader).get(route))
+                            .as("%s for %s", route, reader)
+                            .isEqualTo(teamContent(seeded, on, reader).get(route));
+            }
+        });
+    }
 
-        var again = teamContent(seeded);
-        for (Reader reader : Reader.values()) {
-            var before = on.getOrDefault(reader, Map.of());
-            var after = again.getOrDefault(reader, Map.of());
-            assertThat(after.keySet()).as(reader.name()).isEqualTo(before.keySet());
-            for (String route : SHOWN.getOrDefault(reader, Set.of()))
-                assertThat(after.get(route)).as("%s for %s", route, reader).isEqualTo(before.get(route));
+    /**
+     * The lists that show a team review without its text, by its content state or by the review itself: the admin
+     * review, problem and feedback lists, the admin review detail, and the team's review history. Team mentoring off hides the review on each of them, and
+     * each read by id answers as for an unknown review. Turned on again, each shows it as before.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = Reader.class,
+            names = {"MEMBER", "ADMIN_MEMBER"})
+    void shouldHideATeamReviewOnEveryListWhileTeamMentoringIsOffAndShowItAgainOnceItIsBackOn(Reader reader) {
+        var seeded = seed();
+        for (boolean teamMentoring : List.of(true, false, true)) {
+            jdbc.update(
+                    "UPDATE workspace SET team_mentor_enabled = ? WHERE id = ?", teamMentoring, seeded.workspaceId());
+            assertListedAndRead(seeded, reader, teamMentoring);
         }
     }
 
-    /** For each reader, each probed route whose answer holds the team's marker or one of its ids, with that answer. */
-    private Map<Reader, Map<String, String>> teamContent(Seeded seeded) {
-        Map<Reader, Map<String, String>> served = new EnumMap<>(Reader.class);
+    private void assertListedAndRead(Seeded seeded, Reader reader, boolean teamMentoring) {
+        var values = seeded.shared();
+        long account = seeded.account(reader);
+        String root = "/workspaces/" + values.get("workspaceSlug");
+        String review = Objects.requireNonNull(values.get("reviewId"));
+        String result = Objects.requireNonNull(values.get("resultId"));
+        String history = root + "/team-projects/" + values.get("teamProjectId") + "/reviews";
+        String phase = teamMentoring ? "team mentoring on" : "team mentoring off";
+        int read = teamMentoring ? 200 : 404;
+
+        var list = get(history, account);
+        assertThat(list.status()).as("%s: the team's review history", phase).isEqualTo(read);
+        if (teamMentoring) row(json.readTree(list.body()), UUID.fromString(review));
+        for (String path : List.of(root + "/reviews/" + review, root + "/reviews/" + review + "/results"))
+            assertThat(get(path, account).status()).as("%s: %s", phase, path).isEqualTo(read);
+
+        if (reader != Reader.ADMIN_MEMBER) return;
+        String adminReviews = root + "/practices/reviews";
+        String state = teamMentoring ? "SHOWN" : "HIDDEN";
+        var adminList = get(adminReviews + "?size=25", account);
+        assertThat(adminList.status()).as("%s: the admin review list", phase).isEqualTo(200);
+        assertThat(row(json.readTree(adminList.body()), UUID.fromString(review))
+                        .path("contentState")
+                        .asString())
+                .as("%s: the review's row in the admin review list", phase)
+                .isEqualTo(state);
+        var detail = get(adminReviews + "/" + review, account);
+        assertThat(detail.status()).as("%s: the admin review detail", phase).isEqualTo(200);
+        assertThat(json.readTree(detail.body()).path("contentState").asString())
+                .as("%s: the admin review detail", phase)
+                .isEqualTo(state);
+        assertThat(get(adminReviews + "/results/" + result, account).status())
+                .as("%s: the admin result detail", phase)
+                .isEqualTo(read);
+        // The problem list shows open problems by default, and each team result is ended: ask for all of them.
+        var problems = get(adminReviews + "/problems?openOnly=false", account);
+        assertThat(problems.status()).as("%s: the admin problem list", phase).isEqualTo(200);
+        assertThat(seeded.teamIds().stream().anyMatch(problems.body()::contains))
+                .as("%s: the team's problems in the admin problem list", phase)
+                .isEqualTo(teamMentoring);
+        // The team's feedback rests on no basis row, so the list shows no body: the row itself is the content.
+        var feedback = get(adminReviews + "/feedback", account);
+        assertThat(feedback.status()).as("%s: the admin feedback list", phase).isEqualTo(200);
+        assertThat(feedback.body().contains(Objects.requireNonNull(values.get("feedbackId"))))
+                .as("%s: the team's feedback in the admin feedback list", phase)
+                .isEqualTo(teamMentoring);
+        var coverage = get(adminReviews + "/" + review + "/coverage", account);
+        assertThat(coverage.status()).as("%s: the admin coverage", phase).isEqualTo(read);
+        if (!teamMentoring)
+            assertThat(problem(coverage))
+                    .as("the admin coverage answers as for an unknown review")
+                    .isEqualTo(problem(get(adminReviews + "/" + UUID.randomUUID() + "/coverage", account)));
+    }
+
+    /** A problem body without the parts that name the request: its path and its id. */
+    private static String problem(Response response) {
+        return response.body().replaceAll("\"(instance|requestId)\":\"[^\"]*\"", "");
+    }
+
+    /** Each reader's answer on each probed route that the reader's ids fill. */
+    private Map<Reader, Map<String, Response>> reads(Seeded seeded) {
+        Map<Reader, Map<String, Response>> reads = new EnumMap<>(Reader.class);
+        for (Reader reader : Reader.values()) reads.put(reader, new TreeMap<>());
         for (Route route : routes()) {
             if (NOT_PROBED.containsKey(route.path())) continue;
             for (Reader reader : Reader.values()) {
                 var values = seeded.values(reader);
                 if (!resolvable(route, values)) continue;
-                String content = INSTANCE.matcher(
-                                get(fill(route, values), seeded.account(reader)).body())
-                        .replaceAll("");
-                if (content.contains(TEAM) || seeded.teamIds().stream().anyMatch(content::contains))
-                    served.computeIfAbsent(reader, missing -> new TreeMap<>()).put(route.path(), content);
+                of(reads, reader).put(route.path(), get(fill(route, values), seeded.account(reader)));
             }
         }
+        return reads;
+    }
+
+    private static Map<String, Response> of(Map<Reader, Map<String, Response>> reads, Reader reader) {
+        return Objects.requireNonNull(reads.get(reader), reader.name());
+    }
+
+    private static int status(Map<String, Response> reads, String route) {
+        return Objects.requireNonNull(reads.get(route), route).status();
+    }
+
+    /** The routes whose answer to {@code reader} holds the team's marker or one of its ids, with that answer. */
+    private static Map<String, String> teamContent(
+            Seeded seeded, Map<Reader, Map<String, Response>> reads, Reader reader) {
+        Map<String, String> served = new TreeMap<>();
+        of(reads, reader).forEach((route, response) -> {
+            String content = INSTANCE.matcher(response.body()).replaceAll("");
+            if (content.contains(TEAM) || seeded.teamIds().stream().anyMatch(content::contains))
+                served.put(route, content);
+        });
         return served;
     }
 
