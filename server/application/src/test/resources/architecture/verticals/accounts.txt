@@ -1,8 +1,5 @@
 # debt: shrink-only
 # scope: projected
 accounts.AccountCurrentDeveloperAdapter -> reviews.practices.spi.CurrentDeveloperLookup
-accounts.integration.core.spi.IdentityProviderLookup -> connections.integration.core.connection.IdentityProviderType
-accounts.integration.core.spi.IdentityProviderLookup$Provider -> connections.integration.core.connection.IdentityProviderType
-accounts.integration.identity.connect.RegistrationToGitProviderResolver -> connections.integration.core.connection.IdentityProviderType
 accounts.integration.identity.connect.RegistrationToGitProviderResolver -> connections.integration.core.connection.SourceProviderNamespaces
 accounts.integration.identity.connect.RegistrationToGitProviderResolver -> connections.integration.core.spi.ConnectionQueries

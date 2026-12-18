@@ -1,5 +1,5 @@
 # C1 Java ownership before the package moves. First match wins, longest literal prefix first.
-# A package includes its subpackages. * matches within the source file name from the class file.
+# A .java path is exact. A package includes its subpackages. * matches within the source file name from the class file.
 # A dash excludes shared code and transports. Remove the projection after the split.
 workspaces integration.core.spi.OrganizationMembershipListener*
 connections integration.core.spi.WorkspaceProviderAvailability*
@@ -23,7 +23,7 @@ accounts integration.core.spi.IdentityProviderLookup*
 workspaces integration.core.spi.TeamMembershipListener*
 work integration.core.spi.VerifiedWebhookHandoff*
 delivery practices.feedback.AbstractFeedbackDelivery*
-unresolved practices.feedback.FeedbackAdmissionReasons*
+delivery practices.feedback.FeedbackAdmissionReasons*
 delivery practices.feedback.FeedbackProviderReadback*
 connections integration.core.spi.ApiCredentialProvider*
 work integration.core.spi.ConversationWorkQuery*
@@ -35,7 +35,7 @@ connections integration.core.spi.ProvisioningListener*
 work integration.core.spi.RepoBackfillProgress*
 work integration.core.spi.ThreadSourceLiveness*
 mentor practices.adapter.DocumentFeedbackErasure*
-unresolved practices.feedback.FeedbackDeliveryPolicy*
+delivery practices.feedback.FeedbackDeliveryPolicy*
 delivery practices.feedback.GitLabReturningProblem*
 work integration.core.spi.MonitoredRepository*
 connections integration.core.spi.OAuthExchangeRepair*
@@ -159,6 +159,7 @@ delivery practices.spi.FeedbackRepair*
 mentor practices.spi.GuidanceSource*
 mentor practices.spi.HistoryCustody*
 mentor practices.spi.PracticeAdvice*
+accounts integration.core.connection.IdentityProviderType.java
 connections integration.core.connection
 reviews integration.core.spi.Review*
 work integration.core.spi.Source*
@@ -168,7 +169,7 @@ delivery practices.feedback.decision
 delivery practices.feedback.delivery
 delivery practices.feedback.dto.Card*
 workspaces practices.mcp.ResetPractice*
-unresolved practices.spi.FeedbackCheck*
+mentor practices.spi.FeedbackCheck*
 mentor agent.job.WorkPlaceHandoff*
 work integration.core.itemevent
 reviews integration.core.spi.Proof*

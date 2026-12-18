@@ -30,15 +30,11 @@ workspaces.WorkspaceActorSelector -> connections.integration.core.connection.Con
 workspaces.WorkspaceActorSelector -> connections.integration.core.connection.ConnectionConfig$GitHubPatConfig
 workspaces.WorkspaceActorSelector -> connections.integration.core.connection.ConnectionConfig$GitLabConfig
 workspaces.WorkspaceActorSelector -> connections.integration.core.connection.ConnectionService
-workspaces.WorkspaceActorSelector -> connections.integration.core.connection.IdentityProviderType
-workspaces.WorkspaceActorSelector$ConnectedInstance -> connections.integration.core.connection.IdentityProviderType
 workspaces.WorkspaceAdminService -> connections.integration.core.connection.ConnectionService
-workspaces.WorkspaceAdminService -> connections.integration.core.connection.IdentityProviderType
 workspaces.WorkspaceQueryService -> connections.integration.core.connection.ConnectionMetadataQuery
 workspaces.WorkspaceQueryService -> connections.integration.core.connection.ConnectionMetadataQuery$WorkspaceMetadata
 workspaces.WorkspaceQueryService -> connections.integration.core.connection.ConnectionRepository$WorkspaceConfigRow
 workspaces.WorkspaceQueryService -> connections.integration.core.connection.ConnectionService
-workspaces.WorkspaceQueryService -> connections.integration.core.connection.IdentityProviderType
 workspaces.WorkspaceQueryService -> connections.integration.core.connection.ModelLinkHosts
 workspaces.WorkspaceQueryService -> connections.integration.core.spi.WorkspaceProviderAvailability
 workspaces.WorkspaceQueryService -> operations.core.settings.spi.PublicActivityPolicy
@@ -49,7 +45,6 @@ workspaces.WorkspaceService -> connections.integration.core.connection.Connectio
 workspaces.WorkspaceService -> connections.integration.core.connection.ConnectionConfig$GitLabConfig
 workspaces.WorkspaceService -> connections.integration.core.connection.ConnectionConfig$GitLabTokenMetadata
 workspaces.WorkspaceService -> connections.integration.core.connection.ConnectionService
-workspaces.WorkspaceService -> connections.integration.core.connection.IdentityProviderType
 workspaces.WorkspaceService -> connections.integration.core.connection.identity.GitLabWorkspaceInstance
 workspaces.WorkspaceService -> connections.integration.core.spi.SelectedRepositoryVerifier
 workspaces.WorkspaceService -> work.integration.core.spi.RepositoryIdentityLookup$RepositoryIdentity
@@ -79,7 +74,6 @@ workspaces.adapter.WorkspaceInstallationTokenProvider -> connections.integration
 workspaces.adapter.WorkspaceInstallationTokenProvider -> connections.integration.core.spi.InstallationTokenProvider
 workspaces.adapter.WorkspaceInstallationTokenProvider -> connections.integration.core.spi.InstallationTokenProvider$ScmAccess
 workspaces.adapter.WorkspaceInstallationTokenProvider -> connections.integration.core.spi.InstallationTokenProvider$ScmConnection
-workspaces.adapter.WorkspaceQueriesAdapter -> connections.integration.core.connection.IdentityProviderType
 workspaces.adapter.WorkspaceRepositoryScopeFilterAdapter -> work.integration.core.spi.RepositoryScopeFilter
 workspaces.adapter.WorkspaceSyncContextProvider -> work.integration.core.spi.SyncContextProvider
 workspaces.adapter.WorkspaceSyncContextProvider -> work.integration.core.spi.SyncContextProvider$SyncContext
@@ -114,10 +108,7 @@ workspaces.adapter.WorkspaceSyncTargetProvider -> work.integration.core.spi.Visi
 workspaces.adapter.WorkspaceSyncTargetProvider$1 -> work.integration.core.spi.SyncCursorKind
 workspaces.adapter.WorkspaceSyncTargetProvider$1 -> work.integration.core.spi.SyncTargetProvider$SyncPass
 workspaces.adapter.WorkspaceSyncTargetProvider$1 -> work.integration.core.spi.SyncTargetProvider$SyncType
-workspaces.dto.AdminWorkspaceViewDTO -> connections.integration.core.connection.IdentityProviderType
 workspaces.dto.WorkspaceDTO -> connections.integration.core.connection.ConnectionMetadataQuery$WorkspaceMetadata
-workspaces.dto.WorkspaceDTO -> connections.integration.core.connection.IdentityProviderType
-workspaces.dto.WorkspaceListItemDTO -> connections.integration.core.connection.IdentityProviderType
 workspaces.integration.core.spi.TeamDecisions$Head -> delivery.integration.core.spi.DecisionState
 workspaces.onboarding.PublicActivityOnboardingService -> operations.core.settings.spi.PublicActivityPolicy
 workspaces.onboarding.WorkspaceOnboardingLinks -> connections.integration.core.connection.ConnectionConfig
@@ -308,4 +299,3 @@ workspaces.project.dto.HostTeamDetailDTO$HostTeamItemDTO -> work.integration.cor
 workspaces.project.dto.HostTeamDetailDTO$HostTeamItemDTO -> work.integration.core.spi.TeamSubmissions$Item
 workspaces.project.mcp.ListTeamProjectsTool -> work.integration.core.spi.TeamItems
 workspaces.project.mcp.ListTeamProjectsTool -> work.integration.core.spi.TeamItems$StandingItem
-workspaces.spi.WorkspaceQueries -> connections.integration.core.connection.IdentityProviderType

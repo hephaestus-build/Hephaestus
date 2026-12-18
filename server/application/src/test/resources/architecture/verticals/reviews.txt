@@ -86,6 +86,8 @@ reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.feedback.text.Fee
 reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.feedback.text.FeedbackTextPolicy$Rule
 reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.feedback.text.FeedbackTextRefusedException
 reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.spi.FeedbackBasisInput
+reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.spi.FeedbackCheckStage
+reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.spi.FeedbackChecks
 reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.spi.FeedbackCompositionTrace
 reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.spi.FeedbackCompositionTrace$CopySupport
 reviews.agent.handler.FeedbackDraftBuilder -> mentor.practices.spi.FeedbackCompositionTrace$QuietDecision

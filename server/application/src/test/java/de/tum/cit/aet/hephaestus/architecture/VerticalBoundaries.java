@@ -186,11 +186,14 @@ final class VerticalBoundaries {
     private record Projection(String owner, Pattern pattern) {
         static Projection parse(String line) {
             var fields = line.split(" ", 2);
-            String path = fields[1];
-            String expression = Pattern.quote(path).replace("*", "\\E[^.]*\\Q");
-            if (!ALLOWED.containsKey(fields[0]) && !Set.of("-", "unresolved").contains(fields[0])) {
+            if (!ALLOWED.containsKey(fields[0]) && !fields[0].equals("-")) {
                 throw new IllegalArgumentException("Unknown vertical in " + line);
             }
+            String path = fields[1];
+            if (path.endsWith(".java")) {
+                return new Projection(fields[0], Pattern.compile(Pattern.quote(path.substring(0, path.length() - 5))));
+            }
+            String expression = Pattern.quote(path).replace("*", "\\E[^.]*\\Q");
             return new Projection(fields[0], Pattern.compile(expression + (path.contains("*") ? "" : "\\..+")));
         }
     }
@@ -203,7 +206,6 @@ final class VerticalBoundaries {
                 .map(Projection::parse)
                 .toList();
         var names = new HashMap<JavaClass, String>();
-        var unresolved = new TreeSet<String>();
         boolean moved = ALLOWED.keySet().stream().allMatch(owner -> types.containPackage(BASE_PACKAGE + "." + owner));
         for (var type : types) {
             if (!type.getPackageName().startsWith(BASE_PACKAGE + ".")
@@ -219,7 +221,6 @@ final class VerticalBoundaries {
             for (var rule : rules) {
                 if (!rule.pattern().matcher(path).matches()) continue;
                 String owner = rule.owner();
-                if (owner.equals("unresolved")) unresolved.add(path);
                 if (ALLOWED.containsKey(owner)) {
                     String target = switch (top) {
                         case "account", "workspace" -> owner + name.substring(top.length());
@@ -236,7 +237,6 @@ final class VerticalBoundaries {
                 .as("Each projected binary name must be unique")
                 .doesNotHaveDuplicates();
         Files.createDirectories(REPORT);
-        Files.write(REPORT.resolve("unresolved.txt"), unresolved);
         return names;
     }
 
