@@ -4,7 +4,11 @@
  * `absoluteBoundingBox`, and no row or column count (`@figma/rest-api-spec`, `TableNode` and `TableCellNode`).
  */
 
+import { appendFile, readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+
 import type { CapturedElement } from "./capture.ts";
+import { parseRecording, type Recording } from "./recording.ts";
 
 /** The REST node fields the oracle reads, validated from the response. */
 export interface RestNode {
@@ -22,9 +26,17 @@ export interface RestNode {
 
 /** The recording fields the oracle reads: where the selection is, and what the plugin captured from it. */
 export interface RecordedCapture {
-	/** The id of each selected node. A selected table cell has no id, so its table's id stands for it. */
+	/**
+	 * The id of each selected node. A selected table cell has no id, and the plugin reads it as its whole table, so its
+	 * table's id stands for it.
+	 */
 	readonly roots: readonly string[];
 	readonly elements: readonly CapturedElement[];
+}
+
+export function recordedCapture(recording: Recording): RecordedCapture {
+	const roots = recording.selection.map((node) => ("parentId" in node ? node.parentId : node.id));
+	return { roots: [...new Set(roots)], elements: recording.capture.elements };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -113,11 +125,27 @@ function placeAll(roots: readonly RestNode[]): ReadonlyMap<string, Placed> {
 	return placed;
 }
 
-/** The distinct rounded values, in ascending order. */
+/** Cells of one row or column can sit a fraction of a canvas unit apart. */
+const TOLERANCE = 1;
+
+/** Each band of values whose neighbours lie within the tolerance, as its least value, in ascending order. */
 function bands(values: readonly number[]): number[] {
-	const distinct = [...new Set(values.map((value) => Math.round(value)))];
-	distinct.sort((a, b) => a - b);
-	return distinct;
+	const sorted = [...values];
+	sorted.sort((a, b) => a - b);
+	const starts: number[] = [];
+	let previous = Number.NEGATIVE_INFINITY;
+	for (const value of sorted) {
+		if (value - previous > TOLERANCE) {
+			starts.push(value);
+		}
+		previous = value;
+	}
+	return starts;
+}
+
+/** The position of the band that holds the value. */
+function bandOf(starts: readonly number[], value: number): number {
+	return starts.filter((start) => start <= value).length - 1;
 }
 
 interface Grid {
@@ -136,10 +164,7 @@ function grid(table: RestNode): Grid | null {
 	const rows = bands(placed.map(({ box }) => box.y));
 	const columns = bands(placed.map(({ box }) => box.x));
 	const at = new Map(
-		placed.map(({ cell, box }) => [
-			`${rows.indexOf(Math.round(box.y))}/${columns.indexOf(Math.round(box.x))}`,
-			cell,
-		]),
+		placed.map(({ cell, box }) => [`${bandOf(rows, box.y)}/${bandOf(columns, box.x)}`, cell]),
 	);
 	return { rows: rows.length, columns: columns.length, at };
 }
@@ -270,4 +295,118 @@ export function disagreements(
 		}
 	}
 	return problems;
+}
+
+/** Figma's REST API. */
+export const FIGMA_API = "https://api.figma.com";
+
+/**
+ * The REST tree of each node, from `GET /v1/files/:key/nodes`. The call follows no redirect: fetch would send the
+ * custom token header on to the other host. A failure throws a message that names the status and never the body.
+ */
+export async function fetchNodes(
+	api: string,
+	fileKey: string,
+	ids: readonly string[],
+	token: string,
+): Promise<ReadonlyMap<string, RestNode | null>> {
+	const url = new URL(`/v1/files/${encodeURIComponent(fileKey)}/nodes`, api);
+	url.searchParams.set("ids", ids.join(","));
+	let response: Response;
+	try {
+		response = await fetch(url, {
+			headers: { "X-Figma-Token": token },
+			redirect: "error",
+			signal: AbortSignal.timeout(60_000),
+		});
+	} catch (error) {
+		const cause =
+			error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : "";
+		throw new Error(`The REST API call failed (${String(error)}${cause}).`, { cause: error });
+	}
+	if (!response.ok) {
+		throw new Error(
+			`The REST API answered ${response.status} ${response.statusText}. Check that FIGMA_TOKEN is current and has ` +
+				"the file_content:read scope, and that FIGMA_FIXTURE_FILE_KEY names the fixture file.",
+		);
+	}
+	return parseNodesResponse(await response.json());
+}
+
+const TITLE = "Figma REST oracle";
+
+export interface OracleRun {
+	readonly env: Readonly<Record<string, string | undefined>>;
+	/** The directory of the recordings. */
+	readonly fixtures: string;
+	readonly api: string;
+	readonly log: (line: string) => void;
+}
+
+/**
+ * Checks each recording against the REST API, and gives the exit code. A run that checks nothing fails in CI, so that
+ * a scheduled run without its secrets or recordings is red. A local run without them exits 0.
+ */
+export async function runOracle({ env, fixtures, api, log }: OracleRun): Promise<number> {
+	const ci = env.GITHUB_ACTIONS === "true";
+	const summary = async (text: string) => {
+		const file = env.GITHUB_STEP_SUMMARY;
+		if (ci && file !== undefined && file !== "") {
+			await appendFile(file, `## ${TITLE}\n\n${text}\n`);
+		}
+	};
+	const fail = async (text: string) => {
+		log(ci ? `::error title=${TITLE}::${text}` : `${TITLE}: ${text}`);
+		await summary(text);
+		return ci ? 1 : 0;
+	};
+	const token = env.FIGMA_TOKEN ?? "";
+	const fileKey = env.FIGMA_FIXTURE_FILE_KEY ?? "";
+	const missing = [
+		token === "" ? "FIGMA_TOKEN" : [],
+		fileKey === "" ? "FIGMA_FIXTURE_FILE_KEY" : [],
+	].flat();
+	if (missing.length > 0) {
+		return fail(
+			`Checked nothing. Missing: ${missing.join(", ")}. test-fixtures/README.md says how to set them.`,
+		);
+	}
+	const entries = await readdir(fixtures);
+	const files = entries.filter((file) => file.endsWith(".json"));
+	files.sort();
+	if (files.length === 0) {
+		return fail("Checked nothing. test-fixtures/ has no recording yet.");
+	}
+	let recordings: { file: string; capture: RecordedCapture }[];
+	let rest: ReadonlyMap<string, RestNode | null>;
+	try {
+		recordings = await Promise.all(
+			files.map(async (file) => {
+				const value: unknown = JSON.parse(await readFile(path.join(fixtures, file), "utf8"));
+				return { file, capture: recordedCapture(parseRecording(value, file)) };
+			}),
+		);
+		const ids = [...new Set(recordings.flatMap(({ capture }) => capture.roots))];
+		rest = await fetchNodes(api, fileKey, ids, token);
+	} catch (error) {
+		await fail(error instanceof Error ? error.message : String(error));
+		return 1;
+	}
+	const report: string[] = [];
+	let failed = 0;
+	for (const { file, capture } of recordings) {
+		const problems = disagreements(capture, rest);
+		report.push(
+			`${problems.length === 0 ? "ok" : "FAIL"} ${file}`,
+			...problems.map((problem) => `  ${problem}`),
+		);
+		failed += problems.length > 0 ? 1 : 0;
+	}
+	const result = `${recordings.length - failed} of ${recordings.length} recordings agree with REST.`;
+	for (const line of report) {
+		log(line);
+	}
+	log(`${TITLE}: ${result}`);
+	await summary(`${result}\n\n\`\`\`\n${report.join("\n")}\n\`\`\``);
+	return failed === 0 ? 0 : 1;
 }

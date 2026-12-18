@@ -17,7 +17,6 @@ on:
       - "CI / Server clean-build reference"
       - "CI / Story plays nightly"
       - "Docs / Practice guidance links"
-      - "Figma plugin / REST oracle"
       - "Release / Host watch"
       - "Release / Seeded upgrade"
       - "Repo / Delivery metrics"

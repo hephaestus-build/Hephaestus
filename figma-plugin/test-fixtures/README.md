@@ -7,10 +7,26 @@ The REST oracle reads the same nodes through Figma's REST API, and the recorded 
 All content is synthetic. A recording contains no names of people and no personal data.
 Do not record a real team board.
 
+## The recording format
+
+`src/recording.ts` defines the format, and `parseRecording` refuses a file with any other shape or with a field that the format does not name.
+A recording is one JSON object with these fields:
+
+| Field | Value |
+|---|---|
+| `format` | `hephaestus-figma-recording/1` |
+| `editorType` | `figjam` |
+| `selection` | Each selected node with its subtree, as the plugin API gave it. A node has `id` and `type`, and each other member that the fakes model and that Figma gave: for example `characters`, `cells` of a table, `absoluteBoundingBox` and `connectorStart`. Mixed fills are the string `MIXED`. A selected table cell has no id: it is `{ "type": "TABLE_CELL", "parentId", "rowIndex", "columnIndex" }`. |
+| `surfaces` | For each node type in the selection: the probed members that its first node has, and for each member read once, the type of its value or Figma's error |
+| `errors` | Figma's message for each misuse that the fakes copy, for example a table method called without its table |
+| `capture` | The plugin's capture of the selection (`figma-selection/1`), as the plugin sends it |
+
+The recorder of the plugin's development build writes this format. A recording reads no plugin data and no author.
+
 ## The fixture file
 
 Make one FigJam file for the fixtures, in a team that holds no other work.
-Put each fixture on the one page of the file. Keep 200 canvas units of space between fixtures.
+Put every fixture on the file's one page. Keep 200 canvas units of space between fixtures.
 A fixture that is a section has the fixture ID as its name.
 FigJam gives a table no name that you can set, so a fixture that is a table has a text node above it with its fixture ID.
 That label is never part of the selection.
@@ -87,6 +103,10 @@ Then select the section and choose **Hide section** in its context menu, so that
 
 Select the section.
 
+The oracle reads REST's `sectionContentsHidden` as the plugin API does: `true` means that the contents are hidden.
+The REST spec describes the field as whether the contents are visible, and it does not say whether REST still gives the hidden children.
+The oracle accepts both forms. If this fixture fails, check these semantics before you suspect the plugin.
+
 ### `cell-selected`
 
 A table with 2 rows and 3 columns, on the canvas, not in a section.
@@ -98,6 +118,10 @@ A table with 2 rows and 3 columns, on the canvas, not in a section.
 
 Select only the cell at row 1, column 2 (`Six`): click the cell once, so that FigJam selects the cell and does not edit its text.
 Figma gives this selection as one node of type `TABLE_CELL`, and its parent is the table.
+
+The plugin reads a selected cell as its whole table, so the capture holds the whole table, and the oracle compares it with the REST table.
+Record this fixture only with a plugin that includes that behaviour (#6840).
+An older plugin captures nothing for a selected cell, and the oracle then reports that the capture lacks the table.
 
 ### `sections-nested`
 
@@ -132,7 +156,8 @@ Select the section.
 ## Check against Figma's REST API
 
 `node figma-plugin/rest-oracle.ts` compares each recording with `GET /v1/files/:key/nodes` for its selected nodes.
-Every table must have the REST row and column counts and cell texts.
+REST gives a table no row or column count, so the oracle infers them from where the cells sit: cells within 1 canvas unit of each other share a row or a column.
+Every table must have those counts and the REST cell texts.
 Every sticky note, shape and text must have the REST text, and every connector the REST ends.
 The capture must have every node that REST shows, and nothing that REST marks hidden.
 `src/rest-oracle.ts` has the rules.
@@ -144,5 +169,9 @@ The command reads two environment variables:
 | `FIGMA_TOKEN` | A Figma personal access token with the `file_content:read` scope, from an account that can open the fixture file |
 | `FIGMA_FIXTURE_FILE_KEY` | The key of the fixture file: the part after `/board/` in its URL |
 
-Without them, or without a recording, the command checks nothing and says so.
-The workflow `Figma plugin / REST oracle` runs the command every Monday and on demand, with the repository secrets of the same names.
+Without them, or without a recording, the command checks nothing and says why.
+In CI, that run fails. A local run exits 0, so that you can run the command without the secrets.
+The command follows no redirect, so the token goes to Figma's API only.
+
+The workflow `CI / Figma plugin REST oracle` runs the command on demand on `main`, with the repository secrets of the same names.
+The pull request that commits the first recordings adds a weekly schedule and the entry in `scheduled-failures.yml`.
