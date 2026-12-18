@@ -18,7 +18,7 @@ type LabelProps = Omit<React.ComponentProps<typeof LabelPrimitive>, "className">
  * The label names any control, such as a radio group or a slider, and a press on it moves focus into the control.
  * The control owns disabled and invalid states. A label needs text even when the field is empty.
  *
- * [WAI form labels](https://www.w3.org/WAI/tutorials/forms/labels/)
+ * [WAI form labels](https://www.w3.org/WAI/tutorials/forms/labels/) · [UI SDK](https://ui-sdk.dev/docs/components/label)
  */
 function Label({ className, ...props }: LabelProps) {
 	return (
