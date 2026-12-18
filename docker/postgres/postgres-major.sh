@@ -26,8 +26,14 @@ postgres_data() { # major
 	echo "$postgres_root/$1/docker"
 }
 
+# A restore can put the files of one major into the directory of the other.
 postgres_has_cluster() { # major
-	[ -s "$(postgres_data "$1")/PG_VERSION" ]
+	[ "$(cat "$(postgres_data "$1")/PG_VERSION" 2>/dev/null)" = "$1" ]
+}
+
+# pgBackRest writes pg_control last, so a restore that did not end leaves a cluster without it.
+postgres_complete() { # major
+	[ -e "$(postgres_data "$1")/global/pg_control" ]
 }
 
 # A cluster whose pg_control a link upgrade renamed.
@@ -114,11 +120,13 @@ postgres_select_major() {
 		postgres_fail "a restore wrote a PostgreSQL $postgres_previous cluster into the files that it shares with the PostgreSQL $major cluster since a link upgrade. Neither starts. Move both aside, and restore again ($postgres_docs)."
 	fi
 	source_marker=$(postgres_data "$major")/hephaestus-upgraded-from
-	# A restore of the source that did not end leaves it without pg_control. It cannot have run, so the copy is current.
-	if [ "$major" = "$postgres_newest" ] && [ -f "$source_marker" ] && postgres_has_cluster "$postgres_previous" &&
-		[ -e "$(postgres_data "$postgres_previous")/global/pg_control" ] &&
-		[ "$(postgres_checkpoint "$postgres_previous")" != "$(cat "$source_marker")" ]; then
-		postgres_fail "the PostgreSQL $major cluster is a copy of an older state of the PostgreSQL $postgres_previous cluster, which ran after the upgrade. Follow $postgres_volume_docs."
+	if [ "$major" = "$postgres_newest" ] && [ -f "$source_marker" ] && postgres_has_cluster "$postgres_previous"; then
+		if ! postgres_complete "$postgres_previous"; then
+			# The restore that did not end already replaced what this cluster held, also if it ran after the copy.
+			echo "postgresql: the PostgreSQL $postgres_previous cluster beside it is not complete, such as after a restore that did not end. It cannot start, and a return to it needs the final archive."
+		elif [ "$(postgres_checkpoint "$postgres_previous")" != "$(cat "$source_marker")" ]; then
+			postgres_fail "the PostgreSQL $major cluster is a copy of an older state of the PostgreSQL $postgres_previous cluster, which ran after the upgrade. Follow $postgres_volume_docs."
+		fi
 	fi
 	[ "$(cat "$postgres_record" 2>/dev/null)" = "$major" ] || postgres_write_record "$major"
 	PG_MAJOR=$major

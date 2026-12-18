@@ -263,6 +263,9 @@ Its lockdown SQL changes the control settings of the clone.
    It changes the major version that runs only after the restore succeeded.
    Thus, if a restore of the other major version fails, you can turn it off and set the earlier `postgresql.majorVersion` again.
    If a restore of the major version that ran fails after it began to write, run it again. That cluster is not complete.
+
+   If the log says `the restored cluster is not PostgreSQL <major>`, the backup is from the other major version.
+   Set `postgresql.majorVersion` to that version, and restore again.
 4. Upgrade with `postgresql.backup.restore.enabled=false`, `migration.enabled=false` and `server.stopped=true`.
    PostgreSQL alone replays the WAL up to the target.
 5. Wait until this command prints `f`. Readiness does not prove that the replay finished.

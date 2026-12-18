@@ -352,40 +352,57 @@ async function killHeld(point: string): Promise<string> {
 }
 
 /**
- * Kills the upgrade while pg_upgrade runs the old server to dump its schema. pg_upgrade calls pg_dumpall by its path and
- * checks its version, so the shim takes that path and passes the version on to the real program.
+ * A program that the upgrade calls by its path, and the shim that takes that path. The shim can call the real program
+ * as /real/<name>. It holds at one point and passes everything else on.
  */
-async function killedInsidePgUpgrade(): Promise<void> {
-	const program = "/usr/lib/postgresql/19/bin/pg_dumpall";
+const PROGRAM_HOLDS = {
+	// pg_upgrade runs the old server to dump its schema. It first checks the version of the program.
+	"inside pg_upgrade": [
+		"/usr/lib/postgresql/19/bin/pg_dumpall",
+		'case "$*" in --version | -V) exec /real/pg_dumpall --version ;; esac\necho HELD; exec sleep 600',
+	],
+	// The server has replayed its WAL and runs, so the kill comes before the stop that would leave it clean.
+	"during the recovery of PostgreSQL 18": [
+		"/usr/lib/postgresql/18/bin/pg_ctl",
+		'case "$*" in *" start") /real/pg_ctl -p /usr/lib/postgresql/18/bin/postgres "$@" || exit ;; *) exec /real/pg_ctl "$@" ;; esac\necho HELD; exec sleep 600',
+	],
+} as const;
+
+/** Kills the upgrade while it runs a program of PostgreSQL. */
+async function killedInProgram(
+	mode: UpgradeMode,
+	point: keyof typeof PROGRAM_HOLDS,
+): Promise<string> {
+	const [program, shim] = PROGRAM_HOLDS[point];
+	const name = path.basename(program);
 	const directory = mkdtempSync(path.join(tmpdir(), "heph-hold-"));
 	const source = `${runId}-refused`;
+	const real = path.join(directory, "real");
+	const shimPath = path.join(directory, name);
 	try {
-		mkdirSync(path.join(directory, "real"));
+		mkdirSync(real);
 		docker("create", "--name", source, candidatePostgres);
-		docker("cp", `${source}:${program}`, path.join(directory, "real/pg_dumpall"));
+		docker("cp", `${source}:${program}`, path.join(real, name));
 		docker("rm", "--force", source);
-		writeFileSync(
-			path.join(directory, "pg_dumpall"),
-			'#!/bin/sh\ncase "$*" in --version | -V) exec /real/pg_dumpall --version ;; esac\necho HELD >/proc/1/fd/1\nexec sleep 600\n',
-		);
+		// pg_upgrade sends the output of its programs to its own log files.
+		writeFileSync(shimPath, `#!/bin/sh\n${shim.replace("echo HELD", "echo HELD >/proc/1/fd/1")}\n`);
 		// The postgres user of the container is not the runner's.
-		chmodSync(directory, 0o755);
-		chmodSync(path.join(directory, "real"), 0o755);
-		chmodSync(path.join(directory, "pg_dumpall"), 0o755);
-		chmodSync(path.join(directory, "real/pg_dumpall"), 0o755);
+		for (const entry of [directory, real, shimPath, path.join(real, name)]) {
+			chmodSync(entry, 0o755);
+		}
 		docker(
-			...upgradeArguments("link", [
+			...upgradeArguments(mode, [
 				"--detach",
 				"--volume",
-				`${path.join(directory, "pg_dumpall")}:${program}:ro`,
+				`${shimPath}:${program}:ro`,
 				"--volume",
-				`${path.join(directory, "real")}:/real:ro`,
+				`${real}:/real:ro`,
 			]),
 			"--entrypoint",
 			"upgrade-cluster.sh",
 			candidatePostgres,
 		);
-		await killHeld("inside pg_upgrade");
+		return await killHeld(point);
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
@@ -929,7 +946,7 @@ try {
 	await part(
 		"A link upgrade that was killed inside pg_upgrade continues at the next try",
 		async () => {
-			await killedInsidePgUpgrade();
+			await killedInProgram("link", "inside pg_upgrade");
 			onVolume(`test -e ${DATA}/18/docker/global/pg_control && test ! -e ${DATA}/19/docker`);
 			// Kubernetes runs the init container again.
 			if (!/did not stop cleanly .* starts once to recover/u.test(upgrade("link"))) {
@@ -938,6 +955,29 @@ try {
 			await startPostgres(candidatePostgres);
 			assertMajor("19", "the second try of the upgrade");
 			assertContents(before, "The upgrade after a kill inside pg_upgrade");
+			stopPostgres();
+		},
+	);
+
+	await part(
+		"A copy upgrade that was killed inside pg_upgrade, and again while it recovered 18, continues",
+		async () => {
+			const recovers = /did not stop cleanly .* starts once to recover/u;
+			await killedInProgram("copy", "inside pg_upgrade");
+			if (
+				!recovers.test(await killedInProgram("copy", "during the recovery of PostgreSQL 18")) ||
+				!recovers.test(upgrade("copy"))
+			) {
+				throw new Error("A try after a kill did not recover the 18 cluster");
+			}
+			await startPostgres(candidatePostgres);
+			assertMajor("19", "the third try of the upgrade");
+			assertContents(before, "The copy after two kills");
+			stopPostgres();
+			// The copy left 18 as the recovery did, so the way back still works.
+			upgrade("return");
+			await startPostgres(oldPostgres, "18");
+			assertContents(before, "The 18 cluster after two kills and a copy");
 			stopPostgres();
 		},
 	);
