@@ -1,8 +1,12 @@
 "use client";
 
-import type * as React from "react";
+import { Label as LabelPrimitive } from "@ui-sdk/react/label";
 
 import { cn } from "cn";
+
+type LabelProps = Omit<React.ComponentProps<typeof LabelPrimitive>, "className"> & {
+	className?: string;
+};
 
 /**
  * **Use it** to give a single form control a visible name.
@@ -11,15 +15,14 @@ import { cn } from "cn";
  * Do: connect the label with htmlFor and a unique control id, or wrap the control.
  * Don't: replace the label with placeholder text that disappears as someone types.
  *
+ * The label names any control, such as a radio group or a slider, and a press on it moves focus into the control.
  * The control owns disabled and invalid states. A label needs text even when the field is empty.
  *
  * [WAI form labels](https://www.w3.org/WAI/tutorials/forms/labels/)
  */
-function Label({ className, ...props }: React.ComponentProps<"label">) {
+function Label({ className, ...props }: LabelProps) {
 	return (
-		// oxlint-disable-next-line jsx-a11y/label-has-associated-control -- The primitive; `settings.jsx-a11y.components` maps `Label` back to `label`, so its call sites are the ones this rule checks.
-		<label
-			data-slot="label"
+		<LabelPrimitive
 			// `peer-aria-disabled:` as well as `peer-disabled:`: a control that stays focusable while it is
 			// disabled carries only `aria-disabled`, which `:disabled` cannot match, so a label beside one
 			// needs the ARIA hook to dim with it.
