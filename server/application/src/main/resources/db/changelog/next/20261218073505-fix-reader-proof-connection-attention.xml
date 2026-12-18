@@ -166,7 +166,8 @@ BEGIN
 
     -- Keep monitors after any copy fence and the ProviderSyncLocks sequence (person keys, workspace rows,
     -- account rows). The connection writer takes monitors in forget_repository_reader order: native id, then id.
-    PERFORM 1 FROM public.repository_to_monitor WHERE workspace_id = scope ORDER BY native_id, id FOR UPDATE;
+    -- Proof changes leave keys intact. Scope inserts can hold KEY SHARE on the same monitors in any order.
+    PERFORM 1 FROM public.repository_to_monitor WHERE workspace_id = scope ORDER BY native_id, id FOR NO KEY UPDATE;
     -- Repair fences reads begun during the outage. Only a fresh availability answer ends a repository failure.
     UPDATE public.repository_to_monitor
     SET repository_visibility_confirmed_at = NULL, public_observation_at = NULL, proof_generation = proof_generation + 1,

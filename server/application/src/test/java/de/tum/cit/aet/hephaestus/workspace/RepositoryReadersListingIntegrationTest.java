@@ -24,9 +24,11 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspacePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceSyncTargetProvider;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCommands;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -51,6 +53,9 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private WorkspaceCommands commands;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -840,13 +845,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(before.getUnavailableSince()).isNotNull();
         assertThat(before.getUnavailableRetryAt()).isNotNull();
 
-        var insert = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> jdbc.update(
-                        "INSERT INTO review_scope_repository (workspace_id, repository_monitor_id) VALUES (?, ?)",
-                        workspace,
-                        monitor.getId()));
+        var insert = holdScopeInsert(monitor);
         var recheck = CompletableFuture.runAsync(() -> provider.recheckUnavailableRepositories(workspace));
         insert.commitAfter(recheck, () -> assertThat(recheck).isCompleted());
 
@@ -854,6 +853,37 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(stored.getUnavailableRetryAt()).isNull();
         assertThat(stored.getUnavailableSince()).isEqualTo(before.getUnavailableSince());
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
+        assertScopeSaved(monitor);
+    }
+
+    @Test
+    void shouldInvalidateProofWhileAReviewScopeInsertIsUncommitted() throws Exception {
+        var monitor = monitor("revoked-during-scope");
+        listed(monitor, 11L);
+        long workspace = scope(monitor);
+        var insert = holdScopeInsert(monitor);
+        var revocation = CompletableFuture.supplyAsync(() -> jdbc.update(
+                "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?", workspace));
+        insert.commitAfter(revocation, () -> assertThat(revocation).isCompleted());
+        assertThat(revocation.get()).isOne();
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
+        assertThat(readers(monitor)).isEmpty();
+        assertScopeSaved(monitor);
+    }
+
+    private HeldTransaction holdScopeInsert(RepositoryToMonitor monitor) throws InterruptedException {
+        long workspace = scope(monitor);
+        return HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.update(
+                        "INSERT INTO review_scope_repository (workspace_id, repository_monitor_id) VALUES (?, ?)",
+                        workspace,
+                        monitor.getId()));
+    }
+
+    private void assertScopeSaved(RepositoryToMonitor monitor) {
+        long workspace = scope(monitor);
         assertThat(jdbc.queryForObject(
                         "SELECT repository_monitor_id FROM review_scope_repository"
                                 + " WHERE workspace_id = ? AND repository_monitor_id = ?",
@@ -861,6 +891,63 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                         workspace,
                         monitor.getId()))
                 .isEqualTo(monitor.getId());
+    }
+
+    @Test
+    void shouldLockGeneratedPathEditsInTheOrderOfCredentialChanges() throws Exception {
+        var higher = monitor("generated-path-order");
+        long workspace = scope(higher);
+        long lowerNative = repositoryNativeId - 1;
+        var lower = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                Objects.requireNonNull(higher.getWorkspace()), "course/" + lowerNative, lowerNative));
+        assertThat(lower.getId()).isGreaterThan(higher.getId());
+        var other = monitor("generated-path-other");
+        var paths = Map.of(
+                higher.getId(),
+                List.of("build/**"),
+                lower.getId(),
+                List.of("out/**"),
+                other.getId(),
+                List.of("ignored/**"));
+
+        // Pause the connection writer after its first monitor. If the editor already owns the higher
+        // native id, NOWAIT detects the inverted order without waiting for a deadlock victim.
+        long connection = Objects.requireNonNull(read(higher).credential()).connectionId();
+        var writer = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> {
+                    connections.acquireLifecycleLock(connection, workspace);
+                    jdbc.queryForObject(
+                            "SELECT id FROM repository_to_monitor WHERE workspace_id = ? AND id = ? FOR NO KEY UPDATE",
+                            Long.class,
+                            workspace,
+                            lower.getId());
+                },
+                () -> {
+                    jdbc.queryForObject(
+                            "SELECT id FROM repository_to_monitor WHERE workspace_id = ? AND id = ? FOR NO KEY UPDATE NOWAIT",
+                            Long.class,
+                            workspace,
+                            higher.getId());
+                    jdbc.update(
+                            "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?",
+                            workspace);
+                });
+        var edit = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            workspaces.findByIdForUpdate(workspace).orElseThrow();
+            commands.patchGeneratedPaths(workspace, paths);
+        }));
+        writer.commitAfter(edit, () -> assertThat(edit).isNotDone());
+        edit.get(30, TimeUnit.SECONDS);
+
+        for (var monitor : List.of(lower, higher)) {
+            var stored = monitors.findById(monitor.getId()).orElseThrow();
+            assertThat(stored.getGeneratedPaths()).isEqualTo(paths.get(monitor.getId()));
+            assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
+        }
+        assertThat(monitors.findById(other.getId()).orElseThrow().getGeneratedPaths())
+                .isEmpty();
     }
 
     @Test

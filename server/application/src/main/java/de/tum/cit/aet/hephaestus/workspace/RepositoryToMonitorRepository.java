@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -37,6 +38,15 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     Optional<RepositoryToMonitor> findByWorkspaceIdAndNameWithOwner(Long workspaceId, String nameWithOwner);
 
     List<RepositoryToMonitor> findByWorkspaceId(Long workspaceId);
+
+    // Lock before dirtying any row. Hibernate flushes in primary key order, which can oppose the
+    // native id order of connection changes, reader removal and manual rechecks.
+    @Query(value = """
+        SELECT m.* FROM repository_to_monitor m
+        WHERE m.workspace_id = :workspaceId AND m.id IN (:ids)
+        ORDER BY m.native_id, m.id FOR NO KEY UPDATE
+        """, nativeQuery = true)
+    List<RepositoryToMonitor> lockForGeneratedPaths(Long workspaceId, Set<Long> ids);
 
     @Modifying
     @Transactional
