@@ -22,7 +22,7 @@ import { usePendingSpinner } from "@/lib/use-pending-spinner";
  * 2. `destructive-outline` and `warning-outline`, one outlined shape in each status tone.
  * 3. `size="inline"`, a button that sits inside a sentence.
  * 4. The `shape` axis.
- * 5. `data-pressed` styles a held action or a controlled `aria-pressed` response.
+ * 5. `data-pressed` styles a held action, and the toggle that takes a button's look (`toggle.tsx`).
  * 6. `highlight`, the accent a practice surface carries at most one of — `webapp/DESIGN.md`
  *    § Practice surfaces palette owns when a surface may wear it.
  * 7. The transition lists the colour and shadow properties that change on hover and focus, and the
@@ -64,14 +64,6 @@ const buttonVariants = cva(
 				link: "text-primary underline-offset-4 hover:underline",
 				highlight: "bg-highlight text-highlight-foreground hover:bg-highlight/90",
 			},
-			pressedTone: {
-				success:
-					"data-pressed:border-success/40 data-pressed:bg-success-pressed data-pressed:text-success data-pressed:hover:bg-success-pressed-hover data-pressed:hover:text-success",
-				destructive:
-					"data-pressed:border-destructive/40 data-pressed:bg-destructive-pressed data-pressed:text-destructive data-pressed:hover:bg-destructive-pressed-hover data-pressed:hover:text-destructive",
-				neutral:
-					"data-pressed:border-foreground/25 data-pressed:bg-muted data-pressed:text-foreground data-pressed:hover:bg-muted data-pressed:hover:text-foreground",
-			},
 			size: {
 				default:
 					"h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
@@ -96,12 +88,6 @@ const buttonVariants = cva(
 				pill: "rounded-full",
 			},
 		},
-		compoundVariants: [
-			{
-				pressedTone: ["success", "destructive", "neutral"],
-				className: "data-pressed:focus-visible:border-ring data-pressed:focus-visible:ring-ring",
-			},
-		],
 		defaultVariants: {
 			variant: "default",
 			size: "default",
@@ -134,7 +120,6 @@ function markPress(element: HTMLElement, pressed: boolean) {
 function Button({
 	className,
 	variant = "default",
-	pressedTone,
 	size = "default",
 	shape = "default",
 	pending = false,
@@ -143,7 +128,6 @@ function Button({
 	tabIndex = 0,
 	onClick,
 	children,
-	"aria-pressed": ariaPressed,
 	...props
 }: Omit<ComponentProps<typeof ButtonPrimitive>, "onClick" | "className" | "children"> &
 	VariantProps<typeof buttonVariants> & {
@@ -154,7 +138,7 @@ function Button({
 	}) {
 	const showSpinner = usePendingSpinner(pending);
 	const pressEvents =
-		variant === "action" && ariaPressed === undefined
+		variant === "action"
 			? {
 					onPointerDown(event: PointerEvent<HTMLButtonElement>) {
 						props.onPointerDown?.(event);
@@ -195,7 +179,7 @@ function Button({
 	return (
 		<ButtonPrimitive
 			className={cn(
-				buttonVariants({ variant, pressedTone, size, shape }),
+				buttonVariants({ variant, size, shape }),
 				"[&>[data-slot=spinner]+svg]:hidden",
 				className,
 			)}
@@ -211,8 +195,6 @@ function Button({
 			}
 			data-variant={variant}
 			{...props}
-			aria-pressed={ariaPressed}
-			data-pressed={ariaPressed === true || ariaPressed === "true" ? "" : undefined}
 			{...pressEvents}
 			// A press on a disabled button starts nothing, not even in a part that renders it: a tooltip
 			// trigger would take it as a press and keep the reason shut until the pointer left.

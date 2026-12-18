@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { Toggle } from "@/components/ui/toggle";
 import { paintedLayers } from "@/stories/focus";
 
 /**
@@ -98,12 +99,10 @@ export const PillOverridesTheSizeRadius = meta.story({
 export const PressedTogglesLookSelected = meta.story({
 	render: () => (
 		<div className="flex items-center gap-2">
-			<Button variant="outline" aria-pressed={false}>
-				Off
-			</Button>
-			<Button variant="outline" aria-pressed>
+			<Toggle variant="button">Off</Toggle>
+			<Toggle variant="button" defaultPressed>
 				On
-			</Button>
+			</Toggle>
 		</div>
 	),
 	play: async ({ canvas }) => {
@@ -113,7 +112,7 @@ export const PressedTogglesLookSelected = meta.story({
 	},
 });
 
-/** `dark:bg-input/30` outranks a plain `aria-pressed:bg-muted`, so the dark theme needs its own. */
+/** The dark theme has its own ground for the button at rest, so the pressed one is proved there too. */
 export const PressedTogglesLookSelectedInDarkMode = meta.story({
 	...PressedTogglesLookSelected.input,
 	globals: { theme: "dark" },

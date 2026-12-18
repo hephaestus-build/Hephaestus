@@ -1,5 +1,5 @@
 import { CodeIcon, TextIcon } from "lucide-react";
-import { expect } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -75,5 +75,51 @@ export const VerticalHasNoAriaOrientation = meta.story({
 		});
 		await expect(group).not.toHaveAttribute("aria-orientation");
 		await expect(group).toHaveAttribute("data-orientation", "vertical");
+	},
+});
+
+/**
+ * The change of one toggle saves. The group keeps its value, its look and its focus, and ignores
+ * presses. The toggle that saves keeps its label and shows its spinner after a second.
+ */
+export const Pending = meta.story({
+	args: { onValueChange: fn() },
+	render: ({ onValueChange }) => (
+		<ToggleGroup
+			variant="button"
+			spacing={2}
+			value={["rendered"]}
+			onValueChange={onValueChange}
+			pending
+			aria-label="How to show the feedback"
+		>
+			<ToggleGroupItem value="rendered" pending>
+				<TextIcon aria-hidden />
+				Rendered
+			</ToggleGroupItem>
+			<ToggleGroupItem value="source">
+				<CodeIcon aria-hidden />
+				Source
+			</ToggleGroupItem>
+		</ToggleGroup>
+	),
+	play: async ({ args, canvas, userEvent }) => {
+		const saving = canvas.getByRole("button", { name: "Rendered", pressed: true });
+		const waiting = canvas.getByRole("button", { name: "Source", pressed: false });
+		for (const toggle of [saving, waiting]) {
+			await expect(toggle).toHaveAttribute("aria-disabled", "true");
+			await expect(getComputedStyle(toggle).opacity).toBe("1");
+		}
+		await userEvent.tab();
+		await expect(saving).toHaveFocus();
+		await userEvent.keyboard(" ");
+		await userEvent.click(waiting);
+		await expect(args.onValueChange).not.toHaveBeenCalled();
+		await waitFor(async () => expect(saving.querySelector('[data-slot="spinner"]')).toBeVisible(), {
+			timeout: 3000,
+		});
+		await expect(saving.querySelector(`[data-slot="spinner"] + svg`)).not.toBeVisible();
+		await expect(saving).toHaveAccessibleName("Rendered");
+		await expect(waiting.querySelector('[data-slot="spinner"]')).toBeNull();
 	},
 });
