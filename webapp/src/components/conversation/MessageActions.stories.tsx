@@ -1,6 +1,8 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { themeColor } from "@/stories/theme-color";
+
 import { MessageActions } from "./MessageActions";
 
 const meta = preview.meta({
@@ -49,6 +51,9 @@ export const Voted = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const helpful = canvas.getByRole("button", { name: "Helpful (Hephaestus, 10:42)" });
 		await expect(helpful).toHaveAttribute("aria-pressed", "true");
+		// The vote keeps the quiet button's pressed look, now from the toggle's own state.
+		await expect(getComputedStyle(helpful).backgroundColor).toBe(themeColor(helpful, "muted"));
+		await expect(getComputedStyle(helpful).color).toBe(themeColor(helpful, "foreground", "color"));
 		await expect(
 			canvas.getByRole("button", { name: "Not helpful (Hephaestus, 10:42)" }),
 		).toHaveAttribute("aria-pressed", "false");
