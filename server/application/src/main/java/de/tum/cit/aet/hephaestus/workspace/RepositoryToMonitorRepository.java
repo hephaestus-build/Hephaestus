@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -18,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryToMonitor, Long> {
 
     @WorkspaceAgnostic(
-            "Bounded by the at most nine combinations of class, proof state and reason; returns counts and the oldest time"
+            "Bounded by the allowed combinations of class, proof state and reason; returns counts and the oldest time"
                     + " that an active workspace's proof was current, for the instance-wide operator gauges")
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.workspace.RepositoryReadersCount(
@@ -37,6 +38,15 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     Optional<RepositoryToMonitor> findByWorkspaceIdAndNameWithOwner(Long workspaceId, String nameWithOwner);
 
     List<RepositoryToMonitor> findByWorkspaceId(Long workspaceId);
+
+    // Lock before dirtying any row. Hibernate flushes in primary key order, which can oppose the
+    // native id order of connection changes, reader removal and manual rechecks.
+    @Query(value = """
+        SELECT m.* FROM repository_to_monitor m
+        WHERE m.workspace_id = :workspaceId AND m.id IN (:ids)
+        ORDER BY m.native_id, m.id FOR NO KEY UPDATE
+        """, nativeQuery = true)
+    List<RepositoryToMonitor> lockForGeneratedPaths(Long workspaceId, Set<Long> ids);
 
     @Modifying
     @Transactional
@@ -57,10 +67,19 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             + " AND (m.unavailableRetryAt IS NULL OR m.unavailableRetryAt <= :now)")
     int reserveUnavailableRecheck(Long workspaceId, Long id, Instant now, Instant reservedUntil);
 
+    // Follow the monitor lock order of connection changes and reader removals. Only the retry time changes,
+    // so NO KEY UPDATE lets review scope inserts take KEY SHARE for their foreign keys in any order.
     @Modifying
     @Transactional
-    @Query("UPDATE RepositoryToMonitor m SET m.unavailableRetryAt = NULL "
-            + "WHERE m.workspace.id = :workspaceId AND m.unavailableSince IS NOT NULL")
+    @Query(value = """
+        WITH locked AS MATERIALIZED (
+            SELECT id FROM repository_to_monitor
+            WHERE workspace_id = :workspaceId AND unavailable_since IS NOT NULL
+            ORDER BY native_id, id FOR NO KEY UPDATE
+        )
+        UPDATE repository_to_monitor SET unavailable_retry_at = NULL
+        WHERE workspace_id = :workspaceId AND id IN (SELECT id FROM locked)
+        """, nativeQuery = true)
     int recheckUnavailable(Long workspaceId);
 
     @Modifying

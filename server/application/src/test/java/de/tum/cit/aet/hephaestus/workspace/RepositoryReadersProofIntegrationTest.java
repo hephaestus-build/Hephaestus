@@ -5,8 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationAttentionService;
+import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProofState;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.integration.core.spi.VisibilityClass;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
@@ -62,6 +68,12 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private IntegrationAttentionService attention;
+
+    @Autowired
+    private ConnectionService connectionService;
 
     @Autowired
     private RepositoryReadersMeter meter;
@@ -304,6 +316,126 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                         .gauge()
                         .value())
                 .isEqualTo((double) waiting);
+    }
+
+    @Test
+    void shouldCountARevokedGitLabConnectionAsFailedUntilSyncCanCheckTheProjectAgain() {
+        var source = ensureGitLabProvider();
+        var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.gitLabPatWorkspace("paused-readers"),
+                source.getServerUrl());
+        var monitor =
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "lab/project", REPOSITORY));
+        long scope = scope(monitor);
+        long connection = connections
+                .findActive(scope, IntegrationKind.GITLAB)
+                .orElseThrow()
+                .getId();
+        connectionService.rotateBearerToken(scope, IntegrationKind.GITLAB, new BearerToken("refused", null), null);
+        var before =
+                provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, Objects.requireNonNull(source.getId()));
+        attention.report(connection, scope, Problem.CREDENTIAL_EXPIRING, false);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
+        attention.observeCredential(IntegrationKind.GITLAB, scope, "refused", true);
+        provider.recordRepositoryReaders(before, new ReaderListing.NotListable());
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
+        var paused = meterRegistry.counter(
+                WorkspaceMetrics.WORKSPACE_SYNC_PAUSED, "kind", "gitlab", "reason", "credential_revoked");
+        double initial = paused.count();
+        assertThat(provider.getSyncSession(scope, IntegrationKind.GITLAB)).isEmpty();
+        assertThat(paused.count()).isGreaterThan(initial);
+        assertThat(connections
+                        .findActive(scope, IntegrationKind.GITLAB)
+                        .orElseThrow()
+                        .getAttentionProblem())
+                .isEqualTo(Problem.CREDENTIAL_REVOKED);
+
+        assertFailedOutsideWaitingGauge(monitor, ProofReason.CREDENTIAL_REVOKED);
+
+        connectionService.rotateBearerToken(scope, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
+        assertThat(provider.getSyncSession(scope, IntegrationKind.GITLAB)).isPresent();
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
+        var fresh = provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, before.providerId());
+        provider.recordRepositoryReaders(fresh, new ReaderListing.NotListable());
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED READERS_NOT_LISTABLE");
+    }
+
+    @Test
+    void shouldKeepAnUnavailableRepositoryOutOfTheWaitUntilAFreshAnswerAfterRepair() {
+        var monitor = monitor("unavailable-repair");
+        long workspace = scope(monitor);
+        long id = monitor.getId();
+        var before = read(monitor);
+        long connection = Objects.requireNonNull(before.credential()).connectionId();
+        provider.recordRepositoryLoss(before);
+        provider.recordRepositoryLoss(read(monitor));
+        var reserved = monitors.findById(id).orElseThrow();
+        assertThat(reserved.getUnavailableRetryAt()).isAfter(databaseTime());
+
+        attention.report(connection, workspace, Problem.CREDENTIAL_REVOKED, false);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
+        attention.report(connection, workspace, Problem.CREDENTIAL_REVOKED, true);
+
+        var repaired = monitors.findById(id).orElseThrow();
+        assertThat(repaired.getUnavailableSince()).isEqualTo(reserved.getUnavailableSince());
+        assertThat(repaired.getUnavailableRetryAt()).isEqualTo(reserved.getUnavailableRetryAt());
+        assertThat(provider.deferUnavailableRepository(workspace, id)).isTrue();
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
+        assertFailedOutsideWaitingGauge(monitor, ProofReason.RESOURCE_UNAVAILABLE);
+
+        provider.retryUnavailableRepository(workspace, id);
+        assertThat(provider.deferUnavailableRepository(workspace, id)).isFalse();
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
+        confirm(observations, read(monitor), true);
+        assertThat(provider.isRepositoryUnavailable(workspace, id)).isFalse();
+        assertThat(monitors.findById(id).orElseThrow().getUnavailableRetryAt()).isNull();
+        assertThat(proof(monitor)).isEqualTo("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
+    }
+
+    private void assertFailedOutsideWaitingGauge(RepositoryToMonitor monitor, ProofReason reason) {
+        // Give both monitors distinct ages after the proof-change trigger has stamped the failure.
+        var waitingMonitor = monitor("waiting-control");
+        jdbc.update(
+                "UPDATE repository_to_monitor SET proof_changed_at = now() - interval '2 days' WHERE id = ?",
+                waitingMonitor.getId());
+        jdbc.update(
+                "UPDATE repository_to_monitor SET proof_changed_at = now() - interval '3 days' WHERE id = ?",
+                monitor.getId());
+        meter.measure();
+        assertThat(meterRegistry
+                        .get(WorkspaceMetrics.MONITORED_REPOSITORY_READERS)
+                        .tags("proof_state", "FAILED", "proof_reason", reason.name())
+                        .gauge()
+                        .value())
+                .isPositive();
+        double waiting = meterRegistry
+                .get(WorkspaceMetrics.MONITORED_REPOSITORY_READERS_WAITING)
+                .gauge()
+                .value();
+        assertThat(waiting)
+                .isGreaterThanOrEqualTo((double) Duration.ofDays(2).toSeconds())
+                .isLessThan((double) Duration.ofDays(3).toSeconds());
+    }
+
+    @Test
+    void shouldRequireAFreshPublicAnswerAfterRepairAndIgnoreAWebhookWarning() {
+        var monitor = monitor("public-repair");
+        confirm(observations, read(monitor), true);
+        var before = read(monitor);
+        long connection = Objects.requireNonNull(before.credential()).connectionId();
+        attention.report(connection, scope(monitor), Problem.WEBHOOK_UNAVAILABLE, false);
+        assertThat(proof(monitor)).isEqualTo("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
+        attention.report(connection, scope(monitor), Problem.CREDENTIAL_REVOKED, false);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
+        assertThat(monitors.findById(monitor.getId()).orElseThrow().getRepositoryVisibilityConfirmedAt())
+                .isNull();
+        attention.report(connection, scope(monitor), Problem.CREDENTIAL_REVOKED, true);
+        confirm(observations, before, true);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
+        confirm(observations, read(monitor), true);
+        assertThat(proof(monitor)).isEqualTo("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
     }
 
     /** A proof that waits shows its age; the alert reads the oldest one. */
