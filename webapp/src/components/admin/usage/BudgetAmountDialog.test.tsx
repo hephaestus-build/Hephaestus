@@ -39,11 +39,11 @@ describe("the cap editor's currency hint", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Save cap" }));
 
-		const amount = screen.getByRole("spinbutton", { name: "Monthly cap (USD)" });
+		const amount = screen.getByRole("textbox", { name: "Monthly cap (USD)" });
 		await waitFor(() => {
 			expect(amount.getAttribute("aria-invalid")).toBe("true");
 			expect(
-				screen.getByRole("spinbutton", {
+				screen.getByRole("textbox", {
 					name: "Monthly cap (USD)",
 					description: "Enter an amount.",
 				}),

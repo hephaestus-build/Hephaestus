@@ -118,6 +118,23 @@ describe("AdminLlmModelFormDialog", () => {
 		expect(onSave).not.toHaveBeenCalled();
 	});
 
+	it("says why a negative price was rejected, and keeps the minus sign that was typed", () => {
+		const onSave = renderDialog();
+		fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "GPT-5" } });
+		fireEvent.change(screen.getByLabelText("Upstream model ID"), { target: { value: "gpt-5" } });
+		fireEvent.click(screen.getByRole("radio", { name: "Price per 1M tokens" }));
+		const input = screen.getByLabelText(/^Input \(USD\)/u);
+		fireEvent.change(input, { target: { value: "-1" } });
+		fireEvent.change(screen.getByLabelText(/^Output \(USD\)/u), { target: { value: "2" } });
+		fireEvent.blur(input);
+
+		fireEvent.click(screen.getByRole("button", { name: "Add model" }));
+
+		expect(screen.getByLabelText<HTMLInputElement>(/^Input \(USD\)/u).value).toBe("-1");
+		screen.getByText("Enter a rate of 0 or more.");
+		expect(onSave).not.toHaveBeenCalled();
+	});
+
 	it("says why an out-of-range token count was rejected, instead of a Save that does nothing", () => {
 		const onSave = renderDialog();
 		fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "GPT-5" } });

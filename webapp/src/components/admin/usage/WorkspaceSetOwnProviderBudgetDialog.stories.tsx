@@ -38,7 +38,7 @@ export const ServerRejectionSitsAtTheField = meta.story({
 	args: { serverError: "Monthly cap must not exceed 99999999.99." },
 	play: async () => {
 		const dialog = await capDialog();
-		const field = dialog.getByRole("spinbutton", { name: /monthly cap/iu });
+		const field = dialog.getByRole("textbox", { name: /monthly cap/iu });
 		await expect(field).toHaveAttribute("aria-invalid", "true");
 		await expect(field).toHaveAccessibleDescription(/must not exceed/iu);
 	},
@@ -78,7 +78,7 @@ export const RemoveCap = meta.story({
 	play: async ({ args }) => {
 		const dialog = await capDialog();
 
-		await expect(dialog.getByLabelText(/monthly cap/iu)).toHaveValue(25);
+		await expect(dialog.getByLabelText(/monthly cap/iu)).toHaveValue("25");
 
 		await userEvent.click(dialog.getByRole("button", { name: /remove cap/iu }));
 
@@ -90,7 +90,7 @@ export const UncappedOffersNoRemoval = meta.story({
 	args: { currentCapUsd: null },
 	play: async () => {
 		const dialog = await capDialog();
-		await expect(dialog.getByLabelText(/monthly cap/iu)).toHaveValue(null);
+		await expect(dialog.getByLabelText(/monthly cap/iu)).toHaveValue("");
 		await expect(dialog.queryByRole("button", { name: /remove cap/iu })).toBeNull();
 	},
 });
