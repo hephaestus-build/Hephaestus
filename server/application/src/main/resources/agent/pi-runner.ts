@@ -1895,6 +1895,8 @@ async function runReview(): Promise<void> {
 	}
 
 	function countRefusal(slug: string): void {
+		// A refusal of the model's own result, also one refused before execute, follows the host's failed check.
+		hostCheckFailures.delete(slug);
 		const count = (refusals.get(slug) ?? 0) + 1;
 		refusals.set(slug, count);
 		if (count >= MAX_REFUSALS_PER_PRACTICE) {
