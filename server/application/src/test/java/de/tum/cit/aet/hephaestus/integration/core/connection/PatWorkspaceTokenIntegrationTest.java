@@ -10,8 +10,10 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspace.dto.UpdateWorkspaceTokenRequestDTO;
@@ -27,7 +29,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * Replacing a workspace's personal access token through {@code PATCH /workspaces/{slug}/token}: what the connection
- * stores and what the config audit records, for a replaced token, a refused one and a connection that takes none.
+ * stores and what the config audit records, for a replaced token, a refused one, a caller who may not replace it and a
+ * connection that takes none.
  */
 class PatWorkspaceTokenIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -98,6 +101,40 @@ class PatWorkspaceTokenIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .contains(new BearerToken("ghp_other_token", null));
         assertThat(tokenAudits(workspace)).isEmpty();
         assertThat(tokenAudits(other)).isEmpty();
+    }
+
+    /** A member may read the workspace but not replace its token. */
+    @Test
+    @WithMentorUser
+    void shouldKeepTheStoredTokenWhenAMemberSendsAReplacement() {
+        Workspace workspace = patWorkspace("pat-token-member", "ghp_original_token");
+        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
+
+        patchToken(workspace, "ghp_replacement_token")
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+
+        assertThat(credentialReader.credentialsOf(scmConnection(workspace)))
+                .contains(new BearerToken("ghp_original_token", null));
+        assertThat(tokenAudits(workspace)).isEmpty();
+    }
+
+    /** An admin of one workspace cannot reach another workspace's token through its slug. */
+    @Test
+    @WithMentorUser
+    void shouldKeepTheOtherWorkspacesTokenWhenAnAdminOfOneWorkspaceSendsIt() {
+        Workspace own = patWorkspace("pat-token-own", "ghp_own_token");
+        Workspace foreign = patWorkspace("pat-token-foreign", "ghp_foreign_token");
+        ensureMembership(own, persistUser("mentor"), WorkspaceRole.ADMIN);
+
+        patchToken(foreign, "ghp_replacement_token").expectStatus().isNotFound().expectBody(Void.class);
+
+        assertThat(credentialReader.credentialsOf(scmConnection(foreign)))
+                .contains(new BearerToken("ghp_foreign_token", null));
+        assertThat(credentialReader.credentialsOf(scmConnection(own))).contains(new BearerToken("ghp_own_token", null));
+        assertThat(tokenAudits(foreign)).isEmpty();
+        assertThat(tokenAudits(own)).isEmpty();
     }
 
     /** A GitHub App installation takes no personal access token, so the request may not turn it into one. */

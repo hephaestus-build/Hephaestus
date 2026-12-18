@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspace.dto.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.workspace.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspace.events.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCreation;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCreation.Created;
@@ -108,9 +109,9 @@ public class PatWorkspaceService {
     }
 
     /**
-     * Creates a workspace with its PAT connection for an owner that an in-process caller already resolved. It
-     * announces nothing. The HTTP path uses {@link #createWorkspace(CreateWorkspaceRequestDTO)}, which takes the owner
-     * from the authenticated account.
+     * Creates a workspace with its PAT connection for a given owner, without the linked-owner check, and announces
+     * nothing. No production code calls it: integration tests use it to create a PAT workspace. The HTTP path uses
+     * {@link #createWorkspace(CreateWorkspaceRequestDTO)}, which takes the owner from the authenticated account.
      */
     public Created createWorkspace(CreateWorkspaceRequestDTO request, long ownerUserId) {
         @Nullable List<RepositoryIdentity> selected = verifiedSelection(request);
@@ -122,10 +123,11 @@ public class PatWorkspaceService {
     /**
      * Replaces the token of the workspace's active GitHub or GitLab connection. The kind comes from that connection.
      * The write says whether a token was there to replace; it never reads the old one, since this is the way out for a
-     * token the server can no longer read, and it refuses a connection whose mode takes no token.
+     * token the server can no longer read, and it refuses a connection whose mode takes no token. The workspace it
+     * returns is read in the same transaction, so it is the one whose token was replaced.
      */
-    public void replaceToken(long workspaceId, String workspaceSlug, String token) {
-        transactionTemplate.executeWithoutResult(status -> {
+    public WorkspaceDTO replaceToken(long workspaceId, String workspaceSlug, String token) {
+        return Objects.requireNonNull(transactionTemplate.execute(status -> {
             // The caller holds both; a slug that a purged workspace released may name another workspace by now.
             if (!workspaceQueries.holdsSlug(workspaceId, workspaceSlug)) {
                 throw new EntityNotFoundException("Workspace", Long.toString(workspaceId));
@@ -151,7 +153,10 @@ public class PatWorkspaceService {
                     new TokenSnapshot(rotation.replacedExisting(), kind.name(), null),
                     new TokenSnapshot(true, kind.name(), clock.instant())));
             log.info("Updated workspace PAT: workspaceId={}, kind={}", workspaceId, kind);
-        });
+            return workspaceQueries
+                    .findWorkspaceDTO(workspaceId, workspaceSlug)
+                    .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));
+        }));
     }
 
     /**

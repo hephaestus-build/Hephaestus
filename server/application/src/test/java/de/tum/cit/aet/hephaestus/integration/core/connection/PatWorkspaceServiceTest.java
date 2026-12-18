@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -16,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.identity.GitLabWorkspaceInstance;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
@@ -31,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspace.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspace.dto.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.workspace.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCreation;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCreation.Created;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCreation.MonitoredRepository;
@@ -124,8 +127,10 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         when(connectionService.findActiveProviderKind(7L)).thenReturn(Optional.of(IntegrationKind.GITHUB));
         when(connectionService.rotateBearerToken(eq(7L), eq(IntegrationKind.GITHUB), any(BearerToken.class), isNull()))
                 .thenReturn(Optional.of(new BearerTokenReplacement(connection, true)));
+        WorkspaceDTO replaced = mock(WorkspaceDTO.class);
+        when(workspaceQueries.findWorkspaceDTO(7L, "acme")).thenReturn(Optional.of(replaced));
 
-        service.replaceToken(7L, "acme", "ghp-new");
+        assertThat(service.replaceToken(7L, "acme", "ghp-new")).isSameAs(replaced);
 
         // The audit says what the write reported, not what an earlier look at the row suggested.
         ArgumentCaptor<ConfigAuditEntry> audited = ArgumentCaptor.forClass(ConfigAuditEntry.class);
@@ -135,7 +140,11 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                 .isEqualTo(
                         new PatWorkspaceService.TokenSnapshot(true, "GITHUB", Instant.parse("2026-09-05T08:00:00Z")));
         verify(connectionService, never()).findActiveBearerToken(any(Long.class), any());
-        verify(transactionManager).commit(any());
+        // The reply is the workspace as this transaction left it, read before the commit.
+        InOrder order = inOrder(configAudit, workspaceQueries, transactionManager);
+        order.verify(configAudit).record(any());
+        order.verify(workspaceQueries).findWorkspaceDTO(7L, "acme");
+        order.verify(transactionManager).commit(any());
     }
 
     @Test
@@ -271,6 +280,37 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         verify(transactionManager).rollback(any());
         verify(transactionManager, never()).commit(any());
         verifyNoInteractions(eventPublisher);
+    }
+
+    /** The creator proves the provider account through a link before anything is written. */
+    @Test
+    void shouldCreateNothingWhenTheAccountHasNoGitHubLink() {
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(currentAccountUsers.providerLinks("GITHUB")).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.createWorkspace(request("no-link", IntegrationKind.GITHUB, null, null)))
+                .isInstanceOf(AccessForbiddenException.class);
+
+        verifyNoInteractions(workspaceCreation, connectionService, eventPublisher);
+        verify(transactionManager).rollback(any());
+    }
+
+    /** Two links on the instance leave the owner ambiguous, so neither one creates the workspace. */
+    @Test
+    void shouldCreateNothingWhenTheAccountHasTwoGitLabLinksOnTheInstance() {
+        when(gitLabVerifier.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(gitLabVerifier.resolveAccountId("glpat-test", GITLAB, "my-group")).thenReturn(42L);
+        when(gitLabWorkspaceInstance.require(GITLAB)).thenReturn(GITLAB);
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(currentAccountUsers.providerLinks("GITLAB")).thenReturn(List.of(GITLAB, GITLAB));
+
+        assertThatThrownBy(() -> service.createWorkspace(gitLab(null, null)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+
+        verifyNoInteractions(workspaceCreation, connectionService, eventPublisher);
+        verify(transactionManager).rollback(any());
     }
 
     private static CreateWorkspaceRequestDTO gitLab(
