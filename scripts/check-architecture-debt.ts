@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { debtBase } from "./lib/debt-ratchet.ts";
@@ -66,12 +66,19 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 		return [];
 	}
 	const previous = entries(name, base ?? "");
+	const frozen =
+		base !== undefined &&
+		(name === "private-scm-review-members.txt" || name === "legacy-scm-members.txt");
 	const problems: string[] = [];
 	let total = 0;
 	for (const [key, entry] of entries(name, source)) {
 		total += entry.count;
 		const old = previous.get(key);
-		if ((old === undefined || entry.count > old.count) && entry.reason === "") {
+		if (frozen && (old === undefined || entry.count > old.count)) {
+			problems.push(
+				`${name}:${String(entry.line)}: cannot add or replace a frozen SCM link: ${key}`,
+			);
+		} else if ((old === undefined || entry.count > old.count) && entry.reason === "") {
 			problems.push(
 				`${name}:${String(entry.line)}: ${key} (${String(old?.count ?? 0)} -> ${String(entry.count)}). Append " | " and a one-line reason for this exception.`,
 			);
@@ -80,22 +87,40 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 	return [{ baseline: name.replace(/\.txt$/u, ""), total, problems }];
 }
 
-export function measure(cwd: string): DebtCount[] {
-	const revision = debtBase(BASELINE_DIRECTORY, cwd);
-	const listed = new Set(
-		git(["ls-tree", "--name-only", `${revision}:${BASELINE_DIRECTORY}`], cwd)
-			.split("\n")
-			.filter((name) => name !== ""),
-	);
+export function measure(cwd: string, revision: string | undefined): DebtCount[] {
+	const listed =
+		revision === undefined
+			? new Set<string>()
+			: new Set(
+					git(["ls-tree", "--name-only", `${revision}:${BASELINE_DIRECTORY}`], cwd)
+						.split("\n")
+						.filter((name) => name !== ""),
+				);
 	return readdirSync(path.join(cwd, BASELINE_DIRECTORY))
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()
 		.flatMap((name) => {
 			const source = readFileSync(path.join(cwd, BASELINE_DIRECTORY, name), "utf8");
-			const base = listed.has(name)
-				? git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd)
-				: undefined;
-			return baselineCount(name, source, base);
+			let base: string | undefined;
+			if (revision === undefined) {
+				base = source;
+			} else if (listed.has(name)) {
+				base = git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd);
+			}
+			const counts = baselineCount(name, source, base);
+			const count = counts[0];
+			if (
+				base !== undefined &&
+				isDebt(base) &&
+				count !== undefined &&
+				count.problems.length === 0
+			) {
+				const before = baselineCount(name, base, base)[0]?.total ?? 0;
+				if (count.total > before) {
+					throw new Error(`${name} grew from ${String(before)} to ${String(count.total)}`);
+				}
+			}
+			return counts;
 		});
 }
 
@@ -181,6 +206,9 @@ function metrics(lean: Leanness): Record<string, number> {
 
 function sources(cwd: string): { relative: string; source: string }[] {
 	const root = path.join(cwd, SOURCE_ROOT);
+	if (!existsSync(root)) {
+		throw new Error(`Missing Java source root ${root}`);
+	}
 	return javaFiles(root).map((file) => ({
 		relative: path.relative(root, file),
 		source: readFileSync(file, "utf8"),
@@ -188,23 +216,25 @@ function sources(cwd: string): { relative: string; source: string }[] {
 }
 
 if (import.meta.main) {
-	const counts = measure(process.cwd());
-	if (process.argv.includes("--json")) {
+	const cwd = process.cwd();
+	const snapshot = process.argv.includes("--snapshot");
+	const revision = snapshot ? undefined : debtBase(BASELINE_DIRECTORY, cwd);
+	const counts = measure(cwd, revision);
+	const found = counts.flatMap((count) => count.problems);
+	if (snapshot || process.argv.includes("--json")) {
 		console.log(
 			JSON.stringify({
 				...Object.fromEntries(counts.map((count) => [count.baseline, count.total])),
-				...metrics(leanness(sources(process.cwd()))),
+				...metrics(leanness(sources(cwd))),
 			}),
 		);
-	}
-	const found = counts.flatMap((count) => count.problems);
-	if (found.length > 0) {
-		console.error(found.join("\n"));
-		process.exit(1);
-	}
-	if (!process.argv.includes("--json")) {
+	} else {
 		for (const count of counts) {
 			console.log(`${count.baseline}: ${String(count.total)}`);
 		}
+	}
+	if (found.length > 0) {
+		console.error(found.join("\n"));
+		process.exit(1);
 	}
 }

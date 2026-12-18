@@ -16,8 +16,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.VerifiedWebhookHandoff;
-import de.tum.cit.aet.hephaestus.integration.outline.webhook.OutlineWebhookController;
-import de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook.GitLabRouteCredential;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import jakarta.persistence.EntityManager;
@@ -282,15 +280,15 @@ public class ProviderEventReceiver {
             case FIGMA -> false;
             case GITLAB ->
                 connection.getConfig() instanceof ConnectionConfig.GitLabConfig config
-                        && Long.toString(workspaceId).equals(headers.get(GitLabRouteCredential.HEADER_WORKSPACE))
+                        && Long.toString(workspaceId).equals(headers.get(ProviderEvent.ROUTE_WORKSPACE))
                         && ScmOrigin.of(config.serverUrl())
-                                .map(origin -> origin.equals(headers.get(GitLabRouteCredential.HEADER_ORIGIN)))
+                                .map(origin -> origin.equals(headers.get(ProviderEvent.ROUTE_ORIGIN)))
                                 .orElse(false)
-                        && config.gitlabGroupId().toString().equals(headers.get(GitLabRouteCredential.HEADER_GROUP_ID));
+                        && config.gitlabGroupId().toString().equals(headers.get(ProviderEvent.ROUTE_GROUP_ID));
             case OUTLINE ->
                 connection.getConfig() instanceof ConnectionConfig.OutlineConfig config
                         && config.webhookRoute() != null
-                        && config.webhookRoute().equals(headers.get(OutlineWebhookController.HEADER_ROUTE));
+                        && config.webhookRoute().equals(headers.get(ProviderEvent.OUTLINE_ROUTE));
         };
     }
 

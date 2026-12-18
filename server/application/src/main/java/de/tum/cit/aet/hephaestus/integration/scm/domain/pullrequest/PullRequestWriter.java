@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PullRequestWriter {
     private final PullRequestRepository pullRequests;
 
+    @NamedInterface("spi")
     public record Snapshot(
             Identity identity,
             @Nullable String title,
@@ -39,14 +40,17 @@ public class PullRequestWriter {
             Readiness readiness,
             Instant lastSyncAt) {}
 
+    @NamedInterface("spi")
     public record Identity(long providerId, long nativeId, long repositoryId, int number) {}
 
+    @NamedInterface("spi")
     public record Merge(
             boolean merged,
             @Nullable Instant at,
             @Nullable Long mergedById,
             @Nullable String commitSha) {}
 
+    @NamedInterface("spi")
     public record Revision(
             @Nullable String headRefName,
             @Nullable String baseRefName,
@@ -54,6 +58,7 @@ public class PullRequestWriter {
             @Nullable String baseRefOid) {}
 
     /** An omitted count preserves the stored value. A reported zero replaces it. */
+    @NamedInterface("spi")
     public record Counts(
             @Nullable Integer comments,
             @Nullable Integer commits,
@@ -63,6 +68,7 @@ public class PullRequestWriter {
         public static final Counts OMITTED = new Counts(null, null, null, null, null);
     }
 
+    @NamedInterface("spi")
     public record Readiness(
             @Nullable ReviewDecision decision,
             @Nullable MergeStateStatus status,
@@ -71,6 +77,7 @@ public class PullRequestWriter {
     }
 
     /** The row at the number, even when a newer version or another item prevented the write. */
+    @NamedInterface("spi")
     public record Result(PullRequest stored, boolean applied) {}
 
     /** GitHub keeps the number when an issue becomes a pull request. */

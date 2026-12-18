@@ -15,6 +15,15 @@ import {
 } from "./check-architecture-debt.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 
+void test("frozen SCM links can disappear but cannot be replaced even with a reason", () => {
+	const before = `${DEBT_MARKER}\nA -> B | old`;
+	const after = `${DEBT_MARKER}\nA -> C | replacement`;
+	const name = "private-scm-review-members.txt";
+	assert.equal(baselineCount(name, after, before)[0]?.problems.length, 1);
+	assert.deepEqual(baselineCount(name, DEBT_MARKER, before)[0]?.problems, []);
+	assert.deepEqual(baselineCount(name, before)[0]?.problems, []);
+});
+
 function check(source: string, base?: string) {
 	const [result] = baselineCount("calls.txt", `${DEBT_MARKER}\n${source}`, base);
 	assert.ok(result);
@@ -138,6 +147,8 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		assert.match(grown.stderr, /added \(0 -> 1\)/u);
 		assert.doesNotMatch(grown.stderr, /removed/u);
 
+		baseline("kept", "lowered x4 | reason", "removed");
+		assert.match(gate().stderr, /calls.txt grew from 5 to 6/u);
 		git("update-ref", "-d", "refs/remotes/origin/main");
 		const missing = gate();
 		assert.notEqual(missing.status, 0);
