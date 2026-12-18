@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.project.dto;
 
+import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.project.spi.TeamWorkReads.LatestReview;
 import de.tum.cit.aet.hephaestus.project.spi.TeamWorkReads.TeamItem;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -79,7 +81,8 @@ public record HostTeamDetailDTO(
                     review.reviewId(),
                     review.versionId(),
                     review.sequence(),
-                    HostReviewDTO.text("status", review.status()),
+                    MentoringCopy.text("host.review.status."
+                            + review.status().toLowerCase(Locale.ROOT).replace('_', '-')),
                     review.evidenceAvailable(),
                     review.requestedAt());
         }
