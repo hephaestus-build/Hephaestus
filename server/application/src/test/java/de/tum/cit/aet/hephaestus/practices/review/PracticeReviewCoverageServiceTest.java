@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.workspace.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspace.spi.MembershipReviewSelection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -87,6 +88,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
         when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo", "main")));
         monitor.setGeneratedPaths(List.of("dist/**"));
         when(monitors.findByWorkspaceId(1L)).thenReturn(List.of(monitor));
+        when(monitors.lockForGeneratedPaths(1L, Set.of(8L))).thenReturn(List.of(monitor));
         service.patchGeneratedPaths(WorkspacePortFixtures.reviewWorkspace(workspace), Map.of("2", List.of()));
         assertThat(monitor.getGeneratedPaths()).isEmpty();
     }
@@ -99,6 +101,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
         monitor.setNameWithOwner("owner/repo");
         when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo", "main")));
         when(monitors.findByWorkspaceId(1L)).thenReturn(List.of(monitor));
+        when(monitors.lockForGeneratedPaths(1L, Set.of(8L))).thenReturn(List.of(monitor));
         service.patchGeneratedPaths(
                 WorkspacePortFixtures.reviewWorkspace(workspace), Map.of("2", List.of("dist/**", "dist/**")));
         assertThat(monitor.getGeneratedPaths()).containsExactly("dist/**");
