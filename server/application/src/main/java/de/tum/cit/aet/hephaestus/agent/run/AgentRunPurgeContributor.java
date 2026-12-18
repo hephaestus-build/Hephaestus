@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 /** Deletes a purged workspace's runs. */
 @Component
 @RequiredArgsConstructor
-class AgentRunPurge implements WorkspacePurgeContributor {
+class AgentRunPurgeContributor implements WorkspacePurgeContributor {
     private final AgentRuns runs;
 
     @Override

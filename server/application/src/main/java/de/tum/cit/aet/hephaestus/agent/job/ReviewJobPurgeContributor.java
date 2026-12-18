@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 /** Deletes a purged workspace's review jobs. */
 @Component
 @RequiredArgsConstructor
-class ReviewJobPurge implements WorkspacePurgeContributor {
+class ReviewJobPurgeContributor implements WorkspacePurgeContributor {
     private final ReviewJobRepository jobs;
 
     @Override

@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 /** Deletes a purged workspace's model assignments, models, connections and grants of shared models. */
 @Component
 @RequiredArgsConstructor
-class WorkspaceModelPurge implements WorkspacePurgeContributor {
+class WorkspaceModelPurgeContributor implements WorkspacePurgeContributor {
     private final WorkspaceModelAssignmentRepository assignments;
     private final WorkspaceLlmModelRepository models;
     private final WorkspaceLlmConnectionRepository connections;

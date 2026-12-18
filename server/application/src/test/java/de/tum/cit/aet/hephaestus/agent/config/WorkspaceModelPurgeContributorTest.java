@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
-class WorkspaceModelPurgeTest extends BaseUnitTest {
+class WorkspaceModelPurgeContributorTest extends BaseUnitTest {
     @Mock
     private WorkspaceModelAssignmentRepository assignments;
 
@@ -24,7 +24,7 @@ class WorkspaceModelPurgeTest extends BaseUnitTest {
 
     @Test
     void shouldDeleteEachRowBeforeTheRowItReferences() {
-        new WorkspaceModelPurge(assignments, models, connections, grants).deleteWorkspaceData(42L);
+        new WorkspaceModelPurgeContributor(assignments, models, connections, grants).deleteWorkspaceData(42L);
 
         var order = inOrder(assignments, models, connections, grants);
         order.verify(assignments).deleteAllByWorkspaceId(42L);

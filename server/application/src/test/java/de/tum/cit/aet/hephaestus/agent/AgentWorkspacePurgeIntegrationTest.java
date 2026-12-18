@@ -144,9 +144,9 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
 
         assertThat(Stream.of(
                                 "ConversationWorkspacePurgeAdapter",
-                                "ReviewJobPurge",
-                                "AgentRunPurge",
-                                "WorkspaceModelPurge",
+                                "ReviewJobPurgeContributor",
+                                "AgentRunPurgeContributor",
+                                "WorkspaceModelPurgeContributor",
                                 "AgentSandboxPurgeContributor")
                         .map(orders::get))
                 .doesNotContainNull()

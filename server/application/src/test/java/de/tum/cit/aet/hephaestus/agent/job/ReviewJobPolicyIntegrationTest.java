@@ -177,7 +177,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     private ReviewRunKind reviewRuns;
 
     @Autowired
-    private ReviewJobPurge reviewPurge;
+    private ReviewJobPurgeContributor reviewPurge;
 
     @Autowired
     private WorkspaceRepository workspaces;
