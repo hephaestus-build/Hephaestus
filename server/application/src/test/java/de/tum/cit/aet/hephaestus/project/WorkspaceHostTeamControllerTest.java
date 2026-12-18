@@ -10,9 +10,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.core.exception.RefusalProblem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.project.HostSessionPrincipal.HostTeamScope;
 import de.tum.cit.aet.hephaestus.project.dto.HostTeamDetailDTO;
@@ -26,6 +26,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.ErrorResponseException;
 
 class WorkspaceHostTeamControllerTest extends BaseUnitTest {
 
@@ -40,7 +42,10 @@ class WorkspaceHostTeamControllerTest extends BaseUnitTest {
         var workspace = new WorkspaceContext(2L, "course", "Course", null, null, Set.of(WorkspaceRole.MEMBER));
 
         assertThatThrownBy(() -> controller.read(session, workspace, teamId))
-                .isInstanceOf(TeamSubmissionRefusedException.class);
+                .isInstanceOfSatisfying(ErrorResponseException.class, refused -> {
+                    assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(refused.getBody()).isEqualTo(RefusalProblem.UNKNOWN_TEAM.create());
+                });
     }
 
     // Each latest review costs a guarded read, so a team with many items looks up only the newest of them.

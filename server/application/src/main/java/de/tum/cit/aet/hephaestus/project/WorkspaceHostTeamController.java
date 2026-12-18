@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.project;
 
+import de.tum.cit.aet.hephaestus.core.exception.RefusalProblem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Item;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
@@ -21,6 +21,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -69,8 +70,8 @@ public class WorkspaceHostTeamController {
         var scope = Objects.requireNonNull(session.team(), "the host chain resolves the team of this path");
         // A team that went away since the chain checked it answers like an unknown team.
         String name = teams.findStandingName(workspace.id(), scope.teamId())
-                .orElseThrow(
-                        () -> new TeamSubmissionRefusedException(TeamSubmissionRefusedException.Reason.UNAVAILABLE));
+                .orElseThrow(() -> new ErrorResponseException(
+                        RefusalProblem.UNKNOWN_TEAM.status(), RefusalProblem.UNKNOWN_TEAM.create(), null));
         // The items' read checks the membership again, as a submission does.
         var items = submissions.items(new Sender(workspace.id(), scope.teamId(), session.accountId()));
         var latest = reviews.latest(
