@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembership;
@@ -17,8 +18,9 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncServi
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSync;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -70,34 +72,33 @@ public class GitLabSelectedMembershipProjection {
         STALE
     }
 
-    private final WorkspaceLocks workspaceLocks;
-
     private final ConnectionCommands connections;
     private final OrganizationMembershipRepository roster;
     private final GitLabCollaboratorSyncService collaboratorSync;
     private final GitLabTeamSyncService teamSync;
     private final GitLabUserService userService;
     private final MembershipService membershipService;
+    private final ProviderSyncLocks syncLocks;
     private final TransactionTemplate transactionTemplate;
     private final GitLabSelectionSnapshots snapshots;
 
     public GitLabSelectedMembershipProjection(
-            WorkspaceLocks workspaceLocks,
             ConnectionCommands connections,
             OrganizationMembershipRepository roster,
             GitLabCollaboratorSyncService collaboratorSync,
             GitLabTeamSyncService teamSync,
             GitLabUserService userService,
             MembershipService membershipService,
+            ProviderSyncLocks syncLocks,
             TransactionTemplate transactionTemplate,
             GitLabSelectionSnapshots snapshots) {
-        this.workspaceLocks = workspaceLocks;
         this.connections = connections;
         this.roster = roster;
         this.collaboratorSync = collaboratorSync;
         this.teamSync = teamSync;
         this.userService = userService;
         this.membershipService = membershipService;
+        this.syncLocks = syncLocks;
         this.transactionTemplate = transactionTemplate;
         this.snapshots = snapshots;
     }
@@ -178,10 +179,14 @@ public class GitLabSelectedMembershipProjection {
 
     private Outcome apply(Snapshot snapshot, Collection<GitLabUserLookup> granted) {
         long workspaceId = snapshot.workspaceId();
-        Workspace workspace = workspaceLocks.lock(workspaceId).orElse(null);
-        if (workspace == null) {
+        List<PersonIdentity> people = granted.stream()
+                .flatMap(person -> userService.identity(person, snapshot.providerId()).stream())
+                .toList();
+        ProviderSync sync = syncLocks.lock(workspaceId, people).orElse(null);
+        if (sync == null) {
             return Outcome.STALE;
         }
+        Workspace workspace = sync.workspace();
         connections.holdLifecycleLock(workspaceId, snapshot.connectionId());
         if (!snapshots.unchanged(snapshot, workspace)) {
             log.info("Skipped selected membership changes: reason=changedWhileRead, workspaceId={}", workspaceId);
@@ -214,7 +219,7 @@ public class GitLabSelectedMembershipProjection {
                             ? Membership.WorkspaceRole.ADMIN
                             : Membership.WorkspaceRole.MEMBER);
         }
-        membershipService.syncWorkspaceMembers(workspace, desired);
+        membershipService.syncWorkspaceMembers(sync, desired);
         log.info("Synced selected workspace members: workspaceId={}, memberCount={}", workspaceId, desired.size());
         return Outcome.APPLIED;
     }

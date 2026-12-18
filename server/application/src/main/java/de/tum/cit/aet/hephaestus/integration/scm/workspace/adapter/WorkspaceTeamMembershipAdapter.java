@@ -6,8 +6,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organizatio
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceOrganizationLookup;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSync;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -24,6 +27,7 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
     private final WorkspaceOrganizationLookup organizations;
     private final WorkspaceLookup workspaceLookup;
     private final MembershipService workspaceMembershipService;
+    private final ProviderSyncLocks syncLocks;
     private final TeamMembershipRepository teamMembershipRepository;
     private final WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter;
 
@@ -31,11 +35,13 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
             WorkspaceLookup workspaceLookup,
             WorkspaceOrganizationLookup organizations,
             MembershipService workspaceMembershipService,
+            ProviderSyncLocks syncLocks,
             TeamMembershipRepository teamMembershipRepository,
             WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter) {
         this.workspaceLookup = workspaceLookup;
         this.organizations = organizations;
         this.workspaceMembershipService = workspaceMembershipService;
+        this.syncLocks = syncLocks;
         this.teamMembershipRepository = teamMembershipRepository;
         this.organizationMembershipAdapter = organizationMembershipAdapter;
     }
@@ -59,15 +65,25 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
         }
 
         Workspace workspace = workspaceOpt.get();
+        long workspaceId = workspace.getId();
+        Set<Long> userIds =
+                teamMembershipRepository.findDistinctUserIdsOfTeams(event.rootGroupFullPath(), event.providerId());
+        Set<Long> people = new HashSet<>(userIds);
+        organizations
+                .find(workspace)
+                .ifPresent(organization ->
+                        people.addAll(organizationMembershipAdapter.grantedUsers(organization.getId())));
+        Optional<ProviderSync> sync = syncLocks.lockUsers(workspaceId, people);
 
         // Teams of another instance or another root group, or of a workspace that selected its projects, grant
         // nothing here, not even additions. Team events come only from GitLab and do not name the group's id.
-        if (!organizationMembershipAdapter.mayApplyGroupGrants(
-                workspace, IdentityProviderType.GITLAB, event.providerId(), event.rootGroupFullPath(), null)) {
+        if (sync.isEmpty()
+                || !organizationMembershipAdapter.mayApplyGroupGrants(
+                        sync.get(), IdentityProviderType.GITLAB, event.providerId(), event.rootGroupFullPath(), null)) {
             log.info(
                     "Skipped team membership reconciliation: reason=noGroupGrantAuthority,"
                             + " workspaceId={}, rootGroupFullPath={}",
-                    workspace.getId(),
+                    workspaceId,
                     event.rootGroupFullPath());
             return;
         }
@@ -80,34 +96,31 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
         // roster sync. Otherwise team members are only added.
         if (event.complete() && organization != null && workspace.getMembersSyncedAt() != null) {
             int members =
-                    organizationMembershipAdapter.reconcileWorkspaceMembers(workspace, organization.getId(), true);
+                    organizationMembershipAdapter.reconcileWorkspaceMembers(sync.get(), organization.getId(), true);
             log.info(
                     "Reconciled workspace memberships after team sync: workspaceId={},"
                             + " rootGroupFullPath={}, members={}",
-                    workspace.getId(),
+                    workspaceId,
                     event.rootGroupFullPath(),
                     members);
             return;
         }
 
         try {
-            Set<Long> userIds =
-                    teamMembershipRepository.findDistinctUserIdsOfTeams(event.rootGroupFullPath(), event.providerId());
-
             if (userIds.isEmpty()) {
                 log.debug(
                         "Skipped team membership reconciliation: reason=noTeamMembers,"
                                 + " workspaceId={}, rootGroupFullPath={}",
-                        workspace.getId(),
+                        workspaceId,
                         event.rootGroupFullPath());
                 return;
             }
 
-            int created = workspaceMembershipService.ensureMemberships(workspace, userIds);
+            int created = workspaceMembershipService.ensureMemberships(sync.get(), userIds);
             log.info(
                     "Reconciled workspace memberships from team graph: workspaceId={},"
                             + " rootGroupFullPath={}, considered={}, created={}",
-                    workspace.getId(),
+                    workspaceId,
                     event.rootGroupFullPath(),
                     userIds.size(),
                     created);
@@ -115,7 +128,7 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
             log.error(
                     "Failed to reconcile workspace memberships from team graph: workspaceId={},"
                             + " rootGroupFullPath={}",
-                    workspace.getId(),
+                    workspaceId,
                     event.rootGroupFullPath(),
                     e);
             // Don't rethrow — team sync succeeded, workspace reconciliation is secondary.

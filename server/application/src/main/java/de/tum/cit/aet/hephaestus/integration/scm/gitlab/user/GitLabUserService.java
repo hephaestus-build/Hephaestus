@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.user;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -219,6 +220,11 @@ public class GitLabUserService {
     public boolean isErased(GitLabUserLookup lookup, Long providerId) {
         Long nativeId = nativeId(lookup);
         return nativeId != null && erased.erased(providerId, nativeId);
+    }
+
+    /** The person whom a lookup names, as their person-data fence knows them, or empty when it names no readable user. */
+    public Optional<PersonIdentity> identity(GitLabUserLookup lookup, long providerId) {
+        return Optional.ofNullable(nativeId(lookup)).map(id -> new PersonIdentity(providerId, Long.toString(id), null));
     }
 
     private @Nullable User upsertLookup(@Nullable GitLabUserLookup lookup, Long providerId) {

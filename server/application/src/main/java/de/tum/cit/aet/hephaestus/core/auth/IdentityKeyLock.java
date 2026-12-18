@@ -26,6 +26,12 @@ class IdentityKeyLock {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This identity is being erased.");
     }
 
+    /** Takes the fences of {@link #holdAndLock} first and admits nobody; a later hold of the same identities re-enters. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdBeforeAdmission(List<PersonIdentity> identities) {
+        writeFence.holdBeforeAdmission(identities);
+    }
+
     /** Like {@link #holdAndLock}, but a restricted identity is a {@code false} result, not an exception. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean tryHoldAndLock(List<PersonIdentity> identities) {

@@ -1,10 +1,18 @@
 package de.tum.cit.aet.hephaestus.core.auth.spi;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface PeopleRegistry {
+    /**
+     * Holds the identities' person-data fences until the caller's transaction ends, and decides nothing: a later
+     * {@link #ensureHuman} of one of them still decides its admission, and does not wait for its fence. A caller that
+     * also locks something an erasure locks, such as a workspace, holds its people first, as the erasure does.
+     */
+    void holdBeforeEnsuring(Collection<PersonIdentity> identities);
+
     /** The identity's account, created unclaimed if it has none, or the reason it takes none now. */
     HumanAccount ensureHuman(PersonIdentity identity, String displayName);
 

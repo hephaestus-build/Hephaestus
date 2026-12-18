@@ -3,13 +3,17 @@ package de.tum.cit.aet.hephaestus.workspace;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspace.exception.WorkspaceLifecycleViolationException;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -21,6 +25,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,6 +60,15 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PersonDataWriteFence personFence;
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
+
+    @Autowired
+    private ProviderSyncLocks providerSyncLocks;
 
     private final ExecutorService threads = Executors.newFixedThreadPool(2);
 
@@ -129,7 +143,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     void shouldKeepAPersonsRoleWhenAProviderGrantWaitsForTheManualChange(boolean fullRoster, boolean rejoining)
             throws Exception {
         var fixture = memberFixture();
-        if (rejoining) workspaceMembershipService.applyProviderGrant(fixture.workspace(), fixture.userId(), null);
+        if (rejoining) grant(fixture, null, false);
 
         Future<Throwable> provider = whileFirstWriterHoldsItsTransaction(
                 () -> assignRole(fixture, Membership.WorkspaceRole.ADMIN),
@@ -168,6 +182,48 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         assertRoleChanges(fixture, 1);
     }
 
+    /**
+     * An erasure holds the person's identity and then share-locks their workspaces. A provider sync that waits for
+     * the person must not hold the workspace meanwhile, or the two deadlock (#6190).
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLetAnErasureLockTheWorkspaceWhileAProviderSyncWaitsForThePerson(boolean fullRoster) throws Exception {
+        var fixture = memberFixture();
+        var actor = actor(userRepository.findById(fixture.userId()).orElseThrow());
+        var person = new PersonIdentity(actor.providerId(), actor.providerUserKey(), null);
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch syncWaits = new CountDownLatch(1);
+        AtomicInteger erasureBackend = new AtomicInteger();
+        Future<?> erasure = threads.submit(() -> transactions.executeWithoutResult(status -> {
+            personFence.holdForErasure(List.of(person));
+            erasureBackend.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+            held.countDown();
+            await(syncWaits);
+            jdbc.execute("SET LOCAL lock_timeout = '5s'");
+            workspaceLocks.holdForErasure(List.of(fixture.workspace().getId()));
+        }));
+        try {
+            assertThat(held.await(30, SECONDS)).isTrue();
+            Future<Throwable> sync = threads.submit(() -> {
+                try {
+                    grant(fixture, Membership.WorkspaceRole.ADMIN, fullRoster);
+                    return null;
+                } catch (RuntimeException failure) {
+                    return failure;
+                }
+            });
+            awaitASessionBlockedBy(erasureBackend.get(), sync);
+            syncWaits.countDown();
+
+            erasure.get(30, SECONDS);
+            assertThat(sync.get(30, SECONDS)).isNull();
+        } finally {
+            syncWaits.countDown();
+        }
+        assertMembership(fixture, Membership.WorkspaceRole.ADMIN, Membership.RoleSource.PROVIDER);
+    }
+
     private record MemberFixture(Workspace workspace, long userId, long accountId) {}
 
     private MemberFixture memberFixture() {
@@ -179,10 +235,16 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         return new MemberFixture(workspace, Objects.requireNonNull(user.getId()), accountId(user));
     }
 
-    private void grant(MemberFixture fixture, Membership.WorkspaceRole role, boolean fullRoster) {
-        if (fullRoster)
-            workspaceMembershipService.syncWorkspaceMembers(fixture.workspace(), Map.of(fixture.userId(), role));
-        else workspaceMembershipService.applyProviderGrant(fixture.workspace(), fixture.userId(), role);
+    private void grant(MemberFixture fixture, Membership.@Nullable WorkspaceRole role, boolean fullRoster) {
+        transactions.executeWithoutResult(status -> {
+            var sync = providerSyncLocks
+                    .lockUsers(fixture.workspace().getId(), List.of(fixture.userId()))
+                    .orElseThrow();
+            if (fullRoster)
+                workspaceMembershipService.syncWorkspaceMembers(
+                        sync, Map.of(fixture.userId(), Objects.requireNonNull(role)));
+            else workspaceMembershipService.applyProviderGrant(sync, fixture.userId(), role);
+        });
     }
 
     private void assignRole(MemberFixture fixture, Membership.WorkspaceRole role) {

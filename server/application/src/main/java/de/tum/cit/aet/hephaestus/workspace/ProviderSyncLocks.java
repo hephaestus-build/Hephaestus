@@ -1,0 +1,54 @@
+package de.tum.cit.aet.hephaestus.workspace;
+
+import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import java.util.Collection;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The one way into a provider sync's membership writes. It holds the person-data write fences of the people that the
+ * sync may write, and then locks the workspace. An erasure takes a person's fence and then their workspaces, so a sync
+ * that held the workspace while it waited for a person would deadlock with that person's erasure (#6190). Call it
+ * before anything else in the transaction locks the workspace. The sync then writes no human that it did not name
+ * here: one listed after this read keeps their grant until the next sync.
+ */
+@Service
+@RequiredArgsConstructor
+public class ProviderSyncLocks {
+
+    private final WorkspaceRepository workspaces;
+    private final GitProviderRegistry providers;
+    // PeopleRegistryService exists in the server role only; a sync that names nobody needs none.
+    private final ObjectProvider<PeopleRegistry> people;
+
+    /** The hold, or empty when the workspace no longer exists. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ProviderSync> lock(long workspaceId, Collection<PersonIdentity> identities) {
+        return hold(workspaceId, identities);
+    }
+
+    /** As {@link #lock}, for the human provider users among {@code scmUserIds}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ProviderSync> lockUsers(long workspaceId, Collection<Long> scmUserIds) {
+        return hold(
+                workspaceId,
+                scmUserIds.stream()
+                        .flatMap(scmUserId -> providers.actor(scmUserId).stream())
+                        .filter(GitProviderRegistry.ActorProfile::human)
+                        .map(actor -> new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
+                        .toList());
+    }
+
+    private Optional<ProviderSync> hold(long workspaceId, Collection<PersonIdentity> identities) {
+        var held = Set.copyOf(identities);
+        if (!held.isEmpty()) people.getObject().holdBeforeEnsuring(held);
+        return workspaces.findByIdForUpdate(workspaceId).map(workspace -> new ProviderSync(workspace, held));
+    }
+}

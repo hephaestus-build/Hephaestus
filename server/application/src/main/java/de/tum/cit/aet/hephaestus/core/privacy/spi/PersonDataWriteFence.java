@@ -29,6 +29,13 @@ public interface PersonDataWriteFence {
     @CheckReturnValue
     boolean holdForAccountRecordUpdate(long accountId);
 
+    /**
+     * Takes the locks of {@link #holdForWrite} and decides nothing: each write that follows admits its own person
+     * again, and does not wait. A writer that locks something an erasure also locks, such as a workspace, takes these
+     * first, in the order that the erasure takes them.
+     */
+    void holdBeforeAdmission(List<PersonIdentity> identities);
+
     /** Finish admitted writers before checking the preview and installing permanent controls. */
     void holdForErasure(List<PersonIdentity> identities);
 }

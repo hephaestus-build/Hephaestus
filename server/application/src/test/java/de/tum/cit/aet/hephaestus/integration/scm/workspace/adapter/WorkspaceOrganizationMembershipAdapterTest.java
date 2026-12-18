@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -26,6 +27,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSync;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspace.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -36,7 +39,10 @@ import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceQueriesAdapter;
 import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeRepositoryRepository;
 import jakarta.persistence.EntityManager;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +62,9 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
     @Mock
     private MembershipService membershipService;
+
+    @Mock
+    private ProviderSyncLocks syncLocks;
 
     @Mock
     private OrganizationMembershipRepository roster;
@@ -83,11 +92,13 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
     private WorkspaceOrganizationMembershipAdapter adapter;
 
+    /** The workspaces that a provider sync can still lock, by id. */
+    private final Map<Long, Workspace> workspaces = new HashMap<>();
+
     @BeforeEach
     void setUp() {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, membershipService);
         adapter = new WorkspaceOrganizationMembershipAdapter(
-                roots,
                 roots,
                 new WorkspaceQueriesAdapter(
                         workspaceRepository,
@@ -95,6 +106,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                         mock(ReviewScopeRepositoryRepository.class),
                         mock(WorkspaceQueryService.class)),
                 membershipService,
+                syncLocks,
                 roster,
                 organizationRepository,
                 teamMembershipRepository,
@@ -112,7 +124,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         lenient()
                 .when(workspaceRepository.findByOrganizationId(ORGANIZATION_ID))
                 .thenReturn(Optional.empty());
-        lenient().when(workspaceRepository.findByIdForUpdate(any())).thenReturn(Optional.of(new Workspace()));
+        lenient()
+                .when(syncLocks.lockUsers(anyLong(), any()))
+                .thenAnswer(call -> Optional.ofNullable(workspaces.get(call.<Long>getArgument(0)))
+                        .map(WorkspaceOrganizationMembershipAdapterTest::held));
         when(organizationRepository.findById(ORGANIZATION_ID)).thenReturn(Optional.of(group));
     }
 
@@ -126,8 +141,8 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
         adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true));
 
-        verify(membershipService).syncWorkspaceMembers(eq(onThisInstance), any());
-        verify(membershipService, never()).syncWorkspaceMembers(eq(onOtherInstance), any());
+        verify(membershipService).syncWorkspaceMembers(syncOf(onThisInstance), any());
+        verify(membershipService, never()).syncWorkspaceMembers(syncOf(onOtherInstance), any());
     }
 
     @Test
@@ -155,7 +170,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
         connectedWithSelection(3L, RepositorySelection.ALL);
         adapter.onOrganizationMembershipsSynced(queued);
-        verify(membershipService).syncWorkspaceMembers(eq(linked), any());
+        verify(membershipService).syncWorkspaceMembers(syncOf(linked), any());
     }
 
     @Test
@@ -176,11 +191,12 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     void shouldGrantNobodyWhenTheWorkspaceIsGoneWhileTheEventWaits() {
         linked(3L);
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
-        when(workspaceRepository.findByIdForUpdate(3L)).thenReturn(Optional.empty());
+        workspaces.remove(3L);
 
         adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true));
 
-        verifyNoInteractions(connections, membershipService);
+        verifyNoInteractions(connections);
+        verify(membershipService, never()).syncWorkspaceMembers(any(), any());
     }
 
     @Test
@@ -191,22 +207,24 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
         connectedWithSelection(3L, RepositorySelection.ALL);
 
-        assertThat(adapter.mayApplyGroupGrants(linked, IdentityProviderType.GITLAB, PROVIDER_ID + 1, GROUP, null))
+        assertThat(adapter.mayApplyGroupGrants(held(linked), IdentityProviderType.GITLAB, PROVIDER_ID + 1, GROUP, null))
                 .as("teams of another instance")
                 .isFalse();
-        assertThat(adapter.mayApplyGroupGrants(linked, IdentityProviderType.GITLAB, PROVIDER_ID, "course/other", null))
+        assertThat(adapter.mayApplyGroupGrants(
+                        held(linked), IdentityProviderType.GITLAB, PROVIDER_ID, "course/other", null))
                 .as("teams of another root group")
                 .isFalse();
-        assertThat(adapter.mayApplyGroupGrants(linked, IdentityProviderType.GITLAB, PROVIDER_ID, GROUP, null))
+        assertThat(adapter.mayApplyGroupGrants(held(linked), IdentityProviderType.GITLAB, PROVIDER_ID, GROUP, null))
                 .isTrue();
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID + 1));
-        assertThat(adapter.mayApplyGroupGrants(linked, IdentityProviderType.GITLAB, PROVIDER_ID, GROUP, null))
+        assertThat(adapter.mayApplyGroupGrants(held(linked), IdentityProviderType.GITLAB, PROVIDER_ID, GROUP, null))
                 .as("a workspace now connected to another instance")
                 .isFalse();
 
         Workspace onGitHub = new Workspace();
         onGitHub.setId(4L);
-        assertThat(adapter.mayApplyGroupGrants(onGitHub, IdentityProviderType.GITHUB, PROVIDER_ID, "octo-org", null))
+        assertThat(adapter.mayApplyGroupGrants(
+                        held(onGitHub), IdentityProviderType.GITHUB, PROVIDER_ID, "octo-org", null))
                 .isTrue();
         verifyNoInteractions(membershipService);
     }
@@ -216,6 +234,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         workspace.setId(id);
         workspace.setOrganizationId(ORGANIZATION_ID);
         when(workspaceRepository.findByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(workspace));
+        workspaces.put(id, workspace);
         return workspace;
     }
 
@@ -224,7 +243,18 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         workspace.setId(id);
         workspace.setAccountLogin(GROUP);
         when(actorSelector.connectedProviderId(id)).thenReturn(Optional.of(connectedProviderId));
+        workspaces.put(id, workspace);
         return workspace;
+    }
+
+    private static ProviderSync held(Workspace workspace) {
+        var sync = mock(ProviderSync.class);
+        lenient().when(sync.workspace()).thenReturn(workspace);
+        return sync;
+    }
+
+    private static ProviderSync syncOf(Workspace workspace) {
+        return argThat(sync -> sync != null && Objects.equals(sync.workspace(), workspace));
     }
 
     /** The workspace's GitLab connection is active once its lifecycle lock is held, and it stores this selection. */

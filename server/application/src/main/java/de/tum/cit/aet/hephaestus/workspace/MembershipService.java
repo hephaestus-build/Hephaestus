@@ -89,10 +89,14 @@ public class MembershipService {
      * skipped, and a grant their stored account still holds ends: this is the one change besides additions that a
      * partial listing may make (#6185).
      */
-    public int ensureMemberships(Workspace workspace, Set<Long> scmUserIds) {
+    public int ensureMemberships(ProviderSync sync, Set<Long> scmUserIds) {
+        Workspace workspace = sync.workspace();
         int inserted = 0;
         for (long scmUserId : scmUserIds) {
-            var actor = providers.actor(scmUserId).filter(GitProviderRegistry.ActorProfile::human);
+            var actor = providers
+                    .actor(scmUserId)
+                    .filter(GitProviderRegistry.ActorProfile::human)
+                    .filter(sync::holds);
             if (actor.isEmpty()) continue;
             switch (humanFor(actor.get())) {
                 case HumanAccount.Ensured ensured ->
@@ -104,7 +108,6 @@ public class MembershipService {
                     // an erased owner's membership.
                     Long accountId = refused.existingAccountId();
                     if (refused.reason() == HumanAccount.Refusal.DISABLED || accountId == null) continue;
-                    lockForMembershipChange(workspace.getId());
                     memberships
                             .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
                             .filter(member ->
@@ -119,14 +122,22 @@ public class MembershipService {
         return inserted;
     }
 
-    public void syncWorkspaceMembers(Workspace workspace, Map<Long, Membership.WorkspaceRole> providerRoles) {
-        Workspace current = lockForMembershipChange(workspace.getId());
+    public void syncWorkspaceMembers(ProviderSync sync, Map<Long, Membership.WorkspaceRole> providerRoles) {
+        Workspace workspace = sync.workspace();
         boolean initialImport = workspaces.isInitialMemberImport(workspace.getId());
         Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
         Set<Long> untouched = new HashSet<>();
         for (var entry : providerRoles.entrySet()) {
             var actor = providers.actor(entry.getKey()).filter(GitProviderRegistry.ActorProfile::human);
             if (actor.isEmpty()) continue;
+            if (!sync.holds(actor.get())) {
+                // Listed after the sync chose whom to hold: the next sync decides this person's grant.
+                people.getObject()
+                        .findHuman(new PersonIdentity(
+                                actor.get().providerId(), actor.get().providerUserKey(), null))
+                        .ifPresent(untouched::add);
+                continue;
+            }
             // An erased person is left out, so the departure below ends a grant they still hold. A disabled identity
             // keeps its grant unchanged. Everyone else's grants still apply (#6185).
             Membership.WorkspaceRole role = entry.getValue();
@@ -163,8 +174,8 @@ public class MembershipService {
                 recordProviderDeparture(member);
             }
         }
-        current.setMembersSyncedAt(clock.instant());
-        workspaces.save(current);
+        workspace.setMembersSyncedAt(clock.instant());
+        workspaces.save(workspace);
     }
 
     /**
@@ -172,12 +183,14 @@ public class MembershipService {
      * account. An erased person departs too, and so does the owner of a disabled identity. A role for a disabled
      * identity is skipped and keeps its grant (#6185).
      */
-    public void applyProviderGrant(Workspace workspace, Long scmUserId, Membership.@Nullable WorkspaceRole role) {
-        lockForMembershipChange(workspace.getId());
+    public void applyProviderGrant(ProviderSync sync, Long scmUserId, Membership.@Nullable WorkspaceRole role) {
+        Workspace workspace = sync.workspace();
         var actor = providers
                 .actor(scmUserId)
                 .filter(GitProviderRegistry.ActorProfile::human)
                 .orElseThrow(() -> new InvalidInputException("A human provider account is required."));
+        if (role != null && !sync.holds(actor))
+            throw new IllegalStateException("A provider sync grants only a person whose fence it holds");
         Optional<Long> account;
         // An erased person departs: their effective role is none, whatever the provider lists.
         Membership.@Nullable WorkspaceRole granted = role;

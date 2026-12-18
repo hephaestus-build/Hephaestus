@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -16,6 +18,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceOrganization
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSync;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceRootsAdapter;
@@ -39,6 +43,9 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
     private MembershipService membershipService;
 
     @Mock
+    private ProviderSyncLocks syncLocks;
+
+    @Mock
     private TeamMembershipRepository teamMembershipRepository;
 
     @Mock
@@ -49,6 +56,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
 
     private WorkspaceTeamMembershipAdapter adapter;
     private Workspace workspace;
+    private ProviderSync sync;
 
     @BeforeEach
     void setUp() {
@@ -56,6 +64,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
                 new WorkspaceRootsAdapter(workspaceRepository, membershipService),
                 organizations,
                 membershipService,
+                syncLocks,
                 teamMembershipRepository,
                 organizationAdapter);
         Organization group = new Organization();
@@ -71,6 +80,9 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
         lenient()
                 .when(teamMembershipRepository.findDistinctUserIdsOfTeams(any(), anyLong()))
                 .thenReturn(Set.of(7L));
+        sync = mock(ProviderSync.class);
+        lenient().when(sync.workspace()).thenReturn(workspace);
+        lenient().when(syncLocks.lockUsers(eq(WORKSPACE_ID), any())).thenReturn(Optional.of(sync));
     }
 
     @Test
@@ -91,7 +103,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
 
         adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, ROOT, PROVIDER_ID, false));
 
-        verify(membershipService).ensureMemberships(workspace, Set.of(7L));
+        verify(membershipService).ensureMemberships(sync, Set.of(7L));
         verify(organizationAdapter, never()).reconcileWorkspaceMembers(any(), anyLong(), anyBoolean());
     }
 
@@ -101,13 +113,13 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
 
         adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, ROOT, PROVIDER_ID, true));
 
-        verify(organizationAdapter).reconcileWorkspaceMembers(workspace, 5L, true);
+        verify(organizationAdapter).reconcileWorkspaceMembers(sync, 5L, true);
         verify(membershipService, never()).ensureMemberships(any(), any());
     }
 
     /** The workspace may take members from the teams of its own root group on its connected instance. */
     private void grantsOwnTeams() {
-        when(organizationAdapter.mayApplyGroupGrants(workspace, IdentityProviderType.GITLAB, PROVIDER_ID, ROOT, null))
+        when(organizationAdapter.mayApplyGroupGrants(sync, IdentityProviderType.GITLAB, PROVIDER_ID, ROOT, null))
                 .thenReturn(true);
     }
 }

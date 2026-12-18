@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -42,6 +43,12 @@ public class PeopleRegistryService implements PeopleRegistry {
         // Deleting it clears the audit foreign key without moving the old account's history.
         identities.deleteDisconnectedLinksOfOtherAccounts(
                 identity.providerId(), identity.subject(), identity.teamKey(), linkingAccountId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdBeforeEnsuring(Collection<PersonIdentity> identities) {
+        identityKeys.holdBeforeAdmission(List.copyOf(identities));
     }
 
     @Override
