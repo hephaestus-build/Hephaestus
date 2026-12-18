@@ -18,6 +18,7 @@ import {
 	withDisagreement,
 	withoutDisagreement,
 } from "@/hooks/use-practice-page-feedback";
+import { pending as neverSettles } from "@/test/async";
 
 /** What the reader said about one piece of feedback, and the band still open under it. */
 interface FeedbackRating {
@@ -95,9 +96,10 @@ export function useStoryFeedbackResponses({ pending = false } = {}): FeedbackRes
 	const store = (feedbackId: string, response: FeedbackResponseRequest) =>
 		setWritten((current) => new Map(current).set(feedbackId, response));
 	return {
-		write: (feedbackId, recorded, change) => {
+		write: async (feedbackId, recorded, change) => {
 			const response = { ...responseOf(feedbackId, recorded), ...change };
 			store(feedbackId, isEmptyFeedbackResponse(response) ? {} : response);
+			return pending ? neverSettles() : true;
 		},
 		clear: (feedbackId) => store(feedbackId, {}),
 		responseOf,
