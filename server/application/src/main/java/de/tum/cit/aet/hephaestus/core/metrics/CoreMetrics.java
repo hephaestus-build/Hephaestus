@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.core.metrics;
 
+import org.springframework.modulith.NamedInterface;
+
+@NamedInterface("metric-names")
 public final class CoreMetrics {
 
     public static final String ACTION_ATTEMPTS = "action.attempts";

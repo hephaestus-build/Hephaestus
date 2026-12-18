@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.core.database;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.web.DocsSite;
 import java.time.Duration;
 import java.util.List;
@@ -122,7 +121,7 @@ public final class MigratedSchemaWait implements InitializingBean {
                     && !Boolean.TRUE.equals(jdbc.queryForObject(
                             "SELECT EXISTS (SELECT FROM public.system_secret WHERE name = ?)",
                             Boolean.class,
-                            RowSweepAdmission.KEY_NAME));
+                            RowSweepAdmissionKey.NAME));
             return new Attempt(pending, null, keyPending);
         } catch (CannotGetJdbcConnectionException e) {
             return new Attempt(null, e, false);

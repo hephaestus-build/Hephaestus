@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.privacy.spi;
 
 import de.tum.cit.aet.hephaestus.core.auth.oauth.VerifiedAccountClaim;
+import de.tum.cit.aet.hephaestus.core.database.RowSweepAdmissionKey;
 import de.tum.cit.aet.hephaestus.core.security.StoredSystemSecrets;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -17,9 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Lets the database recognize a lifecycle decision from the server that holds the transaction. */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
-public class RowSweepAdmission {
-
-    public static final String KEY_NAME = "owner-sweep-admission";
+public class RowSweepAdmission implements WorkspacePurgeAdmission {
 
     private final JdbcTemplate jdbc;
     private final StoredSystemSecrets secrets;
@@ -29,10 +28,7 @@ public class RowSweepAdmission {
         this.secrets = secrets;
     }
 
-    /**
-     * Call after the workspace purge guards pass, during erasure replay with writers stopped, or when a person's
-     * erasure ends their personal space after it suspended the space.
-     */
+    @Override
     public void admitWorkspacePurge(long workspaceId) {
         admit(RowSweepRule.WORKSPACE_PURGE, workspaceId, null);
     }
@@ -43,7 +39,7 @@ public class RowSweepAdmission {
     }
 
     private void admit(RowSweepRule rule, long subjectId, @Nullable Long otherId) {
-        byte[] key = secrets.find(KEY_NAME)
+        byte[] key = secrets.find(RowSweepAdmissionKey.NAME)
                 .orElseThrow(
                         () -> new IllegalStateException(
                                 "Owner sweep admission key is missing. Run the database migration before starting the server."));

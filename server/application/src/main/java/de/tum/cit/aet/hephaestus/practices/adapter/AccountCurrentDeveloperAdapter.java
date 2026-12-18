@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.account;
+package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceControllerAdvice;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -98,8 +99,25 @@ class GlobalControllerAdviceHttpTest {
         mvc.perform(get("/state")).andExpect(content().string(not(containsString("internal.example"))));
     }
 
+    @Test
+    void shouldReturnTheIdentityConflictWhenAnAccountIsBeingErased() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(new RefusingController())
+                .setControllerAdvice(new WorkspaceControllerAdvice(), new GlobalControllerAdvice())
+                .build();
+
+        mvc.perform(get("/identity"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Identity unavailable"))
+                .andExpect(jsonPath("$.detail").value("This account is being erased."));
+    }
+
     @RestController
     static class RefusingController {
+        @GetMapping("/identity")
+        long identity() {
+            return new HumanAccount.Refused(HumanAccount.Refusal.OWNER_ERASED, 42L).requireAccountId();
+        }
+
         @GetMapping("/input")
         void input() {
             throw new InvalidInputException("Choose a supported item kind.");

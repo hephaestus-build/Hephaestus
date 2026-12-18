@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.account;
+package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

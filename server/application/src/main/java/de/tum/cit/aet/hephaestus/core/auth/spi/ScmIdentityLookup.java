@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.integration.scm.spi;
+package de.tum.cit.aet.hephaestus.core.auth.spi;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry.ActorProfile;
 import java.util.Collection;

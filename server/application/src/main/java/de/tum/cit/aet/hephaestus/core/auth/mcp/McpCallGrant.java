@@ -4,19 +4,21 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 
 /**
- * The grant that a workspace MCP request passed {@link McpGrantGuard} with. The guard leaves it on the request, so
+ * The grant that the guard checked for a workspace MCP request. The guard leaves it on the request, so
  * the write-scope check and the config audit trail read the grant that was checked, not one they look up again.
  *
  * @param workspaceId the workspace whose endpoint the request reached, which the grant belongs to
  * @param grantId the grant's id, which the config audit trail records as the client that made a change
- * @param writes whether the grant holds {@link McpScope#WRITE}
+ * @param writes whether the grant holds the write scope
  * @param passkeyVerifiedAt when the approving account confirmed with a passkey at consent, or null when the grant holds
  *     no passkey proof
  */
+@NamedInterface("mcp-call-grant")
 public record McpCallGrant(
         long workspaceId,
         UUID grantId,

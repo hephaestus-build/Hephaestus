@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.event.AccountDeletionRequestedEvent;
 import de.tum.cit.aet.hephaestus.core.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.core.privacy.AccountDeletion;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -36,7 +37,7 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @Service
 @WorkspaceAgnostic("Account operations are user/system-scoped, not workspace-scoped")
-public class AccountService {
+public class AccountService implements AccountDeletion {
 
     private final AccountRepository accountRepository;
     private final IdentityRepository identityRepository;
@@ -110,6 +111,7 @@ public class AccountService {
      * recent sign-in, and nothing remains to stop. Retained, lawful-basis audit data (auth_event, Art. 30) and the
      * read-only git-activity mirror (Art. 17(3)) are intentionally kept.
      */
+    @Override
     @Transactional
     public void softDelete(Long accountId) {
         // Lock before reading, so the status change and the revocation are one step to every
