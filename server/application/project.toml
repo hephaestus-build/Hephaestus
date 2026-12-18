@@ -23,6 +23,12 @@ uri = "docker://paketobuildpacks/health-checker@sha256:7ef317843d076c93682a2f0f7
 name = "BP_RESPONSE_HEADER_TIMEOUT"
 value = "60"
 
+# The chart mounts private CAs through SSL_CERT_FILE. Liberica imports them into the JVM
+# truststore without the separate helper for ca-certificates service bindings.
+[[io.buildpacks.build.env]]
+name = "BP_RUNTIME_CERT_BINDING_DISABLED"
+value = "true"
+
 # No BP_JVM_VERSION: the JVM buildpack takes the JVM line from the JAR manifest's Build-Jdk-Spec, which
 # Gradle writes from .java-version, and gate:toolchain refuses a value that restates it.
 [[io.buildpacks.build.env]]
