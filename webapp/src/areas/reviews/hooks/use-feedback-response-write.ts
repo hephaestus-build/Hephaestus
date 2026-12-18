@@ -80,23 +80,35 @@ export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackRespons
 	const pendingResponses = new Map(pending.filter((entry) => entry !== undefined));
 	const responseOf = (feedbackId: string, recorded: FeedbackResponse | undefined) =>
 		pendingResponses.get(feedbackId) ?? responseRequestOf(recorded);
-	const clear = (feedbackId: string) => {
-		clearMutation.mutate({ path: { workspaceSlug, feedbackId } });
-	};
+	const clear = async (feedbackId: string) =>
+		saved(clearMutation.mutateAsync({ path: { workspaceSlug, feedbackId } }));
 
 	return {
-		write: (feedbackId, recorded, change) => {
+		write: async (feedbackId, recorded, change) => {
 			const response = { ...responseOf(feedbackId, recorded), ...change };
 			if (isEmptyFeedbackResponse(response)) {
-				clear(feedbackId);
-				return;
+				return clear(feedbackId);
 			}
-			replaceMutation.mutate({ path: { workspaceSlug, feedbackId }, body: response });
+			return saved(
+				replaceMutation.mutateAsync({ path: { workspaceSlug, feedbackId }, body: response }),
+			);
 		},
-		clear,
+		clear: (feedbackId) => {
+			void clear(feedbackId);
+		},
 		responseOf,
 		pendingResponses,
 	};
+}
+
+/** Whether the write landed. Its mutation's `onError` already told the reader when it did not. */
+async function saved(write: Promise<unknown>): Promise<boolean> {
+	try {
+		await write;
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 async function refreshResponses(queryClient: QueryClient, workspaceSlug: string) {

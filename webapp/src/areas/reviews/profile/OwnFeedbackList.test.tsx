@@ -19,7 +19,7 @@ const answered: OwnFeedbackRef = { ...detailFeedback, response: recorded };
 
 function renderList(feedback = answered) {
 	const responses = {
-		write: vi.fn<FeedbackResponseControls["write"]>(),
+		write: vi.fn<FeedbackResponseControls["write"]>(async () => true),
 		clear: vi.fn<FeedbackResponseControls["clear"]>(),
 		responseOf: (_feedbackId: string, response: FeedbackResponse | undefined) =>
 			responseRequestOf(response),
