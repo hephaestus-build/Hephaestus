@@ -1,0 +1,166 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { ruleTester } from "../rule-tester.ts";
+import {
+	BASELINE_FILE,
+	type Baseline,
+	ownedInteraction,
+	toBaseline,
+	WEBAPP_ROOT,
+} from "./owned-interaction.ts";
+
+const filename = path.join(WEBAPP_ROOT, "src/components/example/Example.tsx");
+
+/** A case for `Example.tsx` with the baseline it is judged against. */
+function at(code: string, baseline: Baseline = {}) {
+	return { code, filename, options: [{ baseline }] };
+}
+
+ruleTester.run("owned-interaction", ownedInteraction, {
+	valid: [
+		// Names and descriptions are not state.
+		at(
+			'const a = <div aria-label="Filters" aria-labelledby={id} aria-describedby={hint} aria-hidden aria-live="polite" aria-invalid={bad} aria-disabled aria-busy aria-required />;',
+		),
+		// Landmarks, structure and live regions are not widgets.
+		...["region", "status", "group", "list", "listitem", "img", "presentation", "none"].map(
+			(role) => at(`const b = <div role="${role}" />;`),
+		),
+		at('const c = <div role={named ? "region" : undefined} />;'),
+		// A role decided at runtime is not one the rule can read.
+		at("const d = <div role={role} />;"),
+		at('const e = { role: "region", "aria-label": "Filters" };'),
+		// Other events, and reading or removing an attribute.
+		at('window.addEventListener("resize", onResize);'),
+		at('window.removeEventListener("keydown", onKeyDown);'),
+		at('el.removeAttribute("aria-expanded"); el.getAttribute("aria-selected");'),
+		at('el.setAttribute("aria-label", "Close");'),
+		// A call named `focus` that is not a method of an element.
+		at("focus();"),
+		// Forwarding a caller's handler and destructuring props own nothing.
+		at("const { onKeyDown, ...rest } = props; props.onKeyDown?.(event);"),
+		// The baseline allows exactly what the file has.
+		at("const e = <div onKeyDown={handle} />;", {
+			"src/components/example/Example.tsx": { keydown: 1 },
+		}),
+		at('ref.current?.focus(); const f = <button aria-expanded={open} role="tab" />;', {
+			"src/components/example/Example.tsx": { focus: 1, aria: 1, role: 1 },
+		}),
+		// Another file's entry does not apply here.
+		at("const g = 1;", { "src/components/other/Other.tsx": { focus: 1 } }),
+	],
+	invalid: [
+		{
+			...at("const a = <div onKeyDown={handle} onKeyUpCapture={handle} />;"),
+			errors: [
+				{ messageId: "keydown", line: 1, column: 16 },
+				{ messageId: "keydown", line: 1, column: 35 },
+			],
+		},
+		{
+			...at('window.addEventListener("keydown", onKeyDown);'),
+			errors: [{ messageId: "keydown", line: 1, column: 1 }],
+		},
+		{
+			...at("document.addEventListener(`keyup`, onKeyUp);"),
+			errors: [{ messageId: "keydown" }],
+		},
+		{
+			...at("const props = { onKeyDown(event) { mark(event); } };"),
+			errors: [{ messageId: "keydown", line: 1, column: 17 }],
+		},
+		{
+			...at('const props = { "aria-expanded": open, role: active ? "tab" : "presentation" };'),
+			errors: [
+				{ messageId: "aria", line: 1, column: 17 },
+				{ messageId: "role", line: 1, column: 40 },
+			],
+		},
+		{
+			...at("el.focus();\nref.current?.focus({ preventScroll: true });"),
+			errors: [
+				{ messageId: "focus", line: 1, column: 1 },
+				{ messageId: "focus", line: 2, column: 1 },
+			],
+		},
+		{
+			...at(
+				'const a = <button aria-expanded={open} aria-controls={id} aria-pressed aria-current="page" />;',
+			),
+			errors: [
+				{ messageId: "aria", column: 19 },
+				{ messageId: "aria", column: 40 },
+				{ messageId: "aria", column: 59 },
+				{ messageId: "aria", column: 72 },
+			],
+		},
+		{
+			...at('el.setAttribute("aria-selected", "true"); el.toggleAttribute("aria-checked");'),
+			errors: [{ messageId: "aria" }, { messageId: "aria" }],
+		},
+		{
+			...at(
+				'const a = <div role="button" />;\nconst b = <li role={active ? "option" : "listitem"} />;',
+			),
+			errors: [
+				{ messageId: "role", line: 1, column: 16 },
+				{ messageId: "role", line: 2, column: 15 },
+			],
+		},
+		{
+			// Over the allowance: the occurrences past it, in source order, are reported.
+			...at("first.focus();\nsecond.focus();\nthird.focus();", {
+				"src/components/example/Example.tsx": { focus: 2 },
+			}),
+			errors: [{ messageId: "focus", line: 3, column: 1 }],
+		},
+		{
+			// Under the allowance: the entry is lowered, so the baseline equals the code.
+			...at("only.focus();", {
+				"src/components/example/Example.tsx": { focus: 3, aria: 1 },
+			}),
+			errors: [
+				{
+					messageId: "stale",
+					data: { allowed: "3", kind: "focus", found: "1" },
+					line: 1,
+					column: 1,
+				},
+				{
+					messageId: "stale",
+					data: { allowed: "1", kind: "aria", found: "0" },
+					line: 1,
+					column: 1,
+				},
+			],
+		},
+	],
+});
+
+describe("owned-interaction baseline", () => {
+	const baseline = toBaseline(JSON.parse(readFileSync(BASELINE_FILE, "utf8")));
+
+	// A deleted or renamed file leaves an entry the rule never visits.
+	it("names only files that exist", () => {
+		const missing = Object.keys(baseline).filter(
+			(file) => !existsSync(path.join(WEBAPP_ROOT, file)),
+		);
+		expect(missing).toStrictEqual([]);
+	});
+
+	// `toBaseline` refuses a zero count, so an entry with no kind is the one empty shape left.
+	it("gives every entry a count", () => {
+		const empty = Object.entries(baseline)
+			.filter(([, counts]) => Object.keys(counts).length === 0)
+			.map(([file]) => file);
+		expect(empty).toStrictEqual([]);
+	});
+
+	it("keeps its keys sorted, so parallel shrinks rarely conflict", () => {
+		const keys = Object.keys(baseline);
+		expect(keys).toStrictEqual(keys.toSorted());
+	});
+});
