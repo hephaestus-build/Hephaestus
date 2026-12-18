@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797555625626-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN"><columnExists tableName="mentor_effect" columnName="marker"/></preConditions>
+        <dropColumn columnName="marker" tableName="mentor_effect"/>
+        <rollback><stop>Restore the verified pre-upgrade backup before running a server of the previous release: it needs the marker of every mentor effect.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

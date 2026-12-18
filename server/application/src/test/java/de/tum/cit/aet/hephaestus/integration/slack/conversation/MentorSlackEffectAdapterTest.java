@@ -96,7 +96,6 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
             Transport.SLACK, "T1", "D1", null, SlackTs.ofInstant(NOW.minus(Duration.ofDays(2))), 7L, 42L, 9L, "U1");
     private static final EffectRef REF = new EffectRef(UUID.randomUUID());
     private static final String KEY = "notice:9:42";
-    private static final String MARKER = "opaque";
     private static final Proof.Allowed ALLOWED = new Proof.Allowed(
             new EffectIntent(
                     REF,
@@ -107,8 +106,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                     ROUTE,
                     new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(7L, 42L, 0L, "U1")),
                     null,
-                    NOW.plusSeconds(120),
-                    MARKER),
+                    NOW.plusSeconds(120)),
             new RenderProjection.FixedText(EffectKind.RETENTION_NOTICE));
     private static final ProviderObservation OBSERVED =
             new ProviderObservation(REF, ROUTE.fingerprint(), "U1", Set.of("U1"), 5L, NOW);
@@ -212,7 +210,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRecoverTheNoticeByItsMarkerEvenWithoutARestoredWriteMarker() {
+    void shouldRecoverTheNoticeByItsDeliveryKeyEvenWithoutARestoredWriteMarker() {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
         when(bound.readPost(KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of("101.000001"), false));
@@ -440,7 +438,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldDeleteTheReplyThatReadbackFindsByItsMarker() {
+    void shouldDeleteTheReplyThatReadbackFindsByItsDeliveryKey() {
         var adapter = connected();
         retraction(RetractReason.QUESTION_DELETED, null);
         found(false, RECENT);
@@ -1022,11 +1020,11 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         // The runtime names the answer's key for its own check, and the same key as the original of its retract.
         boolean retract = checked == EffectKind.RETRACT;
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(checked, ROUTE, KEY, MARKER, retract ? RECENT : null)));
+                .thenReturn(Optional.of(new RestoreReadback(checked, ROUTE, KEY, retract ? RECENT : null)));
         // A retract whose original is still there runs; an answer that Slack holds ends as found.
         assertThat(adapter.check(restoreCheck(7L)))
                 .isEqualTo(retract ? new CheckResult.Absent() : new CheckResult.Found(RECENT));
-        verify(bound, never()).readPost(MARKER, 3);
+        verify(bound, times(2)).readPost(KEY, 3);
         verify(bound, never()).delete(anyString(), any());
     }
 
@@ -1120,7 +1118,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldNotProveAnEffectWhoseKeyIsBlank() {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, " ", MARKER, null)));
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, " ", null)));
 
         assertThat(adapter().check(restoreCheck(7L))).isEqualTo(new CheckResult.Unprovable("WRITE_UNCONFIRMED"));
         verify(messages, never()).getIfAvailable();
@@ -1153,7 +1151,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldThrowSoTheBarrierStaysWhileTheCredentialKeyIsMissing() {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, KEY, MARKER, null)));
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, KEY, null)));
         when(messages.getIfAvailable()).thenReturn(slack);
         when(slack.bind(ROUTE)).thenThrow(new MissingCredentialKeyException("gone"));
 
@@ -1174,7 +1172,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldNotProveAnEffectWhoseCredentialCannotBeRead() {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, KEY, MARKER, null)));
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, KEY, null)));
         when(messages.getIfAvailable()).thenReturn(slack);
         when(slack.bind(ROUTE)).thenThrow(mock(CredentialUnreadableException.class));
 
@@ -1187,7 +1185,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldLetARetractWithAReceiptRunWhenItsReadFailsForGood(String failure) {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(EffectKind.RETRACT, ROUTE, ORIGINAL_KEY, MARKER, RECENT)));
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.RETRACT, ROUTE, ORIGINAL_KEY, RECENT)));
         when(messages.getIfAvailable()).thenReturn(slack);
         if (failure.equals("credential")) {
             when(slack.bind(ROUTE)).thenThrow(mock(CredentialUnreadableException.class));
@@ -1206,7 +1204,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldEndAnEffectOrRunARetractWhoseRouteHasNoConnection(EffectKind kind, boolean runs) {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, KEY, MARKER, runs ? RECENT : null)));
+                .thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, KEY, runs ? RECENT : null)));
         when(messages.getIfAvailable()).thenReturn(slack);
         when(slack.bind(ROUTE)).thenReturn(Optional.empty());
 
@@ -1227,7 +1225,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     void shouldReadNoOtherWorkspacesSlackAndKnowNothingWithoutTheRuntime() {
         when(proof.getIfAvailable()).thenReturn(null, runtime);
         when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, KEY, MARKER, null)));
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, KEY, null)));
         var adapter = adapter();
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Unknown());
@@ -1237,8 +1235,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     private MentorSlackEffectAdapter checks(EffectKind kind, String key, @Nullable String receipt) {
         when(proof.getIfAvailable()).thenReturn(runtime);
-        when(runtime.restoreReadback(REF))
-                .thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, key, MARKER, receipt)));
+        when(runtime.restoreReadback(REF)).thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, key, receipt)));
         when(messages.getIfAvailable()).thenReturn(slack);
         when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
         return adapter();
@@ -1303,8 +1300,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                         ROUTE,
                         intent.scope(),
                         kind == EffectKind.ANSWER ? new BasisRef(REQUEST) : null,
-                        NOW.plusSeconds(secondsLeft),
-                        MARKER),
+                        NOW.plusSeconds(secondsLeft)),
                 render);
     }
 

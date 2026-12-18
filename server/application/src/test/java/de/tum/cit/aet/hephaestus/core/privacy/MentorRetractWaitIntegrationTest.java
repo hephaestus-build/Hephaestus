@@ -312,16 +312,16 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
-                    scope_consent_epoch, scope_authority, deadline, marker, delivery_generation, created_at,
+                    scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at,
                     retracts_effect_id, retract_reason)
                 SELECT ?, account_id, owner_kind, team_id, workspace_id, request_id, request_version,
                     'retract:question:' || id, 'RETRACT', audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
-                    scope_consent_epoch, scope_authority, now() + interval '1 day', ?, delivery_generation, now(), id,
+                    scope_consent_epoch, scope_authority, now() + interval '1 day', delivery_generation, now(), id,
                     'QUESTION_DELETED'
                   FROM mentor_effect WHERE id = ?
-                """, questionDeleted, "q".repeat(64), answer);
+                """, questionDeleted, answer);
         settle(questionDeleted, "REFUSED", "TOO_OLD");
 
         UUID request = erase();
@@ -661,13 +661,13 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 + " request_version, effect_key, kind, audience_transport, audience_container_id, transport,"
                 + " route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,"
                 + " route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,"
-                + " scope_consent_epoch, scope_authority, deadline, marker, delivery_generation, created_at, outcome,"
+                + " scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at, outcome,"
                 + " outcome_provider_ref, settled_at)"
                 + " SELECT '" + notice + "', account_id, owner_kind, team_id, workspace_id, NULL, NULL,"
                 + " 'notice:" + notice + "', 'RETENTION_NOTICE', audience_transport, audience_container_id, transport,"
                 + " route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,"
                 + " route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,"
-                + " scope_consent_epoch, scope_authority, deadline, '" + "n".repeat(64) + "', NULL, now(),"
+                + " scope_consent_epoch, scope_authority, deadline, NULL, now(),"
                 + " 'DELIVERED', '1700000002.000300', now() FROM mentor_effect WHERE id = '" + answer + "';"
                 + " END IF; RETURN NEW; END $$");
         owner.execute("CREATE TRIGGER " + function + " AFTER INSERT ON mentor_effect FOR EACH ROW EXECUTE FUNCTION "
@@ -725,15 +725,15 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
-                    scope_consent_epoch, scope_authority, deadline, marker, delivery_generation, created_at, outcome,
+                    scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at, outcome,
                     outcome_reason, settled_at)
                 SELECT ?, account_id, owner_kind, team_id, workspace_id, NULL, NULL, ?, 'RETENTION_NOTICE',
                     audience_transport, audience_container_id, transport, route_team_id, route_channel_id,
                     route_source_ts, route_connection_id, route_linked_account_id, route_native_asker_id,
                     route_fingerprint, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, deadline, ?, NULL, now(), ?, ?, now()
+                    scope_authority, deadline, NULL, now(), ?, ?, now()
                   FROM mentor_effect WHERE id = ?
-                """, notice, "notice:" + notice, "n".repeat(64), outcome, reason, answer);
+                """, notice, "notice:" + notice, outcome, reason, answer);
         // The answer was never sent: phase 1 withdraws it, so only the notice is retracted.
         return notice;
     }
@@ -1047,24 +1047,15 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     '1700000000.000100', 'provider-event:1', 0, 'PERSONAL', NULL, ?)
                 """, request, member, source, ws);
         UUID effect = UUID.randomUUID();
-        owner.update(
-                """
+        owner.update("""
                 INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id,
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
-                    scope_consent_epoch, scope_authority, deadline, marker, delivery_generation, created_at)
+                    scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at)
                 VALUES (?, ?, 'PERSONAL', NULL, ?, ?, 1, ?, 'ANSWER', 'SLACK', 'D1', 'SLACK', 'T1', 'D1',
-                    '1700000000.000100', 7, ?, 'U1', ?, 1, 1, 1, 'SLACK', now() + interval '1 hour', ?, 0, now())
-                """,
-                effect,
-                member,
-                ws,
-                request,
-                "request:" + request + ":terminal",
-                member,
-                "f".repeat(64),
-                "m".repeat(64));
+                    '1700000000.000100', 7, ?, 'U1', ?, 1, 1, 1, 'SLACK', now() + interval '1 hour', 0, now())
+                """, effect, member, ws, request, "request:" + request + ":terminal", member, "f".repeat(64));
         return effect;
     }
 

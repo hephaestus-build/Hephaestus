@@ -314,10 +314,10 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, effect_key, kind, audience_transport,
                     audience_container_id, transport, route_team_id, route_channel_id, route_source_ts,
                     route_connection_id, route_linked_account_id, route_native_asker_id, route_fingerprint,
-                    scope_account_generation, scope_reader_epoch, scope_consent_epoch, scope_authority, deadline, marker,
+                    scope_account_generation, scope_reader_epoch, scope_consent_epoch, scope_authority, deadline,
                     outcome, outcome_provider_ref, outcome_reason, settled_at, created_at)
                 VALUES (?, ?, 'PERSONAL', ?, ?, 'UNPROMPTED_NOTICE', 'SLACK', 'D1', 'SLACK', 'T1', 'D1',
-                    '1700000000.000100', 7, ?, 'U1', ?, 1, 1, 1, 'SLACK', ?, ?, ?, ?, ?, ?, ?)
+                    '1700000000.000100', 7, ?, 'U1', ?, 1, 1, 1, 'SLACK', ?, ?, ?, ?, ?, ?)
                 """,
                 id,
                 account,
@@ -326,7 +326,6 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
                 account,
                 "f".repeat(64),
                 Timestamp.from(createdAt.plusSeconds(3600)),
-                "m".repeat(64),
                 outcome,
                 "DELIVERED".equals(outcome) ? "1700000000.000200" : null,
                 "REFUSED".equals(outcome) ? "channel_not_found" : null,
