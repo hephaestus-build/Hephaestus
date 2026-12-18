@@ -21,11 +21,19 @@ function scrollArea({ atStart = false } = {}) {
 	return { ...createScrollAreaController(), isAtStart: () => atStart };
 }
 
-function rowOf(view: ReturnType<typeof mountLog>["view"], key: string) {
-	const row = view.part("row", key);
-	if (row === undefined) {
-		throw new Error(`The markup has no row ${key}.`);
+type View = ReturnType<typeof mountLog>["view"];
+
+function partOf(view: View, slot: "list" | "row", key?: string) {
+	const element = view.part(slot, key);
+	if (element === undefined) {
+		throw new Error(`The markup has no ${slot} ${key ?? ""}.`);
 	}
+	return element;
+}
+
+/** Puts a row 300 px down the view: jsdom lays out nothing. */
+function rowOf(view: View, key: string) {
+	const row = partOf(view, "row", key);
 	vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 300, 100, 50));
 	return row;
 }
@@ -83,6 +91,22 @@ describe("messageLog", () => {
 		}
 	});
 
+	it("places the opening view again when the list binds again", () => {
+		const { view, viewport } = mountLog();
+		try {
+			const scrolls = scrollsOf(viewport);
+			rowOf(view, "b");
+			const list = partOf(view, "list");
+			// `mount` binds the list before its rows, so these binds are the ones that see the rows.
+			view.api.bindLog(list)();
+			view.api.bindLog(list)();
+			const opening = { top: 300 - 64, behavior: "instant" };
+			expect(scrolls).toStrictEqual([opening, opening]);
+		} finally {
+			view.unmount();
+		}
+	});
+
 	it("lets go of the room through its controller", () => {
 		const controller = createMessageLogController();
 		const { view, viewport } = mountLog({ controller });
@@ -99,16 +123,25 @@ describe("messageLog", () => {
 		}
 	});
 
-	it("follows the scroll area's start as the view scrolls", () => {
-		let atStart = true;
-		const { view, viewport } = mountLog({
-			scrollArea: { ...createScrollAreaController(), isAtStart: () => atStart },
-		});
+	it("asks for the start once for the rows it has, however often the view scrolls there", () => {
+		const onStart = vi.fn();
+		const { view, viewport } = mountLog({ scrollArea: scrollArea({ atStart: true }), onStart });
 		try {
-			expect(view.state.atStart).toBe(true);
-			atStart = false;
+			for (let scroll = 0; scroll < 3; scroll += 1) {
+				viewport.dispatchEvent(new Event("scroll"));
+			}
+			expect(onStart).toHaveBeenCalledOnce();
+		} finally {
+			view.unmount();
+		}
+	});
+
+	it("does not ask for the start while the view is away from it", () => {
+		const onStart = vi.fn();
+		const { view, viewport } = mountLog({ onStart });
+		try {
 			viewport.dispatchEvent(new Event("scroll"));
-			expect(view.state.atStart).toBe(false);
+			expect(onStart).not.toHaveBeenCalled();
 		} finally {
 			view.unmount();
 		}

@@ -20,16 +20,23 @@ export interface MessageLogOptions {
 	peek: number;
 	scrollArea: ScrollAreaController;
 	controller?: MessageLogController;
+	/** Runs when the view is at the start, once for each number of rows. */
+	onStart?: () => void;
 }
 
 /** A conversation's rows inside UI SDK's scroll area, placed by `createScrollAnchor`. */
 export const messageLog = definePrimitive({
 	name: "message-log",
-	options: { peek: "number", scrollArea: "value", controller: "value" },
-	state: (_options: MessageLogOptions): ScrollAnchorState => ({ room: 0, gap: 0, atStart: false }),
+	options: { peek: "number", scrollArea: "value", controller: "value", onStart: "callback" },
+	state: (_options: MessageLogOptions): ScrollAnchorState => ({ room: 0, gap: 0 }),
 	api: (context) => {
 		const { peek, scrollArea } = context.options();
-		const anchor = createScrollAnchor(context, { slot: "row", peek, scrollArea });
+		const anchor = createScrollAnchor(context, {
+			slot: "row",
+			peek,
+			scrollArea,
+			onStart: () => context.options().onStart?.(),
+		});
 		return {
 			bindLog: anchor.bindLog,
 			endWasInView: anchor.endWasInView,
@@ -40,9 +47,6 @@ export const messageLog = definePrimitive({
 	},
 	slots: (slot) => ({
 		root: slot({}),
-		start: slot<object, { atStart: boolean }>({
-			state: ({ atStart }) => ({ atStart }),
-		}),
 		list: slot({
 			role: "log",
 			attrs: () => ({ "aria-relevant": "additions" }),

@@ -6,8 +6,7 @@ import { messageLog } from "./message-log";
 
 export const {
 	Root: MessageLogRoot,
-	Start: MessageLogStart,
 	List: MessageLogList,
 	Row: MessageLogRow,
 	Room: MessageLogRoom,
-} = createParts(messageLog, { start: "div", list: "div", row: "div", room: "div" });
+} = createParts(messageLog, { list: "div", row: "div", room: "div" });

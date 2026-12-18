@@ -20,7 +20,6 @@ import {
 	MessageScrollerContent,
 	MessageScrollerItem,
 	MessageScrollerProvider,
-	MessageScrollerStart,
 	MessageScrollerViewport,
 	useMessageScroller,
 } from "@/components/ui/message-scroller";
@@ -143,25 +142,12 @@ export interface ConversationTimelineProps {
 const JUMP_READ_LIMIT = 250;
 
 /**
- * Above the oldest loaded message: loads the older page once the view reaches the start. The
- * button serves a keyboard and a failed load. Show earlier messages stands alone on the separator's
+ * Above the oldest loaded message. The scroller loads the older page once the view reaches the start;
+ * the button serves a keyboard and a failed load. Show earlier messages stands alone on the separator's
  * line, so it is 24 px tall (WCAG 2.5.8). Retry follows a sentence, where the inline exception
  * would allow less; it takes the same size, so the recovery actions in Hephaestus read as one kind.
  */
-function EarlierMessagesControl({
-	earlier,
-	atStart,
-}: {
-	earlier: EarlierMessages;
-	atStart: boolean;
-}) {
-	const onLoad = earlier.status === "available" ? earlier.onLoad : undefined;
-	useEffect(() => {
-		if (atStart && onLoad) {
-			onLoad();
-		}
-	}, [atStart, onLoad]);
-
+function EarlierMessagesControl({ earlier }: { earlier: EarlierMessages }) {
 	switch (earlier.status) {
 		case "none": {
 			return null;
@@ -511,7 +497,15 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 	const firstDay = first !== undefined && first.kind !== "live" ? first.day : undefined;
 
 	return (
-		<MessageScrollerProvider anchorPeek={64}>
+		<MessageScrollerProvider
+			anchorPeek={64}
+			// One older page at a time: `onLoad` is there only while no read runs and more pages wait.
+			onStart={
+				state.status === "ready" && state.earlier.status === "available"
+					? state.earlier.onLoad
+					: undefined
+			}
+		>
 			<div className="flex h-full min-h-0 flex-col">
 				<MessageScroller className="flex-1">
 					<MessageScrollerViewport aria-label={label}>
@@ -519,13 +513,7 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 						<div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
 							{state.status === "error" && <TimelineError onRetry={state.onRetry} />}
 							{lead}
-							{state.status === "ready" && (
-								<MessageScrollerStart>
-									{({ atStart }) => (
-										<EarlierMessagesControl earlier={state.earlier} atStart={atStart} />
-									)}
-								</MessageScrollerStart>
-							)}
+							{state.status === "ready" && <EarlierMessagesControl earlier={state.earlier} />}
 							{state.status === "ready" && rows.length === 0 && empty}
 							{firstDay && <DayMarker date={firstDay} />}
 							<MessageScrollerContent

@@ -470,3 +470,38 @@ export const ScrollsToAMessageThatArrivesLater = meta.story({
 		await expect(Math.abs(offsetOf(row, viewport))).toBeLessThan(2);
 	},
 });
+
+function ListMountsAgain() {
+	const [shown, setShown] = useState(true);
+	return (
+		<div className="flex h-full flex-col">
+			<Button variant="outline" onClick={() => setShown(!shown)}>
+				{shown ? "Hide" : "Show"}
+			</Button>
+			<div className="min-h-0 flex-1">
+				<MessageScrollerProvider anchorPeek={PEEK}>
+					<MessageScroller>
+						<MessageScrollerViewport aria-label="Messages">
+							{shown && <Rows rows={rowsOf(30)} />}
+						</MessageScrollerViewport>
+					</MessageScroller>
+				</MessageScrollerProvider>
+			</div>
+		</div>
+	);
+}
+
+/** A list that mounts again under the same scroller binds again, and opens at the last anchor like a new one. */
+export const OpensAgainWhenTheListMountsAgain = meta.story({
+	render: () => <ListMountsAgain />,
+	play: async ({ canvas, userEvent }) => {
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		await viewHeldStill(viewport);
+		await userEvent.click(canvas.getByRole("button", { name: "Hide" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Show" }));
+		const anchor = await canvas.findByText("Message m 24");
+		await waitFor(async () => {
+			await expect(Math.round(offsetOf(anchor, viewport))).toBe(PEEK);
+		});
+	},
+});

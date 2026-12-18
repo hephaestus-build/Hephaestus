@@ -9,8 +9,6 @@ export interface ScrollAnchorState {
 	room: number;
 	/** The flex gap of the log, which the room takes back. */
 	gap: number;
-	/** Whether the view is at the start of the scroll area. */
-	atStart: boolean;
 }
 
 export interface ScrollAnchorRowProps {
@@ -27,6 +25,11 @@ export interface ScrollAnchorOptions {
 	peek: number;
 	/** The scroll area around the log: it owns the glide to the end and the start and end state. */
 	scrollArea: ScrollAreaController;
+	/**
+	 * Runs when the view is at the start, once for each number of rows, like a virtualizer's `onEnd`:
+	 * it asks again only after the rows change, so a list that fits the view does not ask in a loop.
+	 */
+	onStart?: () => void;
 }
 
 interface Row {
@@ -52,7 +55,7 @@ const isAnchor = (row: Row) => row.props.anchor === true;
  */
 export function createScrollAnchor(
 	context: Pick<PrimitiveContext<object, ScrollAnchorState, string>, "store" | "parts">,
-	{ slot, peek, scrollArea }: ScrollAnchorOptions,
+	{ slot, peek, scrollArea, onStart }: ScrollAnchorOptions,
 ) {
 	const { store } = context;
 	let viewport: HTMLElement | null = null;
@@ -65,6 +68,7 @@ export function createScrollAnchor(
 	let pendingJump: string | null = null;
 	let reference: { element: HTMLElement; top: number } | null = null;
 	let resizeFrame = 0;
+	let startCount = 0;
 	const handled = new WeakSet<Element>();
 
 	const rows = (): Row[] => elements<ScrollAnchorRowProps>(context, slot);
@@ -134,7 +138,8 @@ export function createScrollAnchor(
 
 	/**
 	 * Lets go on a scroll that moved the anchor, unless a grown view clamped the offset to its end. Our own
-	 * scrolls and the browser's scroll anchoring, which `content-visibility` rows need, leave it in place.
+	 * scrolls and the browser's scroll anchoring, which `content-visibility` rows need, leave it in place;
+	 * Safari has no scroll anchoring, so there `restore` and the hold do all the work.
 	 */
 	function releaseOnScroll() {
 		if (anchored === null || viewport === null) {
@@ -199,9 +204,13 @@ export function createScrollAnchor(
 		return true;
 	}
 
-	const readStart = () => {
-		store.set({ atStart: scrollArea.isAtStart() });
-	};
+	function reachStart() {
+		const count = rows().length;
+		if (count !== startCount && scrollArea.isAtStart()) {
+			startCount = count;
+			onStart?.();
+		}
+	}
 
 	/** The rows changed: places the opening view, a message that waited, a new anchor, or an older page. */
 	function contentChanged() {
@@ -237,7 +246,7 @@ export function createScrollAnchor(
 			}
 		}
 		remember();
-		readStart();
+		reachStart();
 	}
 
 	/**
@@ -261,7 +270,7 @@ export function createScrollAnchor(
 		} else {
 			trim();
 		}
-		readStart();
+		reachStart();
 	}
 
 	const scheduleResize = () => {
@@ -273,7 +282,7 @@ export function createScrollAnchor(
 		releaseOnScroll();
 		trim();
 		remember();
-		readStart();
+		reachStart();
 	}
 
 	return {
@@ -296,7 +305,13 @@ export function createScrollAnchor(
 				resize.disconnect();
 				viewport?.removeEventListener("scroll", scrolled);
 				cancelAnimationFrame(resizeFrame);
+				// A list bound again, after StrictMode, Activity or Suspense, opens like a new one.
 				viewport = null;
+				rowCount = 0;
+				firstRow = null;
+				placed = false;
+				anchored = null;
+				reference = null;
 			};
 		},
 		leaveAnchor,

@@ -14,13 +14,7 @@ import { type ComponentProps, createContext, type ReactNode, use, useState } fro
 import { Button } from "@/components/ui/button";
 
 import { createMessageLogController } from "./message-log";
-import {
-	MessageLogList,
-	MessageLogRoom,
-	MessageLogRoot,
-	MessageLogRow,
-	MessageLogStart,
-} from "./message-log-parts";
+import { MessageLogList, MessageLogRoom, MessageLogRoot, MessageLogRow } from "./message-log-parts";
 
 const ScrollerContext = createContext<{
 	scrollArea: ReturnType<typeof createScrollAreaController>;
@@ -37,17 +31,20 @@ function useScroller() {
 
 function MessageScrollerProvider({
 	anchorPeek = 64,
+	onStart,
 	children,
 }: {
 	/** How much of the row above an anchor stays in view when the anchor scrolls near the top. */
 	anchorPeek?: number;
+	/** Runs when the view is at the start of the list, once for each number of rows. */
+	onStart?: () => void;
 	children: ReactNode;
 }) {
 	const [scrollArea] = useState(createScrollAreaController);
 	const [log] = useState(createMessageLogController);
 	return (
 		<ScrollerContext value={{ scrollArea, log }}>
-			<MessageLogRoot peek={anchorPeek} scrollArea={scrollArea} controller={log}>
+			<MessageLogRoot peek={anchorPeek} scrollArea={scrollArea} controller={log} onStart={onStart}>
 				{children}
 			</MessageLogRoot>
 		</ScrollerContext>
@@ -133,14 +130,6 @@ function MessageScrollerItem({
 	);
 }
 
-/** Above the rows: gives its children whether the view is at the start of the list. */
-function MessageScrollerStart({
-	className,
-	...props
-}: Omit<ComponentProps<typeof MessageLogStart>, "className"> & { className?: string }) {
-	return <MessageLogStart className={cn("contents", className)} {...props} />;
-}
-
 /**
  * Takes the reader to the end. Under reduced motion it jumps and only fades (`webapp/DESIGN.md`
  * § Motion): UI SDK reads the preference, so the glide is its own.
@@ -191,7 +180,6 @@ export {
 	MessageScrollerViewport,
 	MessageScrollerContent,
 	MessageScrollerItem,
-	MessageScrollerStart,
 	MessageScrollerButton,
 	useMessageScroller,
 };
