@@ -102,6 +102,8 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
      *
      * @return 1 when the note still had an author or words, else 0
      */
+    @WorkspaceAgnostic(
+            "Blanks one shared mirror row by its ID, which the caller found and locked by its provider and the provider's ID")
     @Modifying(flushAutomatically = true)
     @Query("""
         UPDATE IssueComment c SET c.author = NULL, c.body = NULL

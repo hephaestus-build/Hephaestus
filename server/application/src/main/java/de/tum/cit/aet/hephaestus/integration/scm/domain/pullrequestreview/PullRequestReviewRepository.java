@@ -80,6 +80,8 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
      * this transaction moved to another review counts as moved. A bulk delete, as removing the entity would also
      * remove the comments that its loaded collection still holds.
      */
+    @WorkspaceAgnostic(
+            "Deletes one shared mirror row by its ID, which the caller read from a comment it locked, once no comment names it")
     @Modifying(flushAutomatically = true)
     @Query("""
         DELETE FROM PullRequestReview prr
