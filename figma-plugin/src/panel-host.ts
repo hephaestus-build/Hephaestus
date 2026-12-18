@@ -47,7 +47,8 @@ function readSelection(): { nodes: SceneNode[]; widened: boolean } {
 	);
 }
 
-function sendSelection() {
+/** Tells the panel what is selected now. The panel hears every later change through `selectionchange`. */
+export function sendSelection() {
 	const { nodes: selection } = readSelection();
 	const [only] = selection;
 	send({

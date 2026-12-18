@@ -38,8 +38,8 @@ const MUTED = "#59636E";
 const BRAND = "#315FDC";
 
 /**
- * The card on the board. A click calls `open` with the widget's node ID. The returned promise keeps the widget
- * running while the panel is open: Figma ends a widget's handler when its promise settles.
+ * The card on the board. A click calls `open` with the widget's node ID. The returned promise keeps the widget running
+ * while the panel is open: Figma ends a widget's handler when its promise settles.
  */
 export function launcherCard<E>(
 	widget: LauncherApi<E>,
