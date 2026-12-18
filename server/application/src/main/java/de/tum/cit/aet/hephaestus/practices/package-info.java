@@ -17,10 +17,8 @@
             "core::person-data",
             // Feedback is signed when it is prepared: its provenance record (EU AI Act Art. 50(2)).
             "core::provenance",
-            "operations::release",
             "core::runtime",
             "core::security",
-            "operations::settings-spi",
             "core::silent-mode",
             "core::team-redaction",
             "core::time",

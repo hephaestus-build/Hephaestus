@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.operations.productfeedback.metrics.ProductFeedbackMetrics;
+import de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;

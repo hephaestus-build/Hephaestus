@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -19,6 +20,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,6 +29,7 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
+import liquibase.change.custom.CustomChange;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -41,7 +44,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * every SQL string in the production source, whichever API runs it, and the compiled value of each query
  * annotation, its count query included. The tables of a module are the tables of its entities, its join
  * tables, and the tables without an entity that {@link TableOwners#NATIVE_TABLES} assigns. An edge that touches a
- * mentoring module has no exception. Main's earlier reads are listed one by one in {@code legacy-native-table-reads.txt}.
+ * mentoring module has no exception. Main's earlier reads are listed in {@code legacy-native-table-reads.txt}.
+ * Reads that first crossed a boundary when accounts and operations split out are in {@code split-native-table-reads.txt}.
  */
 class TableOwnershipArchTest extends HephaestusArchitectureTest {
     private static final Path SOURCES = Path.of("src/main/java");
@@ -61,12 +65,15 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
         var owners = TableOwners.byTable(modules);
         // A query annotation built from constants is whole only in the compiled class.
         Map<String, List<String>> compiled = new TreeMap<>();
+        var migrations = new HashSet<String>();
         for (var module : modules) {
-            for (JavaClass type : module.getBasePackage().stream().toList())
+            for (JavaClass type : module.getBasePackage().stream().toList()) {
+                if (isDatabaseMigration(type)) migrations.add(type.getName());
                 compiled.computeIfAbsent(type.getName().replaceAll("\\$.*", ""), outer -> new ArrayList<>())
                         .addAll(annotationSql(type));
+            }
         }
-        var reads = new ArrayList<String>();
+        var reads = new ArrayList<Read>();
         try (var paths = Files.walk(SOURCES)) {
             for (Path source :
                     paths.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -82,11 +89,55 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                         owners));
             }
         }
-        var counted = counted(reads);
-        assertThat(counted.stream().filter(read -> read.contains(" !mentoring")).toList())
+        assertThat(reads.stream().filter(Read::touchesMentoring).toList())
                 .as("Read a mentoring module's table only through its interface, and none of another from one")
                 .isEmpty();
-        LegacyBoundaryBaseline.assertMatches("legacy-native-table-reads", counted);
+        var split = new ArrayList<Read>();
+        var legacy = new ArrayList<Read>();
+        for (Read read : reads) {
+            if (migrations.contains(read.type())) continue;
+            if (read.exposedBySplit()) split.add(read);
+            else legacy.add(read);
+        }
+        LegacyBoundaryBaseline.assertMatches("split-native-table-reads", counted(split));
+        LegacyBoundaryBaseline.assertMatches("legacy-native-table-reads", counted(legacy));
+    }
+
+    /** Released Java migrations must operate on the whole schema as it stood at that point in time. */
+    private static boolean isDatabaseMigration(JavaClass type) {
+        return type.getPackageName().equals(BASE_PACKAGE + ".core.database") && type.isAssignableTo(CustomChange.class);
+    }
+
+    private record Read(String module, String type, String table, String owner) {
+        boolean touchesMentoring() {
+            return MentoringModules.touches(module, owner);
+        }
+
+        boolean exposedBySplit() {
+            return switch (module) {
+                case "accounts" -> owner.equals("core");
+                case "core" -> owner.equals("accounts") || owner.equals("operations");
+                case "operations" -> owner.equals("practices");
+                default -> false;
+            };
+        }
+
+        String key() {
+            return module + " " + type + " reads " + table + " of " + owner + (touchesMentoring() ? " !mentoring" : "");
+        }
+    }
+
+    @Test
+    void shouldKeepEarlierCrossModuleReadsSeparateWhenTheSameReaderMoves() {
+        var reads = reads(
+                "operations",
+                "Reader",
+                List.of("SELECT * FROM result JOIN item ON true JOIN result ON true"),
+                Map.of("result", "practices", "item", "integration.core"));
+        assertThat(counted(reads.stream().filter(Read::exposedBySplit).toList()))
+                .containsExactly("operations Reader reads result of practices x2");
+        assertThat(counted(reads.stream().filter(read -> !read.exposedBySplit()).toList()))
+                .containsExactly("operations Reader reads item of integration.core x1");
     }
 
     @Test
@@ -94,24 +145,24 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
         var owners =
                 Map.of("relationship", "relationship", "conversation_entry", "conversation", "result", "practices");
         String source = """
-                class Fixture {
-                    @Query(value = "SELECT * FROM relationship WHERE id IN (SELECT 1)", // an open ( in a comment
-                           nativeQuery = true)
-                    List<Long> annotated();
-                    // jdbc.update("DELETE FROM conversation_entry"): a comment runs no SQL.
-                    String escaped = \"""
-                            ends only here: \\\""" Use @Query(
-                            \""";
-                    String hint = "Use @Query(";
-                    void later() { jdbc.query("SELECT '--' AS separator, x.* FROM relationship x"); }
-                    void jdbc() { jdbc.update("DELETE FROM /* rows of a person */ " + "conversation_entry WHERE id = ?", 1); }
-                    String block = \"""
-                            SELECT 1 FROM result r, relationship x -- a comment
-                            JOIN conversation_entry e ON true
-                            \""";
-                    // Prose that names a table from relationship is no SQL.
-                }
-                """;
+            class Fixture {
+                @Query(value = "SELECT * FROM relationship WHERE id IN (SELECT 1)", // an open ( in a comment
+                       nativeQuery = true)
+                List<Long> annotated();
+                // jdbc.update("DELETE FROM conversation_entry"): a comment runs no SQL.
+                String escaped = \"""
+                        ends only here: \\\""" Use @Query(
+                        \""";
+                String hint = "Use @Query(";
+                void later() { jdbc.query("SELECT '--' AS separator, x.* FROM relationship x"); }
+                void jdbc() { jdbc.update("DELETE FROM /* rows of a person */ " + "conversation_entry WHERE id = ?", 1); }
+                String block = \"""
+                        SELECT 1 FROM result r, relationship x -- a comment
+                        JOIN conversation_entry e ON true
+                        \""";
+                // Prose that names a table from relationship is no SQL.
+            }
+            """;
         assertThat(counted(reads(
                         "practices",
                         "Fixture",
@@ -214,9 +265,9 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
     }
 
     /** Each read and how often it occurs. */
-    private static List<String> counted(List<String> reads) {
+    private static List<String> counted(List<Read> reads) {
         Map<String, Integer> counts = new TreeMap<>();
-        for (String read : reads) counts.merge(read, 1, Integer::sum);
+        for (Read read : reads) counts.merge(read.key(), 1, Integer::sum);
         return counts.entrySet().stream()
                 .map(entry -> entry.getKey() + " x" + entry.getValue())
                 .toList();
@@ -312,8 +363,8 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
     }
 
     /** The reads of other modules' tables in one source file, from its string literals and text blocks. */
-    private static List<String> reads(String module, String type, List<String> statements, Map<String, String> owners) {
-        var violations = new ArrayList<String>();
+    private static List<Read> reads(String module, String type, List<String> statements, Map<String, String> owners) {
+        var violations = new ArrayList<Read>();
         for (String sql : statements) {
             Matcher keywords = KEYWORD.matcher(sql);
             Matcher listed = LISTED_TABLE.matcher(sql);
@@ -323,9 +374,7 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                 while (more && listed.region(from, sql.length()).lookingAt()) {
                     String table = listed.group(1).toLowerCase(Locale.ROOT);
                     String owner = owners.get(table);
-                    if (owner != null && !owner.equals(module))
-                        violations.add(module + " " + type + " reads " + table + " of " + owner
-                                + (MentoringModules.touches(module, owner) ? " !mentoring" : ""));
+                    if (owner != null && !owner.equals(module)) violations.add(new Read(module, type, table, owner));
                     more = listed.group(2) != null;
                     from = listed.end();
                 }

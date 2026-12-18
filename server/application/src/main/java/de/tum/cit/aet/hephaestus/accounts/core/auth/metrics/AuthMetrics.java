@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.metrics;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.accounts.metrics.AccountsMetrics;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -87,15 +87,15 @@ public class AuthMetrics {
         this.registry = registry;
         this.loginSuccess = login(registry, LoginResult.SUCCESS);
         this.loginFailure = login(registry, LoginResult.FAILURE);
-        this.tokenRefresh = Timer.builder(CoreMetrics.AUTH_TOKEN_REFRESH)
+        this.tokenRefresh = Timer.builder(AccountsMetrics.AUTH_TOKEN_REFRESH)
                 .description("Wall-clock latency of the access-token rotation in AuthSessionService.refresh.")
                 .publishPercentileHistogram()
                 .register(registry);
-        this.revocationCheckFailed = Counter.builder(CoreMetrics.AUTH_REVOCATION_CHECK_FAILED)
+        this.revocationCheckFailed = Counter.builder(AccountsMetrics.AUTH_REVOCATION_CHECK_FAILED)
                 .description("Fail-closed revocation lookups in RevocationAwareJwtDecoder (DB unreachable → 401). "
                         + "A spike means a DB outage is mass-rejecting otherwise-valid cookie-JWTs.")
                 .register(registry);
-        this.rateLimitBackendError = Counter.builder(CoreMetrics.AUTH_RATELIMIT_BACKEND_ERROR)
+        this.rateLimitBackendError = Counter.builder(AccountsMetrics.AUTH_RATELIMIT_BACKEND_ERROR)
                 .description(
                         "Rate-limit bucket-store failures. Authentication fails open; costly operations fail closed.")
                 .register(registry);
@@ -106,14 +106,14 @@ public class AuthMetrics {
     }
 
     private static Counter login(MeterRegistry registry, LoginResult result) {
-        return Counter.builder(CoreMetrics.AUTH_LOGIN)
+        return Counter.builder(AccountsMetrics.AUTH_LOGIN)
                 .description("Interactive OAuth logins, tagged by terminal result.")
                 .tag("result", result.tag())
                 .register(registry);
     }
 
     private static Counter clientRotationGrace(MeterRegistry registry, InstalledClientKind kind) {
-        return Counter.builder(CoreMetrics.AUTH_CLIENT_ROTATION_GRACE)
+        return Counter.builder(AccountsMetrics.AUTH_CLIENT_ROTATION_GRACE)
                 .description("Installed-client refreshes answered in the rotation grace, tagged by client kind.")
                 .tag("client_kind", kind.name())
                 .register(registry);
@@ -133,7 +133,7 @@ public class AuthMetrics {
      * a fixed handful of meters.
      */
     public void recordRateLimitBlocked(String bucket) {
-        Counter.builder(CoreMetrics.AUTH_RATELIMIT_BLOCKED)
+        Counter.builder(AccountsMetrics.AUTH_RATELIMIT_BLOCKED)
                 .description("Requests rejected with HTTP 429 by the rate limiter, tagged by bucket namespace.")
                 .tag("bucket", bucket)
                 .register(registry)
@@ -154,7 +154,7 @@ public class AuthMetrics {
      * this is a fixed handful of meters.
      */
     public void recordRefreshResult(RefreshResult result) {
-        Counter.builder(CoreMetrics.AUTH_TOKEN_REFRESH_RESULT)
+        Counter.builder(AccountsMetrics.AUTH_TOKEN_REFRESH_RESULT)
                 .description("Token-refresh attempts in AuthSessionService.refresh, tagged by terminal result.")
                 .tag("result", result.tag())
                 .register(registry)
@@ -192,7 +192,7 @@ public class AuthMetrics {
      * designed — administrators are prompted; only a spike on one action is worth looking at.
      */
     public void recordStepUpDenied(String action) {
-        Counter.builder(CoreMetrics.AUTH_STEP_UP_DENIED)
+        Counter.builder(AccountsMetrics.AUTH_STEP_UP_DENIED)
                 .description("Instance-admin actions refused for want of a recent sign-in, tagged by action.")
                 .tag("action", action)
                 .register(registry)

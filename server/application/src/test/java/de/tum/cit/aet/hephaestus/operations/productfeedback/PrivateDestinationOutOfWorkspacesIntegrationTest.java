@@ -37,9 +37,9 @@ import de.tum.cit.aet.hephaestus.integration.scm.workspace.ManualRepositoryMonit
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.notification.email.CapturingMailTestConfiguration;
+import de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
-import de.tum.cit.aet.hephaestus.operations.productfeedback.metrics.ProductFeedbackMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;

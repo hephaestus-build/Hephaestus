@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import static de.tum.cit.aet.hephaestus.operations.productfeedback.metrics.ProductFeedbackMetrics.OLDEST_WAITING;
-import static de.tum.cit.aet.hephaestus.operations.productfeedback.metrics.ProductFeedbackMetrics.PROMOTIONS;
-import static de.tum.cit.aet.hephaestus.operations.productfeedback.metrics.ProductFeedbackMetrics.ROUTES;
-import static de.tum.cit.aet.hephaestus.operations.productfeedback.metrics.ProductFeedbackMetrics.STEPS;
+import static de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics.OLDEST_WAITING;
+import static de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics.PROMOTIONS;
+import static de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics.ROUTES;
+import static de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics.STEPS;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;

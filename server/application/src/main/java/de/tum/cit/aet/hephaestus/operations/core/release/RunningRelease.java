@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.core.release;
 
-import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
-import de.tum.cit.aet.hephaestus.operations.core.release.ReleaseStatusDTO.RunningReleaseDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.operations.core.release.ReleaseStatusDTO.RunningReleaseDTO;
+import de.tum.cit.aet.hephaestus.operations.metrics.OperationsMetrics;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
@@ -57,7 +57,7 @@ public class RunningRelease implements InfoContributor, MeterBinder {
 
     @Override
     public void bindTo(MeterRegistry registry) {
-        Gauge.builder(CoreMetrics.APPLICATION_BUILD_INFO, () -> 1)
+        Gauge.builder(OperationsMetrics.APPLICATION_BUILD_INFO, () -> 1)
                 .description("The release that this process runs; always 1")
                 .tag("version", identity.version())
                 .tag("channel", identity.channel().name().toLowerCase(Locale.ROOT))

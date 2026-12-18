@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.productfeedback.metrics;
+package de.tum.cit.aet.hephaestus.operations.metrics;
 
 /** The meter names of product feedback on GitHub. Every label value comes from a closed set. */
 public final class ProductFeedbackMetrics {

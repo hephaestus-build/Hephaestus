@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.mcp;
 
-import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.accounts.metrics.AccountsMetrics;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -37,7 +37,7 @@ public final class McpChallenges implements AuthenticationEntryPoint {
         this.refusals = REASONS.stream()
                 .collect(Collectors.toUnmodifiableMap(
                         reason -> reason,
-                        reason -> Counter.builder(CoreMetrics.MCP_AUTH_REFUSALS)
+                        reason -> Counter.builder(AccountsMetrics.MCP_AUTH_REFUSALS)
                                 .description("Workspace MCP requests refused with a challenge, by reason")
                                 .tag("reason", reason)
                                 .register(meterRegistry)));

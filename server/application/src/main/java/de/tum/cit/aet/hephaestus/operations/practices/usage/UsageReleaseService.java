@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.practices.usage;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.operations.metrics.OperationsMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -36,7 +36,7 @@ class UsageReleaseService {
         this.failures = outcome(meters, "failure");
         // Tells the operator when to save a copy of the released rows; it counts only after the commit, so it is a
         // prompt, not a proof that a copy is complete.
-        this.releases = Counter.builder(PracticeMetrics.USAGE_RELEASES)
+        this.releases = Counter.builder(OperationsMetrics.USAGE_RELEASES)
                 .description("Half-years of Hephaestus in numbers released and committed")
                 .register(meters);
     }
@@ -62,7 +62,7 @@ class UsageReleaseService {
     }
 
     private static Counter outcome(MeterRegistry meters, String outcome) {
-        return Counter.builder(PracticeMetrics.USAGE_RELEASE_RUNS)
+        return Counter.builder(OperationsMetrics.USAGE_RELEASE_RUNS)
                 .description("Runs of the release of Hephaestus in numbers, by outcome")
                 .tag("outcome", outcome)
                 .register(meters);

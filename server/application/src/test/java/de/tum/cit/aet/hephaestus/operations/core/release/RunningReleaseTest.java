@@ -6,8 +6,8 @@ import static de.tum.cit.aet.hephaestus.operations.core.release.ReleaseFixtures.
 import static de.tum.cit.aet.hephaestus.operations.core.release.ReleaseFixtures.running;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.operations.metrics.OperationsMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -55,12 +55,13 @@ class RunningReleaseTest {
     void shouldExportTheRunningReleaseAsOneBuildInfoSeries() {
         var registry = new SimpleMeterRegistry();
         running("1.2.3").bindTo(registry);
-        assertThat(registry.get(CoreMetrics.APPLICATION_BUILD_INFO)
+        assertThat(registry.get(OperationsMetrics.APPLICATION_BUILD_INFO)
                         .tag("version", "1.2.3")
                         .tag("channel", "release")
                         .gauge()
                         .value())
                 .isEqualTo(1);
-        assertThat(registry.find(CoreMetrics.APPLICATION_BUILD_INFO).gauges()).hasSize(1);
+        assertThat(registry.find(OperationsMetrics.APPLICATION_BUILD_INFO).gauges())
+                .hasSize(1);
     }
 }
