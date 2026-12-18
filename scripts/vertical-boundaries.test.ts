@@ -67,14 +67,13 @@ function sourcePattern(path: string) {
 		return RegExp.escape(path);
 	}
 	if (path.includes("*")) {
-		return (
-			path
-				.split("*")
-				.map((part) => RegExp.escape(part))
-				.join("[^.]*") + "\\.java"
-		);
+		const pattern = path
+			.split("*")
+			.map((part) => RegExp.escape(part))
+			.join("[^.]*");
+		return String.raw`${pattern}\.java`;
 	}
-	return RegExp.escape(path) + "\\..+\\.java";
+	return String.raw`${RegExp.escape(path)}\..+\.java`;
 }
 
 function projection(source: string) {
@@ -85,7 +84,7 @@ function projection(source: string) {
 		.map((line) => {
 			const [entry, reason = ""] = line.split(" | ", 2);
 			const [owner, path] = entry?.split(" ") ?? [];
-			assert.ok(owner && path, line);
+			assert.ok(owner !== undefined && owner !== "" && path !== undefined && path !== "", line);
 			return {
 				owner,
 				path,
@@ -139,7 +138,7 @@ void test("shared rules and changes of effective owner require a new reason", ()
 		/Explain/u,
 	);
 	assert.throws(
-		() => checkProjection(base.split("\n").reverse().join("\n"), base, files),
+		() => checkProjection(base.split("\n").toReversed().join("\n"), base, files),
 		/Explain/u,
 	);
 	checkProjection(`- agent.jobs.Run.java | Shared entry point.\n${base}`, base, files);
