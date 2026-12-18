@@ -3,8 +3,10 @@ de.tum.cit.aet.hephaestus.account.AccountPreferencesService
 de.tum.cit.aet.hephaestus.account.PersonalGoalController
 de.tum.cit.aet.hephaestus.account.PersonalGoalRepository
 de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.backfillCommitActors(java.lang.Long, java.util.List)
+de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.deleteTargetEvents(java.lang.String, long)
 de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.findWorkspaceIdsByRepositoryIds(java.util.Collection)
 de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.isReplyOnlyReview(long)
+de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.moveTargetEvents(java.lang.String, long, long)
 de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.unresolvedCommitAuthors(java.lang.Long)
 de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.correctCommitActors(long, java.util.List)
 de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.findCeiling(long)

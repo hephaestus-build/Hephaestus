@@ -591,13 +591,15 @@ public class GitLabDiscussionSyncService {
             Long scopeId) {
         int diffNotes = 0;
         int missed = 0;
+        int withheld = 0;
         Map<String, Object> rootNote = findRootDiffNote(noteNodes);
         Map<String, Object> rootPosition = rootNote != null ? (Map<String, Object>) rootNote.get("position") : null;
 
-        // Handled, not missed: an erased person's note is stored nowhere, and a discussion with no other note gets no
-        // thread. The thread's position and the review still come from the whole discussion.
+        // Handled, not missed: an erased person's new note is stored nowhere, and a discussion with no other note gets
+        // no thread. Their stored note keeps its place, so a reply to it stays a reply, as on the webhook; the writer
+        // withholds its words. The thread's position comes from the whole discussion.
         List<Map<String, Object>> storedNotes = noteNodes.stream()
-                .filter(note -> !erasedAuthorsComment(note, providerId))
+                .filter(note -> !erasedAuthorsComment(note, providerId) || isStored(note, providerId))
                 .toList();
         if (storedNotes.size() < noteNodes.size()
                 && storedNotes.stream().noneMatch(GitLabDiscussionSyncService::isComment)) {
@@ -660,7 +662,7 @@ public class GitLabDiscussionSyncService {
             }
 
             @SuppressWarnings("unchecked")
-            Long authorId = GitLabUserService.nativeId(userLookup((Map<String, Object>) noteNode.get("author")));
+            Long authorId = GitLabUserService.userId(userLookup((Map<String, Object>) noteNode.get("author")));
             User author = resolveAuthor(noteNode, providerId);
 
             var noteData = new GitLabPullRequestReviewCommentProcessor.DiffNoteData(
@@ -696,19 +698,24 @@ public class GitLabDiscussionSyncService {
             if (comment != null) {
                 diffNotes++;
                 previousComment = comment;
-            } else if (!issueCommentProcessor.erased(authorId, providerId)) {
+            } else if (issueCommentProcessor.erased(providerId, authorId)) {
                 // A note that the writer withheld for an erased author is handled, never missing.
+                withheld++;
+            } else {
                 missed++;
             }
         }
+        // The writer withheld every note after the thread was created, as an erasure committed meanwhile.
+        if (previousComment == null && missed == 0 && withheld > 0) threadProcessor.deleteIfEmpty(thread, pr);
 
         return new int[] {diffNotes, 0, missed};
     }
 
     /**
      * Only an original inline comment is a review; discussion replies stay comments. The original is the first note
-     * that Hephaestus stores, as on the webhook, where it is the note with no earlier stored note in its thread. A reply
-     * to an erased person's note, which is stored nowhere, therefore starts the review on both paths.
+     * that Hephaestus stores, as on the webhook, where it is the note with no earlier stored note in its thread. A
+     * stored note of an erased person stays the original and names nobody, so a reply to it starts no review and earns
+     * no review credit. A reply to their note that was never stored is the original on both paths.
      */
     private Map<Long, PullRequestReview> reconcileDiscussionReview(
             List<Map<String, Object>> noteNodes,
@@ -778,8 +785,6 @@ public class GitLabDiscussionSyncService {
                                 ? noteNode.get("updatedAt").toString()
                                 : null);
 
-                // Handled, not missed: an erased person's note is stored nowhere.
-                if (issueCommentProcessor.skipsSyncedNote(syncData, providerId)) continue;
                 if (issueCommentProcessor.processFromSync(syncData, pr, providerId, scopeId) != null) {
                     generalNotes++;
                 } else if (!issueCommentProcessor.isErasedAuthor(syncData, providerId)) {
@@ -815,6 +820,10 @@ public class GitLabDiscussionSyncService {
 
     private static boolean isComment(Map<String, Object> note) {
         return !Boolean.TRUE.equals(note.get("system")) && !Boolean.TRUE.equals(note.get("internal"));
+    }
+
+    private boolean isStored(Map<String, Object> note, Long providerId) {
+        return note.get("id") instanceof String globalId && reviewCommentProcessor.isStored(globalId, providerId);
     }
 
     @SuppressWarnings("unchecked")

@@ -120,9 +120,9 @@ public abstract class BaseGitLabProcessor {
     }
 
     /**
-     * Whether GitLab names an erased person as a note's author. Their new note is stored on no path, and a stored note
-     * stays as their erasure left it, as a refresh links an erased person to nothing again (#6188). The caller counts the
-     * note as handled.
+     * Whether GitLab names an erased person as a note's author. Their new note is stored on no path, as a refresh links
+     * an erased person to nothing again (#6188). Their stored note keeps no author and no words, as their erasure leaves
+     * it. The caller counts the note as handled.
      */
     public boolean skipsNoteOfErasedAuthor(@Nullable Long authorId, Long providerId) {
         return skipped(gitLabUserService.erased(providerId, authorId));
@@ -143,11 +143,12 @@ public abstract class BaseGitLabProcessor {
     }
 
     /**
-     * Logs an erased author's skipped note with its reason only: the line carries no content and no ID. A writer checks
-     * again right before it saves, as an erasure can commit after the first check (#6206).
+     * Logs an erased author's skipped note with its reason only: the line carries no content and no ID. Each sync reads
+     * the note again, so the line is DEBUG. A writer checks again right before it saves, as an erasure can commit after
+     * the first check (#6206).
      */
     public static boolean skipped(boolean erasedAuthor) {
-        if (erasedAuthor) log.info("Skipped note: reason=erasedAuthor");
+        if (erasedAuthor) log.debug("Skipped note: reason=erasedAuthor");
         return erasedAuthor;
     }
 
@@ -155,7 +156,7 @@ public abstract class BaseGitLabProcessor {
      * Whether GitLab's user ID names an erased person, without the skip log. A writer that withheld a note on its last
      * check returns null, and its caller tells the withheld note from a missing one by this: an erasure never ends.
      */
-    public boolean erased(@Nullable Long nativeId, Long providerId) {
+    public boolean erased(Long providerId, @Nullable Long nativeId) {
         return gitLabUserService.erased(providerId, nativeId);
     }
 

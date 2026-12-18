@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.NoteToWithhold;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
@@ -26,6 +28,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -419,8 +422,6 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
      */
     @Test
     void shouldWriteNothingWhenTheAuthorIsErasedBeforeTheSave() {
-        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_NATIVE_ID, PROVIDER_ID))
-                .thenReturn(Optional.empty());
         when(gitLabUserService.erased(PROVIDER_ID, 9_001L)).thenReturn(true);
 
         assertThat(processor.findOrCreateComment(
@@ -429,7 +430,65 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
                                 thread, pr, null, provider, null, null, SCOPE_ID, true, 9_001L)))
                 .isNull();
 
+        verify(commentRepository).findNoteToWithhold(NOTE_NATIVE_ID, PROVIDER_ID);
+        verify(commentRepository, never()).withhold(anyLong());
         verify(commentRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    /**
+     * A note that an earlier release stored under its editor loses its words, author and review when GitLab names an
+     * erased author, as their erasure could not find it. The editor's emptied review goes, and the row keeps its place
+     * in the thread (#6206).
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWithholdAStoredNoteWhenGitLabNamesAnErasedAuthor(boolean onAReview) {
+        when(gitLabUserService.erased(PROVIDER_ID, 9_001L)).thenReturn(true);
+        when(commentRepository.findNoteToWithhold(NOTE_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(noteToWithhold(onAReview ? 500L : null)));
+        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
+        if (onAReview) when(reviewRepository.deleteEmptyCommented(500L)).thenReturn(1);
+        var row = new PullRequestReviewComment();
+        row.setId(40L);
+        row.setPullRequest(pr);
+        when(commentRepository.findByNativeIdAndProviderId(NOTE_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(row));
+
+        assertThat(processor.findOrCreateComment(
+                        buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
+                        new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                                thread, pr, null, provider, null, null, SCOPE_ID, true, 9_001L)))
+                .isSameAs(row);
+
+        verify(commentRepository).withhold(40L);
+        verify(commentRepository, never()).save(any());
+        verify(reviewRepository, onAReview ? times(1) : never()).deleteEmptyCommented(500L);
+        verify(eventPublisher, onAReview ? times(1) : never())
+                .publishEvent(argThat((Object event) ->
+                        event instanceof ScmDomainEvent.ReviewDeleted deleted && deleted.reviewId() == 500L));
+        verify(eventPublisher)
+                .publishEvent(argThat((Object event) -> event instanceof ScmDomainEvent.ReviewCommentAuthorCorrected c
+                        && c.commentId() == 40L
+                        && c.authorId() == null));
+    }
+
+    /** Instance-wide note ids cannot make the withheld row of another merge request a note of this one. */
+    @Test
+    void shouldNotHandOverTheWithheldRowOfAnotherMergeRequest() {
+        when(gitLabUserService.erased(PROVIDER_ID, 9_001L)).thenReturn(true);
+        PullRequest other = new PullRequest();
+        other.setId(PR_ID + 1);
+        var row = new PullRequestReviewComment();
+        row.setPullRequest(other);
+        when(commentRepository.findByNativeIdAndProviderId(NOTE_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(row));
+
+        assertThat(processor.findOrCreateComment(
+                        buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
+                        new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                                thread, pr, null, provider, null, null, SCOPE_ID, true, 9_001L)))
+                .isNull();
     }
 
     /**
@@ -462,6 +521,9 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         verify(eventPublisher)
                 .publishEvent(argThat((Object event) ->
                         event instanceof ScmDomainEvent.ReviewDeleted deleted && deleted.reviewId() == 500L));
+        verify(eventPublisher)
+                .publishEvent(argThat((Object event) -> event instanceof ScmDomainEvent.ReviewCommentAuthorCorrected c
+                        && Objects.equals(c.authorId(), 300L)));
     }
 
     @Test
@@ -480,6 +542,7 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
 
         assertThat(stored.getReview()).isSameAs(authorsReview);
         verify(reviewRepository, never()).deleteEmptyCommented(anyLong());
+        verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.ReviewCommentAuthorCorrected.class));
     }
 
     // Helpers
@@ -496,6 +559,25 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         when(commentRepository.save(any(PullRequestReviewComment.class)))
                 .thenAnswer(inv -> inv.getArgument(0, PullRequestReviewComment.class));
         return stored;
+    }
+
+    private static NoteToWithhold noteToWithhold(@Nullable Long reviewId) {
+        return new NoteToWithhold() {
+            @Override
+            public long getId() {
+                return 40L;
+            }
+
+            @Override
+            public long getPullRequestId() {
+                return PR_ID;
+            }
+
+            @Override
+            public @Nullable Long getReviewId() {
+                return reviewId;
+            }
+        };
     }
 
     private static PullRequestReview review(long id) {

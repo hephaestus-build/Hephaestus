@@ -618,17 +618,24 @@ public class ActivityEventListener {
     }
 
     /**
-     * A review that the mirror removed takes its facts with it, so nobody keeps credit for a review that is gone, such as
-     * an editor's synthetic review after its note took its real author (#6206).
+     * A review that the mirror removed takes its facts with it in every workspace, so nobody keeps credit for a review
+     * that is gone, such as an editor's synthetic review after its note took its real author (#6206).
      */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onReviewDeleted(ScmDomainEvent.ReviewDeleted event) {
-        Long scopeId =
-                validScopeId("Review deleted", event.reviewId(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        activityEventService.withdrawReview(scopeId, event.reviewId());
+        activityEventService.withdrawReview(event.reviewId());
+    }
+
+    /** A comment's facts follow its corrected author in every workspace, so whom the mirror named before keeps none. */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onCommentAuthorCorrected(ScmDomainEvent.CommentAuthorCorrected event) {
+        activityEventService.reattributeComment(ActivityTargetType.ISSUE_COMMENT, event.commentId(), event.authorId());
+    }
+
+    /** {@link #onCommentAuthorCorrected} for a review comment. */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onReviewCommentAuthorCorrected(ScmDomainEvent.ReviewCommentAuthorCorrected event) {
+        activityEventService.reattributeComment(ActivityTargetType.REVIEW_COMMENT, event.commentId(), event.authorId());
     }
 
     /**

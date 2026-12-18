@@ -90,6 +90,8 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
             return null;
         }
         if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
+            reviewCommentProcessor.withholdErasedNote(
+                    attrs.id(), context.providerId(), Objects.requireNonNull(context.scopeId()));
             return null;
         }
 

@@ -216,7 +216,10 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         assertThat(handedOver().authorId()).isEqualTo(AUTHOR_NATIVE_ID);
     }
 
-    /** An erased person's new diff note is stored nowhere, and neither is its thread or merge request (#6188). */
+    /**
+     * An erased person's new diff note is stored nowhere, and neither is its thread or merge request (#6188). A stored
+     * one is withheld (#6206).
+     */
     @Test
     void shouldWriteNothingForADiffNoteOfAnErasedAuthor() {
         when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
@@ -225,7 +228,23 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                         event(EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, PARENT_AUTHOR_NATIVE_ID), context))
                 .isNull();
 
-        verifyNoInteractions(pullRequestRepository, threadProcessor, reviewCommentProcessor, reviewReconciler);
+        verify(reviewCommentProcessor).withholdErasedNote(NOTE_ID, PROVIDER_ID, SCOPE_ID);
+        verify(reviewCommentProcessor, never()).findOrCreateComment(any(), any());
+        verifyNoInteractions(pullRequestRepository, threadProcessor, reviewReconciler);
+    }
+
+    /** The writer's last check gets GitLab's author ID, also when that author resolves to nobody (#6206). */
+    @Test
+    void shouldHandTheWriterGitLabsAuthorIdWhenTheAuthorResolvesToNobody() {
+        PullRequest pullRequest = new PullRequest();
+        pullRequest.setId(101L);
+        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        threadExists();
+
+        processor.processDiffNote(event(EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context);
+
+        assertThat(handedOver().author()).isNull();
+        assertThat(handedOver().authorId()).isEqualTo(AUTHOR_NATIVE_ID);
     }
 
     private void threadExists() {

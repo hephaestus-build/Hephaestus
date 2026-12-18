@@ -106,6 +106,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             return null;
         }
         if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
+            withholdErasedNote(attrs.id(), context.providerId(), EventContext.from(context));
             return null;
         }
 
@@ -139,6 +140,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             return null;
         }
         if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
+            withholdErasedNote(attrs.id(), context.providerId(), EventContext.from(context));
             return null;
         }
 
@@ -176,14 +178,6 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             @Nullable String createdAt,
             @Nullable String updatedAt) {}
 
-    /**
-     * Whether a sync stores no note, because GitLab names an erased person as its author. The sync counts it as handled
-     * and does not call {@link #processFromSync} (#6188).
-     */
-    public boolean skipsSyncedNote(SyncNoteData data, Long providerId) {
-        return skipsNoteOfErasedAuthor(authorOf(data), providerId);
-    }
-
     @Transactional
     @Nullable
     public IssueComment processFromSync(SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId) {
@@ -198,10 +192,13 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 .findById(Objects.requireNonNull(suppliedParent.getId()))
                 .orElseThrow(() -> new IllegalStateException("The comment's reviewed work no longer exists"));
 
+        // GitLab's author ID decides, also when the author resolves to nobody, right before anything is read or
+        // changes.
+        if (skipsNoteOfErasedAuthor(authorOf(data), providerId)) {
+            withholdErasedNote(data.id(), providerId, syncContext(parent, scopeId));
+            return null;
+        }
         User author = findOrCreateUser(authorOf(data), providerId);
-        // Checked again before anything changes, as an erasure can commit after the caller's check. GitLab's author ID
-        // decides, also when the author resolves to nobody.
-        if (skipsSyncedNote(data, providerId)) return null;
 
         Optional<IssueComment> existingOpt = commentRepository.findByNativeIdAndProviderId(data.id(), providerId);
         boolean isNew = existingOpt.isEmpty();
@@ -256,22 +253,18 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
         IssueComment saved = commentRepository.save(comment);
         Long issueId = parent.getId();
+        if (!isNew && changedFields.contains("author")) {
+            eventPublisher.publishEvent(new ScmDomainEvent.CommentAuthorCorrected(
+                    saved.getId(), Objects.requireNonNull(author).getId(), syncContext(parent, scopeId)));
+        }
 
         if (isNew) {
-            EventContext eventCtx = EventContext.forSync(
-                    scopeId,
-                    Objects.requireNonNull(RepositoryRef.from(parent.getRepository())),
-                    IdentityProviderType.GITLAB,
-                    clock.instant());
+            EventContext eventCtx = syncContext(parent, scopeId);
             eventPublisher.publishEvent(
                     new ScmDomainEvent.CommentCreated(ScmEventPayload.CommentData.from(saved), issueId, eventCtx));
             log.debug("Created comment from sync: commentId={}, parentId={}", saved.getId(), issueId);
         } else if (!changedFields.isEmpty()) {
-            EventContext eventCtx = EventContext.forSync(
-                    scopeId,
-                    Objects.requireNonNull(RepositoryRef.from(parent.getRepository())),
-                    IdentityProviderType.GITLAB,
-                    clock.instant());
+            EventContext eventCtx = syncContext(parent, scopeId);
             eventPublisher.publishEvent(new ScmDomainEvent.CommentUpdated(
                     ScmEventPayload.CommentData.from(saved), issueId, changedFields, eventCtx));
             log.debug("Updated comment from sync: commentId={}, changed={}", saved.getId(), changedFields);
@@ -288,6 +281,27 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         return isErased(authorOf(data), providerId);
     }
 
+    /**
+     * Withholds a note that GitLab names an erased person as the author of. A new one is stored nowhere. A stored one
+     * keeps no author and no words, as their erasure leaves a note: an earlier release stored some notes under the
+     * person who edited them, where the erasure, which finds a person's notes by author, does not see them (#6206).
+     */
+    private void withholdErasedNote(long nativeId, Long providerId, EventContext context) {
+        commentRepository.findNoteToWithhold(nativeId, providerId).ifPresent(commentId -> {
+            commentRepository.withhold(commentId);
+            eventPublisher.publishEvent(new ScmDomainEvent.CommentAuthorCorrected(commentId, null, context));
+            log.debug("Withheld note of an erased author: commentId={}", commentId);
+        });
+    }
+
+    private EventContext syncContext(Issue parent, Long scopeId) {
+        return EventContext.forSync(
+                scopeId,
+                Objects.requireNonNull(RepositoryRef.from(parent.getRepository())),
+                IdentityProviderType.GITLAB,
+                clock.instant());
+    }
+
     private static GitLabUserLookup authorOf(SyncNoteData data) {
         return GitLabUserLookup.of(
                 data.authorGlobalId(),
@@ -301,6 +315,12 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     private @Nullable IssueComment processCommentInternal(
             NoteAttributes attrs, Issue parent, @Nullable User author, ProcessingContext context) {
         Long issueId = parent.getId();
+        // Checked again before anything is read or changes, as an erasure can commit after the first check. GitLab's
+        // author ID decides, also when the author resolves to nobody.
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
+            withholdErasedNote(attrs.id(), context.providerId(), EventContext.from(context));
+            return null;
+        }
         Optional<IssueComment> existingOpt = commentRepository.findForUpdateByNativeIdAndProviderId(
                 attrs.id(), Objects.requireNonNull(context.providerId()));
         // Note ids are instance-wide; a stored note cannot move to another issue or merge request.
@@ -311,9 +331,6 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             log.warn("Skipped note: reason=belongsToAnotherParent, noteId={}", attrs.id());
             return null;
         }
-        // Checked again before anything changes, as an erasure can commit after the first check. GitLab's author ID
-        // decides, also when the author resolves to nobody.
-        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) return null;
         boolean isNew = existingOpt.isEmpty();
         // An older hook would restore older words (sync-lifecycle.mdx).
         Instant eventUpdatedAt = attrs.updatedAt() == null ? null : parseGitLabTimestamp(attrs.updatedAt());
@@ -363,6 +380,10 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         }
 
         IssueComment saved = commentRepository.save(comment);
+        if (!isNew && changedFields.contains("author")) {
+            eventPublisher.publishEvent(new ScmDomainEvent.CommentAuthorCorrected(
+                    saved.getId(), Objects.requireNonNull(author).getId(), EventContext.from(context)));
+        }
 
         if (isNew) {
             eventPublisher.publishEvent(new ScmDomainEvent.CommentCreated(

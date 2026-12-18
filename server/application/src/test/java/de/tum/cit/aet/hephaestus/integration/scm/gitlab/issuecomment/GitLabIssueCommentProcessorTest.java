@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -25,6 +27,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestR
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
@@ -48,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatcher;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -155,6 +159,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         assertThat(saved).isNotNull();
         assertThat(saved.getAuthor()).isSameAs(author);
         verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
+        verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.CommentAuthorCorrected.class));
     }
 
     @Test
@@ -313,7 +318,52 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                         mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, PARENT_AUTHOR_NATIVE_ID)))
                 .isNull();
 
-        verifyNoInteractions(commentRepository, issueRepository, pullRequestRepository, userRepository);
+        verify(commentRepository).findNoteToWithhold(NOTE_ID, PROVIDER_ID);
+        verify(commentRepository, never()).withhold(anyLong());
+        verify(commentRepository, never()).save(any(IssueComment.class));
+        verifyNoInteractions(issueRepository, pullRequestRepository, userRepository, eventPublisher);
+    }
+
+    /**
+     * A note that an earlier release stored under its editor loses its words and author when GitLab names an erased
+     * author, as their erasure could not find it, and the editor keeps no credit for it (#6206).
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWithholdAStoredNoteWhenAWebhookNamesAnErasedAuthor(boolean mergeRequest) {
+        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+        when(commentRepository.findNoteToWithhold(NOTE_ID, PROVIDER_ID)).thenReturn(Optional.of(10L));
+
+        assertThat(process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null)))
+                .isNull();
+
+        verify(commentRepository).withhold(10L);
+        verify(commentRepository, never()).save(any(IssueComment.class));
+        verify(eventPublisher)
+                .publishEvent(argThat((Object event) -> event instanceof ScmDomainEvent.CommentAuthorCorrected corrected
+                        && corrected.commentId() == 10L
+                        && corrected.authorId() == null
+                        && Objects.equals(corrected.context().scopeId(), SCOPE_ID)));
+    }
+
+    /** The sync withholds a stored note of an erased author as the webhook does (#6206). */
+    @Test
+    void shouldWithholdAStoredNoteWhenASyncNamesAnErasedAuthor() {
+        Issue parent = syncParent();
+        var note = syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID);
+        when(gitLabUserService.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(true);
+        when(commentRepository.findNoteToWithhold(NOTE_ID, PROVIDER_ID)).thenReturn(Optional.of(10L));
+
+        assertThat(processor.processFromSync(note, parent, PROVIDER_ID, SCOPE_ID))
+                .isNull();
+
+        verify(commentRepository).withhold(10L);
+        verify(gitLabUserService, never()).findOrCreateUser(any(GitLabUserLookup.class), anyLong());
+        verify(eventPublisher)
+                .publishEvent(argThat((Object event) -> event instanceof ScmDomainEvent.CommentAuthorCorrected corrected
+                        && corrected.commentId() == 10L
+                        && corrected.authorId() == null));
     }
 
     /**
@@ -324,22 +374,20 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldWriteNothingWhenTheAuthorIsErasedBeforeTheSave(boolean mergeRequest) {
         storedParent(mergeRequest);
-        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
-                .thenReturn(Optional.empty());
         when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(false, true);
+        when(commentRepository.findNoteToWithhold(NOTE_ID, PROVIDER_ID)).thenReturn(Optional.of(10L));
 
         assertThat(process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null)))
                 .isNull();
 
+        verify(commentRepository).withhold(10L);
         verify(commentRepository, never()).save(any(IssueComment.class));
     }
 
     /** A synced note whose author resolves to nobody is still checked by GitLab's author ID (#6206). */
     @Test
     void shouldWriteNothingWhenASyncedNotesAuthorIsErasedBeforeTheSave() {
-        Issue parent = new Issue();
-        parent.setId(100L);
-        when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
+        Issue parent = syncParent();
         var note = syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID);
         when(gitLabUserService.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
                 .thenReturn(true);
@@ -358,15 +406,20 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         var appender = new ListAppender<ILoggingEvent>();
         appender.start();
         logger.addAppender(appender);
+        Level level = logger.getLevel();
+        logger.setLevel(Level.DEBUG);
         try {
             when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
 
             process(false, event(false, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, PARENT_AUTHOR_NATIVE_ID));
         } finally {
             logger.detachAppender(appender);
+            logger.setLevel(level);
         }
 
+        // DEBUG, as each sync reads the note again.
         assertThat(appender.list).singleElement().satisfies(line -> {
+            assertThat(line.getLevel()).isEqualTo(Level.DEBUG);
             assertThat(line.getFormattedMessage()).isEqualTo("Skipped note: reason=erasedAuthor");
             assertThat(line.getArgumentArray()).isNullOrEmpty();
             assertThat(line.getKeyValuePairs()).isNullOrEmpty();
@@ -413,26 +466,13 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
 
         assertThat(saved).isNotNull();
         assertThat(saved.getAuthor()).isSameAs(author);
-    }
-
-    @Test
-    void shouldSkipASyncedNoteOfAnErasedAuthor() {
-        when(gitLabUserService.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
-                .thenReturn(true, false);
-        var note = syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID);
-
-        assertThat(processor.skipsSyncedNote(note, PROVIDER_ID)).isTrue();
-        assertThat(processor.skipsSyncedNote(note, PROVIDER_ID)).isFalse();
+        verify(eventPublisher).publishEvent(argThat(correctedTo(200L)));
     }
 
     /** A note that an earlier release stored under its editor takes GitLab's author on the next sync (#6206). */
     @Test
     void shouldCorrectAStoredEditorWhenASyncNamesTheAuthor() {
-        Issue parent = new Issue();
-        parent.setId(100L);
-        parent.setProvider(Objects.requireNonNull(context.provider()));
-        parent.setRepository(Objects.requireNonNull(context.repository()));
-        when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
+        Issue parent = syncParent();
         IssueComment stored = new IssueComment();
         stored.setId(10L);
         stored.setNativeId(NOTE_ID);
@@ -451,6 +491,22 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
 
         assertThat(saved).isNotNull();
         assertThat(saved.getAuthor()).isSameAs(author);
+        verify(eventPublisher).publishEvent(argThat(correctedTo(200L)));
+    }
+
+    private Issue syncParent() {
+        Issue parent = new Issue();
+        parent.setId(100L);
+        parent.setProvider(Objects.requireNonNull(context.provider()));
+        parent.setRepository(Objects.requireNonNull(context.repository()));
+        when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
+        return parent;
+    }
+
+    private static ArgumentMatcher<Object> correctedTo(long authorId) {
+        return event -> event instanceof ScmDomainEvent.CommentAuthorCorrected corrected
+                && corrected.commentId() == 10L
+                && Objects.equals(corrected.authorId(), authorId);
     }
 
     private static GitLabIssueCommentProcessor.SyncNoteData syncNote(String authorGlobalId) {

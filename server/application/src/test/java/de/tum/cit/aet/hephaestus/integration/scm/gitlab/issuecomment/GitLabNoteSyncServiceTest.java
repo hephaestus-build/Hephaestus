@@ -166,21 +166,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.REFUSED, null);
     }
 
-    /** An erased person's note is stored nowhere and counts as handled, so the read is whole (#6206). */
-    @Test
-    void shouldStoreNoNoteOfAnErasedAuthorAndCertifyTheRead() {
-        var issue = parent();
-        scriptedResponses.add(page(true));
-        scriptedResponses.add(page(false));
-        when(issueCommentProcessor.skipsSyncedNote(any(), any())).thenReturn(true);
-
-        service.syncNotesForIssue(SCOPE_ID, repository(), 3, issue);
-
-        verify(issueCommentProcessor, never()).processFromSync(any(), any(), any(), any());
-        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.NONE, null);
-    }
-
-    /** A note that the writer withheld on its last check, as its author was erased meanwhile, is not missing. */
+    /** A note that the writer withholds, as GitLab names an erased author, counts as handled: the read is whole. */
     @Test
     void shouldCountANoteThatTheWriterWithheldForAnErasedAuthorAsHandled() {
         var issue = parent();

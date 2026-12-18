@@ -185,6 +185,12 @@ public class GitLabPullRequestReviewThreadProcessor {
                 : createThread(metadata, pr, provider, scopeId);
     }
 
+    /** Deletes a thread that holds no comment, such as one whose notes were all withheld after it was created. */
+    @Transactional
+    public void deleteIfEmpty(PullRequestReviewThread thread, PullRequest pr) {
+        threadRepository.deleteEmptyReconciled(Objects.requireNonNull(pr.getId()), List.of(thread.getId()));
+    }
+
     /**
      * Records the resolution a whole read of merge request {@code iid}'s discussions found on their stored threads,
      * unless a read begun at or after {@code requestedAt} was recorded first. An accepted read is recorded even where it

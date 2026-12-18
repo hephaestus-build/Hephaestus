@@ -181,10 +181,21 @@ public class ActivityEventService implements ActivityRecorder {
         return true;
     }
 
-    /** Withdraws this workspace's facts about a review that the mirror removed, in the caller's transaction. */
+    /** Withdraws every workspace's facts about a review that the mirror removed, in the caller's transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public int withdrawReview(long workspaceId, long reviewId) {
-        return eventRepository.deleteReviewEvents(workspaceId, reviewId);
+    public int withdrawReview(long reviewId) {
+        return eventRepository.deleteTargetEvents(ActivityTargetType.REVIEW.getValue(), reviewId);
+    }
+
+    /**
+     * Credits every workspace's facts about a comment to its corrected author, in the caller's transaction. They go when
+     * the comment names nobody, or a person whose data is being erased.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int reattributeComment(ActivityTargetType target, long commentId, @Nullable Long authorId) {
+        return authorId != null && admission.holdActor(authorId)
+                ? eventRepository.moveTargetEvents(target.getValue(), commentId, authorId)
+                : eventRepository.deleteTargetEvents(target.getValue(), commentId);
     }
 
     /** Records deletions without actor or repository context; the target may be gone. */
