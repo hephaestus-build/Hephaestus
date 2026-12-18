@@ -4,7 +4,7 @@ import type { UiButtonElement } from "@ui-sdk/web";
 
 import { isHostFrame } from "./bridge.ts";
 import { DEFAULT_SIZE, type MainMessage, type PreviewRequest } from "./messages.ts";
-import { previewOf, selectionLabel, type PreviewRow } from "./preview.ts";
+import { previewOf, selectionLabel, WHOLE_TABLE_NOTE, type PreviewRow } from "./preview.ts";
 import { createReviewFlow, newRequestKey } from "./review-flow.ts";
 import { byId, reviewRenderer, showHeaders, showSamples, type ReportShow } from "./review-view.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
@@ -291,7 +291,7 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 			}
 		}
 	}
-	fill(previewNotes, notes);
+	fill(previewNotes, result.widened === true ? [WHOLE_TABLE_NOTE, ...notes] : notes);
 }
 
 function showSelection(message: Extract<MainMessage, { type: "selection" }>) {

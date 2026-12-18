@@ -36,16 +36,37 @@ const READ: ReadonlySet<string> = new Set([
 
 /**
  * The selection that Hephaestus reads: a selected table cell stands for its whole table, which is read once and in the
- * cell's place. Figma selects a cell as a node of its own, and the capture reads a table only whole.
+ * cell's place. Figma selects a cell as a node of its own, and the capture reads a table only whole. A table whose
+ * section, frame or group is also selected is read there, not twice. `widened` says that a cell became its table.
  */
 export function withWholeTables<T extends { readonly id: string; readonly type: string }>(
 	selection: readonly T[],
-	tableOf: (cell: T) => T | undefined,
-): T[] {
-	const read = selection.map((node) =>
-		node.type === "TABLE_CELL" ? (tableOf(node) ?? node) : node,
-	);
-	return read.filter((node, index) => read.findIndex(({ id }) => id === node.id) === index);
+	parentOf: (node: T) => T | undefined,
+): { nodes: T[]; widened: boolean } {
+	const selected = new Set(selection.map(({ id }) => id));
+	const insideSelected = (node: T) => {
+		for (let parent = parentOf(node); parent !== undefined; parent = parentOf(parent)) {
+			if (selected.has(parent.id)) {
+				return true;
+			}
+		}
+		return false;
+	};
+	const nodes: T[] = [];
+	let widened = false;
+	for (const node of selection) {
+		const parent = node.type === "TABLE_CELL" ? parentOf(node) : undefined;
+		const table = parent?.type === "TABLE" ? parent : undefined;
+		widened ||= table !== undefined;
+		const read = table ?? node;
+		if (
+			!(table !== undefined && insideSelected(table)) &&
+			!nodes.some(({ id }) => id === read.id)
+		) {
+			nodes.push(read);
+		}
+	}
+	return { nodes, widened };
 }
 
 /** The January limit on elements in one version (CONTRACT § 3). */

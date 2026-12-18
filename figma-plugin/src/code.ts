@@ -36,15 +36,18 @@ function send(message: MainMessage) {
 	figma.ui.postMessage(message, { origin: "*" });
 }
 
-/** The selection that the panel reads. The typings omit a selected table cell; its `parent` is its table. */
-function readSelection(): SceneNode[] {
-	return withWholeTables(figma.currentPage.selection, (node) =>
-		node.parent?.type === "TABLE" ? node.parent : undefined,
+/**
+ * The selection that the panel reads. `SceneNode` omits a selected table cell (`TABLE_CELL`); its `parent` is its
+ * table. A page or the document is no parent that the selection can hold.
+ */
+function readSelection(): { nodes: SceneNode[]; widened: boolean } {
+	return withWholeTables(figma.currentPage.selection, ({ parent }) =>
+		parent === null || parent.type === "PAGE" || parent.type === "DOCUMENT" ? undefined : parent,
 	);
 }
 
 function sendSelection() {
-	const selection = readSelection();
+	const { nodes: selection } = readSelection();
 	const [only] = selection;
 	send({
 		type: "selection",
@@ -111,7 +114,7 @@ async function markReviewed({ node: id, ...link }: { node: string } & FeedbackLi
  * by Figma, each get their own sentence in the panel.
  */
 async function removeRelaunch() {
-	const selection = readSelection();
+	const { nodes: selection } = readSelection();
 	const [node] = selection;
 	if (selection.length !== 1 || node === undefined) {
 		send({ type: "relaunch-refused", by: "selection" });
@@ -134,7 +137,7 @@ async function removeRelaunch() {
 
 /** The relaunch button opens the panel on the latest feedback of the selected node, when this device knows the item. */
 async function openRelaunched() {
-	const selection = readSelection();
+	const { nodes: selection } = readSelection();
 	const [node] = selection;
 	if (figma.command !== RELAUNCH_COMMAND || selection.length !== 1 || node === undefined) {
 		return;
@@ -241,7 +244,7 @@ figma.ui.on("message", (value: unknown) => {
 		void markReviewed(message);
 		return;
 	}
-	const selection = readSelection();
+	const { nodes: selection, widened } = readSelection();
 	const [only] = selection;
 	// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
 	send({
@@ -254,6 +257,7 @@ figma.ui.on("message", (value: unknown) => {
 							? { root: only.id }
 							: {}),
 						...preview(selection, message),
+						...(widened ? { widened } : {}),
 					}
 				: { kind: "NOT_FIGJAM" },
 	});

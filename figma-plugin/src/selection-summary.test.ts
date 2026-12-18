@@ -88,20 +88,48 @@ await test("summarizeSelection: counts the children of a section whose contents 
 	});
 });
 
+interface Node {
+	readonly id: string;
+	readonly type: string;
+	readonly parent?: Node;
+}
+const parentOf = (node: Node) => node.parent;
+
 await test("withWholeTables: a selected cell stands for its whole table, read once and in the cell's place", () => {
-	const table = { id: "5:1", type: "TABLE" };
-	const note = { id: "5:2", type: "STICKY" };
-	const cell = (id: string) => ({ id, type: "TABLE_CELL", table });
-	const tableOf = (node: { id: string; type: string; table?: typeof table }) => node.table;
-	assert.deepStrictEqual(withWholeTables([cell("5:1;0;0")], tableOf), [table]);
+	const table: Node = { id: "5:1", type: "TABLE" };
+	const note: Node = { id: "5:2", type: "STICKY" };
+	const cell = (id: string): Node => ({ id, type: "TABLE_CELL", parent: table });
+	assert.deepStrictEqual(withWholeTables([cell("5:1;0;0")], parentOf), {
+		nodes: [table],
+		widened: true,
+	});
 	assert.deepStrictEqual(
-		withWholeTables([note, cell("5:1;0;0"), cell("5:1;1;2"), table], tableOf),
-		[note, table],
+		withWholeTables([note, cell("5:1;0;0"), cell("5:1;1;2"), table], parentOf),
+		{ nodes: [note, table], widened: true },
 	);
-	const orphan = { id: "6:1", type: "TABLE_CELL" };
+	assert.deepStrictEqual(withWholeTables([note, table], parentOf), {
+		nodes: [note, table],
+		widened: false,
+	});
+	const orphan: Node = { id: "6:1", type: "TABLE_CELL" };
 	assert.deepStrictEqual(
-		withWholeTables([orphan], tableOf),
-		[orphan],
+		withWholeTables([orphan], parentOf),
+		{ nodes: [orphan], widened: false },
 		"a cell without its table stays as it is",
 	);
+});
+
+await test("withWholeTables: a cell's table inside a selected section is read with the section, not twice", () => {
+	const section: Node = { id: "7:1", type: "SECTION" };
+	const frame: Node = { id: "7:2", type: "FRAME", parent: section };
+	const table: Node = { id: "7:3", type: "TABLE", parent: frame };
+	const cell: Node = { id: "7:3;0;0", type: "TABLE_CELL", parent: table };
+	assert.deepStrictEqual(withWholeTables([section, cell], parentOf), {
+		nodes: [section],
+		widened: true,
+	});
+	assert.deepStrictEqual(withWholeTables([cell, frame], parentOf), {
+		nodes: [frame],
+		widened: true,
+	});
 });

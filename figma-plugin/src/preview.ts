@@ -25,6 +25,9 @@ export interface Preview {
 	tooLarge: boolean;
 }
 
+/** The preview's line when a selected table cell was read as its whole table. */
+export const WHOLE_TABLE_NOTE = "You selected a table cell, so Hephaestus reads its whole table.";
+
 function count(value: number, one: string, many: string): string {
 	return value === 1 ? `1 ${one}` : `${value.toLocaleString("en")} ${many}`;
 }

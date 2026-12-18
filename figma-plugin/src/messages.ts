@@ -24,7 +24,14 @@ export type MainMessage =
 	| { type: "feedback"; link: FeedbackLink }
 	| {
 			type: "preview";
-			result: ({ kind: "DOCUMENT"; root?: string } & PreviewDocuments) | { kind: "NOT_FIGJAM" };
+			result:
+				| ({
+						kind: "DOCUMENT";
+						root?: string;
+						/** A selected table cell was read as its whole table. */
+						widened?: boolean;
+				  } & PreviewDocuments)
+				| { kind: "NOT_FIGJAM" };
 	  };
 
 export const DEFAULT_SIZE = { width: 400, height: 520 };
