@@ -343,7 +343,7 @@ public class ScmItemService implements ItemSource {
 
     private Retained occasion(ItemRef item, ItemVersion requested, UUID eventId) {
         var evidence = occasionEvidence.occasion(item, eventId);
-        // A record that names other work is corrupt: a fault that is retried, never a routine withholding.
+        // A record that names other work is corrupt: only a repair helps, and it is never a routine withholding.
         if (!evidence.describes(item)) throw otherWork();
         if (!evidence.matches(item, requested)) throw versionUnavailable();
         items.require(item);

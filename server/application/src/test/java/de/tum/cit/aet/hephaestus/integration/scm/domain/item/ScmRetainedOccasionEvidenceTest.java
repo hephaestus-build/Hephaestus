@@ -50,4 +50,31 @@ class ScmRetainedOccasionEvidenceTest extends BaseUnitTest {
                             .isEqualTo("Retained occasion evidence is unreadable: eventId=" + eventId);
                 });
     }
+
+    @Test
+    void shouldRetryAPendingRecordOfANewerSchemaThatANewerServerWrote() {
+        var newer = "{\"schema\": " + (ScmOccasionEvidence.SCHEMA + 1) + ", \"kind\": \"scm.pull_request\"}";
+
+        assertThatThrownBy(() -> evidence.complete(newer, new ItemVersion("a".repeat(40), "b".repeat(40))))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        later -> assertThat(later.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+    }
+
+    @Test
+    void shouldRetryAPinnedRecordOfANewerSchemaThatANewerServerWrote() {
+        var item = new ItemRef(7L, 11L, new ItemKind("scm.pull_request"), null, null, null);
+        var eventId = UUID.randomUUID();
+        when(events.evidence(7L, 11L, eventId))
+                .thenReturn(new ItemEventService.RetainedEvidence(
+                        "{\"schema\": " + (ScmOccasionEvidence.SCHEMA + 1) + "}",
+                        null,
+                        Instant.parse("2026-12-31T00:00:00Z"),
+                        "a".repeat(40)));
+
+        assertThatThrownBy(() -> evidence.occasion(item, eventId))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        later -> assertThat(later.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+    }
 }

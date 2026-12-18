@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -69,8 +70,10 @@ public class ScmRetainedOccasionEvidence {
         if (retained == null) return null;
         ScmOccasionEvidence evidence;
         try {
-            if (mapper.readTree(retained).has(ItemEventInput.UNRETAINED)) return retained;
-            evidence = mapper.readValue(retained, ScmOccasionEvidence.class);
+            var tree = mapper.readTree(retained);
+            if (tree.has(ItemEventInput.UNRETAINED)) return retained;
+            requireKnownSchema(tree);
+            evidence = mapper.treeToValue(tree, ScmOccasionEvidence.class);
         } catch (JacksonException | IllegalArgumentException unreadable) {
             throw new ItemCaptureException(
                     ItemCaptureCode.STORED_RECORD_INVALID, "Retained occasion evidence is unreadable", unreadable);
@@ -100,7 +103,9 @@ public class ScmRetainedOccasionEvidence {
                     "The occasion kept no record of the work: " + retained.unretained());
         ScmOccasionEvidence evidence;
         try {
-            evidence = mapper.readValue(json, ScmOccasionEvidence.class);
+            var tree = mapper.readTree(json);
+            requireKnownSchema(tree);
+            evidence = mapper.treeToValue(tree, ScmOccasionEvidence.class);
         } catch (JacksonException | IllegalArgumentException unreadable) {
             throw new ItemCaptureException(
                     ItemCaptureCode.STORED_RECORD_INVALID,
@@ -115,5 +120,16 @@ public class ScmRetainedOccasionEvidence {
                     ItemCaptureCode.STORED_RECORD_INVALID,
                     "Retained occasion evidence pins another version than its occasion: eventId=" + eventId);
         return evidence;
+    }
+
+    /**
+     * A record of a newer schema comes from a newer server, such as one replica of a rolling deploy. It is valid, and a
+     * replica of that version reads it on a later attempt, so it is a failure that another attempt can pass.
+     */
+    private static void requireKnownSchema(JsonNode tree) {
+        var schema = tree.get("schema");
+        if (schema != null && schema.isIntegralNumber() && schema.longValue() > ScmOccasionEvidence.SCHEMA)
+            throw new ItemCaptureException(
+                    ItemCaptureCode.CAPTURE_FAILED, "Retained occasion evidence has a newer schema than this server");
     }
 }
