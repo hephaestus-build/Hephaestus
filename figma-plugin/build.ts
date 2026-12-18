@@ -1,7 +1,7 @@
 // Builds the folder that the Figma desktop app imports, build/<target>/: manifest.json, code.js (the main thread) and
 // ui.html (the panel, with its script inlined, because Figma loads the panel from a string and cannot fetch a file).
 // build/<target>/widget/ holds the FigJam launcher widget: its own manifest and main thread, and the same panel.
-// The target names the one Hephaestus instance that the plugin talks to, and its manifest allows only that origin.
+// The target names the one Hephaestus instance that the plugin talks to: src/targets.ts.
 //   node build.ts [production | staging | local]
 import { Buffer } from "node:buffer";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -10,6 +10,7 @@ import path from "node:path";
 import { build } from "vite";
 
 import manifest from "./manifest.json" with { type: "json" };
+import { originOf, targetManifests } from "./src/targets.ts";
 import widgetManifest from "./widget.manifest.json" with { type: "json" };
 
 const root = import.meta.dirname;
@@ -28,44 +29,13 @@ async function serverPort(): Promise<string> {
 }
 
 const name = process.argv[2] ?? "production";
-// Figma accepts a localhost origin only as a development domain. The local server serves the /pair page only after
-// `vp run build:webapp`; the Vite dev server answers no request from the panel's `null` origin.
-async function originOf(instance: string): Promise<string> {
-	switch (instance) {
-		case "production": {
-			const [domain] = manifest.networkAccess.allowedDomains;
-			if (domain === undefined) {
-				throw new Error("The manifest allows no production origin.");
-			}
-			return domain;
-		}
-		case "staging": {
-			return "https://staging.hephaestus.build";
-		}
-		case "local": {
-			return `http://localhost:${await serverPort()}`;
-		}
-		default: {
-			throw new Error(`Build for production, staging or local, not "${instance}".`);
-		}
-	}
-}
-const origin = await originOf(name);
-const development = name === "local";
-const { reasoning } = manifest.networkAccess;
-const targetManifest = {
-	...manifest,
-	name: name === "production" ? manifest.name : `${manifest.name} (${name})`,
-	networkAccess: development
-		? { allowedDomains: ["none"], devAllowedDomains: [origin], reasoning }
-		: { allowedDomains: [origin], reasoning },
-};
-// The widget has its own ID from Figma: Figma refuses a plugin ID for a widget. It talks to the same one origin.
-const targetWidgetManifest = {
-	...widgetManifest,
-	name: targetManifest.name,
-	networkAccess: targetManifest.networkAccess,
-};
+const origin = await originOf(name, manifest, serverPort);
+const { plugin: targetManifest, widget: targetWidgetManifest } = targetManifests(
+	manifest,
+	widgetManifest,
+	name,
+	origin,
+);
 
 async function bundle(entry: string, global: string): Promise<string> {
 	const result = await build({

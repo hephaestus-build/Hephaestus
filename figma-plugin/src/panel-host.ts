@@ -155,11 +155,20 @@ async function openRelaunched() {
 	}
 }
 
+/** The run of the open panel, if any. It settles when the panel closes. */
+let openRun: Promise<void> | undefined;
+
 /**
- * Opens the Hephaestus panel for the current selection. The plugin opens it when it starts; the FigJam widget opens
- * it from a click, after it selects the section that holds the widget.
+ * Opens the Hephaestus panel for the current selection, or keeps the panel that is open. The plugin opens it when it
+ * starts; the FigJam widget opens it from a click, then selects the section that holds the widget. The widget's code
+ * keeps running between clicks, so a click while the panel is open keeps that panel: its handlers already hear the
+ * new selection. No click's promise settles while the panel is open, because Figma ends a widget when the promise of
+ * its click settles, and its docs do not say whether an earlier click's promise counts.
  */
-export function openPanel(): void {
+export async function openPanel(): Promise<void> {
+	if (openRun !== undefined) {
+		return openRun;
+	}
 	const position = panelPosition();
 	figma.showUI(__html__, {
 		...DEFAULT_SIZE,
@@ -189,9 +198,6 @@ export function openPanel(): void {
 		}
 	}
 	void restoreSize();
-	figma.on("selectionchange", sendSelection);
-	sendSelection();
-	void openRelaunched();
 
 	const sessionStore = createClientSessionStore(
 		figma.clientStorage,
@@ -208,7 +214,7 @@ export function openPanel(): void {
 		figma.ui.postMessage(reply, { origin: "*" });
 	}
 
-	figma.ui.on("message", (value: unknown) => {
+	function onMessage(value: unknown) {
 		const session = parseSessionMessage(value);
 		if (session?.type === "open-pairing") {
 			figma.openExternal(pairingLink(HEPHAESTUS_ORIGIN, session.pairingId));
@@ -256,5 +262,22 @@ export function openPanel(): void {
 					? figjamPreview(read, preview(read.nodes, message))
 					: { kind: "NOT_FIGJAM" },
 		});
+	}
+
+	figma.on("selectionchange", sendSelection);
+	figma.ui.on("message", onMessage);
+	sendSelection();
+	void openRelaunched();
+	// oxlint-disable-next-line promise/avoid-new -- Wraps Figma's close event, a callback API.
+	openRun = new Promise((resolve) => {
+		function end() {
+			figma.off("selectionchange", sendSelection);
+			figma.ui.off("message", onMessage);
+			figma.off("close", end);
+			openRun = undefined;
+			resolve();
+		}
+		figma.on("close", end);
 	});
+	return openRun;
 }

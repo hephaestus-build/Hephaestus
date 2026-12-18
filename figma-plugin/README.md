@@ -14,14 +14,15 @@ Use the Figma desktop app. The browser version of Figma cannot import a developm
 
 1. Build the folder for the Hephaestus instance that you use. The command prints the path of its manifest.
 
-   | Instance | Command | Folder |
-   |---|---|---|
-   | `https://hephaestus.build` | `vp run build:figma-plugin` | `figma-plugin/build/production/` |
-   | `https://staging.hephaestus.build` | `vp run build:figma-plugin:staging` | `figma-plugin/build/staging/` |
-   | Your local server | `vp run build:figma-plugin:local` | `figma-plugin/build/local/` |
+   | Instance                           | Command                             | Folder                           |
+   | ---------------------------------- | ----------------------------------- | -------------------------------- |
+   | `https://hephaestus.build`         | `vp run build:figma-plugin`         | `figma-plugin/build/production/` |
+   | `https://staging.hephaestus.build` | `vp run build:figma-plugin:staging` | `figma-plugin/build/staging/`    |
+   | Your local server                  | `vp run build:figma-plugin:local`   | `figma-plugin/build/local/`      |
 
    The local build connects to `http://localhost:<SERVER_PORT>`, with the port from your shell or `server/.env` (8080 by default).
    Run `vp run build:webapp` before you start the server, so that the server serves the pairing page.
+
 2. In a FigJam or Figma Design file, select **Plugins → Development → Import plugin from manifest…** and choose `manifest.json` in that folder.
    The file dialog of macOS hides folders whose names start with a dot. If your checkout is in such a folder, copy the build folder to a visible folder first.
 3. Open the plugin from **Plugins → Development**. It is called "Hephaestus", "Hephaestus (staging)" or "Hephaestus (local)".
@@ -42,6 +43,9 @@ It works only in FigJam: it opens the panel for a section, and the plugin reads 
 3. Put the card from **Widgets → Development** into a section.
    When you click the card, the section is selected and the panel opens beside it.
    If the card is not in a section, the panel opens for the current selection.
+
+Figma gives the widget its own client storage, apart from the plugin's.
+Connect once from the card too: a connection in the plugin does not carry over.
 
 ## Connect your account
 

@@ -14,7 +14,8 @@ export interface LauncherApi<E = unknown> {
 	readonly AutoLayout: unknown;
 	readonly SVG: unknown;
 	readonly Text: unknown;
-	readonly useWidgetId: () => string;
+	/** Called on the widget API too, the same rule as `h`. */
+	readonly useWidgetId: (this: LauncherApi<E>) => string;
 }
 
 interface Placed<N> {
@@ -45,9 +46,9 @@ export function launcherCard<E>(
 	mark: string,
 	open: (widgetId: string) => Promise<void>,
 ): () => E {
-	const { AutoLayout, SVG, Text, useWidgetId } = widget;
+	const { AutoLayout, SVG, Text } = widget;
 	return function LauncherCard() {
-		const widgetId = useWidgetId();
+		const widgetId = widget.useWidgetId();
 		return widget.h(
 			AutoLayout,
 			{
