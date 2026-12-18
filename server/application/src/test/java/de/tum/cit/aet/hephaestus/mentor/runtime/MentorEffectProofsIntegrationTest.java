@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
@@ -98,9 +97,6 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     private AgentActions actions;
 
     @Autowired
-    private SystemSecrets secrets;
-
-    @Autowired
     private PersonDataCopyFence copies;
 
     @Autowired
@@ -172,7 +168,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         when(basis.isCurrent(any(), any(), any(), any())).thenReturn(true);
         effects = new MentorEffects(
-                effectRows, actions, secrets, authorization, coverage, coverageRows, meters, Clock.systemUTC());
+                effectRows, actions, authorization, coverage, coverageRows, meters, Clock.systemUTC());
         var rules = new MessageKindRules(
                 authorization,
                 bases(),
@@ -240,14 +236,12 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         assertThat(proofs.restoreReadback(new EffectRef(notice))).hasValueSatisfying(read -> {
             assertThat(read.kind()).isEqualTo(EffectKind.RETENTION_NOTICE);
             assertThat(read.key()).isEqualTo(noticeKey());
-            assertThat(read.marker()).isEqualTo(row.get("marker"));
             assertThat(read.providerRef()).isNull();
             assertThat(read.route().fingerprint()).isEqualTo(row.get("route_fingerprint"));
         });
         assertThat(proofs.restoreReadback(new EffectRef(retract))).hasValueSatisfying(read -> {
             assertThat(read.kind()).isEqualTo(EffectKind.RETRACT);
             assertThat(read.key()).isEqualTo(noticeKey());
-            assertThat(read.marker()).isEqualTo(row.get("marker"));
             assertThat(read.providerRef()).isEqualTo("1700000001.000100");
             assertThat(read.route().fingerprint()).isEqualTo(row.get("route_fingerprint"));
         });
@@ -534,7 +528,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     /**
      * A notice whose write may have reached Slack ends unconfirmed and is re-armed while its question runs. An erasure
      * before the new notice runs still retracts it: the retract removes whatever the earlier notice posted under the
-     * same marker, instead of the new notice being withdrawn as unsent.
+     * same delivery key, instead of the new notice being withdrawn as unsent.
      */
     @Test
     void shouldRetractARearmedNoticeWhenAnErasureStartsBeforeItRuns() {
@@ -552,7 +546,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The re-armed notice is refused before it writes, so it proves nothing about the earlier notice's possible post.
-     * An erasure still retracts it on the same route and marker, so the post keeps its locator.
+     * An erasure still retracts it on the same route with the same delivery key.
      */
     @Test
     void shouldRetractARearmedNoticeThatWasRefusedBeforeTheErasure() {
@@ -571,7 +565,6 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         assertThat(effect(noticeKey()))
                 .containsEntry("id", rearmed)
                 .containsEntry("outcome", "REFUSED")
-                .containsEntry("marker", earlier.get("marker"))
                 .containsEntry("route_channel_id", earlier.get("route_channel_id"));
         assertThat(effect("retract:" + rearmed))
                 .containsEntry("kind", "RETRACT")

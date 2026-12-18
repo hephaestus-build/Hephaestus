@@ -374,13 +374,12 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The export holds every column of an effect but three: the account, which is the person; the route fingerprint, a
-     * digest of the route columns that it holds; and the marker, a digest of the effect key. A request's effect with
-     * every column set and settled, a refused notice with no request, and the effect of a question that the person
-     * asked a team each export as the row is stored, nulls included.
+     * The export omits the account, which is the person, and the fingerprint of the route columns it holds.
+     * A settled answer, a refused notice with no request and the effect of a question that the person asked a team
+     * each export as the row is stored, nulls included.
      */
     @Test
-    void shouldExportEveryColumnOfAnEffectButTheAccountTheMarkerAndTheRouteFingerprint() {
+    void shouldExportEveryColumnOfAnEffectButTheAccountAndTheRouteFingerprint() {
         long workspace = workspace();
         UUID team = team(workspace);
         UUID request = slackRequest(workspace, member);
@@ -401,7 +400,7 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
                 "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'"
                         + " AND table_name = 'mentor_effect'",
                 String.class));
-        stored.removeAll(List.of("account_id", "marker", "route_fingerprint"));
+        stored.removeAll(List.of("account_id", "route_fingerprint"));
 
         var records = as(() -> owners.ofJob(member), () -> store.export(store.select(scope(member)), scope(member)));
 
@@ -410,7 +409,7 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
             UUID id = UUID.fromString(record.path("id").asString());
             assertThat(Set.copyOf(record.propertyNames())).as("%s", id).containsExactlyInAnyOrderElementsOf(stored);
             Runnable bind = id.equals(asked) ? () -> owners.ofTeamJob(workspace, team) : () -> owners.ofJob(member);
-            assertThat(record).as("%s as stored", id).isEqualTo(storedWithoutThree(bind, id));
+            assertThat(record).as("%s as stored", id).isEqualTo(storedForExport(bind, id));
         }
         assertThat(records.stream().map(record -> record.path("id").asString()))
                 .containsExactlyInAnyOrder(answer.toString(), notice.toString(), asked.toString());
@@ -460,12 +459,12 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
                 "ck_mentor_effect_route_owner");
     }
 
-    /** The row as the given binding reads it, without the three columns that the export leaves out. */
-    private JsonNode storedWithoutThree(Runnable bind, UUID effect) {
+    /** The row as the given binding reads it, without the two columns that the export leaves out. */
+    private JsonNode storedForExport(Runnable bind, UUID effect) {
         return as(
                 bind,
                 () -> mapper.readTree(Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT (to_jsonb(t) - 'account_id' - 'marker' - 'route_fingerprint')::text FROM mentor_effect t"
+                        "SELECT (to_jsonb(t) - 'account_id' - 'route_fingerprint')::text FROM mentor_effect t"
                                 + " WHERE id = ?",
                         String.class,
                         effect))));
@@ -532,9 +531,9 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
-                    scope_consent_epoch, scope_authority, deadline, marker, delivery_generation, created_at)
+                    scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'D1', ?, 'T1', 'D1', '1700000000.000100', 7, ?, 'U1', ?, 1, 1,
-                    1, 'SLACK', now() + interval '1 hour', ?, ?, now())
+                    1, 'SLACK', now() + interval '1 hour', ?, now())
                 """,
                 effect,
                 who.account(),
@@ -549,7 +548,6 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
                 transport,
                 routeAccount,
                 "f".repeat(64),
-                "m".repeat(64),
                 request == null ? null : 0L);
         return effect;
     }

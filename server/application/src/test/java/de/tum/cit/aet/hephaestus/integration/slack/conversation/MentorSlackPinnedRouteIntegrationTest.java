@@ -292,8 +292,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                                 0L,
                                 new AuthorityScope.Slack(route.workspaceId(), route.connectionId(), 0L, "U1")),
                         null,
-                        Instant.now().plusSeconds(120),
-                        "marker-" + ref.effectId()),
+                        Instant.now().plusSeconds(120)),
                 // An erasure has no age limit, and this receipt is as old as the fixture's question.
                 new RenderProjection.Retract(
                         new EffectRef(UUID.randomUUID()), "original-key", "110.000001", RetractReason.ERASURE));
@@ -588,8 +587,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                                 0L,
                                 new AuthorityScope.Slack(route.workspaceId(), route.connectionId(), 0L, "U1")),
                         null,
-                        Instant.now().plusSeconds(120),
-                        "marker-" + ref.effectId()),
+                        Instant.now().plusSeconds(120)),
                 new RenderProjection.FixedText(EffectKind.RECEIPT));
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))

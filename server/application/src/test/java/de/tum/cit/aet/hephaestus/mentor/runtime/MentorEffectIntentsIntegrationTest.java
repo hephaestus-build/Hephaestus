@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
@@ -102,9 +101,6 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private AgentActions actions;
 
     @Autowired
-    private SystemSecrets secrets;
-
-    @Autowired
     private Clock clock;
 
     @Autowired
@@ -187,7 +183,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                                         : MentorAuthorization.Recheck.CURRENT);
         MentorEvidenceBasis basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
-        effects = new MentorEffects(effectRows, actions, secrets, authorization, coverage, coverageRows, meters, clock);
+        effects = new MentorEffects(effectRows, actions, authorization, coverage, coverageRows, meters, clock);
         // No personal admission is wired, so a prepare refuses the route and the question gets its fixed failure.
         var rules = new MessageKindRules(
                 authorization,
@@ -331,13 +327,11 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDeriveEachMarkerFromItsKeyUnderTheInstanceKey() {
+    void shouldStoreAnAdmittedReceiptWithoutASeparateMarker() {
         String message = message();
         ask(message);
 
-        String key = receiptKey(message);
-        assertThat(effect(key).get("marker")).isEqualTo(secrets.mac(MentorEffects.MARKER_PURPOSE, key));
-        assertThat(secrets.mac(MentorEffects.MARKER_PURPOSE, key)).hasSize(64);
+        assertThat(effect(receiptKey(message))).doesNotContainKey("marker");
     }
 
     @Test
@@ -559,13 +553,11 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         when(busy.captureSlack(any(), any(), any())).thenReturn(new MentorAuthorization.Capture.Busy());
 
         assertThat(unprompted(
-                        new MentorEffects(
-                                effectRows, actions, secrets, refusing, coverage, coverageRows, meters, clock),
+                        new MentorEffects(effectRows, actions, refusing, coverage, coverageRows, meters, clock),
                         "refused"))
                 .isEmpty();
         assertThatThrownBy(() -> unprompted(
-                        new MentorEffects(effectRows, actions, secrets, busy, coverage, coverageRows, meters, clock),
-                        "busy"))
+                        new MentorEffects(effectRows, actions, busy, coverage, coverageRows, meters, clock), "busy"))
                 .as("a busy guard fails the transaction for a retry, and is no refusal")
                 .isInstanceOf(CannotAcquireLockException.class);
         assertThat(owner.queryForObject(

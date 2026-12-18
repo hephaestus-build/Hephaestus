@@ -178,8 +178,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
                         .objectNode()
                         .put("effectId", ref.effectId().toString()),
                 new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
-        when(runtime.restoreReadback(ref))
-                .thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, postKey, "marker", receipt)));
+        when(runtime.restoreReadback(ref)).thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, postKey, receipt)));
         return action;
     }
 

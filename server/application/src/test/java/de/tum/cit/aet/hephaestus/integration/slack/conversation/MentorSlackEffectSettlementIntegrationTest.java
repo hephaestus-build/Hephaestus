@@ -113,7 +113,6 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         workspace();
         var ref = new EffectRef(UUID.randomUUID());
         String key = "test-effect:" + ref.effectId();
-        String marker = "marker-" + ref.effectId();
         var route = new Route(Transport.SLACK, "T1", "D1", null, "100.000001", WORKSPACE, 42L, 9L, "U1");
         var intent = new EffectIntent(
                 ref,
@@ -124,8 +123,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 route,
                 new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(WORKSPACE, 42L, 0L, "U1")),
                 kind == EffectKind.ANSWER ? new BasisRef(UUID.randomUUID()) : null,
-                Instant.now().plusSeconds(120),
-                marker);
+                Instant.now().plusSeconds(120));
         RenderProjection render = kind == EffectKind.ANSWER
                 ? RenderProjection.Answer.of(UUID.randomUUID(), "Add a test for the retry path.", true)
                 : new RenderProjection.FixedText(kind);
@@ -238,8 +236,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                         route,
                         new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(WORKSPACE, 42L, 0L, "U1")),
                         null,
-                        Instant.now().plusSeconds(120),
-                        "marker-" + ref.effectId()),
+                        Instant.now().plusSeconds(120)),
                 new RenderProjection.Retract(
                         new EffectRef(UUID.randomUUID()),
                         "original-key",

@@ -454,9 +454,9 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                     effect_key, kind, audience_transport, audience_container_id, transport, route_team_id,
                     route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
-                    scope_consent_epoch, scope_authority, deadline, marker, delivery_generation, created_at)
+                    scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at)
                 VALUES (?, ?, 'PERSONAL', ?, ?, ?, ?, ?, 'SLACK', 'D1', 'SLACK', 'T1', 'D1', '1700000000.000100', 7, ?,
-                    'U1', ?, 1, 1, 1, 'SLACK', now() + interval '1 hour', ?, ?, now())
+                    'U1', ?, 1, 1, 1, 'SLACK', now() + interval '1 hour', ?, now())
                 """,
                 id,
                 person,
@@ -467,7 +467,6 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                 kind,
                 person,
                 "f".repeat(64),
-                hex(id),
                 request == null ? null : 0L);
         return id;
     }
@@ -488,11 +487,6 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                 VALUES (?, ?, ?, ?, ?, ?, 'How do I split this change?', now())
                 """, id, person, place, kind, id.toString(), request);
         return id;
-    }
-
-    private static String hex(UUID id) {
-        String digits = id.toString().replace("-", "");
-        return digits + digits;
     }
 
     private PersonDataContributor store(String name) {

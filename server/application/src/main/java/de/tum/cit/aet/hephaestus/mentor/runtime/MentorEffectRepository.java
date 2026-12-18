@@ -28,7 +28,7 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
                 route_linked_account_id, route_native_asker_id, route_fingerprint, scope_account_generation,
                 scope_reader_epoch, scope_consent_epoch, scope_authority, scope_workspace_id,
                 scope_workspace_generation, scope_binding_id, scope_binding_generation, scope_native_actor_id, basis_id,
-                deadline, marker, delivery_generation, created_at)
+                deadline, delivery_generation, created_at)
             VALUES (:#{#e.id()}, :#{#e.account()}, 'PERSONAL', :#{#e.workspace()}, :#{#e.request()},
                 :#{#e.requestVersion()}, :#{#e.key()}, :#{#e.kind()}, :#{#e.audienceTransport()},
                 :#{#e.audienceConnection()}, :#{#e.audienceContainer()}, :#{#e.audienceThreadRoot()},
@@ -37,7 +37,7 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
                 :#{#e.routeNativeAsker()}, :#{#e.routeFingerprint()}, :#{#e.accountGeneration()},
                 :#{#e.readerEpoch()}, :#{#e.consentEpoch()}, :#{#e.authority()}, :#{#e.scopeWorkspace()},
                 :#{#e.scopeWorkspaceGeneration()}, :#{#e.scopeBinding()}, :#{#e.scopeBindingGeneration()},
-                :#{#e.scopeNativeActor()}, :#{#e.basis()}, :#{#e.deadline()}, :#{#e.marker()},
+                :#{#e.scopeNativeActor()}, :#{#e.basis()}, :#{#e.deadline()},
                 :#{#e.deliveryGeneration()}, clock_timestamp())
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
@@ -110,8 +110,8 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
     /**
      * A person's Slack effects that a retract may remove, under the person's binding: posted, possibly posted, or not
      * yet ended. A refused or expired effect was never posted, and a retract is not removed in turn. A notice is taken
-     * whatever its outcome: a re-arm replaces an earlier notice that may have posted under the same key, route and
-     * marker, so a replacement's refusal says nothing about that post.
+     * whatever its outcome. An earlier notice may have posted on the same route under the same delivery key.
+     * A replacement's refusal says nothing about that post.
      */
     @Query(value = """
             SELECT e.id AS id, e.workspace_id AS workspaceId, e.effect_key AS effectKey, e.kind AS kind,
@@ -153,7 +153,7 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
                 route_source_ts, route_connection_id, route_linked_account_id, route_native_asker_id,
                 route_fingerprint, scope_account_generation, scope_reader_epoch, scope_consent_epoch, scope_authority,
                 scope_workspace_id, scope_workspace_generation, scope_binding_id, scope_binding_generation,
-                scope_native_actor_id, deadline, marker, delivery_generation, retracts_effect_id, retract_reason,
+                scope_native_actor_id, deadline, delivery_generation, retracts_effect_id, retract_reason,
                 created_at)
             SELECT :#{#r.id()}, o.account_id, o.owner_kind, o.team_id, o.workspace_id, o.request_id, o.request_version,
                    :#{#r.key()},
@@ -162,7 +162,7 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
                    o.route_source_ts, o.route_connection_id, o.route_linked_account_id, o.route_native_asker_id,
                    o.route_fingerprint, o.scope_account_generation, o.scope_reader_epoch, o.scope_consent_epoch,
                    o.scope_authority, o.scope_workspace_id, o.scope_workspace_generation, o.scope_binding_id,
-                   o.scope_binding_generation, o.scope_native_actor_id, :#{#r.deadline()}, :#{#r.marker()},
+                   o.scope_binding_generation, o.scope_native_actor_id, :#{#r.deadline()},
                    o.delivery_generation, o.id, :#{#r.reason()}, clock_timestamp()
               FROM mentor_effect o
              WHERE o.id = :#{#r.original()} AND o.owner_kind = :#{#r.ownerKind()}
@@ -435,9 +435,8 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
         String getOutcome();
     }
 
-    /** A retract of {@code original}, of the original's owner kind, with its own key, marker, deadline and reason. */
-    record NewRetract(
-            UUID id, UUID original, String ownerKind, String key, String marker, Instant deadline, String reason) {}
+    /** A retract of {@code original}, of the original's owner kind, with its own key, deadline and reason. */
+    record NewRetract(UUID id, UUID original, String ownerKind, String key, Instant deadline, String reason) {}
 
     record NewEffect(
             UUID id,
@@ -471,6 +470,5 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
             @Nullable String scopeNativeActor,
             @Nullable UUID basis,
             Instant deadline,
-            String marker,
             @Nullable Long deliveryGeneration) {}
 }

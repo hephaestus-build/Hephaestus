@@ -1195,9 +1195,9 @@ final class PersonErasureAllStoresFixture {
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
-                    scope_consent_epoch, scope_authority, deadline, marker, delivery_generation, created_at)
+                    scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'ANSWER', 'APP', 'T1', 'APP', 'T1', 'T1', '1700000000.000100', 7, ?,
-                    ?, ?, 1, 1, 1, 'PERSONAL', now() + interval '1 hour', ?, 0, now())
+                    ?, ?, 1, 1, 1, 'PERSONAL', now() + interval '1 hour', 0, now())
                 """,
                 effect,
                 account,
@@ -1208,8 +1208,7 @@ final class PersonErasureAllStoresFixture {
                 "request:" + request + ":terminal",
                 account,
                 CANARY + "-asker-" + account,
-                "f".repeat(64),
-                "m".repeat(64));
+                "f".repeat(64));
         seeded.add(new SeededRow("mentor_effect", Map.of("id", effect)));
     }
 

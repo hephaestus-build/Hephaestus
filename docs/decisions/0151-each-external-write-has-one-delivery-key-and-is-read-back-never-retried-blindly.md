@@ -62,7 +62,7 @@ Option 3.
    | Transport | Marker readback | An uncertain write |
    | --- | --- | --- |
    | GitHub and GitLab | Yes. The marker is in the comment or review. | Readback decides. |
-   | Slack posts in history | Yes. The marker is in the message metadata ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md)). | Readback decides. |
+   | Slack posts in history | Yes. The delivery key is in the message metadata ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md)). | Readback decides. |
    | Slack ephemeral membership refusals | No. The server commits the reply receipt before it posts the refusal. | A replay skips the reply. |
    | Email | No | It ends `UNCERTAIN` and never runs again ([ADR 0098](0098-each-email-is-one-outbox-action-and-is-sent-at-most-once.md) decision 5). |
    | Web Push | No | It ends `UNCERTAIN` and never runs again ([ADR 0116](0116-a-push-is-one-web-push-message-from-the-instance.md) decision 2). |
@@ -96,7 +96,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 Decision 4 no longer rebuilds Slack coverage.
 In 1.0, the delivery key of a Slack answer comes only from the source key of its question.
-After a restore, a question that the recovery scan ingests again therefore gets the same key and marker.
+After a restore, a question that the recovery scan ingests again therefore gets the same delivery key.
 Readback finds the lost answer by that key, and nobody gets a second answer.
 1.0 does not batch answers, so no answer covers another question.
 A release that batches answers designs its coverage restore then.
