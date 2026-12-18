@@ -238,8 +238,8 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 new GitLabDiscussionSyncService.DiscussionRead(
                         requestedAt,
                         List.of(
-                                new GitLabDiscussionSyncService.ThreadResolution(resolved("a1"), erased),
-                                new GitLabDiscussionSyncService.ThreadResolution(resolved("a2"), other))),
+                                new GitLabDiscussionSyncService.ThreadResolution(resolved("a1"), erased, List.of()),
+                                new GitLabDiscussionSyncService.ThreadResolution(resolved("a2"), other, List.of()))),
                 SCOPE_ID);
 
         ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
@@ -319,13 +319,15 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
     }
 
-    /** An erased person's notes are stored nowhere, and the read still counts them as read (#6188). */
+    /**
+     * An erased person's notes are stored nowhere, and neither is the thread of a discussion with no other note. The read
+     * still counts them as read (#6188).
+     */
     @Test
     void shouldStoreNoNoteOfAnErasedAuthorAndRecordTheDiscussionAsReadWhole() {
         var pages = pageDrivenService();
         scriptedResponses.add(
                 discussionPage(List.of(diffDiscussion("a1", "601"), generalDiscussion("a2", "602")), false));
-        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
         when(issueCommentProcessor.skipsNoteOfErasedAuthor(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
                 .thenReturn(true);
         when(issueCommentProcessor.skipsSyncedNote(any(), eq(PROVIDER_ID))).thenReturn(true);
@@ -333,6 +335,10 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
+        verify(threadProcessor, never()).findOrCreateThread(any(), any(), any(), any());
+        ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
+        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), any(), threads.capture(), any(), any());
+        assertThat(threads.getValue()).isEmpty();
         verifyNoInteractions(reviewCommentProcessor, reviewReconciler);
         verify(issueCommentProcessor, never()).processFromSync(any(), any(), any(), any());
         verify(issueCommentProcessor, never()).findOrCreateUser(any(), any());

@@ -184,7 +184,7 @@ public class GitLabUserService {
         Optional<GitLabUserLookup> reported = GitLabRouteAdmission.reportedUser(nativeId);
         String login = reported.map(GitLabUserLookup::username).orElse(null);
         if (reported.isEmpty() || login == null) {
-            log.warn("Skipped user: reason=notReportedByGitLab, userId={}", nativeId);
+            log.warn("Skipped user: reason=notReportedByGitLab");
             return null;
         }
         return upsertLookup(reported.get(), providerId);

@@ -142,7 +142,11 @@ public abstract class BaseGitLabProcessor {
         return stored == null || !Objects.equals(author.getId(), stored.getId());
     }
 
-    private static boolean skipped(boolean erasedAuthor) {
+    /**
+     * Logs an erased author's skipped note with its reason only: the line carries no content and no ID. A writer checks
+     * again right before it saves, as an erasure can commit after the first check (#6206).
+     */
+    public static boolean skipped(boolean erasedAuthor) {
         if (erasedAuthor) log.info("Skipped note: reason=erasedAuthor");
         return erasedAuthor;
     }

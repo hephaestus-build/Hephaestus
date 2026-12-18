@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
@@ -48,6 +49,7 @@ public class GitLabPullRequestReviewCommentProcessor {
     private final PullRequestRepository pullRequestRepository;
     private final PullRequestReviewRepository reviewRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final GitLabUserService gitLabUserService;
 
     private final Clock clock;
 
@@ -56,12 +58,14 @@ public class GitLabPullRequestReviewCommentProcessor {
             PullRequestRepository pullRequestRepository,
             PullRequestReviewRepository reviewRepository,
             ApplicationEventPublisher eventPublisher,
+            GitLabUserService gitLabUserService,
             Clock clock) {
         this.clock = clock;
         this.commentRepository = commentRepository;
         this.pullRequestRepository = pullRequestRepository;
         this.reviewRepository = reviewRepository;
         this.eventPublisher = eventPublisher;
+        this.gitLabUserService = gitLabUserService;
     }
 
     /**
@@ -130,6 +134,10 @@ public class GitLabPullRequestReviewCommentProcessor {
             log.warn("Skipped diff note: reason=belongsToAnotherMergeRequest, nativeId={}", nativeId);
             return null;
         }
+        // Checked again before anything changes, as an erasure can commit after the caller's check.
+        User author = context.author();
+        if (author != null && BaseGitLabProcessor.skipped(gitLabUserService.erased(providerId, author.getNativeId())))
+            return null;
         CommentContext managed = managedContext(context);
         return existing.map(comment -> updateComment(comment, data, managed))
                 .orElseGet(() -> createComment(nativeId, data, managed));
@@ -176,9 +184,21 @@ public class GitLabPullRequestReviewCommentProcessor {
             changedFields.add("body");
         }
         User author = context.author();
+        PullRequestReview previousReview = null;
         if (author != null && BaseGitLabProcessor.replacesAuthor(author, existing.getAuthor())) {
             existing.setAuthor(author);
             changedFields.add("author");
+            // A review by someone who did not write the note would misattribute it: the note moves to its author's
+            // review, or to none for a reply. Only the comment's side is set, as the review's comments remove orphans.
+            PullRequestReview review = context.review();
+            previousReview = existing.getReview();
+            if (!sameReview(previousReview, review)) {
+                if (review != null) review.addComment(existing);
+                else existing.setReview(null);
+                changedFields.add("review");
+            } else {
+                previousReview = null;
+            }
         }
         // Reconcile thread: move comment to the authoritative sync-created thread
         // if it was originally created by a webhook with a different thread
@@ -203,6 +223,11 @@ public class GitLabPullRequestReviewCommentProcessor {
         }
         PullRequestReviewComment saved = commentRepository.save(existing);
         log.debug("Updated diff note: nativeId={}", saved.getNativeId());
+        // An earlier release could store an editor's synthetic COMMENTED review for this note; with no note left, it
+        // names a review that the editor never wrote.
+        if (previousReview != null
+                && reviewRepository.deleteEmptyCommented(Objects.requireNonNull(previousReview.getId())) > 0)
+            log.debug("Deleted empty COMMENTED review: reviewId={}", previousReview.getId());
 
         eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentEdited(
                 ScmEventPayload.ReviewCommentData.from(saved),
@@ -282,6 +307,10 @@ public class GitLabPullRequestReviewCommentProcessor {
                 createSyncContext(context.pr(), Objects.requireNonNull(context.scopeId()))));
 
         return saved;
+    }
+
+    private static boolean sameReview(@Nullable PullRequestReview stored, @Nullable PullRequestReview review) {
+        return stored == null ? review == null : review != null && Objects.equals(stored.getId(), review.getId());
     }
 
     private EventContext createSyncContext(PullRequest pr, Long scopeId) {

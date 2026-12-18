@@ -174,7 +174,12 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 new GitLabPullRequestReviewThreadProcessor(
                         reviewThreads, pullRequests, publisher, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
                 new GitLabPullRequestReviewCommentProcessor(
-                        reviewComments, pullRequests, reviews, publisher, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
+                        reviewComments,
+                        pullRequests,
+                        reviews,
+                        publisher,
+                        userService,
+                        Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
                 reviewComments,
                 new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class)));
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
@@ -200,6 +205,88 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         Integer.class,
                         prId))
                 .isEqualTo(1);
+    }
+
+    /**
+     * A diff note that an earlier release stored under its editor leaves the editor's synthetic review when a sync names
+     * its author, and the review goes once it holds no note (#6206).
+     */
+    @Test
+    void shouldDeleteTheEditorsEmptyReviewWhenItsNoteTakesItsAuthor() {
+        fixture(IdentityProviderType.GITLAB);
+        long prId = issue("PULL_REQUEST", 1, null);
+        long editorId = author(3, "editor");
+        var publisher = mock(ApplicationEventPublisher.class);
+        var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+        var threads = new GitLabPullRequestReviewThreadProcessor(reviewThreads, pullRequests, publisher, clock);
+        var comments = new GitLabPullRequestReviewCommentProcessor(
+                reviewComments, pullRequests, reviews, publisher, mock(GitLabUserService.class), clock);
+        var reconciler =
+                new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class));
+        var discussion = "gid://gitlab/Discussion/abcdef1234567890";
+        var thread = new GitLabPullRequestReviewThreadProcessor.ThreadData(
+                discussion, null, null, "file.java", 1, null, null, null, null, null, at, null);
+        var note = new GitLabPullRequestReviewCommentProcessor.DiffNoteData(
+                "gid://gitlab/DiffNote/40",
+                "Review comment",
+                "https://example.com/note",
+                "file.java",
+                1,
+                null,
+                "file.java",
+                "file.java",
+                null,
+                null,
+                null,
+                at,
+                at);
+        var write = new TransactionTemplate(transactions);
+        write.executeWithoutResult(status -> {
+            var pr = pullRequests.findById(prId).orElseThrow();
+            var provider = Objects.requireNonNull(pr.getProvider());
+            var editor = users.findById(editorId).orElseThrow();
+            var editorsReview = reconciler.findOrCreateCommentedReview(pr, editor, discussion, at, provider, null);
+            assertThat(editorsReview).isNotNull();
+            assertThat(comments.findOrCreateComment(
+                            note,
+                            new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                                    Objects.requireNonNull(
+                                            threads.findOrCreateThread(thread, pr, provider, workspaceId)),
+                                    pr,
+                                    editor,
+                                    provider,
+                                    null,
+                                    editorsReview,
+                                    workspaceId,
+                                    false)))
+                    .isNotNull();
+        });
+
+        write.executeWithoutResult(status -> {
+            var pr = pullRequests.findById(prId).orElseThrow();
+            var provider = Objects.requireNonNull(pr.getProvider());
+            assertThat(comments.findOrCreateComment(
+                            note,
+                            new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                                    Objects.requireNonNull(
+                                            threads.findOrCreateThread(thread, pr, provider, workspaceId)),
+                                    pr,
+                                    users.findById(authorId).orElseThrow(),
+                                    provider,
+                                    null,
+                                    null,
+                                    workspaceId,
+                                    true)))
+                    .isNotNull();
+        });
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT author_id, review_id FROM pull_request_review_comment WHERE pull_request_id=?", prId))
+                .containsEntry("author_id", authorId)
+                .containsEntry("review_id", null);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM pull_request_review WHERE pull_request_id=?", Integer.class, prId))
+                .isZero();
     }
 
     private GitLabNoteEventDTO note(long id, Instant createdAt) {
@@ -450,6 +537,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         pullRequests,
                         reviews,
                         ignoredEvents,
+                        mock(GitLabUserService.class),
                         Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
                 userLookup,
                 new GitLabReviewReconciler(

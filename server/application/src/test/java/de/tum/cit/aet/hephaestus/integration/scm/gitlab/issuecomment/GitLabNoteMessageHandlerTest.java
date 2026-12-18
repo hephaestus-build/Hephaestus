@@ -351,6 +351,16 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                             GitLabCommentReplySink.address(334047L, "abc123def456")));
         }
 
+        /** An erased person's note is stored nowhere, so their command asks for nothing (#6206). */
+        @Test
+        void shouldNotAskWhenAnErasedPersonSendsTheCommand() throws IOException {
+            when(userService.erased(1L, 90001L)).thenReturn(true);
+
+            handler.onMessage(mockMessage(createMergeRequestNote("/hephaestus review")));
+
+            verify(eventPublisher, never()).publishEvent(any(BotCommandReceivedEvent.class));
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"/hephaestus review please check the tests", "/hephaestus help", "/hephaestus"})
         void shouldNotAskWhenTheNoteSaysAnythingElse(String body) throws IOException {

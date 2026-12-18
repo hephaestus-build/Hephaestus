@@ -9,6 +9,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
@@ -22,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestR
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookUser;
@@ -45,6 +49,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 
 /** The envelope {@code user} of a note webhook is who acted; the note and its parent each name their own author. */
@@ -309,6 +314,103 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 .isNull();
 
         verifyNoInteractions(commentRepository, issueRepository, pullRequestRepository, userRepository);
+    }
+
+    /** An erasure that commits after the first check still stops the write: the processor checks again (#6206). */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWriteNothingWhenTheAuthorIsErasedBeforeTheSave(boolean mergeRequest) {
+        storedParent(mergeRequest);
+        when(userRepository.findByNativeIdAndProviderId(AUTHOR_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(user(200L, AUTHOR_NATIVE_ID)));
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.empty());
+        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(false, true);
+
+        assertThat(process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null)))
+                .isNull();
+
+        verify(commentRepository, never()).save(any(IssueComment.class));
+    }
+
+    @Test
+    void shouldWriteNothingWhenASyncedNotesAuthorIsErasedBeforeTheSave() {
+        Issue parent = new Issue();
+        parent.setId(100L);
+        when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
+        when(gitLabUserService.findOrCreateUser(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(user(200L, AUTHOR_NATIVE_ID));
+        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+
+        assertThat(processor.processFromSync(
+                        syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID), parent, PROVIDER_ID, SCOPE_ID))
+                .isNull();
+
+        verifyNoInteractions(commentRepository);
+    }
+
+    /** The skip names its reason only: no note, user or provider ID (#6206). */
+    @Test
+    void shouldLogTheSkipWithItsReasonOnly() {
+        var logger = (Logger) LoggerFactory.getLogger(BaseGitLabProcessor.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+
+            process(false, event(false, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, PARENT_AUTHOR_NATIVE_ID));
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).singleElement().satisfies(line -> {
+            assertThat(line.getFormattedMessage()).isEqualTo("Skipped note: reason=erasedAuthor");
+            assertThat(line.getArgumentArray()).isNullOrEmpty();
+            assertThat(line.getKeyValuePairs()).isNullOrEmpty();
+        });
+    }
+
+    /** The author that GitLab reports is stored when the editor acted and the author has no stored row (#6206). */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreTheAuthorThatGitLabReportsWhenSomeoneElseEditsANewNote(boolean mergeRequest) {
+        storedParent(mergeRequest);
+        User author = user(200L, AUTHOR_NATIVE_ID);
+        when(gitLabUserService.findOrCreateReportedUser(AUTHOR_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(author);
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.empty());
+        savesComments();
+
+        IssueComment saved = process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null));
+
+        assertThat(saved).isNotNull();
+        assertThat(saved.getAuthor()).isSameAs(author);
+        verify(userRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
+    }
+
+    /** A note that an earlier release stored under its editor takes GitLab's author on the next webhook (#6206). */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCorrectAStoredEditorWhenAWebhookNamesTheAuthor(boolean mergeRequest) {
+        Issue parent = storedParent(mergeRequest);
+        IssueComment stored = new IssueComment();
+        stored.setId(10L);
+        stored.setNativeId(NOTE_ID);
+        stored.setIssue(parent);
+        stored.setAuthor(user(201L, EDITOR_NATIVE_ID));
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(stored));
+        User author = user(200L, AUTHOR_NATIVE_ID);
+        when(gitLabUserService.findOrCreateReportedUser(AUTHOR_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(author);
+        savesComments();
+
+        IssueComment saved = process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null));
+
+        assertThat(saved).isNotNull();
+        assertThat(saved.getAuthor()).isSameAs(author);
     }
 
     @Test

@@ -263,6 +263,9 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
             return;
         }
 
+        // An erased person's note is stored nowhere, so their command publishes nothing either.
+        if (BaseGitLabProcessor.skipped(userService.erased(providerId, user.id()))) return;
+
         log.debug("Review command detected: scopeId={}, mrIid={}, noteId={}", scopeId, mr.iid(), attrs.id());
 
         String username = user.username();

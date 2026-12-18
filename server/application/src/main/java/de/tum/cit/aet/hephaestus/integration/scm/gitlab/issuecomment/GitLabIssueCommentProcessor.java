@@ -199,6 +199,8 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 .orElseThrow(() -> new IllegalStateException("The comment's reviewed work no longer exists"));
 
         User author = findOrCreateUser(authorOf(data), providerId);
+        // Checked again before anything changes, as an erasure can commit after the caller's check.
+        if (author != null && skipsNoteOfErasedAuthor(author.getNativeId(), providerId)) return null;
 
         Optional<IssueComment> existingOpt = commentRepository.findByNativeIdAndProviderId(data.id(), providerId);
         boolean isNew = existingOpt.isEmpty();
@@ -300,6 +302,10 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             log.warn("Skipped note: reason=belongsToAnotherParent, noteId={}", attrs.id());
             return null;
         }
+        // Checked again before anything changes, as an erasure can commit after the first check.
+        if (author != null
+                && skipsNoteOfErasedAuthor(author.getNativeId(), Objects.requireNonNull(context.providerId())))
+            return null;
         boolean isNew = existingOpt.isEmpty();
         // An older hook would restore older words (sync-lifecycle.mdx).
         Instant eventUpdatedAt = attrs.updatedAt() == null ? null : parseGitLabTimestamp(attrs.updatedAt());

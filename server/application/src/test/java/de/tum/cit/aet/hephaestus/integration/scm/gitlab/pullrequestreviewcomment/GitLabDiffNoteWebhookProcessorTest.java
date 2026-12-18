@@ -157,6 +157,26 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         assertThat(handedOver().author()).isSameAs(commenter);
     }
 
+    /** A stub stores nobody as its author when the payload names none: the commenter never stands in (#6206). */
+    @Test
+    void shouldStoreNobodyAsTheStubAuthorWhenThePayloadNamesNone() {
+        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.empty());
+        when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(invocation -> {
+            PullRequest pullRequest = invocation.getArgument(0);
+            pullRequest.setId(101L);
+            return pullRequest;
+        });
+        threadExists();
+        when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), anyLong()))
+                .thenReturn(user(300L, AUTHOR_NATIVE_ID));
+
+        processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context);
+
+        ArgumentCaptor<PullRequest> stub = ArgumentCaptor.forClass(PullRequest.class);
+        verify(pullRequestRepository).save(stub.capture());
+        assertThat(stub.getValue().getAuthor()).isNull();
+    }
+
     @Test
     void shouldHandOverNoAuthorWhenTheDiffNoteNamesNone() {
         PullRequest pullRequest = new PullRequest();

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcommen
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;
@@ -57,6 +59,9 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private GitLabUserService gitLabUserService;
+
     private GitLabPullRequestReviewCommentProcessor processor;
     private IdentityProvider provider;
     private PullRequest pr;
@@ -69,6 +74,7 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
                 pullRequestRepository,
                 reviewRepository,
                 eventPublisher,
+                gitLabUserService,
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
 
         provider = new IdentityProvider();
@@ -392,7 +398,106 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         verify(commentRepository).save(stored);
     }
 
+    @Test
+    void shouldKeepTheStoredAuthorWhenASyncNamesNone() {
+        var stored = storedNote();
+        User author = user(300L);
+        stored.setAuthor(author);
+
+        processor.findOrCreateComment(
+                buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
+                new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                        thread, pr, null, provider, null, null, SCOPE_ID, true));
+
+        assertThat(stored.getAuthor()).isSameAs(author);
+    }
+
+    /** An erasure that commits after the caller's check still stops the write: the processor checks again (#6206). */
+    @Test
+    void shouldWriteNothingWhenTheAuthorIsErasedBeforeTheSave() {
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(Optional.empty());
+        User author = user(300L);
+        author.setNativeId(9_001L);
+        when(gitLabUserService.erased(PROVIDER_ID, 9_001L)).thenReturn(true);
+
+        assertThat(processor.findOrCreateComment(
+                        buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
+                        new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                                thread, pr, author, provider, null, null, SCOPE_ID, true)))
+                .isNull();
+
+        verify(commentRepository, never()).save(any());
+    }
+
+    /**
+     * A note that an earlier release stored under its editor leaves the editor's synthetic review when it takes its
+     * author: it joins the author's review, or none for a reply, and the editor's review goes when it is empty.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldMoveACorrectedNoteOffTheEditorsReview(boolean reply) {
+        var stored = storedNote();
+        stored.setAuthor(user(301L));
+        var editorsReview = review(500L);
+        editorsReview.addComment(stored);
+        PullRequestReview authorsReview = null;
+        if (!reply) {
+            authorsReview = review(501L);
+            when(reviewRepository.findById(501L)).thenReturn(Optional.of(authorsReview));
+        }
+        User author = user(300L);
+
+        processor.findOrCreateComment(
+                buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
+                new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                        thread, pr, author, provider, null, authorsReview, SCOPE_ID, true));
+
+        assertThat(stored.getAuthor()).isSameAs(author);
+        assertThat(stored.getReview()).isSameAs(authorsReview);
+        verify(reviewRepository).deleteEmptyCommented(500L);
+    }
+
+    @Test
+    void shouldKeepTheReviewWhenTheAuthorStays() {
+        var stored = storedNote();
+        User author = user(300L);
+        stored.setAuthor(author);
+        var authorsReview = review(501L);
+        authorsReview.addComment(stored);
+        when(reviewRepository.findById(501L)).thenReturn(Optional.of(authorsReview));
+
+        processor.findOrCreateComment(
+                buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
+                new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                        thread, pr, author, provider, null, authorsReview, SCOPE_ID, true));
+
+        assertThat(stored.getReview()).isSameAs(authorsReview);
+        verify(reviewRepository, never()).deleteEmptyCommented(anyLong());
+    }
+
     // Helpers
+
+    /** A stored diff note of this merge request, which the processor saves as it is. */
+    private PullRequestReviewComment storedNote() {
+        var stored = new PullRequestReviewComment();
+        stored.setPullRequest(pr);
+        stored.setThread(thread);
+        stored.setBody("old body");
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(stored));
+        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
+        when(commentRepository.save(any(PullRequestReviewComment.class)))
+                .thenAnswer(inv -> inv.getArgument(0, PullRequestReviewComment.class));
+        return stored;
+    }
+
+    private static PullRequestReview review(long id) {
+        var review = new PullRequestReview();
+        review.setId(id);
+        review.setState(PullRequestReview.State.COMMENTED);
+        return review;
+    }
 
     private static User user(long id) {
         User user = new User();
