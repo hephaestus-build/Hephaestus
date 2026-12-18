@@ -186,7 +186,7 @@ function DockedPanel() {
 	);
 }
 
-/** A docked panel leaves the page usable: Tab leaves it, and a press on the page keeps it open. */
+/** A docked panel has no backdrop and leaves the page usable: Tab leaves it, and a press on the page keeps it open. */
 export const Docked = meta.story({
 	render: () => <DockedPanel />,
 	play: async ({ canvas, userEvent }) => {
@@ -194,6 +194,7 @@ export const Docked = meta.story({
 		await userEvent.click(trigger);
 		const dialog = await screen.findByRole("dialog", { name: "Send feedback" });
 		await expect(dialog).not.toHaveAttribute("aria-modal", "true");
+		await expect(document.querySelector('[data-slot="dialog-backdrop"]')).toBeNull();
 		await waitFor(async () =>
 			expect(within(dialog).getByRole("textbox", { name: "Your feedback" })).toHaveFocus(),
 		);
