@@ -136,13 +136,6 @@ An issue or pull request refresh cannot link the person to the item again.
 It assigns them to nothing, asks them for no review, and names them as no merger, thread resolver or item event actor.
 Text that the person wrote is a separate case ([issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208)).
 
-Commit processing cannot attribute a commit to the person again either.
-It stores them as no author, committer or contributor of a commit.
-When GitHub commit enrichment finds the person among a commit's authors or its committer, it does not write that commit's text or signer again.
-A push, a sync or a local Git capture can still store commit text that names the person, without a link to them.
-The sweep does not repair this text, or commit links that a race or an earlier release stored.
-They stay until [issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208) repairs them.
-
 One case remains: a sync that began before the admission and finishes after it.
 The sweep pass that starts after such a write commits removes it, normally within seconds.
 At the latest, the next scheduled pass removes it, 15 minutes later.
@@ -154,6 +147,13 @@ The first passes of the restricted-identity sweep after the upgrade remove such 
 The alert `HephaestusPersonDataReerased` reports each such repair, and `HephaestusPersonDataSweepStale` reports a sweep that cannot finish a pass ([Alert rules](./alert-rules)).
 The sweep removes the stored profile, memberships and item links.
 It does not remove a copy that Hephaestus made from them in that time, such as a login quoted in a conversation answer.
+
+Commit processing cannot attribute a commit to the person again either.
+It stores them as no author, committer or contributor of a commit.
+When GitHub commit enrichment finds the person among a commit's authors or its committer, it does not write that commit's text or signer again.
+A push, a sync or a local Git capture can still store commit text that names the person, without a link to them.
+The sweep does not repair this text, or commit links that a race or an earlier release stored.
+They stay until [issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208) repairs them.
 
 To prevent the race instead of repairing it, provider syncs must take the erasure locks in one order.
 [Issue #6190](https://github.com/hephaestus-build/Hephaestus/issues/6190) tracks that change.

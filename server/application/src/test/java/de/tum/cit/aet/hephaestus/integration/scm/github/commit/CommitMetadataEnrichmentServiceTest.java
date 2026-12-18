@@ -33,6 +33,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -320,6 +322,46 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             // No write names a signer, so the update keeps a live signer that the erasure left.
             verifyTextWrites(commitId, 1, null, null, null);
             verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldWriteTheTextOfAOnePageCommitOnlyWhileTheFenceHoldsItsLiveActors(boolean held) {
+            String sha = "c".repeat(40);
+            Long commitId = 49L;
+            commitNeedingEnrichment(sha, commitId);
+            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
+            when(fence.holdForWrite(any())).thenReturn(held);
+            Map<String, Object> commitData = Map.of(
+                    "oid",
+                    sha,
+                    "messageHeadline",
+                    HEADLINE,
+                    "messageBody",
+                    BODY,
+                    "authors",
+                    Map.of(
+                            "totalCount",
+                            1,
+                            "nodes",
+                            List.of(actor("Author", "author@example.com", 2201L)),
+                            "pageInfo",
+                            Map.of("hasNextPage", false)),
+                    "committer",
+                    actor("Committer", "committer@example.com", 2202L),
+                    "signature",
+                    Map.of("signer", Map.of("login", SIGNER)),
+                    "associatedPullRequests",
+                    Map.of("nodes", List.of()));
+            respond(Map.of("repository.commit0", commitData));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(fence)
+                    .holdForWrite(List.of(new PersonIdentity(1L, "2201", null), new PersonIdentity(1L, "2202", null)));
+            // A refused hold means that an erasure restricted one of them after the check: the text stays as stored.
+            verifyTextWrites(commitId, held ? 1 : 0, HEADLINE, BODY, SIGNER);
+            verifyTextWrites(commitId, held ? 0 : 1, null, null, null);
         }
 
         @Test
