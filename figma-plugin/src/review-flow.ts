@@ -163,13 +163,22 @@ interface SubmittedNodes {
 	nodes: Map<string, string>;
 }
 
+/**
+ * @param found when the review was asked for, for a review that the file's button found. The node can be one of
+ *     another file with the same id, so the heading names the reviewed work and never says that it is this node's.
+ */
 function resultLines(
 	review: HostReview,
 	title: string,
 	submitted: SubmittedNodes | undefined,
+	found: string | undefined,
 ): Line[] {
+	const heading =
+		found === undefined
+			? `Review of ${title}, version ${review.sequence}`
+			: `Latest review of ${title}, ${timeText(found)}`;
 	const lines: Line[] = [
-		{ tag: "h2", text: `Review of ${title}, version ${review.sequence}` },
+		{ tag: "h2", text: heading },
 		{ tag: "p", text: review.statusText },
 		{ tag: "p", text: review.audienceText },
 	];
@@ -231,13 +240,12 @@ function resultLines(
 
 const titleOf = (item: HostTeamItem | undefined) => item?.title ?? "Untitled work";
 
+const timeText = (time: string) =>
+	new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 /** The time tells items with the same title apart. The panel sends no title. */
 function itemLabel(item: HostTeamItem) {
-	const sent = new Date(item.newestSubmittedAt).toLocaleString(undefined, {
-		dateStyle: "medium",
-		timeStyle: "short",
-	});
-	return `New version of ${titleOf(item)} (version ${item.newestSequence}, ${sent})`;
+	return `New version of ${titleOf(item)} (version ${item.newestSequence}, ${timeText(item.newestSubmittedAt)})`;
 }
 
 export function createReviewFlow({
@@ -268,7 +276,8 @@ export function createReviewFlow({
 		| { kind: "review"; versionId: string; sequence: number; root: string | undefined }
 		| { kind: "items" }
 		| undefined;
-	let open: { reviewId: string; review?: HostReview } | undefined;
+	/** `found` is when the review was asked for, if the file's button found it. */
+	let open: { reviewId: string; review?: HostReview; found?: string } | undefined;
 	/**
 	 * One per intended submission. A retry of the same document, team and target keeps it, also after the member
 	 * connects again: the reply can be lost together with the session.
@@ -327,6 +336,7 @@ export function createReviewFlow({
 							shown,
 							titleOf(items.find(({ itemId }) => itemId === shown.itemId)),
 							submitted,
+							open?.found,
 						),
 		};
 	}
@@ -467,7 +477,7 @@ export function createReviewFlow({
 		}
 		if (items.some(({ itemId }) => itemId === latest.itemId)) {
 			target = String(latest.itemId);
-			await openReview(next, latest.reviewId);
+			await openReview(next, latest.reviewId, latest.requestedAt);
 		}
 	}
 
@@ -512,14 +522,14 @@ export function createReviewFlow({
 	}
 
 	/** Shows the review at once, then reads it again until the window ends. Resolves after the first read. */
-	async function openReview(chosen: HostTeam, reviewId: string) {
+	async function openReview(chosen: HostTeam, reviewId: string, found?: string) {
 		stopWatching();
 		const own = new AbortController();
 		watching = own;
 		const signal = AbortSignal.any([scope.signal, own.signal]);
 		const startedAt = now();
 		// Reading the same review again keeps what it shows until the answer arrives.
-		open = open?.reviewId === reviewId ? open : { reviewId };
+		open = open?.reviewId === reviewId ? open : { reviewId, ...(found === undefined ? {} : { found }) };
 		message = "Reading the review…";
 		emit();
 		let extra = await readOnce(chosen, reviewId, signal);

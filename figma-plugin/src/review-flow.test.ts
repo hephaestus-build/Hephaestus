@@ -922,6 +922,15 @@ await test("the file's button asks Hephaestus for the node's feedback once conne
 	assert.equal(h.flow.view().target, "7");
 	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-5"]);
 	assert.equal(h.session.submitVersion.mock.callCount(), 0);
+	const askedAt = new Date(nodeReview.requestedAt).toLocaleString(undefined, {
+		dateStyle: "medium",
+		timeStyle: "short",
+	});
+	// It names the reviewed work, never "this item": the node can be one of another file with the same id.
+	assert.deepEqual(h.flow.view().result[0], {
+		tag: "h2",
+		text: `Latest review of Retro board, ${askedAt}`,
+	});
 });
 
 await test("the file's button leaves the panel on the selection, and says nothing, without feedback to open", async () => {
