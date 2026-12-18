@@ -1132,6 +1132,14 @@ void describe("ci-contract: merge-queue", () => {
 			asRecord(steps[1], "reporter comment").if,
 			"steps.pull-request.outputs.number != ''",
 		);
+		// A same-repository pull request leaves the shards and the database tests to the merge group, so the
+		// comment must not send the author to the merged result or a flake for their failure.
+		const comment = String(
+			asRecord(asRecord(steps[1], "reporter comment").with, "comment with").message,
+		);
+		assert.doesNotMatch(comment, /runs\s+the integration and database suites too/u);
+		assert.match(comment, /numbered integration shards,\s+or the database tests and drills/u);
+		assert.match(comment, /`ci:full`/u);
 		const gate = ["jobs", "all-ci-passed"];
 		assert.equal(
 			workflow.getIn([...gate, "outputs", "verdict"]),

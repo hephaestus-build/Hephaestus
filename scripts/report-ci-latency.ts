@@ -121,8 +121,11 @@ export function isFastTier(jobs: readonly { name: string }[]) {
 	);
 }
 
-/** Fewer completed groups than this cannot support the revert criterion's 10 %. */
+/** Fewer completed groups than this cannot support the revert criterion. */
 export const MINIMUM_GROUPS = 20;
+
+/** The queue-tier failure share above which the revert criterion applies (ci-cd.mdx § Two verification tiers). */
+export const QUEUE_TIER_REVERT_SHARE = 0.2;
 
 // A cancel job that ran reports as `<caller> / Cancel this run`; a skipped call keeps the caller name.
 const verdictJob =
@@ -331,7 +334,7 @@ export function renderLatencyBudget(
 		"",
 		`## Merge groups failed by the queue tier, last ${FAILURE_WINDOW_DAYS} days`,
 		"",
-		`${share} of ${failures.groups} completed groups failed a queue-tier job; ${failures.fastTierFailed} more failed only fast-tier jobs. Revert criterion: above 10 %.`,
+		`${share} of ${failures.groups} completed groups failed a queue-tier job; ${failures.fastTierFailed} more failed only fast-tier jobs. Revert criterion: above ${String(QUEUE_TIER_REVERT_SHARE * 100)} %.`,
 		"",
 		`## Merge-group cancellations, last ${CANCELLATION_WINDOW_DAYS} days (first attempts)`,
 		"",
@@ -731,9 +734,9 @@ if (import.meta.main) {
 			"::warning title=Merge-group cancellation guard::Non-own-failure cancellations exceed 10 percent or have unknown causes; inspect the seven-day counts and retained evidence.\n",
 		);
 	}
-	if (failures.queueTierShare !== null && failures.queueTierShare > 0.1) {
+	if (failures.queueTierShare !== null && failures.queueTierShare > QUEUE_TIER_REVERT_SHARE) {
 		process.stdout.write(
-			"::warning title=Queue tier catches too much::More than 10 % of merge groups in 14 days failed a queue-tier job; ci-cd.mdx § Two verification tiers names the revert.\n",
+			`::warning title=Queue tier catches too much::More than ${String(QUEUE_TIER_REVERT_SHARE * 100)} % of merge groups in 14 days failed a queue-tier job; ci-cd.mdx § Two verification tiers names the revert.\n`,
 		);
 	}
 }

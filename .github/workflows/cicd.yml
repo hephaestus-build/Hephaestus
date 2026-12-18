@@ -1459,7 +1459,8 @@ jobs:
       migrations_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}
       # A pull request that changes what the drills read runs them, so their failure shows before the merge group.
       drill_inputs_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.postgres-drill == 'true' && 'true' || 'false' }}
-      # Every server pull request that runs the shards runs the database tier, as the merge group does.
+      # A run that selects the shards (`full-integration`) also runs the database tests. A rename-only head
+      # has `full-integration` false already; its own clause keeps that guard if the shard rule changes.
       database_tier: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.server-tests == 'true' && needs.detect-changes.outputs.full-integration == 'true' && 'true' || 'false' }}
 
   Test:
@@ -2173,10 +2174,9 @@ jobs:
           message: >-
             The [combined merge-queue CI run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
             failed, so this pull request left the queue. Inspect the run before re-queueing it.
-            A pull request does not run the browser suites, or the drills without a migration change, so their failures first show
-            here; add the `ci:full` label to reproduce one on the pull request. A server pull request runs
-            the integration and database suites too, so their failure here usually comes from the merged
-            result, a flaky test, or a stack layer that ran only the light tier.
+            A same-repository pull request does not run the browser suites, the numbered integration shards,
+            or the database tests and drills without a migration change, so their failures first show here;
+            add the `ci:full` label to reproduce one on the pull request.
             An image build or scan failure also first shows here; add the `ci:images` label to build
             the images on the pull request.
 

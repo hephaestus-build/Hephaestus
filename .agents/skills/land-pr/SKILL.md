@@ -47,9 +47,10 @@ A selected PR outside the light tier runs `review`. Its merge group runs the num
 A fork PR, a release candidate and `ci:full` run them on the PR too.
 A draft runs the [draft tier](../../../docs/contributor/ci-cd.mdx#draft-tier) until it is marked ready, or until it carries `ci:full`.
 
-The PR's own CI is the server check: do not validate the server suites again on another machine before you queue.
+The PR's own CI and its merge group are the server check: do not validate the server suites again on another machine before you queue.
+For a risky server change, add `ci:full` to run the shards on the PR.
 Drills and browser suites have their own path conditions.
-Migration changes also select the drills on PRs outside the light tier and the draft tier.
+Migration changes also select the database tests and the drills on PRs outside the light tier and the draft tier.
 
 Use the `ci:full` label to reproduce a queue-tier failure.
 It enables the queue tier but keeps path selection

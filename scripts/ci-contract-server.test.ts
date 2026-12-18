@@ -408,6 +408,21 @@ void describe("ci-contract: server", () => {
 				"false",
 				"a draft or a stack layer, which runs no shards, runs no database tier either",
 			);
+			assert.equal(
+				expandExpressions(caller.getIn(["jobs", "Build", "with", "database_tier"]), {
+					needs: {
+						"detect-changes": {
+							outputs: {
+								"rename-only": "false",
+								"server-tests": "false",
+								"full-integration": "true",
+							},
+						},
+					},
+				}),
+				"false",
+				"a ready fork pull request that changes only the generated web client runs no database tests",
+			);
 			if (only) {
 				assert.equal(
 					jobRuns(build, "server-api", event, {}, false, {
