@@ -275,7 +275,7 @@ export const RemoveReviewButton = meta.story({
 			return element;
 		});
 		await expect(control).toBeVisible();
-		await expect(control).toHaveAccessibleName("Remove the review button from this item");
+		await expect(control).toHaveAccessibleName("Remove the review button from the selected work");
 		await expect(control.ownerDocument.getElementById("relaunch-status")).toHaveTextContent("");
 	},
 });

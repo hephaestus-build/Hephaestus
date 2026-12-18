@@ -64,7 +64,7 @@ await test("node capability guard: catches a refused write", () => {
 await test("node capability guard: stores the command with a static description and no data", () => {
 	const node = capableNode();
 	assert.equal(addReviewRelaunch(node), true);
-	assert.deepStrictEqual(node.writes, [{ review: "Opens Hephaestus on this item" }]);
+	assert.deepStrictEqual(node.writes, [{ review: "Opens Hephaestus on the selected work" }]);
 	assert.deepStrictEqual(inspectNode(node).relaunchCommands, ["review"]);
 });
 

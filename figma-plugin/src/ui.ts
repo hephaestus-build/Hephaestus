@@ -324,7 +324,12 @@ globalThis.addEventListener(
 		} else if (message?.type === "selection") {
 			showSelection(message);
 		} else if (message?.type === "relaunch-refused") {
-			showRelaunch(true, "Figma did not let Hephaestus remove the button from this item.");
+			showRelaunch(
+				true,
+				message.by === "selection"
+					? "Select one section, frame or table that has the review button, then remove it."
+					: "Figma did not let Hephaestus remove the button from the selected work.",
+			);
 		} else if (message?.type === "feedback") {
 			flow.showFeedback(message.link);
 		} else if (message?.type === "preview" && pendingPreviews > 0) {

@@ -36,7 +36,7 @@ export const RELAUNCH_COMMAND = "review";
  * What a click on the button does. It is the same for every node and holds no data: no team, review or status, because
  * everyone who can see the board can read it.
  */
-export const RELAUNCH_DESCRIPTION = "Opens Hephaestus on this item";
+export const RELAUNCH_DESCRIPTION = "Opens Hephaestus on the selected work";
 
 /**
  * Gives the node the relaunch button of the plugin. The node holds only the command and its static description. It

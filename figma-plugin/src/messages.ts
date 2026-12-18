@@ -19,7 +19,8 @@ export type MainMessage =
 			/** Exactly one node is selected and it carries the plugin's relaunch button. */
 			relaunch: boolean;
 	  }
-	| { type: "relaunch-refused" }
+	/** The selection was not one node with the button, or Figma refused to remove it. */
+	| { type: "relaunch-refused"; by: "selection" | "figma" }
 	| { type: "feedback"; link: FeedbackLink }
 	| {
 			type: "preview";

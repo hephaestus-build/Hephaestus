@@ -1,4 +1,4 @@
-import { feedbackLinkKey } from "./feedback-link.ts";
+import { feedbackFileId, feedbackLinkKey, randomFileId } from "./feedback-link.ts";
 import {
 	DEFAULT_SIZE,
 	panelSize,
@@ -66,8 +66,16 @@ const showInFile = createShowInFile<SceneNode>(
 /** The node types that carry the relaunch button after a review (PLUGIN-DESIGN § 1). */
 const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
 
-/** No key without `figma.fileKey`: nothing is stored and no link is followed, so the panel opens on the selection. */
-const linkKey = (nodeId: string) => feedbackLinkKey(HEPHAESTUS_ORIGIN, figma.fileKey, nodeId);
+/**
+ * No key without a file ID: nothing is stored and no link is followed, so the panel opens on the selection. Only a
+ * review gives the file its ID.
+ */
+const linkKey = (nodeId: string, create = false) =>
+	feedbackLinkKey(
+		HEPHAESTUS_ORIGIN,
+		feedbackFileId(figma.root, create ? randomFileId : undefined),
+		nodeId,
+	);
 
 /**
  * After a review exists, the node it was for carries the relaunch button. The file never holds the feedback or where
@@ -81,7 +89,7 @@ async function markReviewed({ node: id, ...link }: { node: string } & FeedbackLi
 			return;
 		}
 		addReviewRelaunch(node);
-		const key = linkKey(node.id);
+		const key = linkKey(node.id, true);
 		if (key !== undefined) {
 			await figma.clientStorage.setAsync(key, link);
 		}
@@ -92,13 +100,18 @@ async function markReviewed({ node: id, ...link }: { node: string } & FeedbackLi
 
 /**
  * The panel's control for taking the button off the selected item, for any member. It clears this device's link too.
- * Then the selection is sent again, so the control goes away. A refusal by Figma gets one sentence in the panel.
+ * Then the selection is sent again, so the control goes away. A selection of more or less than one node, and a refusal
+ * by Figma, each get their own sentence in the panel.
  */
 async function removeRelaunch() {
 	const { selection } = figma.currentPage;
 	const [node] = selection;
-	if (selection.length !== 1 || node === undefined || !removeReviewRelaunch(node)) {
-		send({ type: "relaunch-refused" });
+	if (selection.length !== 1 || node === undefined) {
+		send({ type: "relaunch-refused", by: "selection" });
+		return;
+	}
+	if (!removeReviewRelaunch(node)) {
+		send({ type: "relaunch-refused", by: "figma" });
 		return;
 	}
 	try {
