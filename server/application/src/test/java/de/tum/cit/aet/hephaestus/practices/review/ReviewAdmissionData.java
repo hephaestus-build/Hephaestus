@@ -112,7 +112,7 @@ public class ReviewAdmissionData {
                         ? scenario.account().getId()
                         : null,
                 ReviewVersionKind.ITEM_REVISION,
-                ReviewAudience.withoutSetup(ReviewKind.ITEM, origin),
+                NoSetupAudience.of(ReviewKind.ITEM, origin),
                 null);
     }
 
