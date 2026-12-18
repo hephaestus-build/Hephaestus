@@ -9,7 +9,7 @@ import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { completeHeaders, rewrite } from "./vertical-rewrite.ts";
 import { movedTree, writeChanges } from "./vertical-trees.ts";
 import { inventory } from "./verticals/persistence.ts";
-import { classify, plan, recipe, root } from "./verticals/plan.ts";
+import { classify, plan, recipe, root, typeName } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
 
 const java = `server/application/src/main/java/${root.replaceAll(".", "/")}/`;
@@ -21,7 +21,7 @@ const before = new Map([
 	],
 	[
 		`${java}account/Person.java`,
-		`package ${root}.account;\n\npublic class Person { public boolean enabled() { return false; } }\n`,
+		`package ${root}.account;\n\npublic final class Person { public boolean enabled() { return false; } }\n`,
 	],
 	[
 		`${java}account/package-info.java`,
@@ -110,7 +110,7 @@ void test("proof reports every changed file and refuses logic hidden in a move o
 	after.delete(`${java}account/Person.java`);
 	after.set(
 		`${java}accounts/Person.java`,
-		`package ${root}.accounts;\n\npublic class Person { public boolean enabled() { return true; } }\n`,
+		`package ${root}.accounts;\n\npublic final class Person { public boolean enabled() { return true; } }\n`,
 	);
 	after.set(`${tests}architecture/Guard.java`, "return true;");
 	after.set(`${java}workspace/package-info.java`, "@Deprecated\npackage wrong;");
@@ -152,7 +152,7 @@ class Consumer {
 		`<sql>UPDATE t SET v = '{"x":"${root}.account.Person$Detail"}'::jsonb</sql>`,
 	);
 	const report = inventory(files, plan("accounts", files));
-	assert.ok(report.blocked.some((line) => line.includes("event_publication.event_type")));
+	assert.ok(report.registry.changes.some((line) => line.startsWith("event_type\t")));
 	assert.ok(report.blocked.some((line) => line.includes("x.xml")));
 	assert.deepEqual(inventory(before, move).blocked, []);
 });
@@ -337,16 +337,15 @@ void test("a stable listener id does not alias the event, and Jackson names do n
 		scanned("@JsonTypeInfo(use = JsonTypeInfo.Id.NAME) @Scheduled void tick() {}"),
 		[],
 	);
-	assert.ok(
-		scanned('@ApplicationModuleListener(id="fixed") void on(Person event) {}').some((line) =>
-			line.includes("event_type"),
-		),
-	);
-	assert.ok(
-		scanned('@JsonTypeName("fixed") @ApplicationModuleListener void on(Person event) {}').some(
-			(line) => line.includes("listener_id"),
-		),
-	);
+	const missing = plan("accounts", before);
+	missing.types.delete(typeName(file));
+	for (const [annotation, column] of [
+		['@ApplicationModuleListener(id="fixed")', "event_type"],
+		['@JsonTypeName("fixed") @ApplicationModuleListener', "listener_id"],
+	] as const) {
+		const files = new Map([...before, [file, `${annotation} void on(Person event) {}`] as const]);
+		assert.ok(inventory(files, missing).blocked.some((line) => line.includes(column)));
+	}
 	for (const source of [
 		"@ApplicationModuleListener void unknown() {}",
 		"@JsonTypeInfo(use = JsonTypeInfo.Id.MINIMAL_CLASS)",

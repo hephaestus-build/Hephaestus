@@ -1,0 +1,361 @@
+import { parseAllDocuments } from "yaml";
+
+import {
+	application,
+	classify,
+	destination,
+	main,
+	type Move,
+	packageName,
+	root,
+	type Sources,
+	typeName,
+} from "./plan.ts";
+import { migration, migrationPath, supportedClass } from "./publication-migration.ts";
+import { javaTokens } from "./references.ts";
+
+export function resolve(file: string, source: string, name: string) {
+	if (name.startsWith(`${root}.`)) {
+		return name;
+	}
+	const first = name.split(".")[0] ?? "";
+	const code = source.replaceAll(javaTokens, " ");
+	const imported = [...code.matchAll(/\bimport\s+(?:static\s+)?(?<type>[\w.]+)\s*;/gu)]
+		.map((match) => match.groups?.type ?? "")
+		.find((type) => type.endsWith(`.${first}`));
+	if (imported !== undefined) {
+		return `${imported}${name.slice(first.length)}`;
+	}
+	if (
+		new RegExp(String.raw`\b(?:record|class|enum|interface)\s+${RegExp.escape(first)}\b`, "u").test(
+			code,
+		) &&
+		!typeName(file).endsWith(`.${first}`)
+	) {
+		return `${typeName(file)}.${name}`;
+	}
+	return `${packageName(file)}.${name}`;
+}
+
+// Only the unconditional default from the input tree proves the registry trigger.
+// A second spelling or a profile override makes the effective value ambiguous.
+export function moduleListenersOnly(files: Sources) {
+	const resources = `${application}src/main/resources/`;
+	const config = files.get(`${resources}application.yml`);
+	if (config === undefined) {
+		return false;
+	}
+	let settings = 0;
+	for (const [file, source] of files) {
+		if (file.startsWith(resources) && /\/application[^/]*\.(?:ya?ml|properties)$/u.test(file)) {
+			settings += source.match(/registry[-_]?trigger[-_]?annotation/giu)?.length ?? 0;
+		}
+	}
+	const docs = parseAllDocuments(config);
+	const defaults = docs[0];
+	return (
+		settings === 1 &&
+		docs.every((doc) => doc.errors.length === 0 && doc.warnings.length === 0) &&
+		defaults !== undefined &&
+		!defaults.hasIn(["spring", "profiles"]) &&
+		!/\b(?:on-?profile|on-?cloud-?platform)\b/iu.test(config.slice(0, defaults.range[1])) &&
+		defaults.getIn(["spring", "modulith", "events", "registry-trigger-annotation"]) ===
+			"org.springframework.modulith.events.ApplicationModuleListener"
+	);
+}
+
+function outsideRegistry(
+	code: string,
+	annotation: string,
+	attributes: string,
+	restricted: boolean,
+) {
+	if (
+		!annotation.startsWith("@TransactionalEventListener") ||
+		!/^import org\.springframework\.transaction\.event\.TransactionalEventListener;$/mu.test(code)
+	) {
+		return;
+	}
+	// Modulith requires AFTER_COMMIT even when no trigger annotation is configured.
+	const phase =
+		/^\s*phase\s*=\s*TransactionPhase\.(?<phase>BEFORE_COMMIT|AFTER_COMPLETION|AFTER_ROLLBACK|AFTER_COMMIT)\s*(?:,\s*fallbackExecution\s*=\s*(?:true|false)\s*)?$/u.exec(
+			attributes,
+		)?.groups?.phase;
+	if (
+		phase !== undefined &&
+		/^import org\.springframework\.transaction\.event\.TransactionPhase;$/mu.test(code)
+	) {
+		return phase === "AFTER_COMMIT" && !restricted ? undefined : phase;
+	}
+	return restricted && /^\s*(?:fallbackExecution\s*=\s*(?:true|false)\s*)?$/u.test(attributes)
+		? "AFTER_COMMIT"
+		: undefined;
+}
+
+// The file path supplies the declaring class. Do not assign a nested listener
+// to the enclosing class merely because they share a source file.
+function nestedListener(prefix: string) {
+	const code = prefix.replaceAll(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)'/gu, "");
+	return (code.match(/\{/gu)?.length ?? 0) - (code.match(/\}/gu)?.length ?? 0) > 1;
+}
+
+// On a later plan the handler has already moved. Its stored ID still names
+// the original class. Accept that class only at its mapped Java destination.
+function pinnedHandler(file: string, stable: string | undefined, method: string, event: string) {
+	const suffix = `.${method}(${event})`;
+	if (stable === undefined || !stable.startsWith(`${root}.`) || !stable.endsWith(suffix)) {
+		return;
+	}
+	const original = stable.slice(0, -suffix.length);
+	if (original !== typeName(file)) {
+		if (!/^(?:[a-z]\w*\.)+[A-Z]\w*$/u.test(original)) {
+			return;
+		}
+		const path = `${original.slice(root.length + 1).replaceAll(".", "/")}.java`;
+		const owner = classify("java", path);
+		if (!owner.startsWith("owner:") || main + destination(owner.slice(6), path) !== file) {
+			return;
+		}
+	}
+	return `${original}.${method}`;
+}
+
+export function* listeners(file: string, source: string, restricted = false) {
+	if (!source.includes("EventListener") && !source.includes("ApplicationModuleListener")) {
+		return;
+	}
+	const code = source.replaceAll(
+		/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"/gu,
+		(token) =>
+			token.startsWith('"') && !token.startsWith('"""') ? token : " ".repeat(token.length),
+	);
+	for (const listener of code.matchAll(
+		/@(?:[\w.]+\.)?(?:ApplicationModuleListener|TransactionalEventListener)\b(?:\s*\((?<attributes>(?:[^"()]|"(?:[^"\\]|\\.)*")*)\))?/gu,
+	)) {
+		const attributes = listener.groups?.attributes ?? "";
+		const method =
+			/^\s*(?:@[\w.]+(?:\([^)]*\))?\s*)*(?:public |protected |private )?void\s+(?<method>\w+)\s*\(\s*(?<event>[\w.$]+)\s+\w+\s*\)/u.exec(
+				code.slice(listener.index + listener[0].length),
+			)?.groups;
+		const id = /(?:^|,)\s*id\s*=\s*"(?<id>[\w.$(),:-]+)"\s*(?:,|$)/u.exec(attributes);
+		const stable = id?.groups?.id;
+		if (
+			method?.event === undefined ||
+			method.method === undefined ||
+			nestedListener(code.slice(0, listener.index)) ||
+			/\b(?:classes|value)\s*=/u.test(attributes) ||
+			(stable === undefined && /\bid\s*=/u.test(attributes))
+		) {
+			yield null;
+			continue;
+		}
+		// JDBC and Spring use Class.getName(), with a dollar separator for nested events.
+		const resolved = resolve(file, code, method.event);
+		const event = resolved.replaceAll(/(?<=[A-Z]\w*)\.(?=[A-Z])/gu, "$");
+		const phase = outsideRegistry(code, listener[0], attributes, restricted);
+		const durable =
+			/^@(?:org\.springframework\.modulith\.events\.)?ApplicationModuleListener\b/u.test(
+				listener[0],
+			);
+		const pinned = durable ? pinnedHandler(file, stable, method.method, event) : undefined;
+		const index =
+			id === null
+				? -1
+				: listener.index + listener[0].indexOf("(") + 1 + id.index + id[0].indexOf('"');
+		yield {
+			index,
+			pinned,
+			event,
+			method: method.method,
+			stable,
+			phase,
+			durable: durable && !/\bphase\s*=/u.test(attributes),
+		};
+	}
+}
+
+// Modulith stores the runtime class. Only a record or final class proves that
+// every publication has the listener parameter's exact binary name.
+export function fixedEventType(files: Sources, event: string) {
+	const outer = event.split("$")[0] ?? "";
+	if (!outer.startsWith(`${root}.`)) {
+		return false;
+	}
+	const file = `${main}${outer.slice(root.length + 1).replaceAll(".", "/")}.java`;
+	const source = files.get(file) ?? "";
+	const binaryName = event.slice(event.lastIndexOf(".") + 1);
+	const scope: string[] = [];
+	let pending = "";
+	for (const token of source
+		.replaceAll(javaTokens, " ")
+		.matchAll(
+			/(?<![\w.])(?<kind>record|final\s+class|class|interface|enum)\s+(?<name>\w+)|[{}]/gu,
+		)) {
+		if (token[0] === "{") {
+			scope.push(pending);
+			pending = "";
+		} else if (token[0] === "}") {
+			scope.pop();
+		} else {
+			pending = token.groups?.name ?? "";
+			if ([...scope, pending].join("$") === binaryName) {
+				return token.groups?.kind === "record" || token.groups?.kind?.startsWith("final") === true;
+			}
+		}
+	}
+	return false;
+}
+
+export function publications(files: Sources, move: Move) {
+	const restricted = moduleListenersOnly(files);
+	const entries: string[] = [];
+	const blocked: string[] = [];
+	const fixed: [string, string, number][] = [];
+	const explicit = new Set<string>();
+	const implicit = new Set<string>();
+	const pairs = new Map<string, string>();
+	const changes = new Set<string>();
+	const excluded: string[] = [];
+	const definitions = new Map(
+		[...files.keys()].filter((file) => file.startsWith(main)).map((file) => [typeName(file), file]),
+	);
+
+	// Derive the expected identity from the file destinations independently of
+	// the class map that supplies the SQL. A missing pair cannot mean "unchanged".
+	function target(name: string, surface: string, file: string) {
+		const outer = name.split("$")[0] ?? "";
+		const declaration = definitions.get(outer);
+		const path = declaration === undefined ? undefined : move.paths.get(declaration);
+		const expected = path === undefined ? outer : typeName(path);
+		const mapped = move.types.get(outer) ?? outer;
+		const nested = name.slice(outer.length);
+		if (
+			declaration === undefined ||
+			mapped !== expected ||
+			!supportedClass.test(name) ||
+			!supportedClass.test(expected + nested)
+		) {
+			blocked.push(`event_publication.${surface} unpaired ${name} in ${file}`);
+		} else if (mapped !== outer) {
+			pairs.set(name, mapped + nested);
+		}
+		return expected + nested;
+	}
+
+	function checkExplicit(
+		file: string,
+		stable: string,
+		event: string,
+		pinned: string | undefined,
+		pins: Map<string, Set<string>>,
+		eventMoved: boolean,
+	) {
+		explicit.add(stable);
+		if (pinned !== undefined) {
+			const events = pins.get(pinned) ?? new Set<string>();
+			events.add(event);
+			pins.set(pinned, events);
+			if (eventMoved) {
+				fixed.push([file, event, 1]);
+			}
+		} else if (stable.startsWith(`${root}.`) && stable.includes("(")) {
+			blocked.push(`event_publication.listener_id unexpected signature ${stable} in ${file}`);
+		}
+
+		for (const key of move.names.edits.get(file)?.keys() ?? []) {
+			if (stable.includes(key)) {
+				blocked.push(
+					`event_publication.listener_id unexpected listener rewrite ${stable} in ${file}`,
+				);
+			}
+		}
+	}
+
+	function scan(type: string, file: string) {
+		const source = files.get(file) ?? "";
+		const pins = new Map<string, Set<string>>();
+		for (const listener of listeners(file, source, restricted)) {
+			if (!listener) {
+				blocked.push(`event_publication unresolved listener ${type} in ${file}`);
+				continue;
+			}
+			const { event, method, stable, phase, durable } = listener;
+			const handler = `${type}.${method}`;
+			const signature = `${handler}(${event})`;
+			const eventMoved = move.types.has(event.split("$")[0] ?? "");
+			const affected = move.paths.has(file) || eventMoved;
+			if (phase !== undefined) {
+				entries.push(`transaction listener outside registry ${phase} ${signature} in ${file}`);
+				if (phase === "AFTER_COMMIT" && affected) {
+					excluded.push(
+						`${signature} outside registry because application.yml selects ApplicationModuleListener`,
+					);
+				}
+				continue;
+			}
+			const id = stable ?? signature;
+			entries.push(
+				`event_publication.event_type ${event} in ${file}`,
+				`event_publication.listener_id ${id} in ${file}`,
+			);
+			if (!fixedEventType(files, event)) {
+				blocked.push(`event_publication.event_type ${event} in ${file}`);
+			}
+			if (!durable) {
+				if (eventMoved) {
+					blocked.push(
+						`event_publication.event_type unknown registry trigger for ${event} in ${file}`,
+					);
+				}
+				if (affected) {
+					blocked.push(
+						`event_publication.listener_id unknown registry trigger for ${signature} in ${file}`,
+					);
+				}
+				continue;
+			}
+			const nextEvent = target(event, "event_type", file);
+			const nextId = stable ?? `${target(type, "listener_id", file)}.${method}(${nextEvent})`;
+			if (stable === undefined) {
+				implicit.add(id);
+				implicit.add(nextId);
+			} else {
+				checkExplicit(file, stable, event, listener.pinned, pins, eventMoved);
+			}
+			if (event !== nextEvent) {
+				changes.add(`event_type\t${event}\t${nextEvent}`);
+			}
+			if (id !== nextId) {
+				changes.add(`listener_id\t${id}\t${nextId}`);
+			}
+		}
+		for (const [handler, events] of pins) {
+			fixed.push([file, handler, events.size]);
+		}
+	}
+	for (const [type, file] of definitions) {
+		scan(type, file);
+	}
+	for (const id of explicit) {
+		if (implicit.has(id)) {
+			blocked.push(`event_publication.listener_id ambiguous explicit ID ${id}`);
+		}
+	}
+	const change = blocked.length === 0 ? migration(move.owner, pairs, explicit) : undefined;
+	if (change) {
+		if (files.has(migrationPath(change.file, files.keys()))) {
+			blocked.push(`event_publication migration already exists: ${change.file}`);
+		}
+		for (const row of changes) {
+			entries.push(`event_publication covered by the generated rewrite: ${row}`);
+		}
+	}
+	return {
+		entries,
+		blocked,
+		fixed,
+		change,
+		changes: [...changes].toSorted(),
+		excluded: excluded.toSorted(),
+	};
+}

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 
 import { rewrite } from "./vertical-rewrite.ts";
 import {
@@ -20,6 +20,7 @@ import {
 	type Sources,
 } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
+import { migrationPath } from "./verticals/publication-migration.ts";
 
 function inspect(owner: string, files: Sources, base: string) {
 	const move = plan(owner, files);
@@ -27,6 +28,14 @@ function inspect(owner: string, files: Sources, base: string) {
 	const dir = `.context/verticals/${owner}`;
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(`${dir}/rewrite.yml`, recipe(move));
+	const { change, changes } = report.registry;
+	const preview = `${dir}/publications.xml`;
+	if (change) {
+		writeFileSync(preview, change.xml);
+	} else {
+		rmSync(preview, { force: true });
+	}
+	writeFileSync(`${dir}/publications.tsv`, ["column\told\tnew", ...changes, ""].join("\n"));
 	const manifest = ["source\tdestination\towner"];
 	for (const file of git("ls-tree", "-rz", "--name-only", base, "--", application)
 		.split("\0")
@@ -44,12 +53,12 @@ function inspect(owner: string, files: Sources, base: string) {
 	for (const entry of report.blocked) {
 		console.error(`BLOCKED ${entry}`);
 	}
-	return { move, blocked: report.blocked.length };
+	return { move, blocked: report.blocked.length, change };
 }
 
 function check(files: Sources, result: Sources, move: Move, other: string[] = []) {
 	const proof = prove(files, result, move);
-	for (const line of [...proof.remainder, ...other]) {
+	for (const line of [...proof.excluded, ...proof.remainder, ...other]) {
 		console.log(line);
 	}
 	console.log(`Remainder: ${proof.remainder.length} files, ${other.length} other change sets.`);
@@ -60,7 +69,7 @@ function check(files: Sources, result: Sources, move: Move, other: string[] = []
 
 export async function replay(owner: string, base: string) {
 	const files = snapshot(base);
-	const { move, blocked } = inspect(owner, files, base);
+	const { move, blocked, change } = inspect(owner, files, base);
 	if (blocked > 0) {
 		throw new Error(`Unresolved persisted or configured names: ${blocked}`);
 	}
@@ -68,8 +77,13 @@ export async function replay(owner: string, base: string) {
 		return { files, result: files, external: move.external };
 	}
 	const result = await rewrite(files, move);
+	const external = [...move.external];
+	if (change) {
+		result.set(change.file, change.xml);
+		external.push(change.file);
+	}
 	check(files, result, move);
-	return { files, result, external: move.external };
+	return { files, result, external };
 }
 
 async function main() {
@@ -93,9 +107,13 @@ async function main() {
 		}
 	} else {
 		const files = snapshot(head);
-		const { move, blocked } = inspect(owner, files, head);
+		const { move, blocked, change } = inspect(owner, files, head);
 		if (action === "proof") {
-			const { files: after, other } = workingTree(head, files, move.external);
+			const external = [...move.external];
+			if (change) {
+				external.push(migrationPath(change.file, globSync(change.file.replace(/\d{14}/u, "*"))));
+			}
+			const { files: after, other } = workingTree(head, files, external);
 			check(files, after, move, other);
 		}
 		if (blocked > 0) {

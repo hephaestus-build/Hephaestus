@@ -49,7 +49,7 @@ class AccountDeletionRecord {
 	assert.ok(inspect(new Map([[file, source]])).blocked.some((line) => line.includes("event_type")));
 });
 
-void test("a pinned listener cannot make a moved event readable", () => {
+void test("an explicit ID stays fixed when the event type moves", () => {
 	const files = new Map([
 		[
 			`${auth}Consumer.java`,
@@ -61,7 +61,16 @@ class Consumer {
 		],
 		[`${auth}Requested.java`, "record Requested() {}"],
 	]);
-	assert.ok(inspect(files).blocked.some((line) => line.includes("event_publication.event_type")));
+	const report = inspect(files);
+	assert.deepEqual(report.blocked, []);
+	assert.deepEqual(report.registry.changes, [
+		`event_type\t${root}.core.auth.Requested\t${root}.accounts.core.auth.Requested`,
+	]);
+	assert.ok(
+		(report.registry.change?.xml ?? "").includes(
+			`NOT IN ('${root}.core.auth.Consumer.on(${root}.core.auth.Requested)')`,
+		),
+	);
 });
 
 void test("a pinned listener on a base type cannot prove the published event's binary name", () => {
@@ -300,12 +309,17 @@ class ConversationTurnWaits {
 			report(body, yaml, "spring.modulith.events.registryTriggerAnnotation=other").blocked.length,
 		);
 	}
+	const registered = report(
+		source.replace("@TransactionalEventListener", "@ApplicationModuleListener"),
+		yaml,
+	);
+	assert.deepEqual(registered.blocked, []);
+	assert.equal(registered.registry.changes.length, 2);
 	for (const body of [
 		source.replace(
 			"org.springframework.transaction.event.TransactionalEventListener",
 			"other.TransactionalEventListener",
 		),
-		source.replace("@TransactionalEventListener", "@ApplicationModuleListener"),
 		source.replace("@TransactionalEventListener", "@TransactionalEventListener(phase = custom)"),
 		source.replace(
 			"@TransactionalEventListener",
@@ -369,7 +383,7 @@ class ItemEventReviewListener {
 	}
 });
 
-void test("a pinned billTakenBack ID cannot authorize a move of the nested ledger event", () => {
+void test("the nested ledger event needs its own migration even with a fixed listener ID", () => {
 	const ledger = `${main}conversation/ConversationLedgerEvents.java`;
 	const file = `${main}agent/conversation/turn/ConversationTurnCompletion.java`;
 	const eventType = `${typeName(ledger)}$AttemptTakenBack`;
@@ -389,8 +403,70 @@ class ConversationTurnCompletion {
 	const move = plan("all", files);
 	assert.ok(move.paths.has(ledger));
 	const report = inventory(files, move);
-	assert.ok(report.blocked.includes(`event_publication.event_type ${eventType} in ${file}`));
+	assert.deepEqual(report.blocked, []);
+	assert.deepEqual(report.registry.changes, [
+		`event_type\t${eventType}\t${root}.mentor.conversation.ConversationLedgerEvents$AttemptTakenBack`,
+	]);
+	assert.ok(report.registry.change?.xml.includes(`NOT IN ('${id}')`) === true);
 	assert.ok(report.entries.includes(`event_publication.listener_id ${id} in ${file}`));
 	files.set(file, source.replace("$AttemptTakenBack", ".AttemptTakenBack"));
 	assert.match(inventory(files, move).blocked.join("\n"), /event_publication\.listener_id/u);
+});
+
+void test("both MCP request keys keep their exact values across the split", () => {
+	for (const [name, declaration, key] of [
+		["McpCallGrant", "public static final String ATTRIBUTE", `${root}.core.auth.mcp.McpCallGrant`],
+		[
+			"McpGrantGuard",
+			"private static final String CHALLENGE",
+			`${root}.core.auth.mcp.McpGrantGuard.challenge`,
+		],
+	] as const) {
+		const file = `${auth}mcp/${name}.java`;
+		const source = `class ${name} { ${declaration} = "${key}"; }`;
+		const to = plan("pilot", new Map([[file, source]])).paths.get(file) ?? file;
+		for (const path of [file, to]) {
+			const report = (body: string) => inspect(new Map([[path, body]]));
+			assert.deepEqual(report(source).blocked, []);
+			assert.ok(report(source).entries.includes(`MCP request attribute ${key} in ${path}`));
+			for (const changed of [
+				source.replace(key, "changed"),
+				source.replace(`"${key}"`, `${name}.class.getName()`),
+				`${source}\nclass Store { String job = "${key}"; }`,
+			]) {
+				assert.ok(report(changed).blocked.length, changed);
+			}
+		}
+	}
+});
+
+void test("only a covered event_type comparison can follow ActivityFact in the privacy query", () => {
+	const file = `${main}activity/adapter/ActivityPersonDataCatalog.java`;
+	const eventFile = `${main}activity/ActivityFact.java`;
+	const listenerFile = `${main}activity/ActivityFactDelivery.java`;
+	const source = `import ${typeName(eventFile)};
+new JdbcPersonDataStore(jdbc, mapper, "activity_publication", "event_publication", "t.event_type='" + ActivityFact.class.getName() + "' AND (" + """
+t.serialized_event::jsonb
+""");`;
+	const files = new Map([
+		[file, source],
+		[eventFile, "record ActivityFact() {}"],
+		[listenerFile, "@ApplicationModuleListener void on(ActivityFact fact) {}"],
+	]);
+	const report = () => inventory(files, plan("all", files));
+	assert.deepEqual(report().blocked, []);
+	assert.ok(
+		report().registry.changes.some((row) => row.startsWith(`event_type\t${typeName(eventFile)}\t`)),
+	);
+	for (const body of [
+		source.replace("event_type", "job_class"),
+		source.replace("event_publication", "other"),
+		`${source}\nnode.put("job", ActivityFact.class.getName());`,
+	]) {
+		files.set(file, body);
+		assert.ok(report().blocked.length, body);
+	}
+	files.set(file, source);
+	files.delete(listenerFile);
+	assert.ok(report().blocked.length);
 });

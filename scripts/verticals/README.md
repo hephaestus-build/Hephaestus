@@ -12,12 +12,14 @@ Use `pilot` for accounts and operations together, `all` for all owners, or a sin
 
 Read the files under `.context/verticals/<scope>/`. Each run replaces these reports.
 
-| File            | Contents                                                                                                                               |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `paths.tsv`     | One row per application file in the input commit. Columns are `source`, `destination` and `owner`. Paths start at the repository root. |
-| `rewrite.yml`   | The generated recipe for this scope and input tree.                                                                                    |
-| `inventory.txt` | Source locations that use names outside Java references, including possible persisted names.                                           |
-| `blocked.txt`   | Names that need a decision before the move. A nonempty file stops the command.                                                         |
+| File               | Contents                                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `paths.tsv`        | One row per application file in the input commit. Columns are `source`, `destination` and `owner`. Paths start at the repository root. |
+| `rewrite.yml`      | The generated recipe for this scope and input tree.                                                                                    |
+| `inventory.txt`    | Source locations that use names outside Java references, including possible persisted names.                                           |
+| `publications.tsv` | Each changed event type and listener ID, with its old and new names.                                                                   |
+| `publications.xml` | Preview of the Liquibase change set and rollback. The file exists only if a publication name changes.                                  |
+| `blocked.txt`      | Names that need a decision before the move. A nonempty file stops the command.                                                         |
 
 The mapping assigns paths under the production and test Java roots, the resource roots and the application directory.
 The most specific literal prefix wins. An exact filename takes precedence over a wildcard.
@@ -32,11 +34,13 @@ Shared code and resources keep their paths.
 
 Review the inventory on the **old** tree. It includes consumers outside the selected owners.
 
-- Check both `event_type` and `listener_id` for `event_publication`. A fixed listener ID does not stabilize its event type.
+- Review the pairs in `publications.tsv`. The move adds one changelog under `db/changelog/next/` if a publication name changes.
+  It updates exact event types and whole class names in listener IDs, including parameter types and nested classes.
+  It preserves explicit IDs. The update covers completed rows too. The rollback reverses the mapping.
+  The proof checks the generated file against the original sources. It names each affected plain after-commit listener
+  that the registry trigger in `application.yml` excludes. An ambiguous trigger or a missing pair stops the move.
   The registry stores the runtime class. The check stops unless it can identify the exact listener parameter
-  as a record or final class. For a nested event, it checks the full path of enclosing types.
-  Check each overload separately. Use the `$` separator for nested event classes.
-  A move that changes a stored event type or an implicit listener ID stops the plan.
+  as a record or final class. It checks each overload and the enclosing types of nested events.
 - Check Jackson type IDs, job classes and lock names, JSON writers, `jsonb` columns and literal class names in changelogs.
   Jackson can store a class name even when the class literal is inside a nested call such as `Map.of(...)`.
   Keep stored values readable. Never edit a released migration to change a reference.

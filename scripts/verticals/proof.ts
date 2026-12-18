@@ -1,4 +1,6 @@
 import { type Move, packageName, type Sources, typeName } from "./plan.ts";
+import { migrationPath } from "./publication-migration.ts";
+import { publications } from "./publications.ts";
 import { referenceExpression } from "./references.ts";
 import { isStore, projectStores } from "./store.ts";
 import { sourcePath } from "./tracked.ts";
@@ -214,6 +216,18 @@ export function prove(before: Sources, after: Sources, move: Move) {
 			remainder.push(`review ${difference(target, left.body, right.body)}`);
 		}
 	}
+	const additions = proveAdditions(before, move, extra);
+	return {
+		ok: ok && additions.ok,
+		remainder: [...remainder, ...additions.remainder],
+		excluded: additions.excluded,
+	};
+}
+
+function proveAdditions(before: Sources, move: Move, extra: Map<string, string>) {
+	const { change, blocked, excluded } = publications(before, move);
+	const remainder = [...blocked];
+	let ok = blocked.length === 0;
 	for (const [file, source] of move.create) {
 		if (extra.get(file) !== source) {
 			ok = false;
@@ -221,9 +235,21 @@ export function prove(before: Sources, after: Sources, move: Move) {
 		remainder.push(`package metadata ${difference(file, "", extra.get(file) ?? "<missing>")}`);
 		extra.delete(file);
 	}
+	if (change) {
+		const file = migrationPath(change.file, extra.keys());
+		if (extra.get(file) === change.xml) {
+			remainder.push(`verified event_publication migration ${file}`);
+		} else {
+			ok = false;
+			remainder.push(
+				`unexpected publication migration ${difference(file, change.xml, extra.get(file) ?? "<missing>")}`,
+			);
+		}
+		extra.delete(file);
+	}
 	for (const [file, source] of extra) {
 		ok = false;
 		remainder.push(`unexpected new file ${difference(file, "", source)}`);
 	}
-	return { ok, remainder };
+	return { ok, remainder, excluded };
 }

@@ -126,7 +126,7 @@ void test("JUnit's source constant follows the declaring class only", () => {
 	assert.ok(check(files).blocked.length);
 });
 
-void test("the role notice fixture tracks the event it serializes without clearing the publication guard", () => {
+void test("the role notice fixture and publication migration track the event together", () => {
 	const event = `${main}notification/RoleChangeEmailRequested.java`;
 	const file = `${testRoot}notification/RoleChangeEmailIntegrationTest.java`;
 	const source = `jdbc.update("""
@@ -150,7 +150,9 @@ void test("the role notice fixture tracks the event it serializes without cleari
 		move.names = externalNames(files, { ...move, root, unchanged: new Set() });
 		return inventory(files, move);
 	}
-	assert.ok(report().blocked.some((line) => line.includes("event_publication.event_type")));
+	assert.ok(
+		report().registry.changes.includes(`event_type\t${typeName(event)}\t${typeName(destination)}`),
+	);
 	assert.equal(
 		move.names.edits.get(file)?.get(typeName(event)),
 		`${root}.delivery.notification.RoleChangeEmailRequested`,

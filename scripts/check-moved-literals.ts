@@ -1,6 +1,5 @@
 import { globSync, readFileSync } from "node:fs";
 
-import { listeners } from "./verticals/persistence.ts";
 import {
 	mappedOwner,
 	destination,
@@ -10,6 +9,7 @@ import {
 	testRoot,
 	typeName,
 } from "./verticals/plan.ts";
+import { listeners } from "./verticals/publications.ts";
 
 // These persisted keys survive a package move. The inventory and listener tests
 // check their exact values.
