@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.project;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Item;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
+import de.tum.cit.aet.hephaestus.core.exception.RefusalProblem;
 import de.tum.cit.aet.hephaestus.project.dto.HostTeamDetailDTO;
 import de.tum.cit.aet.hephaestus.project.dto.HostTeamDetailDTO.HostTeamItemDTO;
+import de.tum.cit.aet.hephaestus.project.spi.TeamWorkReads;
+import de.tum.cit.aet.hephaestus.project.spi.TeamWorkReads.TeamItem;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -21,6 +19,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,8 +37,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class WorkspaceHostTeamController {
 
     private final ProjectTeamRepository teams;
-    private final TeamSubmissions submissions;
-    private final TeamReviewObservations reviews;
+    private final TeamWorkReads work;
 
     @GetMapping("/{teamId}")
     @Operation(
@@ -69,17 +67,17 @@ public class WorkspaceHostTeamController {
         var scope = Objects.requireNonNull(session.team(), "the host chain resolves the team of this path");
         // A team that went away since the chain checked it answers like an unknown team.
         String name = teams.findStandingName(workspace.id(), scope.teamId())
-                .orElseThrow(
-                        () -> new TeamSubmissionRefusedException(TeamSubmissionRefusedException.Reason.UNAVAILABLE));
+                .orElseThrow(() -> new ErrorResponseException(
+                        RefusalProblem.UNKNOWN_TEAM.status(), RefusalProblem.UNKNOWN_TEAM.create(), null));
         // The items' read checks the membership again, as a submission does.
-        var items = submissions.items(new Sender(workspace.id(), scope.teamId(), session.accountId()));
-        var latest = reviews.latest(
+        var items = work.items(workspace.id(), scope.teamId(), session.accountId());
+        var latest = work.latestReviews(
                 workspace.id(),
                 scope.teamId(),
                 session.accountId(),
                 items.stream()
                         .limit(HostTeamDetailDTO.REVIEWED_ITEMS)
-                        .map(Item::itemId)
+                        .map(TeamItem::itemId)
                         .toList());
         return new HostTeamDetailDTO(
                 scope.teamId(),
