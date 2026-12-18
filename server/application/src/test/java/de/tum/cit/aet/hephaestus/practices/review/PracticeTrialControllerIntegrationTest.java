@@ -182,7 +182,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(quotes(getTrial(trial))).containsExactly(quote);
         UUID job = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT job_id FROM review_item WHERE review_id = ?", UUID.class, trial));
-        UUID request = freeze("review_job", job);
+        UUID request = freeze("review_job", job, "ERASING");
 
         var withheld = getTrial(trial);
         assertThat(withheld.outcome()).isNull();
@@ -199,18 +199,24 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     /**
      * An erasure that froze the trial's report withholds what the trial found, even after retention deleted the trial's
-     * review job and so cleared the members' job ids. The trial shows it again once the request ends.
+     * review job and so cleared the members' job ids, also while the erasure stopped and waits to resume. Another trial
+     * of the same person's work shows its outcome. The trial shows it again once the request ends.
      */
-    @Test
-    void shouldShowNothingThatATrialFoundWhileAnErasureFreezesItsReportAfterItsJobIsGone() {
+    @ParameterizedTest
+    @ValueSource(strings = {"ERASING", "FAILED"})
+    void shouldShowNothingThatATrialFoundWhileAnErasureFreezesItsReportAfterItsJobIsGone(String state) {
         String quote = "Closes the cup return issue";
         long requester = Objects.requireNonNull(scenario.account().getId());
         choose(requester, AiChoice.CLOUD);
         UUID trial = admissions.completedTrial(scenario, quote);
+        UUID other = admissions.completedTrial(scenario, quote);
         assertThat(jdbc.update("UPDATE review_item SET job_id = NULL WHERE review_id = ?", trial))
                 .isOne();
         assertThat(quotes(getTrial(trial))).containsExactly(quote);
-        UUID request = freeze("trial", trial);
+        UUID request = freeze("trial", trial, state);
+
+        assertThat(quotes(getTrial(other))).containsExactly(quote);
+        assertThat(mcpQuotes(other)).containsExactly(quote);
 
         var withheld = getTrial(trial);
         assertThat(withheld.outcome()).isNull();
@@ -225,8 +231,11 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(quotes(getTrial(trial))).containsExactly(quote);
     }
 
-    /** An active erasure request whose selection froze the row {@code id} of {@code store}. */
-    private UUID freeze(String store, UUID id) {
+    /**
+     * An erasure request whose selection froze the row {@code id} of {@code store}: one that runs, or one that stopped
+     * and waits to resume ({@code FAILED}).
+     */
+    private UUID freeze(String store, UUID id, String state) {
         UUID request = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
@@ -234,6 +243,10 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                         + " '{}', '{}')",
                 request,
                 "{\"" + store + "\":{\"rows\":[{\"columns\":{\"id\":\"" + id + "\"}}]}}");
+        if (state.equals("FAILED"))
+            jdbc.update(
+                    "UPDATE person_data_request SET state = 'FAILED', failure_code = 'STORE_ERASURE_FAILED' WHERE id = ?",
+                    request);
         return request;
     }
 

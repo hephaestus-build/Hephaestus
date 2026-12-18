@@ -471,7 +471,7 @@ public class ReviewAdmissionData {
         jdbc.sql("UPDATE review_item SET state = 'TRIED' WHERE review_id = :id")
                 .param("id", review.getId())
                 .update();
-        jdbc.sql("UPDATE review SET report = CAST(:report AS jsonb) WHERE id = :id")
+        jdbc.sql("UPDATE review SET report = CAST(:report AS jsonb), admitted_at = now() WHERE id = :id")
                 .param(
                         "report",
                         json.writeValueAsString(new TrialReport(TrialReport.VERSION, List.of(candidate), null)))

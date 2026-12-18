@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -1046,6 +1047,45 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * A trial whose membership and report an erasure removed reads as a removed outcome when admission stored one, also
+     * when the run ended as PARTIAL after it sealed that outcome.
+     */
+    @Test
+    void shouldReadAsARemovedOutcomeOnceAnErasureRemovesTheMembershipOfATrialThatFoundOne() {
+        UUID complete = completed(started(trialOf(board(submit(student, team, null)), null)));
+        var sealedThenFailed = new HashMap<ReviewStopReason, UUID>();
+        for (var stop : List.of(
+                ReviewStopReason.PREPARATION_FAILED,
+                ReviewStopReason.EXECUTION_FAILED,
+                ReviewStopReason.EVIDENCE_TOO_LARGE,
+                ReviewStopReason.AUTHORITY_CHANGED,
+                ReviewStopReason.TIMED_OUT)) {
+            UUID id = completed(started(trialOf(board(submit(student, team, null)), null)));
+            owner.update("UPDATE review SET status = 'PARTIAL', stop_reason = ? WHERE id = ?", stop.name(), id);
+            sealedThenFailed.put(stop, id);
+        }
+        var trials = new ArrayList<UUID>(sealedThenFailed.values());
+        trials.add(complete);
+        for (UUID id : trials) {
+            assertThat(read(id).outcome()).isNotNull();
+            assertThat(owner.update("DELETE FROM review_item WHERE review_id = ?", id))
+                    .isOne();
+            owner.update("UPDATE review SET report = NULL WHERE id = ?", id);
+
+            var body = web(id);
+            var overMcp = mcp(id);
+            assertThat(body.path("outcomeRemoved").asBoolean()).as("web %s", id).isTrue();
+            assertThat(overMcp.path("outcomeRemoved").asBoolean())
+                    .as("MCP %s", id)
+                    .isTrue();
+            assertThat(overMcp.toString()).doesNotContain(QUOTE);
+        }
+        assertThat(web(complete).path("status").asString()).isEqualTo("COMPLETE");
+        UUID failed = Objects.requireNonNull(sealedThenFailed.get(ReviewStopReason.EXECUTION_FAILED));
+        assertThat(web(failed).path("stopReason").asString()).isEqualTo("EXECUTION_FAILED");
+    }
+
+    /**
      * An erasure that froze a board trial's report withholds what the trial found after retention deleted its review
      * job, which clears the members' job ids. The trial shows it again once the request ends.
      */
@@ -1533,7 +1573,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 List.of());
         jdbc.update("UPDATE review_item SET state = 'TRIED' WHERE review_id = ?", trial.id());
         jdbc.update(
-                "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE id = ?",
+                "UPDATE review SET status = 'COMPLETE', completed_at = now(), admitted_at = now(),"
+                        + " report = CAST(? AS jsonb) WHERE id = ?",
                 mapper.writeValueAsString(new TrialReport(
                         TrialReport.VERSION,
                         List.of(candidate),

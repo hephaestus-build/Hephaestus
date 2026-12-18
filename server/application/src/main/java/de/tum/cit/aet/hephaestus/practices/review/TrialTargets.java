@@ -120,6 +120,8 @@ class TrialTargets {
      *   <li>The report is read from the database after them, never from the loaded trial: an erasure can clear the
      *       report before it clears the attribution that the checks read, and admission can store a report after the
      *       trial loaded.
+     *   <li>Content availability, which holds an erasure's freeze of the report, is read again after the report: an
+     *       erasure admitted after the first checks froze the report that this read holds.
      *   <li>The rules of who may read it are read after that report: a report stored after a person changed their
      *       choice, after the requester left the team, or after the team AI rule turned off, is read under the
      *       changed rule.
@@ -135,6 +137,10 @@ class TrialTargets {
         var report = withheld
                 ? null
                 : reviews.findStoredReport(workspaceId, trial.getId()).orElse(null);
+        if (report != null && !content.available(workspaceId, trial.getId())) {
+            withheld = true;
+            report = null;
+        }
         boolean mayRead = mayRead(workspaceId, trial, members, accountId);
         boolean stored = report != null && reviews.hasStoredReport(workspaceId, trial.getId());
         // A trial that stored no report, such as one that admission refused, ends with its version too.

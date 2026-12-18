@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialQuestionAnswerDTO;
+import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
@@ -52,14 +53,12 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PracticeTrialService {
     /**
-     * The stops of a trial that may have found an outcome before its membership was erased: admission refused a
-     * candidate, or withheld its result, or an erasure stopped the run. Every other stop describes the run, its access
-     * or its provider, never the work, so a trial that stopped for it found nothing to remove.
+     * The stops that say a trial found or may have found an outcome without admitting one: admission withheld its
+     * result, or an erasure stopped the run. Every other stop describes the run, its access or its provider, never the
+     * work.
      */
-    private static final Set<ReviewStopReason> OUTCOME_STOPS = EnumSet.of(
-            ReviewStopReason.EXECUTION_INCOMPLETE,
-            ReviewStopReason.RESULT_WITHHELD,
-            ReviewStopReason.PERSON_DATA_ERASED);
+    private static final Set<ReviewStopReason> OUTCOME_STOPS =
+            EnumSet.of(ReviewStopReason.RESULT_WITHHELD, ReviewStopReason.PERSON_DATA_ERASED);
 
     /** The stored reasons of an admission refusal: the only withheld reasons that a team trial treats as a result. */
     private static final Set<String> CANDIDATE_REFUSALS = Arrays.stream(CandidateRefusal.values())
@@ -165,7 +164,7 @@ public class PracticeTrialService {
         boolean outcomeRemoved = report == null
                 && review.getStatus().isTerminal()
                 && (member == null
-                        ? mayHaveFoundAnOutcome(review.getStopReason())
+                        ? hadAnOutcome(review)
                         : refusalWithheld || member.getState() == ReviewItemState.TRIED);
         var trial = new TrialDTO(
                 review.getId(),
@@ -193,9 +192,13 @@ public class PracticeTrialService {
         return new ClientTrial(withTeamRule(trial, teamWork, shown.mayRead()), candidate != null && shown.mayRead());
     }
 
-    /** A trial that ended with no stop, or with one of {@link #OUTCOME_STOPS}, may have found an outcome. */
-    private static boolean mayHaveFoundAnOutcome(@Nullable ReviewStopReason stop) {
-        return stop == null || OUTCOME_STOPS.contains(stop);
+    /**
+     * Whether a trial whose membership an erasure removed had an outcome, from what the erasure keeps on the trial row:
+     * admission stored an outcome, which it records once and never clears, even when the run ended as PARTIAL after it,
+     * or the trial stopped with one of {@link #OUTCOME_STOPS}.
+     */
+    private static boolean hadAnOutcome(Review review) {
+        return review.getAdmittedAt() != null || OUTCOME_STOPS.contains(review.getStopReason());
     }
 
     /**
