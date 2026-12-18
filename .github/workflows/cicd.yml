@@ -47,17 +47,18 @@ jobs:
       webapp: ${{ steps.filter.outputs.webapp }}
       extension: ${{ steps.filter.outputs.extension }}
       server: ${{ steps.filter.outputs.server }}
-      # Whether the server suites run. The package job reads it too, because the suites run its classes.
-      server-tests: ${{ steps.opt_in.outputs.light != 'true' && (steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      # Whether server suites run; the tier selects which. The package job reads it too, because the suites
+      # run its classes.
+      server-tests: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
       # Whether the diff changes the server suites' inputs, whatever the tier runs.
       server-changed: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' }}
       migrations-changed: ${{ steps.filter.outputs.migrations }}
       # Only migrations and their release/schema notes changed. The queue and explicit full runs still
       # execute Unit and Architecture; generated-artifact drift stays on every selected server PR.
       migration-only: ${{ github.event_name == 'pull_request' && steps.opt_in.outputs.light != 'true' && steps.opt_in.outputs.full == 'false' && steps.release_candidate.outputs.release-candidate != 'true' && steps.filter.outputs.migrations == 'true' && steps.filter.outputs.non-migration != 'true' }}
-      # A layer of a stack runs only format, lint, types, prose and the quality legs' own tests. The
-      # merge group, which runs everything, is the verdict on the stack: ci-cd.mdx § Light tier for
-      # stacked layers.
+      # A layer of a stack runs only format, lint, types, prose, the quality legs' own tests and, for a
+      # server change, the server package and Unit. The merge group, which runs everything, is the
+      # verdict on the stack: ci-cd.mdx § Light tier for stacked layers.
       light-tier: ${{ steps.opt_in.outputs.light == 'true' }}
       # The pull request's base when the run read it. A re-run replays the event, whose base may be old.
       pull-request-base: ${{ steps.opt_in.outputs.base }}
@@ -1353,7 +1354,7 @@ jobs:
     needs: [detect-changes, Security]
     if: |
       !cancelled() && needs.detect-changes.result == 'success' && (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
-      needs.detect-changes.outputs.light-tier != 'true' &&
+      (needs.detect-changes.outputs.light-tier != 'true' || needs.detect-changes.outputs.server-tests == 'true') &&
       needs.detect-changes.outputs.queue-images-complete != 'true' && (
         needs.detect-changes.outputs.unfiltered == 'true' ||
         needs.detect-changes.outputs.head-images == 'true' ||
@@ -1444,8 +1445,9 @@ jobs:
   Build:
     uses: ./.github/workflows/ci-build.yml
     needs: [detect-changes, server-package]
-    # The explicit status function preserves a selected build when an ancestor was skipped.
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' }}
+    # The explicit status function preserves a selected build when an ancestor was skipped. A layer of a
+    # stack packages the server only for Unit.
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' && needs.detect-changes.outputs.light-tier != 'true' }}
     permissions:
       contents: read
       checks: write
@@ -1484,6 +1486,7 @@ jobs:
       postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       full_integration: ${{ needs.detect-changes.outputs.full-integration }}
       migration_only: ${{ needs.detect-changes.outputs.migration-only }}
+      light_tier: ${{ needs.detect-changes.outputs.light-tier }}
       draft_tier: ${{ needs.detect-changes.outputs.draft-tier }}
 
   Browser-tests:
