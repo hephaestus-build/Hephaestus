@@ -45,6 +45,8 @@ Review the inventory on the **old** tree. It includes consumers outside the sele
   that the registry trigger in `application.yml` excludes. An ambiguous trigger or a missing pair stops the move.
   The registry stores the runtime class. The check stops unless it can identify the exact listener parameter
   as a record or final class. It checks each overload and the enclosing types of nested events.
+  An inherited listener can run under a different declaring class. The move stops for a listener on an
+  abstract class, an interface or a class with a subtype in the application sources.
 - Check Jackson type IDs, job classes and lock names, JSON writers, `jsonb` columns and literal class names in changelogs.
   Jackson can store a class name even when the class literal is inside a nested call such as `Map.of(...)`.
   Keep stored values readable. Never edit a released migration to change a reference.
@@ -84,10 +86,13 @@ If the setting is missing or ambiguous, the inventory checks those listeners as 
 
 1. Run `vp run move:vertical pilot`. After the pilot lands, run `vp run move:vertical all` on the next clean base.
    The command plans all selected owners together. A completed scope has no paths left to move.
-2. Run `vp run move:proof pilot` or `vp run move:proof all` before committing.
+2. If the move adds a publication migration, fetch the latest main and run `vp run db:reorder` last.
+   The command places the new file after migrations on main and in the queue.
+   Only the filename timestamp can advance. Keep the generated change set ID and SQL intact.
+3. Run `vp run move:proof pilot` or `vp run move:proof all` before committing.
    For a committed move, append the exact pre-move commit to the proof command.
    Keep the proof output with the review. Read every printed difference.
-3. Compile the server and run the applicable architecture and behavior tests in the normal verification environment.
+4. Compile the server and run the applicable architecture and behavior tests in the normal verification environment.
    Regenerate the ERD with `vp run db:generate-erd-docs`, and run the server's `databaseTest` task.
    A draft pull request runs neither. A split can expose foreign keys that stayed within one module.
    Check the dependencies that still cross owners. Keep module policy and behavior changes separate from the mechanical move.
@@ -131,3 +136,6 @@ Do not resolve package renames by hand.
 
 Run `node --test scripts/ci-contract.test.ts scripts/*vertical*.test.ts scripts/check-moved-literals.test.ts` for the offline fixtures.
 Run `node scripts/move-vertical.test.ts --rewrite` with Maven and JDK 25 for the OpenRewrite fixtures.
+The tooling tests compare the database fixture with the generated change set.
+The database tier runs `PublicationRewriteDatabaseTest` on PostgreSQL to check class boundaries,
+explicit listener IDs, a repeated update and rollback.

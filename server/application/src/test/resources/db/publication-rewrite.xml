@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797584401000-1" author="hephaestus">
+        <sql><![CDATA[
+WITH classes(old_name, new_name) AS (
+    VALUES
+        ('de.tum.cit.aet.hephaestus.original.Batch$Requested', 'de.tum.cit.aet.hephaestus.moved.Batch$Requested'),
+        ('de.tum.cit.aet.hephaestus.original.Handler', 'de.tum.cit.aet.hephaestus.moved.Handler')
+), listeners AS (
+    SELECT ids.listener_id,
+           string_agg(coalesce(c.new_name, part[1]), '' ORDER BY pos) AS new_id
+      FROM (SELECT DISTINCT listener_id FROM event_publication WHERE listener_id NOT IN ('de.tum.cit.aet.hephaestus.original.Handler.fixed')) ids
+     CROSS JOIN LATERAL regexp_matches(ids.listener_id, '(?<![^.,()])de[.]tum[.]cit[.]aet[.]hephaestus(?:[.][a-z][a-z0-9_]*)+[.][A-Z][a-zA-Z0-9_$]*(?![^.,()])|.', 'g')
+           WITH ORDINALITY AS parts(part, pos)
+      LEFT JOIN classes c ON c.old_name = part[1]
+     GROUP BY ids.listener_id
+), changes AS (
+    SELECT p.id, coalesce(c.new_name, p.event_type) AS event_type,
+           coalesce(l.new_id, p.listener_id) AS listener_id
+      FROM event_publication p
+      LEFT JOIN classes c ON c.old_name = p.event_type
+      LEFT JOIN listeners l ON l.listener_id = p.listener_id
+     WHERE c.old_name IS NOT NULL OR l.new_id <> p.listener_id
+)
+UPDATE event_publication p
+   SET event_type = changes.event_type, listener_id = changes.listener_id
+  FROM changes
+ WHERE changes.id = p.id;
+        ]]></sql>
+        <rollback>
+            <sql><![CDATA[
+WITH classes(old_name, new_name) AS (
+    VALUES
+        ('de.tum.cit.aet.hephaestus.moved.Batch$Requested', 'de.tum.cit.aet.hephaestus.original.Batch$Requested'),
+        ('de.tum.cit.aet.hephaestus.moved.Handler', 'de.tum.cit.aet.hephaestus.original.Handler')
+), listeners AS (
+    SELECT ids.listener_id,
+           string_agg(coalesce(c.new_name, part[1]), '' ORDER BY pos) AS new_id
+      FROM (SELECT DISTINCT listener_id FROM event_publication WHERE listener_id NOT IN ('de.tum.cit.aet.hephaestus.original.Handler.fixed')) ids
+     CROSS JOIN LATERAL regexp_matches(ids.listener_id, '(?<![^.,()])de[.]tum[.]cit[.]aet[.]hephaestus(?:[.][a-z][a-z0-9_]*)+[.][A-Z][a-zA-Z0-9_$]*(?![^.,()])|.', 'g')
+           WITH ORDINALITY AS parts(part, pos)
+      LEFT JOIN classes c ON c.old_name = part[1]
+     GROUP BY ids.listener_id
+), changes AS (
+    SELECT p.id, coalesce(c.new_name, p.event_type) AS event_type,
+           coalesce(l.new_id, p.listener_id) AS listener_id
+      FROM event_publication p
+      LEFT JOIN classes c ON c.old_name = p.event_type
+      LEFT JOIN listeners l ON l.listener_id = p.listener_id
+     WHERE c.old_name IS NOT NULL OR l.new_id <> p.listener_id
+)
+UPDATE event_publication p
+   SET event_type = changes.event_type, listener_id = changes.listener_id
+  FROM changes
+ WHERE changes.id = p.id;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
