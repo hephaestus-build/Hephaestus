@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.integration.core.conformance.InlineFeedbackContract;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
@@ -23,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -33,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +47,25 @@ import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import reactor.core.publisher.Mono;
 
-class GitHubLineNoteWriterTest extends BaseUnitTest {
+public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeedbackContract {
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITHUB;
+    }
+
+    @Override
+    public Scenario inlineScenario(ScmFeedbackTargetResolver targets) {
+        return new Scenario(
+                new GitHubLineNoteWriter(provider, resolver, guard, targets, ScmFeedbackFixtures.formatter()),
+                TARGET,
+                publication(),
+                "owner/repo",
+                "https://github.com",
+                new ConnectionConfig.GitHubPatConfig("owner", null, Set.of()),
+                threads::size);
+    }
+
     private static final String COMMIT = "b".repeat(40);
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
     private static final FeedbackTarget TARGET =
@@ -377,7 +399,8 @@ class GitHubLineNoteWriterTest extends BaseUnitTest {
 
     private static String delivered(String text, String key) {
         return text + "\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n"
-                + "<sub>AI-generated feedback. Answer or disagree in [Hephaestus](https://hephaestus.example/w/team/feedback/"
+                + "<sub>AI-generated feedback. Answer or disagree in"
+                + " [Hephaestus](https://hephaestus.example/w/team/feedback/"
                 + TARGET.item().itemId() + ").</sub>\n"
                 + "<sub>[Why you see this and how to stop"
                 + " it](https://hephaestus.example/settings#practice-feedback)</sub>\n\n"
