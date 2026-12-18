@@ -114,7 +114,7 @@
 					},
 					// Renders the caller's content: what is inside is typeset and spaced by the caller.
 					{
-						"pattern": "^(ComboboxItem|DropdownMenuCheckboxItem|DropdownMenuItem|TabsTrigger|TooltipContent|TooltipTrigger)$",
+						"pattern": "^(DropdownMenuCheckboxItem|DropdownMenuItem|TabsTrigger|TooltipContent|TooltipTrigger)$",
 						"allow": ["layout", "typography", "spacing"]
 					},
 					// The contract above, and a trigger disabled to pin an item open is not unavailable and
@@ -125,10 +125,7 @@
 					},
 					// The contract above, plus the faceted-filter idiom: a dashed edge says the filter is not
 					// yet set.
-					{
-						"pattern": "^(ComboboxTrigger|SelectTrigger)$",
-						"allow": ["layout", "typography", "border-dashed"]
-					},
+					{ "pattern": "^SelectTrigger$", "allow": ["layout", "typography", "border-dashed"] },
 					// A row being dragged fades — the drag's state, not the component's — and its padding
 					// and gap are the list's.
 					{ "pattern": "^(AccordionItem|Item)$", "allow": ["layout", "spacing", "effects"] },

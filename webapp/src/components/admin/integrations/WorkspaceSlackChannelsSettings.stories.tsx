@@ -402,7 +402,7 @@ export const AddChannelPicker = meta.story({
 
 		// The options live in the combobox's popover — open it. (The popover is portalled, so
 		// the options are queried from the document, not from the dialog subtree.)
-		await userEvent.click(within(dialog).getByRole("button", { name: /^channel$/iu }));
+		await userEvent.click(within(dialog).getByRole("combobox", { name: /^channel$/iu }));
 
 		// The archived channel is a disabled option with a reason, not silently missing.
 		await expect(await screen.findByRole("option", { name: /#team-standup/iu })).toHaveAttribute(
