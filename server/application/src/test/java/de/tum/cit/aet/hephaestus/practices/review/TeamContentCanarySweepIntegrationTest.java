@@ -145,6 +145,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
     private static final String W = "/workspaces/{workspaceSlug}";
+    /** What stays the member's own while team mentoring is off: their copies of their data and their conversation. */
+    private static final Set<String> MEMBERS_OWN_WHILE_OFF =
+            Set.of(OWN_EXPORT, "/user/person-data-deliveries/{id}/download", W + "/conversation/entries");
 
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
@@ -692,10 +695,11 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", seeded.workspaceId());
 
+        // The member's own conversation holds the marker as their own answer (seed): it is theirs, not the team's.
         teamContent(seeded)
                 .forEach((reader, served) -> assertThat(served.keySet())
                         .as("routes that serve the team's content to %s while team mentoring is off", reader)
-                        .isSubsetOf(OWN_COPIES));
+                        .isSubsetOf(reader == Reader.MEMBER ? MEMBERS_OWN_WHILE_OFF : OWN_COPIES));
 
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", seeded.workspaceId());
 

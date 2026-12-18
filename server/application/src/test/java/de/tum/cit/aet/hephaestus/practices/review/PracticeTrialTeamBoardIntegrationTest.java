@@ -672,6 +672,10 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isEqualTo(422)
                 .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.REVIEW_REFUSED.uri().toString())
+                .jsonPath("$.label.code")
+                .isEqualTo("review.refused.team-ai-not-permitted")
                 .jsonPath("$.detail")
                 .isEqualTo(TeamAiPermission.NOT_PERMITTED);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))

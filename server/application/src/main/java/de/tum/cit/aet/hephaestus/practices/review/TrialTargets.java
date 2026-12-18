@@ -69,7 +69,7 @@ class TrialTargets {
         // as unknown while team mentoring is off.
         if (!teamWorkRule.permitsTeamWork(workspaceId))
             throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, TeamAiPermission.NOT_PERMITTED);
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TEAM_AI_NOT_PERMITTED);
         long teamItem = Objects.requireNonNull(item.sourceId());
         var team = teams.teamOf(workspaceId, teamItem)
                 .filter(id -> audience.mayReadTeam(workspaceId, id, accountId))
