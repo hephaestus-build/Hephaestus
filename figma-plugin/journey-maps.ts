@@ -12,24 +12,32 @@ import { countDisagreements, preview, type Counts } from "./src/harness-checks.t
 import { figmaHost } from "./src/harness-host.ts";
 import { restBoard } from "./src/rest-board.ts";
 
-/** Rows × columns of each table below the node, by id. */
+/**
+ * Rows × columns of each table below the node that Figma shows, by id. A hidden node or the contents of a hidden
+ * section are not shown, so the preview leaves their tables out.
+ */
 function tablesBelow(node: NodeSpec, into = new Map<string, string>()): Map<string, string> {
+	if (node.visible === false) {
+		return into;
+	}
 	if (node.type === "TABLE" && node.cells !== undefined) {
 		into.set(node.id, `${node.cells.length} × ${node.cells[0]?.length ?? 0}`);
 	}
-	for (const child of node.children ?? []) {
-		tablesBelow(child, into);
+	if (node.sectionContentsHidden !== true) {
+		for (const child of node.children ?? []) {
+			tablesBelow(child, into);
+		}
 	}
 	return into;
 }
 
-/** The line for one map, and its problems. */
 function count(counts: Counts | string): string {
 	return typeof counts === "string"
 		? counts
 		: `${counts.elements} elements, ${counts.hidden} hidden`;
 }
 
+/** The line for one map, and its problems. */
 async function check(
 	board: readonly NodeSpec[],
 	map: NodeSpec,
@@ -43,7 +51,9 @@ async function check(
 		const problems = countDisagreements(previewed);
 		for (const [id, size] of tablesBelow(map)) {
 			const captured = previewed.tables.get(id);
-			if (captured !== undefined && captured !== size) {
+			if (captured === undefined) {
+				problems.push(`table ${id} is ${size} in REST, and the preview does not send it`);
+			} else if (captured !== size) {
 				problems.push(`table ${id} is ${size} in REST, ${captured} in the preview`);
 			}
 		}

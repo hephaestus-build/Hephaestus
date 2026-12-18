@@ -36,7 +36,7 @@ export interface NodeSpec {
 	readonly visible?: boolean;
 	/** SECTION only. */
 	readonly sectionContentsHidden?: boolean;
-	/** PAGE, SECTION, GROUP, FRAME and COMPONENT only. */
+	/** The types in `HOLDERS` only. */
 	readonly children?: readonly NodeSpec[];
 	/** TEXT only: the node's own text. */
 	readonly characters?: string;
@@ -49,7 +49,7 @@ export interface NodeSpec {
 	/** CONNECTOR only. */
 	readonly connectorStart?: ConnectorEnd;
 	readonly connectorEnd?: ConnectorEnd;
-	/** Every type but PAGE, CONNECTOR, GROUP, WIDGET and STAMP. */
+	/** Every type but those in `UNFILLED`. */
 	readonly fills?: Fills;
 	readonly pluginData?: Readonly<Record<string, string>>;
 	readonly relaunchData?: Readonly<Record<string, string>>;
@@ -103,12 +103,27 @@ export interface FakeCell {
 	readonly fills: Fills;
 }
 
-/** The types that hold `children` (`ChildrenMixin`). A TABLE does not: its cells come only from `cellAt`. */
-const HOLDERS: ReadonlySet<string> = new Set(["PAGE", "SECTION", "GROUP", "FRAME", "COMPONENT"]);
+/**
+ * The types that hold `children` (`ChildrenMixin`, directly or through `BaseFrameMixin`). A TABLE does not: its cells
+ * come only from `cellAt`. Figma's REST API gives `children` to the same types, with CANVAS for PAGE.
+ */
+export const HOLDERS: ReadonlySet<string> = new Set([
+	"PAGE",
+	"SECTION",
+	"GROUP",
+	"FRAME",
+	"COMPONENT",
+	"COMPONENT_SET",
+	"INSTANCE",
+	"BOOLEAN_OPERATION",
+]);
 /** The types with a text sublayer: `StickyNode.text`, `ShapeWithTextNode.text` and `ConnectorNode.text`. */
-const SUBLAYERED: ReadonlySet<string> = new Set(["STICKY", "SHAPE_WITH_TEXT", "CONNECTOR"]);
-/** The types without `MinimalFillsMixin`: a connector draws a stroke, and a page, a group or a widget only holds. */
-const UNFILLED: ReadonlySet<string> = new Set(["PAGE", "CONNECTOR", "GROUP", "WIDGET", "STAMP"]);
+export const SUBLAYERED: ReadonlySet<string> = new Set(["STICKY", "SHAPE_WITH_TEXT", "CONNECTOR"]);
+/**
+ * The FigJam types without `MinimalFillsMixin`: a connector draws a stroke, and a page, a group or a widget only
+ * holds. A stamp has fills through `DefaultShapeMixin` and `GeometryMixin`.
+ */
+export const UNFILLED: ReadonlySet<string> = new Set(["PAGE", "CONNECTOR", "GROUP", "WIDGET"]);
 const IDENTITY: Transform = [
 	[1, 0, 0],
 	[0, 1, 0],

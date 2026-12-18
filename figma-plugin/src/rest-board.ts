@@ -1,12 +1,12 @@
 /**
  * A FigJam board from Figma's REST API (`GET /v1/files/:key`) as harness nodes, so the harness can run the built
  * plugin over a real board's shape. REST gives a table as `TABLE_CELL` children with boxes, and the plugin API gives
- * rows and columns through `cellAt`: the grid comes from where the cells sit, in the bands of `rest-oracle.ts`.
+ * rows and columns through `cellAt`: the grid comes from where the cells sit, as `rest-oracle.ts` reads it.
  * Only the fields that the fakes model are kept. The text stays in memory and is never printed.
  */
 
-import type { CellSpec, NodeSpec } from "./figma-fake.ts";
-import { bandOf, bands } from "./rest-oracle.ts";
+import { HOLDERS, SUBLAYERED, UNFILLED, type CellSpec, type NodeSpec } from "./figma-fake.ts";
+import { grid, parseRestNode } from "./rest-oracle.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -39,33 +39,22 @@ function textOf(value: unknown): string {
 }
 
 /** The table's cells by row and column, or an error that says why the cells form no full grid. */
-function cellsOf(id: string, children: readonly unknown[]): CellSpec[][] {
-	const cells = children.flatMap((child) => {
-		const box = isFields(child) ? boxOf(child.absoluteBoundingBox) : undefined;
-		return isFields(child) && child.type === "TABLE_CELL" && box !== undefined
-			? [{ box, text: textOf(child.characters) }]
-			: [];
-	});
-	if (cells.length !== children.length || cells.length === 0) {
-		throw new Error(`Table ${id}: a cell has no box`);
+function cellsOf(table: unknown): CellSpec[][] {
+	const node = parseRestNode(table);
+	const cells = grid(node);
+	if (cells === null) {
+		throw new Error(`Table ${node.id}: a cell has no box`);
 	}
-	const rows = bands(cells.map(({ box }) => box.y));
-	const columns = bands(cells.map(({ box }) => box.x));
-	const grid: (CellSpec | undefined)[][] = rows.map(() => columns.map(() => undefined));
-	for (const { box, text } of cells) {
-		const row = grid[bandOf(rows, box.y)];
-		const column = bandOf(columns, box.x);
-		if (row === undefined || row[column] !== undefined) {
-			throw new Error(`Table ${id}: two cells share a place`);
-		}
-		row[column] = { text, width: box.width, height: box.height };
+	if (cells.at.size !== node.children.length) {
+		throw new Error(`Table ${node.id}: two cells share a place`);
 	}
-	return grid.map((row) =>
-		row.map((cell) => {
-			if (cell === undefined) {
-				throw new Error(`Table ${id}: the grid has a hole`);
+	return Array.from({ length: cells.rows }, (_, row) =>
+		Array.from({ length: cells.columns }, (__, column) => {
+			const cell = cells.at.get(`${row}/${column}`);
+			if (cell?.box === undefined) {
+				throw new Error(`Table ${node.id}: the grid has a hole`);
 			}
-			return cell;
+			return { text: cell.characters ?? "", width: cell.box.width, height: cell.box.height };
 		}),
 	);
 }
@@ -82,10 +71,6 @@ function endOf(value: unknown): NodeSpec["connectorStart"] {
 		? { position: { x: position.x, y: position.y } }
 		: undefined;
 }
-
-const HOLDERS: ReadonlySet<string> = new Set(["SECTION", "GROUP", "FRAME"]);
-const SUBLAYERED: ReadonlySet<string> = new Set(["STICKY", "SHAPE_WITH_TEXT", "CONNECTOR"]);
-const UNFILLED: ReadonlySet<string> = new Set(["CONNECTOR", "GROUP", "WIDGET", "STAMP"]);
 
 /** One REST node and its subtree as harness specs. A type that the fakes do not model keeps only its id and type. */
 export function restNode(value: unknown): NodeSpec {
@@ -110,7 +95,7 @@ export function restNode(value: unknown): NodeSpec {
 		...(SUBLAYERED.has(type) ? { text: textOf(value.characters) } : {}),
 		...(type === "TABLE"
 			? {
-					cells: cellsOf(id, children),
+					cells: cellsOf(value),
 					absoluteTransform: [
 						[1, 0, box?.x ?? 0],
 						[0, 1, box?.y ?? 0],
