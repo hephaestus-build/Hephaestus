@@ -2,6 +2,6 @@
 "hephaestus": patch
 ---
 
-Connecting a source, or moving a token connection to another spelling of its server, could stop with a database deadlock.
-This happened while a GitLab member event and a deletion of someone's data ran at the same time.
+Connecting, reconnecting or resuming a source could stop with a database deadlock.
+This happened when someone's data was being deleted while a GitLab member event, Slack message or Outline document of theirs arrived.
 Now each one waits for the other, and all of them complete.

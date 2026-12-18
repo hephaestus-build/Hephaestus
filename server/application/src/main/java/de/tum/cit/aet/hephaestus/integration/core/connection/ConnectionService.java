@@ -580,27 +580,31 @@ public class ConnectionService {
         if (req.next() != IntegrationState.UNINSTALLED) {
             throw new IllegalArgumentException("Disconnect must transition to UNINSTALLED");
         }
-        if (strategy == null) {
-            if (connection.getKind().readerOnly()) {
-                return applyTransition(
-                        connection, req, null, /* fenceOnActiveSyncJob */ true, /* retainForTeardown */ false);
-            }
+        if (strategy == null && !connection.getKind().readerOnly()) {
             throw new IllegalStateException(
                     "We could not disconnect this integration because it is turned off on this instance. "
                             + "Ask your instance operator to turn it on, then disconnect again.");
         }
+        // One transition call: a reader-only kind without a strategy has no local data to erase or tear down.
         return applyTransition(
                 connection,
                 req,
-                locked -> {
-                    var ref = new IntegrationRef(
-                            locked.getKind(), locked.getWorkspace().getId(), locked.getInstanceKey(), locked.getId());
-                    strategy.eraseLocalData(ref);
-                    // The erasure's fact commits with the erasure, and only a transition that erased records it.
-                    ConnectionErasures.record(journal, Objects.requireNonNull(locked.getId()), ref.workspaceId());
-                },
+                strategy == null
+                        ? null
+                        : locked -> {
+                            var ref = new IntegrationRef(
+                                    locked.getKind(),
+                                    locked.getWorkspace().getId(),
+                                    locked.getInstanceKey(),
+                                    locked.getId());
+                            Objects.requireNonNull(strategy).eraseLocalData(ref);
+                            // The erasure's fact commits with the erasure, and only a transition that erased records
+                            // it.
+                            ConnectionErasures.record(
+                                    journal, Objects.requireNonNull(locked.getId()), ref.workspaceId());
+                        },
                 /* fenceOnActiveSyncJob */ true,
-                /* retainForTeardown */ true);
+                /* retainForTeardown */ strategy != null);
     }
 
     /**

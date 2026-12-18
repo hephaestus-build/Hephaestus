@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepositor
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.ConnectFinalization;
@@ -85,7 +86,8 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 membershipQuery,
                 transactionManager,
                 registrations,
-                mock(OAuthExchangeRepair.class));
+                mock(OAuthExchangeRepair.class),
+                mock(SourceProviderNamespaces.class));
     }
 
     @Test
