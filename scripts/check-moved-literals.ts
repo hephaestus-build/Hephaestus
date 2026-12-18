@@ -1,0 +1,91 @@
+import { globSync, readFileSync } from "node:fs";
+
+import {
+	classify,
+	destination,
+	main,
+	root,
+	type Sources,
+	testRoot,
+	typeName,
+} from "./verticals/plan.ts";
+
+// These persisted keys survive a package move. The inventory and listener tests
+// check their exact values.
+function fixedKey(type: string, value: string, source: string, index: number) {
+	const prefix = source.slice(0, index);
+	if (value === `${type}.challenge` && type === `${root}.core.auth.mcp.McpGrantGuard`) {
+		return /private static final String CHALLENGE\s*=\s*$/u.test(prefix);
+	}
+	return (
+		value.startsWith(`${type}.on(`) && /@ApplicationModuleListener\(\s*id\s*=\s*$/u.test(prefix)
+	);
+}
+
+function movedTarget(files: Sources, old: string) {
+	const path = `${old.slice(root.length + 1).replaceAll(".", "/")}.java`;
+	for (const [scope, dir] of [
+		["java", main],
+		["test", testRoot],
+	] as const) {
+		const owner = classify(scope, path);
+		if (!owner.startsWith("owner:")) {
+			continue;
+		}
+		const target = dir + destination(owner.slice(6), path);
+		if (files.has(target)) {
+			return target;
+		}
+	}
+	return null;
+}
+
+export function staleLiterals(files: Sources) {
+	const failures: string[] = [];
+	const types = new Set([...files.keys()].map(typeName));
+	for (const [file, source] of files) {
+		if (!source.includes(`${root}.`)) {
+			continue;
+		}
+		for (const literal of source.matchAll(
+			/\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^'\\\n]|\\.)'|"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"/gu,
+		)) {
+			const text = literal[0];
+			if (!text.startsWith('"')) {
+				continue;
+			}
+			for (const match of text.matchAll(
+				/\bde\.tum\.cit\.aet\.hephaestus(?:\.[a-z]\w*)+\.[A-Z]\w*/gu,
+			)) {
+				const old = match[0];
+				if (types.has(old)) {
+					continue;
+				}
+				const target = movedTarget(files, old);
+				if (
+					target === null ||
+					(target === file && fixedKey(old, text.slice(1, -1), source, literal.index))
+				) {
+					continue;
+				}
+				const line = source.slice(0, literal.index + match.index).split("\n").length;
+				failures.push(`${file}:${String(line)} references ${old}. Use ${typeName(target)}`);
+			}
+		}
+	}
+	return failures;
+}
+
+if (import.meta.main) {
+	const files = new Map(
+		globSync([`${main}**/*.java`, `${testRoot}**/*.java`]).map((file) => [
+			file,
+			readFileSync(file, "utf8"),
+		]),
+	);
+	const failures = staleLiterals(files);
+	if (failures.length > 0) {
+		throw new Error(failures.join("\n"));
+	}
+	console.log("No stale Java class names in production or test literals.");
+}

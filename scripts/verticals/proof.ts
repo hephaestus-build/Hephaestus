@@ -1,4 +1,5 @@
-import { type Move, packageName, root, type Sources, typeName } from "./plan.ts";
+import { type Move, packageName, type Sources, typeName } from "./plan.ts";
+import { referenceExpression } from "./references.ts";
 
 // Compare headers only where Java permits them. A line in a text block that
 // happens to look like an import is application data.
@@ -77,6 +78,10 @@ function importsMatch(before: Header, after: Header, move: Move, declared: Reado
 	return expected.size === 0;
 }
 
+const literalOrName =
+	/"[.\w$*:-]+",?|github\.com\/hephaestus-build\/Hephaestus\/(?:tree|blob)\/main\/[\w/$.-]+|\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu;
+const metadataToken = new RegExp(`${referenceExpression.source}|${literalOrName.source}`, "gu");
+
 // Compare literal changes against the old tree. No recipe, patch or rename
 // similarity score is input to this proof.
 function metadata(file: string, body: string, move: Move) {
@@ -84,17 +89,22 @@ function metadata(file: string, body: string, move: Move) {
 	if (!changes) {
 		return body;
 	}
-	return body.replaceAll(
-		/"(?<literal>[.\w$*:-]+)"|github\.com\/hephaestus-build\/Hephaestus\/(?:tree|blob)\/main\/[\w/$.-]+|\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu,
-		(value: string) => {
-			if (changes.has(value)) {
-				return changes.get(value) ?? value;
-			}
-			if (value.startsWith(`"${root}.`)) {
-				return `"${changes.get(value.slice(1, -1)) ?? value.slice(1, -1)}"`;
-			}
-			return value;
-		},
+	function replace(value: string) {
+		const comma = value.endsWith(",") ? "," : "";
+		const token = comma ? value.slice(0, -1) : value;
+		const quoted = token.startsWith('"') && token.endsWith('"');
+		const key = quoted ? token.slice(1, -1) : token;
+		const name = changes?.get(key);
+		return (changes?.get(token) ?? (quoted && name !== undefined ? `"${name}"` : token)) + comma;
+	}
+	const input = file.endsWith("/package-info.java")
+		? body.replaceAll(/^[\t ]*"[\w.:-]+",?[\t ]*\r?\n/gmu, (line) =>
+				changes.get(line.trim()) === "" ? "" : line,
+			)
+		: body;
+	return input.replaceAll(
+		metadataToken,
+		(value) => changes.get(value) ?? value.replaceAll(literalOrName, replace),
 	);
 }
 

@@ -83,7 +83,7 @@ export function typeName(file: string) {
 	return `${packageName(file)}.${nodePath.posix.basename(file, ".java")}`;
 }
 
-function destination(owner: string, path: string) {
+export function destination(owner: string, path: string) {
 	const prefix = path.split("/")[0];
 	if (prefix === owner) {
 		return path;
@@ -231,7 +231,7 @@ export function plan(owner: string, files: Sources) {
 	const unchanged = new Set(
 		[...files.keys()].filter((file) => file.endsWith(".java") && !paths.has(file)).map(typeName),
 	);
-	const names = externalNames(files, { root, paths, types, modules, unchanged });
+	const names = externalNames(files, { root, paths, types, modules, unchanged, create });
 	const external = [...names.edits.keys()].filter((file) => !file.endsWith(".java"));
 	return { owner, paths, packages, types, split, bindings, modules, create, names, external };
 }
@@ -345,11 +345,12 @@ export function recipe(move: Move) {
 	for (const [file, changes] of move.names.edits) {
 		const target = move.paths.get(file) ?? file;
 		for (const [from, to] of changes) {
-			replace(
-				projectPath(target),
-				String.raw`\Q${from}\E(?![\w$])`,
-				to.replaceAll("$", String.raw`\$`),
-			);
+			const token = String.raw`\Q${from}\E(?![\w$])`;
+			const find =
+				to === "" && file.endsWith("/package-info.java")
+					? String.raw`(?m)^[ \t]*${token}[ \t]*\r?\n|${token}`
+					: token;
+			replace(projectPath(target), find, to.replaceAll("$", String.raw`\$`));
 		}
 	}
 	return stringify(

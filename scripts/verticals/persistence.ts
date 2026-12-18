@@ -20,6 +20,24 @@ function resolve(file: string, source: string, name: string) {
 	return `${packageName(file)}.${name}`;
 }
 
+function transactionPhase(attributes: string) {
+	return /^\s*phase\s*=\s*TransactionPhase\.(?<phase>BEFORE_COMMIT|AFTER_COMPLETION|AFTER_ROLLBACK)\s*(?:,\s*fallbackExecution\s*=\s*(?:true|false)\s*)?$/u.exec(
+		attributes,
+	)?.groups?.phase;
+}
+
+function outsideRegistry(code: string, annotation: string, attributes: string) {
+	// Modulith's EventListenerMethodMetadata registers only AFTER_COMMIT.
+	// Require the Spring imports and a complete, literal phase declaration.
+	const phase = transactionPhase(attributes);
+	return phase !== undefined &&
+		annotation.startsWith("@TransactionalEventListener") &&
+		/^import org\.springframework\.transaction\.event\.TransactionalEventListener;$/mu.test(code) &&
+		/^import org\.springframework\.transaction\.event\.TransactionPhase;$/mu.test(code)
+		? phase
+		: undefined;
+}
+
 // event_type and listener_id are independent. Changing a listener can strand
 // the old row even when the event lives in an entirely different module.
 export function inventory(files: Sources, move: Move) {
@@ -45,10 +63,18 @@ export function inventory(files: Sources, move: Move) {
 		}
 		return false;
 	}
+	// The literal scan groups uses by name and file. Only resolve a unique occurrence:
+	// a second use of the same name could be a stored value with a different contract.
+	function fixedLiteral(file: string, name: string) {
+		const source = files.get(file) ?? "";
+		if (source.includes(name) && source.indexOf(name) === source.lastIndexOf(name)) {
+			blocked.delete(`stored or configured name ${name} in ${file}`);
+		}
+	}
 	function publications(file: string, code: string) {
 		const type = typeName(file);
 		for (const listener of code.matchAll(
-			/@(?:[\w.]+\.)?(?:ApplicationModuleListener|TransactionalEventListener)\b(?:\s*\((?<attributes>[^)]*)\))?/gu,
+			/@(?:[\w.]+\.)?(?:ApplicationModuleListener|TransactionalEventListener)\b(?:\s*\((?<attributes>(?:[^"()]|"(?:[^"\\]|\\.)*")*)\))?/gu,
 		)) {
 			const attributes = listener.groups?.attributes ?? "";
 			const method =
@@ -59,17 +85,30 @@ export function inventory(files: Sources, move: Move) {
 				record("event_publication unresolved listener", file, type, true);
 				continue;
 			}
-			const event = resolve(file, code, method.groups.event);
-			const outer = event
+			// Both JDBC and Spring's default listener ID use Class.getName(), including
+			// the dollar separator for an event declared inside another class.
+			const resolved = resolve(file, code, method.groups.event);
+			const outer = resolved
 				.split(/\.(?=[A-Z])/u)
 				.slice(0, 2)
 				.join(".");
+			const event = outer + resolved.slice(outer.length).replaceAll(".", "$");
+			const handler = `${type}.${method.groups.method ?? "unknown"}`;
+			const signature = `${handler}(${event})`;
+			const phase = outsideRegistry(code, listener[0], attributes);
+			if (phase !== undefined) {
+				record("transaction listener outside registry", file, `${phase} ${signature}`, false);
+				continue;
+			}
 			record("event_publication.event_type", file, event, moved(event) || !definitions.has(outer));
-			const stable = /\bid\s*=\s*"(?<id>[^"]+)"/u.exec(attributes)?.groups?.id;
+			const stable = /(?:^|,)\s*id\s*=\s*"(?<id>[^"\\]+)"\s*(?:,|$)/u.exec(attributes)?.groups?.id;
+			if (stable === signature) {
+				fixedLiteral(file, handler);
+			}
 			record(
 				"event_publication.listener_id",
 				file,
-				stable ?? `${type}.${method.groups.method ?? "unknown"}(${event})`,
+				stable ?? signature,
 				stable === undefined && (move.paths.has(file) || moved(event)),
 			);
 		}
@@ -112,8 +151,76 @@ export function inventory(files: Sources, move: Move) {
 			record("job class", file, type, true);
 		}
 	}
+	// Both ends of these attributes live in the same request. Check each use
+	// of the key so a second sink cannot inherit the request's lifetime.
+	function requestKey(file: string, code: string, index: number) {
+		const before = code.slice(0, index);
+		const after = code.slice(index);
+		if (
+			file === `${main}practices/review/TeamContentReader.java` &&
+			before.endsWith("String key = ") &&
+			after.startsWith(
+				'TeamContentReader.class.getName() + "." + workspaceId + "." + reader.orElseThrow();',
+			)
+		) {
+			return (
+				before.includes("var request = RequestContextHolder.getRequestAttributes();") &&
+				after.includes("request.getAttribute(key, RequestAttributes.SCOPE_REQUEST)") &&
+				after.includes("request.setAttribute(key, content, RequestAttributes.SCOPE_REQUEST)") &&
+				code.match(/\bkey\b/gu)?.length === 3
+			);
+		}
+		if (
+			file !== `${main}agent/proxy/ModelEgressConfig.java` ||
+			!before.endsWith("static final String PROXY_CALL = ") ||
+			!after.startsWith('ModelEgressConfig.class.getName() + ".proxyCall";') ||
+			!after.includes("request.attribute(PROXY_CALL).orElse(null) == PROXY_MARK")
+		) {
+			return false;
+		}
+		return proxyAttributes(file);
+	}
+	function proxyAttributes(file: string) {
+		const writer = `${main}agent/proxy/LlmProxyService.java`;
+		if (
+			!(files.get(writer) ?? "").includes(
+				".attribute(ModelEgressConfig.PROXY_CALL, ModelEgressConfig.PROXY_MARK)",
+			)
+		) {
+			return false;
+		}
+		const expected = new Map([
+			[file, 2],
+			[writer, 1],
+		]);
+		for (const [path, body] of files) {
+			if (!path.startsWith(main) || !body.includes("PROXY_CALL")) {
+				continue;
+			}
+			const uses = body.match(/\bPROXY_CALL\b/gu)?.length ?? 0;
+			if (uses !== (expected.get(path) ?? 0)) {
+				return false;
+			}
+		}
+		return true;
+	}
+	function grantKeys(file: string, code: string) {
+		const type = typeName(file);
+		// The grant and challenge share their original request keys across the package split.
+		if (
+			(type === `${root}.core.auth.mcp.McpCallGrant` &&
+				code.includes(`public static final String ATTRIBUTE = "${type}";`)) ||
+			(type === `${root}.core.auth.mcp.McpGrantGuard` &&
+				code.includes(`private static final String CHALLENGE = "${type}.challenge";`))
+		) {
+			const key = type.endsWith(".McpCallGrant") ? type : `${type}.challenge`;
+			record("MCP request attribute", file, key, false);
+			fixedLiteral(file, key);
+		}
+	}
 	function classNames(file: string, code: string) {
 		const type = typeName(file);
+		grantKeys(file, code);
 		const json =
 			/\b(?:jsonb|SqlTypes\.JSON|JsonType|ObjectNode|putObject|putArray|writeValueAsString|writeValueAsBytes)\b/iu.test(
 				code,
@@ -125,6 +232,10 @@ export function inventory(files: Sources, move: Move) {
 			/(?<type>[\w.$]+)\.class\s*\.\s*get(?:CanonicalName|Name|TypeName)\s*\(/gu,
 		)) {
 			const target = resolve(file, code, name.groups?.type ?? "");
+			if (target === type && requestKey(file, code, name.index)) {
+				record("request attribute", file, target, false);
+				continue;
+			}
 			record(json ? "jsonb class name" : "class name", file, target, moved(target));
 		}
 		for (const match of code.matchAll(
@@ -159,6 +270,18 @@ export function inventory(files: Sources, move: Move) {
 			}
 		}
 	}
+	function customChanges(file: string, source: string) {
+		if (file.includes("/db/changelog/")) {
+			for (const change of source.matchAll(
+				/<customChange\b[^>]*\bclass\s*=\s*["'](?<type>[\w.$]+)["']/gu,
+			)) {
+				const type = change.groups?.type ?? "";
+				if (type.startsWith(`${root}.`)) {
+					record("Liquibase custom change", file, type, moved(type) || !definitions.has(type));
+				}
+			}
+		}
+	}
 	for (const [file, source] of files) {
 		const java = file.startsWith(main);
 		if (!java && !file.includes("/src/main/resources/")) {
@@ -171,6 +294,7 @@ export function inventory(files: Sources, move: Move) {
 			record("event_publication storage", file, "registry", false);
 		}
 		if (!java) {
+			customChanges(file, source);
 			if (/\b(?:job_class_name|job_class|jobClassName|QRTZ_JOB_DETAILS)\b/iu.test(source)) {
 				record("job class storage", file, "unknown", true);
 			}

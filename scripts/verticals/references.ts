@@ -1,6 +1,21 @@
+import {
+	architectureLiteral,
+	architectureReference,
+	referenceExpression as architectureExpression,
+	testFixture,
+} from "./architecture.ts";
+import { splitInterfaces } from "./interfaces.ts";
 import type { Sources } from "./plan.ts";
 
-interface Names {
+// The proof compares these complete expressions before looking for individual names.
+export const referenceExpression = new RegExp(
+	architectureExpression.source +
+		String.raw`|tool\("\w+"\)|Class\.forName\("[\w.]+" \+ simpleName\)|"[\w.]+#\w+"`,
+	"u",
+);
+
+export interface Names {
+	create?: Map<string, string>;
 	root: string;
 	paths: Sources;
 	types: Sources;
@@ -48,6 +63,8 @@ function lookup(move: Names) {
 	};
 }
 
+const javaTokens =
+	/\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:[^'\\\n]|\\.)'|"""(?:[^"\\]|"(?!"")|\\[\s\S])*"""|"(?:[^"\\\n]|\\.)*"/gu;
 const className = /\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu;
 const scans =
 	/@(?:[\w.]+\.)?(?:EntityScan|EnableJpaRepositories|ComponentScan|ConfigurationPropertiesScan)\b/u;
@@ -57,7 +74,106 @@ const metric =
 	/(?:\.(?:tag|tags|counter|timer|gauge|summary|distributionSummary)\s*\(\s*[^)]|(?:Counter|Timer|Gauge|DistributionSummary)\.builder\s*\()/u;
 const lock = /@(?:[\w.]+\.)?(?:SchedulerLock|Job)\b|\b(?:lockName|jobName)\b/u;
 
-function literalKind(text: string, context: string, index: number, name: string, arch: boolean) {
+// These constants are concatenated into JPQL. Do not infer this from a nearby
+// @Query: both files also contain SQL or values that are not class references.
+function queryFragment(file: string, source: string, context: string, key: string, root: string) {
+	const activity =
+		file.endsWith("/activity/overview/ActivityQueryRepository.java") &&
+		context.endsWith("String EVENT = ") &&
+		key === `${root}.activity.ActivityEventType.` &&
+		/@Query\([\w +]*\bWORK_PAGE\b[\w +]*\)/u.test(source);
+	const audience =
+		file.endsWith("/practices/review/TeamAudience.java") &&
+		context.endsWith("private static final String TEAM = ") &&
+		key === `${root}.practices.spi.ReviewAudience.TEAM`;
+	if (!activity && !audience) {
+		return false;
+	}
+	const comparison = activity
+		? /" COUNT\(\*\) FILTER \(WHERE grouped\.eventType = " \+ EVENT \+ "[A-Z_]+\) AS \w+,"/gu
+		: /" AND team_audience_(?:review|source)\.audience = " \+ TEAM \+ "\){1,2}"/gu;
+	const declaration = activity
+		? /String WORK_PAGE = [^;]+;/gu
+		: /public static final String JPQL_(?:RESULT|FEEDBACK) = [^;]+;/gu;
+	const rest = source.replaceAll(declaration, (fragment) => fragment.replaceAll(comparison, ""));
+	if (source === rest) {
+		return false;
+	}
+	const code = rest.replaceAll(javaTokens, "");
+	const uses = code.match(activity ? /\bEVENT\b/gu : /(?<!\.)\bTEAM\b/gu);
+	return uses?.length === 1;
+}
+
+function testReference(file: string, source: string, context: string, text: string, name: string) {
+	if (text === `"${name}"`) {
+		if (
+			file.endsWith("/ReviewToDeliveryContractIntegrationTest.java") &&
+			context.endsWith("new LogCapture(")
+		) {
+			return "test logger";
+		}
+		if (
+			file.endsWith("/ComposeRunGateway.java") &&
+			context.endsWith("classNamed(") &&
+			/private static Class<\?> classNamed\(String name\)\s*\{\s*try\s*\{\s*return Class\.forName\(name\);/u.test(
+				source,
+			)
+		) {
+			return "reflection hint";
+		}
+		if (
+			file.endsWith("/RuntimeRoleContextIntegrationTest.java") &&
+			/\bLISTENERS = List\.of\(\s*(?:"[\w.]+",\s*)*$/u.test(context) &&
+			/for \(String type : LISTENERS\)\s*\{[^;]*ClassUtils\.forName\(type,/u.test(source)
+		) {
+			return "listener class lookup";
+		}
+
+		return null;
+	}
+	return testSelector(file, source, context, text, name);
+}
+
+function testSelector(file: string, source: string, context: string, text: string, name: string) {
+	if (
+		file.endsWith("/WorkspaceScopedControllerComplianceTest.java") &&
+		text === `"${name}#get"` &&
+		/WORKSPACE_INDEPENDENT_ANSWERS = Set\.of\(\s*(?:\/\/[^\n]*\n\s*)*$/u.test(context) &&
+		source.includes('String handler = type.getName() + "#" + method.getName();')
+	) {
+		return "controller method";
+	}
+	if (
+		file.endsWith("/agent/practice/live/CriteriaCaseSelection.java") &&
+		text === `"${name}#criteriaCases"` &&
+		name.endsWith(".agent.practice.live.CriteriaCaseSelection") &&
+		context.endsWith("static final String SOURCE = ") &&
+		source.includes("static Stream<Arguments> criteriaCases()")
+	) {
+		return "JUnit method source";
+	}
+	return null;
+}
+
+function literalKind(
+	text: string,
+	context: string,
+	index: number,
+	name: string,
+	arch: boolean,
+	after: string,
+) {
+	// Native SQL may contain a stored identifier. In JPQL, only an unquoted
+	// class constructor or enum reference is a Java symbol.
+	const query = /@(?:[\w.]+\.)?(?:NamedQuery|Query)\b/u.test(context);
+	if (
+		/@(?:[\w.]+\.)?(?:Formula|Sql|NativeQuery|NamedNativeQuery)\b|\bcreateNativeQuery\s*\(|\b(?:jdbc|jdbcTemplate)\s*\./u.test(
+			context,
+		) ||
+		(query && /\bnativeQuery\s*=\s*true\b/u.test(context + after))
+	) {
+		return null;
+	}
 	if (arch) {
 		return "ArchUnit";
 	}
@@ -74,11 +190,15 @@ function literalKind(text: string, context: string, index: number, name: string,
 	if (hints.test(context)) {
 		return "reflection hint";
 	}
+	const prefix = text.slice(0, index);
+	if ((prefix.match(/'/gu)?.length ?? 0) % 2 !== 0 || /(?:--[^\n]*|\/\*[^*]*)$/u.test(prefix)) {
+		return null;
+	}
 	if (
-		!text.includes(`'${name}`) &&
-		((/@Query\b/u.test(context) && /\bnew\s*$/iu.test(text.slice(0, index))) ||
-			(/\.[A-Z][A-Z_\d]+$/u.test(name) &&
-				(/@Query\b/u.test(context) || /\b\w+\.\w+\s*(?:<>|=|IN\s*\()/iu.test(context + text))))
+		(/\bnew\s*$/iu.test(prefix) &&
+			(query || /\bselect\s+(?:distinct\s+)?new\s+$/iu.test(prefix))) ||
+		(/\.[A-Z][A-Z_\d]*$/u.test(name) &&
+			(query || /\b\w+\.\w+\s*(?:<>|=|(?:NOT\s+)?IN\s*\()/iu.test(context + prefix)))
 	) {
 		return "JPQL";
 	}
@@ -131,6 +251,7 @@ export function externalNames(files: Sources, move: Names) {
 		replacements.set(from, to);
 		edits.set(file, replacements);
 	}
+	const handled = splitInterfaces(files, move, reference);
 	function docs(file: string, source: string) {
 		for (const match of source.matchAll(
 			/github\.com\/hephaestus-build\/Hephaestus\/(?:tree|blob)\/main\/(?<path>server\/application\/src\/(?:main|test)\/java\/[\w/$.-]+)/gu,
@@ -175,52 +296,208 @@ export function externalNames(files: Sources, move: Names) {
 			}
 		}
 	}
+	function architecturePackage(file: string, source: string, text: string, index: number) {
+		const key = text.slice(1, -1);
+		if (
+			key === ".integration.identity" &&
+			file.endsWith("/EntryPointArchTest.java") &&
+			source.slice(0, index).endsWith("ADAPTER.matcher(BASE_PACKAGE + ") &&
+			source
+				.slice(index + text.length)
+				.trimStart()
+				.startsWith(").matches())")
+		) {
+			reference("ArchUnit adapter negative control", file, key, text, text);
+			return;
+		}
+		if (/^\.{1,2}\w/u.test(key)) {
+			const short = key.replaceAll(/^\.+|\.+$/gu, "");
+			const pkg = `${move.root}.${short}`;
+			const to = target(pkg);
+			if (to === "?") {
+				const edit = architectureReference(file, source, text, index, pkg, move);
+				reference("ArchUnit package", file, key, edit?.from, edit?.to);
+				return;
+			}
+			if (to !== undefined) {
+				reference(
+					"ArchUnit package",
+					file,
+					key,
+					text,
+					text.replace(short, to.slice(move.root.length + 1)),
+				);
+			}
+		}
+	}
 	function java(file: string, source: string) {
 		const arch = file.includes("/architecture/") || /Arch(?:itecture)?Test\.java$/u.test(file);
 		const info = file.endsWith("/package-info.java");
 
-		for (const literal of source.matchAll(/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"/gu)) {
+		for (const literal of source.matchAll(javaTokens)) {
+			if (!literal[0].startsWith('"')) {
+				continue;
+			}
 			const text = literal[0];
 			const key = text.slice(1, -1);
+			if (info && handled.get(file)?.has(key) === true) {
+				continue;
+			}
 			const module = move.modules.get(key);
 			if (info && module !== undefined) {
 				reference("Modulith dependency", file, key, text, `"${module}"`);
 			} else if (info && key.includes("::") && move.modules.has(key.split("::")[0] ?? "")) {
 				reference("Modulith interface", file, key);
 			}
-			if (arch && /^\.{1,2}\w/u.test(key)) {
-				const short = key.replaceAll(/^\.+|\.+$/gu, "");
-				const to = target(`${move.root}.${short}`);
-				if (to !== undefined) {
-					reference(
-						"ArchUnit package",
-						file,
-						key,
-						text,
-						to === "?" ? "?" : text.replace(short, to.slice(move.root.length + 1)),
-					);
-				}
+			if (arch && architectureLiteral(file, source, text, literal.index, move, reference)) {
+				continue;
 			}
-			for (const match of text.matchAll(className)) {
-				const name = match[0];
-				const to = target(name);
-				if (to === undefined) {
-					continue;
-				}
-				const context = source.slice(
-					Math.max(source.lastIndexOf(";", literal.index) + 1, literal.index - 500),
-					literal.index,
+			if (arch) {
+				architecturePackage(file, source, text, literal.index);
+			}
+			qualified(file, source, text, literal.index, arch);
+		}
+	}
+	// The package splits between the two tools. Pass their full names to the
+	// private helper only when we can enumerate every call and resolve its class.
+	function tools(file: string, source: string, name: string, index: number) {
+		const expression = `Class.forName("${name}." + simpleName)`;
+		const helper = "private static Class<?> tool(String simpleName)";
+		const callPattern = /(?<![\w$.])tool\("(?<type>\w+)"\)/gu;
+		const calls = [...source.matchAll(callPattern)].map((call) => ({
+			from: call[0],
+			type: `${name}.${call.groups?.type ?? ""}`,
+		}));
+		const other = source.replace(helper, "").replaceAll(callPattern, "");
+		if (
+			!source.includes(helper) ||
+			!source.startsWith(expression, index - "Class.forName(".length) ||
+			calls.length === 0 ||
+			/\btool\s*\(|::\s*tool\b/u.test(other.replaceAll(javaTokens, " ")) ||
+			source.match(/\bsimpleName\b/gu)?.length !== 2 ||
+			other.includes('tool("')
+		) {
+			reference("unresolved tool lookup", file, name);
+			return;
+		}
+		if (calls.every(({ type }) => move.unchanged.has(type))) {
+			reference("tool lookup", file, name, expression, expression);
+			return;
+		}
+		for (const { from, type } of calls) {
+			const to = move.types.get(type) ?? (move.unchanged.has(type) ? type : "?");
+			reference("reflected tool", file, type, from, `tool("${to}")`);
+		}
+		reference("tool lookup", file, name, expression, "Class.forName(simpleName)");
+	}
+	function testLiteral(
+		file: string,
+		source: string,
+		context: string,
+		text: string,
+		index: number,
+		name: string,
+		to: string,
+	) {
+		const key = text.slice(1, -1);
+		if (
+			file.endsWith("/project/mcp/McpTeamProjectToolIntegrationTest.java") &&
+			name === `${move.root}.practices.mcp` &&
+			key === `${name}.`
+		) {
+			tools(file, source, name, index);
+			return true;
+		}
+		const after = source.slice(index + text.length);
+		const use =
+			move.types.has(name) && /^\s*[),;]/u.test(after)
+				? testReference(file, source, context, text, name)
+				: null;
+		if (use !== null) {
+			reference(use, file, name, text, text.replace(name, to));
+			return true;
+		}
+		if (
+			file.endsWith("/testconfig/PinnedParksTest.java") &&
+			context.trimEnd().endsWith("assertThat(PinnedParks.shortLibraryInitializationWait(") &&
+			text === `"Waited for initialization of ${name} by"` &&
+			/^\s*\+ " another thread",\s*Duration\.ofMillis\(25\)\)\)\s*\.isFalse\(\)/u.test(after)
+		) {
+			reference("class initialization fixture", file, name, name, to);
+			return true;
+		}
+		// This row is created by the test from the matching event object.
+		// Production publication names still need their own inventory decision.
+		if (
+			file.endsWith("/notification/RoleChangeEmailIntegrationTest.java") &&
+			name === `${move.root}.notification.RoleChangeEmailRequested` &&
+			context.trimEnd().endsWith("jdbc.update(") &&
+			text.replaceAll(/\s+/gu, " ") ===
+				`""" INSERT INTO event_publication(id,publication_date,listener_id,serialized_event,event_type) VALUES (?,now(),'role-notice-test',?,'${name}') """` &&
+			/^,\s*entry\.getKey\(\),\s*mapper\.writeValueAsString\(new RoleChangeEmailRequested\(change, entry\.getValue\(\)\)\)\);/u.test(
+				after,
+			)
+		) {
+			reference("test publication fixture", file, name, name, to);
+			return true;
+		}
+		if (key === name && testFixture(file, source, index, name, files, move)) {
+			reference("test fixture", file, name, text, text);
+			return true;
+		}
+		return false;
+	}
+	function qualified(file: string, source: string, text: string, index: number, arch: boolean) {
+		const key = text.slice(1, -1);
+		for (const match of text.matchAll(className)) {
+			const name = match[0];
+			const to = target(name);
+			if (to === undefined) {
+				continue;
+			}
+			const context = source.slice(
+				Math.max(source.lastIndexOf(";", index) + 1, index - 500),
+				index,
+			);
+			if (arch && to !== "?" && (key === `${name}.` || key === `${name}..`)) {
+				// A bare package prefix would also rewrite imports and class names.
+				reference("ArchUnit package", file, name, text, text.replace(name, to));
+				continue;
+			}
+			if (arch && to === "?") {
+				const edit = architectureReference(file, source, text, index, name, move);
+				reference("ArchUnit", file, name, edit?.from, edit?.to);
+				continue;
+			}
+			if (
+				file.includes("/src/main/java/") &&
+				queryFragment(file, source, context, key, move.root)
+			) {
+				reference("JPQL enum", file, name, text, text.replace(name, to));
+				continue;
+			}
+			if (
+				file.includes("/src/test/java/") &&
+				testLiteral(file, source, context, text, index, name, to)
+			) {
+				continue;
+			}
+			const kind = literalKind(
+				text,
+				context,
+				match.index,
+				name,
+				arch,
+				source.slice(index + text.length).split(")", 1)[0] ?? "",
+			);
+			if (kind === null) {
+				reference(
+					/jsonb/iu.test(source) ? "jsonb literal" : "stored or configured name",
+					file,
+					name,
 				);
-				const kind = literalKind(text, context, match.index, name, arch);
-				if (kind === null) {
-					reference(
-						/jsonb/iu.test(source) ? "jsonb literal" : "stored or configured name",
-						file,
-						name,
-					);
-				} else {
-					reference(kind, file, name, name, to);
-				}
+			} else {
+				reference(kind, file, name, name, to);
 			}
 		}
 	}

@@ -2,11 +2,12 @@ import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync }
 import path from "node:path";
 
 import { run } from "./lib/process.ts";
+import { headerRecipe } from "./verticals/headers.ts";
 import { application, type Move, projectPath, recipe, type Sources } from "./verticals/plan.ts";
 
 // A source-only Maven project keeps the plugin out of the server build. Only
 // planned external files enter it. Migration resources never enter it.
-export async function rewrite(files: Sources, move: Move) {
+async function apply(files: Sources, move: Move, yaml: string, includeResources: boolean) {
 	mkdirSync(".context", { recursive: true });
 	const cwd = mkdtempSync(path.resolve(".context", "vertical-"));
 	try {
@@ -33,7 +34,7 @@ export async function rewrite(files: Sources, move: Move) {
  <properties><maven.compiler.release>25</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>
 </project>`,
 		);
-		writeFileSync(path.join(cwd, "rewrite.yml"), recipe(move));
+		writeFileSync(path.join(cwd, "rewrite.yml"), yaml);
 		await run(
 			"mvn",
 			[
@@ -53,11 +54,30 @@ export async function rewrite(files: Sources, move: Move) {
 				readFileSync(path.join(cwd, file), "utf8"),
 			);
 		}
-		for (const file of move.external) {
+		for (const file of includeResources ? move.external : []) {
 			result.set(file, readFileSync(path.join(cwd, projectPath(file)), "utf8"));
 		}
 		return result;
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
 	}
+}
+
+export async function rewrite(files: Sources, move: Move) {
+	const result = await apply(files, move, recipe(move), true);
+	return completeHeaders(result, move);
+}
+
+export async function completeHeaders(result: Map<string, string>, move: Move) {
+	const headers = headerRecipe(result, move);
+	if (headers.sources.size > 0) {
+		const changes = await apply(headers.sources, move, headers.yaml, false);
+		for (const file of headers.sources.keys()) {
+			result.delete(file);
+		}
+		for (const [file, body] of changes) {
+			result.set(file, body);
+		}
+	}
+	return result;
 }

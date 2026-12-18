@@ -84,8 +84,88 @@
 	},
 	"rules": [
 		{
-			"path": "java:integration/core/connection/IdentityProviderType.java",
+			"path": "java:core/auth/export",
 			"to": "owner:accounts"
+		},
+		{
+			"path": "java:core/auth/web/AuthAuditController.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/web/CurrentAccount.java",
+			"to": "shared:security"
+		},
+		{
+			"path": "java:core/auth/web/AccountPrincipal.java",
+			"to": "shared:security"
+		},
+		{
+			"path": "java:core/auth/mcp/McpCallGrant.java",
+			"to": "transport:http-mcp"
+		},
+		{
+			"path": "java:core/auth/spi/AccountErasureContributor.java",
+			"to": "shared:privacy"
+		},
+		{
+			"path": "java:core/privacy/CoreAccountPersonDataCatalog.java",
+			"to": "owner:accounts"
+		},
+		{
+			"path": "java:core/privacy/spi/RowSweepAdmission.java",
+			"to": "owner:accounts"
+		},
+		{
+			"path": "java:core/auth/spi/ErasedNamespaceRemedyAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/GitHubInstallationDecisionAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/InstallationReplayAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/LlmConnectionAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/LlmModelAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/LlmSettingsAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/ProductFeedbackAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/ResearchDisclosureAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/spi/WorkspaceElevationAudit.java",
+			"to": "shared:audit"
+		},
+		{
+			"path": "java:core/auth/export/AccountExportRequested.java",
+			"to": "shared:privacy"
+		},
+		{
+			"path": "java:integration/core/connection/OutlineOriginBackfillChange.java",
+			"to": "shared:migrations"
+		},
+		{
+			"path": "java:practices/model/ResultSourceKindsChange.java",
+			"to": "shared:migrations"
+		},
+		{
+			"path": "java:integration/core/connection/IdentityProviderType.java",
+			"to": "owner:connections"
 		},
 		{
 			"path": "java:practices/feedback/FeedbackDeliveryPolicy.java",
@@ -137,7 +217,7 @@
 		},
 		{
 			"path": "java:agent/productfeedback/drafting",
-			"to": "owner:operations"
+			"to": "owner:aimodels"
 		},
 		{
 			"path": "java:*",
@@ -197,7 +277,7 @@
 		},
 		{
 			"path": "java:agent/productfeedback",
-			"to": "owner:operations"
+			"to": "owner:aimodels"
 		},
 		{
 			"path": "java:agent/job",
@@ -298,10 +378,6 @@
 		{
 			"path": "java:core/auth/audit",
 			"to": "shared:audit"
-		},
-		{
-			"path": "java:core/auth/export",
-			"to": "shared:privacy"
 		},
 		{
 			"path": "java:core/audit",
@@ -669,11 +745,11 @@
 		},
 		{
 			"path": "java:integration/core/spi/IdentityProviderLookup*",
-			"to": "owner:accounts"
+			"to": "owner:connections"
 		},
 		{
 			"path": "java:integration/core/spi/ProviderPersonLookup*",
-			"to": "owner:accounts"
+			"to": "owner:connections"
 		},
 		{
 			"path": "java:integration/core/spi/Copy*",
@@ -765,7 +841,7 @@
 		},
 		{
 			"path": "java:integration/identity",
-			"to": "owner:accounts"
+			"to": "owner:connections"
 		},
 		{
 			"path": "test:integration/schema",

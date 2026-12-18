@@ -23,7 +23,9 @@ The mapping assigns paths under the production and test Java roots, the resource
 The most specific literal prefix wins. An exact filename takes precedence over a wildcard.
 A wildcard matches within one path segment. Test rules take precedence over production rules.
 An unknown path, a tie or a destination collision stops the plan.
-The `targets` entries give each owner's package and allowed dependencies. A physical move grants no new access.
+The `targets` entries give each owner's package and intended dependencies.
+For a split named interface, the plan checks which types each production module uses.
+Review changes to the interface and its consumers in the proof.
 Shared code and resources keep their paths.
 
 ## Resolve names before the move
@@ -31,7 +33,7 @@ Shared code and resources keep their paths.
 Review the inventory on the **old** tree. It includes consumers outside the selected owners.
 
 - Check both `event_type` and `listener_id` for `event_publication`. A fixed listener ID does not stabilize its event type.
-  The scan includes transactional listeners even when their phase can exclude them from publication.
+  The inventory lists Spring transaction listeners with an explicit phase outside the publication registry separately.
 - Check Jackson type IDs, job classes and lock names, JSON writers, `jsonb` columns and literal class names in changelogs.
   Keep stored values readable. Never edit a released migration to change a reference.
 - Check class-derived metrics, logger keys in application and Helm YAML, Spring scans, AOT and reflection hints,
@@ -46,7 +48,7 @@ There is no command-line override. Correct an ambiguous mapping or add a focused
 ## Run and prove the move
 
 1. Run `vp run move:vertical pilot`. After the pilot lands, run `vp run move:vertical all` on the next clean base.
-   Each command invokes OpenRewrite once for the selected owners. A completed scope needs no further invocation.
+   The command plans all selected owners together. A completed scope has no paths left to move.
 2. Run `vp run move:proof pilot` or `vp run move:proof all` before committing.
    For a committed move, append the exact pre-move commit to the proof command.
    Keep the proof output with the review. Read every printed difference.
@@ -56,7 +58,10 @@ There is no command-line override. Correct an ambiguous mapping or add a focused
 The runner copies production and test sources into one temporary Maven project.
 It uses `ChangeType` for individual types and nonrecursive `ChangePackage` for the remaining packages.
 It preserves the original package declaration for siblings that stay and adds nullness metadata to new packages.
-File-specific text recipes run last. The runner applies the result to the worktree only after the proof passes.
+File-specific text recipes update the names in the inventory.
+If the parser skips a declaration or leaves an import on the old class, a second OpenRewrite pass
+uses `MoveFile` and `FindAndReplace` on the affected files.
+The runner applies the result to the worktree only after the proof passes.
 The changes remain unstaged. The source-only parser lacks the server dependency classpath.
 Compilation must still check type resolution, imports and package-private access.
 
@@ -65,6 +70,10 @@ It checks declarations, projected imports and the newly explicit imports that a 
 It prints changes to qualified references, literals, package metadata and external files.
 It rejects unexpected paths, headers, body changes and unrelated edits.
 If a check fails, correct the inputs and replay from a clean base.
+
+Run `vp run gate:architecture-debt` after the move.
+It checks production and test literals for old class names whose mapped destinations now exist.
+It reports the file, line and destination. Check the original listener IDs and request keys before you change a literal.
 
 ## Rebase a feature across a move
 
@@ -80,5 +89,5 @@ Do not resolve package renames by hand.
 
 ## Test the tooling
 
-Run `node --test scripts/move-vertical.test.ts` for the offline fixtures.
+Run `node --test scripts/ci-contract.test.ts scripts/*vertical*.test.ts scripts/check-moved-literals.test.ts` for the offline fixtures.
 Run `node scripts/move-vertical.test.ts --rewrite` with Maven and JDK 25 for the OpenRewrite fixtures.

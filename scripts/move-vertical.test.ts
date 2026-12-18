@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
-import { rewrite } from "./vertical-rewrite.ts";
+import { completeHeaders, rewrite } from "./vertical-rewrite.ts";
 import { movedTree, writeChanges } from "./vertical-trees.ts";
 import { inventory } from "./verticals/persistence.ts";
 import { classify, plan, recipe, root } from "./verticals/plan.ts";
@@ -28,12 +28,12 @@ const before = new Map([
 		`@org.springframework.modulith.ApplicationModule\n@org.jspecify.annotations.NullMarked\npackage ${root}.account;\n`,
 	],
 	[
-		`${java}integration/core/spi/IdentityProviderLookup.java`,
-		`package ${root}.integration.core.spi;\n\npublic interface IdentityProviderLookup { Other lookup(); }\n`,
+		`${java}core/privacy/spi/RowSweepAdmission.java`,
+		`package ${root}.core.privacy.spi;\n\npublic interface RowSweepAdmission { Other lookup(); }\n`,
 	],
 	[
-		`${java}integration/core/spi/Other.java`,
-		`package ${root}.integration.core.spi;\n\npublic interface Other { IdentityProviderLookup lookup(); }\n`,
+		`${java}core/privacy/spi/Other.java`,
+		`package ${root}.core.privacy.spi;\n\npublic interface Other { RowSweepAdmission lookup(); }\n`,
 	],
 	[
 		`${java}workspace/package-info.java`,
@@ -41,7 +41,7 @@ const before = new Map([
 	],
 	[
 		`${tests}architecture/Guard.java`,
-		`package ${root}.architecture;\n\nimport ${root}.account.Person;\nimport ${root}.integration.core.spi.IdentityProviderLookup;\n\nclass Guard { Person p; IdentityProviderLookup lookup; String pattern = "..account.."; }\n`,
+		`package ${root}.architecture;\n\nimport ${root}.account.Person;\nimport ${root}.core.privacy.spi.RowSweepAdmission;\n\nclass Guard { Person p; RowSweepAdmission lookup; String pattern = "..account.."; }\n`,
 	],
 ]);
 const move = plan("accounts", before);
@@ -51,7 +51,7 @@ void test("the longest matching rule owns a file, with test overrides and no wil
 	assert.equal(classify("test", "architecture/User.java"), "shared:test-harness");
 	assert.equal(
 		classify("java", "integration/core/spi/IdentityProviderLookup.java"),
-		"owner:accounts",
+		"owner:connections",
 	);
 	assert.equal(
 		classify("java", "integration/core/spi/IdentityProviderLookup/Other.java"),
@@ -59,7 +59,7 @@ void test("the longest matching rule owns a file, with test overrides and no wil
 	);
 	assert.equal(
 		classify("java", "integration/core/connection/IdentityProviderType.java"),
-		"owner:accounts",
+		"owner:connections",
 	);
 	assert.equal(classify("java", "integration/core/connection/Neighbor.java"), "owner:connections");
 	assert.equal(
@@ -73,6 +73,20 @@ void test("the longest matching rule owns a file, with test overrides and no wil
 	for (const suffix of ["", "s", "Facts", "Stage"]) {
 		assert.equal(classify("java", `practices/spi/FeedbackCheck${suffix}.java`), "owner:mentor");
 	}
+	assert.equal(classify("java", "core/auth/export/AccountExportRequested.java"), "shared:privacy");
+	assert.equal(classify("java", "core/auth/export/AccountExport.java"), "owner:accounts");
+	assert.equal(
+		classify("java", "integration/core/spi/ProviderPersonLookup.java"),
+		"owner:connections",
+	);
+	assert.equal(
+		classify("java", "integration/core/connection/OutlineOriginBackfillChange.java"),
+		"shared:migrations",
+	);
+	assert.equal(
+		classify("java", "practices/model/ResultSourceKindsChange.java"),
+		"shared:migrations",
+	);
 	assert.throws(() => classify("java", "unknown/Thing.java"), /unmapped/u);
 });
 
@@ -80,7 +94,7 @@ void test("a split moves a type, never its sibling, and recipes are stable acros
 	assert.equal(recipe(move), recipe(plan("accounts", new Map([...before].toReversed()))));
 	assert.match(recipe(move), /org.openrewrite.java.ChangePackage/u);
 	assert.match(recipe(move), /org.openrewrite.java.ChangeType/u);
-	assert.equal(move.paths.has(`${java}integration/core/spi/Other.java`), false);
+	assert.equal(move.paths.has(`${java}core/privacy/spi/Other.java`), false);
 	assert.throws(
 		() => plan("accounts", new Map([...before, [`${java}accounts/Person.java`, ""] as const])),
 		/collision/u,
@@ -139,24 +153,82 @@ class Consumer {
 	assert.deepEqual(inventory(before, move).blocked, []);
 });
 
+const moduleFile = `${java}workspace/package-info.java`;
+const dependency = '    "core::privacy",\n';
+const splitMetadata = new Map([
+	...before,
+	[`${java}core/package-info.java`, `@ApplicationModule\npackage ${root}.core;\n`] as const,
+	[
+		`${java}core/privacy/spi/package-info.java`,
+		`@NamedInterface("privacy")\npackage ${root}.core.privacy.spi;\n`,
+	] as const,
+	[
+		moduleFile,
+		`@ApplicationModule(allowedDependencies = {\n${dependency}    "account",\n})\npackage ${root}.workspace;\n`,
+	] as const,
+]);
+
+void test("removing an unused dependency removes only its line and leaves no spaces", () => {
+	const planned = plan("pilot", splitMetadata);
+	const after = new Map(planned.create);
+	for (const [file, source] of splitMetadata) {
+		after.set(planned.paths.get(file) ?? file, source);
+	}
+	const clean = (splitMetadata.get(moduleFile) ?? "")
+		.replace(dependency, "")
+		.replace('"account"', '"accounts"');
+	after.set(moduleFile, clean);
+	const check = () =>
+		prove(splitMetadata, after, planned).remainder.filter((line) => line.includes(moduleFile));
+	assert.match(check().join(""), /^review /u);
+	after.set(moduleFile, clean.replace('    "accounts",', '    \n    "accounts",'));
+	assert.match(check().join(""), /^unexpected /u);
+});
+
 if (import.meta.main && process.argv.includes("--rewrite")) {
+	void test("OpenRewrite corrects a skipped declaration and nested imports without rewriting the body", async () => {
+		const file = `${java}account/Person.java`;
+		const guard = `${tests}architecture/Guard.java`;
+		const files = new Map([
+			[
+				file,
+				`package ${root}.account;\npublic class Person { public record Row() { public static final int SIZE = 1; } }\n`,
+			],
+			[
+				guard,
+				`package ${root}.architecture;\nimport ${root}.account.Person.Row;\nimport static ${root}.account.Person.Row.SIZE;\nclass Guard { Row row; int size = SIZE; }\n`,
+			],
+		]);
+		const planned = plan("accounts", files);
+		const result = await completeHeaders(new Map([...files, ...planned.create]), planned);
+		const proof = prove(files, result, planned);
+		assert.ok(proof.ok, proof.remainder.join("\n"));
+		assert.deepEqual(await completeHeaders(new Map(result), planned), result);
+		await assert.rejects(
+			completeHeaders(new Map([...result, ...files]), planned),
+			/Duplicate Java destination/u,
+		);
+	});
+
 	void test("OpenRewrite replays a complete and split package and the second pass does nothing", async () => {
-		const after = await rewrite(before, move);
-		const proof = prove(before, after, move);
+		const planned = plan("accounts", splitMetadata);
+		const after = await rewrite(splitMetadata, planned);
+		assert.doesNotMatch(after.get(moduleFile) ?? "", /[ \t]+$/mu);
+		const proof = prove(splitMetadata, after, planned);
 		assert.ok(proof.ok, proof.remainder.join("\n"));
 		assert.match(after.get(`${java}workspace/People.java`) ?? "", /accounts\.Person/u);
 		assert.match(after.get(`${tests}architecture/Guard.java`) ?? "", /\.\.accounts\.\./u);
 		assert.match(after.get(`${java}workspace/package-info.java`) ?? "", /"accounts"/u);
-		const splitFile = `${java}accounts/integration/core/spi/IdentityProviderLookup.java`;
+		const splitFile = `${java}accounts/core/privacy/spi/RowSweepAdmission.java`;
 		const source = after.get(splitFile) ?? "";
-		assert.match(source, /import .*integration\.core\.spi\.Other;/u);
+		assert.match(source, /import .*core\.privacy\.spi\.Other;/u);
 		const missing = new Map([
 			...after,
 			[splitFile, source.replace(/import .*Other;\n/u, "")] as const,
 		]);
-		assert.equal(prove(before, missing, move).ok, false);
+		assert.equal(prove(splitMetadata, missing, planned).ok, false);
 		assert.equal(plan("accounts", after).paths.size, 0);
-		assert.deepEqual(await rewrite(after, move), after);
+		assert.deepEqual(await rewrite(after, planned), after);
 	});
 }
 
@@ -314,7 +386,7 @@ void test("pilot and full plans share a mapping and reject names with no single 
 	}
 	assert.ok(all.paths.size > pilot.paths.size);
 	for (const body of [
-		'@EntityScan("de.tum.cit.aet.hephaestus.integration.core.spi")',
+		'@EntityScan("de.tum.cit.aet.hephaestus.core.privacy.spi")',
 		"registry.counter(Person.class.getName())",
 		"@SchedulerLock(name = Person.class.getName())",
 	]) {
@@ -353,7 +425,9 @@ void test("pilot ports keep their shared packages and their own owner", () => {
 	for (const [pkg, owner] of [
 		["agent/proxy/drafting", "aimodels"],
 		["notification/reports", "delivery"],
-		["agent/productfeedback/drafting", "operations"],
+		["agent/productfeedback", "aimodels"],
+		["agent/productfeedback/drafting", "aimodels"],
+		["productfeedback", "operations"],
 	] as const) {
 		assert.equal(classify("java", `${pkg}/Port.java`), `owner:${owner}`);
 	}
@@ -423,7 +497,7 @@ void test("only a proved reference may change an external name", () => {
 		[caller, `Timer.builder("${root}.account.Person")`],
 		[
 			"docs/path.mdx",
-			`https://github.com/hephaestus-build/Hephaestus/tree/main/${java}integration/core/spi`,
+			`https://github.com/hephaestus-build/Hephaestus/tree/main/${java}core/privacy/spi`,
 		],
 	] as const) {
 		const files = new Map([...before, [file, line] as const]);
