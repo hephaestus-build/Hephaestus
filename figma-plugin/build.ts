@@ -60,19 +60,12 @@ const targetManifest = {
 		? { allowedDomains: ["none"], devAllowedDomains: [origin], reasoning }
 		: { allowedDomains: [origin], reasoning },
 };
-// Figma refuses a plugin ID for a widget. A person creates the widget's ID in the Figma desktop app with
-// Widgets → Development → New widget and puts it in widget.manifest.json. A development import needs no ID.
-const unregistered = widgetManifest.id === "FIGMA_WIDGET_ID_NOT_REGISTERED";
-const { id: widgetId, ...widgetFields } = widgetManifest;
-const targetWidgetManifest =
-	unregistered && name === "production"
-		? undefined
-		: {
-				...widgetFields,
-				...(unregistered ? {} : { id: widgetId }),
-				name: targetManifest.name,
-				networkAccess: targetManifest.networkAccess,
-			};
+// The widget has its own ID from Figma: Figma refuses a plugin ID for a widget. It talks to the same one origin.
+const targetWidgetManifest = {
+	...widgetManifest,
+	name: targetManifest.name,
+	networkAccess: targetManifest.networkAccess,
+};
 
 async function bundle(entry: string, global: string): Promise<string> {
 	const result = await build({
@@ -130,18 +123,12 @@ await writeFile(path.join(out, manifest.ui), panel);
 console.log(
 	`Built ${targetManifest.name} for ${origin}. Import ${path.join(out, "manifest.json")}`,
 );
-if (targetWidgetManifest === undefined) {
-	console.warn(
-		"Built no widget: widget.manifest.json has no widget ID from Figma. Create one with Widgets → Development → New widget.",
-	);
-} else {
-	const widgetOut = path.join(out, "widget");
-	await mkdir(widgetOut);
-	await writeFile(
-		path.join(widgetOut, "manifest.json"),
-		`${JSON.stringify(targetWidgetManifest, null, "\t")}\n`,
-	);
-	await writeFile(path.join(widgetOut, widgetManifest.main), widget);
-	await writeFile(path.join(widgetOut, widgetManifest.ui), panel);
-	console.log(`Built the FigJam widget. Import ${path.join(widgetOut, "manifest.json")}`);
-}
+const widgetOut = path.join(out, "widget");
+await mkdir(widgetOut);
+await writeFile(
+	path.join(widgetOut, "manifest.json"),
+	`${JSON.stringify(targetWidgetManifest, null, "\t")}\n`,
+);
+await writeFile(path.join(widgetOut, widgetManifest.main), widget);
+await writeFile(path.join(widgetOut, widgetManifest.ui), panel);
+console.log(`Built the FigJam widget. Import ${path.join(widgetOut, "manifest.json")}`);

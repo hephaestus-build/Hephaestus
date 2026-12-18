@@ -4,7 +4,13 @@
 
 /** The part of Figma's widget API that the card uses (https://developers.figma.com/docs/widgets/api/figma-widget/). */
 export interface LauncherApi<E = unknown> {
-	readonly h: (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => E;
+	/** Called on the widget API, as Figma's JSX does (`figma.widget.h`): the type refuses a detached call. */
+	readonly h: (
+		this: LauncherApi<E>,
+		type: unknown,
+		props: Record<string, unknown> | null,
+		...children: unknown[]
+	) => E;
 	readonly AutoLayout: unknown;
 	readonly SVG: unknown;
 	readonly Text: unknown;
@@ -39,10 +45,10 @@ export function launcherCard<E>(
 	mark: string,
 	open: (widgetId: string) => Promise<void>,
 ): () => E {
-	const { h, AutoLayout, SVG, Text, useWidgetId } = widget;
+	const { AutoLayout, SVG, Text, useWidgetId } = widget;
 	return function LauncherCard() {
 		const widgetId = useWidgetId();
-		return h(
+		return widget.h(
 			AutoLayout,
 			{
 				name: "Hephaestus",
@@ -60,12 +66,16 @@ export function launcherCard<E>(
 					await open(widgetId);
 				},
 			},
-			h(SVG, { src: mark, width: 40, height: 40 }),
-			h(
+			widget.h(SVG, { src: mark, width: 40, height: 40 }),
+			widget.h(
 				AutoLayout,
 				{ direction: "vertical", spacing: 4 },
-				h(Text, { fontSize: 18, fontWeight: 600, fill: INK }, "Get feedback from Hephaestus"),
-				h(Text, { fontSize: 14, fill: MUTED }, "Opens Hephaestus for this section"),
+				widget.h(
+					Text,
+					{ fontSize: 18, fontWeight: 600, fill: INK },
+					"Get feedback from Hephaestus",
+				),
+				widget.h(Text, { fontSize: 14, fill: MUTED }, "Opens Hephaestus for this section"),
 			),
 		);
 	};

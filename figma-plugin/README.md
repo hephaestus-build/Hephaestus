@@ -35,10 +35,9 @@ The plugin works in FigJam and Figma Design. It does not support Figma Slides or
 
 The launcher is a FigJam widget: a card on the board that says **Get feedback from Hephaestus**.
 Click the card to open the Hephaestus panel for the section that holds the card.
-The card does not work in Figma Design.
+It works only in FigJam: it opens the panel for a section, and the plugin reads only FigJam boards so far.
 
 1. Build the folder as above. The build writes the widget to `widget/` in the same folder and prints the path of its manifest.
-   The production build makes no widget until `widget.manifest.json` has the widget ID from Figma ([PUBLISHING.md](PUBLISHING.md)).
 2. In a FigJam file, select **Widgets → Development → Import widget from manifest…** and choose `widget/manifest.json`.
 3. Put the card from **Widgets → Development** into a section.
    When you click the card, the section is selected and the panel opens beside it.

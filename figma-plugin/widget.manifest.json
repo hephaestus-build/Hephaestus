@@ -1,11 +1,13 @@
 {
 	"name": "Hephaestus",
-	"id": "FIGMA_WIDGET_ID_NOT_REGISTERED",
+	"id": "1715698529544457559",
 	"api": "1.0.0",
-	"widgetApi": "1.0.0",
-	"containsWidget": true,
-	"editorType": ["figjam"],
 	"main": "code.js",
-	"ui": "ui.html",
-	"documentAccess": "dynamic-page"
+	"capabilities": [],
+	"enableProposedApi": false,
+	"documentAccess": "dynamic-page",
+	"editorType": ["figjam"],
+	"containsWidget": true,
+	"widgetApi": "1.0.0",
+	"ui": "ui.html"
 }
