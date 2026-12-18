@@ -264,6 +264,11 @@ describe("handlePossibleSessionExpiry", () => {
 		["/api/auth/* endpoints (prod /api base path)", "/", "http://localhost/api/auth/refresh"],
 		["/auth/* endpoints (refresh must not recurse)", "/", "http://localhost:3000/api/auth/refresh"],
 		["any request while already on /login", "/login", PRACTICES],
+		[
+			"the workspace read on a workspace's sign-in page",
+			"/w/acme/login",
+			"http://localhost:3000/api/workspaces/acme",
+		],
 	])("does NOT handle a 401 from %s", async (_name, pathname, url) => {
 		const calls = serveSession();
 		const { assigned } = stubLocation(pathname);
