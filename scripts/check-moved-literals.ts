@@ -33,7 +33,7 @@ function movedTarget(files: Sources, old: string) {
 		["test", testRoot],
 	] as const) {
 		const owner = mappedOwner(scope, path);
-		if (!owner?.startsWith("owner:")) {
+		if (owner === null || !owner.startsWith("owner:")) {
 			continue;
 		}
 		const target = dir + destination(owner.slice(6), path);

@@ -32,40 +32,17 @@ export function clean(head: string) {
 }
 
 export const javaDirs = [`${application}src/main/java`, `${application}src/test/java`];
-const resources = `${application}src/main/resources`;
 
 // Read immutable, byte-counted Git blobs, including the old names of files
 // that the recipe has already removed from the working tree.
 export function snapshot(ref: string, cwd = process.cwd()) {
-	const rows = git(
-		"-C",
-		cwd,
-		"ls-tree",
-		"-rz",
-		ref,
-		"--",
-		...javaDirs,
-		resources,
-		"docs",
-		"deploy",
-		`${application}src/test/resources`,
-	)
-		.split("\0")
-		.filter(Boolean);
-	const inputs = rows.flatMap((row) => {
+	const rows = git("-C", cwd, "ls-tree", "-rz", ref).split("\0").filter(Boolean);
+	const inputs = rows.map((row) => {
 		const match = /^(?<mode>\d+) blob (?<hash>[0-9a-f]+)\t(?<file>.+)$/u.exec(row)?.groups;
 		if (match?.file === undefined || match.hash === undefined) {
 			throw new Error(`Unexpected tree entry ${row}`);
 		}
 		const { file } = match;
-		if (
-			!javaDirs.some((dir) => file.startsWith(`${dir}/`)) &&
-			!file.startsWith(`${resources}/`) &&
-			!isStore(file) &&
-			!/\.(?:mdx?|ya?ml|properties|json)$/u.test(file)
-		) {
-			return [];
-		}
 		if (isStore(file) && match.mode !== "100644") {
 			throw new Error(`Unexpected store entry ${row}`);
 		}
@@ -75,9 +52,9 @@ export function snapshot(ref: string, cwd = process.cwd()) {
 		) {
 			throw new Error(`Unexpected Java entry ${row}`);
 		}
-		return [{ file, hash: match.hash }];
+		return { file, hash: match.hash };
 	});
-	if (!inputs.some((entry) => entry.file.endsWith(".java"))) {
+	if (!inputs.some((entry) => javaDirs.some((dir) => entry.file.startsWith(`${dir}/`)))) {
 		throw new Error(`No Java sources at ${ref}`);
 	}
 	const data = execFileSync("git", ["cat-file", "--batch"], {
@@ -99,8 +76,21 @@ export function snapshot(ref: string, cwd = process.cwd()) {
 		) {
 			throw new Error(`Cannot read ${file}`);
 		}
-		files.set(file, data.toString("utf8", end + 1, end + size + 1));
+		const blob = data.subarray(end + 1, end + size + 1);
 		start = end + size + 2;
+		const java = javaDirs.some((dir) => file.startsWith(`${dir}/`));
+		if (!java && blob.includes(0)) {
+			continue;
+		}
+		const source = blob.toString("utf8");
+		// Golden prompts and static-analysis examples are data, outside both source trees.
+		if (!java && file.endsWith(".java")) {
+			if (/de\.tum\.cit\.aet\.hephaestus\.|de\/tum\/cit\/aet\/hephaestus\//u.test(source)) {
+				throw new Error(`Review Java reference outside the application: ${file}`);
+			}
+			continue;
+		}
+		files.set(file, source);
 	}
 	return files;
 }

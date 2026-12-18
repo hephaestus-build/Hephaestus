@@ -56,12 +56,12 @@ export function mappedOwner(space: string, path: string) {
 			return winner.to;
 		}
 	}
-	return undefined;
+	return null;
 }
 
 export function classify(space: string, path: string) {
 	const owner = mappedOwner(space, path);
-	if (owner === undefined) {
+	if (owner === null) {
 		throw new Error(`unmapped: ${space}:${path}`);
 	}
 	return owner;
@@ -308,6 +308,11 @@ function moduleNames(files: Sources, paths: Sources) {
 	return modules;
 }
 export function projectPath(file: string) {
+	// The Maven scanner skips dot directories and unrecognized file types.
+	// Keep external inputs under the same plain-text mask as the stores.
+	if (!file.endsWith(".java") && !isStore(file)) {
+		return `src/main/resources/tracked/${file.replaceAll("%", "%25").replaceAll(".", "%2E")}.txt`;
+	}
 	return file.startsWith(application) ? file.slice(application.length) : file;
 }
 export type Move = ReturnType<typeof plan>;
@@ -370,7 +375,11 @@ export function recipe(move: Move) {
 				to === "" && file.endsWith("/package-info.java")
 					? String.raw`(?m)^[ \t]*${token}[ \t]*\r?\n|${token}`
 					: token;
-			replace(projectPath(target), find, to.replaceAll("$", String.raw`\$`));
+			replace(
+				projectPath(target),
+				find,
+				to.replaceAll(/[\\$]/gu, (char) => `\\${char}`),
+			);
 		}
 	}
 	return stringify(

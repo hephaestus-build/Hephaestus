@@ -43,6 +43,14 @@ Review the inventory on the **old** tree. It includes consumers outside the sele
 - Check class-derived metrics, logger keys in application and Helm YAML, Spring scans, AOT and reflection hints,
   ArchUnit patterns, Modulith dependencies, query literals and GitHub source links in the docs.
   A split package can have more than one destination. Resolve its consumers before retrying.
+- Check the source paths and dotted names in tracked text, including files without an extension.
+  The plan projects code ownership, workflow filters, PMD types, service registrations and build selectors.
+  It keeps each JaCoCo floor on every destination of the original production package.
+  An empty coverage package, a missing mutation target or a source scan with no single destination stops the plan.
+  The proof checks the full contents of each changed file, including the counts and reasons in architecture lists.
+
+The inventory identifies historical examples in decisions and test fixtures separately.
+It updates live source links in decisions. A recorded test duration follows its test class if that class still exists.
 
 The check reads source files. It cannot inspect deployed rows, external configuration or arbitrary runtime data flow.
 If a name can persist, establish a stable contract and test old values before moving the class.

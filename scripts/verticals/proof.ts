@@ -1,6 +1,7 @@
 import { type Move, packageName, type Sources, typeName } from "./plan.ts";
 import { referenceExpression } from "./references.ts";
 import { isStore, projectStores } from "./store.ts";
+import { sourcePath } from "./tracked.ts";
 
 // Compare headers only where Java permits them. A line in a text block that
 // happens to look like an import is application data.
@@ -79,9 +80,11 @@ function importsMatch(before: Header, after: Header, move: Move, declared: Reado
 	return expected.size === 0;
 }
 
-const literalOrName =
-	/"[.\w$*:-]+",?|github\.com\/hephaestus-build\/Hephaestus\/(?:tree|blob)\/main\/[\w/$.-]+|\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu;
-const metadataToken = new RegExp(`${referenceExpression.source}|${literalOrName.source}`, "gu");
+const literalOrName = /"[.\w$*:-]+",?|\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu;
+const metadataToken = new RegExp(
+	String.raw`${referenceExpression.source}|${sourcePath.source}|"[\w.]+" to "[\d.]+"|(?<=")[\w/]+\.java|${literalOrName.source}`,
+	"gu",
+);
 
 // Compare literal changes against the old tree. No recipe, patch or rename
 // similarity score is input to this proof.
@@ -150,7 +153,17 @@ function qualifiedReferences(file: string, body: string, move: Move) {
 }
 
 function externalFile(file: string, source: string, move: Move, stores: Sources) {
-	return isStore(file) ? (stores.get(file) ?? source) : metadata(file, source, move);
+	if (isStore(file)) {
+		return stores.get(file) ?? source;
+	}
+	const edits = move.names.edits.get(file);
+	if (!edits) {
+		return source;
+	}
+	return source
+		.split("\n")
+		.map((line) => edits.get(line) ?? metadata(file, line, move))
+		.join("\n");
 }
 
 export function prove(before: Sources, after: Sources, move: Move) {

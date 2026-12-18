@@ -6,6 +6,7 @@ import {
 } from "./architecture.ts";
 import { splitInterfaces } from "./interfaces.ts";
 import type { Sources } from "./plan.ts";
+import { trackedReferences } from "./tracked.ts";
 
 // The proof compares these complete expressions before looking for individual names.
 export const referenceExpression = new RegExp(
@@ -252,30 +253,22 @@ export function externalNames(files: Sources, move: Names) {
 		edits.set(file, replacements);
 	}
 	const handled = splitInterfaces(files, move, reference);
-	function docs(file: string, source: string) {
-		for (const match of source.matchAll(
-			/github\.com\/hephaestus-build\/Hephaestus\/(?:tree|blob)\/main\/(?<path>server\/application\/src\/(?:main|test)\/java\/[\w/$.-]+)/gu,
-		)) {
-			const path = match.groups?.path ?? "";
-			const moved = move.paths.get(path);
-			if (moved !== undefined) {
-				reference("GitHub source link", file, path, match[0], match[0].replace(path, moved));
-			} else if (
-				[...move.paths.keys()].some((old) => old.startsWith(`${path.replace(/\/$/u, "")}/`))
-			) {
-				reference("GitHub directory link", file, path);
-			}
-		}
-	}
+	const tracked = trackedReferences(files, move, reference);
 	function resource(file: string, source: string) {
 		const config = /\/application[^/]*\.ya?ml$/u.test(file) || file.startsWith("deploy/");
 		const hint = /reflect-config|native-image|reachability-metadata/u.test(file);
 		const spring =
-			/META-INF\/(?:additional-spring-configuration-metadata\.json|spring\.factories)$/u.test(file);
+			/META-INF\/(?:additional-spring-configuration-metadata\.json|spring\.factories|services\/[^/]+|spring\/[^/]+\.imports)$/u.test(
+				file,
+			);
 		for (const match of source.matchAll(className)) {
 			const from = match[0];
-			const to = target(from);
-			if (to === undefined) {
+			const variable = from.indexOf(".$");
+			const to = target(variable === -1 ? from : from.slice(0, variable));
+			if (
+				to === undefined ||
+				tracked(file, from, variable === -1 ? to : to + from.slice(variable))
+			) {
 				continue;
 			}
 			const logger = config && inLogging(source, match.index);
@@ -522,9 +515,7 @@ export function externalNames(files: Sources, move: Names) {
 	}
 	for (const file of [...files.keys()].toSorted()) {
 		const source = files.get(file) ?? "";
-		if (file.startsWith("docs/")) {
-			docs(file, source);
-		} else if (file.endsWith(".java")) {
+		if (file.endsWith(".java")) {
 			java(file, source);
 			if (file.includes("/src/main/java/")) {
 				dynamic(file, source);
