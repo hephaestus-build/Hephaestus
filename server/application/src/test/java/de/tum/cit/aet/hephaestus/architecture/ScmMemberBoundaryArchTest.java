@@ -6,12 +6,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
-import com.tngtech.archunit.core.domain.JavaType;
+import com.tngtech.archunit.core.domain.JavaMember;
 import com.tngtech.archunit.lang.ArchCondition;
+import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.tngtech.archunit.library.freeze.FreezingArchRule;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -28,10 +30,17 @@ class ScmMemberBoundaryArchTest extends HephaestusArchitectureTest {
     // SOURCE annotation arguments, inlined constants and class literals in CLASS-retained type-use annotations.
     @Test
     void shouldUseOnlyPublishedScmMembersOutsideTheMirror() {
+        FreezingArchRule.freeze(memberRule())
+                .persistIn(LegacyBoundaryBaseline.frozen("private-scm-review-members", "legacy-scm-members"))
+                .associateViolationLinesVia(String::equals)
+                .check(classes);
+    }
+
+    private static ArchRule memberRule() {
         var mirror = ModulithVerificationTest.applicationModules()
                 .getModuleByName("integration.scm")
                 .orElseThrow();
-        var rule = classes().should(new ArchCondition<JavaClass>("use only published SCM members outside the mirror") {
+        return classes().should(new ArchCondition<JavaClass>("use only published SCM members outside the mirror") {
             private final Set<String> seen = new HashSet<>();
 
             @Override
@@ -42,29 +51,46 @@ class ScmMemberBoundaryArchTest extends HephaestusArchitectureTest {
                 }
             }
         });
-        FreezingArchRule.freeze(rule)
-                .persistIn(LegacyBoundaryBaseline.frozen("private-scm-review-members", "legacy-scm-members"))
-                .associateViolationLinesVia(String::equals)
-                .check(classes);
     }
 
     static Set<String> links(JavaClass caller) {
         var direct = caller.getDirectDependenciesFromSelf().stream().map(Dependency::getTargetClass);
-        // The call descriptor erases the review state in Map<User, ReviewState>. The callee retains it.
-        var parameters = caller.getMethodCallsFromSelf().stream()
-                .filter(call -> call.getTargetOwner().getPackageName().startsWith(DOMAIN))
-                .flatMap(call -> call.getTarget().resolveMember().stream())
-                .flatMap(method -> method.getParameterTypes().stream())
-                .map(JavaType::getAllInvolvedRawTypes)
+        // A direct access dependency names the owner. Its member signature can carry an SCM type
+        // between two adapter calls, including a type argument erased at the call site.
+        var signatures = caller.getAccessesFromSelf().stream()
+                .flatMap(access -> access.getTarget().resolveMember().stream())
+                .map(JavaMember::getAllInvolvedRawTypes)
                 .flatMap(Set::stream);
         String owner = caller.getName().split("[$]", 2)[0].substring(BASE_PACKAGE.length() + 1);
-        return Stream.concat(direct, parameters)
+        return Stream.concat(direct, signatures)
                 .map(JavaClass::getBaseComponentType)
                 .filter(type -> type.isNestedClass() && type.getPackageName().startsWith(DOMAIN))
                 .filter(type -> !type.isAnnotatedWith(NamedInterface.class))
                 .map(type -> owner + " -> " + type.getName().substring(BASE_PACKAGE.length() + 1))
                 .collect(Collectors.toSet());
     }
+
+    @Test
+    void shouldRejectAPrivateReviewSidePassedBetweenAdapterCalls() {
+        var transfer = classesWithTests.that(JavaClass.Predicates.equivalentTo(Transfer.class));
+        assertThat(memberRule().evaluate(transfer).getFailureReport().getDetails())
+                .containsExactly("architecture.ScmMemberBoundaryArchTest ->"
+                        + " integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side");
+    }
+
+    private static final class Transfer {
+        ThreadData threadData() {
+            return new ThreadData(Comments.deriveSide());
+        }
+    }
+
+    private static final class Comments {
+        static PullRequestReviewComment.Side deriveSide() {
+            return PullRequestReviewComment.Side.LEFT;
+        }
+    }
+
+    private record ThreadData(PullRequestReviewComment.Side side) {}
 
     @Test
     void shouldDistinguishPrivateSiblingsEvenWithATypeAnnotation() {
