@@ -13,10 +13,13 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepositor
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationAttentionService;
+import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspacePersonDataCatalog;
@@ -54,6 +57,9 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private IntegrationAttentionService attention;
 
     @Autowired
     private WorkspaceSyncTargetProvider provider;
@@ -776,6 +782,51 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         for (var monitor : List.of(lower, higher)) {
             assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED PROVIDER_SUSPENDED");
             assertThat(readers(monitor)).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldCommitAManualRecheckWhenGitHubSuspendsTheInstallation() throws Exception {
+        var higher = monitor("recheck-order");
+        long workspace = scope(higher);
+        long connection = Objects.requireNonNull(read(higher).credential()).connectionId();
+        long lowerNative = repositoryNativeId - 1;
+        var lower = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                Objects.requireNonNull(higher.getWorkspace()), "course/" + lowerNative, lowerNative));
+        assertThat(lower.getId()).isGreaterThan(higher.getId());
+        for (var monitor : List.of(higher, lower)) {
+            provider.recordRepositoryLoss(read(monitor));
+            provider.recordRepositoryLoss(read(monitor));
+            assertThat(provider.deferUnavailableRepository(workspace, monitor.getId()))
+                    .isTrue();
+        }
+
+        // Pause suspension at its first monitor. A heap scan would hold the higher native id while waiting here.
+        var suspension = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> {
+                    connections.acquireLifecycleLock(connection, workspace);
+                    jdbc.queryForObject(
+                            "SELECT id FROM repository_to_monitor WHERE workspace_id = ? AND id = ? FOR UPDATE",
+                            Long.class,
+                            workspace,
+                            lower.getId());
+                },
+                () -> attention.report(connection, workspace, Problem.PROVIDER_SUSPENDED, false));
+        var recheck = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL enable_indexscan = off");
+            jdbc.execute("SET LOCAL enable_bitmapscan = off");
+            provider.recheckUnavailableRepositories(workspace);
+        }));
+        suspension.commitAfter(recheck, () -> assertThat(recheck).isNotDone());
+        recheck.get(30, TimeUnit.SECONDS);
+
+        for (var monitor : List.of(higher, lower)) {
+            assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED PROVIDER_SUSPENDED");
+            var stored = monitors.findById(monitor.getId()).orElseThrow();
+            assertThat(stored.getUnavailableSince()).isNotNull();
+            assertThat(stored.getUnavailableRetryAt()).isNull();
         }
     }
 

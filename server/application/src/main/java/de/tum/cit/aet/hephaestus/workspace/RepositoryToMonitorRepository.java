@@ -57,10 +57,18 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             + " AND (m.unavailableRetryAt IS NULL OR m.unavailableRetryAt <= :now)")
     int reserveUnavailableRecheck(Long workspaceId, Long id, Instant now, Instant reservedUntil);
 
+    // Lock the same rows we update, in the order used by connection changes and reader removals.
     @Modifying
     @Transactional
-    @Query("UPDATE RepositoryToMonitor m SET m.unavailableRetryAt = NULL "
-            + "WHERE m.workspace.id = :workspaceId AND m.unavailableSince IS NOT NULL")
+    @Query(value = """
+        WITH locked AS MATERIALIZED (
+            SELECT id FROM repository_to_monitor
+            WHERE workspace_id = :workspaceId AND unavailable_since IS NOT NULL
+            ORDER BY native_id, id FOR UPDATE
+        )
+        UPDATE repository_to_monitor SET unavailable_retry_at = NULL
+        WHERE workspace_id = :workspaceId AND id IN (SELECT id FROM locked)
+        """, nativeQuery = true)
     int recheckUnavailable(Long workspaceId);
 
     @Modifying
