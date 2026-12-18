@@ -463,7 +463,7 @@ function validateDomainBasis(
 			(problem.basis.type === "introduced" || problem.basis.type === "worsened")
 		) {
 			throw new Error(
-				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened; it needs duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: problem.basis.explanation } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
+				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened. Name what the criteria require that the work lacks, with basis type duty. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: problem.basis.explanation } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
 			);
 		}
 	}
@@ -2689,7 +2689,7 @@ async function runReview(): Promise<void> {
 			},
 		];
 		return `## How submit_result takes a result
-The arguments are one complete result object for this session's practice, not a list and not a JSON-encoded string. Each block below is a whole alternative call, with an illustrative outcome, not evidence from this work. An introduced or worsened basis applies only to a change, such as a pull request; for other work, a problem has a duty basis:
+The arguments are one complete result object for this session's practice, not a list and not a JSON-encoded string. Each block below is a whole alternative call, with an illustrative outcome, not evidence from this work. An introduced or worsened basis applies only to a change, such as a pull request; on other work, a problem is something the criteria require that the work lacks, with basis type duty:
 ${example.map((result) => `\`\`\`json\n${JSON.stringify(result, null, 1)}\n\`\`\``).join("\n\n")}`;
 	})();
 
