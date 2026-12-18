@@ -2,7 +2,7 @@
 	"accepted": [
 		{
 			"load": "src/routes/example.tsx?tsr-split=component",
-			"gzipBytes": 57299,
+			"gzipBytes": 59640,
 			"acceptedBy": "branch feat/public-landing-cplus",
 			"reason": "The signed-out worked example opens the same feedback card, evidence and revised work that readers can see from onboarding. Its code loads when the visitor opens the example."
 		}
