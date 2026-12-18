@@ -247,14 +247,21 @@ export const ownedInteraction = defineRule({
 					found[kind].push(node);
 				}
 			},
-			// A handler in an object literal reaches the element through a spread or a props merge.
+			// A prop in an object literal reaches the element through a spread or a props merge.
 			Property(node) {
-				if (
-					node.parent.type === "ObjectExpression" &&
-					!node.computed &&
-					KEY_HANDLERS.has(propertyName(node.key) ?? "")
-				) {
+				if (node.parent.type !== "ObjectExpression" || node.computed) {
+					return;
+				}
+				const name = propertyName(node.key) ?? "";
+				if (KEY_HANDLERS.has(name)) {
 					found.keydown.push(node);
+				} else if (ARIA_STATE.has(name)) {
+					found.aria.push(node);
+				} else if (
+					name === "role" &&
+					literalStrings(node.value).some((role) => INTERACTIVE_ROLES.has(role))
+				) {
+					found.role.push(node);
 				}
 			},
 			CallExpression(node) {

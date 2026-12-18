@@ -32,6 +32,7 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 		at('const c = <div role={named ? "region" : undefined} />;'),
 		// A role decided at runtime is not one the rule can read.
 		at("const d = <div role={role} />;"),
+		at('const e = { role: "region", "aria-label": "Filters" };'),
 		// Other events, and reading or removing an attribute.
 		at('window.addEventListener("resize", onResize);'),
 		at('window.removeEventListener("keydown", onKeyDown);'),
@@ -70,6 +71,13 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 		{
 			...at("const props = { onKeyDown(event) { mark(event); } };"),
 			errors: [{ messageId: "keydown", line: 1, column: 17 }],
+		},
+		{
+			...at('const props = { "aria-expanded": open, role: active ? "tab" : "presentation" };'),
+			errors: [
+				{ messageId: "aria", line: 1, column: 17 },
+				{ messageId: "role", line: 1, column: 40 },
+			],
 		},
 		{
 			...at("el.focus();\nref.current?.focus({ preventScroll: true });"),
