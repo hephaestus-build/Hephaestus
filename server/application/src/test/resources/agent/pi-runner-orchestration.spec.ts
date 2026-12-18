@@ -3241,6 +3241,13 @@ export default definePracticeScript({
 							child.stderr,
 						);
 					const admissionPath = nodePath.join(cwd, "admission.json");
+					/** The practices whose results the run staged, in order. */
+					const stagedSlugs = () =>
+						readFileSync(nodePath.join(cwd, "staging.jsonl"), "utf8")
+							.trim()
+							.split("\n")
+							.flatMap((line) => listOf(recordOf(JSON.parse(line)).results))
+							.map((result) => String(recordOf(result).practiceSlug));
 					const admissions = events.filter((event) => event === "admit").length;
 					assert.equal(admissions, existsSync(admissionPath) ? 1 : 0);
 					if (existsSync(admissionPath)) {
@@ -4655,8 +4662,10 @@ for (const item of nullableCases) {
 						}
 						case "verification-worker":
 						case "verification-git": {
-							assert.equal(child.status, 0, child.stderr);
 							const git = stage === "verification-git";
+							// A check that timed out on the host blames neither the result nor its format. The practice
+							// ends unavailable and stays open for another attempt, so the review ends partial.
+							assert.equal(child.status, 78, child.stderr);
 							const step = git ? "verify_citation" : "prove_searches";
 							assert.deepEqual(
 								events.filter(
@@ -4686,6 +4695,26 @@ for (const item of nullableCases) {
 								),
 							);
 							reached({ "test-practice": "NOT_REACHED", "second-practice": "EVALUATED" });
+							assert.match(
+								child.stderr,
+								/practice\.not_reached .*practice=0 reason=verification_timeout/u,
+							);
+							assert.doesNotMatch(child.stderr, /off_format|off-format/u);
+							assert.match(
+								child.stderr,
+								/practice\.without_result practice=0 program_stop=unavailable/u,
+							);
+							ran({ "second-practice": "ok", "test-practice": "failed (unavailable)" });
+							assert.deepEqual(
+								recordOf(
+									JSON.parse(readFileSync(nodePath.join(cwd, "out/review-state.json"), "utf8")),
+								).nonResults,
+								[{ practiceSlug: "test-practice", reason: "EXECUTION_INCOMPLETE" }],
+							);
+							assert.equal(existsSync(admissionPath), false);
+							// The partial exit keeps what the run measured: the other practice is staged, and the next
+							// attempt measures only the practice left open.
+							assert.deepEqual(stagedSlugs(), ["second-practice"]);
 							assert.equal(
 								candidatesIn(nodePath.join(cwd, "out/result.json")).get("second-practice")?.outcome,
 								"NOT_MET",
@@ -4693,7 +4722,7 @@ for (const item of nullableCases) {
 							break;
 						}
 						case "verification-host-read": {
-							assert.equal(child.status, 0, child.stderr);
+							assert.equal(child.status, 78, child.stderr);
 							assert.deepEqual(
 								events.filter(
 									(event) =>
@@ -4713,9 +4742,28 @@ for (const item of nullableCases) {
 							);
 							assert.doesNotMatch(child.stderr, /turn\.stopped .*stopped_by=loop/u);
 							reached({ "test-practice": "NOT_REACHED", "second-practice": "EVALUATED" });
-							// As after a timeout: the practice stays open for the repair turn, and ends only because
-							// the session sends nothing more.
-							ran({ "second-practice": "ok", "test-practice": "failed (off-format)" });
+							// As after a timeout: the practice stays open for the repair turn. When the session sends
+							// nothing more, it ends unavailable, not off-format, and stays open for another attempt.
+							assert.match(
+								child.stderr,
+								/practice\.not_reached .*practice=0 reason=host_check_failed/u,
+							);
+							assert.doesNotMatch(child.stderr, /off_format|off-format/u);
+							assert.match(
+								child.stderr,
+								/practice\.without_result practice=0 program_stop=unavailable/u,
+							);
+							ran({ "second-practice": "ok", "test-practice": "failed (unavailable)" });
+							assert.deepEqual(
+								recordOf(
+									JSON.parse(readFileSync(nodePath.join(cwd, "out/review-state.json"), "utf8")),
+								).nonResults,
+								[{ practiceSlug: "test-practice", reason: "EXECUTION_INCOMPLETE" }],
+							);
+							assert.equal(existsSync(admissionPath), false);
+							// The partial exit keeps what the run measured: the other practice is staged, and the next
+							// attempt measures only the practice left open.
+							assert.deepEqual(stagedSlugs(), ["second-practice"]);
 							assert.equal(
 								candidatesIn(nodePath.join(cwd, "out/result.json")).get("second-practice")?.outcome,
 								"NOT_MET",
