@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
 	assertArchitectureInReview,
 	assertCoverage,
+	parameterizedClasses,
 	testIdentities,
 } from "./verify-server-test-selection.ts";
 
@@ -65,4 +66,41 @@ void test("rejects executed tests as inventory evidence", () => {
 			),
 		);
 	}
+});
+
+void test("counts a parameterized class, which a dry run does not expand, as one test", () => {
+	const annotated = '@ParameterizedClass\n@ValueSource(strings = {"a", "b"})\n';
+	const classes = parameterizedClasses([
+		{ path: "a/TopTest.java", text: `package a;\n\n@Tag("unit")\n${annotated}class TopTest {}\n` },
+		{
+			path: "a/OuterTest.java",
+			text: `class OuterTest {\n\t@Nested ${annotated}class Inner {}\n}\n`,
+		},
+		{
+			path: "a/PlainTest.java",
+			text: "/** Not a\n * @ParameterizedClass. */\nclass PlainTest {}\n",
+		},
+		{ path: "a/SameTest.java", text: `${annotated}class SameTest {}\n` },
+		{ path: "b/SameTest.java", text: `${annotated}class SameTest {}\n` },
+	]);
+	const entry = (className: string, name: string, outcome = "") =>
+		testIdentities(
+			`<testsuite><testcase classname="${className}" name="${name}">${outcome}</testcase></testsuite>`,
+			classes,
+		);
+	const task = "Gradle Test Run :application:testInventory";
+
+	// Each inventory is its own Gradle task, and all of them must give one identity.
+	assert.deepEqual(entry(task, "TopTest"), new Set(["a.TopTest"]));
+	assert.deepEqual(
+		entry("Gradle Test Run :application:unitInventory", "TopTest"),
+		new Set(["a.TopTest"]),
+	);
+	assert.deepEqual(entry("a.OuterTest", "Inner"), new Set(["a.OuterTest$Inner"]));
+
+	assert.throws(() => entry("a.OtherTest", "Inner"), /executed test/u);
+	assert.throws(() => entry("a.TopTest", "method()"), /executed test/u);
+	assert.throws(() => entry(task, "PlainTest"), /executed test/u);
+	assert.throws(() => entry(task, "SameTest"), /a\.SameTest, b\.SameTest/u);
+	assert.throws(() => entry(task, "TopTest", "<failure/>"), /failed test/u);
 });

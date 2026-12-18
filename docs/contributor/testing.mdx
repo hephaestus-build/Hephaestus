@@ -348,6 +348,10 @@ Required PR verification and `vp run verify` run this proof before the real suit
 only to `application/build/test-selection/`, leaving execution reports and coverage untouched.
 
 Those discovery reports are not evidence that tests passed.
+
+A dry run does not expand a `@ParameterizedClass`, so the inventory counts the whole class as one test.
+The inventory finds the class by its name. Do not put `@DisplayName` on such a class.
+
 Execution tasks do not accept the removed `-PtestSelection` property.
 Use the selection command for discovery.
 
