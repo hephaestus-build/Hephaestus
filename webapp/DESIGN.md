@@ -108,7 +108,7 @@ Three rules keep the layers apart:
   Do not write the handlers by hand.
 
   Check: `hephaestus/owned-interaction` counts the keyboard handlers, focus moves, ARIA state and interactive roles in each file of `src/`.
-  `tools/oxlint/owned-interaction-baseline.json` records the count that each file can keep.
+  `tools/owned-interaction-baseline.json` records the count that each file can keep.
   The baseline equals the code and only shrinks. When you remove interaction code, lower the entry of the file.
   `node scripts/owned-interaction-ledger.ts` prints the baseline per directory.
 

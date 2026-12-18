@@ -8,7 +8,7 @@ const KINDS = ["keydown", "focus", "aria", "role"] as const;
 type Row = Record<(typeof KINDS)[number] | "files", number>;
 
 const BASELINE = fileURLToPath(
-	new URL("../webapp/tools/oxlint/owned-interaction-baseline.json", import.meta.url),
+	new URL("../webapp/tools/owned-interaction-baseline.json", import.meta.url),
 );
 
 /** `components/<area>` for a component, else the first directory under `src/`. */

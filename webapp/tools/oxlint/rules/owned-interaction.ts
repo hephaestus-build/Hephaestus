@@ -13,7 +13,7 @@ export type Baseline = Record<string, Counts>;
 
 /** Baseline keys are paths relative to this directory, `webapp/`. */
 export const WEBAPP_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-export const BASELINE_FILE = new URL("../owned-interaction-baseline.json", import.meta.url);
+export const BASELINE_FILE = new URL("../../owned-interaction-baseline.json", import.meta.url);
 
 const KEY_HANDLERS = new Set(
 	["onKeyDown", "onKeyUp", "onKeyPress"].flatMap((name) => [name, `${name}Capture`]),
@@ -210,7 +210,7 @@ export const ownedInteraction = defineRule({
 		type: "suggestion",
 		docs: {
 			description:
-				"Keyboard handlers, focus moves, ARIA state and interactive roles belong to UI SDK parts. Each file may keep only the count that `tools/oxlint/owned-interaction-baseline.json` records for it, and the baseline equals the code, so it only shrinks.",
+				"Keyboard handlers, focus moves, ARIA state and interactive roles belong to UI SDK parts. Each file may keep only the count that `tools/owned-interaction-baseline.json` records for it, and the baseline equals the code, so it only shrinks.",
 		},
 		messages: {
 			keydown:
@@ -220,7 +220,7 @@ export const ownedInteraction = defineRule({
 			aria: "ARIA state belongs to the UI SDK part that owns the state. See webapp/DESIGN.md § Layers.",
 			role: "An interactive role belongs to the UI SDK part that implements its pattern. See webapp/DESIGN.md § Layers.",
 			stale:
-				"The owned-interaction baseline allows {{allowed}} {{kind}} here and the file has {{found}}. Lower the entry in tools/oxlint/owned-interaction-baseline.json.",
+				"The owned-interaction baseline allows {{allowed}} {{kind}} here and the file has {{found}}. Lower the entry in tools/owned-interaction-baseline.json.",
 		},
 		// Tests pass their own baseline; the lint config passes none and the rule reads the file.
 		schema: [
