@@ -130,6 +130,8 @@ de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChang
 de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceConnectionSummariesAdapter.java GITHUB x3 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source and Slack connections.
 de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceConnectionSummariesAdapter.java GITLAB x2 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source and Slack connections.
 de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceConnectionSummariesAdapter.java SLACK x2 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source and Slack connections.
+de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceLinkableConnectionsAdapter.java OUTLINE x1 | Moved from WorkspaceOnboardingLinks: only Slack and Outline connections take an account link.
+de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceLinkableConnectionsAdapter.java SLACK x1 | Moved from WorkspaceOnboardingLinks: only Slack and Outline connections take an account link.
 de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceSourceConnectionAdapter.java FIGMA x1 | Moved from WorkspaceActivationService: the exhaustive switch names the non-SCM kinds.
 de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceSourceConnectionAdapter.java GITHUB x5 | Moved from the workspace services: the source connection status reads the SCM connections.
 de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceSourceConnectionAdapter.java GITLAB x5 | Moved from the workspace services: the source connection status reads the SCM connections.
@@ -246,5 +248,4 @@ de/tum/cit/aet/hephaestus/workspace/dto/WorkspaceDTO.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspace/dto/WorkspaceDTO.java GITLAB x1
 de/tum/cit/aet/hephaestus/workspace/dto/WorkspaceListItemDTO.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspace/dto/WorkspaceListItemDTO.java GITLAB x1
-de/tum/cit/aet/hephaestus/workspace/onboarding/WorkspaceOnboardingLinks.java OUTLINE x1
-de/tum/cit/aet/hephaestus/workspace/onboarding/WorkspaceOnboardingLinks.java SLACK x2
+de/tum/cit/aet/hephaestus/workspace/onboarding/WorkspaceOnboardingLinks.java SLACK x1

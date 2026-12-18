@@ -27,6 +27,12 @@ public interface WorkspaceSourceConnection {
     /** The identity provider of {@link #activeInstance}, once anything from that instance was recorded. */
     Optional<Long> activeIdentityProviderId(long workspaceId);
 
+    /**
+     * Whether a source connection of the workspace syncs now, or syncs again once its setup ends or it is resumed: a
+     * pending, active or suspended GitHub or GitLab connection.
+     */
+    boolean syncsMembers(long workspaceId);
+
     /** Whether the active source connection holds the token that its sync reads with. */
     SyncCredential syncCredential(long workspaceId);
 

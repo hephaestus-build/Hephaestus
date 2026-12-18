@@ -9,11 +9,15 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.Gi
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection.SourceInstance;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection.SyncCredential;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,11 +34,14 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     @Mock
     private IdentityProviderLookup identityProviders;
 
+    @Mock
+    private ConnectionQueries connectionQueries;
+
     private WorkspaceSourceConnectionAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new WorkspaceSourceConnectionAdapter(connections, identityProviders);
+        adapter = new WorkspaceSourceConnectionAdapter(connections, identityProviders, connectionQueries);
     }
 
     @Test
@@ -123,5 +130,27 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
         assertThat(adapter.syncCredential(WORKSPACE)).isInstanceOf(SyncCredential.NotNeeded.class);
         assertThat(adapter.activeInstance(WORKSPACE)).isEmpty();
+    }
+
+    @Test
+    void aSuspendedGitLabConnectionStillSyncsMembers() {
+        when(connectionQueries.findByWorkspaceId(WORKSPACE))
+                .thenReturn(List.of(view(IntegrationKind.GITLAB, IntegrationState.SUSPENDED)));
+
+        assertThat(adapter.syncsMembers(WORKSPACE)).isTrue();
+    }
+
+    @Test
+    void anUninstalledSourceAndAnActiveSlackConnectionSyncNoMembers() {
+        when(connectionQueries.findByWorkspaceId(WORKSPACE))
+                .thenReturn(List.of(
+                        view(IntegrationKind.GITHUB, IntegrationState.UNINSTALLED),
+                        view(IntegrationKind.SLACK, IntegrationState.ACTIVE)));
+
+        assertThat(adapter.syncsMembers(WORKSPACE)).isFalse();
+    }
+
+    private static ConnectionView view(IntegrationKind kind, IntegrationState state) {
+        return new ConnectionView(1L, kind, state, mock(ConnectionConfig.class), null, null);
     }
 }

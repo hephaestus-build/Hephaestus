@@ -2,22 +2,35 @@ package de.tum.cit.aet.hephaestus.integration.core.connection;
 
 import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 @Component
 class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
+    /** A connection that syncs now, or syncs again once its setup ends or it is resumed. */
+    private static final Set<IntegrationState> SYNCING_STATES =
+            Set.of(IntegrationState.PENDING, IntegrationState.ACTIVE, IntegrationState.SUSPENDED);
+
     private final ConnectionService connections;
     private final IdentityProviderLookup identityProviders;
+    private final ConnectionQueries connectionQueries;
 
-    WorkspaceSourceConnectionAdapter(ConnectionService connections, IdentityProviderLookup identityProviders) {
+    WorkspaceSourceConnectionAdapter(
+            ConnectionService connections,
+            IdentityProviderLookup identityProviders,
+            ConnectionQueries connectionQueries) {
         this.connections = connections;
         this.identityProviders = identityProviders;
+        this.connectionQueries = connectionQueries;
     }
 
     @Override
@@ -64,6 +77,13 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
         return activeInstance(workspaceId)
                 .flatMap(instance ->
                         identityProviders.findId(IdentityProviderType.from(instance.kind()), instance.serverUrl()));
+    }
+
+    @Override
+    public boolean syncsMembers(long workspaceId) {
+        return connectionQueries.findByWorkspaceId(workspaceId).stream()
+                .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
+                        && SYNCING_STATES.contains(connection.state()));
     }
 
     @Override

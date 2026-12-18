@@ -3,10 +3,7 @@ package de.tum.cit.aet.hephaestus.workspace;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationFamily;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import java.util.Set;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -18,11 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MembershipByLink {
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
-    /** A connection that syncs now, or syncs again once its setup ends or it is resumed. */
-    private static final Set<IntegrationState> SYNCING_STATES =
-            Set.of(IntegrationState.PENDING, IntegrationState.ACTIVE, IntegrationState.SUSPENDED);
-
-    private final ConnectionQueries connections;
+    private final WorkspaceSourceConnection sourceConnection;
     private final MembershipAudit audit;
 
     /**
@@ -36,9 +29,7 @@ public class MembershipByLink {
                         .findById(workspaceId)
                         .filter(workspace -> workspace.getAccountType() == AccountType.ORG)
                         .isPresent()
-                && connections.findByWorkspaceId(workspaceId).stream()
-                        .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
-                                && SYNCING_STATES.contains(connection.state()));
+                && sourceConnection.syncsMembers(workspaceId);
     }
 
     /**
