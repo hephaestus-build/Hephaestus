@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
+import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoicePoint;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Rule;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -236,7 +236,7 @@ public final class TeamSealReply {
     static @Nullable Rule textRule(String text, int max) {
         if (text.isBlank()) return Rule.WRONG_FORM;
         if (text.codePointCount(0, text.length()) > max) return Rule.OUT_OF_RANGE;
-        return text.indexOf('\0') < 0 && StandardCharsets.UTF_8.newEncoder().canEncode(text) ? null : Rule.WRONG_FORM;
+        return StorableText.isStorable(text) ? null : Rule.WRONG_FORM;
     }
 
     /** Why the text may not reach the shared discussion, or null: a member's name, or a grade. */

@@ -142,6 +142,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             // Shared contracts outside SPI packages. MentorCoreArchTest still checks who may dispatch.
             "de.tum.cit.aet.hephaestus.core.Lifecycle",
             "de.tum.cit.aet.hephaestus.core.SlackMessageTime",
+            "de.tum.cit.aet.hephaestus.core.StorableText",
             "de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic",
             "de.tum.cit.aet.hephaestus.core.action.ActionKind",
             "de.tum.cit.aet.hephaestus.core.action.ActionRequest",

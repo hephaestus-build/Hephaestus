@@ -154,6 +154,39 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * The export of the person's reply coverage holds every column of the table but the account, which is the person,
+     * and the erasure removes the whole row. A column that the schema adds or drops without the store fails this test.
+     */
+    @Test
+    void shouldExportEveryColumnOfThePersonsReplyCoverageButTheAccountAndEraseItsRow() {
+        Question own = personalQuestion(student);
+        String sourceKey = "slack:v1:" + "c".repeat(40);
+        owner.update("""
+                INSERT INTO reply_coverage(workspace_id, source_key, account_id, request_id, delivery_key)
+                VALUES (?, ?, ?, ?, ?)
+                """, workspace, sourceKey, student, own.request(), "slack:v1:" + "d".repeat(40));
+        var contributor = store("reply_coverage");
+        var records = as(student, () -> contributor.export(contributor.select(scope(student)), scope(student)));
+        var columns = new ArrayList<>(owner.queryForList(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'"
+                        + " AND table_name = 'reply_coverage'",
+                String.class));
+        columns.remove("account_id");
+
+        assertThat(records).singleElement().satisfies(record -> {
+            assertThat(record.path("source_key").asString()).isEqualTo(sourceKey);
+            assertThat(Set.copyOf(record.propertyNames())).containsExactlyInAnyOrderElementsOf(columns);
+        });
+        assertThat(erase("reply_coverage", student)).isOne();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM reply_coverage WHERE workspace_id = ? AND source_key = ?",
+                        Integer.class,
+                        workspace,
+                        sourceKey))
+                .isZero();
+    }
+
     /** The owner functions reach a member's team rows only for the account that the job binds. */
     @Test
     void shouldRefuseTheOwnerFunctionsForAnotherAccountOrWithoutABinding() {

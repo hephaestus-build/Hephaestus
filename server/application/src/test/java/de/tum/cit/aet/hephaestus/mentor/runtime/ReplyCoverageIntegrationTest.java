@@ -32,7 +32,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
     private static final String KEY = "slack:v1:" + "1".repeat(40);
     private static final String OTHER = "slack:v1:" + "2".repeat(40);
-    private static final String TS = "1700000000.000010";
     private static final long ACCOUNT = 8649995L;
 
     @Autowired
@@ -70,11 +69,9 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
         var a = source("000001");
         var b = source("000002");
         assertThat(coverage.cover(workspace, KEY, List.of(b, a))).isEqualTo(new ReplyCoverage.Covered());
-        coverage.markPosted(workspace, KEY, TS);
         assertThat(coverage.cover(workspace, KEY, List.of(a, b))).isEqualTo(new ReplyCoverage.Covered());
         assertThat(rows(a, b))
-                .allSatisfy(row ->
-                        assertThat(row).containsEntry("delivery_key", KEY).containsEntry("post_ts", TS))
+                .allSatisfy(row -> assertThat(row).containsEntry("delivery_key", KEY))
                 .hasSize(2);
     }
 
@@ -141,41 +138,6 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRecordThePostOnlyOnRowsOfThatDeliveryKey() {
-        var answered = source("000001");
-        var other = source("000002");
-        coverage.cover(workspace, KEY, List.of(answered));
-        coverage.cover(workspace, OTHER, List.of(other));
-        coverage.markPosted(workspace, KEY, TS);
-
-        assertThat(rows(answered, other)).extracting(row -> row.get("post_ts")).containsExactly(TS, null);
-    }
-
-    @Test
-    void shouldHoldTheRequestLockWhenRecordingThePost() {
-        var source = source("000001");
-        insertCoverage(source);
-
-        coverage.markPosted(workspace, KEY, TS);
-
-        assertThat(owner.queryForList("""
-            SELECT id FROM mentor_request WHERE account_id = ? AND owner_kind = 'PERSONAL' AND id = ?
-            FOR UPDATE SKIP LOCKED
-            """, UUID.class, source.accountId(), source.requestId()))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldLeaveCoverageInAnotherWorkspaceUntouched() {
-        var source = source("000001");
-        coverage.cover(workspace, KEY, List.of(source));
-        coverage.markPosted(workspace + 1, KEY, TS);
-        assertThat(rows(source, source))
-                .singleElement()
-                .satisfies(row -> assertThat(row).containsEntry("post_ts", null));
-    }
-
-    @Test
     void shouldShowCoverageOnlyToItsOwner() {
         var source = source("000001");
         insertCoverage(source);
@@ -203,7 +165,7 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
 
     private List<Map<String, @Nullable Object>> rows(Source first, Source last) {
         return jdbc.queryForList("""
-            SELECT delivery_key, post_ts FROM reply_coverage
+            SELECT delivery_key FROM reply_coverage
             WHERE workspace_id = ? AND source_key IN (?, ?) ORDER BY source_key
             """, workspace, first.sourceKey(), last.sourceKey());
     }

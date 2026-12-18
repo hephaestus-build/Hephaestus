@@ -306,5 +306,10 @@
   "work.reason.workspace-delivery-paused": "The workspace has paused delivery.",
   "work.reason.workspace-disabled": "The workspace is disabled.",
   "work.reason.workspace-inactive": "The workspace is inactive.",
-  "work.reason.write-unconfirmed": "The provider did not confirm the change."
+  "work.reason.write-unconfirmed": "The provider did not confirm the change.",
+  "trial.refused.other-kind": "This practice reviews another kind of work. Try it on work of the kind that it reviews.",
+  "trial.refused.not-reviewed-by-hephaestus": "Hephaestus does not review this version, because its reviewer is not Hephaestus. A stopped practice is reviewed by nobody, and so is a copy of it. Save a version that Hephaestus reviews, and try that version.",
+  "trial.refused.unoffered-capabilities": "This version asks for a review event or an About role that this kind of work does not offer. Save a version without them, and try that version.",
+  "trial.refused.uncapturable-reads": "This version reads a source that Hephaestus cannot capture for this work, or it pins an older source contract. Save a version whose reads Hephaestus captures, and try that version.",
+  "problem.trial-refused": "Hephaestus cannot try this version on this work."
 }

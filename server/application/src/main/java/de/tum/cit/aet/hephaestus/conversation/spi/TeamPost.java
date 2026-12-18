@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation.spi;
 
-import java.nio.charset.StandardCharsets;
+import de.tum.cit.aet.hephaestus.core.StorableText;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -124,9 +124,7 @@ public record TeamPost(
 
     /** The database refuses a NUL, and the driver stores another character for an unpaired surrogate. */
     private static void requireStorable(String text) {
-        require(
-                text.indexOf('\0') < 0 && StandardCharsets.UTF_8.newEncoder().canEncode(text),
-                "a message holds only text that is stored as it is");
+        require(StorableText.isStorable(text), "a message holds only text that is stored as it is");
     }
 
     private static void require(boolean holds, String rule) {
