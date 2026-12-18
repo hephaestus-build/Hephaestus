@@ -19,9 +19,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Records the source kinds of each result that an earlier release wrote, with {@link Result#sourceKinds(JsonNode,
- * JsonNode)}, the extraction that a new result records at its insert. A result whose sources are not all named keeps
- * NULL, which withholds it, as the extraction would on every read. Liquibase checksums only this class's name, so this extraction
+ * Records the source kinds of each result that an earlier release wrote, with {@link EvidenceSources#sourceKinds}, the
+ * extraction that a new result records at its insert. A result whose sources are not all named keeps NULL, which
+ * withholds it, as the extraction would on every read. Liquibase checksums only this class's name, so this extraction
  * must stay the one that new results use.
  */
 @WorkspaceAgnostic("Upgrade-time record of a value derived from each result's own row, across all workspaces")
@@ -79,7 +79,7 @@ public class ResultSourceKindsChange implements CustomTaskChange {
             if (page.isEmpty()) return;
             try (var update = connection.prepareStatement(RECORD)) {
                 for (var row : page) {
-                    var kinds = Result.sourceKinds(row.evidence(), row.example());
+                    var kinds = EvidenceSources.sourceKinds(row.evidence(), row.example());
                     if (kinds == null) {
                         withheld++;
                         continue;

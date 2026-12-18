@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.practices.model.EvidenceSources;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
@@ -412,7 +413,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         String evidence = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT evidence::text FROM result WHERE id=?", String.class, migrated.getId()));
         assertThat(evidence).doesNotContain(MIGRATED_SUMMARY);
-        assertThat(Result.sourceKinds(mapper.readTree(evidence), null)).isNull();
+        assertThat(EvidenceSources.sourceKinds(mapper.readTree(evidence), null)).isNull();
         var erased = results.findByIdAndWorkspaceId(migrated.getId(), migrated.getWorkspaceId())
                 .orElseThrow();
         assertThat(presentation.evidence(erased, true))

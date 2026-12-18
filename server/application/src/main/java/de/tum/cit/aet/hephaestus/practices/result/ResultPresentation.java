@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewBoundFeedbackDTO;
+import de.tum.cit.aet.hephaestus.practices.model.EvidenceSources;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
@@ -201,7 +202,7 @@ public class ResultPresentation {
     }
 
     private static boolean namesItsSources(Result r) {
-        return Result.sourceKinds(r.getEvidence(), r.getExample()) != null;
+        return EvidenceSources.sourceKinds(r.getEvidence(), r.getExample()) != null;
     }
 
     /** The citations of a problem that name their source kind, which every served citation does. */

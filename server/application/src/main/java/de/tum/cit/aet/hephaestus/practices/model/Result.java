@@ -13,11 +13,8 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -119,7 +116,7 @@ public class Result {
     private @Nullable JsonNode coverage;
 
     /**
-     * The {@linkplain #sourceKinds(JsonNode, JsonNode) source kinds that the result rests on}, recorded when the result
+     * The {@linkplain EvidenceSources#sourceKinds source kinds that the result rests on}, recorded when the result
      * is written, so a read that authorizes many results does not load their evidence. Null when one of them is not
      * named, and on a row that an earlier release wrote: such a result is authorized from its full record.
      */
@@ -131,47 +128,14 @@ public class Result {
 
     /** The citations of this result's evidence, its open questions and its example. Authorization reads their sources. */
     public List<JsonNode> citations() {
-        return citations(evidence, example);
-    }
-
-    public static List<JsonNode> citations(@Nullable JsonNode evidence, @Nullable JsonNode example) {
-        List<JsonNode> all = new ArrayList<>();
-        if (evidence != null) {
-            evidence.path("citations").forEach(all::add);
-            for (JsonNode question : evidence.path("openQuestions")) {
-                if (question.path("citation").isObject()) all.add(question.path("citation"));
-            }
-        }
-        if (example != null && example.path("citation").isObject()) all.add(example.path("citation"));
-        return List.copyOf(all);
-    }
-
-    /**
-     * The distinct source kinds that a result rests on: those its citations name, and those its search or
-     * inapplicability warrant consulted. Admission holds a result to the same sources. A Does not apply that a
-     * practice's path check proved cites nothing but rests on the source that the check read. Null when a citation or
-     * a warrant names a source that is not a string, which withholds the result.
-     */
-    public static @Nullable List<String> sourceKinds(@Nullable JsonNode evidence, @Nullable JsonNode example) {
-        Set<String> kinds = new TreeSet<>();
-        for (JsonNode citation : citations(evidence, example)) {
-            if (!citation.path("sourceKind").isString()) return null;
-            kinds.add(citation.path("sourceKind").asString());
-        }
-        if (evidence != null) {
-            for (String warrant : List.of("search", "inapplicability")) {
-                for (JsonNode consulted : evidence.path(warrant).path("consulted")) {
-                    if (!consulted.isString()) return null;
-                    kinds.add(consulted.asString());
-                }
-            }
-        }
-        return List.copyOf(kinds);
+        return EvidenceSources.citations(evidence, example);
     }
 
     /** The recorded kinds, or the kinds of this full record when an earlier release wrote the row without them. */
     public @Nullable List<String> sourceKinds() {
-        return recordedSourceKinds != null ? List.of(recordedSourceKinds) : sourceKinds(evidence, example);
+        return recordedSourceKinds != null
+                ? List.of(recordedSourceKinds)
+                : EvidenceSources.sourceKinds(evidence, example);
     }
 
     /** The facts that a read of results needs, from this full record. */
@@ -200,7 +164,7 @@ public class Result {
 
     @PrePersist
     void recordSourceKinds() {
-        var kinds = sourceKinds(evidence, example);
+        var kinds = EvidenceSources.sourceKinds(evidence, example);
         recordedSourceKinds = kinds == null ? null : kinds.toArray(String[]::new);
     }
 
