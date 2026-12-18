@@ -20,9 +20,9 @@ import {
 	MessageScrollerContent,
 	MessageScrollerItem,
 	MessageScrollerProvider,
+	MessageScrollerStart,
 	MessageScrollerViewport,
 	useMessageScroller,
-	useMessageScrollerVisibility,
 } from "@/components/ui/message-scroller";
 import type { PendingMessage } from "@/lib/conversation-entry";
 import { hasText } from "@/lib/text";
@@ -143,26 +143,24 @@ export interface ConversationTimelineProps {
 const JUMP_READ_LIMIT = 250;
 
 /**
- * Above the oldest loaded message: loads the older page once that message comes into view. The
+ * Above the oldest loaded message: loads the older page once the view reaches the start. The
  * button serves a keyboard and a failed load. Show earlier messages stands alone on the separator's
  * line, so it is 24 px tall (WCAG 2.5.8). Retry follows a sentence, where the inline exception
  * would allow less; it takes the same size, so the recovery actions in Hephaestus read as one kind.
  */
 function EarlierMessagesControl({
 	earlier,
-	oldestId,
+	atStart,
 }: {
 	earlier: EarlierMessages;
-	oldestId: string | undefined;
+	atStart: boolean;
 }) {
-	const { visibleMessageIds } = useMessageScrollerVisibility();
-	const inView = oldestId !== undefined && visibleMessageIds[0] === oldestId;
 	const onLoad = earlier.status === "available" ? earlier.onLoad : undefined;
 	useEffect(() => {
-		if (inView && onLoad) {
+		if (atStart && onLoad) {
 			onLoad();
 		}
-	}, [inView, onLoad]);
+	}, [atStart, onLoad]);
 
 	switch (earlier.status) {
 		case "none": {
@@ -522,7 +520,11 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 							{state.status === "error" && <TimelineError onRetry={state.onRetry} />}
 							{lead}
 							{state.status === "ready" && (
-								<EarlierMessagesControl earlier={state.earlier} oldestId={first?.messageId} />
+								<MessageScrollerStart>
+									{({ atStart }) => (
+										<EarlierMessagesControl earlier={state.earlier} atStart={atStart} />
+									)}
+								</MessageScrollerStart>
 							)}
 							{state.status === "ready" && rows.length === 0 && empty}
 							{firstDay && <DayMarker date={firstDay} />}

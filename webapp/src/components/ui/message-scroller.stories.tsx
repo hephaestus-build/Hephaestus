@@ -248,7 +248,7 @@ export const ScrollingUpFromAShortAnswer = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		const answer = await canvas.findByText("A short answer");
 		await viewHeldStill(viewport);
-		const room = viewport.querySelector<HTMLElement>("[data-message-scroller-spacer]");
+		const room = viewport.querySelector<HTMLElement>("[data-slot=message-log-room]");
 		await expect(room?.offsetHeight ?? 0).toBeGreaterThan(40);
 		const bottomOf = (element: HTMLElement) =>
 			element.getBoundingClientRect().bottom - viewport.getBoundingClientRect().top;
@@ -275,6 +275,66 @@ export const ScrollingUpFromAShortAnswer = meta.story({
 		await waitFor(async () => {
 			await expect(button).toHaveAttribute("data-visible");
 		});
+	},
+});
+
+function LateLayoutAbove() {
+	const [sent, setSent] = useState(false);
+	const [grown, setGrown] = useState<"none" | "far" | "peek">("none");
+	const heightOf = (id: string) =>
+		(id === "m-2" && grown !== "none") || (id === "m-29" && grown === "peek") ? "h-48" : undefined;
+	const rows: Row[] = [
+		...rowsOf(30).map((row) => ({ ...row, height: heightOf(row.id) })),
+		...(sent
+			? [
+					{ id: "question", text: "A question", anchor: true },
+					{ id: "answer", text: "An answer", height: "h-8" },
+				]
+			: []),
+	];
+	return (
+		<div className="flex h-full flex-col">
+			<div className="flex gap-2">
+				<Button variant="outline" onClick={() => setSent(true)}>
+					Send
+				</Button>
+				<Button variant="outline" onClick={() => setGrown("far")}>
+					Grow a row far above
+				</Button>
+				<Button variant="outline" onClick={() => setGrown("peek")}>
+					Grow the row above
+				</Button>
+			</div>
+			<div className="min-h-0 flex-1">
+				<Scroller rows={rows} />
+			</div>
+		</div>
+	);
+}
+
+/**
+ * A row above the held question changes height, as an image that loads late does. The browser's scroll
+ * anchoring keeps the view still with a scroll of its own, and the question stays held: when the row
+ * right above it grows next, the view puts the question back near the top.
+ */
+export const LateLayoutAboveKeepsTheQuestion = meta.story({
+	render: () => <LateLayoutAbove />,
+	play: async ({ canvas, userEvent }) => {
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		await viewHeldStill(viewport);
+		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+		const question = await canvas.findByText("A question");
+		await viewHeldStill(viewport);
+		const held = offsetOf(question, viewport);
+		await expect(held).toBeCloseTo(PEEK, -1);
+		const scrolled = viewport.scrollTop;
+		await userEvent.click(canvas.getByRole("button", { name: "Grow a row far above" }));
+		await viewHeldStill(viewport);
+		await expect(viewport.scrollTop).toBeGreaterThan(scrolled);
+		await expect(Math.abs(offsetOf(question, viewport) - held)).toBeLessThanOrEqual(1);
+		await userEvent.click(canvas.getByRole("button", { name: "Grow the row above" }));
+		await viewHeldStill(viewport);
+		await expect(Math.abs(offsetOf(question, viewport) - held)).toBeLessThanOrEqual(1);
 	},
 });
 
@@ -372,5 +432,41 @@ export const ScrollsToAMessage = meta.story({
 		await waitFor(async () => {
 			await expect(Math.abs(offsetOf(row, viewport))).toBeLessThan(2);
 		});
+	},
+});
+
+function RowsArriveLater() {
+	const [loaded, setLoaded] = useState(false);
+	return (
+		<div className="flex h-full flex-col">
+			<MessageScrollerProvider anchorPeek={PEEK}>
+				<div className="flex gap-2">
+					<JumpToRow />
+					<Button variant="outline" onClick={() => setLoaded(true)}>
+						Load
+					</Button>
+				</div>
+				<div className="min-h-0 flex-1">
+					<MessageScroller>
+						<MessageScrollerViewport aria-label="Messages">
+							<Rows rows={loaded ? rowsOf(30) : []} />
+						</MessageScrollerViewport>
+					</MessageScroller>
+				</div>
+			</MessageScrollerProvider>
+		</div>
+	);
+}
+
+/** Asked before its row is there, as a link opens before the first page, the jump waits for the row. */
+export const ScrollsToAMessageThatArrivesLater = meta.story({
+	render: () => <RowsArriveLater />,
+	play: async ({ canvas, userEvent }) => {
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		await userEvent.click(canvas.getByRole("button", { name: "Go to 10" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Load" }));
+		const row = await canvas.findByText("Message m 10");
+		await viewHeldStill(viewport);
+		await expect(Math.abs(offsetOf(row, viewport))).toBeLessThan(2);
 	},
 });
