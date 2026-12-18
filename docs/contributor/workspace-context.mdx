@@ -98,6 +98,11 @@ It admits only an ADMIN or OWNER membership.
 Elevation keeps configuration, membership repair and the review queue ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md), amendment of 2026-12-06).
 An instance admin whose own membership is MEMBER does not pass it either.
 
+`WorkspaceContextFilter` reads the route's `@PreAuthorize` before it elevates, as Spring Security reads it: the method's own, else the class's.
+On a member-only route, an instance admin who is not a member gets the 404 of an unknown workspace.
+The filter asks for no passkey and writes no elevation audit row.
+A staff read with `@RequireWorkspaceAdminMembership` answers that admin with 403, as it answers a plain member, because elevation opens the workspace's administration.
+
 `@PreAuthorize("@workspaceSecure.isMember()")` admits any effective role, including elevation, but never anonymous access.
 The Activity endpoints use this check.
 They read only the monitored repositories that the server can confirm every current member may read on the provider (ADR 0125 decision 11).

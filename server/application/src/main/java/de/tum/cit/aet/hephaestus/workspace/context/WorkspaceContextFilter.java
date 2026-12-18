@@ -82,6 +82,7 @@ public class WorkspaceContextFilter implements Filter {
     private final WorkspaceElevationAudit elevationAudit;
     private final WorkspaceActorSelector actorSelector;
     private final AdminPasskeyAccess passkeyAccess;
+    private final ElevationRefusingRoutes elevationRefusingRoutes;
 
     public WorkspaceContextFilter(
             WorkspaceRepository workspaceRepository,
@@ -91,7 +92,8 @@ public class WorkspaceContextFilter implements Filter {
             ObjectMapper objectMapper,
             WorkspaceElevationAudit elevationAudit,
             WorkspaceActorSelector actorSelector,
-            AdminPasskeyAccess passkeyAccess) {
+            AdminPasskeyAccess passkeyAccess,
+            ElevationRefusingRoutes elevationRefusingRoutes) {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.currentAccountUsers = currentAccountUsers;
@@ -100,6 +102,7 @@ public class WorkspaceContextFilter implements Filter {
         this.elevationAudit = elevationAudit;
         this.actorSelector = actorSelector;
         this.passkeyAccess = passkeyAccess;
+        this.elevationRefusingRoutes = elevationRefusingRoutes;
     }
 
     @Override
@@ -203,6 +206,14 @@ public class WorkspaceContextFilter implements Filter {
 
             // Instance admins may enter a team workspace without membership, but elevation never grants ownership.
             if (roles.isEmpty() && SecurityUtils.isSuperAdmin() && !workspace.isPersonal()) {
+                // A route that reads the caller's own membership answers like for any other non-member, before a
+                // passkey challenge or an elevation record.
+                if (elevationRefusingRoutes.refuse(httpRequest)) {
+                    log.debug(
+                            "Denied workspace access: reason=routeRefusesElevation, workspaceId={}", workspace.getId());
+                    sendNotFound(httpResponse, slug, host);
+                    return;
+                }
                 try {
                     passkeyAccess.requireWorkspaceAdmin(workspace.isAdminPasskeyRequired(), true, !isReadRequest);
                 } catch (ErrorResponseException challenge) {
