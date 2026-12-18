@@ -24,6 +24,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -228,6 +233,58 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .hasSize(2)
                 .allSatisfy(copy -> assertThat(copy.isRedacted()).isTrue());
         assertThat(stored(asked.question()).getText()).isEqualTo("Deploy on Monday");
+    }
+
+    /**
+     * A turn's end waits for the copy fence before it takes the asker's write fence. An erasure admission holds the copy
+     * fence and then waits for the person's key, so an end that held the key while it waited for the fence would
+     * deadlock with it (#6803). Here the fence is held, and the waiting end must leave the asker's account row free.
+     */
+    @Test
+    void shouldHoldNoFenceOfTheAskerWhileATurnEndWaitsForTheCopyFence() throws Exception {
+        ConversationTurn running = runningTurn(main);
+        var holding = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var template = new TransactionTemplate(transactionManager);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<?> holder = executor.submit(() -> template.executeWithoutResult(status -> {
+                jdbcTemplate.queryForObject("SELECT 1 FROM pg_advisory_xact_lock(2165, 1)", Integer.class);
+                holding.countDown();
+                awaitRelease(release);
+            }));
+            try {
+                assertThat(holding.await(30, TimeUnit.SECONDS)).isTrue();
+                Future<?> end = executor.submit(() -> turns.end(
+                        running.getWorkspaceId(),
+                        running.getId(),
+                        running.getAttempt(),
+                        Objects.requireNonNull(running.getRunId()),
+                        new ConversationTurnService.Ending(
+                                ConversationTurn.Status.DONE,
+                                List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fine")),
+                                null,
+                                null)));
+                Awaitility.await()
+                        .atMost(10, TimeUnit.SECONDS)
+                        .until(() -> Integer.valueOf(1)
+                                .equals(schemaOwner.queryForObject(
+                                        "SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory'"
+                                                + " AND classid = 2165 AND objid = 1 AND NOT granted",
+                                        Integer.class)));
+                assertThat(end).isNotDone();
+                assertThat(schemaOwner.queryForObject(
+                                "SELECT 1 FROM account WHERE id = ? FOR UPDATE NOWAIT",
+                                Integer.class,
+                                developerAccountId))
+                        .as("the waiting end holds no lock on the asker's account row")
+                        .isEqualTo(1);
+                release.countDown();
+                holder.get(30, TimeUnit.SECONDS);
+                end.get(30, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+        }
     }
 
     @Test
@@ -1073,5 +1130,14 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         null,
                         null)
                 .withBasis(UUID.randomUUID());
+    }
+
+    private static void awaitRelease(CountDownLatch release) {
+        try {
+            if (!release.await(30, TimeUnit.SECONDS)) throw new AssertionError("The test never released the holder");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 }

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.integration.slack.identity;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.workspace.spi.MembershipRoster;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -19,19 +19,16 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackRosterIdentityResolver {
     private final GitProviderRegistry providers;
-    private final PeopleRegistry people;
     private final MembershipRoster memberships;
     private final SlackMessageService slack;
     private final PersonProcessingSuppression suppression;
 
     public SlackRosterIdentityResolver(
             GitProviderRegistry providers,
-            PeopleRegistry people,
             MembershipRoster memberships,
             SlackMessageService slack,
             PersonProcessingSuppression suppression) {
         this.providers = providers;
-        this.people = people;
         this.memberships = memberships;
         this.slack = slack;
         this.suppression = suppression;
@@ -56,8 +53,8 @@ public class SlackRosterIdentityResolver {
     public Optional<Long> humanAccountId(long workspaceId, String teamId, String subject, String name) {
         long providerId = providers.resolveProviderId("SLACK", "https://slack.com");
         if (suppression.isSuppressed(providerId, subject, teamId)) return Optional.empty();
-        return people.ensureHuman(new PersonIdentity(providerId, subject, teamId), name)
-                .account()
-                .filter(accountId -> memberships.ensureMember(workspaceId, accountId));
+        var person = new PersonIdentity(providerId, subject, teamId);
+        return Optional.ofNullable(
+                memberships.admitMembers(workspaceId, Map.of(person, name)).get(person));
     }
 }

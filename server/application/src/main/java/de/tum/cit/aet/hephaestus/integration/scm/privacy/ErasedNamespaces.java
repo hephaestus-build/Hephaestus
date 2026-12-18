@@ -44,6 +44,12 @@ class ErasedNamespaces {
     private final WorkspaceSlugService slugs;
     private final ErasedNamespaceRemedyAudit audit;
 
+    /** Locks the workspace rows that {@link #eraseSelected} locks, in id order, without erasing anything. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdWorkspaces(Collection<Long> workspaceIds) {
+        workspaceIds.stream().sorted().distinct().forEach(workspaces::lock);
+    }
+
     /**
      * The installation step, in its store transaction, after the request lock: each workspace in id order, locked and
      * read again. Returns the connections it erased.

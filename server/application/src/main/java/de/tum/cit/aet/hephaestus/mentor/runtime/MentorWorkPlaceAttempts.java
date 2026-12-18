@@ -37,9 +37,10 @@ import org.springframework.transaction.annotation.Transactional;
  * claim and the control pass take it without waiting and skip a held one; the prepare, the dispatch fence and the
  * commit wait for it. At most one of its attempts holds a live lease.
  *
- * <p>Lock order: the workspace shared, the copy fence shared, the work place's lock, then for intake each event and its
+ * <p>Lock order: the copy fence shared, the workspace shared, the work place's lock, then for intake each event and its
  * review's key, and for a commit the review as feedback preparation takes it, then the request and its attempt. The
- * workspace comes first because its purge locks it before every other row.
+ * copy fence comes before every row, in the order that {@code ProviderSyncLocks} states (#6803). The workspace comes
+ * next because its purge locks it before every other row.
  */
 @Component
 @ConditionalOnServerRole
@@ -356,18 +357,18 @@ public class MentorWorkPlaceAttempts {
         return new PrepareResult.Refused(end.attempt(), state);
     }
 
-    /** The workspace, the copy fence and the work place's lock, each without waiting, after the binding. */
+    /** The copy fence, the workspace and the work place's lock, each without waiting, after the binding. */
     private boolean heldWithoutWaiting(ReviewScope.WorkPlace place) {
-        if (workspaces.tryHold(place.workspaceId()) != WorkspaceLocks.Hold.ACTIVE || !copies.tryHoldForCapture())
+        if (!copies.tryHoldForCapture() || workspaces.tryHold(place.workspaceId()) != WorkspaceLocks.Hold.ACTIVE)
             return false;
         owners.ofWorkPlaceJob(place.workspaceId(), place.workPlaceId());
         return rows.tryLock(place.workspaceId(), place.workPlaceId());
     }
 
-    /** The workspace, the copy fence and the work place's lock, waited for. */
+    /** The copy fence, the workspace and the work place's lock, waited for. */
     private boolean held(ReviewScope.WorkPlace place) {
-        if (!workspaces.holdActive(place.workspaceId())) return false;
         copies.holdForCapture();
+        if (!workspaces.holdActive(place.workspaceId())) return false;
         owners.ofWorkPlaceJob(place.workspaceId(), place.workPlaceId());
         var _ = rows.lock(place.workspaceId(), place.workPlaceId());
         return true;

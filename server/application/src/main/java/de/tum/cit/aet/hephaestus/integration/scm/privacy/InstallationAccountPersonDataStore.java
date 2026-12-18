@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -18,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
  * its purge otherwise. A row key names the connection and its workspace, so a connection deleted before the step still
  * names the workspace to erase.
  */
-final class InstallationAccountPersonDataStore extends JdbcPersonDataStore {
+final class InstallationAccountPersonDataStore extends JdbcPersonDataStore implements HoldsWorkspaceRows {
     private final ErasedNamespaces namespaces;
 
     InstallationAccountPersonDataStore(
@@ -48,7 +49,16 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore {
      * a connection that is gone, and nothing is left to erase through it.
      */
     @Override
+    public void holdWorkspaceRows(PersonDataSelection selection, PersonScope frozenScope) {
+        namespaces.holdWorkspaces(byWorkspace(selection).keySet());
+    }
+
+    @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+        return namespaces.eraseSelected(byWorkspace(selection));
+    }
+
+    private static SortedMap<Long, List<Long>> byWorkspace(PersonDataSelection selection) {
         SortedMap<Long, List<Long>> byWorkspace = new TreeMap<>();
         for (var row : selection.rows()) {
             String workspace = row.columns().get("workspace_id");
@@ -57,6 +67,6 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore {
                     .computeIfAbsent(Long.valueOf(workspace), id -> new ArrayList<>())
                     .add(Long.valueOf(Objects.requireNonNull(row.columns().get("id"))));
         }
-        return namespaces.eraseSelected(byWorkspace);
+        return byWorkspace;
     }
 }

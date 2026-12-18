@@ -290,24 +290,19 @@ public class ConversationTurnService {
         ConversationTurn.Status outcome = ending.outcome();
         // Whatever the agent sent, a context tool's output is not stored (ADR 0154).
         List<JsonNode> appended = ContextToolNotes.stored(ending.appended());
+        List<JsonNode> kept = outcome != ConversationTurn.Status.FAILED
+                ? appended
+                : appended.stream()
+                        .filter(piEntry -> ConversationPiEntries.kind(piEntry) == ConversationEntry.Kind.SUMMARY)
+                        .toList();
+        // Answers can copy earlier context without a new tool call in this attempt. The copy fence comes before the
+        // write fence and any row lock: a person erasure holds it while it waits for the person's key (#6803).
+        if (!kept.isEmpty()) copies.holdForCapture();
         // Before any row lock: a person erasure holds this fence while it deletes the ledger.
         boolean writable = turns.findAccountIdByIdAndWorkspaceId(turnId, workspaceId)
                 .map(writeFence::holdForAccountWrite)
                 .orElse(false);
-        List<JsonNode> stored = !writable
-                ? List.of()
-                : outcome != ConversationTurn.Status.FAILED
-                        ? appended
-                        : appended.stream()
-                                .filter(piEntry ->
-                                        ConversationPiEntries.kind(piEntry) == ConversationEntry.Kind.SUMMARY)
-                                .toList();
-        // Answers can copy earlier context without a new tool call in this attempt.
-        boolean hasAppendedContext = !stored.isEmpty();
-        if (hasAppendedContext) {
-            // Before any row lock: a person erasure holds this fence while it locks ledger rows.
-            copies.holdForCapture();
-        }
+        List<JsonNode> stored = writable ? kept : List.of();
         ConversationTurn turn = held(workspaceId, turnId, epoch, runId);
         Set<UUID> feedbackCalled = ConversationPiEntries.feedbackCalled(appended, ending.lastPartial());
         boolean contextLost = append(

@@ -38,9 +38,11 @@ import org.springframework.transaction.annotation.Transactional;
  * the team table). Every method binds the team and never an account, so no member's personal row opens. Nothing here
  * calls a model or a provider, and nothing reads content.
  *
- * <p>Lock order: the workspace row shared, the copy fence shared, the team's owner row, then for a review the review
+ * <p>Lock order: the copy fence shared, the workspace row shared, the team's owner row, then for a review the review
  * row for its key ({@link ReviewKeyLock}), the request and its attempts. An ending then takes the team, the team
- * feedback and the thread last. The workspace comes first because its purge locks it before every other row. The purge
+ * feedback and the thread last. The copy fence comes before every row, in the order that {@code ProviderSyncLocks}
+ * states: an erasure holds it while it waits for a person's key (#6803). The workspace comes next because its purge
+ * locks it before every other row. The purge
  * then locks the mentor rows before the reviews, the reverse of this order, but this work never runs beside it: the
  * purge holds the workspace row. The review comes before the request because its retention locks it and then deletes
  * the request. A claim and the control pass take each lock with a try-lock, and a held one leaves its work to the next
@@ -279,7 +281,7 @@ public class MentorTeamAttempts {
      * request answered. The caller then reads content, which it locks as it reads, and takes no lock that comes before
      * these. Database only.
      *
-     * <p>Lock order: the workspace row shared, the copy fence shared, each current member's write fence by account id,
+     * <p>Lock order: the copy fence shared, the workspace row shared, each current member's write fence by account id,
      * each of {@code reviewIds} for its key by {@code id::text} without waiting, the request and the attempt shared,
      * then the team's members and the team, and what the request kind's authority takes.
      */
@@ -429,7 +431,7 @@ public class MentorTeamAttempts {
      * review request also records the team's ending: the team feedback withheld with its code and the fixed line, in
      * this transaction. Database only.
      *
-     * <p>Lock order: the workspace row shared, the copy fence shared, each current member's write fence by account id,
+     * <p>Lock order: the copy fence shared, the workspace row shared, each current member's write fence by account id,
      * the team's owner row, the reviews the outcome rests on by {@code id::text}, the request, the attempt, the team's
      * members and the team, then what the request kind takes, and the thread last. An answered seal post's kind takes,
      * in this order: the source versions and then the source results shared in id order, the team redaction lock
@@ -532,13 +534,13 @@ public class MentorTeamAttempts {
     }
 
     /**
-     * Positions -1 to 1T, waited for: the workspace row and the copy fence shared, the team's binding, then each
+     * Positions -1 to 1T, waited for: the copy fence and the workspace row shared, the team's binding, then each
      * current member's write fence in account id order. The members, or null when the workspace is not active or a
      * member's writes are refused; the caller then writes nothing, and a later claim tries again.
      */
     private @Nullable List<Long> enter(ReviewScope.Team team) {
-        if (!workspaces.holdActive(team.workspaceId())) return null;
         copies.holdForCapture();
+        if (!workspaces.holdActive(team.workspaceId())) return null;
         owners.ofTeamJob(team.workspaceId(), team.teamId());
         var members = teams.currentMemberAccounts(team.workspaceId(), team.teamId());
         for (long account : members) {
@@ -669,9 +671,9 @@ public class MentorTeamAttempts {
         return true;
     }
 
-    /** The workspace and the copy fence, shared and without waiting, then the team's binding. */
+    /** The copy fence and the workspace, shared and without waiting, then the team's binding. */
     private boolean held(ReviewScope.Team team) {
-        if (workspaces.tryHold(team.workspaceId()) != WorkspaceLocks.Hold.ACTIVE || !copies.tryHoldForCapture())
+        if (!copies.tryHoldForCapture() || workspaces.tryHold(team.workspaceId()) != WorkspaceLocks.Hold.ACTIVE)
             return false;
         owners.ofTeamJob(team.workspaceId(), team.teamId());
         return true;

@@ -168,6 +168,8 @@ public class PeopleRegistryService implements PeopleRegistry {
                 .toList();
         if (!sourceKeys.contains(verifiedIdentity)) throw conflict("The verified identity does not own this account.");
         identityKeys.holdAndLock(sourceKeys);
+        // The keys, then the workspace rows, then the account rows: the order of a member sync (ProviderSyncLocks).
+        for (var contributor : contributors) contributor.beforeAbsorb(claimedAccountId, unclaimedAccountId);
         var first = accounts.findByIdForUpdate(Math.min(claimedAccountId, unclaimedAccountId))
                 .orElseThrow(() -> conflict("This account is unavailable."));
         var second = accounts.findByIdForUpdate(Math.max(claimedAccountId, unclaimedAccountId))
@@ -182,7 +184,6 @@ public class PeopleRegistryService implements PeopleRegistry {
                 verifiedIdentity.providerId(),
                 verifiedIdentity.subject(),
                 verifiedIdentity.teamKey())) throw conflict("The verified identity does not own this account.");
-        for (var contributor : contributors) contributor.beforeAbsorb(claimedAccountId, unclaimedAccountId);
         sweepAdmission.admitAccountAbsorption(claim);
         for (var contributor : contributors) contributor.absorb(claimedAccountId, unclaimedAccountId);
         accounts.flush();

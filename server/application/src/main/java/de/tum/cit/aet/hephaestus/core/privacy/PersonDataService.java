@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.exception.JournalPendingException;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
@@ -490,6 +491,12 @@ public class PersonDataService {
                         activeStore.set(null);
                     }
                     Boolean proceed = tx.execute(status -> {
+                        if (store instanceof HoldsWorkspaceRows rows) {
+                            // Workspace rows before the account rows, the order of every writer (#6803).
+                            activeStore.set(store.store());
+                            rows.holdWorkspaceRows(Objects.requireNonNull(frozen.get(store.store())), admitted.scope());
+                            activeStore.set(null);
+                        }
                         PersonDataRequest r = lockAdmittedErasure(id);
                         if (r == null) return false;
                         var completed = completed(r);
