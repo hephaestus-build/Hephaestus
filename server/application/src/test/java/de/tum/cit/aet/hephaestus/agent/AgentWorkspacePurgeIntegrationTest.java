@@ -36,10 +36,15 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspacePurgeBlockedException;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspacePurgeContributor;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -85,6 +90,9 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private List<WorkspacePurgeContributor> contributors;
+
     private LlmModel sharedModel;
 
     @BeforeEach
@@ -124,6 +132,26 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
         assertThat(usageRepository.findById(purgedData.usageEventId())).isPresent();
         assertThat(usageRepository.findById(otherData.usageEventId())).isPresent();
         assertThat(instanceModelRepository.findById(sharedModel.getId())).isPresent();
+    }
+
+    /** Each owner deletes its own rows, so only the values keep a referencing row before the row it references. */
+    @Test
+    void shouldGiveTurnsReviewsRunsModelsAndSandboxesTheirOwnPlacesInThatOrder() {
+        var orders = contributors.stream()
+                .collect(Collectors.toMap(
+                        contributor -> AopUtils.getTargetClass(contributor).getSimpleName(),
+                        WorkspacePurgeContributor::getOrder));
+
+        assertThat(Stream.of(
+                                "ConversationWorkspacePurgeAdapter",
+                                "ReviewJobPurge",
+                                "AgentRunPurge",
+                                "WorkspaceModelPurge",
+                                "AgentSandboxPurgeContributor")
+                        .map(orders::get))
+                .doesNotContainNull()
+                .isSorted()
+                .doesNotHaveDuplicates();
     }
 
     @Test
