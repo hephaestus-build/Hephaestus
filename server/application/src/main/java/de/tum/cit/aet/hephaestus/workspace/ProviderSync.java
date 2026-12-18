@@ -39,12 +39,12 @@ public final class ProviderSync {
     }
 
     /**
-     * Whether the sync may end this account's membership: it holds the account row, or takes it now without waiting,
-     * and no erasure is deleting the account. That erasure removes the membership itself, and a departure written now
+     * Whether the sync may end this account's membership: no erasure is deleting the account, and the sync holds the
+     * account row or takes it now without waiting. That erasure removes the membership itself, and a departure written now
      * would outlive it (#6797). A row that another transaction holds is left to the next sync.
      */
     boolean mayDepart(long accountId) {
-        if (accounts.held().contains(accountId)) return !accounts.erasing().contains(accountId);
-        return tryHoldUnerased.test(accountId);
+        if (accounts.erasing().contains(accountId)) return false;
+        return accounts.held().contains(accountId) || tryHoldUnerased.test(accountId);
     }
 }

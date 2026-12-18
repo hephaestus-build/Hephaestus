@@ -433,6 +433,50 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 .isEqualTo(Membership.WorkspaceRole.ADMIN);
     }
 
+    /**
+     * Each erasure step holds the person's account row and then locks the person's workspaces. A provider sync that
+     * lists a person whom an erasure is deleting holds the workspace, so it must leave that account row unlocked, or
+     * the two deadlock. Here a transaction holds the row as an erasure step does, and the sync must commit meanwhile.
+     */
+    @Test
+    void shouldLetAProviderSyncFinishWhileAnErasureStepHoldsTheListedPersonsAccount() throws Exception {
+        var fixture = memberFixture();
+        long administratorId =
+                Objects.requireNonNull(persistInstanceAdmin("Erasing admin").getId());
+        admittedErasure(administratorId, fixture.accountId());
+
+        CountDownLatch holding = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Future<Throwable> step = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+            jdbc.queryForObject("SELECT id FROM account WHERE id=? FOR NO KEY UPDATE", Long.class, fixture.accountId());
+            holding.countDown();
+            await(release);
+        })));
+        try {
+            assertThat(holding.await(30, SECONDS)).isTrue();
+            Future<Throwable> sync = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
+                var held = providerSyncLocks
+                        .lockUsers(fixture.workspace().getId(), List.of(fixture.userId()))
+                        .orElseThrow();
+                workspaceMembershipService.applyProviderGrant(held, fixture.userId(), null);
+            })));
+
+            assertThat(sync.get(30, SECONDS))
+                    .as("the sync commits while the step holds the account")
+                    .isNull();
+            release.countDown();
+            assertThat(step.get(30, SECONDS)).isNull();
+        } finally {
+            release.countDown();
+        }
+        assertThat(workspaceMembershipRepository
+                        .findByWorkspace_IdAndId_AccountId(fixture.workspace().getId(), fixture.accountId())
+                        .orElseThrow()
+                        .getLeftAt())
+                .as("the erasure, not the sync, ends this membership")
+                .isNull();
+    }
+
     /** A preview of the person's account and its erasure, admitted by {@code administratorId}. */
     private UUID admittedErasure(long administratorId, long accountId) {
         UUID request = Objects.requireNonNull(personData

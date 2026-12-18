@@ -17,12 +17,13 @@ public interface PeopleRegistry {
 
     /**
      * Locks the account rows of the identities' owners in id order until the caller's transaction ends, after
-     * {@link #holdBeforeEnsuring} and after the caller's workspace row, the order of every writer that holds both. It
-     * answers which of them an erasure is deleting.
+     * {@link #holdBeforeEnsuring} and after the caller's workspace row, as a team join, a submission, a withdrawal and
+     * a team mentor run take them. It answers which of them an erasure is deleting, and leaves their rows unlocked: the
+     * erasure's steps hold them.
      */
     HeldAccounts holdAccounts(Collection<PersonIdentity> identities);
 
-    /** The account rows that {@link #holdAccounts} holds, and those of them that an erasure is deleting. */
+    /** The account rows that {@link #holdAccounts} holds, and the accounts that an erasure is deleting. */
     record HeldAccounts(Set<Long> held, Set<Long> erasing) {}
 
     /**

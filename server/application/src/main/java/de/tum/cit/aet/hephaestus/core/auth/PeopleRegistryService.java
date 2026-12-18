@@ -57,17 +57,19 @@ public class PeopleRegistryService implements PeopleRegistry {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public HeldAccounts holdAccounts(Collection<PersonIdentity> people) {
-        // The caller holds the ownership keys, so each owner stays fixed. The rows go in id order.
+        // The caller holds the keys, so each owner stays fixed, and so does a status read without a lock: only an
+        // erasure admission sets DELETING, under the keys held exclusively, and DELETING never goes back. The row of an
+        // account being erased stays unlocked, because its erasure steps hold it while they wait for workspaces.
         var ids = new TreeSet<Long>();
         people.forEach(identity -> owner(identity).ifPresent(ids::add));
-        Set<Long> held = new HashSet<>();
         Set<Long> erasing = new HashSet<>();
+        if (!ids.isEmpty())
+            accounts.findStatuses(ids).stream()
+                    .filter(row -> "DELETING".equals(row.getStatus()) || "DELETED".equals(row.getStatus()))
+                    .forEach(row -> erasing.add(row.getId()));
+        Set<Long> held = new HashSet<>();
         for (long id : ids)
-            accounts.findByIdForUpdate(id).ifPresent(account -> {
-                held.add(id);
-                if (account.getStatus() == Account.Status.DELETING || account.getStatus() == Account.Status.DELETED)
-                    erasing.add(id);
-            });
+            if (!erasing.contains(id)) accounts.findByIdForUpdate(id).ifPresent(account -> held.add(id));
         return new HeldAccounts(Set.copyOf(held), Set.copyOf(erasing));
     }
 

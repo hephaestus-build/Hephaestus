@@ -176,7 +176,8 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   The team feedback row and the discussion thread come last.
 - A provider sync (`ProviderSyncLocks`) first holds the native keys and then the ownership keys of the people that it lists.
   Then it locks the workspace row, and then their account rows in id order.
-  A team join, a submission and a team mentor run also lock the workspace before an account row.
+  A team join, a submission, a withdrawal and a team mentor run also lock the workspace before an account row.
+  The sync leaves the account row of a person being erased unlocked, because the erasure's steps hold it.
   It admits only the people whose keys it holds.
   A departure writes without a key, but a member-removed event still holds its person's key first.
   To end the membership of a person that it does not hold, it first tries to share the account row.
