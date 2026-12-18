@@ -204,9 +204,12 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     && publication.notes().stream()
                             .anyMatch(note -> note.anchor().side() == CitationSide.OLD))
                 return notSent(target, publication, CopyNotSentReason.ANCHOR_VERSION_MISSING, Level.WARN);
-            var revision = ScmVersion.parse(target.version()).orElse(null);
-            if (revision == null)
+            String revision;
+            try {
+                revision = ScmVersion.reviewedHead(target.version());
+            } catch (IllegalArgumentException unreadable) {
                 return notSent(target, publication, CopyNotSentReason.REVIEWED_VERSION_UNREADABLE, Level.WARN);
+            }
             String project = projectUrl(workspace, mr);
             var scan = indexCopies(workspace, mr, publication.notes(), target);
             var found = packageReceipts(workspace, mr, publication, scan);
@@ -235,7 +238,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                         return notSent(target, publication, CopyNotSentReason.ANCHOR_SIDE_MISSING, Level.WARN);
                 }
                 var position = version == null ? null : GitLabDiffPositions.build(version, note.anchor());
-                String anchorVersion = note.anchor().side() == CitationSide.OLD ? revision.base() : revision.head();
+                String anchorVersion = note.anchor().side() == CitationSide.OLD
+                        ? Objects.requireNonNull(target.version().baseVersion())
+                        : revision;
                 var linked = Map.<String, Object>of(
                         "note", locationBody(footer, project, anchorVersion, note.anchor(), note));
                 if (position == null) {
