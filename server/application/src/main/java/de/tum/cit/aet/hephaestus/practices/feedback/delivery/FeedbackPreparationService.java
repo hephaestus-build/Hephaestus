@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSupersession;
 import de.tum.cit.aet.hephaestus.practices.feedback.PracticePageFeedbackBody;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationDecision;
@@ -173,6 +174,12 @@ public class FeedbackPreparationService {
                 }
             }
         }
+        // Two requested reviews can point to different notes with the same words.
+        boolean notesReply = draft.destination() == FeedbackDestination.ON_WORK
+                && ComposedFeedback.NOTES_REPLY.equals(body)
+                && draft.copies().stream().anyMatch(copy -> copy.kind() == FeedbackCopyKind.LINE_NOTE)
+                && reviews.requestedByComment(
+                        draft.workspaceId(), draft.reviewId(), snapshot.item().itemId());
         if (draft.destination() == FeedbackDestination.ON_WORK) {
             if (support.stream()
                     .anyMatch(row -> row.getPracticeVersionId() == null
@@ -186,6 +193,7 @@ public class FeedbackPreparationService {
                                     .isEmpty())) reason = FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE;
             if (!repair
                     && body != null
+                    && !notesReply
                     && repeated.repeats(draft.workspaceId(), snapshot.item().itemId(), draft.developerId(), body))
                 reason = FeedbackStopReason.REPEATS_DELIVERED_NOTE;
             if (!descriptor.copyCapabilities().contains(CopyCapability.SUMMARY)
@@ -220,7 +228,7 @@ public class FeedbackPreparationService {
                     copy.side(),
                     copy.writeKey()));
         }
-        if (reason == null && body == null && planned.stream().noneMatch(copy -> copy.body() != null))
+        if (reason == null && (body == null || notesReply) && planned.stream().noneMatch(copy -> copy.body() != null))
             reason = FeedbackStopReason.EMPTY_AFTER_SANITIZE;
         var omitted = window != null
                         && draft.destination() == FeedbackDestination.PRACTICE_PAGE

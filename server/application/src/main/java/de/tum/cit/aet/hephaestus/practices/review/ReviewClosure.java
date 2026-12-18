@@ -61,7 +61,7 @@ class ReviewClosure {
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateInAndResultIdIsNotNull(
                         workspace, id, List.of(ReviewItemState.JUDGED, ReviewItemState.REUSED)))
             events.publishEvent(new ReviewCompleted(id, workspace));
-        if (review.getChecks().has(ReviewServiceImpl.COMMENT_ANSWER))
+        if (review.getChecks().has(Review.COMMENT_ANSWER))
             events.publishEvent(new CommentRequestedReviewEnded(id, workspace));
         followUp(review);
     }

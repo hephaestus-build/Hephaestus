@@ -49,6 +49,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
@@ -252,6 +253,23 @@ class FeedbackSendServiceTest {
         assertThat(sent.getValue().copyIds()).containsExactly(copyId, noteId);
         assertThat(sent.getValue().summary()).isNotNull();
         verify(transactions).receipt(eq(1L), eq(id), eq(owner), eq(posted));
+    }
+
+    @Test
+    void shouldKeepTheCommandTargetAndSummaryMarkerWhenReadingBackAnUncertainSubmission() {
+        when(target.commandCommentId()).thenReturn(87L);
+        var sender = pullRequest(List.of(notes), FeedbackCopyState.WRITE_STARTED, FeedbackCopyState.POSTED);
+        when(notes.findPosted(eq(target), any())).thenReturn(List.of());
+
+        sender.send(owner);
+
+        ArgumentCaptor<FeedbackTarget> read = ArgumentCaptor.captor();
+        ArgumentCaptor<OnWorkPackage> publication = ArgumentCaptor.captor();
+        verify(notes).findPosted(read.capture(), publication.capture());
+        assertThat(read.getValue().commandCommentId()).isEqualTo(87L);
+        var summary = Objects.requireNonNull(publication.getValue().summary());
+        assertThat(summary.writeMarker()).isEqualTo(FeedbackTestMarkers.copyMarker(copyId));
+        verify(notes, never()).postPackage(any(), any(), any());
     }
 
     @Test

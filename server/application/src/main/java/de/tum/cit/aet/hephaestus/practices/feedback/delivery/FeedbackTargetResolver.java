@@ -57,7 +57,11 @@ public class FeedbackTargetResolver {
             var integration = snapshot.integration();
             if (integration == null)
                 throw new IllegalStateException("Work without a connection has no copy on the work");
-            return new FeedbackTarget(item, integration, version);
+            var command = review.command().orElse(null);
+            if (command == null) return new FeedbackTarget(item, integration, version);
+            if (review.getItemId() != itemId || integration.kind() != command.kind())
+                throw new TargetUnavailable(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
+            return new FeedbackTarget(item, integration, version, command.commentId());
         } catch (ItemCaptureException failure) {
             switch (failure.code()) {
                 case ITEM_REMOVED -> throw new TargetUnavailable(FeedbackStopReason.ITEM_GONE, failure);

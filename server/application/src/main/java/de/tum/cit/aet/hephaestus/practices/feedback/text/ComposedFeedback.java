@@ -16,6 +16,8 @@ public record ComposedFeedback(
         @Nullable FeedbackStopReason withheldReason,
         FeedbackCompositionTrace trace,
         @Nullable Page page) {
+    public static final String NOTES_REPLY = "See the review notes on the changed files.";
+
     public ComposedFeedback {
         resultIds = List.copyOf(resultIds);
         notes = List.copyOf(notes);

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RoleHolder;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -41,6 +42,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 
 class ReviewRequestServiceTest extends BaseUnitTest {
     final AccountIdentityQuery identities = mock(AccountIdentityQuery.class);
@@ -162,10 +164,14 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
         when(memberships.findStandingRole(1L, 7L)).thenReturn(Optional.of(Membership.WorkspaceRole.ADMIN));
 
+        var command = new ReviewRequest.CommentAnswer(IntegrationKind.GITHUB, 87L, null);
         var outcome =
-                service.requestByComment(1, 3, new PersonIdentity(1, "native-user", null), UUID.randomUUID(), null);
+                service.requestByComment(1, 3, new PersonIdentity(1, "native-user", null), UUID.randomUUID(), command);
 
         assertThat(outcome.status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
+        ArgumentCaptor<ReviewRequest> request = ArgumentCaptor.captor();
+        verify(reviews).request(request.capture());
+        assertThat(request.getValue().commentAnswer()).isEqualTo(command);
         verifyNoInteractions(assurance, access);
     }
 

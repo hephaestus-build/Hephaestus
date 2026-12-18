@@ -239,7 +239,15 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                             .path("hasNextPage")
                             .isBoolean())
                 throw new UnreadableCopyException("The note's thread was not read completely");
-            if (discussion.path("notes").path("nodes").size() != 1
+            var notes = discussion.path("notes").path("nodes");
+            // The command precedes our reply. Any further participation still protects the thread from edits.
+            boolean commandReply = target.commandCommentId() != null
+                    && copy.anchor() == null
+                    && notes.size() == 2
+                    && GitLabDiscussionNotes.identifies(
+                            notes.path(0).path("id").asString(""), target.commandCommentId())
+                    && notes.path(1).path("id").equals(note.path("id"));
+            if ((notes.size() != 1 && !commandReply)
                     || discussion
                             .path("notes")
                             .path("pageInfo")

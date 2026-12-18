@@ -80,7 +80,7 @@ public class ReviewRequestService {
             long itemId,
             PersonIdentity commenter,
             UUID requestKey,
-            ReviewRequest.@Nullable CommentAnswer answer) {
+            ReviewRequest.CommentAnswer answer) {
         long accountId = identities
                 .resolveActiveAccountId(commenter.providerId(), commenter.subject(), commenter.teamId())
                 .orElseThrow(() -> new AccessForbiddenException("The commenter has no linked account."));

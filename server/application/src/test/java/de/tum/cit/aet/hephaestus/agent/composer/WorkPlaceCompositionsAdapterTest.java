@@ -97,6 +97,7 @@ class WorkPlaceCompositionsAdapterTest {
     private static final UUID NO_REASON = UUID.fromString("40000000-0000-4000-8000-000000000002");
 
     private final WorkPlaceHandoffRepository handoffs = mock(WorkPlaceHandoffRepository.class);
+    private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
     private final ReviewHistoryContentSource history = mock(ReviewHistoryContentSource.class);
@@ -114,7 +115,7 @@ class WorkPlaceCompositionsAdapterTest {
     private final WorkPlaceCompositionsAdapter adapter = new WorkPlaceCompositionsAdapter(
             handoffs,
             jobs,
-            mock(ReviewJobAssignments.class),
+            assignments,
             history,
             receipts,
             admitted,
@@ -185,6 +186,25 @@ class WorkPlaceCompositionsAdapterTest {
         verify(jobs, times(1)).databaseClock();
         verify(projection, times(2)).answeredProblems(any(), eq(rows), eq(CUTOFF));
         verify(composition, never()).readForPreparation(any(), any());
+    }
+
+    @Test
+    void shouldPointToTheNotesOnlyWhenTheyAreTheWholeAnswerToACommand() {
+        var job = job();
+        var ref = new Evidence.Ref(HANDLES_ERRORS.toString(), DROPPED_FAILURE.toString());
+        var note = new ReviewOnWork.InlineNote(
+                "Report the failure.", List.of(ref), new ReviewOnWork.Anchor(DROPPED_FAILURE.toString(), 0));
+        var notes = new ReviewOnWork.ComposedReview(null, List.of(note), List.of());
+        assertThat(adapter.answer(job, notes)).isSameAs(notes);
+
+        when(assignments.requestedByComment(job)).thenReturn(true);
+        var answer = adapter.answer(job, notes);
+        assertThat(answer.summary())
+                .isEqualTo(new ReviewOnWork.Summary("See the review notes on the changed files.", List.of(ref)));
+        assertThat(answer.inline()).containsExactly(note);
+        assertThat(adapter.answer(job, answer)).isSameAs(answer);
+        var quiet = new ReviewOnWork.ComposedReview(null, List.of(), List.of());
+        assertThat(adapter.answer(job, quiet)).isSameAs(quiet);
     }
 
     /** The same draft passes the session's own check when no point was answered: only the answer refuses it. */

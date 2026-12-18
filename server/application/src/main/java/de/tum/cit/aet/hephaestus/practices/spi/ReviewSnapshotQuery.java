@@ -14,6 +14,9 @@ import org.jspecify.annotations.Nullable;
 public interface ReviewSnapshotQuery {
     Optional<ReviewSnapshot> find(long workspaceId, UUID reviewId);
 
+    /** Whether a comment on this work requested the review. The composer never receives the comment or its address. */
+    boolean requestedByComment(long workspaceId, UUID reviewId, long itemId);
+
     /** The project team whose members read the review; empty unless the review's audience is a team. */
     Optional<UUID> audienceTeamId(long workspaceId, UUID reviewId);
 
