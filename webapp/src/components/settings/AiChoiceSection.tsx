@@ -92,7 +92,7 @@ function AiChoiceForm({
 
 	return (
 		<form onSubmit={submit} className="flex w-full min-w-0 flex-col gap-4">
-			<Field invalidTint="messages" disabled={busy} className="flex min-w-0 flex-col gap-4">
+			<Field invalidTint="error" disabled={busy} className="flex min-w-0 flex-col gap-4">
 				<div>
 					<p id={labelId} className="text-base leading-snug font-medium text-pretty">
 						Which AI may answer your questions?

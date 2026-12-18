@@ -65,13 +65,13 @@ export const WithError = meta.story({
 });
 
 /**
- * With `invalidTint="messages"` an invalid field colors its description and error, and leaves the
- * label and the control's content alone, as a field around choice cards needs.
+ * With `invalidTint="error"` an invalid field colors only its error, and leaves the label, the
+ * description and the control's content alone, as a field around choice cards needs.
  */
-export const InvalidMessagesOnly = meta.story({
+export const InvalidErrorOnly = meta.story({
 	args: {
 		invalid: true,
-		invalidTint: "messages",
+		invalidTint: "error",
 		children: (
 			<>
 				<FieldDescription>This name appears on your profile.</FieldDescription>
@@ -83,7 +83,9 @@ export const InvalidMessagesOnly = meta.story({
 		const input = canvas.getByRole("textbox", { name: "Display name" });
 		await expect(input).toHaveAttribute("aria-invalid", "true");
 		const error = canvas.getByText("This name is already in use.");
-		await expect(color(canvas.getByText("This name appears on your profile."))).toBe(color(error));
+		await expect(color(canvas.getByText("This name appears on your profile."))).not.toBe(
+			color(error),
+		);
 		await expect(color(canvas.getByText("Display name"))).not.toBe(color(error));
 	},
 });

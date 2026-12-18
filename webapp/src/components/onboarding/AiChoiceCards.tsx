@@ -59,7 +59,7 @@ export function AiChoiceCards({ labelledBy, saved, onChoice, workspace }: AiChoi
 			defaultValue={saved}
 			onValueChange={onChoice}
 			data-agent-hidden
-			className="min-w-0 gap-3 md:grid-cols-3 data-disabled:opacity-50"
+			className="min-w-0 gap-3 md:grid-cols-3"
 		>
 			{AI_CHOICES.map((value) => {
 				const { label, description, facts, icon: Icon, ceiling } = MEMBER_AI_CHOICE_DEFS[value];
