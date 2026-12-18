@@ -176,19 +176,23 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   The team feedback row and the discussion thread come last.
 - A provider sync (`ProviderSyncLocks`) first holds the native keys and then the ownership keys of the people that it lists.
   Then it locks the workspace row, and then their account rows in id order.
-  Each erasure step also locks the workspace before an account row.
-  So do a team join, a submission, a withdrawal and a team mentor run.
+  It does not lock the account row of a person being erased, because the erasure's steps hold that row.
+  It reads that status under the people's keys, and an erasure admission takes those keys exclusive first.
+  Each erasure step locks its workspaces before the account rows of the person and the administrator.
+  So do a team join, a submission, a withdrawal, a team mentor run and the claim of an unclaimed account.
   `ProviderSyncLocks` states this order in one place.
-  The sync leaves the account row of a person being erased unlocked, because the erasure's steps hold it.
-  It admits only the people whose keys it holds.
+  The sync admits only the people whose keys it holds.
   A departure writes without a key, but a member-removed event still holds its person's key first.
-  To end the membership of a person that it does not hold, it first tries to share the account row.
-  It does not wait. It skips that departure if the row is busy or the person is being erased.
+  To end the membership of a person that it does not hold, it share-locks the account row with `SKIP LOCKED`.
+  It keeps that lock until it commits.
+  It skips that departure if the row is busy or the person is being erased.
   An erasure waits for a person's keys before it locks the accounts of the person and the administrator.
   A sync that holds an account row while it waits for a key can deadlock with that erasure.
   A sync that holds the workspace row while it waits makes every other writer of the workspace wait too.
   `ProviderSyncLockOrderArchitectureTest` checks the callers of `ProviderSyncLocks` and of the membership listeners.
   They lock no workspace or account row through `WorkspaceLocks`, a repository or `WorkspaceSummaryQuery`.
+  It also checks that no method locks a workspace row after an account row.
+  It looks into the method's own calls, one level deep.
 - An erasure, a feedback writer and a conversation turn's writes lock in this order:
   1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).
   2. The owner's history scope (`ConversationScopeFence`).

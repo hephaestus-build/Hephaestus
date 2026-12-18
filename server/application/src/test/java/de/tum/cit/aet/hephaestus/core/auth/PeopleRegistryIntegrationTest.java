@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.MembershipRoster;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +38,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -180,6 +182,63 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(identities.findByAccount_Id(targetId)).hasSize(2);
         assertThat(people.ensureHuman(sourceIdentity, "Developer").requireAccountId())
                 .isEqualTo(targetId);
+    }
+
+    /**
+     * A claim of an unclaimed account takes that account's workspace rows before the two account rows, as a member sync
+     * does: the sync holds a workspace and then waits for the accounts that it lists. So while the claim waits for a
+     * workspace, it holds neither account row (#6803).
+     */
+    @Test
+    void shouldHoldNoAccountRowWhileAClaimWaitsForAWorkspace() throws Exception {
+        var targetIdentity = identity(null);
+        var sourceIdentity = gitLabIdentity();
+        long targetId = people.ensureHuman(targetIdentity, "Claimed developer").requireAccountId();
+        people.claim(targetIdentity);
+        long sourceId = people.ensureHuman(sourceIdentity, "Roster developer").requireAccountId();
+        var workspace = new Workspace();
+        workspace.setWorkspaceSlug("claim-order-" + UUID.randomUUID());
+        workspace.setAccountType(AccountType.ORG);
+        workspace.setDisplayName("Claim order test");
+        workspace.setAccountLogin("claim-order");
+        long workspaceId = Objects.requireNonNull(workspaces.saveAndFlush(workspace).getId());
+        memberships.saveAndFlush(
+                member(workspace, sourceId, Membership.WorkspaceRole.MEMBER, Instant.parse("2026-01-01T00:00:00Z")));
+        var template = new TransactionTemplate(transactions);
+        var holding = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var holderBackend = new AtomicInteger();
+        var claimBackend = new AtomicInteger();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<?> holder = executor.submit(() -> template.executeWithoutResult(status -> {
+                jdbc.queryForObject("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", Long.class, workspaceId);
+                holderBackend.set(backend());
+                holding.countDown();
+                await(release);
+            }));
+            try {
+                assertThat(holding.await(30, TimeUnit.SECONDS)).isTrue();
+                Future<?> claim = executor.submit(() -> template.executeWithoutResult(status -> {
+                    claimBackend.set(backend());
+                    people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
+                }));
+                awaitBlockedBy(claimBackend, holderBackend.get(), claim);
+                assertThat(jdbc.queryForList(
+                                "SELECT id FROM account WHERE id IN (?, ?) FOR NO KEY UPDATE NOWAIT",
+                                Long.class,
+                                targetId,
+                                sourceId))
+                        .as("the waiting claim holds neither account row")
+                        .hasSize(2);
+                release.countDown();
+                holder.get(30, TimeUnit.SECONDS);
+                claim.get(30, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+        }
+        assertThat(accounts.findById(sourceId)).isEmpty();
+        assertThat(memberships.findById(new Membership.Id(workspaceId, targetId))).isPresent();
     }
 
     @Test
@@ -425,5 +484,31 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         member.setRole(role);
         member.setJoinedAt(joined);
         return member;
+    }
+
+    private int backend() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+    }
+
+    /** Waits until the session that {@code waiter} names waits for the session {@code blocker}. */
+    private void awaitBlockedBy(AtomicInteger waiter, int blocker, Future<?> contender) throws InterruptedException {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(30));
+        while (Instant.now().isBefore(deadline)) {
+            assertThat(contender.isDone()).as("the contender must wait for the lock").isFalse();
+            if (waiter.get() != 0
+                    && Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, blocker, waiter.get()))) return;
+            Thread.sleep(20); // NOPMD - poll interval of a bounded wait
+        }
+        throw new AssertionError("The contender never waited for the expected session");
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(30, TimeUnit.SECONDS)) throw new AssertionError("The test never released the holder");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 }

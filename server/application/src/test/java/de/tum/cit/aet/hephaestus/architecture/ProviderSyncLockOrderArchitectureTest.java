@@ -1,11 +1,17 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
@@ -16,7 +22,9 @@ import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -74,5 +82,73 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                         + " workspace before the accounts; a row locked first can deadlock with an erasure"
                         + " (#6190, #6803)");
         rule.check(classes);
+    }
+
+    /**
+     * Every writer takes workspace rows before account rows, the order that {@link ProviderSyncLocks} states. A method
+     * that locks an account row and then a workspace row can deadlock with a member sync, which holds the workspace and
+     * then waits for the accounts that it lists. The rule sees a lock in the method itself, or in a method that one of
+     * its calls runs. The claim of an unclaimed account locked its workspaces in a contributor after both account rows
+     * (#6803). Two locks on one line are not ordered here.
+     */
+    @Test
+    @DisplayName("a method locks no workspace row after an account row")
+    void shouldLockWorkspaceRowsBeforeAccountRows() {
+        ArchRule rule = methods()
+                .should(lockNoWorkspaceRowAfterAnAccountRow())
+                .because("a member sync holds the workspace and then waits for the account rows (#6803)");
+        rule.check(classes);
+    }
+
+    private static ArchCondition<JavaMethod> lockNoWorkspaceRowAfterAnAccountRow() {
+        return new ArchCondition<>("lock no workspace row after an account row") {
+            @Override
+            public void check(JavaMethod method, ConditionEvents events) {
+                int firstAccountRow = method.getMethodCallsFromSelf().stream()
+                        .filter(call -> locks(call, AccountRepository.class))
+                        .mapToInt(JavaMethodCall::getLineNumber)
+                        .min()
+                        .orElse(Integer.MAX_VALUE);
+                method.getMethodCallsFromSelf().stream()
+                        .filter(call -> call.getLineNumber() > firstAccountRow && locks(call, WorkspaceRepository.class))
+                        .forEach(call -> events.add(SimpleConditionEvent.violated(
+                                method,
+                                call.getDescription() + " locks a workspace row after the account row of line "
+                                        + firstAccountRow)));
+            }
+        };
+    }
+
+    /** Whether the call row-locks the repository's table, or runs a method that does. */
+    private static boolean locks(JavaMethodCall call, Class<?> repository) {
+        return rowLock(call, repository)
+                || runs(call).anyMatch(method -> method.getMethodCallsFromSelf().stream()
+                        .anyMatch(inner -> rowLock(inner, repository)));
+    }
+
+    private static boolean rowLock(JavaMethodCall call, Class<?> repository) {
+        String name = call.getName();
+        return call.getTargetOwner().isAssignableTo(repository)
+                && (name.startsWith("lock")
+                        || name.startsWith("tryLock")
+                        || name.contains("ForUpdate")
+                        || name.contains("ForShare"));
+    }
+
+    /** The production methods that the call can run: the target and its overrides in the target's subclasses. */
+    private static Stream<JavaMethod> runs(JavaMethodCall call) {
+        JavaClass owner = call.getTargetOwner();
+        if (!owner.getPackageName().startsWith(BASE_PACKAGE)) return Stream.empty();
+        List<String> parameters = call.getTarget().getRawParameterTypes().stream()
+                .map(JavaClass::getName)
+                .toList();
+        return Stream.concat(Stream.of(owner), owner.getAllSubclasses().stream())
+                .filter(HephaestusArchitectureTest::inProduction)
+                .flatMap(type -> type.getMethods().stream())
+                .filter(method -> method.getName().equals(call.getName())
+                        && method.getRawParameterTypes().stream()
+                                .map(JavaClass::getName)
+                                .toList()
+                                .equals(parameters));
     }
 }

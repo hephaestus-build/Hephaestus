@@ -20,15 +20,19 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>A writer of several people holds all their person-data keys first: native, then ownership keys. An
  *       administrator's erasure of a person holds the person's keys and then locks both their account rows, so a row
  *       held while waiting for a key can close a cycle with it (#6190).
- *   <li>Workspace rows come before account rows, each in id order. A provider sync, a team join, a submission, a team
- *       mentor run and each erasure step ({@code HoldsWorkspaceRows}) take them so (#6803).
+ *   <li>Workspace rows come before account rows, each in id order. A provider sync, a team join, a submission, a
+ *       withdrawal, a team mentor run, the claim of an unclaimed account and each erasure step
+ *       ({@code HoldsWorkspaceRows}) take them so. An erasure step holds the person's and the administrator's account
+ *       rows only after its workspaces (#6803).
  *   <li>Connections and the rows below them come after, as {@code docs/contributor/transactions.mdx} lists them.
  * </ol>
  *
  * <p>Call it before anything else in the transaction locks an account or a workspace row; a member event handler calls
- * it before its route lock. The sync then writes no human that it did not name here: one listed after this read keeps
- * their grant until the next sync. A departure of a member that it did not name takes their account row without
- * waiting.
+ * it before its route lock. The sync locks the account rows of the people that it names, except those that an erasure
+ * is deleting: the erasure's steps hold them. It reads that status under the people's keys, which every erasure
+ * admission takes exclusive before it marks the account. The sync then writes no human that it did not name here: one
+ * listed after this read keeps their grant until the next sync. A departure of a member that it did not name
+ * share-locks their account row with {@code SKIP LOCKED}, never waiting, and keeps that lock until commit.
  */
 @Service
 @RequiredArgsConstructor
