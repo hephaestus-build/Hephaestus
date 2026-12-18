@@ -241,6 +241,57 @@ void test("an unchanged enclosing import cannot hide a different member type", (
 	}
 });
 
+void test("a type-use annotation cannot hide a private member swap under the same import", () => {
+	const root = "de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue";
+	const read = (member: string) =>
+		verticalCounts([
+			{ relative: "workspace/package-info.java", source: "@ApplicationModule" },
+			{ relative: "integration/scm/package-info.java", source: "@ApplicationModule" },
+			{
+				relative: "integration/scm/domain/issue/Issue.java",
+				source: "class Issue { enum UnstoredNotes {} enum StateReason {} }",
+			},
+			{
+				relative: "workspace/Reader.java",
+				source: `import ${root};
+					record Detail(Issue.${member} value) {}`,
+			},
+		]);
+	const before = read("@Nullable UnstoredNotes");
+	const after = read("@Nullable StateReason");
+	assert.deepEqual(growth(before, after), [
+		"private-link workspace.Reader -> integration.scm.domain.issue.Issue.StateReason grew from 0 to 1",
+	]);
+	assert.deepEqual(after, read("StateReason"));
+	assert.deepEqual(after, read(" /* gap */ @org.jspecify.annotations.NonNull StateReason"));
+});
+
+void test("private SCM review members shrink per caller regardless of the nullness marker", () => {
+	const root = "de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.RequestedReviewer";
+	const read = (fields: string) =>
+		verticalCounts([
+			{ relative: "activity/package-info.java", source: "@ApplicationModule" },
+			{ relative: "integration/scm/package-info.java", source: "@ApplicationModule" },
+			{
+				relative: "integration/scm/domain/pullrequest/RequestedReviewer.java",
+				source: "class RequestedReviewer { enum ReviewState {} }",
+			},
+			{
+				relative: "activity/overview/WorkItemQueryRepository.java",
+				source: `import ${root};
+					class WorkItemQueryRepository { ${fields} }`,
+			},
+		]);
+	const once = read("RequestedReviewer.@Nullable ReviewState state;");
+	const twice = read(
+		"RequestedReviewer.ReviewState state; RequestedReviewer.@NonNull ReviewState other;",
+	);
+	assert.equal(once.get("private-scm-review-members"), 1);
+	assert.deepEqual(twice, once);
+	assert.deepEqual(growth(once, read("")), []);
+	assert.ok(growth(read(""), once).includes("private-scm-review-members grew from 0 to 1"));
+});
+
 void test("one published operation leaves its repository and enclosing types private", () => {
 	const counts = verticalCounts([
 		{ relative: "workspace/package-info.java", source: "@ApplicationModule" },

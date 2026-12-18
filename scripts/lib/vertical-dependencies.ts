@@ -79,6 +79,17 @@ function enclosing<T>(index: ReadonlyMap<string, T>, name: string): T | undefine
 
 const references =
 	/\b(?<statement>import\s+(?:static\s+)?)?(?<root>[\w$]+)(?<selection>(?:\.[\w$]+)+)/gu;
+// In Outer.@Nullable Inner the annotation belongs to the use, not the selected name.
+const memberAnnotations = /\.(?:@[\w$.]+(?:\s*\([^()]*\)\s*|\s+))+/gu;
+// Keep the five previously missed links identifiable even if callers change their nullness annotations.
+const reviewState = "integration.scm.domain.pullrequest.RequestedReviewer.ReviewState";
+const privateScmReviewMembers = [
+	`activity.overview.WorkItemQueryRepository -> ${reviewState}`,
+	`integration.scm.github.common.BaseGitHubProcessor -> ${reviewState}`,
+	`integration.scm.gitlab.pullrequest.GitLabMergeRequestProcessor -> ${reviewState}`,
+	`integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> ${reviewState}`,
+	"integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor -> integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment.Side",
+];
 const table = /@(?:Table|JoinTable|CollectionTable)\s*\(\s*name\s*=\s*"(?:\\")?(?<table>\w+)/gu;
 const tokens = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu;
 const write =
@@ -247,6 +258,10 @@ export function verticalCounts(files: readonly JavaSource[]): Map<string, number
 			}
 		}
 	}
+	counts.set(
+		"private-scm-review-members",
+		privateScmReviewMembers.filter((link) => counts.has(`private-link ${link}`)).length,
+	);
 	return counts;
 }
 
@@ -311,7 +326,7 @@ function countReferences(
 	const aliases = new Map<string, string>();
 	const destinations = new Set<string>();
 	// Java accepts whitespace or a comment on either side of a dot.
-	const selections = source.replaceAll(/\s*\.\s*/gu, ".");
+	const selections = source.replaceAll(/\s*\.\s*/gu, ".").replaceAll(memberAnnotations, ".");
 	for (const [, statement, root, selection] of selections.matchAll(references)) {
 		const target = resolveReference(root, selection, aliases);
 		if (target === undefined) {

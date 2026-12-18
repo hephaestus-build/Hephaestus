@@ -249,6 +249,10 @@ The snapshot records one revision. The push gate compares both revisions with th
 - `internal-import` counts imports below a module root unless a named interface exposes the package or type. This includes open modules.
 - `private-link` identifies the caller file and the private type in an import, fully qualified reference or selection through an imported type.
   Two nested types in one file count separately. A named interface on one type does not expose the other.
+- `private-scm-review-members` counts the remaining links in a set of five that the previous check missed.
+  Four refer to `RequestedReviewer.ReviewState` and one refers to `PullRequestReviewComment.Side`.
+  A type-use annotation such as `@Nullable` does not change the link. Each caller and type pair counts once.
+  The total can only decrease or stay the same. The check on each pair also prevents a new caller from replacing an old one.
 - `allowed` and `debt` count distinct referenced source files per caller file and pair of target owners.
   Both counts can only fall or stay the same. See `scripts/lib/server-ownership.ts` for the target directions and the most specific path rules.
 - `repository` counts direct calls on repository variables across owners. It checks each repository for methods with
