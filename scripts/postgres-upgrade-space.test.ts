@@ -107,11 +107,11 @@ await test("the check refuses a window whose way back needs the old clusters del
 });
 
 await test("a copy needs its full size, and its way back needs nothing", () => {
-	// 40 − 6 − 11 − 4 − 1.1 − 1 = 16.9 for both.
+	// 40 − 6 − 11 − 0.25 − 4 − 1.1 − 1 = 16.65 for both.
 	const copy = check({}, ["--mode", "copy"]);
 	assert.equal(copy.status, 0, copy.output);
-	assert.match(copy.output, /16\.90 GiB {2}left after the upgrade/u);
-	assert.match(copy.output, /16\.90 GiB {2}left after the way back/u);
+	assert.match(copy.output, /16\.65 GiB {2}left after the upgrade/u);
+	assert.match(copy.output, /16\.65 GiB {2}left after the way back/u);
 	assert.equal(check({ free: 36 * GIB }, ["--mode", "copy"]).status, 1);
 });
 
@@ -177,15 +177,12 @@ await test("the check never reports a go when it cannot read the sizes", () => {
 	}
 });
 
-await test("the check and the upgrade reserve the same space for a link", () => {
-	const reserved = /^LINK_MIB=(?<mib>\d+)$/mu.exec(readFileSync(SCRIPT, "utf8"))?.groups?.mib;
+await test("the check and the upgrade reserve the same space for a new cluster", () => {
+	const reserved = /^NEW_CLUSTER_MIB=(?<mib>\d+)$/mu.exec(readFileSync(SCRIPT, "utf8"))?.groups
+		?.mib;
 	assert.ok(reserved !== undefined);
 	assert.match(
 		readFileSync(file("docker/postgres/upgrade-cluster.sh"), "utf8"),
 		new RegExp(String.raw`need_kib=\$\(\(${reserved} \* 1024\)\)`, "u"),
-	);
-	assert.match(
-		readFileSync(file("scripts/postgres-major-upgrade-test.ts"), "utf8"),
-		new RegExp(`LINK_NEED_KIB = ${reserved} \\* 1024;`, "u"),
 	);
 });

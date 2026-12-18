@@ -17,8 +17,8 @@
  *
  * Each part runs on its own copy of the seeded cluster, so a part that fails does not hide the result of another.
  *
- * It also stops the upgrade on each side of the rename that commits it, and measures the space that a link upgrade
- * takes on the volume beside the cluster.
+ * It also stops the upgrade on each side of the rename that commits it, and measures the space that a link and a copy
+ * take on the volume beside the cluster.
  */
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -43,8 +43,6 @@ if ([oldApplication, oldPostgres, candidateApplication, candidatePostgres].inclu
 	);
 }
 
-/** The space that upgrade-cluster.sh requires for a link upgrade beside the cluster. */
-const LINK_NEED_KIB = 256 * 1024;
 const SYSTEM_KEY = "majorUpgradeEncryptionKey0123456";
 const CREDENTIAL_KEY = "majorUpgradeCredentialKey0123456";
 const DATA = "/var/lib/postgresql";
@@ -654,8 +652,8 @@ function volumeKib(): number {
 	return Number(onVolume(`du -sk ${DATA} | cut -f1`));
 }
 
-/** The link upgrade, with the volume's peak usage sampled while it runs. */
-async function measuredLinkUpgrade(): Promise<void> {
+/** The upgrade, with the volume's peak usage sampled while it runs. It fails above the space that the upgrade reserved. */
+async function measuredUpgrade(mode: "copy" | "link"): Promise<void> {
 	const baseline = volumeKib();
 	const sampler = `${runId}-sampler`;
 	docker(
@@ -674,9 +672,10 @@ async function measuredLinkUpgrade(): Promise<void> {
 		`while :; do du -sk ${DATA} 2>/dev/null | cut -f1; sleep 0.2; done`,
 	);
 	let samples: number[];
+	let output: string;
 	try {
 		await sleep(500);
-		upgrade("link");
+		output = upgrade(mode);
 		await sleep(500);
 	} finally {
 		samples = logs(sampler)
@@ -693,15 +692,16 @@ async function measuredLinkUpgrade(): Promise<void> {
 	);
 	console.log(
 		[
-			"Link upgrade space on the volume, each hard link counted once:",
+			`Space of the ${mode} upgrade on the volume, each hard link counted once:`,
 			`  before ${baseline} KiB, peak ${peak} KiB (+${peak - baseline} KiB), after ${after} KiB (+${after - baseline} KiB), from ${samples.length} samples`,
 			"  18, what 19 adds, 19's WAL, and 18 without its WAL:",
 			...sizes.split("\n").map((line) => `  ${line}`),
 		].join("\n"),
 	);
-	if (peak - baseline > LINK_NEED_KIB) {
+	const reserved = Number(/and (?<mib>\d+) MiB were reserved/u.exec(output)?.groups?.mib) * 1024;
+	if (!(peak - baseline <= reserved)) {
 		throw new Error(
-			`The link upgrade took ${peak - baseline} KiB, more than the ${LINK_NEED_KIB} KiB that upgrade-cluster.sh requires`,
+			`The ${mode} upgrade took ${peak - baseline} KiB, and upgrade-cluster.sh reserved ${reserved} KiB`,
 		);
 	}
 }
@@ -767,7 +767,7 @@ try {
 	);
 
 	await part("The link upgrade, then the candidate migrates on PostgreSQL 19", async () => {
-		await measuredLinkUpgrade();
+		await measuredUpgrade("link");
 		const linked = volumeKib();
 		await startPostgres(candidatePostgres, "19");
 		assertMajor("19", "the link upgrade");
@@ -827,7 +827,7 @@ try {
 	);
 
 	await part("Way back C: after a copy, the unchanged 18 cluster", async () => {
-		upgrade("copy");
+		await measuredUpgrade("copy");
 		await startPostgres(candidatePostgres, "19");
 		assertMajor("19", "the copy upgrade");
 		write(3);
